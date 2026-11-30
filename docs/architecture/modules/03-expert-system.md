@@ -162,19 +162,23 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
-| `engine/experts/scope.py` | 团队工具面（`TEAM_LEAD_TOOLS`、`DEFERRED_TEAM_TOOLS`） | `tool_surface_for_expert` |
+| `engine/execution/tools/expert_mode.py` | 团队工具面常量事实源（scope.py 引用） | `TEAM_LEAD_TOOLS = {sub_agent, subagent_control}`、`DEFERRED_TEAM_TOOLS = {team_create, team_delete}`、`EXPERT_MODE_TOOLS` |
+| `engine/experts/scope.py` | 按团队身份组装工具面（lead 含派发工具，成员不含） | `tool_surface_for_expert` |
+| `engine/subagent/tool.py` | lead 派发成员的唯一入口（`sub_agent`，`agents[]` 每项 `{agent_name, task}`） | `SubAgentTool` |
+| `engine/subagent/control_tool.py` | lead 管理已派发成员（`subagent_control`，按 `(agent_id, task_id)` 寻址） | `SubagentControlTool` |
 | `engine/subagent/team_registry.py` | run 级团队注册（Redis）与团队清单读取 | `TeamRegistry`、`TeamRegistration`、`get_team_registry`、`load_team_manifest` |
 | `engine/subagent/team_guard.py` | 派发前的团队边界校验 | `guard_dispatch`、`TeamGuardError` |
-| `engine/subagent/team_tools.py` | 团队创建/删除工具 | `TeamCreateTool`、`TeamDeleteTool` |
+| `engine/subagent/team_tools.py` | 团队注册/删除工具（声明为延迟工具；lead 不手动调用，注册由 preparer 自动完成） | `TeamCreateTool`、`TeamDeleteTool` |
 | `engine/subagent/tool_surface.py` | 子代理唯一工具面（只含 `EXPERT_MODE_TOOLS`） | `SUBAGENT_TOOL_SURFACE` |
 | `engine/subagent/definition/manifest.py` | 子代理定义；成员预加载技能字段 | `AgentManifest.preload_skills`（frontmatter alias `skills`） |
 | `engine/subagent/prompting.py` | 成员预加载技能解析与系统提示拼装 | `resolve_preloaded_skill_context`、`compose_subagent_system_prompt` |
-| `engine/execution/loop/preparer.py` | 团队专家会话启动时注册 `TeamCreateTool` | `RunPreparer._prepare` |
+| `engine/execution/loop/preparer.py` | 团队专家 run 准备期自动注册团队（lead 不手动创建） | `RunPreparer._prepare` |
 
 团队约束：
 
-- 成员之间不可互相连接。`guard_dispatch()` 对 `is_member` 或调用者非 lead 一律抛 `TEAM_SPAWN_BY_MEMBER`。
-- 成员工具面固定为 `EXPERT_MODE_TOOLS`，不派生、不控制其他子代理。
+- 成员之间不可互相连接。派发统一走 `sub_agent`；`SubAgentTool` 在派发前经 `guard_dispatch()` 校验，对 `is_member` 或调用者非 lead 一律抛 `TEAM_SPAWN_BY_MEMBER`。
+- 团队由系统自动注册：`RunPreparer` 在 run 准备期读取 `teamInfo` 并调用 `TeamCreateTool.register()`，包内提示词不出现手动建团指令。
+- 成员工具面固定为 `EXPERT_MODE_TOOLS`，不派发、不控制其他子代理；`team_create`/`team_delete` 属 `DEFERRED_TEAM_TOOLS` 延迟面。
 - 成员预加载技能：只读当前 `view.surface`，当前包 qualified id 优先、无歧义裸名回退；不得越出 Scope。
 
 ### 9. 部署策略、读侧快照与治理
@@ -231,6 +235,8 @@ backend/.prismclaw/experts/<pkg>/
 清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`（成员展示名输入 `name` 或 `displayName` 均可，输出 `displayName`）。
 
 禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。
+
+`categoryId` / `categoryName` 取自封闭的 11 类词表：`clinical`（临床诊疗）、`wellness`（健康与心理）、`research`（医疗数据与科研）、`medical-ops`（医疗运营）、`med-compliance`（医疗合规审计）、`med-contracts`（医疗合同审查）、`litigation`（诉讼仲裁）、`commercial`（商事与交易）、`compliance`（法律合规）、`employment`（劳动用工）、`legal-service`（法律援助与实训）。词表由 `backend/tests/engine/experts/test_category_vocabulary.py` 封闭守门；当前内置 23 个专家包（20 独立专家 + 3 专家团）均落在该词表内。
 
 ## 关键数据流
 
@@ -308,8 +314,8 @@ designated chips    → resolve_designated_in_scope(view, qualified id / 裸名)
 ```
 团队专家会话启动
   → load_team_manifest() → teamInfo(leadAgent, memberAgents)
-  → TeamCreateTool.register() → TeamRegistry(Redis, session+run 作用域)
-  → lead 派发成员 → guard_dispatch()
+  → preparer 自动注册：TeamCreateTool.register() → TeamRegistry(Redis, session+run 作用域)
+  → lead 经 sub_agent 派发成员（agents[] = {agent_name, task}）→ guard_dispatch()
       ├─ 成员/非 lead 调用 → TEAM_SPAWN_BY_MEMBER
       ├─ 未注册团队 → TEAM_NOT_CREATED
       └─ 成员不属于当前包 → TEAM_MEMBER_NOT_IN_PACKAGE
@@ -341,7 +347,9 @@ ReleaseDocument(version, packages, capability_policy, metadata, checksum)
 | 技能解析 | `derive_skill_view()`、`resolve_in_scope()`、`resolve_designated_in_scope()` | 当前 Scope 内的统一 surface 与精确解析 |
 | 技能执行 | `SkillRuntime.build_skill_execution()`、`invoke()` | 构建并执行技能策略 |
 | 技能勾选 | `replace_session_skill_selection()` | 上限 20，校验归属与启停 |
-| 团队 | `TeamCreateTool.register()`、`TeamDeleteTool` | 创建 / 删除 run 级团队 |
+| 团队 | `TeamCreateTool.register()`、`TeamDeleteTool` | 注册 / 删除 run 级团队（注册由 preparer 自动完成） |
+| 团队派发 | `SubAgentTool`（`sub_agent`） | lead 派发成员，`agents[]` 每项 `{agent_name, task}` |
+| 成员管理 | `SubagentControlTool`（`subagent_control`） | lead 按 `(agent_id, task_id)` 管理已派发成员 |
 | 团队校验 | `guard_dispatch()` | 派发边界校验 |
 | 连接器 | `ConnectorRegistry.settings()` | 读取部署级 MCP 配置 |
 | 启停策略 | `CapabilityPolicyRegistry.is_enabled/state_of/filter_enabled` | 专家 / 团队 / 技能启停 |
