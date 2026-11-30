@@ -7,7 +7,6 @@ description: >
   从 policy-diff 摄取差异，呈现开放和陈旧的项目，路由到所有者，
   并通过企业协作/钉钉/企业微信通知差异所有者，每次发送都确认。由 gaps
   和 comments 流程在进行实质性工作之前加载。
-invocation_policy: user_only
 category: 监管合规
 ---
 

@@ -27,7 +27,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 
 - `agents/ip-law.md`：专家定义
 - `skills/ip-law-playbook/`：执业资料与流程参考（原根级 references 已折叠至此）
-- `skills/`：5 个技能（`ip-contract-workflow`、`ip-law-playbook`、`ip-patent-workflow`、`ip-portfolio-workflow`、`ip-trademark-workflow`）
+- `skills/`：6 个技能（`ip-contract-workflow`、`ip-law-playbook`、`ip-patent-workflow`、`ip-portfolio-workflow`、`ip-trademark-workflow`、`nature-paper-to-patent`）
 - `skills/ip-law-playbook/references/commands/`：原命令流程
 - `skills/ip-law-playbook/references/subagents/`：原始子代理
 - `avatars/expert.png`：专家头像

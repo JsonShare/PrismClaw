@@ -5,7 +5,6 @@ description: >
   证据保全与管理工作流。覆盖中国法证据合规审查、法律保全通知、证据链编年表、特权日志审查四步。触发条件：'证据保全'、'保存证据'、'法律 hold'、'证据链'、'特权审查'、'chronology'。
   不适用：证据合法性与证明力的最终法律判断；本工作流只做整理、缺口标注与 [待核验] 提示。
 category: 争议诉讼
-invocation_policy: user_only
 ---
 
 # litigation-evidence-workflow

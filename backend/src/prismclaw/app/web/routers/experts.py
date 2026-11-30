@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web.deps import get_web_deps
+from prismclaw.app.web.websocket.websocket import broadcast_to_user
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest.expert_schema import (
@@ -22,9 +23,6 @@ from prismclaw.engine.experts.manifest.expert_schema import (
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.selection import select_session_expert
 from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
-from prismclaw.runtime.skills.eligibility import is_user_visible
-from prismclaw.schema.services.skills import qualified_skill_id
-from prismclaw.schema.shared import _extract_frontmatter
 from prismclaw.schema.storage.storage_types import SessionStore
 
 experts_router = APIRouter(tags=["experts"])
@@ -49,6 +47,19 @@ class SelectExpertRequest(BaseModel):
     expert_id: str
 
 
+class ExpertMemberResponse(BaseModel):
+    """专家团成员：展示层只给名字、头衔、角色与头像 URL。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    display_name: ExpertLocalizedText = Field(alias="displayName")
+    profession: ExpertLocalizedText
+    role: Literal["lead", "member"]
+    # 与专家头像同一套约定：只给 URL，包内相对路径不出服务端。
+    avatar_url: str = Field(alias="avatarUrl")
+
+
 class ExpertSummaryResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -57,28 +68,23 @@ class ExpertSummaryResponse(BaseModel):
     display_name: ExpertLocalizedText = Field(alias="displayName")
     profession: ExpertLocalizedText
     description: str | ExpertLocalizedText
+    license: str | None = None
+    ability_categories: list[str]
+    category_id: str
+    category_name: str
     # 头像的**唯一交付形式**：由本服务提供的 URL，前端只负责附加鉴权参数。
     # 不下发包内相对路径（avatars/expert.png）——那会让前端把相对路径当站点路径
     # 请求，命中 SPA 兜底返回 HTML，头像永远破图。
     avatar_url: str = Field(alias="avatarUrl")
-    members: list[ExpertMember]
-
-
-class ExpertSkillResponse(BaseModel):
-    id: str
-    name: str
-    description: str
-
-
-class ExpertDetailResponse(ExpertSummaryResponse):
-    skills: list[ExpertSkillResponse]
-    prompt: str
+    members: list[ExpertMemberResponse]
+    # 详情弹窗的「专家帮你做 / 团队帮你做」：manifest 强制 3 条。
+    quick_prompts: list[ExpertLocalizedText] = Field(alias="quickPrompts")
 
 
 def raise_expert_http_error(exc: ExpertError) -> NoReturn:
     status = _ERROR_STATUSES.get(exc.code, 400)
     detail = dict(exc.detail or {})
-    detail.update({"code": str(exc.code), "message": exc.message})
+    detail.update({"code": str(exc.code), "message": exc.message, "reason": exc.message})
     raise HTTPException(status_code=status, detail=detail) from exc
 
 
@@ -150,25 +156,66 @@ def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
         )
 
 
+def _avatar_url(expert: ExpertPackage, url: str, relative_path: str) -> str:
+    """头像 URL + 文件 mtime 版本号。
+
+    头像文件可被替换，URL 不带版本会让浏览器继续用旧图（曾出现专家团换图后
+    仍显示旧头像）；带版本号后即可放心长缓存。文件缺失时不附加版本号 ——
+    请求本就 404，无需区分版本。
+    """
+    root = (expert.root_path or Path(expert.path)).resolve()
+    try:
+        stamp = int((root / relative_path).stat().st_mtime_ns)
+    except OSError:
+        return url
+    return f"{url}?v={stamp}"
+
+
 def _expert_avatar_url(expert: ExpertPackage, manifest: ExpertPackageManifest) -> str:
     """专家头像 URL —— 头像资源的唯一定位方式。
 
     相对路径（``avatars/expert.png``）在前端无法直接请求：同源相对路径会落到
     站点根，被 SPA 兜底成 index.html。因此展示层一律只传 URL，由前端按既有
     ``?_token=`` 约定附加鉴权（``<img>`` 无法携带 Authorization 头）。
-
-    URL 附带头像文件的修改时间作为版本号：头像文件可被替换，而 URL 不带版本
-    会让浏览器缓存旧图（曾出现专家团换图后仍显示旧头像）。带版本号后即可放心
-    使用长缓存，换图时 URL 变化自动失效。
     """
-    root = (expert.root_path or Path(expert.path)).resolve()
-    url = f"/api/experts/{expert.name}/avatar"
-    try:
-        stamp = int((root / manifest.avatar).stat().st_mtime_ns)
-    except OSError:
-        # 头像文件缺失时不附加版本号：请求本就返回 404，无需区分版本。
-        return url
-    return f"{url}?v={stamp}"
+    return _avatar_url(expert, f"/api/experts/{expert.name}/avatar", manifest.avatar)
+
+
+def _ability_categories(expert: ExpertPackage) -> list[str]:
+    categories: list[str] = []
+    seen: set[str] = set()
+    for skill in expert.skills:
+        if skill.name.endswith("-playbook"):
+            continue
+        category = (skill.category or "").strip()
+        if not category or category in seen:
+            continue
+        seen.add(category)
+        categories.append(category)
+    return categories
+
+
+def _member_avatar_url(expert: ExpertPackage, member: ExpertMember) -> str:
+    """成员头像 URL：与专家头像同一路由族与版本号规则。
+
+    成员头像在包内是独立文件，路径由 manifest 的 ``members[].avatar`` 决定，
+    不做文件名猜测。
+    """
+    url = f"/api/experts/{expert.name}/members/{member.id}/avatar"
+    return _avatar_url(expert, url, member.avatar)
+
+
+def _members(expert: ExpertPackage, manifest: ExpertPackageManifest) -> list[ExpertMemberResponse]:
+    return [
+        ExpertMemberResponse(
+            id=member.id,
+            display_name=member.display_name,
+            profession=member.profession,
+            role=member.role,
+            avatar_url=_member_avatar_url(expert, member),
+        )
+        for member in (manifest.members or [])
+    ]
 
 
 def _summary(expert: ExpertPackage, manifest: ExpertPackageManifest) -> ExpertSummaryResponse:
@@ -178,8 +225,13 @@ def _summary(expert: ExpertPackage, manifest: ExpertPackageManifest) -> ExpertSu
         display_name=manifest.display_name,
         profession=manifest.profession,
         description=manifest.display_description,
+        license=manifest.license,
+        ability_categories=_ability_categories(expert),
+        category_id=manifest.category_id,
+        category_name=manifest.category_name,
         avatar_url=_expert_avatar_url(expert, manifest),
-        members=manifest.members or [],
+        members=_members(expert, manifest),
+        quick_prompts=manifest.quick_prompts or [],
     )
 
 
@@ -204,45 +256,16 @@ async def list_experts(
     return rows
 
 
-@experts_router.get("/experts/{expert_id}", response_model=ExpertDetailResponse)
+@experts_router.get("/experts/{expert_id}", response_model=ExpertSummaryResponse)
 async def get_expert(
     expert_id: str,
     request: Request,
     user_id: str = Depends(get_current_user),
-) -> ExpertDetailResponse:
+) -> ExpertSummaryResponse:
     _ = user_id
     expert = _find_expert(request, expert_id)
     _check_expert_enabled(request, expert)
-    manifest = _expert_manifest(expert)
-    root = expert.root_path or Path(expert.path)
-    try:
-        content = (root / "agents" / f"{manifest.agent_name}.md").read_text(
-            encoding="utf-8"
-        )
-        _frontmatter, prompt = _extract_frontmatter(content)
-        prompt = prompt.strip()
-    except Exception:
-        raise_expert_http_error(
-            ExpertError(
-                ExpertErrorCode.EXPERT_UNAVAILABLE,
-                "Expert prompt preview is unavailable.",
-                {"expert_id": expert.name},
-            )
-        )
-    skills = [
-        ExpertSkillResponse(
-            id=qualified_skill_id(expert.name, skill.name),
-            name=skill.name,
-            description=skill.description,
-        )
-        for skill in expert.skills
-        if is_user_visible(skill)
-    ]
-    return ExpertDetailResponse(
-        **_summary(expert, manifest).model_dump(),
-        skills=skills,
-        prompt=prompt,
-    )
+    return _summary(expert, _expert_manifest(expert))
 
 
 @experts_router.get("/experts/{expert_id}/avatar")
@@ -274,6 +297,31 @@ async def get_expert_avatar(
     return FileResponse(avatar, headers={"Cache-Control": "public, max-age=86400"})
 
 
+@experts_router.get("/experts/{expert_id}/members/{member_id}/avatar")
+async def get_expert_member_avatar(
+    expert_id: str,
+    member_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+) -> FileResponse:
+    """返回专家团成员头像；路径来自 ``members[].avatar``，成员不存在时 404。"""
+    _ = user_id
+    expert = _find_expert(request, expert_id)
+    manifest = _expert_manifest(expert)
+    member = next((m for m in (manifest.members or []) if m.id == member_id), None)
+    if member is None:
+        raise HTTPException(status_code=404, detail="member not found")
+    root = (expert.root_path or Path(expert.path)).resolve()
+    avatar = (root / member.avatar).resolve()
+    try:
+        avatar.relative_to(root)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="avatar not found") from None
+    if not avatar.is_file():
+        raise HTTPException(status_code=404, detail="avatar not found")
+    return FileResponse(avatar, headers={"Cache-Control": "public, max-age=86400"})
+
+
 async def _select_expert(
     request: Request,
     session_id: str,
@@ -293,6 +341,9 @@ async def _select_expert(
         )
     except ExpertError as exc:
         raise_expert_http_error(exc)
+    await broadcast_to_user(
+        request.app, user_id, "expert.state_changed", {"session_id": session_id}
+    )
     return ExpertStateResponse.model_validate(state)
 
 

@@ -22,15 +22,11 @@
     "en": "Privacy & Compliance Audit"
   },
   "displayDescription": {
-    "zh": "以《个人信息保护法》《数据安全法》为主口径开展合规与隐私审计，输出 PIA、泄露响应与整改清单。",
+    "zh": "面向机构合规审计：按 PIPL/DSL 输出 PIA、泄露响应与整改清单，不审查具体合同条款。",
     "en": "Audits healthcare data compliance against PIPL/DSL and medical regulations, with HIPAA reviews where the entity is US-scoped; delivers PIAs, breach response and audit trails."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "compliance",
-  "defaultInitPrompt": {
-    "zh": "对这个数据处理场景做隐私影响评估。",
-    "en": "Run a privacy impact assessment for this data processing scenario."
-  },
+  "categoryId": "med-compliance",
   "tags": [
     {
       "zh": "合规体系核查",
@@ -60,5 +56,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "合规监管"
+  "categoryName": "医疗合规审计"
 }

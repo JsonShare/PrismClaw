@@ -17,6 +17,7 @@ from prismclaw.engine.experts.registry.descriptors import (
     ExpertDescriptor,
     SkillDescriptor,
 )
+from prismclaw.schema.services.skills import qualified_id
 
 if TYPE_CHECKING:
     from prismclaw.engine.experts.lifecycle.state import ExpertLifecycleState
@@ -48,7 +49,8 @@ class DescriptorRegistry:
         self.experts[key] = descriptor
 
     def register_skill(self, descriptor: SkillDescriptor) -> None:
-        self.skills[descriptor.canonical_id] = descriptor
+        key = qualified_id(descriptor.expert_name, descriptor.manifest.name)
+        self.skills[key] = descriptor
 
     def register_command(self, descriptor: CommandDescriptor) -> None:
         self.commands[descriptor.canonical_id.lower()] = descriptor

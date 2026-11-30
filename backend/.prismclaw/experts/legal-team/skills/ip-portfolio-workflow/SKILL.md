@@ -4,7 +4,6 @@ name_zh: IP 组合管理
 description: >
   IP 组合管理工作流。专利/商标/版权组合的全景视图、到期提醒、维持决策。触发条件：'IP 组合'、'portfolio'、'专利组合'、'商标组合'、'IP 年费'。
 category: 知识产权
-invocation_policy: user_only
 ---
 
 # ip-portfolio-workflow

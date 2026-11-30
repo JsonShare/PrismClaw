@@ -5,8 +5,6 @@ description: >
   法律诊所案件作业工作流。覆盖文书起草、memo 法律研究摘要、法律研究启动、期限追踪、案件状态看板、表格/表单自动生成。触发条件：'案件作业'、'文书'、'memo'、'法律研究'、'deadline'、'案件状态'、'legal clinic case'。
   不适用：对外发送与提交决定（须督导审阅）；诉讼策略取舍不在本工作流。
 category: 法律诊所
-invocation_policy: user_only
-priority: 10
 ---
 
 # clinic-case-workflow

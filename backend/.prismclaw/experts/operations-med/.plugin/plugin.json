@@ -27,10 +27,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "medical-ops",
-  "defaultInitPrompt": {
-    "zh": "核对这份理赔材料并给出提交与追踪步骤。",
-    "en": "Check this claim packet and give submission and tracking steps."
-  },
   "tags": [
     {
       "zh": "保险理赔",

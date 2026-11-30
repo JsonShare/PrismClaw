@@ -4,7 +4,6 @@ name_zh: 招聘解雇工作流
 description: >
   招聘与解雇全流程工作流。覆盖 offer 审查、劳动合同条款、背景调查、员工分类、解雇/离职、工时工资问答。触发条件：'offer'、'劳动合同'、'招聘'、'解雇'、'termination'、'离职'、'背景调查'。
 category: 雇佣法务
-invocation_policy: user_only
 ---
 
 # employment-hiring-workflow

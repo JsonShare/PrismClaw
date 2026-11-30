@@ -337,6 +337,12 @@ export interface WSServerRunKeepalive {
   data: { state?: string }
 }
 
+/** 专家变更通知：完整状态由前端回读会话接口获取。 */
+export interface WSExpertStateChanged {
+  type: 'expert.state_changed'
+  data: { session_id: string }
+}
+
 /** 域任务事件：无 conversation_id，帧只承载状态语义，App 级任务 store 消费。 */
 export interface WSDomainTaskUpdated {
   type: 'domain_task.updated'
@@ -361,6 +367,7 @@ export type WSServerMessage =
   | WSServerToolClarifyRequest
   | WSServerPing
   | WSServerError
+  | WSExpertStateChanged
   | WSDomainTaskUpdated
 
 /* ─── Auth ─── */

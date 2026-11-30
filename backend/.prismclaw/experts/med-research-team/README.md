@@ -5,7 +5,7 @@
 - 类型：Team 型专家团（`expertType: team`）
 - 主理人：`med-research-lead`（科研统筹专家）
 - 成员：4 名（证据综合专家、临床方案专家、统计分析专家、伦理审查专家）
-- 技能：10 个（主理人持编排流程，成员按职责分配领域技能；每个成员的可调技能见其 `agents/*.md` 的 `skills` 字段）
+- 技能：15 个（主理人持编排流程，成员按职责分配领域技能；每个成员的可调技能见其 `agents/*.md` 的 `skills` 字段）
 - 编排：`agents/med-research-lead.md` 含成员能力清单、直调路由表与预设 Workflow
 - 头像：`avatars/` 下主理人与团队图
 

@@ -3,7 +3,6 @@ name: legal-workflows
 name_zh: 企业法务编排流程
 description: >
   中国企业法务团的编排总览、SOP 与成员路由索引。用于跨两个及以上法律域的企业法务问题（发布前审查、AI/供应商交易、并购尽调、雇佣调查、监管差距）；单一法律域的咨询不需要本 skill，直接路由给对应成员。本 skill 仅提供编排总览与 SOP，命令不注册为斜杠命令。
-invocation_policy: user_only
 category: 企业法务
 ---
 

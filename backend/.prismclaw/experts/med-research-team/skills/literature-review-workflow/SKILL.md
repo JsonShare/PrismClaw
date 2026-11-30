@@ -4,7 +4,6 @@ name_zh: 文献综述工作流
 description: >
   文献综述工作流入口。覆盖系统检索策略、文献筛选、数据提取、质量评估和综合分析。触发条件：'文献综述'、'系统评价'、'检索策略'。
 category: 医学研究
-invocation_policy: user_only
 ---
 
 # literature-review-workflow

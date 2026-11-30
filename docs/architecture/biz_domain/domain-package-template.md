@@ -71,7 +71,7 @@ backend/src/subpackages/demo/
 
 ```text
 frontend/subpackages/demo/
-├── DemoWorkbenchPage.tsx       # 唯一入口，必须位于分包根目录
+├── WorkbenchPage.tsx           # 唯一入口，必须位于分包根目录（文件名与导出名固定为 WorkbenchPage）
 ├── src/
 │   ├── app/
 │   │   └── DemoWorkbenchApp.tsx    # 页切换 + URL 同步 + 侧栏回报
@@ -92,6 +92,12 @@ frontend/subpackages/demo/
     └── icons/                      # 侧栏图标（构建期哈希）
 ```
 
+可选文件（有就生效，不需要改 domains.yaml）：
+
+| 文件 | 作用 |
+|---|---|
+| `frontend/subpackages/<domain>/suggestions.json` | 首页空态「试一试」的域内案例，结构 `{ "groups": [{ "title", "items": [{ "title", "prompt" }] }] }`。编译期由 `domains-registry.mjs` 注入 `DOMAIN_SUGGESTIONS_MAP`；缺失时该域回落核心默认池 `frontend/src/data/defaultSuggestions.json`。 |
+
 前端不放 `node_modules` 之外的构建配置、不放独立路由库、不放全局主题覆盖。
 
 ---
@@ -104,10 +110,10 @@ frontend/subpackages/demo/
 |---|---|---|
 | `scripts/compile/domains.yaml` | 域名 | `demo` |
 | `pyproject.toml` entry point | `demo` | `subpackages.demo.integration.bundle:DemoBundle` |
-| `domains.yaml` | `lazy_import` | `@domains/demo/DemoWorkbenchPage` |
-| `domains.yaml` | `lazy_export` | `DemoWorkbenchPage` |
+| 前端入口（约定推导） | 文件 | `subpackages/demo/WorkbenchPage.tsx` |
+| 前端入口（约定推导） | 导出名 | `WorkbenchPage` |
 
-四个位置的域名与导出名必须一致，任一处不一致都会导致域被发现但页面加载失败。
+域名在三处必须一致。前端入口**不在 `domains.yaml` 声明**：所有域的文件名与导出名完全相同（都是 `WorkbenchPage`），只有分包目录不同，编译器按约定推导并在编译期校验文件存在，缺失即报错。
 
 ### 3.2 domains.yaml 条目
 
@@ -117,8 +123,6 @@ frontend/subpackages/demo/
     label: 演示工作台
     backend_path: backend/src/subpackages/demo
     frontend_path: subpackages/demo
-    lazy_import: "@domains/demo/DemoWorkbenchPage"
-    lazy_export: DemoWorkbenchPage
     menus:
       - key: overview
         label: 概览
@@ -273,21 +277,20 @@ api（校验业务对象与参数）
 ### 5.1 入口文件
 
 ```tsx
-export interface DemoWorkbenchPageProps {
-  page?: string
-  pageNonce?: number
-}
+import type { WorkbenchPageProps } from '@/domains/registry'
 
-export function DemoWorkbenchPage({ page, pageNonce }: DemoWorkbenchPageProps) {
+export function WorkbenchPage({ page, pageNonce }: WorkbenchPageProps) {
   return <DemoWorkbenchApp page={page} pageNonce={pageNonce} />
 }
 
-export default DemoWorkbenchPage
+export default WorkbenchPage
 ```
 
 - 文件必须保持在分包根目录，不可移入 `src/`。
-- 导出名必须与 `domains.yaml` 的 `lazy_export` 完全一致。
+- **文件名与导出名固定为 `WorkbenchPage`**，所有域一致，不加域名前缀。分包目录（`subpackages/demo/`）本身已表达域身份；写成 `DemoWorkbenchPage` / `MedicalWorkbenchPage` / `LegalWorkbenchPage` 会让每个域的入口名各不相同，阅读与跨域对比都要多一层翻译。
+- 该路径与导出名由编译器**按约定推导**，不需要也不允许在 `domains.yaml` 里用 `lazy_import` / `lazy_export` 重复声明。编译器会校验 `<分包>/WorkbenchPage.tsx` 存在，缺失即中断构建并给出明确错误，因此显式声明原本提供的「路径写错就报错」保障并未丢失。
 - 样式只在入口导入一次，避免重复注入。
+- **props 类型必须直接复用核心的 `WorkbenchPageProps`**（来自 `@/domains/registry`），域内不得另起同名副本（旧写法如 `MedicalWorkbenchPageProps`）。宿主只按这一份契约下发 `page` / `pageNonce`，域内复制一份只会两边漂移，且核心新增字段时各域收不到。
 
 ### 5.2 页切换与 URL
 
@@ -359,7 +362,7 @@ export default DemoWorkbenchPage
 
 ## 九、范本自检清单
 
-- [ ] 四个位置的域名与导出名一致（`domains.yaml` 域名、entry point、`lazy_import`、`lazy_export`）。
+- [ ] 域名在三处一致（`domains.yaml`、`pyproject.toml` entry point、前端分包目录名）；入口文件为 `subpackages/<域>/WorkbenchPage.tsx` 且导出 `WorkbenchPage`。
 - [ ] `_manifest_generated.py` 由编译脚本生成，未被手改。
 - [ ] `on_build_runtime` 调用了 `ctx.commit()`。
 - [ ] Store 经 `ctx.register_store` 注册，路由经 `AppState.get_domain_store` 获取。

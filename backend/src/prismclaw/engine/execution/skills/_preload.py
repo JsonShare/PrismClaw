@@ -8,13 +8,14 @@ the skills package, creating an unnecessary engine→skills dependency.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from prismclaw.engine.execution.skills.doc_inline import _inline_referenced_docs
+from prismclaw.engine.execution.skills.scope_activation import resolve_preload_in_scope
 from prismclaw.schema.shared.utils import estimate_tokens
 
 if TYPE_CHECKING:
+    from prismclaw.engine.execution.capabilities.view import SkillView
     from prismclaw.engine.execution.skills.runtime import SkillRuntime
     from prismclaw.schema.services.skills import SkillManifest
 
@@ -34,17 +35,16 @@ def _build_preload_messages(
     runtime: SkillRuntime,
     preload_skills: list[str],
     *,
-    workspace_path: Path,
+    skill_view: SkillView,
+    owner: str | None,
     token_limit: int = 7500,
 ) -> str:
-    """Build preload messages for sub-skills referenced by a workflow.
+    """Build preload messages exclusively from the caller's SkillSurface.
 
     Progressively discloses skill content based on available token budget:
       1. Full preload — entire skill content within budget.
       2. Partial preload — head snippet + reference when tight on budget.
       3. Name listing — just name + description when no budget remains.
-
-    runtime must provide resolve_skill(name, workspace_path=...) method.
 
     Uses token-based budgeting (CJK-aware) instead of character-based
     to prevent CJK content from consuming disproportionately more context.
@@ -61,14 +61,11 @@ def _build_preload_messages(
             for rn in remaining_names:
                 skipped.append((rn, ""))
             break
-        try:
-            sub = runtime.resolve_skill(name, workspace_path=workspace_path)
-        except Exception:
-            continue
+        sub = resolve_preload_in_scope(skill_view, name, owner=owner)
         if sub is None:
             continue
         try:
-            sub_m = _coerce_skill_manifest_preload(sub)
+            sub_m = _coerce_skill_manifest_preload(runtime._ensure_body_loaded(sub))
         except Exception:
             continue
         try:

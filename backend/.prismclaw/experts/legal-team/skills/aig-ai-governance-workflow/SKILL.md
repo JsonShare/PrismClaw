@@ -4,8 +4,6 @@ name_zh: AI 治理工作流
 description: >
   AI 治理核心工作流。覆盖 AI 系统盘点登记、供应商/模型审查、用例分级、AI 系统影响评估、法规缺口分析、AI 治理政策制定与监控。触发条件：'AI 治理'、'AI governance'、'AI 登记'、'AI 合规'、'生成式 AI'、'算法备案'。不适用于非 AI 事项的合规审查（数据合规走 privacy-law，产品上线走 product-law），本流程仅覆盖中国大陆 AI 治理法规。
 category: AI 治理
-invocation_policy: user_only
-priority: 10
 ---
 
 # aig-ai-governance-workflow

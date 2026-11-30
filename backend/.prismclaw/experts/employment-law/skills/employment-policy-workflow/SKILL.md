@@ -4,7 +4,6 @@ name_zh: 员工手册工作流
 description: >
   员工手册与内部政策工作流。覆盖政策起草、手册更新落地。触发条件：'员工手册'、'规章制度'、'policy'、'政策制定'、'handbook'。
 category: 雇佣法务
-invocation_policy: user_only
 ---
 
 # employment-policy-workflow

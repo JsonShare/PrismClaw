@@ -3,7 +3,6 @@ name: clinical-trial-protocol
 name_zh: 临床试验方案
 description: 为医疗器械或药物生成临床试验方案。当用户说「写一份临床试验方案」「为某器械／药物生成方案」「帮我设计一项临床研究」「找一找类似的在研试验」，或需要为在研产品准备注册申报材料时使用。
 category: 医疗科研
-invocation_policy: user_only
 ---
 
 # Clinical Trial Protocol Skill

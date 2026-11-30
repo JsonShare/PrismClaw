@@ -9,9 +9,7 @@ description: >-
   (5) understanding ISO 13485 requirements, or (6) identifying missing documentation for medical
   device certification. Also use when users mention medical device regulations, QMS
   certification, FDA QMSR, EU MDR, or need help with quality system documentation.
-category: 医疗合规
-invocation_policy: auto
-priority: 8
+category: 医疗合规审计
 ---
 
 

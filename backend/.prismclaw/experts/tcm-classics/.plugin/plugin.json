@@ -27,11 +27,7 @@
     "en": "Retrieves and explains the five TCM classics from Ni Haixia's lecture corpus; study and reference only, never a prescription."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "tcm-psych",
-  "defaultInitPrompt": {
-    "zh": "《伤寒论》里太阳病中风证的主治方是什么？讲一下桂枝汤的方义。",
-    "en": "What is the principal formula for taiyang wind-stroke in the Shanghan Lun?"
-  },
+  "categoryId": "wellness",
   "tags": [
     {
       "zh": "经典条文",
@@ -61,5 +57,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "中医与心理"
+  "categoryName": "健康与心理"
 }

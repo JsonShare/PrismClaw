@@ -178,6 +178,7 @@ class ExpertLifecycleManager:
 
         expert_registry = ExpertRegistry(
             load_result.all_experts,
+            global_skills=load_result.global_skills,
             issues=[
                 ExpertRegistryIssue(
                     code=str(error.type),

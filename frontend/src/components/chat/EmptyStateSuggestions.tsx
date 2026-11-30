@@ -1,40 +1,35 @@
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { RefreshIcon } from '../icons/SystemIcons'
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import suggestions from '../../data/emptyStateSuggestions.json'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import defaultSuggestions from '../../data/defaultSuggestions.json'
+import { DOMAIN_SUGGESTIONS_MAP } from '../../domains/_lazy_map.generated'
+import type { DomainSuggestionGroup } from '../../domains/_lazy_map.generated'
+import { useUiStore } from '../../stores/ui'
 
 /**
  * 空会话示例区。
- * 场景默认选中第一个；分组默认选中「全部」（不筛选），此时各分组轮换展示一条案例。
- * 文案维护在 src/data/emptyStateSuggestions.json。
+ *
+ * 案例按当前工作台（业务域）加载；未选工作台、或该域没有案例时，回落默认池。
+ * 分组默认选中「全部」（不筛选），此时各分组轮换展示一条案例。
+ * 无论是否筛选分组，推荐区最多展示 3 条。
+ *
+ * 数据来源：
+ * - 域案例：子包 `subpackages/<域>/suggestions.json`，由 domains-registry 编译期注入
+ *   `DOMAIN_SUGGESTIONS_MAP`；被裁掉的域不进入产物，查不到即回落默认池。
+ * - 默认池：`src/data/defaultSuggestions.json`。
  */
 
-interface SuggestionItem {
-    /** 列表展示的短标题；缺省时展示 prompt */
-    title?: string
-    /** 点击后回填到输入框的完整内容 */
-    prompt: string
-}
+/** 推荐区固定最多展示的条数 */
+const MAX_ROWS = 3
 
-interface SuggestionGroup {
-    title: string
-    items: SuggestionItem[]
-}
-
-interface SuggestionScene {
-    key: string
-    label: string
-    groups: SuggestionGroup[]
-}
-
-const SCENES = (suggestions as { scenes: SuggestionScene[] }).scenes
+const DEFAULT_GROUPS = (defaultSuggestions as { groups: DomainSuggestionGroup[] }).groups
 
 interface Props {
     onPick: (prompt: string) => void
 }
 
 export default function EmptyStateSuggestions({onPick}: Props) {
-    const [sceneKey, setSceneKey] = useState(SCENES[0]?.key ?? 'medical')
+    const activeDomain = useUiStore((s) => s.activeDomain)
     /** null = 不筛选分组 */
     const [groupTitle, setGroupTitle] = useState<string | null>(null)
     const [seed, setSeed] = useState(0)
@@ -42,14 +37,13 @@ export default function EmptyStateSuggestions({onPick}: Props) {
     const [canLeft, setCanLeft] = useState(false)
     const [canRight, setCanRight] = useState(false)
 
-    const scene = useMemo(
-        () => SCENES.find((s) => s.key === sceneKey) ?? SCENES[0],
-        [sceneKey],
-    )
-    const groups = useMemo(
-        () => (scene?.groups ?? []).filter((g) => g.items.length > 0),
-        [scene],
-    )
+    // 有域案例用域案例；未选工作台 / 该域无案例 / 已被裁剪 → 默认池。
+    // 注意用 ?.length 而非 ??：空数组也要回落到默认池，否则会渲染成空壳。
+    const groups = useMemo(() => {
+        const domainGroups = activeDomain ? DOMAIN_SUGGESTIONS_MAP[activeDomain] : undefined
+        return (domainGroups?.length ? domainGroups : DEFAULT_GROUPS).filter((g) => g.items.length > 0)
+    }, [activeDomain])
+
     const activeGroup = groupTitle
         ? groups.find((g) => g.title === groupTitle) ?? null
         : null
@@ -57,23 +51,33 @@ export default function EmptyStateSuggestions({onPick}: Props) {
     useEffect(() => {
         setGroupTitle(null)
         setSeed(0)
-    }, [sceneKey])
+    }, [activeDomain])
 
-    /** 未筛选：每个分组各取一条；已筛选：展示该组全部 */
+    /** 未筛选：按分组轮换各取一条；已筛选：轮换展示该组条目。两者统一最多 3 行 */
     const rows = useMemo(() => {
         if (!groups.length) return []
         if (activeGroup) {
             if (!activeGroup.items.length) return []
-            const offset = seed % activeGroup.items.length
-            return activeGroup.items.map((_, i) => ({
-                group: undefined as string | undefined,
-                item: activeGroup.items[(i + offset) % activeGroup.items.length],
-            }))
+            const items = activeGroup.items
+            const offset = seed % items.length
+            return items
+                .map((_, i) => ({
+                    group: undefined as string | undefined,
+                    item: items[(i + offset) % items.length],
+                }))
+                .slice(0, MAX_ROWS)
         }
-        return groups.map((g) => ({
-            group: g.title as string | undefined,
-            item: g.items[seed % g.items.length],
-        }))
+        const total = groups.length
+        const groupOffset = seed % total
+        return groups
+            .map((_, i) => {
+                const g = groups[(i + groupOffset) % total]
+                return {
+                    group: g.title as string | undefined,
+                    item: g.items[seed % g.items.length],
+                }
+            })
+            .slice(0, MAX_ROWS)
     }, [groups, activeGroup, seed])
 
     const syncArrows = useCallback(() => {
@@ -96,6 +100,9 @@ export default function EmptyStateSuggestions({onPick}: Props) {
         railRef.current?.scrollBy({left: dir * 220, behavior: 'smooth'})
     }
 
+    // 没有案例时不渲染空壳（避免只剩「试一试」标题 + 空列表）
+    if (!groups.length) return null
+
     return (
         <div className="mt-8 w-full">
             <div className="mb-3 flex items-center justify-center gap-4 text-[var(--c-text-secondary)]">
@@ -111,40 +118,6 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                     aria-hidden
                     className="h-px w-[120px] bg-gradient-to-l from-transparent to-[var(--c-border)]"
                 />
-            </div>
-
-            <div
-                role="tablist"
-                aria-label="场景切换"
-                className="flex items-center justify-center gap-[22px] overflow-x-auto
-                 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-                {SCENES.map((s) => {
-                    const active = sceneKey === s.key
-                    return (
-                        <button
-                            key={s.key}
-                            role="tab"
-                            aria-selected={active}
-                            type="button"
-                            onClick={() => setSceneKey(s.key)}
-                            className={`relative inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap
-                              text-[length:var(--fs-md)] transition-colors duration-200 cursor-pointer
-                              ${active
-                                ? 'font-semibold text-[var(--c-accent)]'
-                                : 'font-normal text-[var(--c-text-secondary)] hover:text-[var(--c-text)]'
-                              }`}
-                        >
-                            {s.label}
-                            {active && (
-                                <span
-                                    aria-hidden
-                                    className="pointer-events-none absolute bottom-0 left-1 right-1 h-[2px] rounded-full bg-[var(--c-accent)]"
-                                />
-                            )}
-                        </button>
-                    )
-                })}
             </div>
 
             <div className="relative mt-2">
@@ -181,7 +154,7 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                         const active = activeGroup?.title === g.title
                         return (
                             <button
-                                key={`${scene?.key}-${g.title}`}
+                                key={g.title}
                                 type="button"
                                 aria-pressed={active}
                                 onClick={() => {
@@ -255,15 +228,19 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                                 <span aria-hidden className="h-4 w-px shrink-0 bg-[var(--c-border)]"/>
                             </>
                         )}
-                        <span className={`min-w-0 flex-1 text-[length:var(--fs-md)] leading-[1.55]
+                        {/* 箭头作为文字的内联尾巴，跟随文字行盒基线对齐；
+                            做成独立 flex 子项时会被 items-center/self-start 带偏，
+                            与文字垂直基准不一致（曾出现箭头明显偏高）。 */}
+                        <span className={`min-w-0 text-[length:var(--fs-md)] leading-[1.55]
                           ${row.group ? 'text-[var(--c-text-secondary)]' : 'text-[var(--c-text)]'}`}>
                             {row.item.title || row.item.prompt}
+                            <ArrowUpRight
+                                size={15}
+                                aria-hidden
+                                className="ml-1 inline-block align-middle text-[var(--c-text-tertiary)] transition-colors
+                                 group-hover:text-[var(--c-accent)]"
+                            />
                         </span>
-                        <ChevronRight
-                            size={15}
-                            className="shrink-0 text-[var(--c-text-tertiary)] opacity-0 transition-all
-                             group-hover:translate-x-0.5 group-hover:text-[var(--c-accent)] group-hover:opacity-100"
-                        />
                     </button>
                 ))}
             </div>

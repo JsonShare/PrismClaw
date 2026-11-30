@@ -15,7 +15,7 @@ import type { RichInputHandle } from './RichInput'
 import { collectChips, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
 import QueueBar from './QueueBar'
-import TurnNavigator, { type TurnNavItem } from './TurnNavigator'
+import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
 import { MessageSkeleton } from '../ui/Skeleton'
 import ServerWorkspaceManager from '../file/ServerWorkspaceManager'
 import { UploadQueueModal, UploadTicker, type UploadTask } from '../file/UploadQueue'
@@ -788,19 +788,27 @@ export default function ChatArea({
   const { pinNewQuestion } = scroll
 
   /* ── 轮次快速定位 ────────────────────────────────────────────────
-   * 只在「轮次多于 2 条」且「中间栏宽于内容区默认宽度」时出现：
-   * 中间栏装不下内容列时右侧没有余量，导航会压住正文。
+   * 贴中间栏右缘显示，且只在「轮次多于 2 条」且「内容列右侧真的留出了
+   * 空隙」时出现。空隙必须实测：内容列是 mx-auto + maxWidth，两侧还有
+   * px-8 内边距，用 chatWidth 直接算偏移会在窄栏里把刻度算到正文右缘上
+   * （刻度压字）。这里量内容列右缘到中间栏右缘的真实距离。
    * 当前轮次取视口顶部第一条已读到的用户提问（含 overscan 内的行）。 */
   const areaRef = useRef<HTMLDivElement>(null)
-  const [chatAreaWidth, setChatAreaWidth] = useState(0)
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 内容列右缘 → 中间栏右缘的空隙（px） */
+  const [turnNavGap, setTurnNavGap] = useState(0)
   useEffect(() => {
-    const el = areaRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver((entries) => {
-      const next = entries[0]?.contentRect.width
-      if (typeof next === 'number' && next > 0) setChatAreaWidth(next)
-    })
-    observer.observe(el)
+    const area = areaRef.current
+    const content = contentRef.current
+    if (!area || !content || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const gap = area.getBoundingClientRect().right - content.getBoundingClientRect().right
+      setTurnNavGap(Number.isFinite(gap) ? Math.max(0, Math.round(gap)) : 0)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(area)
+    observer.observe(content)
     return () => observer.disconnect()
   }, [layout])
 
@@ -1138,14 +1146,13 @@ export default function ChatArea({
     <div
       ref={areaRef}
       className="chat-area flex flex-col flex-1 min-w-0 min-h-0 relative"
-      style={{ '--chat-content-w': `${chatWidth}px` } as React.CSSProperties}
     >
       <div
         ref={scrollerRef}
         onScroll={scroll.handleScroll}
         className="chat-scroller flex-1 overflow-y-auto px-4 pt-6 pb-16 md:px-8 md:pt-10 md:pb-24"
       >
-        <div className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
+        <div ref={contentRef} className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
           {isLoadingHistory && items.length === 0 && (
             <div className="pt-4">
               <MessageSkeleton />
@@ -1323,8 +1330,10 @@ export default function ChatArea({
         onClose={() => setUploadQueueOpen(false)}
       />
 
-      {/* 轮次快速定位：轮次 > 2 且中间栏宽于内容区默认宽度时才出现 */}
-      {turnNavItems.length > 2 && chatAreaWidth > chatWidth && (
+      {/* 轮次快速定位：距中间栏右缘留出滚动条宽度 + 呼吸感，不贴边；
+          且内容列右侧留出足够空隙才出现（阈值由 TurnNavigator 统一给出，
+          空隙不足时刻度会压到正文，宁可不显示）。 */}
+      {turnNavItems.length > 2 && turnNavGap >= TURN_NAV_MIN_GAP_PX && (
         <TurnNavigator
           turns={turnNavItems}
           activeIndex={activeTurnIndex}

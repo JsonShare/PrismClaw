@@ -18,7 +18,7 @@ Reply to the user, and write the draft, in the user's language.
 
 Arguments for this call: `$ARGUMENTS`
 
-When the arguments start with `config`, `clean` or `update`, or the user asks to change a setting, clean up pages or update this skill: read `~/.prismclaw/assets/skills/answer-me-with-html/references/settings.md` and follow it. That turn produces no page.
+When the arguments start with `config`, `clean` or `update`, or the user asks to change a setting, clean up pages or update this skill: read `~/.prismclaw/assets/skills/explainer-page/references/settings.md` and follow it. That turn produces no page.
 
 ## 1. Decide: produce a page or not
 
@@ -54,12 +54,12 @@ If the context contains the `[explainer-page always-on]` reminder (or the legacy
 The CLI is bundled in this skill's directory: `scripts/am.mjs`, a single file with no dependencies to install; it needs only Node.js 20+. If `node` is not found or is older than v20, tell the user, show them the exact command to install the Node.js LTS (macOS `brew install node`, Windows `winget install OpenJS.NodeJS.LTS`, otherwise nvm, which adds lines to the shell profile), and run it only after they agree, then check `node --version` again. If they say no or it still fails, stop and tell them. Below, `am` always means:
 
 ```bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/answer-me-with-html/scripts/am.mjs
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs
 ```
 
 The Bash tool exports `PRISMCLAW_OUTBOX_DIR`, this session's outbox directory, and the file tools can reach the same place. Keep the prefix: the default `~/.answer-me-with-html` is outside the session workspace, so the `edit` tool can report `文件不存在` for a draft the CLI just saved. `$PWD` is only a fallback; in PrismClaw it may be the backend working directory, so do not rely on it when `PRISMCLAW_OUTBOX_DIR` is set.
 
-In Claude Code, `${CLAUDE_SKILL_DIR}` is replaced with this skill's directory. On this host that token is not defined: the skill runs from `~/.prismclaw/assets/skills/answer-me-with-html`, and every command and reference path in this file already uses that path. Run them as written, and check it once with `test -f ~/.prismclaw/assets/skills/answer-me-with-html/scripts/am.mjs`. Do not put the directory in a shell variable and reuse it in a later call: the Bash tool keeps no variable between calls, so a `SKILL_DIR` set in one call is empty in the next.
+In Claude Code, `${CLAUDE_SKILL_DIR}` is replaced with this skill's directory. On this host that token is not defined: the skill runs from `~/.prismclaw/assets/skills/explainer-page`, and every command and reference path in this file already uses that path. Run them as written, and check it once with `test -f ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs`. Do not put the directory in a shell variable and reuse it in a later call: the Bash tool keeps no variable between calls, so a `SKILL_DIR` set in one call is empty in the next.
 
 Keep the `AM_HOME` prefix above and add no output flag: it keeps `drafts/` and `pages/` under `<workspace>/.answer-me-with-html`, where the file tools can read and edit them. Do not fall back to the home-directory default on this host. If the CLI still cannot write there, it saves the page in a private folder in the system temporary folder and says so on a `!` line; the system may clear that folder. Add `-o "<absolute-workspace-path>/.tmp/answers/topic.html"` to `render -` before the heredoc only when the user wants the page in a specific workspace folder or the render fails with `Cannot write the page`. `-o` names an HTML file, not a folder; the CLI creates missing parent directories.
 
@@ -69,7 +69,7 @@ Keep the `AM_HOME` prefix above and add no output flag: it keeps `drafts/` and `
 3. Render in one go with a heredoc:
 
 ````bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/answer-me-with-html/scripts/am.mjs render - <<'AM_EOF'
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs render - <<'AM_EOF'
 ---
 title: Title
 ---
@@ -98,7 +98,7 @@ AM_EOF
 When a page already exists and only one panel needs to change, do not rewrite the whole page. Take the source draft from the HTML's `#am-source`, replace only the matching `##` section, and overwrite the page in place:
 
 ````bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/answer-me-with-html/scripts/am.mjs patch page.html --panel "Panel title" <<'AM_EOF'
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs patch page.html --panel "Panel title" <<'AM_EOF'
 ## A Panel title
 New content
 AM_EOF
@@ -207,4 +207,4 @@ Every sentence on the page gives the reader one fact they need. The idea comes f
 
 Use only when the user explicitly asks for a video ("make a video", "explain it as a video", "3b1b style", "explainer video"). Do not produce a video unasked in always-on mode either.
 
-Before you write a video draft, read `~/.prismclaw/assets/skills/answer-me-with-html/references/video.md` and follow it.
+Before you write a video draft, read `~/.prismclaw/assets/skills/explainer-page/references/video.md` and follow it.

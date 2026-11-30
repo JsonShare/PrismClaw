@@ -4,8 +4,6 @@ name_zh: 专利工作流
 description: >
   专利领域工作流。覆盖 FTO 自由实施、侵权分流、发明交底书收案、权利要求结构检查。触发条件：'专利'、'FTO'、'侵权'、'infringement'、'发明交底'、'invention disclosure'、'权利要求'、'claim draft'。
 category: 知识产权
-invocation_policy: user_only
-priority: 10
 ---
 
 # ip-patent-workflow

@@ -4,7 +4,6 @@ name_zh: 处方安全工作流
 description: >
   处方安全工作流入口。覆盖处方审查、药物相互作用检查、剂量调整、特殊人群评估及疗程合理性判断。触发条件：'处方'、'药物审查'、'用药安全'、'drug interaction'、'prescription'。
 category: 临床诊疗
-invocation_policy: user_only
 ---
 
 # prescription-safety-workflow

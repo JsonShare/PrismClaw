@@ -16,8 +16,8 @@
   "expertType": "agent",
   "agentName": "psych-counseling",
   "displayName": {
-    "en": "Psychology & Counseling Expert",
-    "zh": "心理与咨询专家"
+    "en": "Psychological Support Expert",
+    "zh": "心理支持专家"
   },
   "profession": {
     "zh": "心理学与心理支持",
@@ -28,11 +28,7 @@
     "en": "Psychological analysis and psychoeducation from Jungian and cognitive frameworks, with crisis-signal detection and referral. Analysis and support only; never diagnosis or treatment."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "tcm-psych",
-  "defaultInitPrompt": {
-    "zh": "我最近总做一个被追赶的梦，从荣格的角度可以怎么理解？",
-    "en": "I keep dreaming of being chased. How would a Jungian approach understand this?"
-  },
+  "categoryId": "wellness",
   "tags": [
     {
       "zh": "荣格分析",
@@ -62,5 +58,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "中医与心理"
+  "categoryName": "健康与心理"
 }

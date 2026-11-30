@@ -5,7 +5,6 @@ description: >
   庭审准备工作流。按诉状/答辩状结构分节起草法律文书。触发条件：'庭审准备'、'起草诉状'、'起草答辩状'、'brief section'、'开庭准备'。
   不适用：律师函与谈判、案件立项与组合管理（见 litigation-demand-workflow、litigation-matter-workflow）。
 category: 争议诉讼
-invocation_policy: user_only
 ---
 
 # litigation-trial-workflow

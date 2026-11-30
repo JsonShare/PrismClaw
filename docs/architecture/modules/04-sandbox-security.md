@@ -128,7 +128,7 @@
 4. RuleGate.check() — L0 静态规则（在 executor 中调用）
 ```
 
-归属门控在会话作用域存在时生效：`NoExpertScope` 按「显式勾选技能所属包」放行专家归属工具，`ActiveScope` 按专家包 + 勾选包放行，`RejectedScope` 的集合为空即全拒。只有 `session_scope is None`（headless / 装配未就绪）才不做归属限制。语义见 [03-expert-system.md](03-expert-system.md) 的作用域一节。
+归属门控在会话作用域存在时生效：`Scope(kind="none")` 按本轮正文 chips 所属包放行专家归属工具，`Scope(kind="expert")` 按专家包 + 本轮 chips 包放行，`Scope(kind="rejected")` 的集合为空即全拒。新 run 不读取 header 旧选择拼授权；确认与恢复续跑沿用会话投影。只有 `session_scope is None`（headless / 装配未就绪）才不做归属限制。语义见 [03-expert-system.md](03-expert-system.md) 的作用域一节。
 
 需要用户确认的场景由**任务级确认状态机**承担：`awaiting_risk_confirmation` /
 `awaiting_confirmation` + `confirmation_decision` 写入任务状态，前端确认条解析后继续执行。

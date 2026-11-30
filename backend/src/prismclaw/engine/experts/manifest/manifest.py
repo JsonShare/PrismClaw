@@ -14,15 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from prismclaw.engine.experts.registry.identity import is_valid_expert_name
 
 
-class ExpertAuthor(BaseModel):
-    """专家包作者信息。"""
-
-    name: str | None = None
-    email: str | None = None
-    url: str | None = None
-
-    model_config = ConfigDict(extra="ignore")
-
 
 class CommandMetadata(BaseModel):
     """命令元数据。
@@ -63,7 +54,6 @@ class ExpertManifest(BaseModel):
     name: str
     version: str | None = None
     description: str | None = None
-    author: ExpertAuthor | None = None
     dependencies: list[str] | None = None  # 非空字符串形式的包名列表
     expert_type: Literal["agent", "team"] | None = Field(default=None, alias="expertType")
     agent_name: str | None = Field(default=None, alias="agentName")
@@ -72,7 +62,6 @@ class ExpertManifest(BaseModel):
     category_id: str | None = Field(default=None, alias="categoryId")
     category_name: str | None = Field(default=None, alias="categoryName")
 
-    hooks: str | dict[str, Any] | list[Any] | None = None
     commands: str | list[str] | dict[str, CommandMetadata] | None = None
     agents: str | list[str] | None = None
     skills: str | list[str] | None = None

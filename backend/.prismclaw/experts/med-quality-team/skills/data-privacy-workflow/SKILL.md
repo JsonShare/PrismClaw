@@ -3,8 +3,7 @@ name: data-privacy-workflow
 name_zh: 数据隐私工作流
 description: >
   数据隐私工作流入口。覆盖数据处理活动审查、隐私风险评估、数据主体权利管理和跨境数据传输合规。触发条件：'数据隐私'、'个人信息保护'、'数据处理'。
-category: 医疗合规
-invocation_policy: user_only
+category: 医疗合规审计
 ---
 
 # data-privacy-workflow

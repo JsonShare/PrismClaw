@@ -3,7 +3,6 @@ name: informatics-med-playbook
 name_zh: 医疗信息化专家执业资料
 description: >
   本包的命令流程、执业档案、MCP 配置记录与领域文档，按主题按需读取。命令仅作流程参考，不注册为斜杠命令。
-invocation_policy: user_only
 category: 医疗信息化专家
 ---
 

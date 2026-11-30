@@ -28,7 +28,7 @@ _SEMVER_RE = re.compile(
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
 _HOOK_MCP_KEYS = frozenset({"hooks", "mcp", "mcpServers", "mcp_servers"})
-_COMMAND_LSP_KEYS = frozenset({"commands", ".lsp.json", "lsp", "lspServers", "lsp_servers"})
+_LSP_KEYS = frozenset({".lsp.json", "lsp", "lspServers", "lsp_servers"})
 _AGENT_TOOLS_KEYS = frozenset({"tools", "allowed_tools", "allowedTools"})
 _AGENT_FIELD_ALIASES = {
     "preloadSkills": "preload_skills",
@@ -71,6 +71,7 @@ class ExpertPackageManifest(BaseModel):
     name: str
     version: str
     description: str = Field(min_length=1)
+    license: str | None = None
     expert_type: Literal["agent", "team"] = Field(alias="expertType")
     agent_name: str = Field(alias="agentName", min_length=1)
     agents: list[str] | None = None
@@ -84,10 +85,8 @@ class ExpertPackageManifest(BaseModel):
     avatar: str = Field(min_length=1)
     category_id: str = Field(alias="categoryId", min_length=1)
     category_name: str = Field(alias="categoryName", min_length=1)
-    default_init_prompt: ExpertLocalizedText = Field(alias="defaultInitPrompt")
     tags: list[str | ExpertLocalizedText] | None = None
     quick_prompts: list[ExpertLocalizedText] | None = Field(default=None, alias="quickPrompts")
-    expert: str | None = None
 
 
 def _raise_invalid(field: str, message: str, **detail: object) -> NoReturn:
@@ -134,22 +133,21 @@ def _validate_forbidden_declarations(install_path: Path, raw: dict[str, Any]) ->
             },
         )
 
-    command_lsp_fields = sorted(_COMMAND_LSP_KEYS & raw.keys())
-    command_lsp_paths = [
+    lsp_fields = sorted(_LSP_KEYS & raw.keys())
+    lsp_paths = [
         path
         for path in (
-            install_path / "commands",
             install_path / ".lsp.json",
             install_path / ".plugin" / ".lsp.json",
         )
         if path.exists()
     ]
-    if command_lsp_fields or command_lsp_paths:
+    if lsp_fields or lsp_paths:
         _raise_invalid(
-            "commands/.lsp.json",
-            "Expert packages must not declare commands or LSP servers",
-            fields=command_lsp_fields,
-            paths=[str(path) for path in command_lsp_paths],
+            ".lsp.json",
+            "Expert packages must not declare LSP servers",
+            fields=lsp_fields,
+            paths=[str(path) for path in lsp_paths],
         )
 
 
@@ -168,14 +166,6 @@ def _validate_display_and_team(manifest: ExpertPackageManifest) -> None:
             "agentName",
             "agentName must be business-specific, not the generic 'team-lead'",
         )
-    if manifest.expert is not None and manifest.expert != manifest.name:
-        _raise_invalid(
-            "expert",
-            "expert must equal name when present",
-            expert=manifest.expert,
-            name=manifest.name,
-        )
-
     description = manifest.display_description
     zh_description = description if isinstance(description, str) else description.zh
     if not 40 <= len(zh_description) <= 50:
@@ -195,11 +185,6 @@ def _validate_display_and_team(manifest: ExpertPackageManifest) -> None:
     ):
         if values is None or len(values) != 3:
             _raise_invalid(field_name, f"{field_name} must contain exactly 3 items")
-    if manifest.quick_prompts is None or manifest.default_init_prompt != manifest.quick_prompts[0]:
-        _raise_invalid(
-            "defaultInitPrompt",
-            "defaultInitPrompt must equal the first quickPrompts item",
-        )
 
     if manifest.expert_type != "team":
         return

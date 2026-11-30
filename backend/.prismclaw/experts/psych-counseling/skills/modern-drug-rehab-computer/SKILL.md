@@ -3,8 +3,6 @@ name: modern-drug-rehab-computer
 name_zh: 成瘾康复知识
 description: Comprehensive knowledge system for addiction recovery environments, supporting both residential and outpatient (IOP/PHP) patients. Expert in evidence-based treatment modalities (CBT, DBT, MI, EMDR, MAT), recovery resources, coping strategies, crisis intervention, family systems, and holistic wellness. Activate on "rehab", "addiction recovery", "substance abuse", "treatment center", "IOP", "PHP", "detox", "sobriety support", "MAT", "Suboxone", "methadone", "12 step", "SMART Recovery". NOT for prescribing medications (consult medical professionals), emergency overdose situations (call 911), or replacing licensed counselors/therapists.
 category: 心理健康
-invocation_policy: auto
-priority: 8
 allowed-tools: Read,Write,Edit,WebFetch,WebSearch
 metadata:
   category: Lifestyle & Personal

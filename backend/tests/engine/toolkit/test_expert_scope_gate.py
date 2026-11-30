@@ -21,7 +21,7 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
 from prismclaw.engine.execution.dispatch.execution_entry import (
     execute_preflighted_tool_calls,
 )
-from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, NoExpertScope
+from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.hooks import HookDispatcher, HookEvent
 from prismclaw.engine.hooks.handlers import HookHandler
 from prismclaw.engine.hooks.schema import HookContext, HookResult
@@ -37,7 +37,8 @@ def _ctx(scope: frozenset[str] | None) -> ToolContext:
     session_scope = (
         None
         if scope is None
-        else NoExpertScope(
+        else Scope(
+            kind="none",
             tool_surface=UNRESTRICTED_SURFACE,
             tool_owners=scope,
             member=False,

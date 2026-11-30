@@ -9,7 +9,6 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SubagentDiscoveryRuntime,
     ToolDiscoveryRuntime,
 )
-from prismclaw.engine.experts.scope import tool_surface_of
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
 from prismclaw.schema.services.skills import SkillInvocationState
@@ -264,7 +263,7 @@ class ToolSearchTool:
             discovered_tools=discovered_tools,
             subagent_depth=context.subagent_depth,
             headless=_coerce_headless(context),
-            tool_surface=tool_surface_of(scope),
+            tool_surface=scope.tool_surface if scope is not None else None,
         )
         matches = self._runtime.search_visible_surface(
             query,
@@ -341,12 +340,18 @@ class SkillSearchTool:
         query = args.get("query", "")
         if not isinstance(query, str) or not query.strip():
             return error_result(call_id, "缺少必填参数 'query'")
+        view = context.skill_view()
         matches = self._runtime.search(
-            query, workspace_path=context.workspace_path, limit=5
+            query,
+            surface=view.surface,
+            workspace_path=context.workspace_path,
+            limit=5,
         )
         if not matches:
             # 0 结果兜底：列出全部技能，避免模型盲目重试同一 query 触发 doom-loop
-            all_skills = self._runtime.list_all(workspace_path=context.workspace_path)
+            all_skills = self._runtime.list_all(
+                surface=view.surface, workspace_path=context.workspace_path
+            )
             return text_result(call_id, _render_skill_fallback(query, all_skills))
         return text_result(call_id, _render_skill_matches(query, matches))
 

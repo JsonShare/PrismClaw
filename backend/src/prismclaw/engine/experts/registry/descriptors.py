@@ -39,9 +39,6 @@ class ExpertDescriptor(BaseDescriptor):
     namespace: str = ""
     root_path: Path | None = None
     skills: list[SkillManifest] = field(default_factory=list)
-    # 继承的全局基础技能：注册为全局能力（不加专家前缀、expert_name=None），
-    # 与本包自有 skills 分开持有，避免污染包级技能清单。
-    inherited_skills: list[SkillManifest] = field(default_factory=list)
     agents: list[AgentManifest] = field(default_factory=list)
     commands: list[ExpertCommandCapability] = field(default_factory=list)
     output_styles: dict[str, str] = field(default_factory=dict)
@@ -53,9 +50,11 @@ class ExpertDescriptor(BaseDescriptor):
 
 
 @dataclass(slots=True)
-class SkillDescriptor(BaseDescriptor):
+class SkillDescriptor:
     kind: Literal["skill"] = field(default="skill", init=False)
-    manifest: SkillManifest | None = None
+    manifest: SkillManifest
+    expert_name: str | None = None
+    origin: str | None = None
     # v5 渐进式披露:延迟 content pipeline 参数
     # 从 SkillManifest.pipeline_context 复制，供 body 按需加载时使用。
     pipeline_context: dict[str, Any] = field(default_factory=dict)

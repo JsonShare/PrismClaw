@@ -4,7 +4,6 @@ name_zh: 商标工作流
 description: >
   商标领域工作流。覆盖停止侵权函、商标查询 clearance、平台下架三环节。触发条件：'商标'、'trademark'、'cease and desist'、'商标查询'、'平台下架'、'takedown'。
 category: 知识产权
-invocation_policy: user_only
 ---
 
 # ip-trademark-workflow

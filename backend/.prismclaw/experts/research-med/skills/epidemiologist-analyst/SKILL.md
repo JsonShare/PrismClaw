@@ -9,8 +9,6 @@ description: >-
   Evaluates: Transmission dynamics, risk factors, causality, population health impact,
   intervention effectiveness.
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

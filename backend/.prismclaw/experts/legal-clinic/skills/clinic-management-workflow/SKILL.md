@@ -5,7 +5,6 @@ description: >
   法律诊所管理工作流。覆盖学期 onboarding 指南、RAMP 能力分级、学期末交接。触发条件：'诊所学期启动'、'RAMP'、'学期交接'、'诊所管理'。
   不适用：单个案件的文书、研究与期限作业（见 clinic-case-workflow）。
 category: 法律诊所
-invocation_policy: user_only
 ---
 
 # clinic-management-workflow

@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING, Any
 from prismclaw.engine.execution.capabilities.catalog import (
     AgentCatalogEntry,
     RuntimeCatalog,
+    SkillCatalogEntry,
     ToolCatalogEntry,
 )
-from prismclaw.runtime.skills.eligibility import is_model_visible
 from prismclaw.schema.services.skills import SkillInvocationState
 
 if TYPE_CHECKING:
+    from prismclaw.engine.execution.capabilities.view import SkillSurface
     from prismclaw.engine.experts.scope import ToolSurface
 
 _QUERY_TOKEN_RE = re.compile(r"[a-z0-9_:+.-]+|[\u4e00-\u9fff]+")
@@ -178,6 +179,7 @@ class SkillDiscoveryRuntime:
         self,
         query: str,
         *,
+        surface: SkillSurface,
         workspace_path: Path,
         limit: int = 5,
     ) -> list[SkillDiscoveryEntry]:
@@ -188,11 +190,7 @@ class SkillDiscoveryRuntime:
         _ = workspace_path
         tokens = _tokenize_query(query)
         matches: list[SkillDiscoveryEntry] = []
-        candidates = [
-            entry for entry in self._catalog.list_skill_entries()
-            if is_model_visible(entry.manifest)
-        ]
-        for skill in candidates:
+        for skill in self._candidates(surface):
             score = _score_text(
                 tokens,
                 skill.name,
@@ -219,17 +217,14 @@ class SkillDiscoveryRuntime:
     def list_all(
         self,
         *,
+        surface: SkillSurface,
         workspace_path: Path,
         limit: int = 40,
     ) -> list[SkillDiscoveryEntry]:
         """无关键词兜底：返回全部技能（0 结果时由 SkillSearchTool 调用，避免模型盲目重试）。"""
         _ = workspace_path
         entries: list[SkillDiscoveryEntry] = []
-        candidates = [
-            entry for entry in self._catalog.list_skill_entries()
-            if is_model_visible(entry.manifest)
-        ]
-        for skill in candidates:
+        for skill in self._candidates(surface):
             entries.append(
                 SkillDiscoveryEntry(
                     name=skill.name,
@@ -242,6 +237,12 @@ class SkillDiscoveryRuntime:
             )
         entries.sort(key=lambda item: item.name)
         return entries[:limit]
+
+    def _candidates(self, surface: SkillSurface) -> list[SkillCatalogEntry]:
+        metadata = {
+            id(entry.manifest): entry for entry in self._catalog.list_skill_entries()
+        }
+        return [metadata[id(manifest)] for manifest in surface.by_name.values()]
 
 
 class SubagentDiscoveryRuntime:

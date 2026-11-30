@@ -3,8 +3,6 @@ name: sino-interpreter
 name_zh: 统计结果通俗化解读
 description: 将统计结果转化为通俗语言（Plain Language）。触发词：「解释一下结果」「这个p值什么意思」「效应量大不大」「通俗话说」「写论文结论」。注意：不执行统计分析（那是上游分析Skills）、不生成图表（那是chart-generator）、不撰写完整报告（那是report-export）。两种场景：论文结果撰写（专业但易懂）、医患沟通（完全通俗）。效应量优先于P值，禁止「证明/证实/显著」等词。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 1.0.1
 ---
 

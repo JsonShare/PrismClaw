@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -331,7 +331,12 @@ class ExpertBundle:
     expert_registry: ExpertRegistry | None = None
     capability_policy_registry: CapabilityPolicyRegistry | None = None
 
-    def build_session_scope(self, header: SessionHeader) -> Scope:
+    def build_session_scope(
+        self,
+        header: SessionHeader,
+        *,
+        selected_skill_ids: Iterable[str] | None = None,
+    ) -> Scope:
         from prismclaw.engine.experts.scope import build_session_scope
 
         if self.environment_catalog is None:
@@ -339,6 +344,7 @@ class ExpertBundle:
         return build_session_scope(
             header,
             self.environment_catalog.snapshot(),
+            selected_skill_ids=selected_skill_ids,
         )
 
 

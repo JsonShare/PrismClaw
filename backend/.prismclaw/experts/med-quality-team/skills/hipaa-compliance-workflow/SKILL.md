@@ -3,9 +3,7 @@ name: hipaa-compliance-workflow
 name_zh: HIPAA 合规工作流
 description: >
   HIPAA 合规工作流入口。覆盖隐私规则审查、安全规则审查、违规通知规则审查及合规差距分析。仅适用美国 HIPAA 体系；中国境内合规不使用本技能。触发条件：'HIPAA'、'隐私规则'、'安全规则'、'BAA'。
-category: 医疗合规
-invocation_policy: auto
-priority: 10
+category: 医疗合规审计
 ---
 
 # hipaa-compliance-workflow

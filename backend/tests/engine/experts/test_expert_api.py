@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, call
 
 import pytest
 from fastapi import FastAPI
@@ -13,18 +14,31 @@ from tests.engine.session_store import FakeRedisSessionStore
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.session_router import SessionRouter
 from prismclaw.app.web import routes as web_routes
+from prismclaw.app.web.connection import ConnectionRegistry
+from prismclaw.app.web.routers import experts as experts_router
 from prismclaw.app.web.routers import skills as skills_router
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
+from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
+from prismclaw.engine.execution.capabilities.assembly import assemble_capability_catalog
+from prismclaw.engine.execution.capabilities.catalog import SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
+from prismclaw.engine.execution.capabilities.view import derive_skill_view
+from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageLoadResult
 from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import (
     ExpertRegistry,
     ExpertRegistryIssue,
 )
+from prismclaw.engine.experts.scope import build_session_scope
 from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
+from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
-from prismclaw.schema.services.skills import SkillManifest
+from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 SESSION_ID = "web:tester:default:session-1"
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
+EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
+BASE_SKILLS_ROOT = BACKEND_ROOT / ".prismclaw" / "skills"
 
 
 def _expert_package(
@@ -54,6 +68,7 @@ def _expert_package(
         "name": name,
         "version": "1.0.0",
         "description": f"{name} package description",
+        "license": "Apache-2.0",
         "expertType": expert_type,
         "agentName": f"{name}-lead",
         "displayName": display_name,
@@ -64,7 +79,6 @@ def _expert_package(
         "avatar": "avatars/lead.png",
         "categoryId": "test",
         "categoryName": "测试分组",
-        "defaultInitPrompt": {"en": "Start", "zh": "开始"},
         "tags": ["test", "demo", "expert"],
         "quickPrompts": [
             {"en": "Start", "zh": "开始"},
@@ -101,8 +115,7 @@ def api_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[TestClient, FakeRedisSessionStore]:
     writer = _expert_package(tmp_path, "writer", skills=("draft",))
-    # 继承的全局基础技能：应以独立的 base 组出现在技能目录中。
-    writer.inherited_skills = [
+    global_skills = [
         SkillManifest(name="pdf", name_zh="PDF 处理", description="pdf base skill")
     ]
     team = _expert_package(tmp_path, "clinical-team", expert_type="team")
@@ -112,9 +125,33 @@ def api_client(
         "research",
         skills=("search", "disabled", *(f"skill-{index}" for index in range(21))),
     )
+    categories = {
+        "search": "信息检索",
+        "skill-0": "文档生成",
+        "skill-1": "信息检索",
+        "skill-2": "数据分析",
+        "skill-3": "文档生成",
+        "skill-4": "事实核查",
+        "skill-5": "研究规划",
+        "skill-6": "事实核查",
+    }
+    for skill in research.skills:
+        skill.category = categories.get(skill.name)
+    research.skills.extend(
+        [
+            SkillManifest(name="research-playbook", category="研究专家"),
+            SkillManifest(name="uncategorized"),
+            SkillManifest(name="blank-category", category="   "),
+        ]
+    )
     experts = [writer, team, disabled, research]
+    extension_manager = ExtensionManager()
+    extension_manager.load_from_load_result(
+        PackageLoadResult(enabled=experts, global_skills=global_skills)
+    )
     builtin = ExpertRegistry(
         experts,
+        global_skills=global_skills,
         issues=[
             ExpertRegistryIssue(
                 code="manifest_parse",
@@ -163,8 +200,10 @@ def api_client(
     app.state.web_deps = SimpleNamespace(
         session_store=store,
         session_router=session_router,
+        connection_registry=ConnectionRegistry(),
         runner_deps=SimpleNamespace(
             expert=SimpleNamespace(
+                extension_manager=extension_manager,
                 expert_registry=builtin,
                 capability_policy_registry=states,
             )
@@ -195,17 +234,67 @@ def test_expert_list_and_read_only_detail_include_display_fields(
     assert rows[0]["displayName"]["zh"] == "clinical-team 展示名"
     assert rows[0]["profession"]["en"] == "clinical-team"
     assert rows[0]["description"]
+    assert rows[0]["license"] == "Apache-2.0"
     assert rows[0]["avatarUrl"] == "/api/experts/clinical-team/avatar"
     assert rows[0]["members"][0]["role"] == "lead"
+    assert rows[0]["ability_categories"] == []
+    assert rows[0]["category_id"] == "test"
+    assert rows[0]["category_name"] == "测试分组"
+    assert rows[1]["ability_categories"] == [
+        "信息检索",
+        "文档生成",
+        "数据分析",
+        "事实核查",
+        "研究规划",
+    ]
+    assert rows[2]["ability_categories"] == []
+    assert all(
+        isinstance(row["category_id"], str)
+        and isinstance(row["category_name"], str)
+        and "skills" not in row
+        and "skill_count" not in row
+        for row in rows
+    )
+    assert "research-playbook" not in json.dumps(rows[1], ensure_ascii=False)
 
     detail = client.get("/api/experts/writer")
 
     assert detail.status_code == 200
-    assert detail.json()["displayName"]["zh"] == "writer 展示名"
-    assert detail.json()["skills"] == [
-        {"id": "writer:draft", "name": "draft", "description": "draft description"}
-    ]
-    assert detail.json()["prompt"] == "writer persona prompt"
+    assert detail.json() == rows[2]
+    assert "skills" not in detail.json()
+    assert "skill_count" not in detail.json()
+    assert "prompt" not in detail.json()
+    assert "draft" not in json.dumps(detail.json(), ensure_ascii=False)
+
+
+@pytest.mark.asyncio
+async def test_shipped_packages_expose_expected_ability_categories() -> None:
+    """真实目录装配验证分类口径，不用 API fixture 臆造 shipped package 结论。"""
+    result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
+
+    assert result.errors == []
+    packages = {package.name: package for package in result.enabled}
+    expected_counts = {
+        "legal-team": 9,
+        "psych-counseling": 1,
+        "tcm-classics": 1,
+        "wellness-med": 1,
+    }
+    for name, expected_count in expected_counts.items():
+        package = packages[name]
+        summary = experts_router._summary(
+            package, experts_router._expert_manifest(package)
+        )
+        assert len(summary.ability_categories) == expected_count
+        assert len(summary.ability_categories) == len(set(summary.ability_categories))
+        assert isinstance(summary.category_id, str)
+        assert isinstance(summary.category_name, str)
+
+    ai_law = packages["ai-law"]
+    ai_law_summary = experts_router._summary(
+        ai_law, experts_router._expert_manifest(ai_law)
+    )
+    assert ai_law_summary.ability_categories == ["AI 治理"]
 
 
 def test_create_session_selects_expert_and_session_detail_returns_state(
@@ -259,6 +348,56 @@ def test_switch_and_cancel_expert_return_authoritative_state(
     assert persisted.header.last_user_prompt_expert_selection == "clinical-team"
 
 
+def test_successful_select_and_cancel_broadcast_expert_state_changed(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = api_client
+    broadcast = AsyncMock(return_value=0)
+    monkeypatch.setattr(experts_router, "broadcast_to_user", broadcast)
+
+    selected = client.post(
+        f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "writer"}
+    )
+    cancelled = client.delete(f"/api/sessions/{SESSION_ID}/expert")
+
+    assert selected.status_code == 200
+    assert cancelled.status_code == 200
+    assert broadcast.await_args_list == [
+        call(
+            client.app,
+            "tester",
+            "expert.state_changed",
+            {"session_id": SESSION_ID},
+        ),
+        call(
+            client.app,
+            "tester",
+            "expert.state_changed",
+            {"session_id": SESSION_ID},
+        ),
+    ]
+
+
+def test_failed_select_and_cancel_do_not_broadcast(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = api_client
+    broadcast = AsyncMock(return_value=0)
+    monkeypatch.setattr(experts_router, "broadcast_to_user", broadcast)
+
+    selected = client.post(
+        f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "missing"}
+    )
+    cancelled = client.delete("/api/sessions/missing-session/expert")
+
+    assert selected.status_code == 404
+    assert _error_code(selected) == "EXPERT_NOT_FOUND"
+    assert cancelled.status_code == 404
+    broadcast.assert_not_awaited()
+
+
 def test_expert_avatar_served_from_manifest_path(
     api_client: tuple[TestClient, FakeRedisSessionStore], tmp_path: Path
 ) -> None:
@@ -272,6 +411,36 @@ def test_expert_avatar_served_from_manifest_path(
     avatar.write_bytes(b"\x89PNG\r\n\x1a\n")
 
     served = client.get("/api/experts/writer/avatar")
+    assert served.status_code == 200
+    assert served.content == b"\x89PNG\r\n\x1a\n"
+
+
+def test_expert_member_avatar_served_from_manifest_path(
+    api_client: tuple[TestClient, FakeRedisSessionStore], tmp_path: Path
+) -> None:
+    """成员头像按 members[].avatar 取文件；成员不存在或文件缺失时 404。"""
+    client, _ = api_client
+
+    listed = client.get("/api/experts").json()
+    team = next(item for item in listed if item["id"] == "clinical-team")
+    assert team["members"][0]["avatarUrl"].startswith(
+        "/api/experts/clinical-team/members/clinical-team-lead/avatar"
+    )
+    # quickPrompts 直接透传给详情弹窗，固定 3 条
+    assert [p["zh"] for p in team["quickPrompts"]] == ["开始", "继续", "收尾"]
+
+    assert (
+        client.get("/api/experts/clinical-team/members/clinical-team-lead/avatar").status_code
+        == 404
+    )
+    assert client.get("/api/experts/clinical-team/members/unknown/avatar").status_code == 404
+    assert client.get("/api/experts/writer/members/whatever/avatar").status_code == 404
+
+    avatar = tmp_path / "experts" / "clinical-team" / "avatars" / "lead.png"
+    avatar.parent.mkdir(parents=True, exist_ok=True)
+    avatar.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    served = client.get("/api/experts/clinical-team/members/clinical-team-lead/avatar")
     assert served.status_code == 200
     assert served.content == b"\x89PNG\r\n\x1a\n"
 
@@ -302,35 +471,101 @@ def test_skill_list_is_grouped_by_package_and_filters_disabled(
     assert base["skills"][0]["name_zh"] == "PDF 处理"
 
 
-def test_skill_list_carries_expert_category(
+@pytest.mark.asyncio
+async def test_skill_list_base_group_contains_all_shipped_global_skills(
     api_client: tuple[TestClient, FakeRedisSessionStore],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``/api/skills/list`` 需下发专家分组字段。
+    result = await assemble_expert_load_result(
+        directories=[], extra_skill_dirs=[BASE_SKILLS_ROOT]
+    )
+    assert result.errors == []
+    client, _ = api_client
+    extension_manager = client.app.state.web_deps.runner_deps.expert.extension_manager
+    extension_manager.load_from_load_result(result)
+    web_deps = client.app.state.web_deps
+    web_deps.settings_full = SimpleNamespace(
+        skills=SimpleNamespace(asset_skills_dir=str(BASE_SKILLS_ROOT))
+    )
+    web_deps.skill_origin_fns = {
+        "classify_skill_origin": lambda *_a, **_kw: SkillSource.BUNDLED,
+        "classify_skill_group_path": lambda *_a, **_kw: ["assets"],
+        "classify_skill_group_label": lambda *_a, **_kw: "内置",
+    }
+    web_deps.runner_deps.capability_catalog = assemble_capability_catalog(
+        extension_manager=extension_manager
+    )
 
-    该接口从 ``ExpertPackage.manifest``（精简版 ExpertManifest）读取分组，
-    曾因该模型未保留 categoryId 而在运行时报 AttributeError；
-    本用例锁定字段可读且值正确。技能来源相关依赖在此打桩，
-    只验证分组字段这一条链路。
-    """
+    async def _runner_deps(*_args: object, **_kwargs: object) -> object:
+        return web_deps.runner_deps
+
+    web_deps.workspace_runner_deps_fn = _runner_deps
+    monkeypatch.setattr(
+        skills_router, "_resolve_workspace_root", lambda **_kw: tmp_path
+    )
+
+    response = client.get("/api/skills")
+
+    assert response.status_code == 200
+    base = next(group for group in response.json() if group["expert_name"] == "base")
+    assert len(base["skills"]) == 15
+    assert {skill["id"] for skill in base["skills"]} == {
+        skill.name for skill in result.global_skills
+    }
+
+    listed = client.get("/api/skills/list")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 15
+    assert {skill["id"] for skill in listed.json()} == {
+        skill.name for skill in result.global_skills
+    }
+    assert all(skill["expert_name"] is None for skill in listed.json())
+
+    all_skills = client.get("/api/skills/list?scope=all")
+    assert all_skills.status_code == 200
+    all_ids = {skill["id"] for skill in all_skills.json()}
+    assert {skill.name for skill in result.global_skills} <= all_ids
+    assert "writer:draft" in all_ids
+
+
+def test_skill_list_carries_expert_category_and_qualified_identity(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """列表与详情按 qualified id 区分跨包同名技能，并保留专家分组字段。"""
     client, _ = api_client
     builtin = ExpertRegistry(
         [_expert_package(tmp_path, "category-probe", skills=("draft",))],
     )
-    entry = SimpleNamespace(
-        manifest=SkillManifest(
-            name="draft",
-            name_zh="草稿",
-            description="draft skill",
-            category="文档处理",
+    entries = [
+        SimpleNamespace(
+            manifest=SkillManifest(
+                name="draft",
+                name_zh="草稿",
+                description="category-probe draft",
+                category="文档处理",
+            ),
+            expert_name="category-probe",
+            expert_description="category-probe package description",
         ),
-        expert_name="category-probe",
-        expert_description="category-probe package description",
-    )
+        SimpleNamespace(
+            manifest=SkillManifest(name="draft", description="other-probe draft"),
+            expert_name="other-probe",
+            expert_description="other-probe package description",
+        ),
+        SimpleNamespace(
+            manifest=SkillManifest(name="draft", description="base draft"),
+            expert_name=None,
+            expert_description=None,
+        ),
+    ]
 
-    async def _fake_runtime_skills(*_args, **_kwargs):
-        return [entry], None
+    async def _fake_runtime_skills(
+        *_args: object, **_kwargs: object
+    ) -> tuple[list[SimpleNamespace], None]:
+        return entries, None
 
     monkeypatch.setattr(skills_router, "_is_asset_skill", lambda *_a, **_kw: True)
     monkeypatch.setattr(skills_router, "_resolve_workspace_root", lambda **_kw: tmp_path)
@@ -358,11 +593,27 @@ def test_skill_list_carries_expert_category(
 
     assert response.status_code == 200
     items = response.json()
-    assert len(items) == 1
+    assert [item["id"] for item in items] == [
+        "category-probe:draft",
+        "other-probe:draft",
+        "draft",
+    ]
+    assert [item["name"] for item in items] == ["draft", "draft", "draft"]
     assert items[0]["expert_name"] == "category-probe"
     assert items[0]["expert_type"] == "agent"
     assert items[0]["expert_category_id"] == "test"
     assert items[0]["expert_category_name"] == "测试分组"
+
+    details = [
+        client.get(f"/api/skills/{skill_id}")
+        for skill_id in ("category-probe:draft", "other-probe:draft", "draft")
+    ]
+    assert [detail.status_code for detail in details] == [200, 200, 200]
+    assert [detail.json()["description"] for detail in details] == [
+        "category-probe draft",
+        "other-probe draft",
+        "base draft",
+    ]
 
 
 def test_replace_and_remove_skill_selection(
@@ -396,6 +647,92 @@ def test_replace_and_remove_skill_selection(
     assert persisted.header.selected_skill_ids == ["writer:draft"]
 
 
+def test_skill_selection_scope_and_view_form_selected_package_union(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+) -> None:
+    client, store = api_client
+    expert_deps = client.app.state.web_deps.runner_deps.expert
+    registry: ExpertRegistry = expert_deps.expert_registry
+    states: CapabilityPolicyRegistry = expert_deps.capability_policy_registry
+    writer = registry.get("writer")
+    assert writer is not None
+    writer.skills.append(
+        SkillManifest(name="review", name_zh="复核", description="review description")
+    )
+
+    base_only = client.put(
+        f"/api/sessions/{SESSION_ID}/skills",
+        json={"selected_skill_ids": ["pdf"]},
+    )
+
+    assert base_only.status_code == 200
+    assert base_only.json() == {
+        "session_id": SESSION_ID,
+        "selected_skill_ids": ["pdf"],
+    }
+    base_persisted = asyncio.run(store.load(SESSION_ID))
+    assert base_persisted is not None
+    assert base_persisted.header.selected_skill_ids == ["pdf"]
+    base_catalog = EnvironmentCatalog(
+        expert_registry=registry,
+        capability_policy_registry=states,
+    ).snapshot()
+    assert build_session_scope(base_persisted.header, base_catalog).tool_owners == frozenset()
+
+    combined = client.put(
+        f"/api/sessions/{SESSION_ID}/skills",
+        json={"selected_skill_ids": ["pdf", "writer:draft"]},
+    )
+
+    assert combined.status_code == 200
+    assert combined.json() == {
+        "session_id": SESSION_ID,
+        "selected_skill_ids": ["pdf", "writer:draft"],
+    }
+    persisted = asyncio.run(store.load(SESSION_ID))
+    assert persisted is not None
+    assert persisted.header.selected_skill_ids == ["pdf", "writer:draft"]
+    catalog = EnvironmentCatalog(
+        expert_registry=registry,
+        capability_policy_registry=states,
+    ).snapshot()
+    scope = build_session_scope(persisted.header, catalog)
+    assert scope.tool_owners == frozenset({"writer"})
+
+    entries = [
+        SkillCatalogEntry(
+            name=descriptor.manifest.name,
+            description=descriptor.manifest.description,
+            location=descriptor.manifest.file_path,
+            instructions=descriptor.manifest.body or "",
+            manifest=descriptor.manifest,
+            expert_name=None,
+        )
+        for descriptor in expert_deps.extension_manager.iter_skill_descriptors()
+        if descriptor.expert_name is None
+    ]
+    entries.extend(
+        SkillCatalogEntry(
+            name=skill.name,
+            description=skill.description,
+            location=skill.file_path,
+            instructions=skill.body or "",
+            manifest=skill,
+            expert_name=expert.name,
+        )
+        for expert in registry.list_experts()
+        for skill in expert.skills
+    )
+    skill_view = derive_skill_view(scope, entries, policy=catalog.capability_policy)
+    effective_ids = {
+        qualified_id(owner, name)
+        for owner, names in skill_view.surface.by_owner.items()
+        for name in names
+    }
+
+    assert effective_ids == {"pdf", "writer:draft", "writer:review"}
+
+
 @pytest.mark.parametrize(
     ("expert_id", "status", "code"),
     [
@@ -419,6 +756,7 @@ def test_expert_selection_and_detail_reject_unavailable_ids(
 
     assert selected.status_code == status
     assert _error_code(selected) == code
+    assert selected.json()["detail"]["reason"] == selected.json()["detail"]["message"]
     assert detail.status_code == status
     assert _error_code(detail) == code
 
@@ -456,3 +794,67 @@ def test_skill_selection_rejects_disabled_unknown_and_over_limit(
     persisted = asyncio.run(store.load(SESSION_ID))
     assert persisted is not None
     assert persisted.header.selected_skill_ids == ["research:search"]
+
+
+def test_delete_skill_uses_qualified_identity_and_bare_base_name(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client, _store = api_client
+    base_dir = tmp_path / "base-shared"
+    base_dir.mkdir()
+    base_file = base_dir / "SKILL.md"
+    base_file.write_text("base", encoding="utf-8")
+    expert_entry = SimpleNamespace(
+        name="shared",
+        manifest=SkillManifest(
+            name="shared",
+            file_path=str(tmp_path / "expert-shared" / "SKILL.md"),
+            source=SkillSource.EXPERT,
+        ),
+        expert_name="writer",
+    )
+    base_entry = SimpleNamespace(
+        name="shared",
+        manifest=SkillManifest(
+            name="shared",
+            file_path=str(base_file),
+            source=SkillSource.PERSONAL,
+        ),
+        expert_name=None,
+    )
+    entries = [expert_entry, base_entry]
+
+    async def _fake_runtime_skills(
+        *_args: object, **_kwargs: object
+    ) -> tuple[list[SimpleNamespace], None]:
+        return entries, None
+
+    monkeypatch.setattr(skills_router, "_list_runtime_skills", _fake_runtime_skills)
+    monkeypatch.setattr(skills_router, "_resolve_workspace_root", lambda **_kw: tmp_path)
+    monkeypatch.setattr(
+        skills_router,
+        "get_web_deps",
+        lambda _request: SimpleNamespace(settings_full=SimpleNamespace()),
+    )
+    monkeypatch.setattr(
+        skills_router,
+        "_skill_origin",
+        lambda manifest, *_args, **_kwargs: manifest.source,
+    )
+    monkeypatch.setattr(
+        skills_router, "_invalidate_expert_runtime_state", lambda *_args, **_kwargs: None
+    )
+
+    expert_response = client.delete("/api/skills/writer:shared")
+
+    assert expert_response.status_code == 403
+    assert expert_response.json()["detail"] == "Cannot delete expert-provided skills"
+    assert base_file.is_file()
+
+    base_response = client.delete("/api/skills/shared")
+
+    assert base_response.status_code == 200
+    assert base_response.json() == {"ok": True}
+    assert not base_dir.exists()

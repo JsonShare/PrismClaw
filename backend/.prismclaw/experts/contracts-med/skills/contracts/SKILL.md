@@ -1,10 +1,8 @@
 ---
 name: contracts
 name_zh: 合同问答
-priority: 10
 description: 跨一组合同文档回答具体问题，并给出可核验的原文引用。当用户问「这份合同怎么约定的」「哪些合同包含某条款」「几次修订之间改了什么」，或任何需要在一批合同文件中检索并引用作答的问题时使用。合同文本需放在本地文件系统（见下文 Bootstrap）。
-category: 医疗合同
-invocation_policy: user_only
+category: 医疗合同审查
 ---
 
 # Contract Reasoning

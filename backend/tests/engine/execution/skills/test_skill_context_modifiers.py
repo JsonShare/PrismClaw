@@ -15,17 +15,22 @@ execute_tools 闭包中 `state.pending_meta_messages` 的消费/写回对象
 
 from __future__ import annotations
 
+import hashlib
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
 
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.execution.checkpoint.persistence import RunSnapshot
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
 from prismclaw.engine.execution.skills.skill_dispatch import (
     ContextInjection,
     _apply_context_modifiers_from_results,
 )
+from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.session import ProjectionInputMessage
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.content_types import (
@@ -33,18 +38,23 @@ from prismclaw.schema.content.content_types import (
     ToolContextModifier,
     ToolResult,
 )
-from prismclaw.schema.services.skills import SkillInvocationState
+from prismclaw.schema.services.skills import SkillInvocationState, SkillManifest
 
 
-def _make_deps() -> SimpleNamespace:
+def _entry(name: str, owner: str | None = None) -> SkillCatalogEntry:
+    return SkillCatalogEntry(
+        name=name,
+        description=name,
+        location=f"/{owner or 'base'}/{name}/SKILL.md",
+        instructions=f"instr-{owner or 'base'}-{name}",
+        manifest=SkillManifest(name=name, body=f"BODY {owner or 'base'} {name}"),
+        expert_name=owner,
+    )
+
+
+def _make_deps(entries: tuple[SkillCatalogEntry, ...]) -> SimpleNamespace:
     return SimpleNamespace(
-        capability_catalog=SimpleNamespace(
-            get_skill_entry=lambda name, *, expert_prefer=None: SimpleNamespace(
-                instructions=f"instr-{name}",
-                location="",
-                expert_name=expert_prefer,
-            ),
-        ),
+        capability_catalog=RuntimeCatalog(skill_entries=entries),
         tools=None,  # allowed_tools_override=None → 不触达 registry
     )
 
@@ -73,24 +83,35 @@ def _run(
     messages_override: list[ProjectionInputMessage] | None,
     skill_invocation: SkillInvocationState | None,
     results: list[ToolResult],
+    *,
+    entries: tuple[SkillCatalogEntry, ...] = (),
+    owners: frozenset[str] = frozenset(),
+    snapshot: SimpleNamespace | None = None,
 ) -> tuple[
     SkillInvocationState | None,
     list[ProjectionInputMessage] | None,
     list[ContextInjection],
 ]:
-    snapshot = SimpleNamespace(
-        invoked_skill_state=SimpleNamespace(skills={}, active_invocation=None),
+    if snapshot is None:
+        snapshot = SimpleNamespace(
+            invoked_skill_state=SimpleNamespace(skills={}, active_invocation=None),
+        )
+    view = derive_skill_view(
+        Scope(kind="none", tool_owners=owners),
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
+    tool_ctx = SimpleNamespace(skill_view=lambda: view)
     # project_active_skill_invocation 的落盘投影与业务无关，短路之
     with patch(
         "prismclaw.engine.compression.preservation.project_preservation_runtime",
         lambda **kwargs: None,
     ):
         return _apply_context_modifiers_from_results(
-            deps=cast(AgentRunnerDeps, _make_deps()),
+            deps=cast(AgentRunnerDeps, _make_deps(entries)),
             request=cast(RunRequest, SimpleNamespace(agent_id="agent-test")),
             snapshot=cast(RunSnapshot, snapshot),
-            tool_ctx=cast(ToolContext, SimpleNamespace()),
+            tool_ctx=cast(ToolContext, tool_ctx),
             results=results,
             skill_invocation=skill_invocation,
             messages_override=messages_override,
@@ -164,14 +185,29 @@ def test_messages_override_none_starts_fresh_queue() -> None:
     assert len(injections) == 1
 
 
-def test_context_projection_forwards_current_expert_preference() -> None:
+def test_record_and_context_projection_use_the_entry_selected_by_view() -> None:
     invocation = SkillInvocationState.model_construct(
         skill_name="workflow",
         expert_name="writer",
         is_active=True,
     )
+    base = _entry("shared")
+    package = _entry("shared", "writer")
+    snapshot = SimpleNamespace(
+        invoked_skill_state=SimpleNamespace(skills={}, active_invocation=None),
+    )
 
-    resolved, _, _ = _run(None, invocation, [_make_result("shared")])
+    resolved, _, _ = _run(
+        None,
+        invocation,
+        [_make_result("shared")],
+        entries=(package, base),
+        owners=frozenset({"writer"}),
+        snapshot=snapshot,
+    )
 
     assert resolved is not None
-    assert resolved.expert_name == "writer"
+    assert resolved.expert_name is None
+    record = snapshot.invoked_skill_state.skills["shared"]
+    assert record.skill_path == base.location
+    assert record.content_digest == hashlib.sha1(base.instructions.encode("utf-8")).hexdigest()[:16]

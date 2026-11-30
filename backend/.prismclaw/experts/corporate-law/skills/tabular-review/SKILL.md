@@ -4,7 +4,6 @@ name_zh: 表格化审查
 description: >
   表格化审查——每份文件一行，每个数据点一列，每个单元格引用来源。专为 M&A 尽调而构建（"审查这 200 份目标合同的控制权变更、转让和重大不利变化条款"），但适用于任何需要最终输出为电子表格的批量审查。当用户说"tabular review"、"review grid"、"build a grid"、"extract these fields from these contracts"、"review these documents for X, Y, Z"、"give me a spreadsheet of"、"batch review"，或指向一个文件夹并要求比较时使用。
 category: 公司法务
-invocation_policy: user_only
 ---
 
 # 表格化审查

@@ -18,6 +18,55 @@ export const EMPTY_EXPERT_STATE: ExpertState = {
   unavailable_reason: null,
 }
 
+interface ExpertStateVersion {
+  next: number
+  committed: number
+}
+
+const expertStateVersions = new Map<string, ExpertStateVersion>()
+const sessionMutationQueues = new Map<string, Promise<void>>()
+
+/** 同一会话串行写入；前序失败不阻塞后续，本次失败仍由调用方处理。 */
+export function queueSessionMutation(
+  conversationId: string,
+  mutation: () => Promise<void>,
+): Promise<void> {
+  const previous = sessionMutationQueues.get(conversationId) ?? Promise.resolve()
+  const result = previous.then(mutation)
+  const tail = result.catch(() => {})
+  sessionMutationQueues.set(conversationId, tail)
+  void tail.then(() => {
+    if (sessionMutationQueues.get(conversationId) === tail) {
+      sessionMutationQueues.delete(conversationId)
+    }
+  })
+  return result
+}
+
+function expertStateVersion(id: string): ExpertStateVersion {
+  const current = expertStateVersions.get(id) ?? { next: 0, committed: 0 }
+  expertStateVersions.set(id, current)
+  return current
+}
+
+function nextExpertStateVersion(id: string): number {
+  const current = expertStateVersion(id)
+  current.next += 1
+  return current.next
+}
+
+function commitExpertStateVersion(id: string, version: number): boolean {
+  const current = expertStateVersion(id)
+  if (version < current.committed) return false
+  current.committed = version
+  return true
+}
+
+/** 操作按发起顺序取号；较新的成功提交压过旧响应，失败的回读不阻塞旧写入。 */
+export function beginExpertStateSync(id: string): number {
+  return nextExpertStateVersion(id)
+}
+
 const ACTIVE_CONV_KEY = 'prismclaw-active-conv'
 
 function loadInitialActiveConvId(): string | null {
@@ -61,8 +110,8 @@ interface SessionActions {
   prependConversation: (conv: Conversation) => void
   removeConversation: (id: string) => string | null
   setActiveConvId: (id: string | null) => void
-  setExpertState: (id: string, state: ExpertState) => void
-  setSelectedSkillIds: (id: string, selectedSkillIds: string[]) => void
+  setExpertState: (id: string, state: ExpertState, version?: number) => boolean
+  setSelectedSkillIds: (id: string, selectedSkillIds: string[], version?: number) => boolean
 }
 
 type SessionStore = SessionState & SessionActions
@@ -106,10 +155,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     set({ activeConvId: id })
   },
 
-  setExpertState: (id, expertState) =>
-    set((state) => ({ expertStates: { ...state.expertStates, [id]: expertState } })),
+  setExpertState: (id, expertState, version) => {
+    const next = version ?? nextExpertStateVersion(id)
+    if (!commitExpertStateVersion(id, next)) return false
+    set((state) => ({ expertStates: { ...state.expertStates, [id]: expertState } }))
+    return true
+  },
 
-  setSelectedSkillIds: (id, selectedSkillIds) =>
+  setSelectedSkillIds: (id, selectedSkillIds, version) => {
+    const next = version ?? nextExpertStateVersion(id)
+    if (!commitExpertStateVersion(id, next)) return false
     set((state) => ({
       expertStates: {
         ...state.expertStates,
@@ -118,5 +173,19 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           selected_skill_ids: selectedSkillIds,
         },
       },
-    })),
+    }))
+    return true
+  },
 }))
+
+export function commitExpertStateSync(id: string, version: number, state: ExpertState): boolean {
+  return useSessionStore.getState().setExpertState(id, state, version)
+}
+
+export function commitSelectedSkillIdsSync(
+  id: string,
+  version: number,
+  selectedSkillIds: string[],
+): boolean {
+  return useSessionStore.getState().setSelectedSkillIds(id, selectedSkillIds, version)
+}

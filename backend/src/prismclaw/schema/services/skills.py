@@ -13,7 +13,6 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from prismclaw.schema.agent.domains import (
-    InvocationPolicy,
     SkillExecutionMode,
     SkillSource,
 )
@@ -50,10 +49,8 @@ class SkillInvocationState(BaseModel):
     allowed_tools_override: list[str] | None = None
     is_active: bool = False
     clear_after_terminal_result: bool = True
-    # ---- 方案 C:scope/expert 一等支持 ----
-    # 当前 skill 属于哪个 expert(若不是 expert 技能则为 None),
-    # 用于在下一层技能 resolve 时优先命中同 expert 内版本的 command/skill,
-    # 避免跨 expert 重名(如 matter-workspace/customize 等)导致的错 body 命中。
+    # 当前 skill 的 expert 归属（基础技能为 None），用于审计、profile 与状态投影；
+    # 同名技能的实际选择由当前 SkillView 裁决，不在运行状态中携带解析偏好。
     expert_name: str | None = None
     # ---- command/skill 统一建模 ----
     # 区分当前调用来源于技能激活还是命令 dispatch:
@@ -127,21 +124,16 @@ class SkillManifest(BaseModel):
     agent_config: SkillAgentConfig | None = None
     requirements: SkillRequirements = Field(default_factory=SkillRequirements)
     emoji: str | None = None
-    invocation_policy: InvocationPolicy = InvocationPolicy.AUTO
     paths: list[str] | None = None
     category: str | None = None
     source: SkillSource = SkillSource.BUNDLED
     loaded_from: str = ""
-    priority: int = Field(default=0, description="Higher = more important in budget allocation")
     editable: bool = Field(
         default=False,
         description=(
             "When False (default) the skill cannot be edited via the skill editor; "
             "set 'editable: true' in SKILL.md frontmatter to opt in"
         ),
-    )
-    customizes: str | None = Field(
-        default=None, description="For customize commands: the sub-expert this command customizes"
     )
     # ---- 编排遵从度埋点:加载期预提取 ----
     # body 内显式声明的子技能调用名序列,按出现顺序
@@ -186,27 +178,15 @@ class SkillManifest(BaseModel):
         except (ValueError, TypeError):
             return SkillExecutionMode.INLINE
 
-    @field_serializer("invocation_policy")
-    def _serialize_invocation_policy_safe(self, v: object) -> InvocationPolicy:
-        if isinstance(v, InvocationPolicy):
-            return v
-        if not isinstance(v, str):
-            return InvocationPolicy.AUTO
-        try:
-            return InvocationPolicy(v)
-        except (ValueError, TypeError):
-            return InvocationPolicy.AUTO
-
 
 # ---------------------------------------------------------------------------
 # Skill name resolver (moved from skills.resolver to break engine → skills dep)
 # ---------------------------------------------------------------------------
 
 
-def qualified_skill_id(expert_name: str, skill_name: str) -> str:
-    """专家包技能的唯一 ID：``<expert>:<skill>``（幂等）。"""
-    prefix = f"{expert_name}:"
-    return skill_name if skill_name.startswith(prefix) else f"{prefix}{skill_name}"
+def qualified_id(owner: str | None, name: str) -> str:
+    """Return the policy/registry identity for an owned skill."""
+    return name if owner is None else f"{owner}:{name}"
 
 
 class ResolvableEntry(Protocol):

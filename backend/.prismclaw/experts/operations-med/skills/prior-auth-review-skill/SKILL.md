@@ -7,8 +7,6 @@ description: >-
   medical necessity", "Generate PA decision", or when processing clinical documentation for
   coverage policy validation and authorization decisions.
 category: 医疗运营
-invocation_policy: auto
-priority: 8
 ---
 
 

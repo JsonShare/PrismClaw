@@ -28,11 +28,7 @@
     "en": "Runs trademark and patent triage, FTO classification and infringement notices; reviews OSS compliance and renewals."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "commercial-ip",
-  "defaultInitPrompt": {
-    "zh": "对这个发明披露做初步专利性评估，列出需要补强的部分。",
-    "en": "Assess this invention disclosure for initial patentability and gaps."
-  },
+  "categoryId": "commercial",
   "tags": [
     {
       "zh": "商标专利",
@@ -62,5 +58,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "商事与知产"
+  "categoryName": "商事与交易"
 }

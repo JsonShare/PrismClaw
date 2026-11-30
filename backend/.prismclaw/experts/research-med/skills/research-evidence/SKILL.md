@@ -6,7 +6,6 @@ description: >
   触发条件：'证据等级'、'证据核查'、'撤稿与版本'、'论文草稿审阅'，或需要核对引用是否被原文支持时。
   不负责具体检索策略与综述流程（用 literature-review-workflow），也不生成方案文档（用 clinical-trial-protocol）。
 category: 医学研究
-invocation_policy: auto
 ---
 
 # 科研证据纪律

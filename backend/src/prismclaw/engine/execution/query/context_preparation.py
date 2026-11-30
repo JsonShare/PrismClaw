@@ -15,11 +15,13 @@ if TYPE_CHECKING:
 
 from prismclaw.engine.compression.context_zones import zone_of
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 
 # --- extracted sub-modules ---
 from prismclaw.engine.execution.query._catalog_builder import (
     _build_available_skills_catalog,
     _build_available_subagents_catalog,
+    _skill_view_fingerprint,
     _subagent_catalog_state,
     _tool_prompt_summaries,
 )
@@ -48,10 +50,11 @@ from prismclaw.engine.execution.request.system_prompt import (
 from prismclaw.engine.experts import prompt_slot
 from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.prompt_slot import ExpertPromptSlotCollector
-from prismclaw.engine.experts.scope import ActiveScope, RejectedScope, Scope
+from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
 from prismclaw.engine.security.gate.governance import runtime_notes_for
 from prismclaw.engine.subagent.definition.parser import parse_agent_md
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillInvocationState
 from prismclaw.schema.session.types import now_iso
 from prismclaw.schema.shared.utils import estimate_tokens
@@ -107,6 +110,17 @@ class StaticContextBuilder:
         result = "built"
         try:
             capability_catalog = _require_capability_catalog(deps)
+            environment_catalog = getattr(deps.expert, "environment_catalog", None)
+            policy = (
+                environment_catalog.snapshot().capability_policy
+                if environment_catalog is not None
+                else CapabilityPolicySnapshot(version=0, states={})
+            )
+            skill_view = derive_skill_view(
+                session_scope or Scope(kind="none"),
+                capability_catalog.list_skill_entries(),
+                policy=policy,
+            )
             shell_cache = _resolve_static_shell_cache(deps)
             session = getattr(tree, "header", None)
             expert_persona = ""
@@ -136,6 +150,7 @@ class StaticContextBuilder:
                 subagent_catalog_fingerprint=_subagent_catalog_fingerprint(capability_catalog),
                 expert_id=expert_id,
                 expert_persona_digest=expert_persona_digest,
+                skill_view_fingerprint=_skill_view_fingerprint(skill_view),
             )
             shell_snapshot = shell_cache.get(cache_key)
             if shell_snapshot is None:
@@ -143,6 +158,7 @@ class StaticContextBuilder:
                     request=request,
                     deps=deps,
                     capability_catalog=capability_catalog,
+                    skill_view=skill_view,
                     tool_workspace_path=tool_workspace_path,
                     effective_model=effective_model,
                     subagent_depth=subagent_depth,
@@ -239,6 +255,7 @@ class StaticContextBuilder:
         request: RunRequest,
         deps: AgentRunnerDeps,
         capability_catalog: RuntimeCatalog,
+        skill_view: SkillView,
         tool_workspace_path: str | None,
         effective_model: str,
         subagent_depth: int,
@@ -264,6 +281,7 @@ class StaticContextBuilder:
         # 不随复杂度裁剪（SDD R1 / D1）。
         available_skills, marketplace_summaries = _build_available_skills_catalog(
             capability_catalog=capability_catalog,
+            view=skill_view,
             workspace_path=workspace_path,
             tool_summaries=tool_summaries,
         )
@@ -375,12 +393,13 @@ class StaticContextBuilder:
         """只读作用域里已解析的人格源，不再自建 scope（每 run 只构建一次）。"""
         if scope is None:
             return None
-        if isinstance(scope, RejectedScope):
+        if scope.kind == "rejected":
             # 只有「未部署」把原因透出给调用方；禁用等状态由 run 入口早退处理。
-            if scope.code is ExpertErrorCode.EXPERT_UNAVAILABLE:
-                raise ValueError(scope.reason or "selected expert is unavailable")
+            assert scope.reject is not None
+            if scope.reject.code is ExpertErrorCode.EXPERT_UNAVAILABLE:
+                raise ValueError(scope.reject.reason or "selected expert is unavailable")
             return None
-        if not isinstance(scope, ActiveScope):
+        if scope.kind != "expert":
             return None
         if scope.persona_source is None:
             raise ValueError("selected expert has no persona source")

@@ -4,8 +4,6 @@ name_zh: 内部调查工作流
 description: >
   内部调查工作流。覆盖立案、问询记录、证据补充、调查备忘录、总结报告五段。触发条件：'内部调查'、'骚扰举报'、'compliance investigation'、'违纪调查'、'举报人保护'。
 category: 雇佣法务
-invocation_policy: user_only
-priority: 10
 ---
 
 # employment-investigation-workflow

@@ -54,12 +54,6 @@ if TYPE_CHECKING:
         SopRow as SopRow,
     )
     from prismclaw.schema.agent.domains import (
-        InvocationPolicy as InvocationPolicy,
-    )
-    from prismclaw.schema.agent.domains import (
-        PackageErrorType as PackageErrorType,
-    )
-    from prismclaw.schema.agent.domains import (
         SkillSource as SkillSource,
     )
     from prismclaw.schema.agent.dream import (
@@ -206,8 +200,6 @@ def __getattr__(name: str) -> object:
         "TaskRuntimeState": ("prismclaw.schema.agent.task_runtime", "TaskRuntimeState"),
         "TaskSpec": ("prismclaw.schema.agent.task_types", "TaskSpec"),
         "SkillSource": ("prismclaw.schema.agent.domains", "SkillSource"),
-        "InvocationPolicy": ("prismclaw.schema.agent.domains", "InvocationPolicy"),
-        "PackageErrorType": ("prismclaw.schema.agent.domains", "PackageErrorType"),
         "SessionContextItem": ("prismclaw.schema.agent.session", "SessionContextItem"),
         "SessionContextState": ("prismclaw.schema.agent.session", "SessionContextState"),
         "ReviewDecisionRecord": ("prismclaw.schema.agent.task_runtime", "ReviewDecisionRecord"),

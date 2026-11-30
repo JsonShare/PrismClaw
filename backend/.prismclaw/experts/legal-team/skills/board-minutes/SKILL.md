@@ -4,7 +4,6 @@ name_zh: 董事会纪要
 description: >
   以你的内部格式起草董事会或委员会会议纪要。从日历自动检测即将到来的董事会和委员会会议，要求议程和任何幻灯片或预读材料，并以从种子会议纪要学习的格式生成完整草案。也处理代替会议的书面同意。触发条件："board minutes"、"draft minutes"、"upcoming board meeting"、"committee minutes"、"written consent"，或日历检测到即将到来的董事会或委员会事件。
 category: 公司法务
-invocation_policy: user_only
 ---
 
 # 董事会会议纪要

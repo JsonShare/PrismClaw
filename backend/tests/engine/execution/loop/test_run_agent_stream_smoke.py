@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -224,6 +225,50 @@ async def test_unavailable_expert_early_exits_before_message_append(tmp_path: Pa
     payloads = dispatcher.session_end_payloads()
     assert len(payloads) == 1
     assert payloads[0]["terminated_by"] == "early_exit"
+
+
+@pytest.mark.asyncio
+async def test_designated_skill_scope_error_reaches_frontend_early_exit(tmp_path: Path) -> None:
+    dispatcher = _RecordingHookDispatcher()
+    deps = _make_deps(dispatcher)
+    request = replace(_make_request(), designated_skills=["writer:draft"])
+
+    events = []
+    async for event in run_agent_stream(request, deps, tool_workspace_path=tmp_path):
+        events.append(event)
+
+    errors = [event for event in events if isinstance(event, ErrorEvent)]
+    assert len(errors) == 1
+    assert errors[0].error_code == "skill_not_in_scope:writer:draft"
+    assert dispatcher.session_end_payloads()[0]["terminated_by"] == "early_exit"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("designated_skills", [[], ["other:review"]])
+async def test_preparer_hands_current_run_skill_snapshot_to_scope(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    designated_skills: list[str],
+) -> None:
+    deps = _make_deps(_RecordingHookDispatcher())
+    deps.expert = _expert_bundle(tmp_path)
+    original = deps.expert.build_session_scope
+    observed: list[object] = []
+
+    def _capture(header: SessionHeader, **kwargs: object) -> object:
+        observed.append(kwargs.get("selected_skill_ids", "missing"))
+        return original(header)
+
+    monkeypatch.setattr(deps.expert, "build_session_scope", _capture)
+
+    async for _ in run_agent_stream(
+        replace(_make_request(), designated_skills=designated_skills),
+        deps,
+        tool_workspace_path=tmp_path,
+    ):
+        pass
+
+    assert observed == [designated_skills]
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,6 @@ description: >
   法律诊所客户管理工作流。收案 intake、书面沟通、沟通日志、通俗化信件。触发条件：'客户接待'、'收案'、'客户来信'、'client'、'intake'、'法律诊所客户'。
   不适用：是否接案的最终决定与实质性法律意见。
 category: 法律诊所
-invocation_policy: user_only
 ---
 
 # clinic-client-workflow

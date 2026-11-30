@@ -85,10 +85,6 @@
   },
   "avatar": "avatars/team.png",
   "categoryId": "legal-service",
-  "defaultInitPrompt": {
-    "zh": "帮我分诊这个跨职能法律问题，并交给合适的法务专家分析",
-    "en": "Triage this cross-functional legal issue and route it to the right specialists."
-  },
   "tags": [
     {
       "zh": "企业法务",
@@ -138,8 +134,8 @@
     {
       "id": "contract-counsel",
       "name": {
-        "en": "Commercial Contracts Expert",
-        "zh": "商事合同专家"
+        "en": "Contract Review Expert",
+        "zh": "合同审查专家"
       },
       "profession": {
         "zh": "合同审查与谈判要点",
@@ -148,15 +144,15 @@
       "avatar": "avatars/contract-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Commercial Contracts Expert",
-        "zh": "商事合同专家"
+        "en": "Contract Review Expert",
+        "zh": "合同审查专家"
       }
     },
     {
       "id": "ma-counsel",
       "name": {
-        "en": "M&A Counsel Expert",
-        "zh": "并购法务专家"
+        "en": "M&A Diligence Expert",
+        "zh": "并购尽调专家"
       },
       "profession": {
         "zh": "股权架构与并购尽调",
@@ -165,15 +161,15 @@
       "avatar": "avatars/ma-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "M&A Counsel Expert",
-        "zh": "并购法务专家"
+        "en": "M&A Diligence Expert",
+        "zh": "并购尽调专家"
       }
     },
     {
       "id": "employment-counsel",
       "name": {
-        "en": "Employment Law Expert",
-        "zh": "劳动用工专家"
+        "en": "Employment Compliance Expert",
+        "zh": "用工合规专家"
       },
       "profession": {
         "zh": "劳动合同与解除争议",
@@ -182,15 +178,15 @@
       "avatar": "avatars/employment-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Employment Law Expert",
-        "zh": "劳动用工专家"
+        "en": "Employment Compliance Expert",
+        "zh": "用工合规专家"
       }
     },
     {
       "id": "privacy-counsel",
       "name": {
-        "en": "Data Privacy Expert",
-        "zh": "数据隐私专家"
+        "en": "Privacy Protection Expert",
+        "zh": "隐私保护专家"
       },
       "profession": {
         "zh": "个人信息处理与跨境传输",
@@ -199,15 +195,15 @@
       "avatar": "avatars/privacy-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Data Privacy Expert",
-        "zh": "数据隐私专家"
+        "en": "Privacy Protection Expert",
+        "zh": "隐私保护专家"
       }
     },
     {
       "id": "product-counsel",
       "name": {
-        "en": "Product Compliance Expert",
-        "zh": "产品合规专家"
+        "en": "Product Launch Compliance Expert",
+        "zh": "上线合规专家"
       },
       "profession": {
         "zh": "发布审查与营销主张",
@@ -216,15 +212,15 @@
       "avatar": "avatars/product-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Product Compliance Expert",
-        "zh": "产品合规专家"
+        "en": "Product Launch Compliance Expert",
+        "zh": "上线合规专家"
       }
     },
     {
       "id": "regulatory-counsel",
       "name": {
-        "en": "Regulatory Policy Expert",
-        "zh": "监管政策专家"
+        "en": "Policy Tracking Expert",
+        "zh": "政策跟踪专家"
       },
       "profession": {
         "zh": "监管动态跟踪与内规差异",
@@ -233,15 +229,15 @@
       "avatar": "avatars/regulatory-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Regulatory Policy Expert",
-        "zh": "监管政策专家"
+        "en": "Policy Tracking Expert",
+        "zh": "政策跟踪专家"
       }
     },
     {
       "id": "ai-counsel",
       "name": {
-        "en": "AI Governance Expert",
-        "zh": "AI 合规专家"
+        "en": "Algorithm Assessment Expert",
+        "zh": "算法评估专家"
       },
       "profession": {
         "zh": "算法影响评估与 AI 登记",
@@ -250,15 +246,15 @@
       "avatar": "avatars/ai-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "AI Governance Expert",
-        "zh": "AI 合规专家"
+        "en": "Algorithm Assessment Expert",
+        "zh": "算法评估专家"
       }
     },
     {
       "id": "ip-counsel",
       "name": {
-        "en": "IP Expert",
-        "zh": "知识产权专家"
+        "en": "Patent & Trademark Expert",
+        "zh": "专利商标专家"
       },
       "profession": {
         "zh": "商标专利与侵权比对",
@@ -267,8 +263,8 @@
       "avatar": "avatars/ip-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "IP Expert",
-        "zh": "知识产权专家"
+        "en": "Patent & Trademark Expert",
+        "zh": "专利商标专家"
       }
     }
   ],

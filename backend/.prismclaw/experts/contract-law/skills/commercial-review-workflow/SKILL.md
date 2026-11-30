@@ -4,8 +4,6 @@ name_zh: 合同审查工作流
 description: >
   合同审查工作流入口。覆盖通用合同审查、NDA、SaaS/MSA、供应商协议、修订历史、对方条款回函、升级红灯条款七块。触发条件：'合同审查'、'审合同'、'review contract'、'NDA'、'MSA'、'SaaS 协议'、'供应商合同'。
 category: 商事合同
-invocation_policy: auto
-priority: 10
 ---
 
 # commercial-review-workflow

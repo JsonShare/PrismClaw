@@ -7,7 +7,6 @@ description: >
   对其输出进行 QA。当用户说"批量审查"、"AI 提取"、"合同批量分析"，
   或当 diligence-issue-extraction 遇到大批量类别时使用。
 category: 公司法务
-invocation_policy: user_only
 ---
 
 # AI 工具交接

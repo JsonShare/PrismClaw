@@ -1,13 +1,12 @@
 ---
 name: law-trainee-playbook
-name_zh: 法律实训专家执业资料
+name_zh: 法学教育专家执业资料
 description: >
   从原插件继承的命令流程、执业档案、子代理、MCP 配置与领域文档，按主题按需读取。命令仅作流程参考，不注册为斜杠命令。
-invocation_policy: user_only
-category: 法律实训专家
+category: 法学教育专家
 ---
 
-# 法律实训专家 · 执业资料
+# 法学教育专家 · 执业资料
 
 本 skill 提供编排总览与直调路由。
 

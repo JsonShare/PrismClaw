@@ -38,8 +38,8 @@
   "expertType": "agent",
   "agentName": "research-med",
   "displayName": {
-    "en": "Clinical Research Expert",
-    "zh": "医学科研专家"
+    "en": "Medical Research Expert",
+    "zh": "医学研究专家"
   },
   "profession": {
     "zh": "文献综述与试验设计",
@@ -51,10 +51,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "research",
-  "defaultInitPrompt": {
-    "zh": "为【研究课题】做文献综述大纲与检索式。",
-    "en": "Build a literature review outline and search strategy for [topic]."
-  },
   "tags": [
     {
       "zh": "文献综述",
@@ -84,5 +80,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "医学科研"
+  "categoryName": "医疗数据与科研"
 }

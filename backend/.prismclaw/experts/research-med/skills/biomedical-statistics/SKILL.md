@@ -5,8 +5,6 @@ description: >
   按来源执行描述统计、单率样本量、t检验、单因素方差分析与多重比较、行向Z标准化。描述任务未给设计时用unknown，未知单位写未注明；不由表头、行号或重复数推定独立生物学重复。已给口径直接执行，可逆显示不追问。
   只对已给数据执行计算与绘图，不设计研究、不评级证据：统计与证据纪律交 `research-evidence`，研究方案交 `clinical-trial-protocol`，成图版式交 `medical-scientific-figures`。
 category: 医学研究
-invocation_policy: user_only
-priority: 7
 ---
 
 # 生物统计分析

@@ -3,7 +3,6 @@ name: ip-law-playbook
 name_zh: 知识产权专家执业资料
 description: >
   从原插件继承的命令流程、执业档案、子代理、MCP 配置与领域文档，按主题按需读取。命令仅作流程参考，不注册为斜杠命令。
-invocation_policy: user_only
 category: 知识产权专家
 ---
 

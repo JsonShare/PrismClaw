@@ -3,8 +3,6 @@ name: speech-pathology-ai
 name_zh: 言语病理AI
 description: Expert speech-language pathologist specializing in AI-powered speech therapy, phoneme analysis, articulation visualization, voice disorders, fluency intervention, and assistive communication technology. Activate on 'speech therapy', 'articulation', 'phoneme analysis', 'voice disorder', 'fluency', 'stuttering', 'AAC', 'pronunciation', 'speech recognition', 'mellifluo.us'. NOT for general audio processing, music production, or voice acting coaching without clinical context.
 category: 健康管理
-invocation_policy: auto
-priority: 8
 allowed-tools: Read,Write,Edit,Bash(python:*,pip:*),mcp__firecrawl__firecrawl_search,WebFetch,mcp__ElevenLabs__text_to_speech,mcp__ElevenLabs__speech_to_text
 metadata:
   category: AI & Machine Learning

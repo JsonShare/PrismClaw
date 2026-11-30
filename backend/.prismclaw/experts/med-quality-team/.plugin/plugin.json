@@ -46,10 +46,6 @@
   },
   "avatar": "avatars/team.png",
   "categoryId": "medical-ops",
-  "defaultInitPrompt": {
-    "zh": "帮我复盘这起医疗质量事件，先临床复核再做合规审查。",
-    "en": "Help me review this medical quality incident, starting with clinical review and ending with compliance review."
-  },
   "tags": [
     {
       "zh": "医疗质量",

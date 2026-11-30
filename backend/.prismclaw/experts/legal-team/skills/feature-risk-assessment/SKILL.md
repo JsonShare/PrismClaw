@@ -3,7 +3,6 @@ name: feature-risk-assessment
 name_zh: 功能风险评估
 description: 当发布审查发现需要超过表格行的内容时，对单个功能或产品领域进行更深入的风险评估。结构化分析：可能出什么问题、可能性多大、多严重、如何缓解。当用户说"深入分析此风险"、"[功能] 的风险评估"、"可能会出什么问题"或当 launch-review 标记新颖问题时使用。
 category: 产品合规
-invocation_policy: user_only
 ---
 
 # 功能风险评估

@@ -2,7 +2,6 @@
 
 from prismclaw.engine.experts.manifest.manifest import (
     CommandMetadata,
-    ExpertAuthor,
     ExpertManifest,
     parse_manifest,
 )
@@ -21,7 +20,6 @@ __all__ = [
     "PRISMCLAW_USER_HOME",
     "SKILL_DIR",
     "CommandMetadata",
-    "ExpertAuthor",
     "ExpertManifest",
     "build_expert_variables",
     "parse_manifest",

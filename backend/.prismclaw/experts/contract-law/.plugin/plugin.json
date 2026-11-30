@@ -29,11 +29,7 @@
     "en": "Reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "commercial-ip",
-  "defaultInitPrompt": {
-    "zh": "按我们的剧本审这份 SaaS 协议，标出红线条款并给出业务可读摘要。",
-    "en": "Review this SaaS agreement against our playbook and flag red-line clauses with a business-readable summary."
-  },
+  "categoryId": "commercial",
   "tags": [
     {
       "zh": "合同审查",
@@ -63,5 +59,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "商事与知产"
+  "categoryName": "商事与交易"
 }

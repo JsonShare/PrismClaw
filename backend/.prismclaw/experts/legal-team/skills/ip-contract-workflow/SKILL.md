@@ -4,7 +4,6 @@ name_zh: IP 条款工作流
 description: >
   IP 条款合同工作流。覆盖合同 IP 条款审查、开源合规两块。触发条件：'IP 条款'、'知识产权条款'、'开源合规'、'OSS review'、'license 审查'。
 category: 知识产权
-invocation_policy: user_only
 ---
 
 # ip-contract-workflow

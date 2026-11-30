@@ -4,8 +4,8 @@
 * ``skills_section()``：只列项目技能名（专家包技能走 skill_search）
 * ``packages_section()``：包名 + 外层描述 + skills/subagents 计数，不列具体能力
 * ``subagents_section()``：只列核心子代理 + 编排规则（专家包子代理走 subagent_search）
-* ``resolve_skill_reference()`` 解析契约（技能名优先 / 别名直取 / ambiguous）
-* ``build_skill_execution()`` 错误消息路由（名单回传，无自反文案）
+* ``resolve_skill_reference()`` 单次名称解析契约（无后缀 / 包别名 / 偏好回退）
+* ``build_skill_execution()`` 错误消息路由（无自反文案）
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from typing import cast
-from unittest import mock
 
 import pytest
 
@@ -21,6 +20,7 @@ from prismclaw.engine.execution.capabilities.catalog import (
     RuntimeCatalog,
     SkillCatalogEntry,
 )
+from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
 from prismclaw.engine.execution.request._prompt_types import (
     AvailableSubagentEntry,
     MarketplaceSummary,
@@ -196,8 +196,8 @@ class TestPackagesSection:
         assert "4 skills" in result
         assert "2 subagents" in result
 
-    def test_package_from_agent_only_without_skills(self) -> None:
-        """只有子代理、没有技能的包也必须被索引。"""
+    def test_agent_only_entry_cannot_expand_skill_view_packages(self) -> None:
+        """<packages> 只以 SkillView 为包来源，不能被子代理目录扩张。"""
         from prismclaw.engine.execution.request.system_prompt import packages_section
 
         inputs = _make_prompt_inputs(
@@ -209,11 +209,7 @@ class TestPackagesSection:
                 ),
             ],
         )
-        result = packages_section(inputs)
-        assert result is not None
-        assert "`agent-only`" in result
-        assert "1 subagent" in result
-        assert "仅有子代理的能力包" in result
+        assert packages_section(inputs) is None
 
     def test_capability_names_never_rendered(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import packages_section
@@ -307,185 +303,139 @@ class TestSubagentsSection:
 # 4. resolve_skill_reference 解析契约
 # ==========================================================================
 class TestResolveSkillReference:
-    def test_unique_member_package_alias_resolves_directly(self) -> None:
-        """唯一技能的包名 → resolved 直取，携带 expert_name 揭示。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-
+    def test_unique_member_package_alias_does_not_resolve(self) -> None:
         entries = [_make_catalog_entry(name="tech-mining", expert_name="research-kit")]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("research-kit")
-            assert r.kind == "resolved"
-            assert r.entry is not None
-            assert r.entry.name == "tech-mining"
-            assert r.expert_name == "research-kit"
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
 
-    def test_unique_short_name_suffix_resolves(self) -> None:
-        """短名唯一命中后缀 → resolved（xlsx → officecli-xlsx）。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+        resolution = svc.resolve_skill_reference("research-kit")
 
+        assert resolution.kind == "not_found"
+        assert resolution.entry is None
+
+    def test_unique_short_name_suffix_does_not_resolve(self) -> None:
         entries = [
             _make_catalog_entry(name="officecli-xlsx"),
             _make_catalog_entry(name="officecli-docx"),
         ]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("xlsx")
-            assert r.kind == "resolved"
-            assert r.entry is not None
-            assert r.entry.name == "officecli-xlsx"
-            assert r.expert_name is None
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
 
-    def test_ambiguous_short_name_suffix_stays_ambiguous(self) -> None:
-        """裸名命中多个后缀 → ambiguous，不猜任一候选。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+        resolution = svc.resolve_skill_reference("xlsx")
 
+        assert resolution.kind == "not_found"
+        assert resolution.entry is None
+
+    def test_multiple_short_name_suffixes_also_return_not_found(self) -> None:
         entries = [
             _make_catalog_entry(name="a-xlsx"),
             _make_catalog_entry(name="b-xlsx"),
         ]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("xlsx")
-            assert r.kind == "ambiguous"
-            assert r.member_names == ("a-xlsx", "b-xlsx")
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
 
-    def test_expert_colon_skill_selects_the_explicit_owner(self) -> None:
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+        resolution = svc.resolve_skill_reference("xlsx")
 
-        expected = _make_catalog_entry(name="a:xlsx", expert_name="a")
-        entries = [expected, _make_catalog_entry(name="b:xlsx", expert_name="b")]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            resolution = svc.resolve_skill_reference("a:xlsx")
+        assert resolution.kind == "not_found"
+        assert resolution.entry is None
+
+    def test_duplicate_name_requires_skill_view_instead_of_preference(self) -> None:
+        entries = [
+            _make_catalog_entry(name="xlsx", expert_name="a"),
+            _make_catalog_entry(name="xlsx", expert_name="b"),
+        ]
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
+
+        with pytest.raises(LookupError, match="current SkillView"):
+            svc.resolve_skill_reference("xlsx")
+
+    def test_multi_member_package_alias_returns_not_found(self) -> None:
+        entries = [
+            _make_catalog_entry(name="legal_a", expert_name="legal-advisor"),
+            _make_catalog_entry(name="legal_b", expert_name="legal-advisor"),
+        ]
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
+
+        resolution = svc.resolve_skill_reference("legal-advisor")
+
+        assert resolution.kind == "not_found"
+        assert resolution.entry is None
+
+    def test_skill_name_still_resolves_when_package_has_same_name(self) -> None:
+        expected = _make_catalog_entry(name="foo")
+        entries = [expected, _make_catalog_entry(name="bar", expert_name="foo")]
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
+
+        resolution = svc.resolve_skill_reference("foo")
 
         assert resolution.kind == "resolved"
         assert resolution.entry is expected
 
-    def test_multi_member_package_alias_is_ambiguous(self) -> None:
-        """多技能包名 → ambiguous 且 member_names 齐全。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-
-        entries = [
-            _make_catalog_entry(name="legal_a", expert_name="legal-advisor"),
-            _make_catalog_entry(name="legal_b", expert_name="legal-advisor"),
-        ]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("legal-advisor")
-            assert r.kind == "ambiguous"
-            assert r.expert_name == "legal-advisor"
-            assert r.member_names == ("legal_a", "legal_b")
-
-    def test_skill_name_wins_over_same_named_package(self) -> None:
-        """技能名与包名同名时技能名优先。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-
-        entries = [
-            _make_catalog_entry(name="foo"),  # 技能 foo
-            _make_catalog_entry(name="bar", expert_name="foo"),  # 包 foo 含 bar
-        ]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("foo")
-            assert r.kind == "resolved"
-            assert r.entry is not None
-            assert r.entry.name == "foo"
-            assert r.expert_name is None  # 技能名 pass 命中，非别名
-
-    def test_slash_prefix_normalized_in_alias_pass(self) -> None:
-        """/research-kit 前缀清洗后命中别名 pass。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-
+    def test_slash_prefix_does_not_enable_package_alias(self) -> None:
         entries = [_make_catalog_entry(name="tech-mining", expert_name="research-kit")]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            r = svc.resolve_skill_reference("/research-kit")
-            assert r.kind == "resolved"
-            assert r.entry is not None
-            assert r.entry.name == "tech-mining"
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
 
-    def test_get_skill_entry_returns_none_on_ambiguous(self) -> None:
-        """get_skill_entry 委托：ambiguous → None（entry-or-None 语义不变）。"""
-        from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+        resolution = svc.resolve_skill_reference("/research-kit")
 
+        assert resolution.kind == "not_found"
+        assert resolution.entry is None
+
+    def test_get_skill_entry_returns_none_for_package_alias(self) -> None:
         entries = [
             _make_catalog_entry(name="legal_a", expert_name="legal-advisor"),
             _make_catalog_entry(name="legal_b", expert_name="legal-advisor"),
         ]
-        svc = RuntimeCatalog()
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            assert svc.get_skill_entry("legal-advisor") is None
-            assert svc.get_skill_entry("legal_a") is not None
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
+
+        assert svc.get_skill_entry("legal-advisor") is None
+        assert svc.get_skill_entry("legal_a") is not None
 
 
 # ==========================================================================
 # 5. build_skill_execution 错误消息路由
 # ==========================================================================
 class TestBuildSkillExecutionErrors:
-    def test_ambiguous_error_lists_all_members(self) -> None:
-        """ambiguous → LookupError 列出全部成员技能名。"""
+    def test_duplicate_name_error_requires_skill_view(self) -> None:
         from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
         from prismclaw.engine.execution.skills.runtime import SkillRuntime
         from prismclaw.schema.services.skills import SkillInvocation
 
-        entries = [
-            _make_catalog_entry(name="legal_a", expert_name="legal-advisor"),
-            _make_catalog_entry(name="legal_b", expert_name="legal-advisor"),
-        ]
-        svc = RuntimeCatalog()
+        svc = RuntimeCatalog(
+            skill_entries=(
+                _make_catalog_entry(name="shared", expert_name="research"),
+                _make_catalog_entry(name="shared", expert_name="writer"),
+            )
+        )
         rt = SkillRuntime(capability_catalog=svc)
-        invocation = SkillInvocation(skill_name="legal-advisor", task_context="", source="model")
-        with (
-            mock.patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries),
-            pytest.raises(LookupError) as exc_info,
-        ):
-            rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
-        msg = str(exc_info.value)
-        assert "legal_a" in msg
-        assert "legal_b" in msg
-        assert "专家包名" in msg
+        invocation = SkillInvocation(skill_name="shared", task_context="", source="model")
 
-    def test_ambiguous_error_truncates_large_package(self) -> None:
-        """大专家包（60 个技能）只列前 12 个，并指向 skill_search。"""
+        with pytest.raises(LookupError) as exc_info:
+            rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
+
+        msg = str(exc_info.value)
+        assert "research" in msg
+        assert "writer" in msg
+        assert "current SkillView" in msg
+
+    def test_package_name_error_does_not_expand_package_members(self) -> None:
         from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
         from prismclaw.engine.execution.skills.runtime import SkillRuntime
         from prismclaw.schema.services.skills import SkillInvocation
 
-        entries = [
-            _make_catalog_entry(name=f"skill-{i:02d}", expert_name="medical-healthcare")
-            for i in range(60)
-        ]
-        svc = RuntimeCatalog()
+        svc = RuntimeCatalog(
+            skill_entries=tuple(
+                _make_catalog_entry(name=f"skill-{i:02d}", expert_name="medical-healthcare")
+                for i in range(60)
+            )
+        )
         rt = SkillRuntime(capability_catalog=svc)
         invocation = SkillInvocation(
             skill_name="medical-healthcare", task_context="", source="model"
         )
-        with (
-            mock.patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries),
-            pytest.raises(LookupError) as exc_info,
-        ):
+
+        with pytest.raises(LookupError) as exc_info:
             rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
+
         msg = str(exc_info.value)
-        assert "该包包含 60 个技能" in msg
-        assert "skill-11" in msg
-        assert "skill-12" not in msg
+        assert "该包包含" not in msg
+        assert "skill-11" not in msg
         assert "skill_search" in msg
         assert len(msg) < 600
 
@@ -496,36 +446,34 @@ class TestBuildSkillExecutionErrors:
         from prismclaw.schema.services.skills import SkillInvocation
 
         entries = [_make_catalog_entry(name="tech-mining", expert_name="research-kit")]
-        svc = RuntimeCatalog()
+        svc = RuntimeCatalog(skill_entries=tuple(entries))
         rt = SkillRuntime(capability_catalog=svc)
         invocation = SkillInvocation(
             skill_name="totally-unrelated", task_context="", source="model"
         )
-        with (
-            mock.patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries),
-            pytest.raises(LookupError) as exc_info,
-        ):
+
+        with pytest.raises(LookupError) as exc_info:
             rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
+
         msg = str(exc_info.value)
         assert "available_skills" not in msg  # 防自反回归守卫
         assert "skill_search" in msg
 
-    def test_alias_activation_summary_discloses_package(self) -> None:
-        """别名激活 summary 揭示匹配路径，state 保持请求名。"""
+    def test_package_alias_activation_is_rejected(self) -> None:
         from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
         from prismclaw.engine.execution.skills.runtime import SkillRuntime
         from prismclaw.schema.services.skills import SkillInvocation
 
-        entries = [_make_catalog_entry(name="tech-mining", expert_name="research-kit")]
-        svc = RuntimeCatalog()
+        svc = RuntimeCatalog(
+            skill_entries=(
+                _make_catalog_entry(name="tech-mining", expert_name="research-kit"),
+            )
+        )
         rt = SkillRuntime(capability_catalog=svc)
         invocation = SkillInvocation(skill_name="research-kit", task_context="", source="model")
-        with mock.patch.object(
-            RuntimeCatalog, "list_skill_entries", return_value=entries
-        ):
-            plan = rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
-        assert "(matched via package 'research-kit')" in plan.summary
-        assert plan.skill_name == "research-kit"
+
+        with pytest.raises(LookupError, match="not found"):
+            rt.build_skill_execution(invocation, workspace_path=Path("/tmp"))
 
 
 # ==========================================================================
@@ -613,11 +561,21 @@ class _FakeDiscovery:
         self._error = error
 
     def search(
-        self, query: str, *, workspace_path: Path, limit: int
+        self,
+        query: str,
+        *,
+        surface: SkillSurface,
+        workspace_path: Path,
+        limit: int,
     ) -> list[_FakeMatch]:
         if self._error is not None:
             raise self._error
         return self._matches[:limit]
+
+
+def _empty_view() -> SkillView:
+    empty = SkillSurface(by_name={}, by_owner={}, by_qualified_id={})
+    return SkillView(surface=empty)
 
 
 def _patch_discovery(monkeypatch: pytest.MonkeyPatch, fake: _FakeDiscovery) -> None:
@@ -646,6 +604,7 @@ class TestRouteSkillHints:
             user_message="研发高强度瓷绝缘子配方",
             # 非 None 即可（runtime 被替换）
             capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
             workspace_path=str(tmp_path),
         )
         assert hints == (
@@ -663,6 +622,7 @@ class TestRouteSkillHints:
         hints = _route_skill_hints(
             user_message="瓷绝缘子 配方改进",
             capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
             workspace_path=str(tmp_path),
         )
         assert hints == ()
@@ -676,6 +636,7 @@ class TestRouteSkillHints:
         hints = _route_skill_hints(
             user_message="继续",
             capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
             workspace_path=str(tmp_path),
         )
         assert hints == ()
@@ -684,13 +645,19 @@ class TestRouteSkillHints:
         from prismclaw.engine.execution.state.streaming import _route_skill_hints
 
         assert (
-            _route_skill_hints(user_message="x", capability_catalog=None, workspace_path="/tmp")
+            _route_skill_hints(
+                user_message="x",
+                capability_catalog=None,
+                view=_empty_view(),
+                workspace_path="/tmp",
+            )
             == ()
         )
         assert (
             _route_skill_hints(
                 user_message="x",
                 capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
                 workspace_path=None,
             )
             == ()
@@ -699,6 +666,7 @@ class TestRouteSkillHints:
             _route_skill_hints(
                 user_message="  ",
                 capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
                 workspace_path="/tmp",
             )
             == ()
@@ -714,6 +682,7 @@ class TestRouteSkillHints:
         hints = _route_skill_hints(
             user_message="x",
             capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
             workspace_path=str(tmp_path),
         )
         assert hints == ()
@@ -729,6 +698,7 @@ class TestRouteSkillHints:
         hints = _route_skill_hints(
             user_message="x",
             capability_catalog=cast(RuntimeCatalog, object()),
+            view=_empty_view(),
             workspace_path=str(tmp_path),
         )
         assert len(hints) == 3

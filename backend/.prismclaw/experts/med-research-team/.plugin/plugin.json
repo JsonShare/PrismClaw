@@ -27,7 +27,12 @@
     "./skills/clinical-trial-lookup",
     "./skills/clinical-trial-protocol",
     "./skills/clinical-trial-workflow",
+    "./skills/compliance-med-playbook",
+    "./skills/data-privacy-workflow",
+    "./skills/doc-extract",
     "./skills/ethics-review-workflow",
+    "./skills/fhir",
+    "./skills/hipaa-compliance-workflow",
     "./skills/literature-review-workflow",
     "./skills/research-evidence",
     "./skills/research-med-playbook",
@@ -47,10 +52,6 @@
   },
   "avatar": "avatars/team.png",
   "categoryId": "research",
-  "defaultInitPrompt": {
-    "zh": "帮我设计这个临床研究方案，并做证据与科研数据合规审查。",
-    "en": "Help me design this clinical study protocol and review the evidence and research data compliance."
-  },
   "tags": [
     {
       "zh": "临床科研",
@@ -166,5 +167,5 @@
       }
     }
   ],
-  "categoryName": "医学科研"
+  "categoryName": "医疗数据与科研"
 }

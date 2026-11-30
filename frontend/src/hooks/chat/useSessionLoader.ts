@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSessionStore } from '../../stores/session'
+import { beginExpertStateSync, commitExpertStateSync, useSessionStore } from '../../stores/session'
 import type { ExpertState } from '../../stores/session'
 import { useChatStore } from '../../stores/chat'
 import { apiUrl } from '../../lib/system-adapter'
@@ -353,6 +353,7 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
       useChatStore.getState().setHistoryStatus(convId, 'loading')
       try {
         const headers = { Authorization: `Bearer ${token}` }
+        const expertStateVersion = beginExpertStateSync(convId)
         let offset = 0
         let sessionMissing = false
         try {
@@ -368,7 +369,7 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
                 offset = Math.max(0, Math.floor(mc) - 100)
               }
               const expertState = (meta as { expert_state?: ExpertState }).expert_state
-              if (expertState) useSessionStore.getState().setExpertState(convId, expertState)
+              if (expertState) commitExpertStateSync(convId, expertStateVersion, expertState)
             }
           }
         } catch {}

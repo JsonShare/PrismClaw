@@ -4,7 +4,6 @@ import os
 import shutil
 import sys
 
-from prismclaw.schema.agent.domains import InvocationPolicy
 from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -47,16 +46,6 @@ def is_eligible(skill: SkillManifest) -> bool:
     return not (reqs.env and not check_env(reqs.env))
 
 
-def is_user_visible(skill: SkillManifest) -> bool:
-    """用户侧（选择器 / 显式调用）可见：auto 与 user_only。"""
-    return skill.invocation_policy in (InvocationPolicy.AUTO, InvocationPolicy.USER_ONLY)
-
-
-def is_model_visible(skill: SkillManifest) -> bool:
-    """模型侧（检索 / 自主激活）可见：auto 与 model_only。"""
-    return skill.invocation_policy in (InvocationPolicy.AUTO, InvocationPolicy.MODEL_ONLY)
-
-
 def filter_eligible(skills: list[SkillManifest]) -> list[SkillManifest]:
-    """只做环境可用性过滤；调用策略由各可见性入口分别判断。"""
+    """只做环境可用性过滤（os / bins / env）。可见性由专家作用域决定。"""
     return [s for s in skills if is_eligible(s)]

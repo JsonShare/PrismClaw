@@ -7,8 +7,6 @@ description: >-
   documentation (SOAP, H&P, discharge summaries). Full support with templates, regulatory
   compliance (HIPAA, FDA, ICH-GCP), and validation tools.
 category: 临床诊疗
-invocation_policy: auto
-priority: 8
 ---
 
 

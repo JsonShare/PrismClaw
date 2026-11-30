@@ -3,8 +3,6 @@ name: medical-imaging-review
 name_zh: 医学影像AI文献综述
 description: Write comprehensive literature reviews for medical imaging AI research. Use when writing survey papers, systematic reviews, or literature analyses on topics like segmentation, detection, classification in CT, MRI, X-ray, ultrasound, or pathology imaging. Triggers on requests for "review paper", "survey", "literature review", "综述", "systematic review", or mentions of writing academic reviews on deep learning for medical imaging.
 category: 临床医学
-invocation_policy: auto
-priority: 8
 allowed-tools:
 - Read
 - Write

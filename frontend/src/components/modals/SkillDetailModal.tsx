@@ -18,9 +18,11 @@ interface Props {
   onDelete?: (skillId: string) => Promise<boolean> | boolean
   /** 编辑保存：仅当 skill.editable 为 true 且详情已加载时展示入口；返回 true 表示成功 */
   onEdit?: (skillId: string, patch: SkillEditPatch) => Promise<boolean> | boolean
+  /** 「去使用」：跳回会话页并勾选该技能；未提供时退化为只关闭弹窗 */
+  onUse?: (skillId: string) => void
 }
 
-export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdit }: Props) {
+export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdit, onUse }: Props) {
   const [deleting, setDeleting] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -42,7 +44,7 @@ export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdi
     : null
   const displayName = (skill as any).title || (skill as any).id || 'Skill'
   const slug = (skill as any).id || displayName
-  const canDelete = !!onDelete && (skill.origin === 'plaza' || skill.origin === 'workspace')
+  const canDelete = !!onDelete && skill.origin === 'workspace'
   // 详情已加载（loadedAt 由 openSkillDetail 成功后写入）才允许编辑，避免正文未到位就保存而清空内容
   const detailLoaded = typeof (skill as any).loadedAt === 'number'
   const canEdit = !!onEdit && skill.editable === true && detailLoaded
@@ -88,13 +90,11 @@ export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdi
   return (
     <div className="overlay-scrim fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div
-        className="overlay-panel w-full max-w-4xl max-h-[85vh] rounded-[var(--radius-card)] flex flex-col animate-in zoom-in-95 duration-200 overflow-hidden"
-        style={{
-          background: 'var(--c-surface)',
-          border: '1px solid var(--c-border)',
-          backdropFilter: 'none',
-          WebkitBackdropFilter: 'none',
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${displayName} 详情`}
+        className="overlay-panel w-full max-w-4xl max-h-[85vh] rounded-[var(--radius-card)] flex flex-col animate-in zoom-in-95 duration-200 overflow-hidden
+          bg-[var(--c-surface)] [backdrop-filter:none] [-webkit-backdrop-filter:none]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4 shrink-0">
@@ -217,7 +217,14 @@ export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdi
                     编辑
                   </button>
                 )}
-                <PrimaryButton type="button" onClick={onClose}>
+                <PrimaryButton
+                  type="button"
+                  className="rounded-full px-5"
+                  onClick={() => {
+                    if (onUse) onUse(skill.id)
+                    else onClose()
+                  }}
+                >
                   去使用
                 </PrimaryButton>
               </div>

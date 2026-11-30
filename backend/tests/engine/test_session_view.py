@@ -10,6 +10,7 @@ from prismclaw.engine.execution.capabilities.catalog import (
     RuntimeCatalog,
     SkillCatalogEntry,
 )
+from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.engine.execution.loop.deps import ExpertBundle
 from prismclaw.engine.execution.query._catalog_builder import _build_available_skills_catalog
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
@@ -17,11 +18,8 @@ from prismclaw.engine.execution.skills.selection import replace_session_skill_se
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.scope import (
     UNRESTRICTED_SURFACE,
-    ActiveScope,
-    NoExpertScope,
-    RejectedScope,
+    Scope,
     build_session_scope,
-    tool_surface_of,
 )
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest import ExpertManifest
@@ -39,7 +37,10 @@ def _catalog(expert_registry, capability_policy_registry):
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
+from prismclaw.infra.config.capability_policy import (
+    CapabilityPolicyRegistry,
+    CapabilityPolicySnapshot,
+)
 from prismclaw.schema.agent.session import (
     SessionEvent,
     SessionEventType,
@@ -188,20 +189,20 @@ def test_views_are_session_scoped_and_idempotent(tmp_path: Path) -> None:
     selected_view = build_session_scope(selected, _catalog(builtin, states))
     unselected_view = build_session_scope(unselected, _catalog(builtin, states))
 
-    assert isinstance(selected_view, ActiveScope)
+    assert selected_view.kind == "expert"
     assert selected_view.expert.expert_id == "writer@experts"
     assert selected_view.persona_source is not None
     assert selected_view.persona_source.name == "writer-lead.md"
     assert selected_view.persona_source.read_text(encoding="utf-8").endswith("Write precisely")
     assert selected_view.tool_surface.restricted is True
-    assert isinstance(unselected_view, NoExpertScope)
+    assert unselected_view.kind == "none"
     assert unselected_view.tool_surface.restricted is False
     assert build_session_scope(selected, _catalog(builtin, states)) == selected_view
     assert selected.model_dump() == before
 
 
 def test_single_agent_expert_is_not_a_team(tmp_path: Path) -> None:
-    """非团队专家不得暴露 team_name：子代理入口据此判定团队校验与成员面收窄。"""
+    """非团队专家不得进入团队校验与成员面收窄。"""
     agent_expert = _expert(tmp_path, "writer")
     team_expert = _expert(tmp_path, "pod", expert_type="team")
     builtin, states = _registries(tmp_path, [agent_expert, team_expert])
@@ -215,13 +216,13 @@ def test_single_agent_expert_is_not_a_team(tmp_path: Path) -> None:
         _catalog(builtin, states),
     )
 
-    assert isinstance(agent_view, ActiveScope)
-    assert agent_view.is_team is False
-    assert agent_view.team_name is None
+    assert agent_view.kind == "expert"
+    assert agent_view.expert_type == "agent"
+    assert agent_view.owner == "writer"
     assert agent_view.lead_agent is None
-    assert isinstance(team_view, ActiveScope)
-    assert team_view.is_team is True
-    assert team_view.team_name == "pod"
+    assert team_view.kind == "expert"
+    assert team_view.expert_type == "team"
+    assert team_view.owner == "pod"
     assert team_view.lead_agent is not None
 
 
@@ -235,7 +236,7 @@ def test_user_activation_source_is_supported_and_scope_build_is_pure(
 
     views = [build_session_scope(header, _catalog(builtin, states)) for _ in range(4)]
 
-    assert all(isinstance(view, ActiveScope) for view in views)
+    assert all(view.kind == "expert" for view in views)
     assert views == [views[0]] * 4
 
 
@@ -248,9 +249,9 @@ def test_non_user_activation_source_is_rejected(tmp_path: Path, source: str) -> 
 
     view = build_session_scope(header, _catalog(builtin, states))
 
-    assert isinstance(view, RejectedScope)
-    assert view.code == ExpertErrorCode.EXPERT_UNAVAILABLE
-    assert view.expert_id == "writer"
+    assert view.kind == "rejected"
+    assert view.reject.code == ExpertErrorCode.EXPERT_UNAVAILABLE
+    assert view.reject.expert_id == "writer"
 
 
 def test_legacy_header_without_activation_source_stays_active(tmp_path: Path) -> None:
@@ -259,7 +260,7 @@ def test_legacy_header_without_activation_source_stays_active(tmp_path: Path) ->
     builtin, states = _registries(tmp_path, [expert])
     header = _header("session", expert_id="writer", expert_activation_source=None)
 
-    assert isinstance(build_session_scope(header, _catalog(builtin, states)), ActiveScope)
+    assert build_session_scope(header, _catalog(builtin, states)).kind == "expert"
 
 
 @pytest.mark.parametrize("legacy_source", ["session", "marketplace"])
@@ -275,9 +276,9 @@ def test_legacy_expert_id_is_unavailable_without_implicit_mapping(
         _catalog(builtin, states)
     )
 
-    assert isinstance(view, RejectedScope)
-    assert view.code == ExpertErrorCode.EXPERT_UNAVAILABLE
-    assert view.expert_id == legacy_id
+    assert view.kind == "rejected"
+    assert view.reject.code == ExpertErrorCode.EXPERT_UNAVAILABLE
+    assert view.reject.expert_id == legacy_id
 
 
 def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path) -> None:
@@ -297,13 +298,13 @@ def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path)
         for expert_id in ("writer@experts", "writer@builtin")
     ]
 
-    assert isinstance(ambiguous, RejectedScope)
-    assert ambiguous.code == ExpertErrorCode.EXPERT_ID_AMBIGUOUS
-    assert ambiguous.expert_id == "writer"
-    assert ambiguous.reason is not None
-    assert "builtin" in ambiguous.reason
-    assert "experts" in ambiguous.reason
-    assert [view.expert.expert_id for view in exact_views if isinstance(view, ActiveScope)] == [
+    assert ambiguous.kind == "rejected"
+    assert ambiguous.reject.code == ExpertErrorCode.EXPERT_ID_AMBIGUOUS
+    assert ambiguous.reject.expert_id == "writer"
+    assert ambiguous.reject.reason is not None
+    assert "builtin" in ambiguous.reject.reason
+    assert "experts" in ambiguous.reject.reason
+    assert [view.expert.expert_id for view in exact_views if view.kind == "expert"] == [
         "writer@experts",
         "writer@builtin",
     ]
@@ -319,10 +320,10 @@ def test_missing_expert_degrades_with_structured_unavailable_reason(
         _catalog(builtin, states)
     )
 
-    assert isinstance(view, RejectedScope)
-    assert view.code == ExpertErrorCode.EXPERT_UNAVAILABLE
-    assert view.kind == "expert"
-    assert view.expert_id == "missing"
+    assert view.kind == "rejected"
+    assert view.reject.code == ExpertErrorCode.EXPERT_UNAVAILABLE
+    assert view.expert_type is None
+    assert view.reject.expert_id == "missing"
 
 
 @pytest.mark.parametrize(
@@ -351,11 +352,11 @@ def test_disabled_expert_degrades_with_module_disabled_reason(
         _catalog(builtin, states)
     )
 
-    assert isinstance(view, RejectedScope)
-    assert view.code == ExpertErrorCode.MODULE_DISABLED
-    assert view.kind == state_kind
-    assert view.expert_id == "writer"
-    assert view.reason == "legal review"
+    assert view.kind == "rejected"
+    assert view.reject.code == ExpertErrorCode.MODULE_DISABLED
+    assert view.expert_type == ("team" if state_kind == "team" else "agent")
+    assert view.reject.expert_id == "writer"
+    assert view.reject.reason == "legal review"
 
 
 @pytest.mark.parametrize(
@@ -380,9 +381,8 @@ def test_rejected_expert_yields_empty_surface(
         _catalog(builtin, states),
     )
 
-    assert isinstance(view, RejectedScope)
-    surface = tool_surface_of(view)
-    assert surface is not None
+    assert view.kind == "rejected"
+    surface = view.tool_surface
     assert surface.restricted is True
     assert surface.active == frozenset()
     assert surface.deferred == frozenset()
@@ -489,7 +489,7 @@ def test_skill_scope_without_expert_includes_only_enabled_selections(
 
     view = build_session_scope(header, _catalog(builtin, states))
 
-    assert isinstance(view, NoExpertScope)
+    assert view.kind == "none"
     # 未选专家不是降级：工具面全量，但技能归属仍要收窄。
     assert view.tool_surface.restricted is False
     assert view.tool_surface.allows("web_fetch")
@@ -509,9 +509,15 @@ def test_skill_catalog_groups_entries_by_expert_name(tmp_path: Path) -> None:
     ]
     catalog = RuntimeCatalog()
 
+    view = derive_skill_view(
+        Scope(kind="none", tool_owners=frozenset({"research", "writer"})),
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
     with patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries):
         project_names, summaries = _build_available_skills_catalog(
             capability_catalog=catalog,
+            view=view,
             workspace_path=str(tmp_path),
             tool_summaries=[("skill_search", "search skills")],
         )
@@ -523,51 +529,48 @@ def test_skill_catalog_groups_entries_by_expert_name(tmp_path: Path) -> None:
     ]
 
 
-def test_same_named_skill_resolution_honors_expert_preference_without_fallback() -> None:
+def test_same_named_skill_resolution_requires_a_scoped_view() -> None:
     entries = [
         _skill_catalog_entry("shared", expert_name="research", body="RESEARCH BODY"),
         _skill_catalog_entry("shared", expert_name="writer", body="WRITER BODY"),
     ]
-    catalog = RuntimeCatalog()
+    catalog = RuntimeCatalog(skill_entries=tuple(entries))
 
-    with patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries):
-        preferred = catalog.resolve_skill_reference("shared", expert_prefer="writer")
-        assert preferred.entry is not None
-        assert preferred.entry.expert_name == "writer"
-        assert preferred.entry.manifest.body == "WRITER BODY"
-        with pytest.raises(LookupError, match="ambiguous across experts"):
-            catalog.resolve_skill_reference("shared")
-        with pytest.raises(LookupError, match="not available in expert 'missing'"):
-            catalog.resolve_skill_reference("shared", expert_prefer="missing")
+    with pytest.raises(LookupError, match="current SkillView"):
+        catalog.resolve_skill_reference("shared")
+
+    view = derive_skill_view(
+        Scope(kind="expert", owner="writer", tool_owners=frozenset({"writer"})),
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
+    assert view.surface.by_name["shared"].body == "WRITER BODY"
 
 
-def test_expert_member_preload_skill_resolves_by_bare_suffix() -> None:
-    """成员 md 的 `skills:`（preload_skills）用裸名，须解析到专家包命名空间条目。"""
+def test_expert_member_preload_skill_does_not_resolve_by_bare_suffix() -> None:
     entry = _skill_catalog_entry(
         "medical-clinical:clinical-note-extract",
         expert_name="medical-clinical",
         body="NOTE",
     )
-    catalog = RuntimeCatalog()
+    catalog = RuntimeCatalog(skill_entries=(entry,))
 
-    with patch.object(RuntimeCatalog, "list_skill_entries", return_value=[entry]):
-        resolution = catalog.resolve_skill_reference("clinical-note-extract")
+    resolution = catalog.resolve_skill_reference("clinical-note-extract")
 
-    assert resolution.kind == "resolved"
-    assert resolution.entry is entry
+    assert resolution.kind == "not_found"
+    assert resolution.entry is None
 
 
-def test_unique_skill_remains_resolvable_with_unrelated_active_expert() -> None:
+def test_unique_skill_remains_resolvable_by_exact_name() -> None:
     entry = _skill_catalog_entry("capability-only", expert_name="research", body="CAPABILITY")
-    catalog = RuntimeCatalog()
+    catalog = RuntimeCatalog(skill_entries=(entry,))
 
-    with patch.object(RuntimeCatalog, "list_skill_entries", return_value=[entry]):
-        resolution = catalog.resolve_skill_reference("capability-only", expert_prefer="writer")
+    resolution = catalog.resolve_skill_reference("capability-only")
 
     assert resolution.entry is entry
 
 
-def test_activate_skill_selects_current_expert_version_and_records_expert(
+def test_activate_skill_uses_the_entry_selected_by_skill_view(
     tmp_path: Path,
 ) -> None:
     entries = [
@@ -584,16 +587,20 @@ def test_activate_skill_selects_current_expert_version_and_records_expert(
         *,
         workspace_path: Path,
         parent_active_state: SkillInvocationState | None = None,
+        resolved_entry: SkillCatalogEntry | None = None,
+        skill_view: SkillView | None = None,
     ) -> SkillExecutionStrategy:
         plan = build_skill_execution(
             invocation,
             workspace_path=workspace_path,
             parent_active_state=parent_active_state,
+            resolved_entry=resolved_entry,
+            skill_view=skill_view,
         )
         plans.append(plan)
         return plan
 
-    tool = ActivateSkillTool(skill_runtime=runtime, capability_catalog=catalog)
+    tool = ActivateSkillTool(skill_runtime=runtime)
     active_state = SkillInvocationState(
         skill_name="workflow",
         is_active=True,
@@ -602,12 +609,14 @@ def test_activate_skill_selects_current_expert_version_and_records_expert(
     context = ToolContext(
         workspace_id="workspace",
         workspace_path=tmp_path,
-        session_scope=NoExpertScope(
+        session_scope=Scope(
+            kind="none",
             tool_surface=UNRESTRICTED_SURFACE,
-            tool_owners=frozenset({"research", "writer"}),
+            tool_owners=frozenset({"writer"}),
             member=False,
         ),
         invoked_skill_state={"active_invocation": active_state},
+        capability_catalog=catalog,
     )
 
     with (
@@ -651,9 +660,9 @@ def test_runner_expert_bundle_builds_a_view_for_each_session_header(
     )
     unselected = bundle.build_session_scope(_header("unselected"))
 
-    assert isinstance(selected, ActiveScope)
+    assert selected.kind == "expert"
     assert selected.expert.name == "writer"
-    assert isinstance(unselected, NoExpertScope)
+    assert unselected.kind == "none"
     assert selected == build_session_scope(
         _header("selected", expert_id="writer", expert_activation_source="user"),
         _catalog(builtin, states)

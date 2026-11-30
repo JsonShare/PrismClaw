@@ -5,9 +5,7 @@ from collections.abc import Iterable
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
-from prismclaw.runtime.skills.eligibility import is_user_visible
 from prismclaw.schema.agent.session import SessionHeader
-from prismclaw.schema.services.skills import qualified_skill_id
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.storage.storage_types import SessionStore
 
@@ -56,15 +54,6 @@ async def replace_session_skill_selection(
                     f"Skill {skill_id!r} belongs to disabled expert {expert.name!r}.",
                     {"skill_id": skill_id, "expert_id": expert.name},
                 )
-            for skill in expert.skills:
-                if qualified_skill_id(expert.name, skill.name) == skill_id and not is_user_visible(
-                    skill
-                ):
-                    raise ExpertError(
-                        ExpertErrorCode.MODULE_DISABLED,
-                        f"Skill {skill_id!r} is not user-invocable.",
-                        {"skill_id": skill_id, "invocation_policy": skill.invocation_policy.value},
-                    )
             break
     tree = await session_store.load(session_id)
     if tree is None:

@@ -5,8 +5,6 @@ description: >
   临床试验工作流入口。覆盖试验设计、方案开发、样本量计算、随机化和统计分析计划。触发条件：'临床试验'、'RCT设计'、'研究方案'。
   本技能给设计与统计计划框架；需要成文的完整方案文档（含章节模板与在研试验检索）时用 clinical-trial-protocol。
 category: 医学研究
-invocation_policy: user_only
-priority: 10
 ---
 
 # clinical-trial-workflow

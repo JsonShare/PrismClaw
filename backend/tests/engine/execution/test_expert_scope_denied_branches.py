@@ -1,6 +1,6 @@
 """专家包作用域门控：两个「代码就位但此前无单测」的分支。
 
-1. 闸门 ② — ActivateSkillTool 的技能归属校验（skill_scope_denied）
+1. 闸门 ② — ActivateSkillTool 的技能归属校验（skill_not_in_scope）
 2. 闸门 ④ 二次校验 — SubAgentTool 派发前的 agent 归属校验（agent_scope_denied）
 
 两项在参数校验阶段即返回，不需要真实执行器/运行时。
@@ -14,8 +14,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from prismclaw.engine.execution.capabilities.catalog import (
+    RuntimeCatalog,
+    SkillCatalogEntry,
+)
+from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.experts.codes import ExpertErrorCode
-from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, NoExpertScope, RejectedScope
+from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, RejectInfo, Scope
 from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationError,
     SubagentCollaborationService,
@@ -23,21 +28,35 @@ from prismclaw.engine.subagent.runtime.collaboration import (
 from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.schema.agent.domains import InvocationPolicy
+from prismclaw.infra.config.capability_policy import (
+    CapabilityPolicyEntry,
+    CapabilityPolicySnapshot,
+)
 from prismclaw.schema.config.config import SubAgentConfig
+from prismclaw.schema.services.skills import SkillManifest
 
 
-def _ctx(scope: frozenset[str] | None) -> ToolContext:
+def _ctx(
+    scope: frozenset[str] | None,
+    catalog: RuntimeCatalog | None = None,
+) -> ToolContext:
     session_scope = (
         None
         if scope is None
-        else NoExpertScope(
+        else Scope(
+            kind="none",
             tool_surface=UNRESTRICTED_SURFACE,
             tool_owners=scope,
             member=False,
         )
     )
-    return ToolContext(workspace_id="w", workspace_path=Path("/tmp"), session_scope=session_scope)
+    return ToolContext(
+        workspace_id="w",
+        workspace_path=Path("/tmp"),
+        session_scope=session_scope,
+        capability_catalog=catalog,
+        capability_policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -45,73 +64,74 @@ def _ctx(scope: frozenset[str] | None) -> ToolContext:
 # ══════════════════════════════════════════════════════════════════════
 
 
-class _Catalog:
-    """只实现门控所需的 resolve_skill_reference 契约。"""
-
-    def __init__(self, owner: str | None, kind: str = "resolved") -> None:
-        self._owner = owner
-        self._kind = kind
-
-    def resolve_skill_reference(
-        self, name: str, *, expert_prefer: str | None = None
-    ) -> SimpleNamespace:
-        entry = (
-            SimpleNamespace(
-                name=name,
-                expert_name=self._owner,
-                manifest=SimpleNamespace(invocation_policy=InvocationPolicy.AUTO),
-            )
-            if self._kind == "resolved"
-            else None
-        )
-        return SimpleNamespace(kind=self._kind, entry=entry)
-
-
-class _FakeSkillRuntime:
-    def build_skill_execution(self, *args: object, **kwargs: object) -> object:
-        raise AssertionError("should not reach runtime")
-
-
-def _activate(owner: str | None, scope: frozenset[str] | None) -> object:
-    tool = ActivateSkillTool(
-        skill_runtime=_FakeSkillRuntime(),
-        capability_catalog=_Catalog(owner),
+def _activate(
+    owner: str | None,
+    scope: frozenset[str] | None,
+    *,
+    name: str = "contract-review",
+    disabled: bool = False,
+    request_name: str | None = None,
+) -> object:
+    entry = SkillCatalogEntry(
+        name=name,
+        description=name,
+        location="",
+        instructions="",
+        manifest=SkillManifest(name=name, body="SKILL BODY"),
+        expert_name=owner,
     )
-    return asyncio.run(tool.execute({"skill_name": "contract-review"}, _ctx(scope)))
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _ctx(scope, catalog)
+    if disabled:
+        module_id = name if owner is None else f"{owner}:{name}"
+        context.capability_policy = CapabilityPolicySnapshot(
+            version=1,
+            states={
+                ("skill", module_id): CapabilityPolicyEntry(
+                    kind="skill",
+                    module_id=module_id,
+                    enabled=False,
+                    reason="test",
+                    source="override",
+                )
+            },
+        )
+    tool = ActivateSkillTool(skill_runtime=SkillRuntime(capability_catalog=catalog))
+    return asyncio.run(tool.execute({"skill_name": request_name or name}, context))
 
 
 def test_skill_of_inactive_expert_denied() -> None:
     res = _activate("legal", frozenset({"fin"}))
     assert res.is_error
-    assert "skill_scope_denied:legal" in res.content[0].text
+    assert "skill_not_in_scope:contract-review" in res.content[0].text
 
 
-def test_skill_of_active_expert_passes_gate() -> None:
-    """放行后进入下游；下游失败不是 scope 拒绝（不得出现 skill_scope_denied）。"""
-    res = _activate("legal", frozenset({"legal"}))
-    assert "skill_scope_denied" not in res.content[0].text
+def test_ai_law_pdf_activation_succeeds() -> None:
+    res = _activate("ai-law", frozenset({"ai-law"}), name="pdf")
+    assert not res.is_error, res.content
 
 
 def test_core_skill_never_denied() -> None:
-    """expert_name=None 的核心技能恒放行，即使 scope 为空集。"""
     res = _activate(None, frozenset())
-    assert "skill_scope_denied" not in res.content[0].text
+    assert not res.is_error, res.content
 
 
-def test_skill_gate_disabled_when_scope_is_none() -> None:
-    """None = 无专家包上下文，不做作用域限制。"""
+def test_package_skill_denied_without_scope() -> None:
     res = _activate("legal", None)
-    assert "skill_scope_denied" not in res.content[0].text
+    assert res.is_error
+    assert "skill_not_in_scope:contract-review" in res.content[0].text
 
 
-def test_unresolved_skill_falls_through_to_downstream() -> None:
-    """解析不到归属时不得误杀，交给下游维持原有错误路径。"""
-    tool = ActivateSkillTool(
-        skill_runtime=_FakeSkillRuntime(),
-        capability_catalog=_Catalog(None, kind="not_found"),
-    )
-    res = asyncio.run(tool.execute({"skill_name": "unknown"}, _ctx(frozenset())))
-    assert "skill_scope_denied" not in res.content[0].text
+def test_unknown_skill_is_not_in_scope() -> None:
+    res = _activate(None, frozenset(), name="known", request_name="unknown")
+    assert res.is_error
+    assert "skill_not_in_scope:unknown" in res.content[0].text
+
+
+def test_deploy_disabled_skill_is_not_model_activatable() -> None:
+    res = _activate(None, frozenset(), disabled=True)
+    assert res.is_error
+    assert "skill_not_in_scope:contract-review" in res.content[0].text
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -225,10 +245,13 @@ def _rejected_ctx(code: ExpertErrorCode) -> ToolContext:
     return ToolContext(
         workspace_id="w",
         workspace_path=Path("/tmp"),
-        session_scope=RejectedScope(
-            code=code,
-            expert_id="legal",
-            reason="expert is disabled",
+        session_scope=Scope(
+            kind="rejected",
+            reject=RejectInfo(
+                code=code,
+                expert_id="legal",
+                reason="expert is disabled",
+            ),
         ),
     )
 

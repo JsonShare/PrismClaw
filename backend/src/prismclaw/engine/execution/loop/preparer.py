@@ -68,6 +68,11 @@ from prismclaw.engine.execution.loop.tree_writer import (
     ensure_session,
 )
 from prismclaw.engine.execution.request.attachments import route_attachments_for_turn
+from prismclaw.engine.execution.skills.scope_activation import (
+    SkillActivationError,
+    entry_for_manifest,
+    resolve_designated_in_scope,
+)
 from prismclaw.engine.execution.state.streaming import (
     _apply_fresh_governance_fields,
 )
@@ -80,7 +85,6 @@ from prismclaw.engine.execution.state.task_persistence import (
     _persist_execution_evidence,
     _set_resume_boundary,
 )
-from prismclaw.engine.experts.scope import ActiveScope, RejectedScope
 from prismclaw.engine.foundation.telemetry import HotPathTelemetry, TurnProfiler
 from prismclaw.engine.hooks import (
     HookEvent,
@@ -259,14 +263,20 @@ class RunPreparer:
         # 也不能放到 :1020，那里已在 ownership/task_runtime 之后，异常会被
         # chat_runner 统一转成 internal，前端看不到真实原因。
         if deps.expert.environment_catalog is not None:
-            session_scope = deps.expert.build_session_scope(tree.header)
+            is_new_user_run = not recovery_mode and request.confirmation_decision is None
+            session_scope = deps.expert.build_session_scope(
+                tree.header,
+                selected_skill_ids=request.designated_skills if is_new_user_run else None,
+            )
             rt.session_scope = session_scope
-            if isinstance(session_scope, RejectedScope):
+            if session_scope.kind == "rejected":
+                assert session_scope.reject is not None
                 return EarlyExit(
                     events=_single_event_iter(
                         ErrorEvent(
-                            error_code=session_scope.code.value,
-                            message=session_scope.reason or "selected expert is unavailable",
+                            error_code=session_scope.reject.code.value,
+                            message=session_scope.reject.reason
+                            or "selected expert is unavailable",
                         )
                     ),
                     runtime=rt,
@@ -432,6 +442,7 @@ class RunPreparer:
                     request=request,
                     tree=tree,
                     tool_workspace_path=resolved_ws_path,
+                    session_scope=rt.session_scope,
                 )
         else:
             initial_task_spec = request.task_spec
@@ -1034,14 +1045,19 @@ class RunPreparer:
             runtime=deps.runtime_client,
             workspace_tag=getattr(request, "workspace_tag", None),
         )
+        if deps.expert.environment_catalog is not None:
+            tool_ctx.capability_policy = (
+                deps.expert.environment_catalog.snapshot().capability_policy
+            )
         get_team_registry(tool_ctx, create=True)
 
         session_scope = rt.session_scope
         if session_scope is not None:
             tool_ctx.session_scope = session_scope
-            if isinstance(session_scope, ActiveScope) and session_scope.is_team:
+            if session_scope.kind == "expert" and session_scope.expert_type == "team":
                 # rt.session_scope 只在 catalog 存在时构建（见 _prepare 起始处）。
                 assert deps.expert.environment_catalog is not None
+                assert session_scope.expert is not None
                 catalog = deps.expert.environment_catalog.snapshot()
                 team_manifest = load_team_manifest(session_scope.expert)
                 team_info = team_manifest.team_info
@@ -1116,15 +1132,25 @@ class RunPreparer:
         # 用户本轮显式选了卡片就激活，与既有 active invocation（如持久化专家包）
         # 合并在 _merge_invocations 里完成，避免「上轮专家包把本轮技能挡住」。
         if request.designated_skills and _pending_cmd is None:
-            active_skill_invocation = await self._activate_designated_skills(
-                request,
-                deps,
-                resolved_ws_path,
-                snapshot,
-                tool_ctx,
-                active_skill_invocation,
-                hook_context_injections,
-            )
+            try:
+                active_skill_invocation = await self._activate_designated_skills(
+                    request,
+                    deps,
+                    resolved_ws_path,
+                    snapshot,
+                    tool_ctx,
+                    active_skill_invocation,
+                    hook_context_injections,
+                )
+            except SkillActivationError as exc:
+                rt.active_skill_invocation = active_skill_invocation
+                rt.initial_task_spec = initial_task_spec
+                return EarlyExit(
+                    events=_single_event_iter(
+                        ErrorEvent(error_code=exc.error_code, message=str(exc))
+                    ),
+                    runtime=rt,
+                )
 
         # ── Auto-activated skill (gesture / single search match) ──
         # Resolve auto-activation directly here (run start, before the loop)
@@ -1132,6 +1158,7 @@ class RunPreparer:
         # the invocation state, allowed-tools policy and skill prompt fragment
         # are all set. Must run in the preparer — the turn-preparation layer
         # executes later (per-iteration) and cannot feed state back here.
+        request.auto_activation = None
         if (
             active_skill_invocation is None
             and _pending_cmd is None
@@ -1142,16 +1169,31 @@ class RunPreparer:
                     _try_auto_activate_skill,
                 )
 
-                _auto_artifact = _try_auto_activate_skill(
+                _auto_skill_view = tool_ctx.skill_view()
+                _auto_activation = _try_auto_activate_skill(
                     user_message=request.user_message,
                     capability_catalog=getattr(deps, "capability_catalog", None),
+                    view=_auto_skill_view,
                     workspace_path=str(resolved_ws_path),
                 )
+            except SkillActivationError as exc:
+                rt.active_skill_invocation = active_skill_invocation
+                rt.initial_task_spec = initial_task_spec
+                return EarlyExit(
+                    events=_single_event_iter(
+                        ErrorEvent(error_code=exc.error_code, message=str(exc))
+                    ),
+                    runtime=rt,
+                )
             except Exception:
-                _auto_artifact = None  # best-effort; never block run start
+                _auto_activation = None  # best-effort; never block run start
+            _auto_artifact = (
+                _auto_activation.artifact if _auto_activation is not None else None
+            )
             _auto_inv = _auto_artifact.skill_invocation if _auto_artifact is not None else None
             _auto_skill_name = _auto_inv.skill_name if _auto_inv is not None else None
             if isinstance(_auto_skill_name, str) and _auto_skill_name:
+                assert _auto_activation is not None
                 _auto_invocation = SkillInvocation(
                     skill_name=_auto_skill_name,
                     task_context=request.user_message,
@@ -1163,6 +1205,8 @@ class RunPreparer:
                         _auto_strategy = _skill_rt.build_skill_execution(
                             _auto_invocation,
                             workspace_path=resolved_ws_path,
+                            resolved_entry=_auto_activation.resolved_entry,
+                            skill_view=_auto_skill_view,
                         )
                         if _auto_strategy.invocation_state is not None:
                             project_active_skill_invocation(
@@ -1177,6 +1221,7 @@ class RunPreparer:
                                 _am_content = _am.get("content", "")
                                 if _am_content:
                                     hook_context_injections.append(_am_content)
+                        request.auto_activation = _auto_artifact
                 except LookupError:
                     logger.info(
                         "auto_activated_skill_not_found: skill=%s session=%s",
@@ -1311,19 +1356,49 @@ class RunPreparer:
         """逐个激活 designated_skills，返回合并后的 active_skill_invocation。"""
         from prismclaw.schema.services.skills import SkillInvocation
 
+        view = tool_ctx.skill_view()
         states: list[SkillInvocationState] = []
-        for skill_name in dict.fromkeys(n for n in request.designated_skills if n):
+        resolved_by_name = {}
+        for skill_ref in dict.fromkeys(n for n in request.designated_skills if n):
+            manifest, error_code = resolve_designated_in_scope(
+                view, tool_ctx.capability_catalog, skill_ref
+            )
+            if manifest is None:
+                logger.warning(
+                    "designated_skill_not_in_scope: %s session=%s",
+                    error_code,
+                    request.session_id,
+                )
+                raise SkillActivationError(error_code)
+            previous = resolved_by_name.get(manifest.name)
+            if previous is not None:
+                if previous is manifest:
+                    continue
+                error_code = f"skill_name_conflict:{manifest.name}"
+                logger.warning(
+                    "designated_skill_name_conflict: %s session=%s",
+                    error_code,
+                    request.session_id,
+                )
+                raise SkillActivationError(error_code)
+            resolved_by_name[manifest.name] = manifest
+
+        # 先完成整批解析，避免后续冲突时已注入前一个技能的提示或状态。
+        for skill_name, manifest in resolved_by_name.items():
             _desig_invocation = SkillInvocation(
                 skill_name=skill_name,
                 task_context=request.user_message,
                 source="user",
             )
             try:
+                resolved_entry = entry_for_manifest(tool_ctx.capability_catalog, manifest)
                 _skill_rt = getattr(deps, "skill_runtime", None)
                 if _skill_rt is not None:
                     _desig_strategy = _skill_rt.build_skill_execution(
                         _desig_invocation,
                         workspace_path=resolved_ws_path,
+                        resolved_entry=resolved_entry,
+                        skill_view=view,
                     )
                     if _desig_strategy.invocation_state is not None:
                         states.append(_desig_strategy.invocation_state)

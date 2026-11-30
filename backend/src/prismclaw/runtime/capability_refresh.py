@@ -298,10 +298,7 @@ def refresh_runner_capabilities(
     if "activate_skill" in current_names:
         registry.unregister("activate_skill")
     registry.register(
-        ActivateSkillTool(
-            skill_runtime=skill_runtime,
-            capability_catalog=capability_catalog,
-        )
+        ActivateSkillTool(skill_runtime=skill_runtime)
     )
 
     if "fetch_mcp_resource" in current_names:

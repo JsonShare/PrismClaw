@@ -3,7 +3,6 @@ name: doc-extract
 name_zh: 文档文本抽取
 description: 把 PDF、DOCX、XLSX、PPTX、RTF 或纯文本／Markdown／HTML 文档抽取为纯文本。当需要把二进制文档转成可处理文本时使用，例如合同 PDF、EHR 的 DocumentReference 附件。fhir 技能按本文件说明直接调用 scripts/extract.ts。
 category: 医疗信息学
-invocation_policy: user_only
 ---
 
 # doc-extract

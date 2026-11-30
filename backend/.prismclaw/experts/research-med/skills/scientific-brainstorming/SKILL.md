@@ -6,8 +6,6 @@ description: >-
   challenge assumptions, develop methodologies, identify research gaps, for creative scientific
   problem-solving.
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

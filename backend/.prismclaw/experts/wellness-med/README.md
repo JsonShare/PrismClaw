@@ -26,6 +26,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 ## 包结构
 
 - `agents/wellness-med.md`：专家定义
+- `skills/`：13 个技能（`emergency-card`、`family-health-analyzer`、`fitness-analyzer`、`medical-entity-extractor`、`mental-health-analyzer`、`nutrition-analyzer`、`rehabilitation-analyzer`、`sleep-analyzer`、`tcm-constitution-analyzer`、`weightloss-analyzer`、`travel-health-analyzer`、`occupational-health-analyzer`、`speech-pathology-ai`）
 - `avatars/expert.png`：专家头像
 - `LICENSE`：源插件许可证
 

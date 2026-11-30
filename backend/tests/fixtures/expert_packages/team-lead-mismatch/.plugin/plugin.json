@@ -57,10 +57,6 @@
   "displayDescription": "由主诊医师统筹，联合用药安全、病历文书与证据检索角色，覆盖问诊、鉴别诊断、用药核对与病程记录全流程。",
   "avatar": "avatars/team.png",
   "categoryId": "08-Medical",
-  "defaultInitPrompt": {
-    "en": "Describe the case.",
-    "zh": "请描述这个病例。"
-  },
   "tags": [
     {
       "en": "clinical",

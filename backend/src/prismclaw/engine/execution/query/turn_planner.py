@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from prismclaw.engine.execution.query.turn_plan import TurnPlan as TurnPlan
-from prismclaw.engine.experts.scope import tool_surface_of
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.engine.toolkit.registry.governance import (
     ResolvedToolSet,
@@ -78,7 +77,7 @@ class TurnPlanner:
             # 作用域事实直传：壳与主链必须同源，否则 <tools> 段会宣传
             # 模型实际调不到的工具（SDD D14）。
             allowed_tool_owners=scope.tool_owners if scope is not None else None,
-            tool_surface=tool_surface_of(scope),
+            tool_surface=scope.tool_surface if scope is not None else None,
         )
         if frozen_tools:
             toolset = _with_frozen_excluded(toolset, frozen_tools)

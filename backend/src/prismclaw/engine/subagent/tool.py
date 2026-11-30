@@ -21,11 +21,11 @@ import asyncio
 import copy
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-from prismclaw.engine.experts.scope import RejectedScope
 from prismclaw.engine.security.gate.types import (
     ParallelTaskExtras,
     TaskRuntimeContext,
@@ -224,13 +224,18 @@ class SubAgentTool:
 
         scope = context.session_scope
         # 父会话的专家被拒（未部署 / 策略禁用）时不允许派生：子代理有独立
-        # run_loop 入口，若不在此拒绝，RejectedScope 的不变量只在主循环成立。
-        if isinstance(scope, RejectedScope):
+        # run_loop 入口，若不在此拒绝，rejected 不变量只在主循环成立。
+        if scope is not None and scope.kind == "rejected":
+            assert scope.reject is not None
             return error_result(
                 call_id,
-                f"sub_agent：当前会话的专家不可用（{scope.code.value}），已拒绝派发子代理。",
+                f"sub_agent：当前会话的专家不可用（{scope.reject.code.value}），已拒绝派发子代理。",
             )
-        team_name = scope.team_name if scope is not None else None
+        team_name = (
+            scope.owner
+            if scope is not None and scope.kind == "expert" and scope.expert_type == "team"
+            else None
+        )
         if team_name and scope is not None and scope.member:
             raw_agents = args.get("agents")
             first_agent = raw_agents[0] if isinstance(raw_agents, list) and raw_agents else {}
@@ -279,7 +284,6 @@ class SubAgentTool:
         resolved_configs = []
         errors = []
         team_errors: list[TeamGuardError] = []
-        team_name = context.session_scope.team_name if context.session_scope is not None else None
         team_registry = get_team_registry(context) if team_name else None
         for i, agent_cfg in enumerate(agents_config):
             if not isinstance(agent_cfg, dict):
@@ -327,20 +331,19 @@ class SubAgentTool:
                 hint = f"（是否想用 '{suggestion}'？）" if suggestion else ""
                 errors.append(f"agents[{i}]：未找到子代理 '{agent_name}'{hint}")
                 continue
-            # 工具归属门控：目录过滤只影响「模型看到什么」，
-            # 模型仍可能从历史消息中获知 agent 名直接派发，故派发处二次校验。
-            assert entry is not None
-            _owner = entry.expert_name
-            if (
-                _owner is not None
+            elif (
+                entry.expert_name is not None
                 and scope is not None
-                and _owner not in scope.tool_owners
+                and entry.expert_name not in scope.tool_owners
             ):
+                # 非团队的唯一归属闸门；团队已由 guard_dispatch 校验包与成员身份。
+                owner = entry.expert_name
                 errors.append(
-                    f"agents[{i}]：agent_scope_denied:{_owner}"
-                    f"（该子代理属于未启用的专家包「{_owner}」）"
+                    f"agents[{i}]：agent_scope_denied:{owner}"
+                    f"（该子代理属于未启用的专家包「{owner}」）"
                 )
                 continue
+            assert entry is not None
             resolved_configs.append(
                 {
                     "index": i,
@@ -427,11 +430,15 @@ class SubAgentTool:
         # （POST_TOOL 派发点已下沉到 execute_tool_calls 公共汇聚层）。
         child_context.hook_dispatcher = context.hook_dispatcher
         _parent_scope = context.session_scope
-        if _parent_scope is not None and _parent_scope.team_name:
+        if (
+            _parent_scope is not None
+            and _parent_scope.kind == "expert"
+            and _parent_scope.expert_type == "team"
+        ):
             # 人格仍取自该成员的 catalog manifest；团队身份只绑定本次 spawn。
             # 父作用域存在时收窄为成员面（member=True）；为 None 表示无作用域上下文，
             # 保持 None 语义＝不做限制，不凭空创建作用域。
-            child_context.session_scope = _parent_scope.with_member()
+            child_context.session_scope = replace(_parent_scope, member=True)
             child_context.team_registry = context.team_registry
 
         if background:

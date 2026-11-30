@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.schema.services.skills import qualified_skill_id
+from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,9 +24,11 @@ class ExpertRegistry:
         self,
         packages: Iterable[ExpertPackage],
         *,
+        global_skills: Iterable[SkillManifest] = (),
         issues: Iterable[ExpertRegistryIssue] = (),
     ) -> None:
         self._packages = tuple(packages)
+        self._global_skills = tuple(global_skills)
         self._issues = tuple(issues)
 
     @property
@@ -76,11 +78,7 @@ class ExpertRegistry:
             )
         if kind != "skill":
             return ()
-        skills: set[str] = set()
+        skills = {qualified_id(None, skill.name) for skill in self._global_skills}
         for expert in self._packages:
-            skills.update(qualified_skill_id(expert.name, skill.name) for skill in expert.skills)
-            # 全局基础技能以裸名注册（不属于任何专家包），同样允许被勾选。
-            skills.update(
-                skill.name for skill in getattr(expert, "inherited_skills", []) or []
-            )
+            skills.update(qualified_id(expert.name, skill.name) for skill in expert.skills)
         return tuple(sorted(skills))

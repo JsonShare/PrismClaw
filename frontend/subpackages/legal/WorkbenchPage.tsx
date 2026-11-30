@@ -1,8 +1,12 @@
 /**
  * 法律域 · 工作台入口（骨架）
  *
- * 契约：domains.yaml 的 lazy_import 指向 `@domains/legal/LegalWorkbenchPage`，
- * lazy_export 为 `LegalWorkbenchPage` —— 本文件必须保持在分包根目录，不可移入 src/。
+ * 契约：本文件路径与导出名是**全域统一的约定**，由编译器按标准推导
+ * （`<分包>/WorkbenchPage.tsx` → 导出 `WorkbenchPage`），无需在 domains.yaml 声明。
+ * 必须保持在分包根目录，不可移入 src/；缺失时编译期直接报错。
+ *
+ * 文件与导出名统一为 `WorkbenchPage`（不带域名前缀）：分包目录本身已表达域，
+ * 重复域前缀只会让不同域的入口叫法各不相同。
  *
  * 二级菜单（合同审查 / 合规检查）已平铺到系统左侧栏，
  * 本骨架接受宿主下发的 page 并回显，同时同步到 URL（?domain=legal&page=），
@@ -11,6 +15,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { reportDomainPage } from '@/domains/nav-bus'
+import type { WorkbenchPageProps } from '@/domains/registry'
 
 const MENU_LABELS: Record<string, string> = {
   contract: '合同审查',
@@ -43,14 +48,11 @@ function syncUrl(page: string): void {
   window.history.replaceState(null, '', url.toString())
 }
 
-export interface LegalWorkbenchPageProps {
-  /** 系统侧栏下发的目标页 */
-  page?: string
-  /** 跳转意图序号 */
-  pageNonce?: number
-}
-
-export function LegalWorkbenchPage({ page }: LegalWorkbenchPageProps) {
+/**
+ * props 统一用核心的 `WorkbenchPageProps`，域内不另起 `XxxWorkbenchPageProps`
+ * —— 宿主只按这一份契约下发 page / pageNonce，复制一份只会两边漂移。
+ */
+export function WorkbenchPage({ page }: WorkbenchPageProps) {
   const [current, setCurrent] = useState<string>(() =>
     isPageKey(page ?? null) ? (page as string) : parsePage() ?? DEFAULT_PAGE,
   )
@@ -86,4 +88,4 @@ export function LegalWorkbenchPage({ page }: LegalWorkbenchPageProps) {
   )
 }
 
-export default LegalWorkbenchPage
+export default WorkbenchPage

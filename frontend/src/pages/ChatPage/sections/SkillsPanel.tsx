@@ -8,13 +8,21 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import SkillDetailModal from '../../../components/modals/SkillDetailModal'
+import ExpertDetailModal from '../../../components/modals/ExpertDetailModal'
 import { RefreshIcon } from '../../../components/icons/SystemIcons'
 import { apiUrl, authedUrl } from '../../../lib/system-adapter'
 import { useAuth } from '../../../context/AuthContext'
 import { useUiStore } from '../../../stores/ui'
+import {
+  DRAFT_SESSION_KEY,
+  EMPTY_EXPERT_STATE,
+  useSessionStore,
+} from '../../../stores/session'
+import type { ExpertState } from '../../../stores/session'
 import type { Skill } from '../../../types/skill'
 
 interface ServerSkillItem {
+  id: string
   name: string
   description?: string
   emoji?: string | null
@@ -25,41 +33,55 @@ interface ServerSkillItem {
   group_label?: string | null
   category?: string | null
   editable?: boolean | null
-  expert_name?: string | null
-  expert_description?: string | null
-  /** 所属专家包类型：agent=专家、team=专家团 */
-  expert_type?: string | null
-  /** 所属专家包分组：英文 id（categoryId） */
-  expert_category_id?: string | null
-  /** 所属专家包分组：中文名（categoryName），前端分组展示用 */
-  expert_category_name?: string | null
 }
 
-/** 面板内使用的技能条目：额外携带所属专家包类型，用于「专家 / 专家团」分栏。 */
-type PanelSkill = Skill & {
-  expertType: 'agent' | 'team' | null
-  /** 专家包声明的分组中文名；为空时回退关键词推断 */
-  expertCategoryName: string | null
+interface ExpertLocalizedText {
+  en?: string
+  zh?: string
 }
 
-/**
- * 推导技能所属专家名。
- * 后端对 expert 来源技能的 group_path 恒为 [expert_name]（origin.py classify_skill_group_path），
- * 技能 name 也是 `expert:skill` 命名空间格式（extension_manager _namespaced_capability_name），
- * 故优先取 groupPath[0]，兜底取 id 冒号前缀。
- */
-function pluginNameOf(skill: Pick<Skill, 'id' | 'groupPath' | 'expert_name'>): string {
-  if (skill.expert_name?.trim()) return skill.expert_name.trim()
-  const gp = skill.groupPath?.[0]
-  if (gp && gp.trim()) return gp.trim()
-  const idx = skill.id.indexOf(':')
-  return idx > 0 ? skill.id.slice(0, idx) : skill.id
+interface ExpertSummary {
+  id: string
+  expertType: 'agent' | 'team'
+  displayName: ExpertLocalizedText
+  /** 专家专业/头衔；部分包未配置，故可空 */
+  profession?: ExpertLocalizedText | null
+  description: string | ExpertLocalizedText
+  avatarUrl: string
+  ability_categories: string[]
+  category_id: string
+  category_name: string
+  /** 专家团成员；专家为空数组 */
+  members?: ExpertMemberSummary[]
+  /** 「专家帮你做 / 团队帮你做」推荐提问，manifest 固定 3 条 */
+  quickPrompts?: ExpertLocalizedText[]
 }
 
-/** 去掉专家命名空间前缀，返回技能基础名（expert:skill → skill）。 */
-function skillBaseName(skill: Skill): string {
-  const idx = skill.id.indexOf(':')
-  return idx > 0 ? skill.id.slice(idx + 1) : skill.id
+interface ExpertMemberSummary {
+  id: string
+  displayName: ExpertLocalizedText
+  profession: ExpertLocalizedText
+  role: 'lead' | 'member'
+  avatarUrl: string
+}
+
+interface ExpertCardData {
+  id: string
+  expertType: 'agent' | 'team'
+  displayName: string
+  profession: string
+  description: string
+  tags: string[]
+  domain: string
+  avatarUrl: string | null
+  members: ExpertMemberSummary[]
+  quickPrompts: ExpertLocalizedText[]
+}
+
+function expertLocalizedText(value: string | ExpertLocalizedText | null | undefined): string {
+  if (!value) return ''
+  if (typeof value === 'string') return value
+  return value.zh || value.en || ''
 }
 
 /** 将插件 ID 格式化为可读标题："my-plugin" → "My Plugin" */
@@ -133,35 +155,26 @@ function ExpertIconTile({ name, Icon, size = 36 }: { name: string; Icon: LucideI
   )
 }
 
-/** 专家包分组的展示顺序：与 plugin.json 的 categoryName 对应，固定 chips 排列。 */
+/** 专家包分组的展示顺序：与 plugin.json 的 categoryName 对应，固定 chips 排列（v2 词表 11 类）。 */
 const EXPERT_DOMAIN_ORDER = [
   '临床诊疗',
-  '健康管理',
-  '中医与心理',
+  '健康与心理',
+  '医疗数据与科研',
   '医疗运营',
-  '医学科研',
+  '医疗合规审计',
+  '医疗合同审查',
   '诉讼仲裁',
-  '商事与知产',
-  '合规监管',
+  '商事与交易',
+  '法律合规',
+  '劳动用工',
   '法律援助与实训',
 ]
 
-function expertDomainOf(skills: Skill[]): string {
-  // 分组由专家包清单的 categoryName 显式声明，前端不再猜测。
-  for (const s of skills) {
-    const declared = (s as PanelSkill).expertCategoryName
-    if (declared) return declared
-  }
-  return '其他'
-}
-
 /**
- * 专家头像 URL：由 `/api/experts` 下发（`avatarUrl`），这里只按专家名索引。
- * 不再由前端猜包内文件名（旧的 `.plugin/icon.*` 在全部专家包中都不存在）。
+ * 专家卡片头像：优先用 `/api/experts` 下发的 `avatarUrl`，加载失败或缺失时
+ * 回落为按名称派生的图标块。前端不再猜包内文件名（旧的 `.plugin/icon.*`
+ * 在全部专家包中都不存在）。
  */
-type ExpertAvatarIndex = Map<string, string>
-
-/** 专家图标：优先用服务端下发的头像，加载失败或缺失时回落默认图标块。 */
 function ExpertAvatar({
   name,
   Icon,
@@ -193,26 +206,6 @@ function ExpertAvatar({
     )
   }
   return <ExpertIconTile name={name} Icon={Icon} size={size} />
-}
-
-/** 专家卡片正文与能力标签（分类优先，缺失时退回技能名）。 */
-function expertCardMeta(skills: Skill[]): { description: string; tags: string[]; publisher: string } {
-  const categories = Array.from(
-    new Set(skills.map((s) => (s.category || '').trim()).filter(Boolean)),
-  )
-  const tags = (
-    categories.length > 0
-      ? categories
-      : Array.from(new Set(skills.map((s) => skillBaseName(s))))
-  ).slice(0, 4)
-
-  const pluginName = skills.find((s) => s.expert_name)?.expert_name || (skills[0] ? pluginNameOf(skills[0]) : '')
-  const pluginDesc = skills.find((s) => s.expert_description)?.expert_description || ''
-  const firstDesc = skills.find((s) => s.desc && s.desc.trim())?.desc.trim() || ''
-  // SKILL.md 描述里常带「参考：」前缀（适配版标注），展示时去掉。
-  const description = pluginDesc || firstDesc.replace(/^(参考|reference)：?\s*/i, '').trim() || '暂无描述'
-
-  return { description, tags, publisher: pluginName || 'PrismWork 官方' }
 }
 
 /**
@@ -253,73 +246,76 @@ export default function SkillsPanel() {
   const [searchQuery, setSearchQuery] = useState('')
   const [activeTop, setActiveTop] = useState<'experts' | 'teams' | 'skills'>('experts')
   const [activeCategory, setActiveCategory] = useState<string>('all')
-  /** 插件 tab 二级导航：当前选中的插件名；null = 停留在一级插件列表 */
-  const [selectedPlugin, setSelectedPlugin] = useState<string | null>(null)
+  /** 专家详情弹窗当前打开的专家 id；null = 未打开 */
+  const [detailExpertId, setDetailExpertId] = useState<string | null>(null)
   const level2ScrollRef = useRef<HTMLDivElement>(null)
   const [level2CanScroll, setLevel2CanScroll] = useState<{ left: boolean; right: boolean }>({
     left: false,
     right: false,
   })
   const { token } = useAuth()
+  const setActiveConvId = useSessionStore((s) => s.setActiveConvId)
+  const setPendingComposerPrefill = useUiStore((s) => s.setPendingComposerPrefill)
+  const setActiveSection = useUiStore((s) => s.setActiveSection)
   const activeWorkspaceId = useUiStore((s: ReturnType<typeof useUiStore.getState>) => s.activeWorkspaceId)
-  const [skills, setSkills] = useState<PanelSkill[]>([])
+  const [skills, setSkills] = useState<Skill[]>([])
   const [skillsLoading, setSkillsLoading] = useState(false)
-  const [, setSkillsLoaded] = useState(false)
   const [skillsError, setSkillsError] = useState<string | null>(null)
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null)
-  /** 专家名 → 头像 URL。图像来源唯一：`/api/experts` 的 avatarUrl。 */
-  const [avatarIndex, setAvatarIndex] = useState<ExpertAvatarIndex>(() => new Map())
+  const [experts, setExperts] = useState<ExpertSummary[]>([])
+  const [expertsLoading, setExpertsLoading] = useState(false)
+  const [expertsError, setExpertsError] = useState<string | null>(null)
   const fetchSeqRef = useRef(0)
 
-  const loadExpertAvatars = async (): Promise<void> => {
+  const loadExperts = async (): Promise<void> => {
     if (!token) return
+    setExpertsLoading(true)
+    setExpertsError(null)
     try {
       const res = await fetch(apiUrl('/api/experts'), {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const rows = (await res.json()) as Array<{ id?: unknown; avatarUrl?: unknown }>
-      const next: ExpertAvatarIndex = new Map()
-      for (const row of Array.isArray(rows) ? rows : []) {
-        if (typeof row?.id === 'string' && typeof row?.avatarUrl === 'string' && row.avatarUrl) {
-          next.set(row.id, row.avatarUrl)
-        }
-      }
-      setAvatarIndex(next)
-    } catch {
-      // 头像缺失只影响观感：保留上次索引，卡片回落默认图标块。
+      const data = (await res.json()) as unknown
+      setExperts(Array.isArray(data) ? (data as ExpertSummary[]) : [])
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '加载失败'
+      setExpertsError(msg)
+      setExperts([])
+    } finally {
+      setExpertsLoading(false)
     }
   }
 
   useEffect(() => {
     if (!token) return
-    void loadExpertAvatars()
+    void loadExperts()
   }, [token])
 
   const loadSkills = async (): Promise<void> => {
     if (!token) return
     const seq = (fetchSeqRef.current += 1)
     setSkillsLoading(true)
-    setSkillsLoaded(false)
     setSkillsError(null)
     try {
       const wsId = (activeWorkspaceId || '').trim() || 'default'
       const res = await fetch(
-        apiUrl(`/api/skills/list?scope=all&workspace_id=${encodeURIComponent(wsId)}`),
+        apiUrl(`/api/skills/list?workspace_id=${encodeURIComponent(wsId)}`),
         { headers: { Authorization: `Bearer ${token}` } },
       )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as unknown
       if (seq !== fetchSeqRef.current) return
       const raw = Array.isArray(data) ? (data as ServerSkillItem[]) : []
-      const mapped: PanelSkill[] = raw
-        .filter((s) => s && typeof s === 'object' && typeof (s as any).name === 'string')
+      const mapped: Skill[] = raw
+        .filter((s) => s && typeof s === 'object' && typeof (s as any).id === 'string' && typeof (s as any).name === 'string')
         .map((s) => {
+          const id = s.id.trim()
           const name = (s.name || '').trim()
           const desc = typeof s.description === 'string' ? s.description : ''
           const source = typeof s.source === 'string' ? s.source : ''
           const tags = source ? [source] : ['本地']
-          const VALID_ORIGINS = ['plaza', 'workspace', 'system', 'expert', 'project', 'bundled', 'personal', 'managed', 'mcp', 'builtin'] as const
+          const VALID_ORIGINS = ['workspace', 'system', 'expert', 'project', 'bundled', 'personal', 'managed', 'mcp', 'builtin'] as const
           const rawOrigin = typeof s.origin === 'string' ? s.origin : ''
           const origin = (VALID_ORIGINS as readonly string[]).includes(rawOrigin) ? rawOrigin as Skill['origin'] : 'system' as Skill['origin']
           const groupPath = Array.isArray(s.group_path)
@@ -329,7 +325,7 @@ export default function SkillsPanel() {
             ? s.group_label.trim()
             : undefined
           return {
-            id: name,
+            id,
             title: name,
             desc,
             tags,
@@ -340,19 +336,6 @@ export default function SkillsPanel() {
             groupLabel,
             category: typeof s.category === 'string' ? s.category : null,
             editable: typeof s.editable === 'boolean' ? s.editable : false,
-            expert_name:
-              typeof s.expert_name === 'string'
-                ? s.expert_name
-                : pluginNameOf({ id: name, groupPath, expert_name: null }),
-            expert_description:
-              typeof s.expert_description === 'string' ? s.expert_description : null,
-            expertType: (s.expert_type === 'team'
-              ? 'team'
-              : s.expert_type === 'agent'
-                ? 'agent'
-                : null) as PanelSkill['expertType'],
-            expertCategoryName:
-              typeof s.expert_category_name === 'string' ? s.expert_category_name : null,
           }
         })
         .filter((s) => s.id)
@@ -365,7 +348,6 @@ export default function SkillsPanel() {
     } finally {
       if (seq === fetchSeqRef.current) {
         setSkillsLoading(false)
-        setSkillsLoaded(true)
       }
     }
   }
@@ -436,41 +418,35 @@ export default function SkillsPanel() {
     }
   }
 
-  // 一级 tab 作用域：专家 = agent 类型的专家包；专家团 = team 类型的专家包；技能 = 非专家包来源
-  const scopeSkills = useMemo(() => {
-    const isExpertPackage = (s: PanelSkill) => (s.origin || '') === 'expert'
-    if (activeTop === 'skills') return skills.filter((s) => !isExpertPackage(s))
-    if (activeTop === 'teams') {
-      return skills.filter((s) => isExpertPackage(s) && s.expertType === 'team')
-    }
-    return skills.filter((s) => isExpertPackage(s) && s.expertType !== 'team')
-  }, [activeTop, skills])
-
-  // 一级 tab 切换时重置二级为「全部」，并清空插件二级导航选中态
+  // 一级 tab 切换时重置二级为「全部」，并清空专家详情选中态。
   useEffect(() => {
     setActiveCategory('all')
-    setSelectedPlugin(null)
+    setDetailExpertId(null)
   }, [activeTop])
 
-  // 专家 / 专家团：按插件包聚合，并标注领域分类（供二级 tab 与筛选使用）
-  const expertPackages = useMemo(() => {
+  // 专家 / 专家团直接消费目录摘要；能力分类与领域均由后端下发。
+  const expertPackages = useMemo<ExpertCardData[]>(() => {
     if (activeTop === 'skills') return []
-    const map = new Map<string, PanelSkill[]>()
-    for (const s of scopeSkills) {
-      const name = pluginNameOf(s)
-      const arr = map.get(name)
-      if (arr) arr.push(s)
-      else map.set(name, [s])
-    }
-    return Array.from(map.entries())
-      .map(([name, list]) => ({
-        name,
-        skills: list,
-        domain: expertDomainOf(list),
-        ...expertCardMeta(list),
+    return experts
+      .filter((expert) => (
+        activeTop === 'teams' ? expert.expertType === 'team' : expert.expertType === 'agent'
+      ))
+      .map((expert) => ({
+        id: expert.id,
+        expertType: expert.expertType,
+        displayName: expertLocalizedText(expert.displayName).trim() || formatPluginName(expert.id),
+        profession: expertLocalizedText(expert.profession).trim(),
+        description: expertLocalizedText(expert.description).trim() || '暂无描述',
+        tags: Array.isArray(expert.ability_categories)
+          ? expert.ability_categories.filter((category) => typeof category === 'string' && category.trim())
+          : [],
+        domain: expert.category_name?.trim() || '其他',
+        avatarUrl: typeof expert.avatarUrl === 'string' && expert.avatarUrl ? expert.avatarUrl : null,
+        members: Array.isArray(expert.members) ? expert.members : [],
+        quickPrompts: Array.isArray(expert.quickPrompts) ? expert.quickPrompts : [],
       }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-  }, [activeTop, scopeSkills])
+      .sort((a, b) => a.id.localeCompare(b.id))
+  }, [activeTop, experts])
 
   // 二级 tab：技能按 category 分组；专家 / 专家团按领域分组（仅保留实际存在的领域）
   const level2Tabs = useMemo(() => {
@@ -486,7 +462,7 @@ export default function SkillsPanel() {
       return tabs
     }
     const present = new Map<string, number>()
-    for (const s of scopeSkills) {
+    for (const s of skills) {
       const cat = (s.category || '').trim()
       const key = cat || '__uncategorized__'
       present.set(key, (present.get(key) || 0) + 1)
@@ -497,28 +473,33 @@ export default function SkillsPanel() {
     for (const c of cats) tabs.push({ key: c, label: c })
     if (present.has('__uncategorized__')) tabs.push({ key: '__uncategorized__', label: '未分类' })
     return tabs
-  }, [activeTop, expertPackages, scopeSkills])
+  }, [activeTop, expertPackages, skills])
 
-  // 二级 tab 横向溢出检测（超出宽度时显示左右滑动箭头）
+  // 二级 tab 横向溢出检测（超出宽度时显示左右滑动箭头）。
+  // 箭头本身是 absolute 定位，不占布局；这里绝不能再根据溢出状态给滚动容器
+  // 加 pl/pr —— 那会让 scrollWidth 变化反过来改变溢出判定，形成反馈环，
+  // 表现为点分组时整行左右抽动。
   const updateLevel2Overflow = () => {
     const el = level2ScrollRef.current
     if (!el) return
     const left = el.scrollLeft > 1
     const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
-    setLevel2CanScroll({ left, right })
+    setLevel2CanScroll((prev) => (
+      prev.left === left && prev.right === right ? prev : { left, right }
+    ))
   }
   useEffect(() => {
     const el = level2ScrollRef.current
-    if (el) el.scrollLeft = 0
+    if (!el) return
+    el.scrollLeft = 0
     updateLevel2Overflow()
-  }, [level2Tabs])
-  useEffect(() => {
-    updateLevel2Overflow()
-    const onResize = () => updateLevel2Overflow()
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    // 容器宽度变化（窗口缩放、侧栏折叠、滚动条出现）都要重新判定，
+    // 只监听 window.resize 会漏掉容器自身变宽变窄的情况。
+    const observer = new ResizeObserver(() => updateLevel2Overflow())
+    observer.observe(el)
+    return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [level2Tabs])
   const scrollLevel2 = (dir: number) => {
     const el = level2ScrollRef.current
     if (!el) return
@@ -526,7 +507,7 @@ export default function SkillsPanel() {
   }
 
   const displayedSkills = useMemo(() => {
-    let base = scopeSkills
+    let base = skills
     if (activeCategory === 'all') {
       // 全部：不过滤
     } else if (activeCategory === '__uncategorized__') {
@@ -542,7 +523,7 @@ export default function SkillsPanel() {
       if (s.tags.some((t) => t.toLowerCase().includes(q))) return true
       return false
     })
-  }, [activeCategory, searchQuery, scopeSkills])
+  }, [activeCategory, searchQuery, skills])
 
   const groupedSkills = useMemo(() => {
     const groups = new Map<string, { label: string; skills: Skill[] }>()
@@ -566,42 +547,60 @@ export default function SkillsPanel() {
     return expertPackages.filter((pg) => {
       if (activeCategory !== 'all' && pg.domain !== activeCategory) return false
       if (!q) return true
-      if (pg.name.toLowerCase().includes(q)) return true
+      if (pg.id.toLowerCase().includes(q) || pg.displayName.toLowerCase().includes(q)) return true
       if (pg.tags.some((t) => t.toLowerCase().includes(q))) return true
       return pg.description.toLowerCase().includes(q)
     })
   }, [activeTop, expertPackages, activeCategory, searchQuery])
 
-  // 二级：当前选中插件下的技能
-  const selectedPluginSkills = useMemo(() => {
-    if (activeTop === 'skills' || !selectedPlugin) return []
-    return scopeSkills.filter((s) => pluginNameOf(s) === selectedPlugin)
-  }, [activeTop, selectedPlugin, scopeSkills])
+  const detailExpert = useMemo(
+    () => expertPackages.find((expert) => expert.id === detailExpertId) ?? null,
+    [expertPackages, detailExpertId],
+  )
 
-  // 二级：选中插件内按 category 分组（遵循搜索过滤；插件详情页不显示分类 tab，故不受 activeCategory 影响）
-  const pluginDetailGroups = useMemo(() => {
-    if (activeTop === 'skills' || !selectedPlugin) return []
-    const q = searchQuery.trim().toLowerCase()
-    const base = q
-      ? selectedPluginSkills.filter(
-          (s) =>
-            s.title.toLowerCase().includes(q) ||
-            s.desc.toLowerCase().includes(q) ||
-            s.tags.some((t) => t.toLowerCase().includes(q)),
-        )
-      : selectedPluginSkills
-    const groups = new Map<string, { label: string; skills: Skill[] }>()
-    for (const skill of base) {
-      const label = (skill.category || '').trim() || '未分类'
-      const existing = groups.get(label)
-      if (existing) {
-        existing.skills.push(skill)
-        continue
-      }
-      groups.set(label, { label, skills: [skill] })
-    }
-    return Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label))
-  }, [activeTop, selectedPlugin, selectedPluginSkills, searchQuery])
+  /**
+   * 「召唤 / 去使用 / 推荐提问」的共同落点：新建对话。
+   *
+   * 三个入口都是「快捷选择」，语义是「拿这个专家/技能开一轮新对话」，而不是
+   * 把选择塞进用户正在看的历史会话。因此必须先清空 activeConvId，再写草稿态
+   * （DRAFT_SESSION_KEY）——新建对话时 useConversationController 正是从草稿态
+   * 取专家与技能快照（见 sendMessage 的 sourceKey 分支）。
+   *
+   * 顺序不能反：若先写草稿态再清会话也正确，但必须先清再写，避免选择落在
+   * 旧会话 id 上（那会同步 PUT 到历史会话）。
+   */
+  const gotoNewChatWith = (
+    apply: (state: ExpertState) => ExpertState,
+  ) => {
+    setSelectedSkill(null)
+    setDetailExpertId(null)
+    // 清空当前会话 → 进入新建对话（landing）
+    setActiveConvId(null)
+    const current = useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
+    useSessionStore.getState().setExpertState(DRAFT_SESSION_KEY, apply(current))
+    setActiveSection('chat')
+  }
+
+  /** 召唤专家 → 新建对话并选中该专家 */
+  const handleSummonExpert = (expertId: string) => {
+    gotoNewChatWith((state) => ({ ...state, expert_id: expertId, source: 'user' }))
+  }
+
+  /** 推荐提问 → 新建对话、选中专家并预填提问 */
+  const handlePickPrompt = (expertId: string, text: string) => {
+    gotoNewChatWith((state) => ({ ...state, expert_id: expertId, source: 'user' }))
+    setPendingComposerPrefill({ text, nonce: Date.now() })
+  }
+
+  /** 去使用技能 → 新建对话并勾选该技能 */
+  const handleUseSkill = (skillId: string) => {
+    gotoNewChatWith((state) => ({
+      ...state,
+      selected_skill_ids: state.selected_skill_ids.includes(skillId)
+        ? state.selected_skill_ids
+        : [...state.selected_skill_ids, skillId],
+    }))
+  }
 
   const openSkillDetail = async (skill: Skill) => {
     if (!token) return
@@ -618,7 +617,6 @@ export default function SkillsPanel() {
       const desc = typeof data?.description === 'string' ? data.description : ''
       const source = typeof data?.source === 'string' ? data.source : ''
       const origin =
-        data?.origin === 'plaza' ||
         data?.origin === 'workspace' ||
         data?.origin === 'system' ||
         data?.origin === 'expert'
@@ -638,11 +636,10 @@ export default function SkillsPanel() {
     }
   }
 
-  /** 技能卡片：小色块图标 + 标题（带「社区」徽章）+ 描述，整卡支持点击预览；「技能」tab 与插件二级详情页共用 */
+  /** 技能卡片：小色块图标 + 标题 + 描述，整卡支持点击预览。 */
   const renderSkillCard = (card: Skill) => {
     const { Icon } = skillVisualFor(card)
     const toneStyle = { background: 'var(--c-icon-blue-soft)', color: 'var(--c-icon-blue)' }
-    const showCommunityBadge = card.origin === 'plaza'
     return (
       <div
         key={card.id}
@@ -668,11 +665,6 @@ export default function SkillsPanel() {
             <div className="text-[14px] leading-[21px] font-semibold text-[var(--c-text)] truncate" title={card.title}>
               {card.title}
             </div>
-            {showCommunityBadge ? (
-              <span className="shrink-0 inline-flex items-center h-[18px] px-[6px] rounded-[4px] text-[12px] font-medium bg-[var(--c-tag-pink-bg)] text-[var(--c-tag-pink-fg)]">
-                社区
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -683,7 +675,7 @@ export default function SkillsPanel() {
     )
   }
 
-  /** 分组区块（分组标题 + 数量 + 三列卡片网格）：「技能」tab 与插件二级详情页共用 */
+  /** 分组区块（分组标题 + 数量 + 三列卡片网格）：仅用于「技能」tab。 */
   const renderGroupedSections = (groups: Array<{ label: string; skills: Skill[] }>) => (
     <div className="space-y-[28px]">
       {groups.map((group) => (
@@ -700,32 +692,22 @@ export default function SkillsPanel() {
     </div>
   )
 
-  /**
-   * 专家卡片：图标 + 名称 + 发布方 + 描述 + 能力标签，右上角勾选表示已安装。
-   * 整卡可点击进入专家详情（该专家的技能列表）。
-   */
-  const renderExpertCard = (pg: {
-    name: string
-    skills: Skill[]
-    description: string
-    tags: string[]
-    publisher: string
-  }) => {
-    const { Icon } = expertVisualFor(pg.name, pg.description)
-    const displayName = formatPluginName(pg.name)
+  /** 专家卡片只展示目录信息与服务端能力分类，不展开技能明细。 */
+  const renderExpertCard = (pg: ExpertCardData) => {
+    const { Icon } = expertVisualFor(pg.id, pg.description)
 
     return (
       <button
-        key={pg.name}
+        key={pg.id}
         type="button"
-        onClick={() => setSelectedPlugin(pg.name)}
+        onClick={() => setDetailExpertId(pg.id)}
         className="app-card group h-full w-full px-[16px] pt-[16px] pb-[18px] flex flex-col text-left rounded-[var(--radius-card)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
       >
         <span className="flex items-start gap-[10px] min-w-0">
           <ExpertAvatar
-            name={pg.name}
+            name={pg.id}
             Icon={Icon}
-            avatarUrl={avatarIndex.get(pg.name) ?? null}
+            avatarUrl={pg.avatarUrl}
             token={token}
           />
 
@@ -733,14 +715,12 @@ export default function SkillsPanel() {
             <span className="block flex-1 min-w-0">
               <span
                 className="block text-[14px] leading-[21px] font-semibold text-[var(--c-text)] truncate"
-                title={displayName}
+                title={pg.displayName}
               >
-                {displayName}
+                {pg.displayName}
               </span>
               <span className="mt-[2px] block text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] truncate">
-                @{pg.publisher}
-                <span className="mx-1.5">·</span>
-                {pg.skills.length} 项能力
+                @{pg.id}
               </span>
             </span>
             <span
@@ -753,34 +733,39 @@ export default function SkillsPanel() {
           </span>
         </span>
 
-        <span className="mt-[12px] text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-3">
+        <span
+          className="mt-[12px] text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-3"
+          title={pg.description}
+        >
           {pg.description}
         </span>
 
-        {pg.tags.length > 0 ? (
-          <span className="mt-auto pt-[18px] flex flex-wrap items-center gap-y-1.5">
-            {pg.tags.map((tag, i) => (
-              <span key={tag} className="inline-flex items-center">
-                <span className="px-[8px] h-[22px] inline-flex items-center rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]">
-                  {tag}
-                </span>
-                {i < pg.tags.length - 1 ? (
-                  <ChevronRight
-                    size={11}
-                    className="mx-1 shrink-0 text-[var(--c-text-tertiary)]"
-                    aria-hidden
-                  />
-                ) : null}
+        <span className="mt-auto pt-[18px] flex flex-wrap items-center gap-y-1.5">
+          {pg.tags.length > 0 ? pg.tags.map((tag, i) => (
+            <span key={tag} className="inline-flex items-center">
+              <span className="px-[8px] h-[22px] inline-flex items-center rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]">
+                {tag}
               </span>
-            ))}
-          </span>
-        ) : null}
+              {i < pg.tags.length - 1 ? (
+                <ChevronRight
+                  size={11}
+                  className="mx-1 shrink-0 text-[var(--c-text-tertiary)]"
+                  aria-hidden
+                />
+              ) : null}
+            </span>
+          )) : (
+            <span className="text-[12px] text-[var(--c-text-tertiary)]">暂无能力分类</span>
+          )}
+        </span>
       </button>
     )
   }
 
   const searchPlaceholder =
     activeTop === 'teams' ? '搜索专家团' : activeTop === 'experts' ? '搜索专家' : '搜索技能'
+  const panelLoading = activeTop === 'skills' ? skillsLoading : expertsLoading
+  const panelError = activeTop === 'skills' ? skillsError : expertsError
 
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col relative app-panel overflow-hidden">
@@ -830,7 +815,7 @@ export default function SkillsPanel() {
               type="button"
               onClick={() => {
                 void loadSkills()
-                void loadExpertAvatars()
+                void loadExperts()
               }}
               className="btn btn-secondary h-[32px] w-[32px] !px-0 text-[var(--c-text-secondary)]"
               title="刷新"
@@ -842,36 +827,51 @@ export default function SkillsPanel() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 md:px-[28px] pb-10">
+      {/* 纵向滚动条常驻占位（scrollbar-gutter: stable）：切换分组时内容长短
+          变化会让滚动条出现/消失，容器可用宽度随之变化，而内层是 mx-auto
+          居中，整块内容就会横向跳动。 */}
+      <div className="flex-1 overflow-y-auto px-6 md:px-[28px] pb-10 [scrollbar-gutter:stable]">
         <div className="max-w-[1200px] mx-auto w-full">
           {level2Tabs.length > 1 && (
           <div className="relative mb-[16px]">
+            {/* 箭头与渐隐遮罩都不参与布局：一旦用 padding 给箭头让位，
+                溢出判定就会反过来受它影响，形成左右抽动的反馈环。 */}
             {level2CanScroll.left ? (
-              <button
-                type="button"
-                onClick={() => scrollLevel2(-1)}
-                className="absolute left-0 top-1/2 -translate-y-1/2 z-10 h-[24px] w-[24px] grid place-items-center rounded-full bg-[var(--c-surface)] border border-[var(--c-border)]/60 text-[var(--c-text-secondary)] hover:text-[var(--c-text)] cursor-pointer shadow-sm"
-                aria-label="向左滑动"
-              >
-                <ChevronLeft size={13} />
-              </button>
+              <>
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute left-0 top-0 z-[5] h-full w-[36px] bg-gradient-to-r from-[var(--c-surface)] to-transparent"
+                />
+                <button
+                  type="button"
+                  onClick={() => scrollLevel2(-1)}
+                  className="absolute left-0 top-1/2 z-10 h-[24px] w-[24px] -translate-y-1/2 grid place-items-center rounded-full bg-[var(--c-surface)] border border-[var(--c-border)]/60 text-[var(--c-text-secondary)] hover:text-[var(--c-text)] cursor-pointer shadow-sm"
+                  aria-label="向左滑动"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+              </>
             ) : null}
             {level2CanScroll.right ? (
-              <button
-                type="button"
-                onClick={() => scrollLevel2(1)}
-                className="absolute right-0 top-1/2 -translate-y-1/2 z-10 h-[24px] w-[24px] grid place-items-center rounded-full bg-[var(--c-surface)] border border-[var(--c-border)]/60 text-[var(--c-text-secondary)] hover:text-[var(--c-text)] cursor-pointer shadow-sm"
-                aria-label="向右滑动"
-              >
-                <ChevronRight size={13} />
-              </button>
+              <>
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute right-0 top-0 z-[5] h-full w-[36px] bg-gradient-to-l from-[var(--c-surface)] to-transparent"
+                />
+                <button
+                  type="button"
+                  onClick={() => scrollLevel2(1)}
+                  className="absolute right-0 top-1/2 z-10 h-[24px] w-[24px] -translate-y-1/2 grid place-items-center rounded-full bg-[var(--c-surface)] border border-[var(--c-border)]/60 text-[var(--c-text-secondary)] hover:text-[var(--c-text)] cursor-pointer shadow-sm"
+                  aria-label="向右滑动"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </>
             ) : null}
             <div
               ref={level2ScrollRef}
               onScroll={updateLevel2Overflow}
-              className={`flex items-center gap-[10px] overflow-x-auto whitespace-nowrap no-scrollbar ${
-                level2CanScroll.left ? 'pl-[28px]' : ''
-              } ${level2CanScroll.right ? 'pr-[28px]' : ''}`}
+              className="flex items-center gap-[10px] overflow-x-auto whitespace-nowrap no-scrollbar"
             >
               {level2Tabs.map((t) => {
                 const active = activeCategory === t.key
@@ -880,10 +880,10 @@ export default function SkillsPanel() {
                     key={t.key}
                     type="button"
                     onClick={() => setActiveCategory(t.key)}
-                    className={`shrink-0 h-[28px] px-[10px] rounded-[6px] text-[14px] transition-colors cursor-pointer ${
+                    className={`shrink-0 h-[28px] px-[10px] rounded-[6px] text-[14px] font-medium transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)] font-semibold'
-                        : 'text-[var(--c-text-secondary)] font-medium hover:bg-[var(--c-surface-2)] hover:text-[var(--c-text)]'
+                        ? 'bg-[var(--c-accent-soft)] text-[var(--c-accent)]'
+                        : 'text-[var(--c-text-secondary)] hover:bg-[var(--c-surface-2)] hover:text-[var(--c-text)]'
                     }`}
                   >
                     {t.label}
@@ -894,90 +894,18 @@ export default function SkillsPanel() {
           </div>
           )}
 
-      {skillsLoading ? (
+      {panelLoading ? (
         <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">加载中…</div>
-      ) : skillsError ? (
-        <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">加载失败：{skillsError}</div>
+      ) : panelError ? (
+        <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">加载失败：{panelError}</div>
       ) : activeTop !== 'skills' ? (
-        selectedPlugin === null ? (
-          expertCards.length === 0 ? (
-            <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">
-              {activeTop === 'teams' ? '暂无专家团' : '暂无专家'}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px]">
-              {expertCards.map((pg) => renderExpertCard(pg))}
-            </div>
-          )
+        expertCards.length === 0 ? (
+          <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">
+            {activeTop === 'teams' ? '暂无专家团' : '暂无专家'}
+          </div>
         ) : (
-          <div>
-            <div className="flex items-center gap-2.5 mb-[20px]">
-              <button
-                type="button"
-                onClick={() => setSelectedPlugin(null)}
-                className="inline-flex items-center gap-1 h-[28px] px-[10px] rounded-[6px] text-[14px] text-[var(--c-text-secondary)] hover:text-[var(--c-text)] hover:bg-[var(--c-surface-2)] transition-colors cursor-pointer"
-              >
-                <ChevronLeft size={15} /> 返回
-              </button>
-            </div>
-
-            {(() => {
-              const detailMeta = expertCardMeta(selectedPluginSkills)
-              const { Icon } = expertVisualFor(selectedPlugin ?? '', detailMeta.description)
-              return (
-                <div className="mb-[28px] flex items-start gap-4">
-                  <ExpertAvatar
-                    name={selectedPlugin ?? ''}
-                    Icon={Icon}
-                    size={56}
-                    avatarUrl={selectedPlugin ? (avatarIndex.get(selectedPlugin) ?? null) : null}
-                    token={token}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <h2
-                        className="text-[16px] leading-[24px] font-semibold text-[var(--c-text)] truncate"
-                        title={selectedPlugin ?? undefined}
-                      >
-                        {selectedPlugin ? formatPluginName(selectedPlugin) : ''}
-                      </h2>
-                      <span
-                        className="shrink-0 grid place-items-center text-[var(--c-text-secondary)]"
-                        title="已安装"
-                        aria-label="已安装"
-                      >
-                        <Check size={15} strokeWidth={2.4} />
-                      </span>
-                    </div>
-
-                    {/* 元信息：能力分类胶囊 */}
-                    <div className="mt-[10px] flex flex-wrap items-center gap-[8px]">
-                      {detailMeta.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center h-[22px] px-[8px] rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                      <span className="text-[12px] text-[var(--c-text-tertiary)]">
-                        {selectedPluginSkills.length} 项能力
-                      </span>
-                    </div>
-
-                    <p className="mt-[10px] max-w-[860px] text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))]">
-                      {detailMeta.description}
-                    </p>
-                  </div>
-                </div>
-              )
-            })()}
-
-            {pluginDetailGroups.length === 0 ? (
-              <div className="py-24 text-center text-[length:var(--fs-md)] text-[var(--c-text-secondary)]">暂无内容</div>
-            ) : (
-              renderGroupedSections(pluginDetailGroups)
-            )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px]">
+            {expertCards.map((pg) => renderExpertCard(pg))}
           </div>
         )
       ) : displayedSkills.length === 0 ? (
@@ -1000,6 +928,16 @@ export default function SkillsPanel() {
           return ok
         }}
         onEdit={editSkill}
+        onUse={handleUseSkill}
+      />
+
+      <ExpertDetailModal
+        open={!!detailExpert}
+        expert={detailExpert}
+        token={token}
+        onSummon={handleSummonExpert}
+        onPickPrompt={(text) => detailExpert && handlePickPrompt(detailExpert.id, text)}
+        onClose={() => setDetailExpertId(null)}
       />
     </div>
     </div>

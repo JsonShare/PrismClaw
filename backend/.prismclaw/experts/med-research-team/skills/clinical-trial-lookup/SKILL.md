@@ -3,8 +3,6 @@ name: clinical-trial-lookup
 name_zh: 临床试验检索
 description: 检索 ClinicalTrials.gov 临床试验注册库（API v2，免密钥），按疾病、干预、申办方、地点、状态、期别筛选，并取回单个试验的详情与研究中心分布。适用于为肿瘤、罕见病、慢病患者查找在研试验与入组机会，核对某方案的注册信息，或为 MDT 准备可入组选项。当用户问「有没有相关临床试验」「有哪些在研方案」「这个药做过什么试验」「哪些中心在招」时使用。不替代入组评估与知情同意流程。
 category: 临床诊疗
-invocation_policy: auto
-priority: 8
 ---
 
 # 临床试验检索

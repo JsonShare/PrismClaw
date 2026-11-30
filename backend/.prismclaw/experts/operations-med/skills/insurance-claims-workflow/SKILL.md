@@ -4,8 +4,6 @@ name_zh: 保险理赔工作流
 description: >
   保险理赔工作流入口。覆盖索赔提交、状态追踪、拒付分析、申诉管理、医生搜索和预约查询。触发条件：'保险理赔'、'索赔'、'拒付'、'预约查询'。
 category: 医疗运营
-invocation_policy: user_only
-priority: 10
 ---
 
 # insurance-claims-workflow

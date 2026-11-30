@@ -13,7 +13,7 @@
   "agentName": "ai-law",
   "displayName": {
     "en": "AI Governance Expert",
-    "zh": "AI 合规专家"
+    "zh": "AI 治理专家"
   },
   "profession": {
     "zh": "算法影响评估与 AI 登记",
@@ -25,10 +25,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "compliance",
-  "defaultInitPrompt": {
-    "zh": "按我们的注册表对这些 AI 用例做分类与影响评估。",
-    "en": "Classify these AI use cases against our registry and assess impact."
-  },
   "tags": [
     {
       "zh": "AI 用例分类",
@@ -58,5 +54,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "合规监管"
+  "categoryName": "法律合规"
 }

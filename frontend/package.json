@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "gen:domains": "node ../scripts/compile/domains-registry.mjs",
+    "build": "npm run gen:domains && tsc -b && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

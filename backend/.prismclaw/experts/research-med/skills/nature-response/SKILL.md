@@ -4,8 +4,6 @@ name_zh: 审稿意见回复
 description: >-
   审稿意见回复包：逐条回应信、rebuttal、修改说明信，以及 LaTeX 模板与红线修改稿摘录。多位审稿人须互盲，任一份回复不得泄露他人意见、编号或判断。以替换、压缩或移入补充材料替代无节制增补。触发词：回复审稿人、response letter、rebuttal、逐条回应、修改说明、审稿意见怎么答。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

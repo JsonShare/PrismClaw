@@ -10,8 +10,6 @@ description: >-
   publication-ready LaTeX/PDF format optimized for drug development, clinical research, and
   evidence synthesis.
 category: 临床诊疗
-invocation_policy: auto
-priority: 8
 ---
 
 

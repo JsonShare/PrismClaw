@@ -4,8 +4,6 @@ name_zh: 数据可用性声明
 description: >-
   数据可用性声明：Data Availability 声明撰写与审核、数据仓储选择、登录号与数据集引用、FAIR 元数据清单。覆盖受限数据、敏感数据、源数据与补充数据集。触发词：数据可用性、data availability、数据共享、仓储选择、登录号、FAIR。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

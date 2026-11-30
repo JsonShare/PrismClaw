@@ -3,7 +3,6 @@ name: nda-review
 name_zh: NDA 审查
 description: >
   参考：对入站保密协议（NDA）进行快速分类为绿 / 黄 / 红，以便团队只将律师时间花在需要它的保密协议上。为销售和业务拓展团队构建，以便在联系法律之前自助服务。当检测到保密协议时由 `skills/contract-law-playbook/references/commands/review.md` 加载。
-invocation_policy: user_only
 category: 商事合同
 ---
 

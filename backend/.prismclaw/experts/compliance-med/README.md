@@ -27,7 +27,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 
 - `agents/compliance-med.md`：专家定义
 - `skills/compliance-med-playbook/`：执业资料与流程参考
-- `skills/`：3 个技能（`compliance-med-playbook`、`data-privacy-workflow`、`hipaa-compliance-workflow`）
+- `skills/`：4 个技能（`data-privacy-workflow`、`hipaa-compliance-workflow`、`compliance-med-playbook`、`iso-13485-certification`）
 - `skills/compliance-med-playbook/references/commands/`：命令流程参考文档
 - `skills/compliance-med-playbook/references/subagents/`：子代理定义
 - `avatars/expert.png`：专家头像

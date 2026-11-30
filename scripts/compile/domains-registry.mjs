@@ -2,12 +2,14 @@
 /**
  * domains-registry.mjs
  *
- * 从 scripts/compile/domains.yaml（唯一真实来源）生成三份产物：
+ * 从 scripts/compile/domains.yaml（唯一真实来源）生成以下产物：
  *
  * 1. 前端映射：frontend/src/domains/_lazy_map.generated.ts
  *    - DOMAIN_LAZY_MAP: key → React.lazy 工厂
  *    - DOMAIN_LABEL_MAP: key → 降级标签
  *    - DOMAIN_NAV_MAP: key → 侧栏导航项（标签 / 分组 / 顺序）
+ *    - DOMAIN_SUGGESTIONS_MAP: key → 空态「试一试」案例（仅含存在
+ *      <分包>/suggestions.json 的启用域）
  *
  * 2. 后端 manifest 片段：各域 _manifest_generated.py
  *    - 每个域一个文件，bundle.py 的 get_manifest() 直接返回
@@ -27,6 +29,33 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const PROJECT_ROOT = resolve(__dirname, '../..')
+
+// ── 前端入口约定 ──
+// 所有域的前端工作台入口路径与导出名完全一致，只有分包目录不同。
+// 因此不再在 domains.yaml 里逐域声明 lazy_import / lazy_export ——
+// 由约定推导，并在编译期校验文件存在，路径写错同样会在这里失败。
+
+const FRONTEND_ENTRY_FILE = 'WorkbenchPage.tsx'
+const FRONTEND_ENTRY_EXPORT = 'WorkbenchPage'
+
+function frontendPackageDir(domain) {
+  return resolve(PROJECT_ROOT, 'frontend', domain.frontend_path || `subpackages/${domain.key}`)
+}
+
+/**
+ * 前端分包内的模块路径 → Vite 别名路径。
+ * `@domains` 指向 frontend/subpackages，因此要把 frontend_path 的前缀剥掉，
+ * 避免 `frontend_path` 与域名不一致时推导出错误路径。
+ */
+function frontendAlias(domain, relativeFile) {
+  const raw = (domain.frontend_path || `subpackages/${domain.key}`).replace(/\\/g, '/')
+  const inner = raw.replace(/^\.?\/?subpackages\//, '').replace(/^\/+|\/+$/g, '')
+  return `@domains/${inner}/${relativeFile}`
+}
+
+function frontendEntryImport(domain) {
+  return frontendAlias(domain, FRONTEND_ENTRY_EXPORT)
+}
 
 // ── YAML 解析 ──
 
@@ -152,9 +181,22 @@ function generateLazyMapTs(enabledDomains) {
     d.menus.forEach((m, mi) => {
       if (!m.icon_asset) return
       const name = `_navIcon${di}_${mi}`
-      navIconImports.push(`import ${name} from '@domains/${d.key}/${m.icon_asset}?url'`)
+      navIconImports.push(`import ${name} from '${frontendAlias(d, m.icon_asset)}?url'`)
       navIconVar.set(`${d.key}:${m.key}`, name)
     })
+  })
+
+  // 空态「试一试」案例：<前端分包>/suggestions.json 是域分包的标准组成，
+  // 存在即加载、不存在即跳过（运行时回落默认池），不需要在 domains.yaml 声明。
+  // 只有生成 import 的域才会被打进产物，禁用域或无案例域不会留下任何体积。
+  const suggestionImports = []
+  const suggestionVar = new Map()
+  enabledDomains.forEach((d) => {
+    const fePath = frontendPackageDir(d)
+    if (!existsSync(resolve(fePath, 'suggestions.json'))) return
+    const name = `_suggestions_${d.key}`
+    suggestionImports.push(`import ${name} from '${frontendAlias(d, 'suggestions.json')}'`)
+    suggestionVar.set(d.key, name)
   })
 
   const lines = [
@@ -166,6 +208,7 @@ function generateLazyMapTs(enabledDomains) {
     '',
     "import type { ComponentType } from 'react'",
     ...(navIconImports.length ? ['', ...navIconImports] : []),
+    ...(suggestionImports.length ? ['', ...suggestionImports] : []),
     '',
     '// React.lazy 工厂类型（抽成别名避免 IDE 语言注入误报解构）',
     'type DomainLazyFactory = () => Promise<' + OBJ_DEFAULT_CT + '>',
@@ -174,7 +217,7 @@ function generateLazyMapTs(enabledDomains) {
     'export const DOMAIN_LAZY_MAP: Record<string, DomainLazyFactory> = {',
   ]
   for (const d of enabledDomains) {
-    lines.push("  " + d.key + ": () => import('" + d.lazy_import + "').then(m => (" + OBJ_DEFAULT + " m." + d.lazy_export + " })),")
+    lines.push("  " + d.key + ": () => import('" + frontendEntryImport(d) + "').then(m => (" + OBJ_DEFAULT + " m." + FRONTEND_ENTRY_EXPORT + " })),")
   }
   lines.push('}')
   lines.push('')
@@ -198,6 +241,22 @@ function generateLazyMapTs(enabledDomains) {
       lines.push(`    { group: '${m.group || ''}', icon: ${iconExpr}, key: '${m.key}', label: '${m.label}' },`)
     }
     lines.push('  ],')
+  }
+  lines.push('}')
+  lines.push('')
+
+  // 空态「试一试」案例 —— 仅包含存在 suggestions.json 的启用域。
+  // 类型写在这里而不是反向 import src/：生成产物不应依赖业务代码。
+  lines.push('// 空态「试一试」案例结构')
+  lines.push('export interface DomainSuggestionItem { title?: string; prompt: string }')
+  lines.push('export interface DomainSuggestionGroup { title: string; items: DomainSuggestionItem[] }')
+  lines.push('')
+  lines.push('// 空态「试一试」案例 — 仅含配置了 suggestions.json 的启用域；查不到即回落默认池')
+  lines.push('export const DOMAIN_SUGGESTIONS_MAP: Record<string, DomainSuggestionGroup[]> = {')
+  for (const d of enabledDomains) {
+    const name = suggestionVar.get(d.key)
+    if (!name) continue
+    lines.push(`  ${d.key}: ${name}.groups,`)
   }
   lines.push('}')
   lines.push('')
@@ -257,18 +316,33 @@ function main() {
 
   console.log(`✓ Enabled domains: [${enabledDomains.map(d => d.key).join(', ')}]`)
 
-  // 校验前端分包目录 + 域 pyproject.toml
+  // 校验前端分包目录、工作台入口与域 pyproject.toml
+  const errors = []
   for (const d of enabledDomains) {
-    const fePath = resolve(PROJECT_ROOT, 'frontend', d.frontend_path || `subpackages/${d.key}`)
+    const fePath = frontendPackageDir(d)
     if (!existsSync(fePath)) {
-      console.warn(`  ⚠ 域 "${d.key}" 前端分包不存在: ${fePath}`)
+      errors.push(`域 "${d.key}" 前端分包不存在: ${fePath}`)
+    } else if (!existsSync(resolve(fePath, FRONTEND_ENTRY_FILE))) {
+      // 入口路径已改为约定推导（不再逐域声明），因此必须在这里硬校验：
+      // 缺少入口会让生成的 DOMAIN_LAZY_MAP 在运行时动态导入失败，报错信息极难定位。
+      errors.push(
+        `域 "${d.key}" 缺少工作台入口: ${resolve(fePath, FRONTEND_ENTRY_FILE)}\n` +
+        `    约定：入口文件固定为 ${FRONTEND_ENTRY_FILE}，导出名固定为 ${FRONTEND_ENTRY_EXPORT}`
+      )
     }
     const backendDir = resolve(PROJECT_ROOT, d.backend_path || `backend/src/prismclaw_${d.key}`)
     const pyprojectPath = resolve(backendDir, 'pyproject.toml')
     if (!existsSync(pyprojectPath)) {
-      console.warn(`  ⚠ 域 "${d.key}" 缺少 pyproject.toml: ${pyprojectPath}`)
-      console.warn(`    域必须有自己的 pyproject.toml 声明 [project.entry-points."prismclaw.domains"]`)
+      errors.push(
+        `域 "${d.key}" 缺少 pyproject.toml: ${pyprojectPath}\n` +
+        `    域必须有自己的 pyproject.toml 声明 [project.entry-points."prismclaw.domains"]`
+      )
     }
+  }
+  if (errors.length) {
+    console.error('\n✗ 域配置校验失败:')
+    for (const message of errors) console.error('  - ' + message)
+    process.exit(1)
   }
 
   // ── 产物 1: 前端懒加载映射 ──

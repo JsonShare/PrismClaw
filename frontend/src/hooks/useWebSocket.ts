@@ -5,6 +5,9 @@ import type {
   WSClientMessage,
   Conversation,
 } from '../types'
+import { apiUrl } from '../lib/system-adapter'
+import { beginExpertStateSync, commitExpertStateSync } from '../stores/session'
+import type { ExpertState } from '../stores/session'
 
 const MIN_BACKOFF = 500
 const MAX_BACKOFF = 30_000
@@ -28,6 +31,16 @@ const OUTBOX_BUFFERABLE_TYPES = new Set([
 
 function jitter(ms: number): number {
   return ms + Math.random() * ms * 0.3
+}
+
+function isExpertState(value: unknown): value is ExpertState {
+  if (!value || typeof value !== 'object') return false
+  const state = value as Record<string, unknown>
+  return (state.expert_id === null || typeof state.expert_id === 'string')
+    && (state.source === null || typeof state.source === 'string')
+    && Array.isArray(state.selected_skill_ids)
+    && state.selected_skill_ids.every((id) => typeof id === 'string')
+    && (state.unavailable_reason === null || typeof state.unavailable_reason === 'string')
 }
 
 type WsDisconnectInfo = {
@@ -97,6 +110,25 @@ export function useWebSocket(token: string | null, onAuthFailure?: () => void) {
     }
   }, [])
 
+  const refreshExpertState = useCallback((sessionId: string) => {
+    const version = beginExpertStateSync(sessionId)
+    const token = tokenRef.current
+    if (!token) return
+
+    void (async () => {
+      try {
+        const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}`), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) return
+        const data = await res.json() as { expert_state?: unknown }
+        if (!isExpertState(data.expert_state)) return
+        // WS、专家操作、失败恢复和技能选择共用同一会话版本，旧响应统一丢弃。
+        commitExpertStateSync(sessionId, version, data.expert_state)
+      } catch {}
+    })()
+  }, [])
+
   const connect = useCallback(() => {
     void (async () => {
       if (!tokenRef.current) return
@@ -152,6 +184,13 @@ export function useWebSocket(token: string | null, onAuthFailure?: () => void) {
           case 'ping':
             send({ type: 'pong' })
             break
+          case 'expert.state_changed': {
+            const sessionId = msg.data?.session_id
+            if (typeof sessionId === 'string' && sessionId.trim()) {
+              refreshExpertState(sessionId)
+            }
+            break
+          }
           default:
             break
         }
@@ -190,7 +229,7 @@ export function useWebSocket(token: string | null, onAuthFailure?: () => void) {
         ws.close()
       }
     })()
-  }, [send, flushOutbox])
+  }, [send, flushOutbox, refreshExpertState])
 
   useEffect(() => {
     if (token) {

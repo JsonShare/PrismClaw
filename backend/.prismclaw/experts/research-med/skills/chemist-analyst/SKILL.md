@@ -11,8 +11,6 @@ description: 'Analyzes events through chemistry lens using molecular structure, 
 
   Evaluates: Molecular structure, reaction mechanisms, yield, selectivity, safety, environmental impact.'
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 1.0.0
 ---
 

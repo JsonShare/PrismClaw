@@ -6,7 +6,6 @@ description: >
   为团队提供工作摘要。当用户说"向交易团队简报"、"尽调状态如何"、
   "为 [受众] 总结发现"、"交易更新"，或在简报节奏触发时使用。
 category: 公司法务
-invocation_policy: user_only
 ---
 
 # 交易团队摘要

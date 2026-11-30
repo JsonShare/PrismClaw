@@ -14,6 +14,8 @@ export interface OutboxItem {
   id: string
   text: string
   attachments: AttachmentBlock[]
+  /** 接受本条发送时的技能快照；排队期间的新输入选择不得改写它。 */
+  selectedSkillIds: string[]
 }
 
 const MAX_CACHED_CONVERSATIONS = 10

@@ -30,11 +30,7 @@
     "en": "Reviews hiring and termination risks, worker classification and leave deadlines; runs investigations and drafts policies."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "commercial-ip",
-  "defaultInitPrompt": {
-    "zh": "审查这份解雇方案，列出所在地特有风险与程序要求。",
-    "en": "Review this termination plan and list jurisdiction-specific risks and steps."
-  },
+  "categoryId": "employment",
   "tags": [
     {
       "zh": "用工合规",
@@ -64,5 +60,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "商事与知产"
+  "categoryName": "劳动用工"
 }

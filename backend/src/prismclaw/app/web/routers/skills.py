@@ -38,17 +38,17 @@ from prismclaw.runtime.skills.editor import (
     SkillEditor,
     SkillNotFoundError,
 )
-from prismclaw.runtime.skills.eligibility import is_user_visible
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.services.skills import (
     SkillManifest,
     normalize_skill_ref,
-    qualified_skill_id,
+    qualified_id,
 )
 
 if TYPE_CHECKING:
     from prismclaw.app.web.deps import WebDeps
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.engine.experts.manifest import ExpertManifest
     from prismclaw.infra.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,7 @@ session_skills_router = APIRouter(
 
 
 class SkillListItem(BaseModel):
+    id: str
     name: str
     # 中文显示名；缺失时前端回退到 name。
     name_zh: str | None = None
@@ -315,9 +316,7 @@ async def list_deployed_skills(
                 continue
         skills = []
         for skill in expert.skills:
-            if not is_user_visible(skill):
-                continue
-            skill_id = qualified_skill_id(expert.name, skill.name)
+            skill_id = qualified_id(expert.name, skill.name)
             if not states.is_enabled("skill", skill_id):
                 continue
             skills.append(
@@ -339,14 +338,14 @@ async def list_deployed_skills(
                 )
             )
 
-    # 全局基础技能（来自 extra_skill_dirs，expert_name=None）单独成组。
-    # 它们是所有专家共享的运行时能力，不属于任何专家包；技能选择列表
-    # 只展示这一组，专家自有技能随专家启用，不在此处单列。
-    base: dict[str, Any] = {}
-    for expert in experts:
-        for skill in getattr(expert, "inherited_skills", []) or []:
-            if is_user_visible(skill):
-                base.setdefault(skill.name, skill)
+    # 全局基础技能只读取 ExtensionManager 中的全局描述符，不反向遍历专家包。
+    extension_manager = get_web_deps(request).runner_deps.expert.extension_manager
+    base = [
+        descriptor.manifest
+        for descriptor in extension_manager.iter_skill_descriptors()
+        if descriptor.expert_name is None
+        and states.is_enabled("skill", qualified_id(None, descriptor.manifest.name))
+    ]
     if base:
         groups.append(
             SkillPackageResponse(
@@ -354,12 +353,12 @@ async def list_deployed_skills(
                 expert_description="全局基础技能（所有专家共享）",
                 skills=[
                     CatalogSkillResponse(
-                        id=skill.name,
+                        id=qualified_id(None, skill.name),
                         name=skill.name,
                         name_zh=skill.name_zh,
                         description=skill.description,
                     )
-                    for skill in sorted(base.values(), key=lambda item: item.name)
+                    for skill in sorted(base, key=lambda item: item.name)
                 ],
             )
         )
@@ -451,7 +450,7 @@ async def list_skills(
     except RuntimeError:
         expert_registry = None
 
-    def _manifest_of(name: str | None):
+    def _manifest_of(name: str | None) -> ExpertManifest | None:
         """取专家包清单；注册表缺失或未命中时返回 None。"""
         if not name or expert_registry is None:
             return None
@@ -465,8 +464,6 @@ async def list_skills(
     for entry in entries:
         m = entry.manifest
         expert_manifest = _manifest_of(entry.expert_name)
-        if not is_user_visible(m):
-            continue
         if scope == "assets" and not _is_asset_skill(m, asset_root):
             continue
         origin = _skill_origin(
@@ -480,6 +477,7 @@ async def list_skills(
         origin_fns = web_deps.skill_origin_fns
         out.append(
             SkillListItem(
+                id=qualified_id(entry.expert_name, m.name),
                 name=m.name,
                 name_zh=getattr(m, "name_zh", None),
                 description=m.description or "",
@@ -535,10 +533,17 @@ async def get_skill(
         workspace_root=workspace_root,
         settings_full=settings_full,
     )
-    manifests = [e.manifest for e in entries]
-    target = next((m for m in manifests if m.name == skill_name), None)
-    if target is None:
+    target_entry = next(
+        (
+            entry
+            for entry in entries
+            if qualified_id(entry.expert_name, entry.manifest.name) == skill_name
+        ),
+        None,
+    )
+    if target_entry is None:
         raise HTTPException(status_code=404, detail="Skill not found")
+    target = target_entry.manifest
     origin = _skill_origin(
         target,
         workspace_root,
@@ -724,10 +729,17 @@ async def delete_skill(
         workspace_root=workspace_root,
         settings_full=settings_full,
     )
-    manifests = [e.manifest for e in entries]
-    target = next((m for m in manifests if m.name == skill_name), None)
-    if target is None:
+    target_entry = next(
+        (
+            entry
+            for entry in entries
+            if qualified_id(entry.expert_name, entry.name) == skill_name
+        ),
+        None,
+    )
+    if target_entry is None:
         raise HTTPException(status_code=404, detail="Skill not found")
+    target = target_entry.manifest
     origin = _skill_origin(
         target,
         workspace_root,
@@ -808,7 +820,14 @@ async def _resolve_target_manifest(
         workspace_root=workspace_root,
         settings_full=settings_full,
     )
-    target = next((e.manifest for e in entries if e.manifest.name == skill_name), None)
+    target = next(
+        (
+            entry.manifest
+            for entry in entries
+            if qualified_id(entry.expert_name, entry.manifest.name) == skill_name
+        ),
+        None,
+    )
     return target, extension_manager
 
 

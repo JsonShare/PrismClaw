@@ -3,8 +3,6 @@ name: clinical-trial-finder
 name_zh: 临床试验检索
 description: Find clinical trials for a gene, variant, or condition from ClinicalTrials.gov + EUCTR, with FHIR R4 output
 category: 医学科研
-invocation_policy: auto
-priority: 8
 license: MIT
 metadata:
   version: 0.1.0

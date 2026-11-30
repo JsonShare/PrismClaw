@@ -18,9 +18,15 @@ from prismclaw.engine.compression.budget_orchestrator import (
     BudgetOrchestrator,
 )
 from prismclaw.engine.compression.compaction import estimate_messages_tokens
-from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.checkpoint import SystemPromptSectionState
-from prismclaw.runtime.skills.eligibility import is_user_visible
+from prismclaw.engine.execution.skills.scope_activation import (
+    SkillActivationError,
+    entry_for_manifest,
+    resolve_designated_in_scope,
+    resolve_in_scope,
+)
 from prismclaw.schema.agent.session import AgentMessageDict, TurnRuntimeMetricsSnapshot
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolSkillInvocation
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout, TaskProfile
@@ -54,24 +60,20 @@ _USAGE_MISSING_STREAK = 0
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class SkillAutoActivation:
+    artifact: RuntimeControlArtifact
+    resolved_entry: SkillCatalogEntry
+
+
 def _try_auto_activate_skill(
     *,
     user_message: str,
     capability_catalog: RuntimeCatalog | None,
+    view: SkillView,
     workspace_path: str | None,
-) -> RuntimeControlArtifact | None:
-    """Attempt automatic skill activation from the user message.
-
-    Two activation paths:
-    1. **Gesture match**: user types ``/pdf``, ``/docx``, etc. — resolve via
-       ``resolve_skill_name`` from the skill resolver module.
-    2. **Single search match**: when ``SkillDiscoveryRuntime.search()`` returns
-       exactly one result, auto-activate it.
-
-    Returns a ``RuntimeControlArtifact`` with ``skill_invocation`` populated
-    on success, or ``None`` if no activation is possible (the LLM can still
-    fall back to the ``skill_search`` tool).
-    """
+) -> SkillAutoActivation | None:
+    """Resolve a gesture or single search match through the user skill surface."""
     if capability_catalog is None:
         return None
     if not isinstance(user_message, str) or not user_message.strip():
@@ -82,33 +84,35 @@ def _try_auto_activate_skill(
     if gesture_match is not None:
         skill_ref = gesture_match.group(1)
         task_context = (gesture_match.group(2) or "").strip()
+        manifest, error_code = resolve_designated_in_scope(
+            view, capability_catalog, skill_ref
+        )
+        if manifest is None:
+            logger.warning("skill_auto_activate: %s", error_code)
+            raise SkillActivationError(error_code)
         try:
-            from prismclaw.schema.services.skills import resolve_skill_name
-
-            entries = [
-                entry
-                for entry in capability_catalog.list_skill_entries()
-                if is_user_visible(entry.manifest)
-            ]
-            resolvable = [type("R", (), {"name": e.name})() for e in entries]
-            resolved = resolve_skill_name(skill_ref, resolvable)
-            if resolved is not None:
-                logger.info(
-                    "skill_auto_activate: gesture /%s resolved to '%s'",
-                    skill_ref,
-                    resolved,
-                )
-                return RuntimeControlArtifact(
-                    skill_name=resolved,
-                    skill_summary=f"Auto-activated skill '{resolved}' from gesture /{skill_ref}.",
-                    skill_invocation=ToolSkillInvocation(
-                        skill_name=resolved,
-                        task_context=task_context or f"Activate skill {resolved}",
-                        source="user",
-                    ),
-                )
+            resolved_entry = entry_for_manifest(capability_catalog, manifest)
         except Exception:
             logger.debug("skill_auto_activate: gesture resolution failed", exc_info=True)
+            return None
+        skill_name = manifest.name
+        logger.info(
+            "skill_auto_activate: gesture /%s resolved to '%s'",
+            skill_ref,
+            skill_name,
+        )
+        return SkillAutoActivation(
+            artifact=RuntimeControlArtifact(
+                skill_name=skill_name,
+                skill_summary=f"Auto-activated skill '{skill_name}' from gesture /{skill_ref}.",
+                skill_invocation=ToolSkillInvocation(
+                    skill_name=skill_name,
+                    task_context=task_context or f"Activate skill {skill_name}",
+                    source="user",
+                ),
+            ),
+            resolved_entry=resolved_entry,
+        )
 
     # --- Path 2: single search match ---
     if workspace_path is None:
@@ -119,23 +123,33 @@ def _try_auto_activate_skill(
         discovery = SkillDiscoveryRuntime(capability_catalog=capability_catalog)
         matches = discovery.search(
             user_message.strip(),
+            surface=view.surface,
             workspace_path=Path(workspace_path),
             limit=2,  # fetch 2 to detect ambiguity
         )
         if len(matches) == 1:
-            skill_name = matches[0].name
+            skill_ref = matches[0].name
+            manifest, error_code = resolve_in_scope(view, skill_ref)
+            if manifest is None:
+                logger.warning("skill_auto_activate: %s", error_code)
+                return None
+            resolved_entry = entry_for_manifest(capability_catalog, manifest)
+            skill_name = manifest.name
             logger.info(
                 "skill_auto_activate: single search match '%s'",
                 skill_name,
             )
-            return RuntimeControlArtifact(
-                skill_name=skill_name,
-                skill_summary=f"Auto-activated skill '{skill_name}' (single search match).",
-                skill_invocation=ToolSkillInvocation(
+            return SkillAutoActivation(
+                artifact=RuntimeControlArtifact(
                     skill_name=skill_name,
-                    task_context=user_message.strip(),
-                    source="system",
+                    skill_summary=f"Auto-activated skill '{skill_name}' (single search match).",
+                    skill_invocation=ToolSkillInvocation(
+                        skill_name=skill_name,
+                        task_context=user_message.strip(),
+                        source="system",
+                    ),
                 ),
+                resolved_entry=resolved_entry,
             )
     except Exception:
         logger.debug("skill_auto_activate: search-based resolution failed", exc_info=True)

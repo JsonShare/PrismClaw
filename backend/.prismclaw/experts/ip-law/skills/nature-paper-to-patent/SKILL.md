@@ -3,8 +3,6 @@ name: nature-paper-to-patent
 name_zh: 论文转专利交底书
 description: Convert scientific papers, theses, technical reports, source code, figures, inventor notes, or research manuscripts into evidence-grounded Chinese invention patent drafts and attorney-facing technical disclosure materials. Use when an AI agent must mine patent points, draft or revise a Chinese technical disclosure (技术交底书), run prior-art comparison, convert Office project materials, map every claimed feature to source evidence, preserve core formulas as editable Office Math, generate claim-aligned flowcharts and methodology figures, compare a paper with an existing patent, audit support and consistency, or deliver Chinese DOCX patent/disclosure files.
 category: 知识产权
-invocation_policy: user_only
-priority: 8
 ---
 
 # Paper to Chinese Patent

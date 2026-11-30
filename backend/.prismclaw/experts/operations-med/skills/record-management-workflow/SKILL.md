@@ -4,7 +4,6 @@ name_zh: 病历管理工作流
 description: >
   病历管理工作流入口。覆盖病历归档、调取、质量检查与保存期限管理。触发条件：'病历管理'、'病历归档'、'病历质量'、'调取病历'。不适用于医生搜索、预约时段与预防性筛查差距（属门诊运营，入口见 `insurance-claims-workflow`）。
 category: 医疗运营
-invocation_policy: user_only
 ---
 
 # record-management-workflow

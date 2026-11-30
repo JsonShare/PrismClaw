@@ -1,7 +1,7 @@
 """核心领域枚举与语义化常量集合。
 
 本模块集中保存原先以裸字符串散落在生产代码各处的领域词汇：
-* Skill source / invocation policy / execution mode / expert error type
+* Skill source / execution mode / expert error type
 * SKILL.md frontmatter 字段名（含 metadata.prismclaw 嵌套字段）
 * namespace / run_id / session_id 的前缀集合
 
@@ -13,11 +13,7 @@
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Mapping
 from enum import StrEnum
-
-logger = logging.getLogger(__name__)
 
 
 # ==========================================================================
@@ -67,65 +63,7 @@ class SkillSource(StrEnum):
 
 
 # ==========================================================================
-# 2. Invocation Policy：技能准入策略
-# ==========================================================================
-class InvocationPolicy(StrEnum):
-    AUTO = "auto"
-    USER_ONLY = "user_only"
-    MODEL_ONLY = "model_only"
-    DISABLED = "disabled"
-
-    @classmethod
-    def _missing_(cls, value: object) -> InvocationPolicy | None:
-        # None / 非字符串 → AUTO
-        if value is None:
-            return cls.AUTO
-        if not isinstance(value, str):
-            return cls.AUTO
-        norm = value.strip().lower().replace("-", "_")
-        if not norm:
-            return cls.AUTO
-        for member in cls:
-            if member.value == norm:
-                return member
-        return None
-
-
-def resolve_invocation_policy(frontmatter: Mapping[str, object]) -> InvocationPolicy:
-    """解析 SKILL.md 调用策略。
-
-    显式 ``InvocationPolicy`` 字段优先；否则由 disable / user_invocable /
-    disable_model_invocation 三个布尔字段派生。
-    """
-    raw = frontmatter.get(FM.INVOCATION_POLICY)
-    if raw is not None:
-        if isinstance(raw, InvocationPolicy):
-            return raw
-        if isinstance(raw, str):
-            member = InvocationPolicy._missing_(raw)
-            if member is not None:
-                return member
-        logger.warning("Unknown invocation_policy %r; disabling skill", raw)
-        return InvocationPolicy.DISABLED
-
-    def _flag(name: FM, default: bool) -> bool:
-        value = frontmatter.get(name)
-        return value if isinstance(value, bool) else default
-
-    disable = _flag(FM.DISABLE, False)
-    user_invocable = _flag(FM.USER_INVOCABLE, True)
-    disable_model = _flag(FM.DISABLE_MODEL_INVOCATION, False)
-    if disable or (not user_invocable and disable_model):
-        return InvocationPolicy.DISABLED
-    if not user_invocable:
-        return InvocationPolicy.MODEL_ONLY
-    if disable_model:
-        return InvocationPolicy.USER_ONLY
-    return InvocationPolicy.AUTO
-
-
-# ==========================================================================
-# 3. Skill execution mode：inline / fork / subagent（含同义词映射）
+# 2. Skill execution mode：inline / fork / subagent（含同义词映射）
 # ==========================================================================
 class SkillExecutionMode(StrEnum):
     INLINE = "inline"
@@ -193,22 +131,9 @@ def exe_mode_valid_values() -> tuple[str, ...]:
     return tuple(sorted({*(m.value for m in SkillExecutionMode), *EXECUTION_MODE_SYNONYMS.keys()}))
 
 
-# ==========================================================================
-# 4. 专家包加载错误类型
-# ==========================================================================
-class PackageErrorType(StrEnum):
-    """``PackageError.type`` 的规范取值。"""
-
-    MANIFEST_PARSE = "manifest_parse"
-    MANIFEST_VALIDATE = "manifest_validate"
-    DEPENDENCY = "dependency"
-    ACTIVATION = "activation"
-    ACTIVATION_RUNTIME = "activation_runtime"
-
-
-# ==========================================================================
-# 5. SKILL.md frontmatter 字段名常量（parser 中禁止再写裸字符串）
-# ==========================================================================
+# =+
+# 4. SKILL.md frontmatter 字段名常量（parser 中禁止再写裸字符串）
+# =+
 class FM(StrEnum):
     """SKILL.md frontmatter 字段名（含 nested metadata.prismclaw.*）。
 
@@ -218,14 +143,9 @@ class FM(StrEnum):
 
     NAME = "name"
     DESCRIPTION = "description"
-    BODY = "body"
     CATEGORY = "category"
     PATHS = "paths"
     EXECUTION_MODE = "execution_mode"
-    INVOCATION_POLICY = "invocation_policy"
-    DISABLE = "disable"
-    DISABLE_MODEL_INVOCATION = "disable-model-invocation"
-    USER_INVOCABLE = "user-invocable"
     EDITABLE = "editable"
     ALLOWED_TOOLS = "allowed_tools"
     AGENT = "agent"
@@ -245,52 +165,23 @@ class FM(StrEnum):
     R__BINS = "bins"
     R__ANY_BINS = "any_bins"
     R__ENV = "env"
-    ARGUMENT_HINT = "argument_hint"
-    REFERENCES = "references"
-    TAGS = "tags"
-    AUTHOR = "author"
-    VERSION = "version"
-    PRIORITY = "priority"
-    CUSTOMIZES = "customizes"
 
 
-# ==========================================================================
-# 6. Expert discovery 源
-# ==========================================================================
-class PDS(StrEnum):
-    """Expert discovery source（discovery_engine 入口分类。"""
-
-    BUILTIN = "builtin"
-    SESSION = "session"
-    WORKSPACE = "workspace"
-    PERSONAL = "personal"
 
 
-def normalize_key(raw: object) -> str:
-    """Enum ``_missing_`` 共用 helper：小写 + kebab→snake + strip"""
-    if not isinstance(raw, str):
-        return ""
-    return raw.strip().lower().replace("-", "_")
 
 
-# 为消费端降低心智负担的短别名（保持类型相同）
-SS: type[SkillSource] = SkillSource
-IP: type[InvocationPolicy] = InvocationPolicy
-SEM: type[SkillExecutionMode] = SkillExecutionMode
 
 
 __all__ = [
     "SkillSource",
-    "InvocationPolicy",
     "SkillExecutionMode",
     "EXECUTION_MODE_SYNONYMS",
     "_exe_mode_normalize",
     "exe_mode_valid_values",
-    "PackageErrorType",
     "FM",
     "PDS",
     "normalize_key",
     "SS",
-    "IP",
     "SEM",
 ]

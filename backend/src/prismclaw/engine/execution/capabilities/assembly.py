@@ -128,17 +128,13 @@ def _pseudo_skill_manifest_for_command(
     因此 declared_invoke_sequence / preload_skills 为空是语义正确的。
     frontmatter 字段从 capability.metadata（command dict 完整拷贝）提取。
     """
-    from prismclaw.schema.agent.domains import (
-        SkillSource,
-        resolve_invocation_policy,
-    )
+    from prismclaw.schema.agent.domains import SkillSource
     from prismclaw.schema.services.skills import SkillManifest
 
     meta = command.metadata or {}
     allowed_tools = meta.get("allowed_tools")
     if not isinstance(allowed_tools, list):
         allowed_tools = None
-    invocation_policy = resolve_invocation_policy(meta)
     category = meta.get("category")
     if not isinstance(category, str):
         category = None
@@ -150,7 +146,6 @@ def _pseudo_skill_manifest_for_command(
         loaded_from=expert_name or "",
         preload_skills=[],
         declared_invoke_sequence=[],
-        invocation_policy=invocation_policy,
         allowed_tools=allowed_tools,
         category=category,
     )
@@ -164,7 +159,7 @@ def _build_skill_entries(
     mcp_skill_manifests_builder: Callable[[], list[SkillManifest]] | None,
 ) -> list[SkillCatalogEntry]:
     entries: list[SkillCatalogEntry] = []
-    seen_names: set[str] = set()
+    seen_identities: set[tuple[str | None, str]] = set()
 
     provider_manifests = _dedupe_by_name(
         _load_provider_skill_manifests(skill_provider, workspace_path=workspace_path)
@@ -179,16 +174,22 @@ def _build_skill_entries(
         name = getattr(manifest, "name", None)
         if not isinstance(name, str) or not name:
             continue
-        seen_names.add(name)
+        identity = (None, name)
+        if identity in seen_identities:
+            continue
+        seen_identities.add(identity)
         entries.append(_skill_entry(manifest))
 
     if extension_manager is not None:
         for descriptor in extension_manager.iter_skill_descriptors():
             manifest = descriptor.manifest
             name = getattr(manifest, "name", None)
-            if not isinstance(name, str) or not name or name in seen_names:
+            if not isinstance(name, str) or not name:
                 continue
-            seen_names.add(name)
+            identity = (descriptor.expert_name, name)
+            if identity in seen_identities:
+                continue
+            seen_identities.add(identity)
             entries.append(
                 _skill_entry(
                     manifest,
@@ -198,18 +199,15 @@ def _build_skill_entries(
                 )
             )
 
-        # 跨 expert 重名 commands(Cold-start-interview/matter-workspace 等)允许分别注册,
-        # seen_expert_cmds 仅防止同一 expert 下重名(正常不该发生)。
-        seen_expert_cmds: set[tuple[str | None, str]] = set()
         for cmd_descriptor in extension_manager.iter_expert_command_descriptors():
             capability = cmd_descriptor.capability
             if capability is None or not isinstance(capability.name, str) or not capability.name:
                 continue
             expert_name = cmd_descriptor.expert_name
-            dedup_key = (expert_name, capability.name)
-            if dedup_key in seen_expert_cmds:
+            identity = (expert_name, capability.name)
+            if identity in seen_identities:
                 continue
-            seen_expert_cmds.add(dedup_key)
+            seen_identities.add(identity)
             entries.append(
                 _skill_entry(
                     _pseudo_skill_manifest_for_command(capability, expert_name=expert_name),
@@ -227,9 +225,12 @@ def _build_skill_entries(
             mcp_manifests = []
         for manifest in mcp_manifests:
             name = getattr(manifest, "name", None)
-            if not isinstance(name, str) or not name or name in seen_names:
+            if not isinstance(name, str) or not name:
                 continue
-            seen_names.add(name)
+            identity = (None, name)
+            if identity in seen_identities:
+                continue
+            seen_identities.add(identity)
             entries.append(
                 _skill_entry(
                     manifest,

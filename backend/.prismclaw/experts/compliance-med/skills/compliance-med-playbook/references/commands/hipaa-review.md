@@ -2,7 +2,7 @@
 name: hipaa-review
 description: 'HIPAA 合规审查。对照 HIPAA 隐私规则、安全规则和违规通知规则，审查医疗机构的政策、流程和技术控制，识别合规差距并提供改进建议。当用户说"HIPAA 审查"、"合规检查"、"隐私规则审查"时使用。'
 argument_hint: '[审查范围或政策文件路径]'
-category: 医疗合规
+category: 医疗合规审计
 ---
 
 # /hipaa-review

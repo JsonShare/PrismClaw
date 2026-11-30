@@ -17,8 +17,8 @@
   "expertType": "agent",
   "agentName": "corporate-law",
   "displayName": {
-    "en": "Corporate & M&A Expert",
-    "zh": "公司与并购专家"
+    "en": "Corporate Law Expert",
+    "zh": "公司法专家"
   },
   "profession": {
     "zh": "股权架构与并购尽调",
@@ -29,11 +29,7 @@
     "en": "Runs due diligence, tabular review and disclosure schedules, drafts board documents and tracks entity compliance."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "commercial-ip",
-  "defaultInitPrompt": {
-    "zh": "对【目标公司】做交割前法律尽调，输出问题清单与披露时间表。",
-    "en": "Run pre-closing diligence on [target] and produce an issue list with a disclosure schedule."
-  },
+  "categoryId": "commercial",
   "tags": [
     {
       "zh": "并购尽调",
@@ -63,5 +59,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "商事与知产"
+  "categoryName": "商事与交易"
 }

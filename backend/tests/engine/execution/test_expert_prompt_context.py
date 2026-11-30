@@ -7,27 +7,35 @@ from typing import cast
 
 import pytest
 
-from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps, ExpertBundle
+from prismclaw.engine.execution.query._catalog_builder import _build_available_skills_catalog
 from prismclaw.engine.execution.query._static_context_types import (
     StaticContextResult,
     StaticTurnShellCache,
 )
 from prismclaw.engine.execution.query.context_preparation import StaticContextBuilder
+from prismclaw.engine.execution.request._prompt_types import AvailableSubagentEntry, PromptInputs
 from prismclaw.engine.execution.request.model_fallback import ModelSpec, register_model_spec
+from prismclaw.engine.execution.request.system_prompt import packages_section
 from prismclaw.engine.experts.codes import ExpertErrorCode
-from prismclaw.engine.experts.prompt_slot import ROLE_OVERRIDE
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest import ExpertManifest
+from prismclaw.engine.experts.prompt_slot import ROLE_OVERRIDE
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.engine.experts.scope import build_session_scope
+from prismclaw.engine.experts.scope import Scope, build_session_scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
+from prismclaw.infra.config.capability_policy import (
+    CapabilityPolicyRegistry,
+    CapabilityPolicySnapshot,
+)
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionHeader
 from prismclaw.schema.agent.types import RunRequest
+from prismclaw.schema.services.skills import SkillManifest
 from prismclaw.schema.session.types import SessionTree
 from prismclaw.schema.shared.utils import estimate_tokens
 
@@ -455,3 +463,57 @@ def test_persona_at_exactly_half_window_degrades(
     assert result == ""
     assert [code for code, _payload in events] == [ExpertErrorCode.EXPERT_PROMPT_TOO_LONG]
     assert events[0][1]["estimated_tokens"] == events[0][1]["threshold"]
+
+
+def test_packages_section_excludes_unenabled() -> None:
+    entries = [
+        SkillCatalogEntry(
+            name=name,
+            description=name,
+            location="",
+            instructions="",
+            manifest=SkillManifest(name=name),
+            expert_name=owner,
+            expert_description=f"{owner} description",
+        )
+        for name, owner in (
+            ("review", "ai-law"),
+            ("draft", "ai-law"),
+            ("secret", "contract-law"),
+        )
+    ]
+    catalog = RuntimeCatalog(skill_entries=tuple(entries))
+    view = derive_skill_view(
+        Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"})),
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
+    _, summaries = _build_available_skills_catalog(
+        capability_catalog=catalog,
+        view=view,
+        workspace_path="/tmp",
+        tool_summaries=[("skill_search", "search")],
+    )
+
+    section = packages_section(
+        PromptInputs(
+            session_id="s",
+            workspace_id="w",
+            agent_id="a",
+            tools=(("skill_search", "search"), ("activate_skill", "activate")),
+            marketplace_summaries=summaries,
+            available_subagents=(
+                AvailableSubagentEntry(
+                    name="hidden-agent",
+                    description="hidden",
+                    expert_name="contract-law",
+                ),
+            ),
+        )
+    )
+
+    assert section is not None
+    assert "ai-law" in section
+    assert "2 skills" in section
+    assert "contract-law" not in section
+    assert "hidden-agent" not in section

@@ -4,7 +4,6 @@ name_zh: 请假缺勤工作流
 description: >
   请假与缺勤管理工作流。覆盖请假事件录入与批量监控。触发条件：'请假'、'年假'、'病假'、'产假'、'leave tracker'、'缺勤管理'。
 category: 雇佣法务
-invocation_policy: user_only
 ---
 
 # employment-leave-workflow

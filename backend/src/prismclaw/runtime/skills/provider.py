@@ -122,7 +122,7 @@ class DefaultSkillProvider:
             dynamic_state=self._dynamic_state,
         )
 
-        return [skill for skill in filter_eligible(all_skills)]
+        return filter_eligible(all_skills)
 
     def get(self, name: str, workspace_path: str | None = None) -> SkillManifest | None:
         skills = self.list_skills(workspace_path)

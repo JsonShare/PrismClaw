@@ -4,8 +4,6 @@ name_zh: 并购尽调工作流
 description: >
   并购尽调工作流入口。覆盖表格化审阅、尽调问题提取、交割清单、重大合同清单、交易团队摘要、投后整合六步。触发条件：'并购'、'尽调'、'M&A'、'交割'、'投后整合'、'diligence'。
 category: 公司法务
-invocation_policy: auto
-priority: 10
 ---
 
 # corporate-ma-workflow

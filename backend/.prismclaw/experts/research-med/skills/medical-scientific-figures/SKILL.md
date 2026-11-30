@@ -5,8 +5,6 @@ description: >
   研究数据图先加载biomedical-statistics并使用登记入口；沿用已给零值、标准化和排列口径，单位未知标未注明，可逆版式不追问。分组身份、时点对应或推断前提有真实冲突时只暂停受影响部分。机制与技术路线按已确认关系绘图，不补造科学事实。
   只做图形呈现与版式，不补造科学事实、不替代统计：数据计算交 `biomedical-statistics`，稿件正文交 `medical-manuscript-writing`。
 category: 医学研究
-invocation_policy: auto
-priority: 6
 ---
 
 # 医学科研绘图

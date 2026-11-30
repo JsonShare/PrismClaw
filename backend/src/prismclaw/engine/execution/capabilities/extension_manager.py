@@ -69,7 +69,18 @@ class ExtensionManager:
         self._register_declarative_components(descriptor)
 
     def load_from_load_result(self, result: PackageLoadResult) -> None:
-        """从 PackageLoadResult 批量注册专家包。"""
+        """从 PackageLoadResult 批量注册全局技能与专家包。"""
+        for skill in result.global_skills:
+            if not isinstance(skill, SkillManifest):
+                continue
+            self._descriptor_registry.register_skill(
+                SkillDescriptor(
+                    expert_name=None,
+                    origin=SkillSource.BUNDLED.value,
+                    manifest=skill,
+                    pipeline_context=dict(skill.pipeline_context),
+                )
+            )
         for expert in result.enabled:
             self.register_loaded_expert(expert)
 
@@ -92,7 +103,6 @@ class ExtensionManager:
             origin=SkillSource.EXPERT.value,
             root_path=loaded.root_path,
             skills=list(loaded.skills),
-            inherited_skills=list(getattr(loaded, "inherited_skills", []) or []),
             agents=list(loaded.agents),
             commands=list(loaded.commands),
             output_styles=dict(loaded.output_styles),
@@ -112,10 +122,8 @@ class ExtensionManager:
         for skill in skills:
             if not isinstance(skill, SkillManifest):
                 continue
-            namespaced_name = self._namespaced_capability_name(expert_namespace, skill.name)
             copied_skill = skill.model_copy(
                 update={
-                    "name": namespaced_name,
                     "source": SkillSource.EXPERT,
                     "loaded_from": skill.loaded_from or expert_namespace,
                     # v5 渐进式披露：显式深拷贝 pipeline_context，避免浅拷贝交叉污染
@@ -124,33 +132,12 @@ class ExtensionManager:
             )
             self._descriptor_registry.register_skill(
                 SkillDescriptor(
-                    canonical_id=namespaced_name,
                     expert_name=expert_namespace,
                     origin=SkillSource.EXPERT.value,
                     manifest=copied_skill,
                     # v5 渐进式披露：pipeline_context 从原始 skill 对象复制
                     pipeline_context=dict(skill.pipeline_context),
                     expert_description=descriptor.expert_description,
-                )
-            )
-
-        # 继承的全局基础技能：按裸名注册为全局能力（expert_name=None），
-        # 不拼接专家前缀——它们不属于任何专家包。多个专家继承同一技能时
-        # 只保留首次注册，避免 catalog 出现 N 份副本导致裸名调用歧义。
-        # 直接复用加载产物对象，不做 model_copy：inherited_skills 仅用于
-        # 展示与勾选校验，没有代码读取其 body，共享对象不会产生副作用。
-        for skill in descriptor.inherited_skills:
-            if not isinstance(skill, SkillManifest):
-                continue
-            if skill.name in self._descriptor_registry.skills:
-                continue
-            self._descriptor_registry.register_skill(
-                SkillDescriptor(
-                    canonical_id=skill.name,
-                    expert_name=None,
-                    origin=SkillSource.BUNDLED.value,
-                    manifest=skill,
-                    pipeline_context=dict(skill.pipeline_context),
                 )
             )
 
@@ -207,16 +194,11 @@ class ExtensionManager:
 
     @staticmethod
     def _namespaced_capability_name(expert_name: str, base_name: str) -> str:
-        """Build the canonical namespaced capability id.
+        """Build the canonical namespaced agent id.
 
-        Namespacing is unconditional: ``base_name`` is always the expert-local
-        name taken verbatim from a fresh SKILL.md / agent manifest parse, never
-        a pre-namespaced id. Registration is therefore idempotent *structurally*
-        — :meth:`DescriptorRegistry.register_skill` overwrites by ``canonical_id``
-        and expert reload builds a fresh registry — so no content-based guard is
-        needed here. Sniffing ``base_name`` for an existing prefix would be both
-        dead code and a latent bug (a skill literally named ``foo:bar`` under
-        expert ``foo`` would wrongly skip namespacing).
+        Namespacing is unconditional: ``base_name`` comes from a fresh agent
+        manifest parse, never a pre-namespaced id. Agent registration overwrites
+        by ``canonical_id`` and expert reload builds a fresh registry.
         """
         return f"{expert_name}:{base_name}"
 

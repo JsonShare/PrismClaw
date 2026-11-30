@@ -2,7 +2,7 @@
 name: audit-trail
 description: '审计追踪分析。审查数据访问日志、用户活动记录和系统日志，识别异常访问模式、未授权访问尝试和潜在的内部威胁。当用户说"审计追踪"、"访问日志分析"、"audit trail"时使用。'
 argument_hint: '[日志文件路径或时间范围]'
-category: 医疗合规
+category: 医疗合规审计
 ---
 
 # /audit-trail

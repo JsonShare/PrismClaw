@@ -5,7 +5,6 @@ description: >
   取证与质证工作流。覆盖证人庭前准备、传票分流、权利要求对比表（claim chart）三阶段。触发条件：'取证'、'质证'、'deposition'、'证人准备'、'传票'、'claim chart'、'侵权对比'。
   不适用：证据保全通知与证据编年表（见 litigation-evidence-workflow）；证据可否采信的最终判断须承办律师确认。
 category: 争议诉讼
-invocation_policy: user_only
 ---
 
 # litigation-discovery-workflow

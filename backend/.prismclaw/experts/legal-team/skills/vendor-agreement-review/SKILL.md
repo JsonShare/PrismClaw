@@ -7,7 +7,6 @@ description: >
   和中观（合同形式），再做微观（三点一线：首部→交易条款→配套条款）逐条审查，
   生成具体红线语言并路由审批人。当 `skills/contract-law-playbook/references/commands/review.md` 检测到供应商主服务协议、
   服务合同或类似协议时加载。
-invocation_policy: user_only
 category: 商事合同
 ---
 

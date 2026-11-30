@@ -10,6 +10,7 @@ import pytest
 
 from prismclaw.assembly.experts.agent_manifest_loader import DefaultExpertAgentLoader
 from prismclaw.engine.experts import ExpertError, ExpertErrorCode
+from prismclaw.engine.experts.loading import _manifest_parse
 from prismclaw.engine.experts.loading.load_strategy import DeclarativeLoadStrategy
 from prismclaw.engine.experts.manifest.expert_schema import (
     EXPERT_AGENT_MAX_TOKENS,
@@ -60,6 +61,53 @@ def _write_agent(package: Path, frontmatter: str, body: str = "你是医学科�
     (package / "agents" / f"{agent_name}.md").write_text(
         f"---\n{frontmatter}\n---\n{body}\n", encoding="utf-8"
     )
+
+
+def test_plugin_json_parsed_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = _copy_fixture(tmp_path)
+    manifest_path = package / MANIFEST_REL_PATH
+    read_paths: list[Path] = []
+    real_read_text = Path.read_text
+
+    def read_text_spy(path: Path, encoding: str | None = None) -> str:
+        if path == manifest_path:
+            read_paths.append(path)
+        return real_read_text(path, encoding=encoding)
+
+    json_parse_calls = 0
+    real_json_loads = _manifest_parse.json.loads
+
+    def json_loads_spy(value: str) -> object:
+        nonlocal json_parse_calls
+        json_parse_calls += 1
+        return real_json_loads(value)
+
+    raw_by_model: list[dict[str, Any]] = []
+    real_validate = _manifest_parse.validate_expert_package
+    real_parse = _manifest_parse.parse_manifest
+
+    def validate_spy(install_path: Path, raw: dict[str, Any]) -> object:
+        raw_by_model.append(raw)
+        return real_validate(install_path, raw)
+
+    def parse_spy(raw: dict[str, Any]) -> object:
+        raw_by_model.append(raw)
+        return real_parse(raw)
+
+    monkeypatch.setattr(Path, "read_text", read_text_spy)
+    monkeypatch.setattr(_manifest_parse.json, "loads", json_loads_spy)
+    monkeypatch.setattr(_manifest_parse, "validate_expert_package", validate_spy)
+    monkeypatch.setattr(_manifest_parse, "parse_manifest", parse_spy)
+
+    manifest = _manifest_parse._resolve_canonical_manifest(package, source=EXPERT_SOURCE)
+
+    assert read_paths == [manifest_path]
+    assert json_parse_calls == 1
+    assert len(raw_by_model) == 2
+    assert raw_by_model[0] is raw_by_model[1]
+    assert manifest.name == "valid-agent"
 
 
 @pytest.mark.asyncio
@@ -113,7 +161,7 @@ async def test_invalid_fixture_is_rejected_as_a_whole_package(
     assert errors[0].type == expected_code.value
     assert errors[0].source == EXPERT_SOURCE
     assert errors[0].expert == fixture_name
-    assert errors[0].detail == _detail(exc_info.value)
+    assert str(exc_info.value) == errors[0].message
 
 
 @pytest.mark.parametrize(
@@ -130,7 +178,6 @@ async def test_invalid_fixture_is_rejected_as_a_whole_package(
         "avatar",
         "categoryId",
         "categoryName",
-        "defaultInitPrompt",
     ],
 )
 def test_manifest_required_fields(field: str) -> None:
@@ -143,7 +190,7 @@ def test_manifest_required_fields(field: str) -> None:
     assert exc_info.value.code is ExpertErrorCode.MANIFEST_INVALID
 
 
-@pytest.mark.parametrize("field", ["displayName", "profession", "defaultInitPrompt"])
+@pytest.mark.parametrize("field", ["displayName", "profession"])
 @pytest.mark.parametrize("language", ["en", "zh"])
 def test_localized_fields_require_en_and_zh(field: str, language: str) -> None:
     raw = _read_manifest(_VALID_FIXTURE)
@@ -181,8 +228,8 @@ def test_hook_and_mcp_keys_are_forbidden_even_when_empty(field: str) -> None:
     assert _detail(exc_info.value)["fields"] == [field]
 
 
-@pytest.mark.parametrize("field", ["commands", ".lsp.json", "lspServers", "lsp_servers"])
-def test_command_and_lsp_keys_are_invalid(field: str) -> None:
+@pytest.mark.parametrize("field", [".lsp.json", "lsp", "lspServers", "lsp_servers"])
+def test_lsp_keys_are_invalid(field: str) -> None:
     raw = _read_manifest(_VALID_FIXTURE)
     raw[field] = None
 
@@ -199,7 +246,6 @@ def test_command_and_lsp_keys_are_invalid(field: str) -> None:
         ("mcp.json", False, ExpertErrorCode.MANIFEST_EXPERT_HAS_HOOKS_OR_MCP),
         (".mcp.json", False, ExpertErrorCode.MANIFEST_EXPERT_HAS_HOOKS_OR_MCP),
         (".plugin/mcp.json", False, ExpertErrorCode.MANIFEST_EXPERT_HAS_HOOKS_OR_MCP),
-        ("commands", True, ExpertErrorCode.MANIFEST_INVALID),
         (".lsp.json", False, ExpertErrorCode.MANIFEST_INVALID),
     ],
 )
@@ -221,6 +267,41 @@ def test_forbidden_package_file_declarations_are_rejected(
 
     assert exc_info.value.code is expected_code
     assert str(path) in _detail(exc_info.value)["paths"]
+
+
+@pytest.mark.asyncio
+async def test_commands_declaration_and_directory_enter_load_path(tmp_path: Path) -> None:
+    package = _copy_fixture(tmp_path)
+    raw = _read_manifest(package)
+    raw["commands"] = {
+        "review": {
+            "content": "Review the evidence",
+            "description": "Review command",
+        }
+    }
+    _write_manifest(package, raw)
+    commands_dir = package / "commands"
+    commands_dir.mkdir()
+    (commands_dir / "from-directory.md").write_text(
+        "---\nname: from-directory\ndescription: Directory command\n---\nDirectory body\n",
+        encoding="utf-8",
+    )
+
+    manifest = validate_expert_package(package, raw)
+    strategy = DeclarativeLoadStrategy(
+        agent_loader=DefaultExpertAgentLoader(), data_base_dir=tmp_path / "data"
+    )
+    loaded, errors = await strategy.load(
+        ExpertID(name="valid-agent", source=EXPERT_SOURCE), package
+    )
+
+    assert manifest.agent_name == "valid-agent"
+    assert errors == []
+    assert loaded is not None
+    assert {command.name for command in loaded.commands} == {
+        "/valid-agent:review",
+        "from-directory",
+    }
 
 
 @pytest.mark.parametrize("field", ["tools", "allowed_tools", "allowedTools"])
@@ -398,7 +479,7 @@ def test_team_member_agent_file_must_exist(tmp_path: Path) -> None:
     assert _detail(exc_info.value)["agent_name"] == "medication-safety"
 
 
-def test_tags_quick_prompts_and_default_init_prompt_contract() -> None:
+def test_tags_quick_prompts_contract() -> None:
     raw = _read_manifest(_VALID_FIXTURE)
     prompt = {"en": "What are we researching?", "zh": "这次要研究什么问题？"}
     raw["tags"] = ["research", "evidence", "medical"]
@@ -422,11 +503,6 @@ def test_tags_quick_prompts_and_default_init_prompt_contract() -> None:
         with pytest.raises(ExpertError) as exc_info:
             validate_expert_package(_VALID_FIXTURE, bad)
         assert _detail(exc_info.value)["field"] == "quickPrompts"
-
-    raw["defaultInitPrompt"] = {"en": "Another", "zh": "另一个"}
-    with pytest.raises(ExpertError) as exc_info:
-        validate_expert_package(_VALID_FIXTURE, raw)
-    assert _detail(exc_info.value)["field"] == "defaultInitPrompt"
 
 
 @pytest.mark.asyncio

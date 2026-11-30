@@ -4,7 +4,6 @@ name_zh: 监管监控工作流
 description: >
   监管监控工作流。监管资讯订阅源监控、入站来文分流、监管缺口识别。触发条件：'监管监控'、'新规'、'政策变化'、'regulatory'、'来文'、'监管来函'。不适用于已进入争议或诉讼程序的监管处罚事项，也不适用于对外提交意见的正式定稿（走 regulatory-policy-workflow）。
 category: 监管合规
-invocation_policy: user_only
 ---
 
 # regulatory-monitor-workflow

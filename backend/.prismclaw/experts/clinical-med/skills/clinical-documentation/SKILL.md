@@ -5,8 +5,6 @@ description: >
   忠实整理医生选定的病历资料、转录图片病历/扫描报告、仅借模板栏目格式成稿；保留原句定位、SOAP字段、否定和不确定性，模板示例不作为病例事实。不从记录或报告条数推断患者人数；需要临床判断时交接已核事实。
   只做文书起草与忠转录写，不做临床判断：需要临床解读交 `clinical-assessment-workflow`，字段化抽取与入库交 `clinical-note-extract`，用药与过敏核查交 `prescription-safety-workflow`。交付稿为草稿，须医师核对。
 category: 临床诊疗
-invocation_policy: auto
-priority: 8
 ---
 # 智能病历生成
 

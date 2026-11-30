@@ -26,10 +26,10 @@ from prismclaw.engine.execution.tools.expert_mode import (
     TEAM_LEAD_TOOLS,
 )
 from prismclaw.engine.experts.codes import ExpertErrorCode
-from prismclaw.engine.experts.scope import ActiveScope, ToolSurface, tool_surface_for_expert
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
+from prismclaw.engine.experts.scope import Scope, ToolSurface, tool_surface_for_expert
 from prismclaw.engine.subagent.control_tool import SubagentControlTool
 from prismclaw.engine.subagent.core._loop_mixin import LoopMixin
 from prismclaw.engine.subagent.core._result_types import AgentRunResult
@@ -53,7 +53,7 @@ from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.registry.discovery import ToolSearchTool
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool, ToolContext, text_result
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry, CapabilityPolicySnapshot
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.persistence.session.redis import RedisSessionStore
 from prismclaw.schema.agent.types import RunRequest
@@ -141,7 +141,6 @@ def _team_package(
         "avatar": "avatar.png",
         "categoryId": "08-Test",
         "categoryName": "测试分组",
-        "defaultInitPrompt": {"en": "Start", "zh": "开始"},
         "tags": ["team", "test", "orchestration"],
         "quickPrompts": [
             {"en": "Start", "zh": "开始"},
@@ -180,7 +179,7 @@ def _team_package(
     )
 
 
-def _team_scope(*, member: bool = False) -> ActiveScope:
+def _team_scope(*, member: bool = False) -> Scope:
     """团队会话作用域：expert 为团队包，工具面为团队 lead 面。"""
     expert = ExpertPackage(
         name=_TEAM,
@@ -190,18 +189,35 @@ def _team_scope(*, member: bool = False) -> ActiveScope:
             {"name": _TEAM, "expertType": "team", "agentName": _LEAD}
         ),
     )
-    return ActiveScope(
+    scope = Scope(
+        kind="expert",
+        owner=_TEAM,
+        expert_type="team",
+        lead_agent=_LEAD,
         tool_surface=_surface(),
         tool_owners=frozenset({_TEAM}),
-        member=member,
         expert=expert,
         persona_source=None,
     )
+    return replace(scope, member=True) if member else scope
+
+
+def test_team_member_scope() -> None:
+    lead = _team_scope()
+
+    member = replace(lead, member=True)
+
+    assert lead.member is False
+    assert member.member is True
+    assert member.owner == lead.owner
+    assert member.lead_agent == lead.lead_agent
+    assert member.tool_surface is lead.tool_surface
+    assert not hasattr(lead, "with_member")
 
 
 def _as_member(context: ToolContext) -> ToolContext:
     assert context.session_scope is not None
-    context.session_scope = context.session_scope.with_member()
+    context.session_scope = replace(context.session_scope, member=True)
     return context
 
 
@@ -441,10 +457,13 @@ async def test_preparer_registers_an_active_team_for_each_new_run(
     monkeypatch.setattr(
         deps.expert,
         "build_session_scope",
-        lambda _header: ActiveScope(
+        lambda _header, *, selected_skill_ids=None: Scope(
+            kind="expert",
+            owner=_TEAM,
+            expert_type="team",
+            lead_agent=_LEAD,
             tool_surface=tool_surface_for_expert(expert),
             tool_owners=frozenset(),
-            member=False,
             expert=expert,
             persona_source=None,
         ),
@@ -465,6 +484,7 @@ async def test_preparer_registers_an_active_team_for_each_new_run(
     assert registration is not None
     assert registration.team_name == _TEAM
     assert prepared.tool_ctx.request_id == "run-next"
+    assert prepared.tool_ctx.capability_policy.version == 1
 
 
 @pytest.mark.integration
@@ -785,7 +805,7 @@ async def test_team_lead_dispatch_uses_member_manifest_and_spawn_scoped_identity
     assert manifest.system_prompt == "CURRENT PACKAGE MEMBER PERSONA"
     assert child.session_scope is not None
     assert child.session_scope.member is True
-    assert child.session_scope.team_name == _TEAM
+    assert child.session_scope.owner == _TEAM
     assert child.session_scope.tool_surface == context.session_scope.tool_surface
     assert child.team_registry is registry
     assert context.session_scope is not None and context.session_scope.member is False
@@ -948,7 +968,7 @@ def test_persistent_member_launch_restores_surface_and_definition_fingerprint(
     restored_scope = restored.parent_ctx.session_scope
     assert restored_scope is not None
     assert restored_scope.member is True
-    assert restored_scope.team_name == _TEAM
+    assert restored_scope.owner == _TEAM
     assert restored_scope.lead_agent == _LEAD
     assert restored_scope.tool_surface == ToolSurface(
         active=EXPERT_MODE_TOOLS,

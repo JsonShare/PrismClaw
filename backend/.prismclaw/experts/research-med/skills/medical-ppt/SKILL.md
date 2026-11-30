@@ -5,8 +5,6 @@ description: >
   把医学资料做成可编辑演示文稿：先按医学内容核查规范固定逐页文字、关键数字、研究身份与来源，再把内容稿与视觉规范交 `已安装的 pptx 技能或 bash 编程生成` 生成或改稿。适用于临床教学、病例讨论（MDT）、文献与指南分享、科研开题与答辩、科室与护理质控汇报、患者教育、团队与科室介绍。
   本技能只提供医学内容组织、内容核查与视觉规范，不实现 PPT 生成与渲染：生成、模板复用、改稿与读稿交 `已安装的 pptx 技能或 bash 编程生成`；科研统计图交 `medical-scientific-figures`；患教话术交 `medical-patient-education`。
 category: 医学研究
-invocation_policy: user_only
-priority: 6
 ---
 
 # 医学演示文稿

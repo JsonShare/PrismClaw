@@ -9,7 +9,6 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.experts.scope import RejectedScope
 from prismclaw.engine.subagent.core._result_types import AgentRunResult
 from prismclaw.engine.subagent.core.contract import (
     coerce_context_snapshot,
@@ -973,7 +972,7 @@ def build_definition_snapshot(launch: SubagentRunLaunch) -> dict[str, Any]:
     }
     if scope is not None and scope.member:
         snapshot["expert_team"] = {
-            "team_name": scope.team_name,
+            "team_name": scope.owner if scope.expert_type == "team" else None,
             "lead_agent": scope.lead_agent,
             "tool_surface": {
                 "active": sorted(surface.active),
@@ -992,9 +991,10 @@ def _ensure_parent_scope_usable(launch: SubagentRunLaunch) -> None:
     子代理不能继续拿到工具面（子代理有独立的 run_loop 入口）。
     """
     scope = launch.parent_ctx.session_scope
-    if isinstance(scope, RejectedScope):
+    if scope is not None and scope.kind == "rejected":
+        assert scope.reject is not None
         raise SubagentCollaborationError(
-            f"parent session expert is unavailable ({scope.code.value});"
+            f"parent session expert is unavailable ({scope.reject.code.value});"
             " refusing to start subagent run"
         )
 

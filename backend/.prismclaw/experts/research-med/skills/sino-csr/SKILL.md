@@ -3,8 +3,6 @@ name: sino-csr
 name_zh: 临床研究报告CSR
 description: 按照ICH E3规范撰写临床研究报告（CSR），用于药品注册申报。触发词：「CSR报告」「ICH E3」「NMPA申报」「临床研究报告」「FDA提交」「药品注册」。自动填充19章节结构，支持中文NMPA和英文FDA两种模式。注意：不执行统计分析（那是分析Skills）、不生成图表（那是chart-generator）。需要上游分析结果作为输入。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 1.0.1
 ---
 

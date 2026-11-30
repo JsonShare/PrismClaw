@@ -13,8 +13,8 @@
   "expertType": "agent",
   "agentName": "law-trainee",
   "displayName": {
-    "en": "Legal Training Expert",
-    "zh": "法律实训专家"
+    "en": "Legal Education Expert",
+    "zh": "法学教育专家"
   },
   "profession": {
     "zh": "案例推演与文书实训",
@@ -26,10 +26,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "legal-service",
-  "defaultInitPrompt": {
-    "zh": "用苏格拉底式提问带我分析这个案例，不要直接给答案。",
-    "en": "Walk me through this case with Socratic questions; do not give the answer."
-  },
   "tags": [
     {
       "zh": "苏格拉底训练",

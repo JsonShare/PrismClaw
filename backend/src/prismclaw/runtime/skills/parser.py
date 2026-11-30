@@ -12,7 +12,6 @@ from prismclaw.schema.agent.domains import (
     SkillExecutionMode,
     _exe_mode_normalize,
     exe_mode_valid_values,
-    resolve_invocation_policy,
 )
 from prismclaw.schema.services.skills import (
     SkillAgentConfig,
@@ -230,12 +229,9 @@ def _build_manifest_from_frontmatter(
 
     requirements = _parse_requirements(skill_meta)
     emoji: str | None = skill_meta.get(FM.META__EMOJI)
-    invocation_policy = resolve_invocation_policy(frontmatter)
     paths = _coerce_string_list(frontmatter.get(FM.PATHS))
-    priority = _coerce_optional_int(frontmatter.get(FM.PRIORITY)) or 0
     _raw_editable = frontmatter.get(FM.EDITABLE)
     editable = _raw_editable if isinstance(_raw_editable, bool) else False
-    customizes: str | None = frontmatter.get(FM.CUSTOMIZES) or None
 
     if declared_invoke_sequence is None:
         declared_invoke_sequence = _extract_declared_invoke_sequence(body or "")
@@ -254,7 +250,7 @@ def _build_manifest_from_frontmatter(
         agent_config.preload_skills = list(preload_skills)
 
     # 未知字段告警：检测 frontmatter 中不被识别的顶级键
-    # name_zh / description_zh 是显示用元数据：写入 SkillManifest.name_zh
+    # name_zh 是显示用元数据：写入 SkillManifest.name_zh
     # 供 UI 与提示词展示，不参与目录键、斜杠手势或 hook matcher 的查找。
     _known_fm_keys: set[str] = {
         "name",
@@ -263,14 +259,11 @@ def _build_manifest_from_frontmatter(
         "category",
         "paths",
         "execution_mode",
-        "invocation_policy",
         "allowed_tools",
         "allowed-tools",
         "agent",
         "subagent",
         "metadata",
-        "priority",
-        "customizes",
         "editable",
         "argument_hint",
         "references",
@@ -278,7 +271,6 @@ def _build_manifest_from_frontmatter(
         "author",
         "version",
         "name_zh",
-        "description_zh",
         "homepage",
         "keywords",
         "license",
@@ -303,13 +295,10 @@ def _build_manifest_from_frontmatter(
         agent_config=agent_config,
         requirements=requirements,
         emoji=emoji,
-        invocation_policy=invocation_policy,
         paths=paths,
         category=frontmatter.get(FM.CATEGORY),
         declared_invoke_sequence=declared_invoke_sequence,
-        priority=priority,
         editable=editable,
-        customizes=customizes,
     )
 
 
@@ -441,7 +430,7 @@ _SKIP_COMMON_ENGLISH: frozenset[str] = frozenset(
 def _extract_declared_invoke_sequence(body: str) -> list[str]:
     """从 SKILL.md body 文本预提取显式声明的子技能调用序列。
 
-    提取规则:按 6 组正则依次扫描,命中后按文本位置排序去重相邻同名。
+    提取规则:按 4 组正则依次扫描,命中后按文本位置排序去重相邻同名。
     """
     if not body:
         return []

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, NoExpertScope, Scope
+from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.execution.query import turn_planner as turn_planner_module
 from prismclaw.engine.execution.query.pre_request_pipeline import format_turn_plan_log
 from prismclaw.engine.execution.query.turn_plan import TurnPlan
@@ -46,7 +46,8 @@ def _deps(registry: ToolRegistry, queue: object | None = object()) -> SimpleName
 def _session_scope(owners: frozenset[str] | None) -> Scope | None:
     if owners is None:
         return None
-    return NoExpertScope(
+    return Scope(
+        kind="none",
         tool_surface=UNRESTRICTED_SURFACE,
         tool_owners=owners,
         member=False,

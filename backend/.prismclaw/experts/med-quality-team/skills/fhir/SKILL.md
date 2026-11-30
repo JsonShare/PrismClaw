@@ -1,10 +1,8 @@
 ---
 name: fhir
 name_zh: FHIR 数据接入
-priority: 10
 description: 连接医院的 FHIR R4 服务器（Epic、Oracle Health/Cerner、MEDITECH、athenahealth 或任意 SMART-on-FHIR 端点），拉取患者临床数据与病历记录，并抽取结构化发现。当用户说「连一下 EHR」「连 Epic/Cerner」「拉某患者的病历」「最近半年病历里关于某指标怎么说」，或任务起点是活体 EHR 而非粘贴文本时使用。
 category: 医疗信息学
-invocation_policy: user_only
 ---
 
 # Pulling clinical data from a FHIR server

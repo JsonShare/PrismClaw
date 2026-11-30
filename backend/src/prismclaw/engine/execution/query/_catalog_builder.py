@@ -1,12 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Sequence
-from typing import Any
 
-from prismclaw.engine.execution.capabilities.catalog import (
-    RuntimeCatalog,
-)
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.request._prompt_types import (
     AvailableSubagentEntry,
     MarketplaceSummary,
@@ -14,9 +13,15 @@ from prismclaw.engine.execution.request._prompt_types import (
 from prismclaw.engine.execution.request.system_prompt import (
     _subagent_compact_description,
 )
-from prismclaw.runtime.skills.eligibility import is_model_visible
 
 logger = logging.getLogger(__name__)
+
+
+def _skill_view_fingerprint(view: SkillView) -> str:
+    owners = tuple(
+        sorted((owner or "", names) for owner, names in view.surface.by_owner.items())
+    )
+    return hashlib.sha256(repr(owners).encode("utf-8")).hexdigest()[:16]
 
 
 def _tool_prompt_summaries(
@@ -48,6 +53,7 @@ def _subagent_catalog_state(catalog: RuntimeCatalog | None) -> int:
 def _build_available_skills_catalog(
     *,
     capability_catalog: RuntimeCatalog | None,
+    view: SkillView,
     workspace_path: str | None,
     tool_summaries: Sequence[tuple[str, str]],
 ) -> tuple[tuple[str, ...], tuple[MarketplaceSummary, ...]]:
@@ -56,7 +62,7 @@ def _build_available_skills_catalog(
     - 项目技能：逐个列名。用户主动安装、数量有界，全量保留。
     - 专家包：只聚合包名 / 外层描述 / 技能计数；子专家包与具体技能不进入
       prompt，由 ``skill_search`` 检索、``activate_skill`` 按名激活。
-    - user_only / disabled 技能对模型不可见，两个集合都排除。
+    - 部署禁用技能与作用域外技能已在派生 ``view.surface`` 时排除，此处不再重复过滤。
 
     Returns ``(project_skill_names, marketplace_summaries)``。
     """
@@ -71,27 +77,29 @@ def _build_available_skills_catalog(
         logger.warning("available_skills_catalog.list_skills_failed", exc_info=True)
         return (), ()
 
-    project_names: list[str] = []
-    by_expert: dict[str, list[Any]] = {}
-    for entry in entries:
-        if not is_model_visible(entry.manifest):
-            continue
-        if entry.expert_name:
-            by_expert.setdefault(entry.expert_name, []).append(entry)
-        else:
-            project_names.append(entry.name)
-
+    project_names = view.surface.by_owner.get(None, ())
     summaries = tuple(
         MarketplaceSummary(
-            name=name,
+            name=owner,
             description=next(
-                (e.expert_description for e in group if e.expert_description),
+                (
+                    entry.expert_description
+                    for entry in entries
+                    if entry.expert_name == owner and entry.expert_description
+                ),
                 "",
             )
             or "",
-            skill_count=len(group),
+            skill_count=len(names),
         )
-        for name, group in sorted(by_expert.items())
+        for owner, names in sorted(
+            (
+                (owner, names)
+                for owner, names in view.surface.by_owner.items()
+                if owner is not None
+            ),
+            key=lambda item: item[0],
+        )
     )
     return tuple(sorted(project_names)), summaries
 

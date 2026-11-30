@@ -45,6 +45,7 @@ def _key(
     visible: set[str] | None = None,
     expert_id: str = "",
     expert_persona_digest: str = "",
+    skill_view_fingerprint: str = "",
 ) -> ShellCacheKey:
     return _shell_cache_key(
         request=cast(RunRequest, _request()),
@@ -57,12 +58,13 @@ def _key(
         visible_tool_names=set(_VISIBLE if visible is None else visible),
         expert_id=expert_id,
         expert_persona_digest=expert_persona_digest,
+        skill_view_fingerprint=skill_view_fingerprint,
     )
 
 
-def test_cache_key_is_thirteen_scalar_facts() -> None:
+def test_cache_key_is_fourteen_scalar_facts() -> None:
     key = _key()
-    assert len(key) == 13
+    assert len(key) == 14
     # 第 7 位是 (skill_name, *allowed_tools)，无技能激活时为单元素空串元组
     assert key[6] == ("",)
 
@@ -87,6 +89,34 @@ def test_cache_key_varies_with_expert_identity_and_persona() -> None:
     base = _key()
     assert _key(expert_id="writer") != base
     assert _key(expert_persona_digest="new-persona") != base
+    assert _key(skill_view_fingerprint="other-view") != base
+
+
+def test_skill_catalog_fingerprint_includes_owner_identity() -> None:
+    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+    from prismclaw.engine.execution.query._static_context_types import (
+        _skill_catalog_fingerprint,
+    )
+    from prismclaw.schema.services.skills import SkillManifest
+
+    def catalog(owner: str) -> RuntimeCatalog:
+        manifest = SkillManifest(name="shared")
+        return RuntimeCatalog(
+            skill_entries=(
+                SkillCatalogEntry(
+                    name="shared",
+                    description="",
+                    location="",
+                    instructions="",
+                    manifest=manifest,
+                    expert_name=owner,
+                ),
+            )
+        )
+
+    assert _skill_catalog_fingerprint(catalog("alpha")) != _skill_catalog_fingerprint(
+        catalog("beta")
+    )
 
 
 def test_lru_evicts_oldest_beyond_capacity() -> None:

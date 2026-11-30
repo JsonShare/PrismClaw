@@ -3,7 +3,6 @@ name: internal-investigation
 name_zh: 内部调查
 description: >
   参考：管理内部调查的共享框架——从接收到最终备忘录——特权调查日志、带提取的文档处理、来源覆盖跟踪、日志问答、备忘录起草和受众摘要。由 `skills/employment-law-playbook/references/commands/investigation-*.md` 各流程加载，也可在需要持久调查日志、来源清单或备忘录框架时直接调用。
-invocation_policy: user_only
 category: 雇佣法务
 ---
 

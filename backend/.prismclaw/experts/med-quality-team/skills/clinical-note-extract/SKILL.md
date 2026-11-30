@@ -3,8 +3,6 @@ name: clinical-note-extract
 name_zh: 病历结构化抽取
 description: 按用户定义的字段清单，从中文病历、检验单、出院小结等非结构化文本中抽取结构化数据，每个值都带原文出处（span）、缺失项显式标注理由，并按 presence/temporality/experiencer 三轴标注断言状态（有/无/疑似、当前/既往/假设、本人/家属/其他）。用于健康档案入库、队列数据整理、入排标准比对、随访表填充。当用户说「提取这些字段」「把病历转成表格」「结构化这段病历」「抽出用药和检验值」时使用。
 category: 临床诊疗
-invocation_policy: auto
-priority: 9
 ---
 
 # 病历结构化抽取

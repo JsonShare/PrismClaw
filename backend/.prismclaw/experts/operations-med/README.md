@@ -27,7 +27,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 
 - `agents/operations-med.md`：专家定义
 - `skills/operations-med-playbook/`：执业资料与流程参考
-- `skills/`：3 个技能（`insurance-claims-workflow`、`operations-med-playbook`、`record-management-workflow`）
+- `skills/`：4 个技能（`insurance-claims-workflow`、`operations-med-playbook`、`record-management-workflow`、`prior-auth-review-skill`）
 - `skills/operations-med-playbook/references/commands/`：命令流程参考文档
 - `skills/operations-med-playbook/references/subagents/`：子代理定义
 - `avatars/expert.png`：专家头像

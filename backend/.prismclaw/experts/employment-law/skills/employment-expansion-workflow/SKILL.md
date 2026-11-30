@@ -4,7 +4,6 @@ name_zh: 跨境雇佣工作流
 description: >
   国际/跨境扩张雇佣工作流。覆盖扩张启动（实体/PEO 选择）与持续更新。触发条件：'出海'、'跨境雇佣'、'海外招聘'、'国际扩张'、'PEO/EOR'。
 category: 雇佣法务
-invocation_policy: user_only
 ---
 
 # employment-expansion-workflow

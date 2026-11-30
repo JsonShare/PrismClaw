@@ -24,14 +24,12 @@ from prismclaw.engine.compression.budget_orchestrator import (
 from prismclaw.engine.compression.context_zones import resolve_runtime_zones
 from prismclaw.engine.context.projection_engine import ContextProjectionEngine
 from prismclaw.engine.context.projection_models import ProjectionMessageSet
-from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.capabilities.delta_projection import build_capability_delta_blocks
 from prismclaw.engine.execution.query._turn_helpers import (
     DynamicContextResult,
     TurnPreflightResult,
     _build_runtime_status_blocks,
     _require_capability_catalog,
-    _try_auto_activate_skill,
     build_turn_context_layout,
     ensure_user_message,
     orchestrate_context_layout_budgets,
@@ -46,7 +44,6 @@ from prismclaw.engine.execution.request.system_prompt import (
 from prismclaw.engine.security.gate.governance import runtime_notes_for
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.infra.workspace_paths import session_dir_in
-from prismclaw.schema.content.content_types import RuntimeControlArtifact
 from prismclaw.schema.content.context import ContextBlock
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
 
@@ -257,23 +254,9 @@ class QueryTurnPreparator:
         except Exception:
             pass  # Fact Sheet is best-effort; never block turn preparation
 
-        # --- T14: Skill auto-activation ---
-        # Check if the user message matches a skill gesture or a single
-        # skill_search result.  If so, inject a RuntimeControlArtifact into
-        # the appended_messages so the LLM sees the activated skill context
-        # immediately on the next turn.
-        auto_activation: RuntimeControlArtifact | None = None
-        try:
-            capability_catalog = getattr(deps, "capability_catalog", None)
-            auto_activation = _try_auto_activate_skill(
-                user_message=request.user_message,
-                capability_catalog=capability_catalog
-                if isinstance(capability_catalog, RuntimeCatalog)
-                else None,
-                workspace_path=prompt_inputs.workspace_path,
-            )
-        except Exception:
-            auto_activation = None  # best-effort; never block turn preparation
+        # RunPreparer 已完成检索与激活；这里只消费其结果，避免每轮重复检索。
+        auto_activation = getattr(request, "auto_activation", None)
+        request.auto_activation = None
 
         # When auto-activation succeeds, append a user-facing reminder so the
         # LLM knows the skill was pre-activated automatically (the invocation

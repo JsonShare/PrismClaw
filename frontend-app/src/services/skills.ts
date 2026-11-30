@@ -10,6 +10,7 @@ export interface SkillItem {
 }
 
 interface RawSkill {
+  id?: unknown
   name?: unknown
   name_zh?: unknown
   description?: unknown
@@ -17,16 +18,16 @@ interface RawSkill {
 }
 
 /**
- * 后端已按用户可见性过滤（排除 model_only / disabled），前端不再重复判断。
+ * 后端已按部署策略与专家作用域过滤，前端不再重复判断。
  * scope=all 才能取到专家包技能；默认 scope=assets 仅返回资产技能。
  */
 export async function listSkills(): Promise<SkillItem[]> {
   const data = await http.get<RawSkill[]>('/api/skills/list?scope=all')
   if (!Array.isArray(data)) return []
   return data
-    .filter((item) => item && typeof item.name === 'string')
+    .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
     .map((item) => ({
-      id: String(item.name),
+      id: String(item.id),
       name: String(item.name),
       nameZh: typeof item.name_zh === 'string' && item.name_zh ? item.name_zh : null,
       description: typeof item.description === 'string' ? item.description : '',

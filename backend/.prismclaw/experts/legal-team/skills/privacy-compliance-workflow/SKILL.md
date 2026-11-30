@@ -4,8 +4,6 @@ name_zh: 数据合规工作流
 description: >
   数据合规工作流入口。覆盖 PIA 影响评估、DPA 条款审查、DSAR 个人权利响应、用例合规分级、法规缺口分析。触发条件：'数据合规'、'隐私合规'、'PIA'、'DPIA'、'DPA'、'DSAR'、'个人信息保护法'、'GDPR'。不适用于合同起草、诉讼代理、刑事程序与非个人信息事项，也不出具正式法律意见书。
 category: 数据隐私
-invocation_policy: user_only
-priority: 10
 ---
 
 # privacy-compliance-workflow

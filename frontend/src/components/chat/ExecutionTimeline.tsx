@@ -172,7 +172,7 @@ export default function ExecutionTimeline({
     if (rows.length === 0) return null
     const completed = transition === 'completing'
     return (
-      <div className={`${light ? 'mb-3' : (className ?? '')} animate-in fade-in slide-in-from-top-1 duration-300`}>
+      <div className={`px-1 ${light ? 'mb-3' : (className ?? '')} animate-in fade-in slide-in-from-top-1 duration-300`}>
         {/* 标题与展开内容共享左边界（与 L2 分支一致，不可加左内边距）。
             若此处加 pl-1：header 图标列相对 StepDetailList 的行图标列右移 4px，
             且 L1→L2 切换时标题会横向跳动——正是「图标没对齐」的成因。 */}
@@ -235,7 +235,7 @@ export default function ExecutionTimeline({
   // animate-in，执行过程区域会从 opacity 0 起播、约 180ms 淡回——即用户看到
   // 的「执行完闪一下」。入场动画只属于 L1（执行过程真正出现的那一刻）。
   return (
-    <div className={light ? 'mb-3' : (className ?? '')}>
+    <div className={`px-1 ${light ? 'mb-3' : (className ?? '')}`}>
       {/* 标题与展开内容共享左边界（StepDetailList 无内部 pl-1） */}
       <div>
         {renderHeader()}

@@ -7,10 +7,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from prismclaw.engine.compression.preservation import project_active_skill_invocation
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.checkpoint import (
     InvokedSkillRecord,
     RunSnapshot,
 )
+from prismclaw.engine.execution.skills.scope_activation import entry_for_manifest
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
@@ -144,13 +147,26 @@ def _rendered_skill_prompt_fragment(modifier: ToolContextModifier | None) -> str
     return "\n\n".join(fragments)
 
 
+def _entry_for_skill_view(
+    catalog: RuntimeCatalog | None,
+    view: SkillView,
+    skill_name: str,
+) -> SkillCatalogEntry | None:
+    if catalog is None:
+        return None
+    manifest = view.surface.by_name.get(skill_name)
+    if manifest is None:
+        return None
+    return entry_for_manifest(catalog, manifest)
+
+
 def _record_invoked_skill_from_runtime_control(
     *,
     deps: AgentRunnerDeps,
     request: RunRequest,
     snapshot: RunSnapshot,
     runtime_control: RuntimeControlArtifact | None,
-    expert_prefer: str | None = None,
+    skill_view: SkillView,
 ) -> None:
     if runtime_control is None:
         return
@@ -162,12 +178,7 @@ def _record_invoked_skill_from_runtime_control(
         skill_name = modifier.active_skill_name
     else:
         return
-    catalog = deps.capability_catalog
-    catalog_entry = (
-        catalog.get_skill_entry(skill_name, expert_prefer=expert_prefer)
-        if catalog is not None
-        else None
-    )
+    catalog_entry = _entry_for_skill_view(deps.capability_catalog, skill_view, skill_name)
     instructions = catalog_entry.instructions if catalog_entry is not None else ""
     snapshot.invoked_skill_state.skills[skill_name] = InvokedSkillRecord(
         skill_name=skill_name,
@@ -329,15 +340,15 @@ def _apply_context_modifiers_from_results(
     resolved_state = skill_invocation
     updated_messages = messages_override
     injections: list[ContextInjection] = []
+    skill_view = tool_ctx.skill_view()
     for result in results:
         runtime_control = result.runtime_control
-        expert_prefer = resolved_state.expert_name if resolved_state is not None else None
         _record_invoked_skill_from_runtime_control(
             deps=deps,
             request=request,
             snapshot=snapshot,
             runtime_control=runtime_control,
-            expert_prefer=expert_prefer,
+            skill_view=skill_view,
         )
         modifier = runtime_control.context_modifier if runtime_control is not None else None
         if modifier is None:
@@ -357,12 +368,8 @@ def _apply_context_modifiers_from_results(
                 ),
             }
             updated_messages = _append_control_message_override(updated_messages, switch_msg)
-        catalog_entry = (
-            deps.capability_catalog.get_skill_entry(
-                modifier.active_skill_name, expert_prefer=expert_prefer
-            )
-            if deps.capability_catalog is not None
-            else None
+        catalog_entry = _entry_for_skill_view(
+            deps.capability_catalog, skill_view, modifier.active_skill_name
         )
         expert_name = (
             getattr(catalog_entry, "expert_name", None) if catalog_entry is not None else None

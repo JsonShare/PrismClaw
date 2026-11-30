@@ -4,6 +4,13 @@
 #   产出前端侧栏 / 懒加载映射、各域 _manifest_generated.py、能力开关表与部署 env。
 # 裁剪：把 enabled 改为 false，或构建时传 PRISMCLAW_DOMAINS=medical。
 # 新增：在 domains 下加条目，并在 backend/src/subpackages/<域> 与 frontend/subpackages/<域> 建分包。
+#
+# 前端入口按标准约定推导，不需要在此声明：
+#   入口文件固定为 <前端分包>/WorkbenchPage.tsx，导出名固定为 WorkbenchPage。
+#   编译器会校验该文件存在，缺失即报错 —— 与显式写出 lazy_import 时的保障一致。
+#
+# 可选文件（按约定自动识别，存在即加载）：
+#   <前端分包>/suggestions.json   空态「试一试」案例；不存在时该域回落默认池
 
 domains:
   medical:
@@ -12,9 +19,6 @@ domains:
 
     backend_path: backend/src/subpackages/medical
     frontend_path: subpackages/medical
-    # React.lazy 动态导入（Vite alias @domains → frontend/subpackages）
-    lazy_import: "@domains/medical/MedicalWorkbenchPage"
-    lazy_export: MedicalWorkbenchPage
 
     # group：侧栏分组；icon_asset：侧栏图标（相对前端分包，构建期哈希，CSS mask 跟随文字颜色）
     menus:
@@ -37,8 +41,6 @@ domains:
 
     backend_path: backend/src/subpackages/legal
     frontend_path: subpackages/legal
-    lazy_import: "@domains/legal/LegalWorkbenchPage"
-    lazy_export: LegalWorkbenchPage
 
     menus:
       - key: contract

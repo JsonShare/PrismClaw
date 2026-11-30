@@ -3,8 +3,6 @@ name: sino-report
 name_zh: 结构化报告导出
 description: 导出结构化报告。触发词：「导出报告」「生成论文报告」「按JAMA格式导出」「Word格式报告」。支持Lancet/NEJM/JAMA/BMJ/CMJ/中华系列等期刊格式。注意：不执行统计分析（那是分析Skills）、不解释结果（那是result-interpreter）、不生成图表（那是chart-generator）、不撰写CSR（那是csr-report-writer）。输出Word/PDF/Markdown格式。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 1.0.1
 ---
 

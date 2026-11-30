@@ -789,7 +789,7 @@ export const DEFAULT_KB_TAB = 'literature'
 | `features/consultation/MedicalChatArea` | 详情页 AI 咨询区（`/api/medical/consultations`） |
 | `features/consultation/useConsultationChat` | 会话状态与流式消息 |
 
-> 本域不设 `SmartRecordPage` / `OncologyDetailCard` / `MedicalWorkbenchPage`：工作台由上述真实页面组件组合而成。
+> 本域不设 `SmartRecordPage` / `OncologyDetailCard` 这类聚合页：工作台由上述真实页面组件组合而成，入口固定为分包根目录的 `WorkbenchPage.tsx`。
 
 ### 5.4 医学知识库（KnowledgePage）
 

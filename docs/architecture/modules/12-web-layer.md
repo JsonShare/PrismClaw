@@ -373,10 +373,12 @@ DELETE /workspaces/{id}      # 删除工作区
 GET    /workspaces/outbox   # 聚合交付物文件
 
 # experts.py — experts_router
-GET    /experts                          # 专家包目录
-GET    /experts/{expert_id}              # 专家包详情
-POST   /sessions/{session_id}/expert      # 选择会话专家
-DELETE /sessions/{session_id}/expert      # 取消会话专家
+GET    /experts                                   # 专家包目录（含 members / quickPrompts）
+GET    /experts/{expert_id}                       # 专家包详情
+GET    /experts/{expert_id}/avatar                # 专家头像（manifest.avatar 指向的包内文件）
+GET    /experts/{expert_id}/members/{member_id}/avatar  # 专家团成员头像
+POST   /sessions/{session_id}/expert              # 选择会话专家
+DELETE /sessions/{session_id}/expert              # 取消会话专家
 
 # openai_compat.py — openai_router (prefix="/api/v1")
 POST /api/v1/chat/completions   # OpenAI 兼容聊天（stream/non-stream）

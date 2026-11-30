@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.query._catalog_builder import _tool_prompt_summaries
 from prismclaw.engine.execution.query.turn_planner import TurnPlanner
-from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, NoExpertScope
+from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.schema.services.skills import SkillInvocationState
@@ -46,7 +46,8 @@ def _plan(
     session_scope = (
         None
         if tool_owners is None
-        else NoExpertScope(
+        else Scope(
+            kind="none",
             tool_surface=UNRESTRICTED_SURFACE,
             tool_owners=tool_owners,
             member=False,

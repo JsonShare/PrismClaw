@@ -28,7 +28,6 @@ from prismclaw.engine.experts.prompt_slot import (
     ROLE_OVERRIDE,
     build_expert_agent_prompt,
 )
-from prismclaw.schema.agent.domains import InvocationPolicy
 
 
 def _inputs() -> PromptInputs:
@@ -281,11 +280,14 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     from types import SimpleNamespace
 
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+    from prismclaw.engine.execution.capabilities.view import derive_skill_view
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.execution.query._static_context_types import (
         StaticTurnShellSnapshot,
     )
     from prismclaw.engine.execution.query.context_preparation import StaticContextBuilder
+    from prismclaw.engine.experts.scope import Scope
+    from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
     from prismclaw.schema.agent.types import RunRequest
 
     # 假工具条目：llm_name + description
@@ -300,7 +302,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
             self.name = name
             self.expert_name = expert_name
             self.expert_description = "测试专家包" if expert_name else ""
-            self.manifest = SimpleNamespace(invocation_policy=InvocationPolicy.AUTO)
+            self.manifest = SimpleNamespace()
 
     # 假子代理条目
     class _AgentEntry:
@@ -376,11 +378,18 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     )
 
     builder = StaticContextBuilder()
+    catalog = _FakeCatalog()
+    skill_view = derive_skill_view(
+        Scope(kind="none", tool_owners=frozenset({"test-pkg"})),
+        catalog.list_skill_entries(),
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
     snapshot = asyncio.run(
         builder._build_shell_snapshot(
             request=cast(RunRequest, request),
             deps=cast(AgentRunnerDeps, deps),
-            capability_catalog=cast(RuntimeCatalog, _FakeCatalog()),
+            capability_catalog=cast(RuntimeCatalog, catalog),
+            skill_view=skill_view,
             tool_workspace_path="/tmp/ws",
             effective_model="test-model",
             subagent_depth=0,

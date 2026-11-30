@@ -39,7 +39,11 @@ _PARAMETERS = {
 
 def _identity(context: ToolContext) -> tuple[str, str, str]:
     scope = context.session_scope
-    team_name = (scope.team_name if scope is not None else None) or ""
+    team_name = (
+        scope.owner
+        if scope is not None and scope.kind == "expert" and scope.expert_type == "team"
+        else None
+    ) or ""
     lead = (scope.lead_agent if scope is not None else None) or ""
     caller = context.subagent_name or lead or "unknown"
     return team_name, lead, caller

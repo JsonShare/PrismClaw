@@ -26,10 +26,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "compliance",
-  "defaultInitPrompt": {
-    "zh": "为这个新数据处理活动生成隐私影响评估草稿。",
-    "en": "Generate a PIA draft for this new data processing activity."
-  },
   "tags": [
     {
       "zh": "隐私影响评估",
@@ -59,5 +55,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "合规监管"
+  "categoryName": "法律合规"
 }

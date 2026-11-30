@@ -5,7 +5,6 @@ description: >
   法学生会话管理工作流。管理连续多轮的辅导会话，保存学习轨迹、完成度、错题与薄弱点。触发条件：'开始学习会话'、'学习记录'、'学习打卡'、'学习会话 session'。
   不适用：学科内容的系统讲解与答案代写；会话内只记录训练轨迹与薄弱点。
 category: 法学生工具
-invocation_policy: user_only
 ---
 
 # law-student-session-workflow

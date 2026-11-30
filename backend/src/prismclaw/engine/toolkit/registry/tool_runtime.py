@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 from prismclaw.engine.hooks import HookRegistry
 from prismclaw.engine.security.gate.types import ParallelTaskExtras, TaskRuntimeContext
 from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.capability import EffectClass
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.agent.task_types import TaskSpec
@@ -26,6 +27,7 @@ from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.env_types import ExecutionEnv
 
 if TYPE_CHECKING:
+    from prismclaw.engine.execution.capabilities.view import SkillView
     from prismclaw.engine.experts.scope import Scope
 
 
@@ -70,8 +72,12 @@ class ToolContext:
     hook_registry: HookRegistry | None = None
     hook_dispatcher: Any = None  # 进程内 hook 分发器；deepcopy 时排除，由 sub_agent 回填
     capability_catalog: Any = None
+    # headless/旧测试使用空能力策略；正常会话由 RunPreparer 注入环境快照。
+    capability_policy: CapabilityPolicySnapshot = field(
+        default_factory=lambda: CapabilityPolicySnapshot(version=0, states={})
+    )
     # 会话级能力作用域：专家包、人格来源、工具面、工具归属的唯一装配结果。
-    # None = 无作用域上下文（headless/测试/装配未就绪），表示不做任何作用域限制。
+    # None 仅属于 headless/旧测试边界；skill_view 会显式按 Scope(kind="none") 派生。
     session_scope: Scope | None = None
     team_registry: Any = None
     total_output_tokens: int = 0
@@ -190,8 +196,21 @@ class ToolContext:
             kwargs["workspace_path"] = self.workspace_path
 
         new_ctx = self.__class__(**kwargs)
+        # 不可变策略快照按引用继承，保证子代理与父级使用同一代策略事实。
+        new_ctx.capability_policy = self.capability_policy
         memo[id(self)] = new_ctx
         return new_ctx
+
+    def skill_view(self) -> SkillView:
+        # 局部导入避免 catalog -> governance -> tool_runtime 的循环依赖。
+        from prismclaw.engine.execution.capabilities.view import derive_skill_view
+        from prismclaw.engine.experts.scope import Scope
+
+        # None 只属于 headless/旧测试边界；派生函数始终接收显式 Scope。
+        scope = self.session_scope if self.session_scope is not None else Scope(kind="none")
+        catalog = self.capability_catalog
+        entries = catalog.list_skill_entries() if catalog is not None else ()
+        return derive_skill_view(scope, entries, policy=self.capability_policy)
 
     @property
     def task_runtime_ctx(self) -> TaskRuntimeContext:

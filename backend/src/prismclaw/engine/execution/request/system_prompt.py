@@ -307,7 +307,7 @@ def packages_section(inputs: PromptInputs) -> str | None:
         if entry.expert_description:
             agent_descriptions.setdefault(entry.expert_name, entry.expert_description)
 
-    package_names = sorted(set(summaries) | set(agent_counts))
+    package_names = sorted(summaries)
     if not package_names:
         return None
 

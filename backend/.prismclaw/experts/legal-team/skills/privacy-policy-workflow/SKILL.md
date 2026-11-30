@@ -4,7 +4,6 @@ name_zh: 隐私政策监控
 description: >
   隐私政策监控工作流。外部监管/判例变化导致隐私政策、Cookie 声明需修订的监控。触发条件：'隐私政策更新'、'policy monitor'、'Cookie 政策'、'监管变化追踪'。不适用于新处理活动的首次评估（走 privacy-compliance-workflow）与制度整体重写（走监管政策对齐流程）。
 category: 数据隐私
-invocation_policy: user_only
 ---
 
 # privacy-policy-workflow

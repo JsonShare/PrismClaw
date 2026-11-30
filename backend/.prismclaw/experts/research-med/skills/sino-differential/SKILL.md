@@ -4,8 +4,6 @@ name_zh: 组间差异分析
 description: >-
   组间差异比较：自动判断正态性与方差齐性后选 t 检验、Mann-Whitney、Kruskal-Wallis 或卡方/Fisher，附 Cohen's d、Hedges' g、η² 等效应量与多重比较校正。触发词：组间差异、两组比较、非参数检验、卡方、效应量。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

@@ -106,11 +106,11 @@ test.describe('自动化任务实时状态', () => {
     })
   })
 
-  // 分区不再持久化（刷新统一回到「新任务」），进入自动化必须点侧栏菜单
+  // 分区不再持久化（刷新统一回到「新建对话」），从侧栏进入定时任务页。
   const gotoAutomation = async (page: Page) => {
     await page.goto('/')
-    await page.locator('.sidebar-nav-row').filter({ hasText: '自动化' }).first().click()
-    await expect(page.getByText('定时任务', { exact: true })).toBeVisible()
+    await page.locator('.sidebar-nav-row').filter({ hasText: '定时任务' }).first().click()
+    await expect(page.getByRole('button', { name: '定时任务', exact: true })).toBeVisible()
   }
 
   test('立即执行后由 WS 事件驱动卡片状态，并在完成时实时插入左侧会话', async ({ page }) => {
@@ -118,8 +118,11 @@ test.describe('自动化任务实时状态', () => {
     await expect.poll(() => socket !== null).toBe(true)
 
     // 手动触发：乐观排队态来自 trigger 响应，而不是 5 秒假定时器。
-    await page.locator('[data-scheduled-menu-button]').first().click()
-    await page.locator('.overlay-panel button').filter({ hasText: '立即执行' }).click()
+    // 「立即执行」是卡片悬停工具栏里的按钮（「更多」下拉里只有编辑/删除），
+    // 必须先 hover 卡片让工具栏从 pointer-events-none 变为可交互。
+    const card = page.locator('.app-card').filter({ hasText: TASK_NAME }).first()
+    await card.hover()
+    await card.getByRole('button', { name: '立即执行' }).click()
     await expect(page.getByText('排队中…').first()).toBeVisible()
     // 旧实现会在 5 秒后无条件清掉状态；真状态必须一直保留到真实终态事件。
     await page.waitForTimeout(5_500)
@@ -146,6 +149,8 @@ test.describe('自动化任务实时状态', () => {
     await expect(page.getByText(/上次成功/)).toBeVisible()
     await expect(page.getByText('执行中…')).toHaveCount(0)
     await expect(page.locator('.sidebar-nav-row[title="' + TASK_NAME + '"]')).toHaveCount(1)
+    // 「查看会话」是执行记录列表里的入口，不在任务卡片上。
+    await page.getByRole('button', { name: '执行记录', exact: true }).click()
     await expect(page.getByText('查看会话')).toBeVisible()
   })
 
@@ -153,6 +158,7 @@ test.describe('自动化任务实时状态', () => {
     runs = [successRun]
     await gotoAutomation(page)
     await expect(page.getByText(/上次成功/)).toBeVisible()
+    await page.getByRole('button', { name: '执行记录', exact: true }).click()
     await expect(page.getByText('查看会话')).toBeVisible()
   })
 

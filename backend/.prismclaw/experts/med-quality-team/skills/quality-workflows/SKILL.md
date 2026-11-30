@@ -3,8 +3,7 @@ name: quality-workflows
 name_zh: 医疗质控编排流程
 description: >
   医疗质控合规团的编排总览、SOP 与成员路由索引。用于医疗质量事件复盘、病案与临床数据质量审查、流程或制度变更的合规审查等需要临床与合规双视角的问题；纯临床用药咨询不需要本 skill，直接路由给 clinical-reviewer。本 skill 仅提供编排总览与 SOP，命令不注册为斜杠命令。
-invocation_policy: user_only
-category: 医疗合规
+category: 医疗运营
 ---
 
 # 医疗质控合规团

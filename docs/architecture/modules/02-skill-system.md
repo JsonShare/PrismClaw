@@ -4,7 +4,7 @@
 
 ## 职责概述
 
-技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能以 canonical 名 `{expert_name}:{skill_name}` 注册；发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），避免把全部技能正文塞进系统提示。系统通过 workflow compliance 机制确保实际调用序列与声明的 `declared_invoke_sequence` 一致，并通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。
+技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能调用名保持裸名，注册表与 API 身份使用 `qualified_id(owner, name)`（`owner:name`，基础技能为裸名），跨包同名不会互相覆盖。发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），检索与激活共同消费当前 `Scope` 派生的 `SkillView`，避免把全部技能正文塞进系统提示。系统通过 workflow compliance 机制确保实际调用序列与声明的 `declared_invoke_sequence` 一致，并通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。
 
 ## 架构总览
 
@@ -50,7 +50,7 @@
 **`build_skill_execution()`** — 构建完整执行策略：
 
 ```
-resolve skill (canonical `{expert_name}:{skill_name}` 查找)
+resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析）
     → ensure body loaded (渐进式披露：frontmatter-only → full body)
     → resolve instructions (区分 filesystem/expert vs MCP)
     → expert profile（从专家包 PLUGIN.md 合并）
@@ -151,7 +151,13 @@ resolve skill (canonical `{expert_name}:{skill_name}` 查找)
 | 2 | 专家包索引（`packages_section`）：只给包名 + 描述 + 能力计数，不列技能名 | `_PACKAGE_LIST_LIMIT = 5`，描述截断 30 token |
 | 3 | `skill_search` 按关键词检索具体技能，再用 `activate_skill` 激活正文 | 按需 |
 
-检索与激活共用同一套命名解析：canonical 名 `{expert}:{skill}` 优先；只给裸名时按包别名匹配，同名多候选判为歧义并报错，不回退取第一个。会话内勾选走 `replace_session_skill_selection()`，上限 `MAX_SELECTED_SKILLS = 20`，结果写入 `SessionHeader.selected_skill_ids`；授权口径是**包级**——命中包的技能随之进入 `tool_owners`，不引入逐技能白名单。
+`ToolContext.skill_view()` 以当前 `Scope`、目录条目和部署策略派生**单一** `surface`。派生顺序为部署过滤 → `tool_owners` / 专家 allowlist 过滤 → base 与跨包同名冲突裁决。只有一份 surface 是有意为之：用户侧（选择器、斜杠命令、chips）与模型侧（`skill_search`、自主激活）读同一份候选集，两侧不可能出现「一个能看见、一个看不见」的分叉。`skill_search` 与模型激活都只做 `resolve_in_scope()` 精确查找；不再存在后缀、包别名或 `_pick_entry` 旁路。跨包同名裸名不进入 surface，用户可用 qualified id 精确选择；MCP canonical 名与专家 qualified id 碰撞时拒绝歧义。
+
+会话内勾选走 `replace_session_skill_selection()`，上限 `MAX_SELECTED_SKILLS = 20`，结果写入 `SessionHeader.selected_skill_ids`，该字段只负责编辑器持久化与跨端同步。新用户 run 的唯一技能事实源是正文 chips：`chat_runner` 提取为 `RunRequest.designated_skills`，`RunPreparer` 显式交给 `build_session_scope()`，空列表也覆盖 header 旧选择；确认与恢复续跑才沿用 header。授权仍是**包级**——本轮技能所属包进入 `tool_owners`，不引入逐技能白名单，也不在 run 启动前二次 PUT。
+
+PC 端可见技能在 `ChatInputBox` 里只计算一次（`visibleSkills`），`SkillSelector` 与 `/` 斜杠菜单（`AbilityMenu`）共用这一份结果：内置技能恒可见，专家技能仅在该专家被选中时可见。`SkillSelector` 内部不再保留「专家技能该不该显示」的判断，只做关键词过滤与分组——可见性规则只有一处，避免两个入口各写一套而出现分叉。这与 `tool_owners` 的可选范围一致：未被授权专家包的技能展示出来也只能选中后被拒，因此不提供全局浏览入口。
+
+技能 frontmatter 没有「调用策略」字段：不存在 `user_only` / `model_only` 这类区分用户可见与模型可见的开关。可见性只由本轮专家作用域决定，同一技能对用户与模型同时可见或同时不可见。真正的禁用（部署级）由 `capability_policy` 负责，与可见性正交。
 
 ## 关键数据流
 
@@ -202,8 +208,10 @@ compute_workflow_compliance():
 | Agent 适配 | `build_agent_manifest_from_skill()` | Skill → Agent manifest 转换 |
 | 文档内嵌 | `_inline_referenced_docs()` | 引用文件内嵌到 body |
 | 预加载 | `_build_preload_messages()` | 子技能渐进式预加载 |
-| 技能检索 | `SkillDiscoveryRuntime.search()` | 按关键词检索可用技能 |
-| 会话勾选 | `replace_session_skill_selection()` | 写入 `selected_skill_ids`，上限 20 |
+| 技能检索 | `SkillDiscoveryRuntime.search()` | 在 `view.surface.by_name` 内按关键词检索 |
+| 视图派生 | `derive_skill_view()` / `ToolContext.skill_view()` | 由当前 Scope 派生唯一 `surface` |
+| 作用域激活 | `resolve_in_scope()` / `resolve_designated_in_scope()` | 模型与用户显式入口的精确解析 |
+| 会话勾选 | `replace_session_skill_selection()` | 持久化编辑器选择，上限 20；不作为新 run 的第二事实源 |
 
 ## 依赖关系
 

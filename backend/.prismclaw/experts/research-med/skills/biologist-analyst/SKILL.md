@@ -11,8 +11,6 @@ description: 'Analyzes living systems and biological phenomena through biologica
 
   Evaluates: Function, structure, heredity, evolution, interactions, molecular mechanisms.'
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 1.0.0
 ---
 

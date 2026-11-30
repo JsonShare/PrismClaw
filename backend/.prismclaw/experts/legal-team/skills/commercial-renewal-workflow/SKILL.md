@@ -4,7 +4,6 @@ name_zh: 续约追踪工作流
 description: >
   续约追踪工作流。合同到期提醒、续约/终止决策、续约谈判支持。触发条件：'续约'、'renewal'、'合同到期'、'auto-renew'、'续约追踪'。
 category: 商事合同
-invocation_policy: user_only
 ---
 
 # commercial-renewal-workflow

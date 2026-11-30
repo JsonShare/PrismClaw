@@ -5,8 +5,6 @@ description: >-
   Nature 系列写作共享定义层：摘要/引言/结果讨论范式、术语台账、期刊格式与研究合规。不单独作为入口，供 nature-reviewer / nature-response /
   nature-data / nature-citation 引用。
 category: 医学科研
-invocation_policy: auto
-priority: 5
 ---
 
 

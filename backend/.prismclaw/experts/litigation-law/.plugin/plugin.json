@@ -29,10 +29,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "litigation",
-  "defaultInitPrompt": {
-    "zh": "为这个案件建时间线与权利要求图表。",
-    "en": "Build a timeline and claim chart for this case."
-  },
   "tags": [
     {
       "zh": "诉讼管理",

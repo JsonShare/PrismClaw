@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Square, Plus, X, LoaderCircle, Sparkles, Mic, Pause,
 } from 'lucide-react'
@@ -28,18 +28,16 @@ import { apiUrl, authedUrl } from '../../lib/system-adapter'
 import { formatBytes } from '../../lib/file/outputFiles'
 import { useToast } from '../../lib/toast'
 import FileLibraryModal from './FileLibraryModal'
-import { DRAFT_SESSION_KEY, EMPTY_EXPERT_STATE, useSessionStore } from '../../stores/session'
-import type { ExpertState } from '../../stores/session'
-import { useChatStore } from '../../stores/chat'
+import {
+  beginExpertStateSync,
+  commitSelectedSkillIdsSync,
+  DRAFT_SESSION_KEY,
+  EMPTY_EXPERT_STATE,
+  queueSessionMutation,
+  useSessionStore,
+} from '../../stores/session'
+import { EXPERT_UNAVAILABLE_TEXT, useExpertSelection } from '../../hooks/chat/useExpertSelection'
 import iconSend from '../../images/other_icon/send.png'
-
-/** 专家不可用原因码 → 用户可读文案（码与后端 ExpertErrorCode 一致）。 */
-const EXPERT_UNAVAILABLE_TEXT: Record<string, string> = {
-  EXPERT_UNAVAILABLE: '该专家已不可用：未部署或已被移除',
-  MODULE_DISABLED: '该专家已被管理员禁用',
-  EXPERT_ID_AMBIGUOUS: '该专家名称存在歧义，请重新选择',
-  EXPERT_PROMPT_MISSING: '该专家的人格文件缺失',
-}
 
 function formatAttachmentMeta(file: File): string {
   const rawName = file?.name || ''
@@ -172,9 +170,6 @@ export interface ChatInputBoxProps {
 /** 单条消息可携带的引用文件上限（上下文预算保护） */
 const MAX_CONTEXT_REFS = 20
 
-/** 落地页发送时还没有会话 id：技能清理目标先占位，会话创建后再解析 */
-const PENDING_CONV_ID = '__pending__'
-
 export default function ChatInputBox({
   input, isUploading, isOptimizing, isRecording, isTranscribing, isStreaming,
   isClarifying, isDragging, pendingAttachments,
@@ -197,7 +192,6 @@ export default function ChatInputBox({
   const collapseTimer = useRef<number | null>(null)
   const abilityRef = useRef<AbilityMenuHandle>(null)
   const contextRefRef = useRef<ContextPickerHandle>(null)
-  const sessionMutationQueues = useRef(new Map<string, Promise<void>>())
 
   const activeConvId = useSessionStore((s) => s.activeConvId)
   const sessionKey = activeConvId ?? DRAFT_SESSION_KEY
@@ -240,17 +234,13 @@ export default function ChatInputBox({
           skills: Array<{ id: string; name: string; name_zh?: string | null; description?: string }>
         }>
         if (!cancelled) {
-          // 技能选择只列全局基础技能（后端 expert_name='base' 分组）。
-          // 专家包自有技能随专家启用，不在这里单独勾选。
-          setSkills(packages
-            .filter((pkg) => pkg.expert_name === 'base')
-            .flatMap((pkg) => pkg.skills.map((skill) => ({
-              id: skill.id,
-              name: skill.name,
-              nameZh: skill.name_zh ?? null,
-              description: skill.description ?? '',
-              pluginName: '基础技能',
-            }))))
+          setSkills(packages.flatMap((pkg) => pkg.skills.map((skill) => ({
+            id: skill.id,
+            name: skill.name,
+            nameZh: skill.name_zh ?? null,
+            description: skill.description ?? '',
+            pluginName: pkg.expert_name,
+          }))))
         }
       } catch {
         if (!cancelled) setSkills([])
@@ -265,6 +255,13 @@ export default function ChatInputBox({
   const expertName = expertState.expert_id
     ? (selectedExpert ? expertLocalizedText(selectedExpert.displayName) : '') || expertState.expert_id
     : ''
+
+  // 可见技能的唯一计算点：内置技能恒可见，专家技能只在选中该专家时可见。
+  // 技能面板与 `/` 菜单共用这一份结果，避免两处各写一套过滤而出现分叉。
+  const visibleSkills = useMemo(() => {
+    const owner = expertState.expert_id
+    return skills.filter((skill) => skill.pluginName === 'base' || skill.pluginName === owner)
+  }, [skills, expertState.expert_id])
 
   // ── 触发解析：唯一输入源是编辑器「光标前文本」 ──
   const [caretText, setCaretText] = useState('')
@@ -285,6 +282,8 @@ export default function ChatInputBox({
   const fileChips = chips.filter((c) => c.kind === 'file')
 
   // 会话选择状态是技能 chip 的唯一真相源。
+  // 已勾选的技能可以属于当前专家之外的包（后端把其所属包并入 tool_owners），
+  // 所以这里只按选择状态增删 chip，不按可见性收敛——否则会与授权口径分叉。
   useEffect(() => {
     const editor = editorRef.current
     if (!editor) return
@@ -298,51 +297,6 @@ export default function ChatInputBox({
       if (!rendered.includes(skillId)) editor.insertChip({ kind: 'skill', value: skillId })
     }
   }, [editorRef, input, sessionKey, selectedSkillIds])
-
-  // ── 技能随本轮消费 ──
-  // 选中的技能属于「本轮输入」，正文里的卡片标记才是唯一真相源，所以发送后要
-  // 连同正文一起清空。本地立即清（chip 立刻消失、面板回到未选中）；服务端的会话
-  // 选择必须等本轮 run 结束后再清：run 构建专家作用域时会读
-  // header.selected_skill_ids，提前清空会让该技能所属包变成「未启用」，技能就
-  // 解锁不了自己包的工具（skill_scope_denied）。
-  const skillPurgeSawStreamingRef = useRef(false)
-  // null=无待清；PENDING_CONV_ID=落地页刚发送；其它=待清的会话 id
-  const [skillPurgeConvId, setSkillPurgeConvId] = useState<string | null>(null)
-
-  const consumeSelectedSkills = useCallback(() => {
-    if (selectedSkillIds.length === 0) return
-    skillPurgeSawStreamingRef.current = false
-    setSkillPurgeConvId(activeConvId ?? PENDING_CONV_ID)
-    useSessionStore.getState().setSelectedSkillIds(sessionKey, [])
-  }, [activeConvId, selectedSkillIds, sessionKey])
-
-  const skillPurgeStreaming = useChatStore((s) =>
-    skillPurgeConvId && skillPurgeConvId !== PENDING_CONV_ID
-      ? s.convStates[skillPurgeConvId]?.isStreaming ?? false
-      : false,
-  )
-
-  useEffect(() => {
-    if (!skillPurgeConvId || !token) return
-    if (skillPurgeConvId === PENDING_CONV_ID) {
-      if (activeConvId) setSkillPurgeConvId(activeConvId)
-      return
-    }
-    if (skillPurgeStreaming) {
-      skillPurgeSawStreamingRef.current = true
-      return
-    }
-    // 必须见过本轮真正开跑才清，否则 run 还没读 header 就把作用域授权丢了。
-    if (!skillPurgeSawStreamingRef.current) return
-    skillPurgeSawStreamingRef.current = false
-    const convId = skillPurgeConvId
-    setSkillPurgeConvId(null)
-    void fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}/skills`), {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selected_skill_ids: [] }),
-    }).catch(() => {})
-  }, [activeConvId, skillPurgeConvId, skillPurgeStreaming, token])
 
   // 内容区左右边缘与底部按钮对齐：左=➕图标视觉位置（按钮圆心偏左），右=发送组右缘
   const contentPadLeft = isLanding ? 'pl-[24px]' : 'pl-[20px]'
@@ -467,85 +421,15 @@ export default function ChatInputBox({
     editorRef.current?.deleteBeforeCaret(trigger.length)
   }, [trigger, editorRef])
 
-  const recoverExpertState = useCallback(async (convId: string, previous: ExpertState) => {
-    let recovered = previous
-    try {
-      const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}`), {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        const data = await res.json() as { expert_state?: ExpertState }
-        if (data.expert_state) recovered = data.expert_state
-      }
-    } catch {}
-    useSessionStore.getState().setExpertState(convId, recovered)
-  }, [token])
-
-  const queueSessionMutation = useCallback((conversationId: string, mutation: () => Promise<void>) => {
-    const previous = sessionMutationQueues.current.get(conversationId) ?? Promise.resolve()
-    const next = previous.then(mutation).catch(() => {})
-    sessionMutationQueues.current.set(conversationId, next)
-    void next.then(() => {
-      if (sessionMutationQueues.current.get(conversationId) === next) {
-        sessionMutationQueues.current.delete(conversationId)
-      }
-    })
-  }, [])
-
+  // 专家选择 / 取消与「专家·技能」页弹窗共用同一份实现（含草稿态、串行队列、版本号）
+  const { selectExpert, cancelExpert } = useExpertSelection(token)
   const handleExpertPanelPick = useCallback((expertId: string) => {
-    if (!activeConvId) {
-      const current = useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
-      useSessionStore.getState().setExpertState(DRAFT_SESSION_KEY, {
-        ...current,
-        expert_id: expertId,
-        source: 'user',
-      })
-      return
-    }
-    const conversationId = activeConvId
-    queueSessionMutation(conversationId, async () => {
-      const previous = useSessionStore.getState().expertStates[conversationId] ?? EMPTY_EXPERT_STATE
-      try {
-        const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(conversationId)}/expert`), {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ expert_id: expertId }),
-        })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const next = await res.json() as ExpertState
-        useSessionStore.getState().setExpertState(conversationId, next)
-      } catch {
-        await recoverExpertState(conversationId, previous)
-      }
-    })
-  }, [activeConvId, queueSessionMutation, recoverExpertState, token])
+    void selectExpert(expertId)
+  }, [selectExpert])
 
   const handleExpertCancel = useCallback(() => {
-    if (!activeConvId) {
-      const current = useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
-      useSessionStore.getState().setExpertState(DRAFT_SESSION_KEY, {
-        ...current,
-        expert_id: null,
-        source: null,
-      })
-      return
-    }
-    const conversationId = activeConvId
-    queueSessionMutation(conversationId, async () => {
-      const previous = useSessionStore.getState().expertStates[conversationId] ?? EMPTY_EXPERT_STATE
-      try {
-        const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(conversationId)}/expert`), {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const next = await res.json() as ExpertState
-        useSessionStore.getState().setExpertState(conversationId, next)
-      } catch {
-        await recoverExpertState(conversationId, previous)
-      }
-    })
-  }, [activeConvId, queueSessionMutation, recoverExpertState, token])
+    void cancelExpert()
+  }, [cancelExpert])
 
   const handleSkillToggle = useCallback((skillId: string) => {
     if (!activeConvId) {
@@ -558,6 +442,7 @@ export default function ChatInputBox({
     }
     const conversationId = activeConvId
     queueSessionMutation(conversationId, async () => {
+      const version = beginExpertStateSync(conversationId)
       const current = useSessionStore.getState().expertStates[conversationId] ?? EMPTY_EXPERT_STATE
       const nextIds = current.selected_skill_ids.includes(skillId)
         ? current.selected_skill_ids.filter((id) => id !== skillId)
@@ -569,9 +454,11 @@ export default function ChatInputBox({
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json() as { selected_skill_ids: string[] }
-      useSessionStore.getState().setSelectedSkillIds(conversationId, data.selected_skill_ids)
+      commitSelectedSkillIdsSync(conversationId, version, data.selected_skill_ids)
+    }).catch(() => {
+      toast('技能选择失败，请重试', 'error')
     })
-  }, [activeConvId, queueSessionMutation, token])
+  }, [activeConvId, queueSessionMutation, toast, token])
 
   const handleChipRemove = useCallback((chip: ChipRef) => {
     if (chip.kind !== 'skill') return
@@ -585,6 +472,7 @@ export default function ChatInputBox({
     }
     const conversationId = activeConvId
     queueSessionMutation(conversationId, async () => {
+      const version = beginExpertStateSync(conversationId)
       const skillPath = chip.value.split('/').map((part) => encodeURIComponent(part)).join('/')
       const res = await fetch(
         apiUrl(`/api/sessions/${encodeURIComponent(conversationId)}/skills/${skillPath}`),
@@ -592,9 +480,11 @@ export default function ChatInputBox({
       )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json() as { selected_skill_ids: string[] }
-      useSessionStore.getState().setSelectedSkillIds(conversationId, data.selected_skill_ids)
+      commitSelectedSkillIdsSync(conversationId, version, data.selected_skill_ids)
+    }).catch(() => {
+      toast('技能移除失败，请重试', 'error')
     })
-  }, [activeConvId, queueSessionMutation, token])
+  }, [activeConvId, queueSessionMutation, toast, token])
 
   const handleAbilityPick = useCallback((pick: AbilityPick) => {
     consumeTrigger()
@@ -634,8 +524,7 @@ export default function ChatInputBox({
     const text = trigger && editor ? editor.deleteBeforeCaret(trigger.length) : (editor?.getValue() ?? input)
     onSubmit(text)
     editor?.blur()
-    consumeSelectedSkills()
-  }, [trigger, input, onSubmit, editorRef, consumeSelectedSkills])
+  }, [trigger, input, onSubmit, editorRef])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>): boolean => {
     if (!trigger) return false
@@ -806,7 +695,7 @@ export default function ChatInputBox({
               maxSelect={maxRefFiles}
               onConfirm={(items) => onAddRefs?.(items)}
             />
-            <SkillSelector open={skillPanelOpen} onClose={() => setSkillPanelOpen(false)} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={skills} loading={skillsLoading} />
+            <SkillSelector open={skillPanelOpen} onClose={() => setSkillPanelOpen(false)} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={visibleSkills} loading={skillsLoading} />
             <PluginSelector open={pluginPanelOpen} onClose={() => setPluginPanelOpen(false)} selected={expertState.expert_id} onChange={handleExpertPanelPick} experts={experts} loading={expertsLoading} token={token} />
             <ContextPicker
               open={contextFlyoutOpen}
@@ -824,7 +713,7 @@ export default function ChatInputBox({
                 ref={abilityRef}
                 query={trigger.query}
                 selected={selectedSkillIds.map((name) => ({ kind: 'skill' as const, name }))}
-                skills={skills}
+                skills={visibleSkills}
                 loading={skillsLoading}
                 onPick={handleAbilityPick}
               />

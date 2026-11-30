@@ -11,8 +11,9 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 核心约束：
 
 - **专家是会话属性**，不是进程级开关。事实源是 `SessionHeader.expert_id`（`schema/agent/session.py`）；同一会话单专家互斥，选择与取消都只改写 header。
-- **一次 run 只派生一份作用域**。`EnvironmentCatalog.snapshot()` 组合「当前有哪些专家」与「当前哪些能力被允许」，`build_session_scope()` 据此产出不可变三态作用域 `Scope = NoExpertScope | ActiveScope | RejectedScope`，人格、工具面、技能、子代理全部消费同一份，禁止各自重算。被拒态在类型上不持有工具面，消费点不需要再判 `restricted`。
-- **专家包不携带 hooks / MCP / 命令 / LSP 声明**。进程内 hook 通道是独立的通用机制，专家只能通过包名参与作用域过滤。
+- **一次 run 只派生一份作用域**。`EnvironmentCatalog.snapshot()` 组合「当前有哪些专家」与「当前哪些能力被允许」，`build_session_scope()` 据此产出单一不可变 dataclass `Scope`，以 `kind = none | expert | rejected` 分派。人格、工具面、技能、子代理全部消费同一份，禁止各自重算；所有状态共用同一字段契约，被拒态工具面为空。
+- **专家包不携带 hooks / MCP / LSP 声明，commands 可作为声明式能力加载**。进程内 hook 通道是独立的通用机制，专家只能通过包名参与作用域过滤。
+- **新 run 的技能选择来自正文 chips**。`SessionHeader.selected_skill_ids` 只负责编辑器持久化与跨端同步；`RunRequest.designated_skills` 才是本轮 Scope 的技能快照，空列表同样覆盖旧 header。
 
 ## 架构总览
 
@@ -30,13 +31,13 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 │         ▼                                                          │
 │  ExpertLoader + DeclarativeLoadStrategy                            │
 │    _resolve_canonical_manifest → validate_expert_package           │
-│    （禁止 hooks / MCP / commands / LSP）                            │
+│    （禁止 hooks / MCP / LSP；commands 可选）                       │
 │         │                                                          │
 │         ├──────────────► ExpertRegistry（只读索引）                 │
 │         └──────────────► ExtensionManager                          │
 │                          └─ DescriptorRegistry                     │
 │                             experts / skills / agents / commands   │
-│                             （commands 桶因 schema 禁止恒为空）     │
+│                             （skills 以 owner:name 为注册键）       │
 │         │                                                          │
 │         ▼                                                          │
 │  CapabilityPolicyRegistry（capability_policy.yaml 启停）           │
@@ -45,12 +46,13 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 │  EnvironmentCatalog.snapshot()                                     │
 │         │                                                          │
 │         ▼                                                          │
-│  build_session_scope(header, catalog) → 三态 Scope                 │
-│    ├─ NoExpertScope（未选专家：全量工具面，非降级）                 │
-│    ├─ ActiveScope（已激活：expert / persona_source / 受限工具面）  │
+│  build_session_scope(header, catalog, selected_skill_ids)          │
+│    → Scope(kind=none | expert | rejected)                          │
+│    ├─ none（未选专家：全量工具面，非降级）                         │
+│    ├─ expert（expert / persona_source / 受限工具面）               │
 │    │    tool_surface（active / deferred / member）                 │
-│    │    tool_owners（专家包名集合，工具归属校验）                   │
-│    └─ RejectedScope（选了但不可用：code + reason，无工具面）        │
+│    │    tool_owners（专家包 + 本轮 chips 所属包）                  │
+│    └─ rejected（code + reason，空工具面）                          │
 │         │                                                          │
 │         ├─► ExpertPromptSlotCollector（Role Override + agent md）  │
 │         ├─► RuntimeCatalog / SkillRuntime（技能检索与激活）         │
@@ -71,7 +73,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/manifest/substitution.py` | 专家内容中的 `${VAR}` 变量替换 | `substitute_variables`、`build_expert_variables` |
 | `engine/experts/registry/identity.py` | 专家包唯一标识 | `ExpertID`、`EXPERT_SOURCE`、`make_expert_id` |
 
-`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`tags`/`quickPrompts` 恰好 3 项、团队 `teamInfo`/`members` 与 agent 文件一一对应，并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、`commands`、LSP 字段及 `hooks/`、`commands/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`members[]` 输入接受 `name` 或 `displayName`，输出统一 `displayName`。
+`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`tags`/`quickPrompts` 恰好 3 项、团队 `teamInfo`/`members` 与 agent 文件一一对应，并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、LSP 字段及 `hooks/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`commands` 与 `commands/` 允许声明和加载。`members[]` 输入接受 `name` 或 `displayName`，输出统一 `displayName`。
 
 ### 2. 发现、加载与注册
 
@@ -95,7 +97,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
-| `engine/execution/capabilities/extension_manager.py` | 专家包能力注册中心；技能注册时加 `{expert}:{skill}` 前缀 | `ExtensionManager`、`get_extension_manager` |
+| `engine/execution/capabilities/extension_manager.py` | 专家包能力注册中心；manifest 保持裸名，注册键使用 `qualified_id(owner, name)` | `ExtensionManager`、`get_extension_manager` |
 | `engine/execution/capabilities/catalog.py` | 运行期统一目录：技能、工具、子代理 | `RuntimeCatalog`、`SkillCatalogEntry`、`AgentCatalogEntry`、`SkillResolution` |
 | `engine/execution/capabilities/assembly.py` | 从 provider / extension / 子代理注册表组装目录 | `assemble_capability_catalog` |
 | `engine/execution/capabilities/discovery_runtime.py` | 按关键词检索工具 / 技能 / 子代理 | `ToolDiscoveryRuntime`、`SkillDiscoveryRuntime`、`SubagentDiscoveryRuntime` |
@@ -105,17 +107,17 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
-| `engine/experts/scope.py` | 纯函数派生一次 run 的唯一三态作用域 | `build_session_scope`、`Scope`、`NoExpertScope`、`ActiveScope`、`RejectedScope`、`ToolSurface`、`tool_surface_of` |
+| `engine/experts/scope.py` | 纯函数派生一次 run 的唯一作用域 | `build_session_scope`、`Scope`、`ToolSurface`、`tool_surface_for_expert` |
 | `engine/experts/selection.py` | 会话级专家选择与取消 | `select_session_expert`、`get_session_expert_state`、`ExpertState` |
 | `engine/experts/codes.py` | 统一错误码与异常 | `ExpertErrorCode`、`ExpertError` |
 
-`build_session_scope()` 的判定顺序：激活来源合法性（仅接受 `user`）→ 注册表命中（`EXPERT_NOT_FOUND`）→ 部署启停策略（`MODULE_DISABLED`）→ 组装 `tool_owners`（专家包名 + 用户显式勾选技能所属包），最后落在三态之一：
+`build_session_scope()` 的判定顺序：激活来源合法性（仅接受 `user`）→ 注册表命中（`EXPERT_NOT_FOUND`）→ 部署启停策略（`MODULE_DISABLED`）→ 组装 `tool_owners`（专家包名 + 本轮技能快照所属包），最后落在单一 `Scope` 的三种 `kind` 之一：
 
-- **`NoExpertScope`**：用户未选专家。工具面全量（`restricted=False`），但 `tool_owners` 仍只含显式勾选技能所属包——不是降级路径。
-- **`ActiveScope`**：专家已激活。`tool_surface` 受限，`persona_source` 指向 `agents/<agentName>.md`（缺失为 `None`），团队包额外暴露 `team_name` / `lead_agent`。
-- **`RejectedScope`**：选了但不可用。只带 `code`、`expert_id`、`reason`，**没有 `tool_surface` 字段**；归属门控因 `tool_owners` 为空而天然全拒。
+- **`kind="none"`**：用户未选专家。工具面全量（`restricted=False`），但 `tool_owners` 仍只含本轮 chips 所属包——不是降级路径。
+- **`kind="expert"`**：专家已激活。`tool_surface` 受限，`persona_source` 指向 `agents/<agentName>.md`（缺失为 `None`），团队包额外暴露 `lead_agent`。
+- **`kind="rejected"`**：选了但不可用。`reject` 携带 `code`、`expert_id`、`reason`，`tool_surface=EMPTY_SURFACE`，归属门控天然全拒。
 
-`tool_surface_of(scope)` 是唯一的面读取入口：`None` 只表示无作用域（headless，不限制）；被拒态返回空面而不是 `None`，`None` 在治理链语义是放行全部，用它表示被拒会构成「少给变多给」。
+新用户 run 由 `RunPreparer` 将 `request.designated_skills` 显式传入，空列表不会回退 header；`recovery_run_id` 或 `confirmation_decision` 续跑传 `None`，沿用 `SessionHeader.selected_skill_ids` 投影。消费点直接读取 `scope.tool_surface`；只有 `session_scope is None` 才表示 headless / 未装配，不能与被拒态混用。
 
 取消专家即把 `expert_id` 置空并把 `expert_suppressed_by_admin` 置真、记录 `last_user_prompt_expert_selection`，没有 pending 标记，也不注入取消文案。
 
@@ -126,7 +128,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/prompt_slot.py` | 生成专家人格槽位文本 | `ExpertPromptSlotCollector`、`ROLE_OVERRIDE`、`build_expert_agent_prompt`、`strip_expert_agent_frontmatter` |
 | `engine/execution/query/context_preparation.py` | 人格与固定段落超过上下文 50% 时整段置空并上报 | `EXPERT_PROMPT_TOO_LONG` |
 
-注入内容 = Role Override 头 + 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文。人格源路径由 `ActiveScope.persona_source` 指向；专家不可用时作用域退化为 `RejectedScope`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
+注入内容 = Role Override 头 + 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文。人格源路径由 `Scope.persona_source` 指向；专家不可用时 `Scope.kind="rejected"`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
 
 ### 6. 技能
 
@@ -142,9 +144,9 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/execution/skills/doc_inline.py` | 内嵌技能 body 引用的文档 | `_inline_referenced_docs` |
 | `engine/execution/skills/profile_loader.py` | 读专家包 `PLUGIN.md`（回退 `README.md`） | `_load_expert_profile` |
 
-技能 canonical 名为 `{expert_name}:{skill_name}`；`SkillSource` 取值为 `bundled` / `expert` / `mcp` / `project` / `personal` / `managed` / `workspace` / `builtin`（`schema/agent/domains.py`，存储字段与 Web 分组共用同一枚举）。技能归属按包计算：专家包技能随包进入 `tool_owners`，专家激活即决定可激活的技能集合。三层披露与检索细节见 [02-skill-system.md](02-skill-system.md) 的「渐进披露与会话选择」。
+技能 manifest 调用名为裸名，注册表键与 API id 为 `qualified_id(expert_name, name)`；`SkillSource` 取值为 `bundled` / `expert` / `mcp` / `project` / `personal` / `managed` / `workspace` / `builtin`（`schema/agent/domains.py`，存储字段与 Web 分组共用同一枚举）。技能归属按包计算：专家包与本轮 chips 所属包进入 `tool_owners`。`SkillView` 统一处理部署、Scope 与同名冲突，产出单一 `surface`，检索面与激活面因此一致。三层披露与检索细节见 [02-skill-system.md](02-skill-system.md) 的「渐进披露与会话选择」。
 
-调用策略四值 `auto/user_only/model_only/disabled` 由 `resolve_invocation_policy` 统一解析（显式字段优先，其次 WorkBuddy 的 `disable` / `disable-model-invocation` / `user-invocable` 布尔字段，未知显式值降级为 `disabled`）。`filter_eligible` 只做环境过滤；`skill_search` 与 `activate_skill` 只放行 `auto/model_only`，`GET /api/skills/list` 只放行 `auto/user_only`（`scope=assets|all` 只区分来源）。
+技能可见性只有一个来源：本轮的专家 Scope（`tool_owners`）。`SkillView` 只暴露一份 `surface`，用户侧与模型侧读同一份候选集，不再有「用户可见 / 模型可见」两套过滤——同一技能要么整体在域内可见，要么整体不可见。跨端（选择器、斜杠菜单、模型检索）因此天然一致。唯一的例外是部署级禁用，它由 `capability_policy` 独立负责，与可见性正交。
 
 ### 7. MCP 连接器
 
@@ -173,7 +175,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 - 成员之间不可互相连接。`guard_dispatch()` 对 `is_member` 或调用者非 lead 一律抛 `TEAM_SPAWN_BY_MEMBER`。
 - 成员工具面固定为 `EXPERT_MODE_TOOLS`，不派生、不控制其他子代理。
-- 成员预加载技能：裸名优先解析 `{team_name}/{裸名}`，未命中再回落通用解析；同名多版本由解析器判为歧义。
+- 成员预加载技能：只读当前 `view.surface`，当前包 qualified id 优先、无歧义裸名回退；不得越出 Scope。
 
 ### 9. 部署策略、读侧快照与治理
 
@@ -226,9 +228,9 @@ backend/.prismclaw/experts/<pkg>/
 └── avatars/                # 头像等静态资源
 ```
 
-清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`、`defaultInitPrompt`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`（成员展示名输入 `name` 或 `displayName` 均可，输出 `displayName`）。
+清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`（成员展示名输入 `name` 或 `displayName` 均可，输出 `displayName`）。
 
-禁止项：`hooks` / `mcp` / `mcpServers` 字段，`commands` 字段与 `commands/` 目录，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。
+禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。
 
 ## 关键数据流
 
@@ -260,17 +262,19 @@ select_session_expert(session_id, expert_id)
 ### 一次 run 的作用域派生
 
 ```
-EnvironmentCatalog.snapshot()
-  → build_session_scope(SessionHeader, catalog)
+chat_runner 从正文 chips 提取 RunRequest.designated_skills
+  → RunPreparer（新 run 传本轮快照；确认/恢复传 None）
+  → EnvironmentCatalog.snapshot()
+  → build_session_scope(SessionHeader, catalog, selected_skill_ids=snapshot)
       → _activation_rejection()      # 仅允许 user 来源
       → ExpertRegistry.get()         # EXPERT_NOT_FOUND / EXPERT_UNAVAILABLE
       → CapabilityPolicy.states      # MODULE_DISABLED
-      → 三态判定：
-          ├─ 有 rejection → RejectedScope(code, expert_id, reason)
-          ├─ 无 expert_id → NoExpertScope(全量工具面, tool_owners)
-          └─ 命中专家     → ActiveScope(tool_surface_for_expert(), tool_owners,
-                                        expert, persona_source)
-  → ToolContext.session_scope = Scope（消费点统一经 tool_surface_of() 取面）
+      → Scope.kind：
+          ├─ rejected(code, expert_id, reason)
+          ├─ none(全量工具面, tool_owners)
+          └─ expert(tool_surface_for_expert(), tool_owners, expert, persona_source)
+  → ToolContext.session_scope = Scope（消费点直接读 scope.tool_surface）
+  → ToolContext.skill_view() 按需派生，不缓存 lead 视图给 member
   → 团队专家：TeamCreateTool.register(...)
 ```
 
@@ -291,10 +295,10 @@ SessionHeader.expert_id
 
 ```
 skills_section      → 项目技能逐个列名
-packages_section    → 专家包名 + 描述 + 计数（≤5）
-skill_search        → SkillDiscoveryRuntime.search()
-activate_skill      → RuntimeCatalog.resolve_skill_reference()
-                       → 技能名优先，包别名次之（多成员即歧义）
+packages_section    → view.surface.by_owner（未启用包不输出）
+skill_search        → view.surface.by_name
+activate_skill      → resolve_in_scope(view, ref)
+designated chips    → resolve_designated_in_scope(view, qualified id / 裸名)
                     → SkillRuntime.build_skill_execution()
                     → SkillRuntime.invoke() → compute_workflow_compliance()
 ```
@@ -329,12 +333,12 @@ ReleaseDocument(version, packages, capability_policy, metadata, checksum)
 |------|----------|------|
 | 会话选择 | `select_session_expert()` | 设置或取消会话专家 |
 | 会话状态 | `get_session_expert_state()` | 读取 `expert_id` / 来源 / 抑制标记 / 勾选技能 |
-| 作用域 | `build_session_scope()`、`ExpertBundle.build_session_scope()`、`tool_surface_of()` | 一次 run 的三态作用域与唯一取面入口 |
+| 作用域 | `build_session_scope()`、`ExpertBundle.build_session_scope()` | 一次 run 的单一 Scope；本轮 chips 显式交接 |
 | 人格 | `ExpertPromptSlotCollector.collect()` | 生成 Role Override + agent 正文 |
 | 专家目录 | `ExpertRegistry.get/list_experts/known_ids/issue_for` | 只读索引与配置校验目录 |
 | 运行时构建 | `ExpertLifecycleManager.get_bundle/rebuild/build_candidate/commit` | bundle 生命周期 |
 | 能力注册 | `ExtensionManager.iter_skill_descriptors/iter_agent_descriptors` | 技能与子代理描述符 |
-| 技能解析 | `RuntimeCatalog.resolve_skill_reference()` | 技能名 / 包别名统一解析 |
+| 技能解析 | `derive_skill_view()`、`resolve_in_scope()`、`resolve_designated_in_scope()` | 当前 Scope 内的统一 surface 与精确解析 |
 | 技能执行 | `SkillRuntime.build_skill_execution()`、`invoke()` | 构建并执行技能策略 |
 | 技能勾选 | `replace_session_skill_selection()` | 上限 20，校验归属与启停 |
 | 团队 | `TeamCreateTool.register()`、`TeamDeleteTool` | 创建 / 删除 run 级团队 |

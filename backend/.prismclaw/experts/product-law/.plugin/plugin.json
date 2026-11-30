@@ -26,10 +26,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "compliance",
-  "defaultInitPrompt": {
-    "zh": "这个新功能可以上线吗？给出放行条件。",
-    "en": "Can this feature ship? Give me the conditions for approval."
-  },
   "tags": [
     {
       "zh": "发布审查",
@@ -59,5 +55,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "合规监管"
+  "categoryName": "法律合规"
 }

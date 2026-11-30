@@ -5,7 +5,6 @@ description: >
   诊所监督/指导老师工作流。案件分配、定期 review、抽查、评分、疑难升级。触发条件：'指导老师'、'supervisor'、'案件 Review Queue'、'诊所抽查'、'诊所评分'。
   不适用：替代督导作出实质判断；本工作流只整理待审队列与升级项。
 category: 法律诊所
-invocation_policy: user_only
 ---
 
 # clinic-supervisor-workflow

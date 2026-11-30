@@ -3,7 +3,6 @@ name: research-workflows
 name_zh: 临床科研编排流程
 description: >
   临床科研证据团的编排总览、SOP 与成员路由索引。用于研究方案设计、文献证据综合、数据可得性评估与科研数据合规审查等需要多角色协同的科研问题；单一问题（如只要一份检索式）不需要本 skill，直接路由给对应成员。本 skill 仅提供编排总览与 SOP，命令不注册为斜杠命令。
-invocation_policy: user_only
 category: 医学研究
 ---
 

@@ -35,8 +35,7 @@ def _coerce_string_list(raw: object) -> list[str] | None:
 
 
 def _load_json_file(path: Path) -> object:
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _resolve_canonical_manifest(

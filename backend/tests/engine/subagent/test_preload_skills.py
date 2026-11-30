@@ -1,51 +1,92 @@
-"""成员 md `skills:`（preload_skills）的解析优先级。
-
-专家包声明的预加载技能优先取本包版本；包内没有时回落到通用技能。
-"""
+"""成员 md `skills:`（preload_skills）只从当前 SkillView 预载。"""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
 
+from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
+from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
+from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.subagent.prompting import resolve_preloaded_skill_context
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillManifest
 
 
 class _FakeSkillRuntime:
-    def __init__(self, mapping: dict[str, SkillManifest]) -> None:
-        self.mapping = mapping
-        self.calls: list[str] = []
+    def __init__(self, *, loaded_body: str = "LOADED BODY") -> None:
+        self.loaded_body = loaded_body
+        self.loaded: list[SkillManifest] = []
 
-    def resolve_skill(self, name: str, *, workspace_path: Path) -> SkillManifest | None:
-        self.calls.append(name)
-        return self.mapping.get(name)
+    def _ensure_body_loaded(self, skill: SkillManifest) -> SkillManifest:
+        self.loaded.append(skill)
+        return skill.model_copy(update={"body": self.loaded_body})
 
 
 def _manifest(*names: str) -> AgentManifest:
     return AgentManifest(name="member", description="member agent", skills=list(names))
 
 
-def _skill(name: str, body: str) -> SkillManifest:
-    return SkillManifest(name=name, description=f"desc {name}", body=body, source="skill")
+def _skill(
+    name: str,
+    body: str | None,
+) -> SkillManifest:
+    return SkillManifest(
+        name=name,
+        description=f"desc {name}",
+        body=body,
+        source="skill",
+        file_path=f"/skills/{name}/SKILL.md",
+    )
 
 
-def test_preload_prefers_expert_package_version(tmp_path: Path) -> None:
-    expert = _skill("medical-clinical:clinical-note-extract", "EXPERT BODY")
-    global_skill = _skill("clinical-note-extract", "GLOBAL BODY")
-    runtime = _FakeSkillRuntime(
-        {
-            "medical-clinical:clinical-note-extract": expert,
-            "clinical-note-extract": global_skill,
-        }
+def _entry(skill: SkillManifest, owner: str | None = None) -> SkillCatalogEntry:
+    return SkillCatalogEntry(
+        name=skill.name,
+        description=skill.description,
+        location=skill.file_path,
+        instructions=skill.body or "",
+        manifest=skill,
+        expert_name=owner,
     )
-    parent = SimpleNamespace(
-        workspace_path=str(tmp_path),
-        session_scope=SimpleNamespace(team_name="medical-clinical"),
+
+
+def _view(entries: list[SkillCatalogEntry], scope: Scope) -> SkillView:
+    return derive_skill_view(
+        scope,
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
+
+
+def _parent(view: SkillView, scope: Scope | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        skill_view=lambda: view,
+        session_scope=scope or Scope(kind="none"),
+    )
+
+
+def test_preload_uses_manifest_selected_by_skill_view(tmp_path: Path) -> None:
+    expert = _skill("clinical-note-extract", "EXPERT BODY")
+    base = _skill("clinical-note-extract", "BASE BODY")
+    view = _view(
+        [_entry(expert, "medical-clinical"), _entry(base)],
+        Scope(
+            kind="expert",
+            owner="medical-clinical",
+            tool_owners=frozenset({"medical-clinical"}),
+        ),
+    )
+    by_name = Mock(wraps=view.surface.by_name)
+    view = replace(view, surface=replace(view.surface, by_name=by_name))
+    parent = _parent(view)
+    runtime = _FakeSkillRuntime()
 
     result = resolve_preloaded_skill_context(
         parent_ctx=parent,  # type: ignore[arg-type]
@@ -53,35 +94,111 @@ def test_preload_prefers_expert_package_version(tmp_path: Path) -> None:
         skill_runtime=runtime,
     )
 
-    assert [skill.body for skill in result.manifests] == ["EXPERT BODY"]
-    assert runtime.calls == ["medical-clinical:clinical-note-extract"]
+    assert [skill.body for skill in result.manifests] == ["BASE BODY"]
+    assert by_name.get.call_args_list == [call("clinical-note-extract")]
+    assert all(":" not in str(item) for item in by_name.get.call_args_list)
+    assert runtime.loaded == []
 
 
-def test_preload_falls_back_to_shared_skill(tmp_path: Path) -> None:
-    shared = _skill("shared-tool", "SHARED BODY")
-    runtime = _FakeSkillRuntime({"shared-tool": shared})
-    parent = SimpleNamespace(
-        workspace_path=str(tmp_path),
-        session_scope=SimpleNamespace(team_name="medical-clinical"),
+def test_preload_prefers_current_package_over_other_selected_package() -> None:
+    own = _skill("shared", "OWN PACKAGE BODY")
+    other = _skill("shared", "OTHER PACKAGE BODY")
+    scope = Scope(
+        kind="expert",
+        owner="zeta",
+        tool_owners=frozenset({"alpha", "zeta"}),
+        member=True,
     )
+    view = _view([_entry(own, "zeta"), _entry(other, "alpha")], scope)
 
     result = resolve_preloaded_skill_context(
-        parent_ctx=parent,  # type: ignore[arg-type]
+        parent_ctx=_parent(view, scope),  # type: ignore[arg-type]
+        manifest=_manifest("shared"),
+        skill_runtime=_FakeSkillRuntime(),
+    )
+
+    assert [skill.body for skill in result.manifests] == ["OWN PACKAGE BODY"]
+
+
+def test_preload_loads_body_for_the_selected_manifest(tmp_path: Path) -> None:
+    selected = _skill("shared-tool", None)
+    view = _view([_entry(selected)], Scope(kind="none"))
+    runtime = _FakeSkillRuntime(loaded_body="LOADED SHARED BODY")
+
+    result = resolve_preloaded_skill_context(
+        parent_ctx=_parent(view),  # type: ignore[arg-type]
         manifest=_manifest("shared-tool"),
         skill_runtime=runtime,
     )
 
-    assert [skill.body for skill in result.manifests] == ["SHARED BODY"]
-    assert runtime.calls == ["medical-clinical:shared-tool", "shared-tool"]
+    assert [skill.body for skill in result.manifests] == ["LOADED SHARED BODY"]
+    assert runtime.loaded == [selected]
 
 
-def test_preload_missing_skill_raises(tmp_path: Path) -> None:
-    runtime = _FakeSkillRuntime({})
-    parent = SimpleNamespace(workspace_path=str(tmp_path), session_scope=None)
+def test_preload_accepts_declared_skill_that_is_in_view() -> None:
+    declared = _skill("declared", "DECLARED BODY")
+    view = _view([_entry(declared)], Scope(kind="none"))
 
-    with pytest.raises(LookupError, match="not found"):
+    result = resolve_preloaded_skill_context(
+        parent_ctx=_parent(view),  # type: ignore[arg-type]
+        manifest=_manifest("declared"),
+        skill_runtime=_FakeSkillRuntime(),
+    )
+
+    assert [skill.body for skill in result.manifests] == ["DECLARED BODY"]
+
+
+def test_preload_does_not_fall_back_to_out_of_view_catalog_skill(tmp_path: Path) -> None:
+    outside = _skill("outside-tool", "OUTSIDE BODY")
+    catalog = RuntimeCatalog(skill_entries=(_entry(outside, "other-package"),))
+    view = derive_skill_view(
+        Scope(kind="expert", owner="medical-clinical", tool_owners=frozenset({"medical-clinical"})),
+        catalog.list_skill_entries(),
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
+    assert outside.name not in view.surface.by_name
+
+    with pytest.raises(LookupError, match="current SkillView"):
         resolve_preloaded_skill_context(
-            parent_ctx=parent,  # type: ignore[arg-type]
-            manifest=_manifest("missing"),
-            skill_runtime=runtime,
+            parent_ctx=_parent(view),  # type: ignore[arg-type]
+            manifest=_manifest("outside-tool"),
+            skill_runtime=_FakeSkillRuntime(),
         )
+
+
+@pytest.mark.asyncio
+async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> None:
+    package_root = (
+        Path(__file__).resolve().parents[3]
+        / ".prismclaw"
+        / "experts"
+        / "legal-team"
+    )
+    loaded = await assemble_expert_load_result(directories=[package_root.parent])
+    assert loaded.errors == []
+    package = next(expert for expert in loaded.enabled if expert.name == "legal-team")
+    entries = [_entry(skill, "legal-team") for skill in package.skills]
+    lead = next(agent for agent in package.agents if agent.name == "legal-team-lead")
+    member = next(agent for agent in package.agents if agent.name == "ai-counsel")
+    lead_scope = Scope(
+        kind="expert",
+        owner="legal-team",
+        allowlist=frozenset(lead.preload_skills),
+        tool_owners=frozenset({"legal-team"}),
+    )
+
+    lead_view = _view(entries, lead_scope)
+    assert set(lead_view.surface.by_owner["legal-team"]) == {"legal-workflows"}
+
+    member_view = _view(entries, replace(lead_scope, member=True))
+    result = resolve_preloaded_skill_context(
+        parent_ctx=_parent(member_view),  # type: ignore[arg-type]
+        manifest=member,
+        skill_runtime=_FakeSkillRuntime(),
+    )
+
+    assert set(member.preload_skills) == {
+        "aig-ai-governance-workflow",
+        "ai-law-playbook",
+    }
+    assert [skill.name for skill in result.manifests] == member.preload_skills

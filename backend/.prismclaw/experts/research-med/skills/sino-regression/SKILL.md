@@ -4,8 +4,6 @@ name_zh: 回归分析
 description: >-
   回归建模：线性、Logistic、Cox；单因素筛选(p<0.1入模)、多因素校正、VIF 共线性诊断。输出 β、95%CI、p、标准化β、R²、调整R²。触发词：影响因素、预测因子、多因素分析、回归、Logit。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

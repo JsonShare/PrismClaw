@@ -24,8 +24,8 @@
   "expertType": "agent",
   "agentName": "clinical-med",
   "displayName": {
-    "en": "Clinical Care Expert",
-    "zh": "临床诊疗专家"
+    "en": "Clinical Support Expert",
+    "zh": "临床辅助专家"
   },
   "profession": {
     "zh": "病史分诊与用药安全",
@@ -37,10 +37,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "clinical",
-  "defaultInitPrompt": {
-    "zh": "把这份患者病史整理成结构化草稿，标出用药与过敏风险。",
-    "en": "Summarize this patient history and flag medication and allergy risks."
-  },
   "tags": [
     {
       "zh": "病史摘要",

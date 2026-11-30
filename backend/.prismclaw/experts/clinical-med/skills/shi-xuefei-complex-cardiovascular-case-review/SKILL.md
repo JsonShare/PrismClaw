@@ -3,8 +3,6 @@ name: shi-xuefei-complex-cardiovascular-case-review
 name_zh: 复杂心血管病例复盘
 description: Structure and critically review de-identified complex cardiovascular cases for the Shi Xuefei expert trial, based on the supplied TAVI, cardio-oncology, STEMI/cardiogenic-shock, myocardial-infarction/hypotension, and atrial-flutter/heart-failure materials. Use for retrospective case review, MDT preparation, teaching-case drafting, evidence-gap checks, and clinician-facing discussion notes. Separate case facts, author interpretation, independent evidence, unresolved conflicts, and unexecuted plans. Do not use for autonomous diagnosis, prescribing, dosing, device selection, procedure indication decisions, or real-time emergency management.
 category: 临床医学
-invocation_policy: auto
-priority: 8
 ---
 
 # 施雪斐·复杂心血管病例复盘

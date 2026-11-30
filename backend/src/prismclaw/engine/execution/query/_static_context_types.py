@@ -19,7 +19,7 @@ from prismclaw.engine.execution.request._prompt_types import (
     SystemPromptResult,
 )
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
-from prismclaw.schema.services.skills import SkillInvocationState
+from prismclaw.schema.services.skills import SkillInvocationState, qualified_id
 from prismclaw.schema.session.projection import SessionProjectionEngine
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ ShellCacheKey = tuple[
     str,  # subagent_catalog_fingerprint
     str,  # expert_id
     str,  # expert_persona_digest
+    str,  # skill_view_fingerprint
 ]
 
 
@@ -144,7 +145,14 @@ def _skill_catalog_fingerprint(catalog: RuntimeCatalog | None) -> str:
     """
     if catalog is None:
         return ""
-    ids = tuple(sorted({entry.name for entry in catalog.list_skill_entries()}))
+    ids = tuple(
+        sorted(
+            {
+                qualified_id(entry.expert_name, entry.name)
+                for entry in catalog.list_skill_entries()
+            }
+        )
+    )
     if not ids:
         return ""
     return hashlib.md5("|".join(ids).encode("utf-8")).hexdigest()[:16]
@@ -179,6 +187,7 @@ def _shell_cache_key(
     subagent_catalog_fingerprint: str = "",
     expert_id: str = "",
     expert_persona_digest: str = "",
+    skill_view_fingerprint: str = "",
 ) -> ShellCacheKey:
     workspace_path = str(tool_workspace_path) if tool_workspace_path else ""
     active_skill_name = skill_invocation.skill_name if skill_invocation else None
@@ -202,6 +211,7 @@ def _shell_cache_key(
         subagent_catalog_fingerprint,
         expert_id,
         expert_persona_digest,
+        skill_view_fingerprint,
     )
 
 

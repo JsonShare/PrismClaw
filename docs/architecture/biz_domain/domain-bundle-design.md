@@ -204,6 +204,16 @@
 - 核心 `DomainSection` 负责承载业务页面，业务域不替换核心侧栏、会话容器或全局任务中心。
 - 页面深链统一使用当前系统路由约定：`?domain={domain}&page={page}`，页内次级状态可增加域内参数。
 
+### 8.1.1 空态「试一试」案例的域归属
+
+首页空态「试一试」的示例案例**按当前工作台（业务域）加载**，不再维护全局混合案例。
+
+- 域案例文件固定为 `frontend/subpackages/<域>/suggestions.json`，是域分包的标准组成，**不在 domains.yaml 声明**（有就加载，没有就没有）。
+- 结构为 `{ "groups": [{ "title": string, "items": [{ "title": string, "prompt": string }] }] }`。
+- 编译期由 `domains-registry.mjs` 生成 `DOMAIN_SUGGESTIONS_MAP`（位于 `frontend/src/domains/_lazy_map.generated.ts`）：只有配置了 `suggestions.json` 的**启用域**才生成 import，禁用域不进入构建产物。
+- 运行时优先级：**当前域案例 → 默认池**。未选工作台、该域无案例、案例为空、localStorage 残留已裁剪域 key，四种情况统一回落核心默认池 `frontend/src/data/defaultSuggestions.json`。
+- 前端不再渲染一级「场景」tab（医疗/法律/办公/科研），只渲染当前来源的分组 tab + 最多 3 条案例 + 换一换。
+
 ### 8.2 页面组成
 
 业务页面应围绕业务对象和任务闭环组织，至少明确：
@@ -242,13 +252,15 @@ backend/src/subpackages/<domain>/
 └── deploy/sql/        # 业务表 DDL 自建脚本，启动时自动扫描
 
 frontend/subpackages/<domain>/
-├── <Domain>WorkbenchPage.tsx
+├── WorkbenchPage.tsx           # 入口；文件名/导出名固定，props 直接用核心 WorkbenchPageProps
 └── src/
     ├── pages/
     ├── components/
     ├── api/           # 业务 API 与核心公开 API 的客户端调用
     └── styles/
 ```
+
+> 前端入口的**文件名与导出名固定为 `WorkbenchPage`**，所有域一致，不加域名前缀 —— 分包目录已表达域身份。该路径由编译器按约定推导，不在 `domains.yaml` 里用 `lazy_import` / `lazy_export` 重复声明；编译器会校验入口文件存在，缺失即中断构建。props 契约固定在核心 `src/domains/registry.ts` 的 `WorkbenchPageProps`（`page` / `pageNonce`），各域只做类型导入，不复制定义 —— 否则宿主新增字段时各域无法同步。
 
 目录中不出现独立的 `agents`、`experts`、`skills`、`.plugin`、`plugins` 或域级 MCP 配置。
 

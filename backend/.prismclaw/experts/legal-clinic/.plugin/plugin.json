@@ -28,10 +28,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "legal-service",
-  "defaultInitPrompt": {
-    "zh": "为新学期搭建法律诊所的入职清单与督导流程。",
-    "en": "Build an onboarding checklist and supervision flow for the new semester."
-  },
   "tags": [
     {
       "zh": "诊所搭建",

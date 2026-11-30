@@ -565,7 +565,6 @@ name: clinical-decision-support
 name_zh: 临床决策支持
 description: 基于主诉、检查与指南给出鉴别诊断、检查与用药建议，并标出红旗信号。触发：鉴别诊断、治疗方案、用药建议。
 category: 临床诊疗
-invocation_policy: auto
 execution_mode: inline
 priority: 80
 allowed_tools:

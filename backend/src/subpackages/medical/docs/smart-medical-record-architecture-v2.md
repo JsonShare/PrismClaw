@@ -501,4 +501,4 @@ POST   /api/medical/patients/{id}/ai/chat              # 进入对话（携带�
 6. **报告整理** — 上传面板 + AI 提取（接入现有 upload 路由）
 7. **病历生成** — 基于时间线数据的文书生成
 8. **AI 辅助诊疗面板** — 全景摘要/方案推荐/疗效评估/不良反应预警/对话入口
-9. **MedicalWorkbenchPage** — 菜单入口调整
+9. **WorkbenchPage** — 菜单入口调整

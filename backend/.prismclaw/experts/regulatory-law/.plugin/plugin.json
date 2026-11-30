@@ -27,10 +27,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "compliance",
-  "defaultInitPrompt": {
-    "zh": "汇总本周与我们业务相关的新规与征求意见稿。",
-    "en": "Summarize this week’s new rules and consultations relevant to our business."
-  },
   "tags": [
     {
       "zh": "监管监测",
@@ -60,5 +56,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "合规监管"
+  "categoryName": "法律合规"
 }

@@ -10,8 +10,6 @@ description: >-
   reports before comparison, and create any synthesis only afterward as a separate
   editor/author-facing artifact.
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

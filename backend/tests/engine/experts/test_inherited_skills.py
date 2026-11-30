@@ -1,15 +1,10 @@
-"""基础技能继承的回归测试。
-
-背景：专家包加载时会把全局基础技能目录（``extra_skill_dirs``）合并进
-``expert.skills``，导致：
-1. 基础技能出现在每个专家的技能清单里（展示层混入非本包技能）；
-2. 运行时被注册成 ``<expert>:<skill>``，每个专家各持一份副本，
-   catalog 膨胀，且裸名调用命中多个副本而 ``ambiguous``。
+"""全局基础技能单次加载与注册的回归测试。
 
 期望契约：
-- ``expert.skills`` 只含本包自有技能；继承技能进入 ``inherited_skills``。
+- ``extra_skill_dirs`` 在装配层统一扫描，产物只进入 ``result.global_skills``。
+- ``expert.skills`` 只含本包自有技能。
 - catalog 中基础技能只注册一次，``expert_name is None``（全局能力）。
-- 裸名激活可解析，不再歧义。
+- 裸名激活可解析，专家技能仍使用 ``owner:name`` 作为策略身份。
 """
 
 from __future__ import annotations
@@ -25,6 +20,17 @@ from prismclaw.engine.execution.capabilities.catalog import (
     SkillCatalogEntry,
 )
 from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
+from prismclaw.engine.execution.capabilities.view import derive_skill_view
+from prismclaw.engine.experts.loading.load_result import PackageLoadResult
+from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
+from prismclaw.engine.experts.scope import Scope
+from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
+from prismclaw.runtime.skills import discovery as skill_discovery
+from prismclaw.schema.agent.domains import SkillSource
+from prismclaw.schema.services.skills import SkillManifest
+
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
+BASE_SKILLS_ROOT = BACKEND_ROOT / ".prismclaw" / "skills"
 
 
 def _write_skill(skills_dir: Path, name: str) -> None:
@@ -55,7 +61,6 @@ def _write_expert(experts_dir: Path, name: str, own_skill: str) -> None:
         "avatar": "avatars/lead.png",
         "categoryId": "test",
         "categoryName": "测试分组",
-        "defaultInitPrompt": {"en": "Start", "zh": "开始"},
         "tags": ["test", "demo", "expert"],
         "quickPrompts": [
             {"en": "Start", "zh": "开始"},
@@ -76,7 +81,7 @@ def _write_expert(experts_dir: Path, name: str, own_skill: str) -> None:
 
 
 @pytest.fixture
-def loaded(tmp_path: Path):
+def loaded(tmp_path: Path) -> tuple[Path, Path]:
     """两个专家包 + 一份全局基础技能，走真实加载与注册链路。"""
     experts_dir = tmp_path / "experts"
     base_skills = tmp_path / "base-skills"
@@ -88,7 +93,9 @@ def loaded(tmp_path: Path):
     return experts_dir, base_skills
 
 
-async def _build_catalog(experts_dir: Path, base_skills: Path):
+async def _build_catalog(
+    experts_dir: Path, base_skills: Path
+) -> tuple[PackageLoadResult, RuntimeCatalog]:
     result = await assemble_expert_load_result(
         directories=[experts_dir],
         extra_skill_dirs=[base_skills],
@@ -110,8 +117,8 @@ async def _build_catalog(experts_dir: Path, base_skills: Path):
 
 
 @pytest.mark.asyncio
-async def test_inherited_skills_not_listed_as_expert_own_skills(loaded) -> None:
-    """专家技能清单不得混入继承的基础技能。"""
+async def test_global_skills_not_listed_as_expert_own_skills(loaded: tuple[Path, Path]) -> None:
+    """专家技能清单不得混入全局基础技能。"""
     experts_dir, base_skills = loaded
     result, _catalog = await _build_catalog(experts_dir, base_skills)
 
@@ -123,7 +130,57 @@ async def test_inherited_skills_not_listed_as_expert_own_skills(loaded) -> None:
 
 
 @pytest.mark.asyncio
-async def test_base_skill_registered_once_as_global(loaded) -> None:
+async def test_global_skills_scan_once_and_register_once(
+    loaded: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """两个专家只共享一次基础目录扫描和一份全局描述符。"""
+    experts_dir, base_skills = loaded
+    scan_roots: list[Path] = []
+    original_scanner = skill_discovery._scan_skills_directory_frontmatter_only
+
+    def counted_scanner(root: Path, **kwargs: int) -> list[SkillManifest]:
+        scan_roots.append(root)
+        return original_scanner(root, **kwargs)
+
+    monkeypatch.setattr(
+        skill_discovery,
+        "_scan_skills_directory_frontmatter_only",
+        counted_scanner,
+    )
+    result = await assemble_expert_load_result(
+        directories=[experts_dir],
+        extra_skill_dirs=[base_skills, base_skills],
+    )
+
+    assert scan_roots.count(base_skills.resolve()) == 1
+    assert len(scan_roots) == 3
+    assert [skill.name for skill in result.global_skills] == ["pdf"]
+    assert {skill.name for expert in result.enabled for skill in expert.skills} == {
+        "alpha-playbook",
+        "beta-playbook",
+    }
+
+    manager = ExtensionManager()
+    manager.load_from_load_result(result)
+    global_descriptors = [
+        descriptor
+        for descriptor in manager.iter_skill_descriptors()
+        if descriptor.expert_name is None
+    ]
+    assert len(global_descriptors) == 1
+    assert global_descriptors[0].manifest.name == "pdf"
+    assert global_descriptors[0].origin == SkillSource.BUNDLED.value
+
+    registry = ExpertRegistry(result.all_experts, global_skills=result.global_skills)
+    assert set(registry.known_ids("skill")) == {
+        "pdf",
+        "alpha-law:alpha-playbook",
+        "beta-med:beta-playbook",
+    }
+
+
+@pytest.mark.asyncio
+async def test_base_skill_registered_once_as_global(loaded: tuple[Path, Path]) -> None:
     """基础技能在 catalog 中只应有一份，且不属于任何专家。"""
     experts_dir, base_skills = loaded
     _result, catalog = await _build_catalog(experts_dir, base_skills)
@@ -143,25 +200,67 @@ async def test_base_skill_registered_once_as_global(loaded) -> None:
 
 
 @pytest.mark.asyncio
-async def test_bare_name_activation_is_not_ambiguous(loaded) -> None:
+async def test_bare_name_activation_is_not_ambiguous(loaded: tuple[Path, Path]) -> None:
     """裸名激活基础技能必须可解析（此前命中多份副本导致 ambiguous）。"""
     experts_dir, base_skills = loaded
     _result, catalog = await _build_catalog(experts_dir, base_skills)
 
     resolution = catalog.resolve_skill_reference("pdf")
-    assert resolution.kind == "resolved", (
-        f"裸名激活失败: kind={resolution.kind}, members={resolution.member_names}"
-    )
+    assert resolution.kind == "resolved", f"裸名激活失败: kind={resolution.kind}"
     assert resolution.entry is not None
 
 
 @pytest.mark.asyncio
-async def test_own_skill_keeps_expert_namespace(loaded) -> None:
-    """自有技能仍保留专家命名空间，避免跨包重名冲突。"""
+async def test_own_skill_uses_bare_name_with_expert_identity(loaded: tuple[Path, Path]) -> None:
+    """自有技能保持裸名，专家归属由 entry 独立携带。"""
     experts_dir, base_skills = loaded
     _result, catalog = await _build_catalog(experts_dir, base_skills)
 
-    resolution = catalog.resolve_skill_reference("alpha-law:alpha-playbook")
+    resolution = catalog.resolve_skill_reference("alpha-playbook")
     assert resolution.kind == "resolved"
     assert resolution.entry is not None
+    assert resolution.entry.name == "alpha-playbook"
     assert resolution.entry.expert_name == "alpha-law"
+
+
+@pytest.mark.asyncio
+async def test_shipped_global_skills_load_and_register_exactly_once() -> None:
+    """真实内置技能目录的 15 项资产只形成一份全局清单与描述符。"""
+    result = await assemble_expert_load_result(
+        directories=[],
+        extra_skill_dirs=[BASE_SKILLS_ROOT],
+    )
+
+    assert not result.errors
+    assert len(result.global_skills) == 15
+    assert len({skill.name for skill in result.global_skills}) == 15
+
+    manager = ExtensionManager()
+    manager.load_from_load_result(result)
+    global_descriptors = [
+        descriptor
+        for descriptor in manager.iter_skill_descriptors()
+        if descriptor.expert_name is None
+    ]
+    assert len(global_descriptors) == 15
+    assert {descriptor.manifest.name for descriptor in global_descriptors} == {
+        skill.name for skill in result.global_skills
+    }
+
+    entries = [
+        SkillCatalogEntry(
+            name=descriptor.manifest.name,
+            description=descriptor.manifest.description,
+            location=descriptor.manifest.file_path or "",
+            instructions=descriptor.manifest.body or "",
+            manifest=descriptor.manifest,
+        )
+        for descriptor in global_descriptors
+    ]
+    view = derive_skill_view(
+        Scope(kind="none"),
+        entries,
+        policy=CapabilityPolicySnapshot(version=1, states={}),
+    )
+    assert len(view.surface.by_name) == 15
+    assert all(":" not in name for name in view.surface.by_name)

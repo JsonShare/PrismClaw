@@ -26,11 +26,7 @@
     "en": "Designs FHIR R4 resource mappings and EHR integration, extracts clinical data and troubleshoots data quality."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "medical-ops",
-  "defaultInitPrompt": {
-    "zh": "为 Epic 的 SMART-on-FHIR 对接给出资源映射与实现步骤。",
-    "en": "Give resource mappings and implementation steps for Epic SMART-on-FHIR."
-  },
+  "categoryId": "research",
   "tags": [
     {
       "zh": "FHIR 集成",
@@ -60,5 +56,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "医疗运营"
+  "categoryName": "医疗数据与科研"
 }

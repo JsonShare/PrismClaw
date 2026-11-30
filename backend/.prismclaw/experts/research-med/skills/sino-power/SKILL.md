@@ -4,8 +4,6 @@ name_zh: 样本量计算
 description: >-
   样本量计算：两样本t检验、卡方、Log-rank 的样本量与检验效能互推，支持优效/等效/非劣效设计与分组比例，默认按 15% 失访率上修。触发词：计算样本量、需要多少患者、样本量够不够、power、效能分析。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

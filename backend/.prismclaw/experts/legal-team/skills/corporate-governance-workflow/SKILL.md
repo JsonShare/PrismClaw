@@ -4,7 +4,6 @@ name_zh: 公司治理工作流
 description: >
   公司治理工作流。覆盖董事会会议纪要、书面决议、实体合规三块。触发条件：'公司治理'、'董事会'、'会议纪要'、'书面决议'、'entity compliance'、'子公司合规'。
 category: 公司法务
-invocation_policy: user_only
 ---
 
 # corporate-governance-workflow

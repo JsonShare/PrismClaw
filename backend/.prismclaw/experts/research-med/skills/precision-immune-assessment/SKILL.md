@@ -17,8 +17,6 @@ description: '精准免疫评估专家 v2.1（MedMate Claw 版）——基于多
 
   指标百科 / 不良事件库 / 报告分析），每个数据源输出可点击链接，溯源全链可验证。'
 category: 医学科研
-invocation_policy: auto
-priority: 8
 version: 2.1.0
 author: 中康科技 MedMate × 彭沪
 tags:

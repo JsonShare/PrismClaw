@@ -17,20 +17,73 @@ from prismclaw.engine.experts import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading._manifest_parse import (
     _coerce_string_list,
     _resolve_canonical_manifest,
-    _resolve_relative_paths,
 )
 from prismclaw.engine.experts.loading.agent_loader import ExpertAgentLoader
 from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageError
 from prismclaw.engine.experts.manifest import ExpertManifest
-from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+from prismclaw.engine.experts.registry.identity import ExpertID
 from prismclaw.schema.agent.capability import ExpertCommandCapability
-from prismclaw.schema.agent.domains import resolve_invocation_policy
 from prismclaw.schema.services.skills import SkillManifest
 
 logger = logging.getLogger(__name__)
 
 # 技能目录扫描器：接收目录与上限参数，返回仅解析 frontmatter 的技能清单。
 SkillScanner = Callable[..., list[SkillManifest]]
+
+
+def _validate_declared_paths(
+    install_path: Path,
+    *,
+    field: str,
+    declaration: str | list[str] | None,
+) -> list[Path]:
+    """校验声明路径存在；声明只描述目录能力，不提供额外扫描根。"""
+    if declaration is None:
+        return []
+    values = [declaration] if isinstance(declaration, str) else declaration
+    paths: list[Path] = []
+    for value in values:
+        path = install_path / value
+        if not path.exists():
+            raise ExpertError(
+                ExpertErrorCode.MANIFEST_INVALID,
+                f"Manifest field {field!r} declares a path that does not exist: {path}",
+                {"field": field, "path": str(path)},
+            )
+        paths.append(path.resolve())
+    return paths
+
+
+def _declaration_covers_path(declared_path: Path, actual_path: Path) -> bool:
+    return actual_path == declared_path or (
+        declared_path.is_dir() and actual_path.is_relative_to(declared_path)
+    )
+
+
+def _undeclared_skill_names(skills: list[SkillManifest], declared_paths: list[Path]) -> list[str]:
+    return sorted(
+        skill.name
+        for skill in skills
+        if not any(
+            _declaration_covers_path(declared_path, Path(skill.file_path).resolve())
+            for declared_path in declared_paths
+        )
+    )
+
+
+def _undeclared_agent_names(
+    agents: list[Any], *, agents_dir: Path, declared_paths: list[Path]
+) -> list[str]:
+    undeclared: list[str] = []
+    for agent in agents:
+        actual_path = agents_dir / f"{agent.name}.md"
+        if any(
+            _declaration_covers_path(declared_path, actual_path)
+            for declared_path in declared_paths
+        ):
+            continue
+        undeclared.append(agent.name)
+    return sorted(undeclared)
 
 
 def _reject_legacy_data_placeholder(install_path: Path) -> None:
@@ -87,7 +140,6 @@ def _load_declared_commands(
                     "argument_hint": cmd_spec.argument_hint,
                     "allowed_tools": cmd_spec.allowed_tools,
                     "model": cmd_spec.model,
-                    "invocation_policy": "auto",
                 }
             )
 
@@ -112,7 +164,6 @@ def _load_declared_commands(
             if name in seen_names:
                 continue
             seen_names.add(name)
-            invocation_policy = resolve_invocation_policy(data).value
             commands.append(
                 {
                     "type": "expert_command",
@@ -124,7 +175,6 @@ def _load_declared_commands(
                     "argument_hint": data.get("argument_hint"),
                     "allowed_tools": _coerce_string_list(data.get("allowed_tools")),
                     "model": data.get("model"),
-                    "invocation_policy": invocation_policy,
                 }
             )
         except Exception as exc:
@@ -211,7 +261,6 @@ def _build_manifest_and_capability(
     agent_loader: ExpertAgentLoader,
     data_base_dir: Path | None = None,
     skill_scanner: SkillScanner | None = None,
-    extra_skill_dirs: Sequence[Path] = (),
 ) -> tuple[
     ExpertManifest,
     list[SkillManifest],
@@ -221,7 +270,7 @@ def _build_manifest_and_capability(
 ]:
     """构建 manifest + 结构化能力字段 + 配套字段。
 
-    返回 (manifest, skills, inherited_skills, agents, commands, output_styles)。
+    返回 (manifest, skills, agents, commands, output_styles)。
 
     全程操作 pydantic ``ExpertManifest`` model 对象，不经过 raw dict。
     路径重映射仅使用当前包 ``plugin.json.porting.remap`` 声明。
@@ -229,6 +278,12 @@ def _build_manifest_and_capability(
     manifest = _resolve_canonical_manifest(install_path, source=expert_id.source)
 
     expert_namespace = manifest.name or expert_id.name
+    declared_skill_paths = _validate_declared_paths(
+        install_path, field="skills", declaration=manifest.skills
+    )
+    declared_agent_paths = _validate_declared_paths(
+        install_path, field="agents", declaration=manifest.agents
+    )
 
     # Step 1-11: dependencies 声明格式验证 (依赖是否已加载由 ExpertLoader 批量检查)
     if manifest.dependencies:
@@ -261,16 +316,9 @@ def _build_manifest_and_capability(
 
     expert_data_dir = get_expert_data_dir(data_base_dir, expert_namespace)
 
-    # Skills — 本包自有技能与继承的全局基础技能分开收集。
-    # 自有目录先扫描，继承目录里与自有同名的技能随后被丢弃，
-    # 保证专家包自身技能优先覆盖全局。继承技能只进 inherited_skills：
-    # 它们是运行时共享能力，不属于本包，不应出现在包级技能清单或选择层 ID 中。
-    own_skill_paths: list[Path] = [
-        install_path / "skills",
-        *_resolve_relative_paths(install_path, manifest.skills),
-    ]
+    # Skills — 目录扫描是能力集合唯一来源；全局基础技能由装配层统一扫描。
+    own_skill_paths: list[Path] = [install_path / "skills"]
     skills: list[SkillManifest] = []
-    inherited_skills: list[SkillManifest] = []
     seen_skill_dirs: set[Path] = set()
 
     def _scan_skills(paths: Sequence[Path], into: list[SkillManifest]) -> None:
@@ -292,11 +340,6 @@ def _build_manifest_and_capability(
                 )
 
     _scan_skills(own_skill_paths, skills)
-    _scan_skills(extra_skill_dirs, inherited_skills)
-
-    if skills and inherited_skills:
-        own_names = {skill.name for skill in skills}
-        inherited_skills = [s for s in inherited_skills if s.name not in own_names]
 
     # v5 渐进式披露：技能加载时只解析 frontmatter（body=""），
     # content pipeline 参数暂存到 pipeline_context，body 按需加载时
@@ -321,11 +364,9 @@ def _build_manifest_and_capability(
             ],
         }
 
-    # Agents
+    # Agents — 与 skills 相同，仅扫描默认目录，声明不扩大能力集合。
     agents: list[Any] = []
     agent_paths = [install_path / "agents"]
-    if expert_id.source != EXPERT_SOURCE:
-        agent_paths.extend(_resolve_relative_paths(install_path, manifest.agents))
     seen_agent_paths: set[Path] = set()
     for agents_path in agent_paths:
         if not agents_path.exists():
@@ -352,6 +393,30 @@ def _build_manifest_and_capability(
                 )
             )
 
+    undeclared_skills = (
+        _undeclared_skill_names(skills, declared_skill_paths) if manifest.skills is not None else []
+    )
+    undeclared_agents = (
+        _undeclared_agent_names(
+            agents,
+            agents_dir=(install_path / "agents").resolve(),
+            declared_paths=declared_agent_paths,
+        )
+        if manifest.agents is not None
+        else []
+    )
+    if undeclared_skills or undeclared_agents:
+        logger.warning(
+            "expert_capability_declaration_incomplete",
+            extra={
+                "audit": {
+                    "expert": expert_namespace,
+                    "undeclared_skills": undeclared_skills,
+                    "undeclared_agents": undeclared_agents,
+                }
+            },
+        )
+
     commands = _load_declared_commands(install_path, expert_namespace, manifest)
     for command in commands:
         original_body = command.get("body")
@@ -375,7 +440,6 @@ def _build_manifest_and_capability(
     return (
         manifest,
         skills,
-        inherited_skills,
         agents,
         _normalize_commands(commands),
         output_styles,
@@ -391,7 +455,6 @@ async def _load_declarative_expert(
     data_base_dir: Path | None,
     dialect: str,
     skill_scanner: SkillScanner | None = None,
-    extra_skill_dirs: Sequence[Path] = (),
 ) -> tuple[ExpertPackage | None, list[PackageError]]:
     """加载一个平铺声明式包，不继承任何外层套件配置。"""
     errors: list[PackageError] = []
@@ -400,7 +463,6 @@ async def _load_declarative_expert(
         (
             manifest,
             skills,
-            inherited_skills,
             agents,
             commands,
             output_styles,
@@ -411,7 +473,6 @@ async def _load_declarative_expert(
             agent_loader=agent_loader,
             data_base_dir=data_base_dir,
             skill_scanner=skill_scanner,
-            extra_skill_dirs=extra_skill_dirs,
         )
         version = manifest.version
         expert_namespace = manifest.name or expert_id.name
@@ -423,7 +484,6 @@ async def _load_declarative_expert(
             version=version,
             manifest=manifest,
             skills=skills,
-            inherited_skills=inherited_skills,
             agents=agents,
             commands=commands,
             output_styles=output_styles,
@@ -439,7 +499,6 @@ async def _load_declarative_expert(
                 source=expert_id.source,
                 expert=expert_id.name,
                 message=str(exc),
-                detail=exc.detail,
             )
         )
         return None, errors

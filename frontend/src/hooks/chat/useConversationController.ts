@@ -1,11 +1,18 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useChatStore, useSessionStore } from '../../stores'
-import { DRAFT_SESSION_KEY, EMPTY_EXPERT_STATE } from '../../stores/session'
+import {
+  beginExpertStateSync,
+  commitSelectedSkillIdsSync,
+  DRAFT_SESSION_KEY,
+  EMPTY_EXPERT_STATE,
+  queueSessionMutation,
+} from '../../stores/session'
 import type { ExpertState } from '../../stores/session'
 import type { OutboxItem } from '../../stores/chat'
 import { apiUrl } from '../../lib/system-adapter'
 import { splitAttachmentContent } from '../../lib/chat/attachments'
 import { markersToReadable } from '../../lib/chat/inputMarkers'
+import { useToast } from '../../lib/toast'
 import type {
   AttachmentBlock,
   ConfirmationDecision,
@@ -54,6 +61,17 @@ interface ControllerDeps {
   loadMessagesFor: (convId: string) => Promise<void>
 }
 
+/** 只扣减本次快照包含的选择；发送期间为下一轮新增的其它选择必须保留。 */
+function consumeSkillSnapshot(sessionKey: string, selectedSkillIds: string[]): void {
+  if (selectedSkillIds.length === 0) return
+  const consumed = new Set(selectedSkillIds)
+  const current = useSessionStore.getState().expertStates[sessionKey] ?? EMPTY_EXPERT_STATE
+  useSessionStore.getState().setSelectedSkillIds(
+    sessionKey,
+    current.selected_skill_ids.filter((id) => !consumed.has(id)),
+  )
+}
+
 export function useConversationController({
   token,
   backendWorkspaceId,
@@ -61,10 +79,13 @@ export function useConversationController({
   send,
   loadMessagesFor,
 }: ControllerDeps): ConversationController {
+  const { toast } = useToast()
   const activeConvId = useSessionStore((s) => s.activeConvId)
   const isStreaming = useChatStore((s) =>
     activeConvId ? s.convStates[activeConvId]?.isStreaming ?? false : false,
   )
+  // 只标记需要在队列耗尽后持久化输入选择的 run，不保存第二份技能作用域。
+  const runsNeedingSkillSettleRef = useRef(new Set<string>())
 
   // ── 唯一 WS 发送原语 ──
   const wsSendChat = useCallback(
@@ -84,7 +105,13 @@ export function useConversationController({
 
   // ── 落一条新用户消息并发起执行（outbox 执行、确认决策、发问共用） ──
   const dispatchUserMessage = useCallback(
-    (convId: string, msgId: string, text: string, attachments: AttachmentBlock[], extra: Record<string, unknown> = {}) => {
+    (
+      convId: string,
+      msgId: string,
+      text: string,
+      attachments: AttachmentBlock[],
+      options: { extra?: Record<string, unknown>; selectedSkillIds?: string[] } = {},
+    ) => {
       // 正文里的内联卡片标记是传输契约，也是气泡渲染卡片的唯一真相源：
       // 本地消息原样保留标记串，气泡按标记分段渲染；复制/标题等派生展示再
       // 转成可读文本（markersToReadable）。
@@ -100,6 +127,11 @@ export function useConversationController({
         clientMessageId: msgId,
       })
       useChatStore.getState().initStreaming(convId)
+      const extra = options.extra ?? {}
+      if (options.selectedSkillIds) {
+        runsNeedingSkillSettleRef.current.add(convId)
+      }
+      // 正文 chips 与 run 原子交接；header 只承担编辑器持久化，不做 run-start 双写。
       wsSendChat(convId, text, attachments, { ...extra, client_message_id: msgId })
     },
     [wsSendChat],
@@ -133,11 +165,37 @@ export function useConversationController({
     async (text: string, attachments: AttachmentBlock[] = []) => {
       // 标题必须用可读文本：正文里的卡片标记是高熵串，不能进标题
       const title = markersToReadable(text).trim()
-      let convId = useSessionStore.getState().activeConvId
+      const initialConvId = useSessionStore.getState().activeConvId
+      if (wsState !== 'ready') {
+        if (initialConvId) {
+          useChatStore.getState().appendMessage(initialConvId, {
+            id: `usr_${Date.now()}`,
+            role: 'user',
+            content: attachments.length > 0
+              ? [...attachments, ...(text.length > 0 ? [{ type: 'text' as const, text }] : [])]
+              : text,
+            timestamp: Date.now(),
+          })
+          useChatStore.getState().appendMessage(initialConvId, {
+            id: `err_${Date.now()}`,
+            role: 'error',
+            content: '连接未就绪，消息未发送。请等待连接恢复后重试。',
+            timestamp: Date.now(),
+          })
+        } else {
+          toast('连接未就绪，消息未发送。请等待连接恢复后重试。', 'error')
+        }
+        return
+      }
+      const sourceKey = initialConvId ?? DRAFT_SESSION_KEY
+      const sourceExpertState =
+        useSessionStore.getState().expertStates[sourceKey] ?? EMPTY_EXPERT_STATE
+      // 先冻结快照；只有入队或实际派发才消费，WS/冷却等守卫拒绝时保留。
+      const selectedSkillIds = [...sourceExpertState.selected_skill_ids]
+      let convId = initialConvId
       if (!convId) {
-        const draftState = useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
+        const draftState = sourceExpertState
         let createdExpertState: ExpertState | undefined
-        let createdRemotely = false
         try {
           const res = await fetch(apiUrl('/api/sessions'), {
             method: 'POST',
@@ -156,31 +214,20 @@ export function useConversationController({
           if (res.ok) {
             const data = await res.json() as { session_id: string; expert_state?: ExpertState }
             convId = data.session_id
-            createdRemotely = Boolean(data.session_id)
             createdExpertState = data.expert_state
           }
         } catch {}
         if (!convId) {
           convId = `conv_${Date.now()}`
         }
-        useSessionStore.getState().setExpertState(convId, createdExpertState ?? {
-          ...draftState,
-          selected_skill_ids: createdRemotely ? [] : draftState.selected_skill_ids,
+        // 创建会话期间的新选择属于下一轮；本轮快照仅在派发提交点扣减。
+        const remainingDraftState =
+          useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
+        const consumed = new Set(selectedSkillIds)
+        useSessionStore.getState().setExpertState(convId, {
+          ...(createdExpertState ?? { ...draftState, ...remainingDraftState }),
+          selected_skill_ids: remainingDraftState.selected_skill_ids.filter((id) => !consumed.has(id)),
         })
-        // 首条消息发送前把 landing 草稿中的技能选择写入新会话。
-        if (createdRemotely && draftState.selected_skill_ids.length > 0) {
-          try {
-            const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}/skills`), {
-              method: 'PUT',
-              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ selected_skill_ids: draftState.selected_skill_ids }),
-            })
-            if (res.ok) {
-              const data = await res.json() as { selected_skill_ids: string[] }
-              useSessionStore.getState().setSelectedSkillIds(convId, data.selected_skill_ids)
-            }
-          } catch {}
-        }
         useSessionStore.getState().setExpertState(DRAFT_SESSION_KEY, EMPTY_EXPERT_STATE)
         useSessionStore.getState().setActiveConvId(convId)
         // 新会话立即出现在侧边栏，必须带上 workspaceId，否则分组函数
@@ -193,11 +240,11 @@ export function useConversationController({
           active: true,
           workspaceId: backendWorkspaceId,
         })
-        // 新会话历史为空是定义使然，直接标记已加载。否则 ensureHistory 会立即
-        // 拉取历史：若 POST 失败走了本地 fallback id，GET 404 会触发
+        // 新会话历史为空是定义使然，直接初始化空会话并标记已加载。否则 ensureHistory
+        // 会立即拉取历史：若 POST 失败走了本地 fallback id，GET 404 会触发
         // clearStaleActiveConv 把刚激活的会话置空——表现为「发送后闪一下退回
         // landing、无气泡」，而消息实际已进入后台会话执行。
-        useChatStore.getState().setHistoryStatus(convId, 'loaded')
+        useChatStore.getState().setMessages(convId, [])
       }
 
       const maybeTitle = title
@@ -233,40 +280,45 @@ export function useConversationController({
           id: queuedId,
           text,
           attachments,
+          selectedSkillIds,
         })
         useChatStore.getState().setQueued(convId, true, pos)
+        consumeSkillSnapshot(sourceKey, selectedSkillIds)
         return
       }
 
-      // WS 未就绪：落本地消息 + 错误提示，不发执行
-      if (wsState !== 'ready') {
-        useChatStore.getState().appendMessage(convId, {
-          id: `usr_${Date.now()}`,
-          role: 'user',
-          content:
-            attachments.length > 0
-              ? [...attachments, ...(text.length > 0 ? [{ type: 'text' as const, text }] : [])]
-              : text,
-          timestamp: Date.now(),
-        })
-        useChatStore.getState().appendMessage(convId, {
-          id: `err_${Date.now()}`,
-          role: 'error',
-          content: '连接未就绪，消息未发送。请等待连接恢复后重试。',
-          timestamp: Date.now(),
-        })
-        return
-      }
-
-      dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments)
+      consumeSkillSnapshot(sourceKey, selectedSkillIds)
+      dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments, { selectedSkillIds })
     },
-    [backendWorkspaceId, dispatchUserMessage, token, wsState],
+    [backendWorkspaceId, dispatchUserMessage, toast, token, wsState],
   )
+
+  // 没有后继 run 时才持久化最新输入选择；读取发生在队列执行时，
+  // streaming 期间的新选择不会被旧快照覆盖。
+  const settleRunSkillScope = useCallback((convId: string) => {
+    runsNeedingSkillSettleRef.current.delete(convId)
+    void queueSessionMutation(convId, async () => {
+      const version = beginExpertStateSync(convId)
+      const current = useSessionStore.getState().expertStates[convId] ?? EMPTY_EXPERT_STATE
+      const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}/skills`), {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selected_skill_ids: current.selected_skill_ids }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json() as { selected_skill_ids: string[] }
+      commitSelectedSkillIdsSync(convId, version, data.selected_skill_ids)
+    }).catch(() => {
+      toast('技能状态同步失败，请重试', 'error')
+    })
+  }, [toast, token])
 
   // ── outbox drain：上一条执行完毕后自动取下一条执行 ──
   const executeOutboxItem = useCallback(
     (convId: string, item: OutboxItem) => {
-      dispatchUserMessage(convId, item.id, item.text, item.attachments)
+      dispatchUserMessage(convId, item.id, item.text, item.attachments, {
+        selectedSkillIds: item.selectedSkillIds,
+      })
     },
     [dispatchUserMessage],
   )
@@ -278,12 +330,16 @@ export function useConversationController({
     const next = useChatStore.getState().dequeueOutbox(activeConvId)
     if (!next) {
       useChatStore.getState().setQueued(activeConvId, false, 0)
+      if (runsNeedingSkillSettleRef.current.has(activeConvId)) {
+        settleRunSkillScope(activeConvId)
+      }
       return
     }
+    // 有后继时直接交接后继快照，绝不先写 [] 再开跑。
     const remaining = useChatStore.getState().peekOutbox(activeConvId).length
     useChatStore.getState().setQueued(activeConvId, remaining > 0, remaining)
     executeOutboxItem(activeConvId, next)
-  }, [activeConvId, executeOutboxItem, isStreaming, wsState])
+  }, [activeConvId, executeOutboxItem, isStreaming, settleRunSkillScope, wsState])
 
   // ── 队列管理 ──
   const runQueued = useCallback(
@@ -321,7 +377,9 @@ export function useConversationController({
     (decision: ConfirmationDecision) => {
       if (!activeConvId || wsState !== 'ready' || isStreaming) return
       const text = decision === 'approve' ? '确认继续' : '取消任务'
-      dispatchUserMessage(activeConvId, `usr_${Date.now()}`, text, [], { confirmation_decision: decision })
+      dispatchUserMessage(activeConvId, `usr_${Date.now()}`, text, [], {
+        extra: { confirmation_decision: decision },
+      })
     },
     [activeConvId, dispatchUserMessage, isStreaming, wsState],
   )

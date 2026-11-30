@@ -3,7 +3,6 @@ name: fhir-developer
 name_zh: FHIR 开发指南
 description: FHIR API 开发指南，用于构建医疗数据接口。适用场景：(1) 创建 FHIR REST 端点（Patient、Observation、Encounter、Condition、MedicationRequest）；(2) 校验 FHIR 资源并返回正确的 HTTP 状态码与错误响应；(3) 实现 SMART on FHIR 授权与 OAuth scope；(4) 处理 Bundle、事务、批量操作与搜索分页。覆盖 FHIR R4 资源结构、必填字段、值集（状态码、性别、intent）、编码系统（LOINC、SNOMED、RxNorm、ICD-10）与 OperationOutcome 错误处理。
 category: 医疗信息学
-invocation_policy: user_only
 ---
 
 # FHIR Developer Skill

@@ -5,7 +5,6 @@ description: >
   参考：审查 SaaS/软件订阅协议，重点关注订阅交易中最重要的条款——自动续期机制、价格调整机制、
   数据可携权、服务等级（SLA）以及第三方分包处理方权利。当检测到 SaaS 或订阅协议时，由
   `skills/contract-law-playbook/references/commands/review.md` 加载。
-invocation_policy: user_only
 category: 商事合同
 ---
 

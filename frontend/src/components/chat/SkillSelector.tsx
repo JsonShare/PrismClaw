@@ -15,15 +15,24 @@ export interface SkillSelectorProps {
   onClose: () => void
   selected: string[]
   onChange: (skillId: string) => void
+  /** 已按当前专家作用域过滤好的可见技能。 */
   skills: SkillCatalogItem[]
   loading: boolean
 }
 
-export default function SkillSelector({ open, onClose, selected, onChange, skills, loading }: SkillSelectorProps) {
+/** 分组的唯一来源是「是否内置」：专家技能在前，内置技能在后。 */
+const isBasePackage = (pluginName: string) => pluginName === 'base'
+const groupOrder = (pluginName: string) => (isBasePackage(pluginName) ? 1 : 0)
+
+export default function SkillSelector({
+  open, onClose, selected, onChange, skills, loading,
+}: SkillSelectorProps) {
   const [query, setQuery] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // 可见性由父级统一计算（visibleSkills）；这里只做关键词过滤与分组，
+  // 不再重复一套「专家技能该不该显示」的判断。
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return skills
@@ -35,6 +44,17 @@ export default function SkillSelector({ open, onClose, selected, onChange, skill
     )
   }, [skills, query])
 
+  const groups = useMemo(() => {
+    const byPlugin = new Map<string, SkillCatalogItem[]>()
+    for (const skill of filtered) {
+      const items = byPlugin.get(skill.pluginName) ?? []
+      items.push(skill)
+      byPlugin.set(skill.pluginName, items)
+    }
+    return Array.from(byPlugin, ([pluginName, items]) => ({ pluginName, items }))
+      .sort((a, b) => groupOrder(a.pluginName) - groupOrder(b.pluginName))
+  }, [filtered])
+
   useEffect(() => {
     if (!open) return
     const handler = (e: MouseEvent) => {
@@ -45,7 +65,9 @@ export default function SkillSelector({ open, onClose, selected, onChange, skill
   }, [open, onClose])
 
   useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus())
+    if (!open) return
+    setQuery('')
+    requestAnimationFrame(() => inputRef.current?.focus())
   }, [open])
 
   const handleSelect = useCallback((skill: SkillCatalogItem) => {
@@ -93,40 +115,47 @@ export default function SkillSelector({ open, onClose, selected, onChange, skill
             {query ? '没有匹配的技能' : '暂无可用技能'}
           </div>
         )}
-        {!loading && filtered.map((skill) => {
-          const isSelected = selected.includes(skill.id)
-          const label = skill.nameZh || skill.name
-          return (
-            <button
-              key={skill.id}
-              type="button"
-              title={skill.description || label}
-              onClick={() => handleSelect(skill)}
-              className={`flex w-full cursor-pointer items-start gap-3 rounded-[var(--radius-md)]
-               px-2.5 py-2.5 text-left transition-colors focus:outline-none ${
-                isSelected ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)] focus:bg-[var(--c-hover-bg)]'
-              }`}
-            >
-              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[9px]
-               bg-[var(--c-accent-soft)] text-[length:var(--fs-sm)] font-semibold text-[var(--c-accent)]">
-                {monogram(label)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[length:var(--fs-md)] font-medium text-[var(--c-text)]">
-                  {label}
-                </span>
-                {skill.description && (
-                  // 最多 3 行，超出省略；完整描述靠整行的 title 悬浮查看。
-                  // 不要加 block：line-clamp 依赖 display:-webkit-box，两者抢同一属性。
-                  <span className="mt-0.5 line-clamp-3 text-[length:var(--fs-xs)] text-[var(--c-text-secondary)]">
-                    {skill.description}
+        {!loading && groups.map(({ pluginName, items }) => (
+          <div key={pluginName}>
+            <div className="px-2.5 pb-1 pt-2 text-[length:var(--fs-xs)] font-medium text-[var(--c-text-secondary)]">
+              {isBasePackage(pluginName) ? '内置技能' : '专家技能'}
+            </div>
+            {items.map((skill) => {
+              const isSelected = selected.includes(skill.id)
+              const label = skill.nameZh || skill.name
+              return (
+                <button
+                  key={skill.id}
+                  type="button"
+                  title={skill.description || label}
+                  onClick={() => handleSelect(skill)}
+                  className={`flex w-full cursor-pointer items-start gap-3 rounded-[var(--radius-md)]
+                   px-2.5 py-2.5 text-left transition-colors focus:outline-none ${
+                    isSelected ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)] focus:bg-[var(--c-hover-bg)]'
+                  }`}
+                >
+                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[9px]
+                   bg-[var(--c-accent-soft)] text-[length:var(--fs-sm)] font-semibold text-[var(--c-accent)]">
+                    {monogram(label)}
                   </span>
-                )}
-              </span>
-              {isSelected && <Check size={16} strokeWidth={2.5} className="mt-1 shrink-0 text-[#12A150]" />}
-            </button>
-          )
-        })}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[length:var(--fs-md)] font-medium text-[var(--c-text)]">
+                      {label}
+                    </span>
+                    {skill.description && (
+                      // 最多 3 行，超出省略；完整描述靠整行的 title 悬浮查看。
+                      // 不要加 block：line-clamp 依赖 display:-webkit-box，两者抢同一属性。
+                      <span className="mt-0.5 line-clamp-3 text-[length:var(--fs-xs)] text-[var(--c-text-secondary)]">
+                        {skill.description}
+                      </span>
+                    )}
+                  </span>
+                  {isSelected && <Check size={16} strokeWidth={2.5} className="mt-1 shrink-0 text-[#12A150]" />}
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </div>
     </div>
   )

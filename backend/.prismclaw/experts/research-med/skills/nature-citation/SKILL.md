@@ -4,8 +4,6 @@ name_zh: Nature 系列引文
 description: >-
   Nature/CNS 引文补全：把长段落拆成可引用片段，只在 Nature Portfolio、Science 系列与 Cell Press 范围内检索，按发表时间过滤，导出参考文献管理器可用格式。触发词：加引用、分段引用、自动给引用、找 Nature 系列文献支撑、CNS 引用。
 category: 医学科研
-invocation_policy: auto
-priority: 8
 ---
 
 

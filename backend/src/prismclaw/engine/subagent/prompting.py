@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from prismclaw.engine.subagent.definition.manifest import AgentManifest
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 
+from prismclaw.engine.execution.skills.scope_activation import resolve_preload_in_scope
 from prismclaw.engine.subagent.shared_types import PreloadedSkillContext
 from prismclaw.schema.services.skills import SkillManifest
 
@@ -104,25 +104,14 @@ def resolve_preloaded_skill_context(
         )
     if skill_runtime is None:
         raise RuntimeError("skill_runtime is required when preload_skills requests preloads")
-    resolve_skill = getattr(skill_runtime, "resolve_skill", None)
-    if not callable(resolve_skill):
-        raise RuntimeError("skill_runtime does not expose resolve_skill() for preload_skills")
-    workspace_path = Path(parent_ctx.workspace_path)
-    scope = getattr(parent_ctx, "session_scope", None)
-    active_expert = getattr(scope, "team_name", None) if scope is not None else None
+    view = parent_ctx.skill_view()
     resolved_manifests: list[SkillManifest] = []
+    scope = getattr(parent_ctx, "session_scope", None)
+    owner = getattr(scope, "owner", None)
     for skill_name in names:
-        resolved = None
-        if active_expert:
-            # 专家包声明的预加载技能优先取本包版本：裸名同时命中通用技能时，
-            # 不能让通用技能顶替包内同名技能（同名解析必须确定）。
-            resolved = resolve_skill(
-                f"{active_expert}:{skill_name}", workspace_path=workspace_path
-            )
+        resolved = resolve_preload_in_scope(view, skill_name, owner=owner)
         if resolved is None:
-            resolved = resolve_skill(skill_name, workspace_path=workspace_path)
-        if resolved is None:
-            raise LookupError(f"Skill '{skill_name}' not found.")
+            raise LookupError(f"Skill '{skill_name}' not found in the current SkillView.")
         skill = coerce_preloaded_skill_manifest(resolved, skill_name=skill_name)
         # body 未加载（frontmatter-only）时按需从文件读取
         if skill.body is None and skill.file_path:

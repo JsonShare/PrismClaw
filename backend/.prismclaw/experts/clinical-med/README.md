@@ -1,4 +1,4 @@
-# 临床诊疗专家
+# 临床辅助专家
 
 整理病史摘要、分诊与检验解读，审查用药过敏风险，输出须医师复核的草稿。
 
@@ -27,7 +27,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 
 - `agents/clinical-med.md`：专家定义
 - `skills/clinical-med-playbook/`：执业资料与流程参考
-- `skills/`：10 个技能（`clinical-assessment-workflow`、`clinical-case-review`、`clinical-documentation`、`clinical-evidence`、`clinical-med-playbook`、`clinical-note-extract`、`clinical-trial-lookup`、`medical-patient-education`、`prescription-safety-workflow`、`treatment-plan-writer`）
+- `skills/`：14 个技能（`clinical-assessment-workflow`、`clinical-case-review`、`clinical-note-extract`、`clinical-trial-lookup`、`clinical-med-playbook`、`prescription-safety-workflow`、`treatment-plan-writer`、`clinical-evidence`、`clinical-documentation`、`medical-patient-education`、`clinical-reports`、`clinical-decision-support`、`medical-imaging-review`、`shi-xuefei-complex-cardiovascular-case-review`）
 - `skills/clinical-med-playbook/references/commands/`：命令流程参考文档
 - `skills/clinical-med-playbook/references/subagents/`：子代理定义
 - `avatars/expert.png`：专家头像

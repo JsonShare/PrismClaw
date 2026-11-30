@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
     from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
     from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
+    from prismclaw.schema.content.content_types import RuntimeControlArtifact
     from prismclaw.schema.content.streaming import SubagentProgressBatch
 
 # ── RunRequest (moved from core/agent/ownership.py) ────────────────
@@ -62,6 +63,12 @@ class RunRequest:
     # 仅 TaskSpec 新建回合（非确认回合）由 _apply_fresh_governance_fields 写入；
     # RunRequest 是 run 级生命周期，确认回合/延续轮不触发路由，天然无残留。
     skill_route_hints: tuple[str, ...] = ()
+    # RunPreparer 自动激活成功后写入，turn_preparation 首次消费后清空。
+    auto_activation: RuntimeControlArtifact | None = field(
+        default=None,
+        repr=False,
+        kw_only=True,
+    )
     # 本 run 所属的 delivery 层会话标识（web channel = WS conversation_id）。
     # 引擎用它从 session_queue 桥 drain steering（排队消息提升注入）；
     # 非 web channel（CLI / 测试）不填 → steering 消费为 no-op；定时任务走 web channel。

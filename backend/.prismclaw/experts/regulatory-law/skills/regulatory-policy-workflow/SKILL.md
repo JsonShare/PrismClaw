@@ -4,8 +4,6 @@ name_zh: 监管政策对齐
 description: >
   监管政策对齐工作流。内部政策与新规对齐修订、公开征求意见提交 comment、识别政策与外部规则差异。触发条件：'政策对齐'、'修订制度'、'征求意见'、'policy diff'、'comment letter'。不适用于监管资讯的日常抓取与来文分流（走 regulatory-monitor-workflow），也不适用于对外提交前的最终法律审核。
 category: 监管合规
-invocation_policy: auto
-priority: 10
 ---
 
 # regulatory-policy-workflow

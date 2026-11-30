@@ -36,10 +36,6 @@
   },
   "avatar": "avatars/expert.png",
   "categoryId": "wellness",
-  "defaultInitPrompt": {
-    "zh": "根据这份睡眠与营养数据生成结构化健康分析报告。",
-    "en": "Generate a structured health report from this sleep and nutrition data."
-  },
   "tags": [
     {
       "zh": "健康报告",
@@ -69,5 +65,5 @@
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "健康管理"
+  "categoryName": "健康与心理"
 }

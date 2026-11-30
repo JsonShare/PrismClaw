@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from dataclasses import replace
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
@@ -285,7 +286,9 @@ class SubagentControlTool:
                     member=frozenset(surface["member"]),
                     restricted=surface["restricted"],
                 )
-                parent_ctx.session_scope = scope.with_member(tool_surface=restored_surface)
+                parent_ctx.session_scope = replace(
+                    scope, member=True, tool_surface=restored_surface
+                )
             parent_ctx.team_registry = None
         return SubagentRunLaunch(
             manifest=manifest,

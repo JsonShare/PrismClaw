@@ -2,7 +2,7 @@
 name: data-breach-response
 description: '数据泄露响应流程。当发生或怀疑发生患者数据泄露时，指导合规团队按规范流程进行响应——评估泄露范围、通知相关方、记录事件、预防再次发生。当用户说"数据泄露"、"数据安全事件"、"breach response"时使用。'
 argument_hint: '[泄露描述或事件文件路径]'
-category: 医疗合规
+category: 医疗合规审计
 ---
 
 # /data-breach-response
