@@ -123,6 +123,58 @@ from prismclaw.schema.session.types import generate_entry_id, now_iso
 logger = logging.getLogger(__name__)
 
 
+def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
+    """解析本次 run 的沙箱档位。
+
+    优先取 ``request.workspace_tag.sandbox_tier``（delivery 层构造的权威标签），
+    其次取兼容字段 ``request.sandbox_tier``；都没有则 STANDARD。
+    非法值不抛错、退回 STANDARD，避免一条坏配置让整个会话无法继续。
+    """
+    tag = getattr(request, "workspace_tag", None)
+    tag_tier = getattr(tag, "sandbox_tier", None)
+    if isinstance(tag_tier, SandboxTier):
+        return tag_tier
+
+    raw = getattr(request, "sandbox_tier", None)
+    if raw is None:
+        return SandboxTier.STANDARD
+    if isinstance(raw, SandboxTier):
+        return raw
+    try:
+        return SandboxTier(str(raw))
+    except ValueError:
+        logger.warning("invalid sandbox_tier on RunRequest: %r; falling back to standard", raw)
+        return SandboxTier.STANDARD
+
+
+def _resolve_workspace_tag(request: RunRequest) -> object | None:
+    """取本次 run 的工作区安全标签。
+
+    delivery 层（web / openai_compat / takeover）都应写入
+    ``request.workspace_tag``。缺失时返回 None——RuleGate 对 None 的处理是
+    「只做通用规则、跳过工作区交叉校验」，与历史行为一致；但此时容器路由会
+    退到 ``__default__``，所以正常路径不应走到这里。
+    """
+    tag = getattr(request, "workspace_tag", None)
+    if tag is not None:
+        return tag
+    # 兜底：按 workspace_id 重新解析一次，避免调用方漏传导致 STRICT 静默失效。
+    user_id = getattr(request, "user_id", None)
+    workspace_id = getattr(request, "workspace_id", None)
+    if not user_id or not workspace_id:
+        return None
+    try:
+        from prismclaw.app.web.routers.workspace import resolve_workspace_tag
+
+        return resolve_workspace_tag(str(user_id), str(workspace_id))
+    except Exception:
+        logger.warning(
+            "workspace_tag 兜底解析失败 workspace=%s user=%s", workspace_id, user_id,
+            exc_info=True,
+        )
+        return None
+
+
 # ---------------------------------------------------------------------------
 # PrepareResult: discriminated union
 # ---------------------------------------------------------------------------
@@ -1007,7 +1059,8 @@ class RunPreparer:
                 "to be resolved before ToolContext construction"
             )
 
-        _sandbox_tier = getattr(request, "current_sandbox_tier", None) or SandboxTier.STANDARD
+        _sandbox_tier = _resolve_request_sandbox_tier(request)
+        _workspace_tag = _resolve_workspace_tag(request)
         # 前面所有分支都已确保 request_id 有值（新请求生成 / 恢复用 recovery_run_id）。
         request_id = request.request_id or f"req_{generate_entry_id(set())}"
         request.request_id = request_id
@@ -1043,7 +1096,7 @@ class RunPreparer:
             headless=deps.session_queue is None,
             current_sandbox_tier=_sandbox_tier,
             runtime=deps.runtime_client,
-            workspace_tag=getattr(request, "workspace_tag", None),
+            workspace_tag=_workspace_tag,
         )
         if deps.expert.environment_catalog is not None:
             tool_ctx.capability_policy = (

@@ -43,7 +43,7 @@ import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
 import { usePhaseClock } from '../../hooks/chat/usePhaseClock'
 import type { ConversationController } from '../../hooks/chat/useConversationController'
-import { useUiStore } from '../../stores/ui'
+import { CHAT_WIDTH_DEFAULT, useUiStore } from '../../stores/ui'
 import landingLogo from '../../images/logo/logo_512x512.png'
 
 interface Props {
@@ -797,13 +797,17 @@ export default function ChatArea({
   const contentRef = useRef<HTMLDivElement>(null)
   /** 内容列右缘 → 中间栏右缘的空隙（px） */
   const [turnNavGap, setTurnNavGap] = useState(0)
+  /** 中间栏可用宽度（px）：小于默认内容区宽度时不显示轮次导航 */
+  const [areaWidth, setAreaWidth] = useState(0)
   useEffect(() => {
     const area = areaRef.current
     const content = contentRef.current
     if (!area || !content || typeof ResizeObserver === 'undefined') return
     const measure = () => {
-      const gap = area.getBoundingClientRect().right - content.getBoundingClientRect().right
+      const areaRect = area.getBoundingClientRect()
+      const gap = areaRect.right - content.getBoundingClientRect().right
       setTurnNavGap(Number.isFinite(gap) ? Math.max(0, Math.round(gap)) : 0)
+      setAreaWidth(Number.isFinite(areaRect.width) ? Math.round(areaRect.width) : 0)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -1332,8 +1336,13 @@ export default function ChatArea({
 
       {/* 轮次快速定位：距中间栏右缘留出滚动条宽度 + 呼吸感，不贴边；
           且内容列右侧留出足够空隙才出现（阈值由 TurnNavigator 统一给出，
-          空隙不足时刻度会压到正文，宁可不显示）。 */}
-      {turnNavItems.length > 2 && turnNavGap >= TURN_NAV_MIN_GAP_PX && (
+          空隙不足时刻度会压到正文，宁可不显示）。
+          中间栏本身窄于默认内容区宽度时整体不显示 —— 此时正文已被压缩，
+          再挂一列刻度只会把可读区挤得更小。基准取常量 CHAT_WIDTH_DEFAULT
+          而非 chatWidth：用户把内容区调窄是自己的偏好，不该据此隐藏导航。 */}
+      {turnNavItems.length > 2 &&
+        areaWidth >= CHAT_WIDTH_DEFAULT &&
+        turnNavGap >= TURN_NAV_MIN_GAP_PX && (
         <TurnNavigator
           turns={turnNavItems}
           activeIndex={activeTurnIndex}

@@ -12,7 +12,8 @@
     "./skills/nda-review",
     "./skills/saas-msa-review",
     "./skills/stakeholder-summary",
-    "./skills/vendor-agreement-review"
+    "./skills/vendor-agreement-review",
+    "./skills/contract-drafting"
   ],
   "expertType": "agent",
   "agentName": "contract-law",

@@ -11,7 +11,8 @@
     "./skills/litigation-evidence-workflow",
     "./skills/litigation-law-playbook",
     "./skills/litigation-matter-workflow",
-    "./skills/litigation-trial-workflow"
+    "./skills/litigation-trial-workflow",
+    "./skills/litigation-drafting"
   ],
   "expertType": "agent",
   "agentName": "litigation-law",

@@ -58,6 +58,10 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_TOOL_CLARIFY_REQUEST,
     ChatSendMessage,
 )
+from prismclaw.app.web.routers.workspace import (
+    resolve_workspace_sandbox_tier,
+    resolve_workspace_tag,
+)
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner, Scope
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.trajectory import (
@@ -370,6 +374,9 @@ async def _run_chat(
         user_id=user_id,
         user_profile=user_profile,
         sandbox_policy=sandbox_policy,
+        # 工作区安全标签：容器路由（template_id）、沙箱档位、外部写权限的唯一来源。
+        workspace_tag=resolve_workspace_tag(user_id, effective_workspace_id),
+        sandbox_tier=resolve_workspace_sandbox_tier(user_id, effective_workspace_id),
         trajectory_audit_header=msg.trajectory,
         designated_skills=mention_skills,
         referenced_files=mention_files or [],

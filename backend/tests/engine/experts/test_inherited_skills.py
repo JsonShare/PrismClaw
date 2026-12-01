@@ -225,15 +225,15 @@ async def test_own_skill_uses_bare_name_with_expert_identity(loaded: tuple[Path,
 
 @pytest.mark.asyncio
 async def test_shipped_global_skills_load_and_register_exactly_once() -> None:
-    """真实内置技能目录的 15 项资产只形成一份全局清单与描述符。"""
+    """真实内置技能目录的 14 项资产只形成一份全局清单与描述符。"""
     result = await assemble_expert_load_result(
         directories=[],
         extra_skill_dirs=[BASE_SKILLS_ROOT],
     )
 
     assert not result.errors
-    assert len(result.global_skills) == 15
-    assert len({skill.name for skill in result.global_skills}) == 15
+    assert len(result.global_skills) == 14
+    assert len({skill.name for skill in result.global_skills}) == 14
 
     manager = ExtensionManager()
     manager.load_from_load_result(result)
@@ -242,7 +242,7 @@ async def test_shipped_global_skills_load_and_register_exactly_once() -> None:
         for descriptor in manager.iter_skill_descriptors()
         if descriptor.expert_name is None
     ]
-    assert len(global_descriptors) == 15
+    assert len(global_descriptors) == 14
     assert {descriptor.manifest.name for descriptor in global_descriptors} == {
         skill.name for skill in result.global_skills
     }
@@ -262,5 +262,5 @@ async def test_shipped_global_skills_load_and_register_exactly_once() -> None:
         entries,
         policy=CapabilityPolicySnapshot(version=1, states={}),
     )
-    assert len(view.surface.by_name) == 15
+    assert len(view.surface.by_name) == 14
     assert all(":" not in name for name in view.surface.by_name)

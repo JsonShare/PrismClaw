@@ -227,6 +227,20 @@ MCP 配置模型；运行期 `McpSettings` 由 `ConnectorRegistry.settings()` �
 - **环境变量解析**：`_substitute_env_placeholder()` — `{env:VAR_NAME}` 占位符
   - resolved / literal / missing-env-var 三种状态
 
+### 部署形态与外网开关（`deploy/docker-compose.yml` + `deploy/.env.example`）
+
+`web-search-mcp` 归属 compose 的 `mcp` profile，由两个变量组合出三种部署形态：
+
+| 形态 | `COMPOSE_PROFILES` | `WEB_SEARCH_MCP_URL` | 行为 |
+|------|--------------------|----------------------|------|
+| A. 单机全联网（默认） | `mcp` | 不设置 | 落到 `http://web-search-mcp:9002/mcp` |
+| B. MCP 异机（agent 内网） | 空 | `http://<mcp-host>:9002/mcp` | 本机不启动 mcp 服务，连接对端 |
+| C. 气隙（无外网） | 空 | 显式留空 | 该连接判定 `failed` 并 warn，不阻断启动 |
+
+- `prismclaw.depends_on.web-search-mcp` 带 `required: false`（需 compose ≥ 2.20），形态 B/C 下本机无该服务时不报错
+- compose 里必须写 `${WEB_SEARCH_MCP_URL-<默认值>}`（单横线）：`:-` 会把「显式留空」当成未设置并回填默认地址，导致气隙形态静默恢复联网
+- 形态 C 的降级路径由 `_substitute_env_placeholder()` 的 missing-env-var 状态承担：warn 但不抛错
+
 ### _types（`engine/mcp/_types.py`）
 
 MCP 类型定义。

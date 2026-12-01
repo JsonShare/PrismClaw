@@ -33,6 +33,7 @@ import hmac
 import logging
 import os
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
@@ -40,6 +41,7 @@ from fastapi.responses import JSONResponse
 
 from prismclaw.engine.runtime.agent.executor import RuntimeExecutor
 from prismclaw.engine.security.sandbox.bwrap import BwrapPolicy
+from prismclaw.infra.deployment_checks import validate_officecli
 from prismclaw.schema.content.workspace import SandboxTier
 
 logger = logging.getLogger(__name__)
@@ -86,6 +88,13 @@ def _resolve_sandbox_policy() -> BwrapPolicy | None:
 
 
 sandbox_policy = _resolve_sandbox_policy()
+
+# officecli 自检：镜像漏装 / 缺 libicu / 沙箱缺 /proc 三种故障都会在这里中止，
+# 而不是等到用户真的要求生成文档时才失败。宿主机开发跳过（见 validate_officecli）。
+# 必须传**实际档位**：restricted 容器跑的是 STRICT（--unshare-net），若固定按
+# standard 探测，验证的就不是真正执行时的环境，自检会丧失意义。
+_SANDBOX_TIER_NAME = "standard" if ALLOW_NET else "strict"
+validate_officecli(sandbox_policy, Path(WORKSPACE_ROOT), tier_name=_SANDBOX_TIER_NAME)
 
 # 唯一执行核心（每个工作区容器一个实例）
 executor = RuntimeExecutor(
@@ -148,12 +157,15 @@ async def exec_bash(request: Request) -> dict[str, Any]:
     except ValueError:
         tier = SandboxTier.STANDARD
     hard_timeout = body.get("hard_timeout")
+    from prismclaw.engine.security.gate.workspace_tag_factory import deserialize_workspace_tag
+
     return await executor.bash(
         body.get("command", ""),
         tier=tier,
         soft_timeout=int(body.get("soft_timeout", body.get("timeout_seconds", 30))),
         hard_timeout=int(hard_timeout) if hard_timeout is not None else None,
         workspace_root=body.get("workspace_root"),
+        workspace_tag=deserialize_workspace_tag(body.get("workspace_tag")),
     )
 
 
@@ -162,8 +174,14 @@ async def list_jobs() -> dict[str, Any]:
     return {"jobs": executor.list_jobs()}
 
 
-@app.get("/bash/jobs/{pid}")
+@app.get("/bash/jobs/{pid}", response_model=None)
 async def job_status(pid: int) -> dict[str, Any] | JSONResponse:
+    """任务状态；不存在时返回 404。
+
+    ``response_model=None`` 是必须的：返回类型是 ``dict | JSONResponse`` 的
+    联合体，FastAPI 无法据此推导 Pydantic 响应模型，会直接拒绝注册路由
+    （fastapi 0.165 实测），表现为服务启动即崩。
+    """
     status = executor.job_status(pid)
     if status is None:
         return JSONResponse(status_code=404, content={"error": "no such job", "pid": pid})

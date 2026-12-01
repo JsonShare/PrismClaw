@@ -92,6 +92,7 @@ class InProcessRuntimeClient:
         template_id: str = "__default__",
         workspace_id: str | None = None,
         workspace_root: str | None = None,
+        workspace_tag: object | None = None,
     ) -> CommandResult | dict[str, Any]:
         """执行 bash。返回 CommandResult（同步）或 detached dict（后台）。"""
         soft = soft_timeout if soft_timeout is not None else (timeout_seconds or 30)
@@ -100,6 +101,7 @@ class InProcessRuntimeClient:
             tier=SandboxTier(tier),
             soft_timeout=int(soft),
             hard_timeout=int(hard_timeout) if hard_timeout is not None else None,
+            workspace_tag=workspace_tag,
         )
         if data.get("detached"):
             return data
@@ -299,7 +301,9 @@ class InProcessRuntimeClient:
         workspace_id: str | None = None,
         workspace_root: str | None = None,
     ) -> FileResult:
-        allow_net = getattr(self._executor_for(self._default_root), "_allow_net", True) or True
+        # 不要写成 `... or True`：那会让 allow_net 恒为 True，
+        # `PRISMCLAW_ALLOW_NET=false` 的进程内客户端永远拦不住网络请求。
+        allow_net = getattr(self._executor_for(self._default_root), "_allow_net", True)
         if not allow_net:
             return FileResult(
                 success=False,

@@ -1,4 +1,4 @@
-"""bwrap 参数生成：proc 挂载按环境能力降级，其余隔离项恒定。"""
+"""bwrap 参数生成：proc 按 mount → bind → none 降级，其余隔离项恒定。"""
 
 from __future__ import annotations
 
@@ -32,21 +32,46 @@ def _build(monkeypatch, *, proc_supported: bool):
     return policy._build_bwrap_args("/tmp/ws-demo", SandboxTier.STANDARD)
 
 
+def _build_with_mode(monkeypatch, mode: str):
+    monkeypatch.setattr(bwrap_mod, "_proc_mount_mode", lambda: mode)
+    monkeypatch.setattr(bwrap_mod, "_resolve_runtime_root", lambda: None)
+    policy = bwrap_mod.BwrapPolicy(settings=SandboxConfig())
+    return policy._build_bwrap_args("/tmp/ws-demo", SandboxTier.STANDARD)
+
+
 def test_proc_mount_included_when_supported(fake_bwrap, monkeypatch) -> None:
-    args = _build(monkeypatch, proc_supported=True)
+    args = _build_with_mode(monkeypatch, bwrap_mod.PROC_MODE_MOUNT)
     assert "--proc" in args
     assert args[args.index("--proc") + 1] == "/proc"
 
 
-def test_proc_mount_omitted_when_unsupported(fake_bwrap, monkeypatch) -> None:
-    """Docker 拒绝 mount proc 时不能带 --proc，否则每条命令都会失败。"""
-    args = _build(monkeypatch, proc_supported=False)
+def test_proc_bind_fallback_when_mount_denied(fake_bwrap, monkeypatch) -> None:
+    """Docker Desktop 拒绝 mount proc 但允许 ro-bind：必须降级而非放弃。
+
+    放弃（不加任何参数）时沙箱内 /proc 是空的，.NET / officecli / ps 全部失败。
+    """
+    args = _build_with_mode(monkeypatch, bwrap_mod.PROC_MODE_BIND)
     assert "--proc" not in args
+    triples = [args[i : i + 3] for i in range(len(args) - 2)]
+    assert ["--ro-bind", "/proc", "/proc"] in triples
     # 其余隔离与挂载不受影响
     assert args[args.index("--bind") + 1] == "/tmp/ws-demo"
-    assert "/workspace" in args
     assert "--clearenv" in args
     assert "--unshare-pid" in args
+
+
+def test_proc_omitted_only_when_nothing_works(fake_bwrap, monkeypatch) -> None:
+    args = _build_with_mode(monkeypatch, bwrap_mod.PROC_MODE_NONE)
+    assert "--proc" not in args
+    assert args.count("/proc") == 0
+    assert "--unshare-pid" in args
+
+
+def test_proc_mount_supported_is_true_for_bind_mode(monkeypatch) -> None:
+    monkeypatch.setattr(bwrap_mod, "_proc_mount_mode", lambda: bwrap_mod.PROC_MODE_BIND)
+    assert bwrap_mod._proc_mount_supported() is True
+    monkeypatch.setattr(bwrap_mod, "_proc_mount_mode", lambda: bwrap_mod.PROC_MODE_NONE)
+    assert bwrap_mod._proc_mount_supported() is False
 
 
 def test_strict_tier_unshares_network(fake_bwrap, monkeypatch) -> None:
@@ -55,3 +80,56 @@ def test_strict_tier_unshares_network(fake_bwrap, monkeypatch) -> None:
     policy = bwrap_mod.BwrapPolicy(settings=SandboxConfig())
     args = policy._build_bwrap_args("/tmp/ws-demo", SandboxTier.STRICT)
     assert "--unshare-net" in args
+
+
+def test_proc_probe_shares_unshare_flags_with_real_wrap(fake_bwrap, monkeypatch) -> None:
+    """探测命令的 unshare 参数必须与真实 wrap 一致。
+
+    历史缺陷：探测用 ``--unshare-all`` 而真实 wrap 用 ``--unshare-pid``，
+    Docker Desktop 下探测必然失败 → 沙箱内永远没有 /proc → officecli 等
+    依赖 procfs 的进程无法启动。此用例锁死二者一致性。
+    """
+    real_unshare_flags = [
+        flag for flag in bwrap_mod._PROC_PROBE_UNSHARE_FLAGS if flag.startswith("--unshare-")
+    ]
+    assert real_unshare_flags, "探测命令必须至少包含一个 --unshare-* 参数"
+
+    args = _build(monkeypatch, proc_supported=True)
+    for flag in real_unshare_flags:
+        assert flag in args, f"真实 wrap 缺少探测所用的 {flag}，探测结果失去意义"
+
+    probe_cmd = bwrap_mod._proc_probe_command("/usr/bin/bwrap", ("--proc", "/proc"))
+    assert "--unshare-all" not in probe_cmd, (
+        "探测不应使用 --unshare-all：它会因 user namespace 受限而误判 proc 不支持"
+    )
+    assert "--proc" in probe_cmd
+
+
+def test_proc_mode_falls_back_to_bind_when_mount_denied(
+    fake_bwrap, monkeypatch
+) -> None:
+    """mount 探测失败时必须继续探测 ro-bind，而不是直接判定 /proc 不可用。"""
+    calls: list[tuple[str, ...]] = []
+
+    def _fake_probe(bwrap: str, proc_args: tuple[str, ...]) -> bool:
+        calls.append(proc_args)
+        return proc_args[0] == "--ro-bind"
+
+    monkeypatch.setattr(bwrap_mod, "_probe_proc_args", _fake_probe)
+    bwrap_mod._proc_mount_mode.cache_clear()
+    try:
+        assert bwrap_mod._proc_mount_mode() == bwrap_mod.PROC_MODE_BIND
+    finally:
+        bwrap_mod._proc_mount_mode.cache_clear()
+
+    assert calls == [("--proc", "/proc"), ("--ro-bind", "/proc", "/proc")]
+
+
+def test_proc_mode_none_when_both_denied(fake_bwrap, monkeypatch) -> None:
+    monkeypatch.setattr(bwrap_mod, "_probe_proc_args", lambda bwrap, proc_args: False)
+    bwrap_mod._proc_mount_mode.cache_clear()
+    try:
+        assert bwrap_mod._proc_mount_mode() == bwrap_mod.PROC_MODE_NONE
+    finally:
+        bwrap_mod._proc_mount_mode.cache_clear()
+

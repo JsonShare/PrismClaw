@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from prismclaw.engine.security.gate.workspace_tag_factory import serialize_workspace_tag
 from prismclaw.schema.services.env_types import CommandResult, FileResult
 
 logger = logging.getLogger(__name__)
@@ -259,6 +260,7 @@ class WorkspaceRuntimeClient:
         template_id: str = "__default__",
         workspace_id: str | None = None,
         workspace_root: str | None = None,
+        workspace_tag: object | None = None,
     ) -> CommandResult | dict[str, Any]:
         """在容器内执行 bash 命令。
 
@@ -273,6 +275,9 @@ class WorkspaceRuntimeClient:
         }
         if hard_timeout is not None:
             payload["hard_timeout"] = int(hard_timeout)
+        tag_payload = serialize_workspace_tag(workspace_tag)
+        if tag_payload is not None:
+            payload["workspace_tag"] = tag_payload
         _with_root(payload, workspace_root)
 
         data = await self._post(

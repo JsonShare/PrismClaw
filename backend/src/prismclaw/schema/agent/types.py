@@ -47,6 +47,10 @@ class RunRequest:
     extra_system: str = ""
     user_id: str | None = None
     workspace_tag: Any = None
+    # 本次 run 使用的沙箱档位。由 delivery 层按工作区配置解析后写入，
+    # 引擎侧据此选择 bwrap 的隔离参数（STRICT = --unshare-net）。
+    # None 表示调用方未指定，RunPreparer 退回 STANDARD。
+    sandbox_tier: Any = None
     user_profile: Any = None
     request_id: str | None = None
     task_id: str | None = None

@@ -233,6 +233,7 @@ class BashTool:
         _tier = getattr(context, "current_sandbox_tier", SandboxTier.STANDARD)
         _ws = _ws_kind(context)
         _root = _ws_root(context)
+        _tag = getattr(context, "workspace_tag", None)
         try:
             result = await runtime.bash(
                 wrapped_command,
@@ -242,6 +243,7 @@ class BashTool:
                 template_id=_ws,
                 workspace_id=context.workspace_id,
                 workspace_root=_root,
+                workspace_tag=_tag,
             )
         except Exception as exc:
             return error_result(call_id, f"bash：运行时执行失败：{exc}")

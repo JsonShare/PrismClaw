@@ -35,12 +35,20 @@ WORKDIR /app
 COPY scripts/compile/domains.yaml ./scripts/compile/domains.yaml
 COPY scripts/compile/domains-registry.mjs ./scripts/compile/domains-registry.mjs
 COPY frontend/subpackages/ ./frontend/subpackages/
+# 生成脚本会校验每个启用域自带 backend/src/subpackages/<域>/pyproject.toml，
+# 缺文件直接 exit 1。Stage 1 原先只拷了前端与脚本，导致构建必然失败。
+COPY backend/src/subpackages/ ./backend/src/subpackages/
 RUN PRISMCLAW_DOMAINS=${PRISMCLAW_DOMAINS} node scripts/compile/domains-registry.mjs
 
 # 安装前端依赖并构建（_lazy_map.generated.ts 已在 frontend/src/domains/ 下）
+# 国内网络下拉 registry.npmjs.org 常超时；NPM_REGISTRY 可在构建时覆盖为镜像源。
+ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm config set registry "${NPM_REGISTRY}" \
+    && npm config set fetch-retries 5 \
+    && npm config set fetch-retry-maxtimeout 120000 \
+    && npm ci
 COPY frontend/src/ ./src/
 COPY frontend/public/ ./public/
 COPY frontend/index.html frontend/vite.config.ts frontend/tsconfig.json frontend/tsconfig.app.json frontend/tsconfig.node.json ./
@@ -59,6 +67,9 @@ WORKDIR /build
 COPY --from=frontend-builder /app/scripts/compile/out/.domains.env ./scripts/compile/out/.domains.env
 
 # 安装主包（核心，域包依赖此）。源码稍后复制以利用 Docker 层缓存分离依赖与代码。
+# 加 pip 重试：默认只重试 5 次且超时 15s，跨海缆下载大 wheel 时偶发
+# "JSONDecodeError: Unterminated string"（元数据被截断）会让整个构建失败。
+ENV PIP_RETRIES=10 PIP_TIMEOUT=120
 COPY backend/pyproject.toml ./backend/pyproject.toml
 RUN pip install --no-cache-dir --prefix=/install "./backend[postgres]"
 
@@ -66,11 +77,17 @@ RUN pip install --no-cache-dir --prefix=/install "./backend[postgres]"
 COPY backend/src/ ./backend/src/
 
 # 根据 .domains.env 只安装启用的域模块（各域有自己的 pyproject.toml 声明 entry-point + 依赖）
+#
+# --no-deps 是必须的：域包把 `prismclaw>=0.1.0,<2.0.0` 写成硬依赖，但 prismclaw
+# 从未发布到 PyPI（私有包）。上面主包是用 `--prefix=/install` 装的，该前缀不在
+# 构建期 sys.path 上，pip 解析域依赖时看不到它 → 转而查 PyPI → 必然
+# "No matching distribution found" 失败。主包及其全部依赖已由上一 RUN 装齐，
+# 域包自身的第三方依赖（目前没有）请在 domains.yaml 里另行登记。
 RUN set -a && . scripts/compile/out/.domains.env && set +a && \
     IFS=','; for path in $PRISMCLAW_BACKEND_PATHS; do \
       if [ -d "$path" ]; then \
         echo "  ↳ Installing domain: $(basename $path)"; \
-        pip install --no-cache-dir --prefix=/install "$path"; \
+        pip install --no-cache-dir --no-deps --prefix=/install "$path"; \
       fi; \
     done
 

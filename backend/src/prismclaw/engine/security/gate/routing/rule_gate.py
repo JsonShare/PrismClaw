@@ -13,7 +13,10 @@ RuleGate 是工具调用前的第一层静态检查：先做快速静态规则�
 
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlparse
@@ -24,6 +27,20 @@ from prismclaw.engine.security.gate.routing._extension_registry import (
 )
 from prismclaw.engine.security.gate.routing.risk_router import SideEffectScope, ToolSafetyMeta
 from prismclaw.schema.content.workspace import SandboxTier
+
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _workspace_tag_enforced() -> bool:
+    """Rule 4 是否真正拦截（默认只观测）。
+
+    背景：``workspace_tag`` 此前恒为 None，Rule 4 从未在真实流量里跑过。
+    直接打开拦截有误杀风险（``allow_external_write=False`` 会挡掉所有
+    外部写工具）。默认 ``false`` 只记 warn，观察无异常后设
+    ``PRISMCLAW_WORKSPACE_TAG_ENFORCE=true`` 切为拦截。
+    """
+    return os.getenv("PRISMCLAW_WORKSPACE_TAG_ENFORCE", "false").strip().lower() == "true"
 
 
 @dataclass(frozen=True)
@@ -230,13 +247,16 @@ class RuleGate:
             SideEffectScope.EXTERNAL_WRITE,
             SideEffectScope.EXTERNAL_IRREVERSIBLE,
         ):
-            return RuleGateResult(
-                allowed=False,
-                reason=(
-                    f"external_write_deny：{tool_name} 在 allow_external_write=False "
-                    f"的工作区中具有 {meta.side_effect_scope.value} 副作用"
-                ),
+            reason = (
+                f"external_write_deny：{tool_name} 在 allow_external_write=False "
+                f"的工作区中具有 {meta.side_effect_scope.value} 副作用"
             )
+            # 灰度：这条规则此前从未在真实流量里运行过（workspace_tag 恒 None）。
+            # 一次性打开拦截有误杀风险，先只观测。开关见 _workspace_tag_enforced()。
+            if not _workspace_tag_enforced():
+                logger.warning("[observe-only] RuleGate 本应拒绝：%s", reason)
+                return RuleGateResult(allowed=True)
+            return RuleGateResult(allowed=False, reason=reason)
 
         # bash/python → 统一升级为 TIGHT（不再仅限 PHI 工作区）
         if (

@@ -34,6 +34,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from prismclaw.engine.security.gate.routing.risk_router import (
+    _TIER_ORDER,
     DataClassification,
     Reversibility,
     SideEffectScope,
@@ -46,6 +47,18 @@ from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
 from prismclaw.schema.content.workspace import SandboxTier
 
 logger = logging.getLogger(__name__)
+
+
+def _tighten_tier(current: SandboxTier, override: SandboxTier | None) -> SandboxTier:
+    """合并配置档位与 RuleGate 的覆盖档位，取更严格的一方。
+
+    RuleGate 的 ``tier_override`` 是「这个工具至少应该用多严的档位」，
+    它只能收紧不能放宽：用户把工作区配成 STRICT 时，bash 的 TIGHT 覆盖
+    不得把断网降回共享网络。
+    """
+    if override is None:
+        return current
+    return override if _TIER_ORDER[override] > _TIER_ORDER[current] else current
 
 # 落盘引用（tr_/mc_/cb_）的文件名形如 ``<前缀>_<id>_<sha256[:12]>.txt``，其中 id 与
 # 哈希都可能被模型抄错。id（tool_use_id）在引用文本的 ``tool_use_id:`` 字段里另有一份，
@@ -205,6 +218,7 @@ class RuntimeExecutor:
         soft_timeout: int = 30,
         hard_timeout: int | None = None,
         workspace_root: str | None = None,
+        workspace_tag: object | None = None,
     ) -> dict[str, Any]:
         """执行 bash 命令。
 
@@ -229,12 +243,15 @@ class RuntimeExecutor:
             }
         effective_workspace = str(root)
 
-        # RuleGate: 入口静态规则校验
+        # RuleGate: 入口静态规则校验。
+        # workspace_tag 必须传入，否则 Rule 4（allow_external_write / EXTERNAL_WRITE
+        # 交叉校验）会因为 tag=None 直接放行——那正是它此前永不生效的原因。
         meta = get_tool_safety_meta("bash")
         gate_result = self._rule_gate.check(
             tool_name="bash",
             arguments={"command": command},
             meta=meta,
+            workspace_tag=workspace_tag,
             workspace_root=effective_workspace,
         )
         if not gate_result.allowed:
@@ -245,18 +262,15 @@ class RuntimeExecutor:
                 "timed_out": False,
                 "tier_used": tier.value,
             }
+        # 档位只能收紧、不能放宽：配置 STRICT 时，RuleGate 的 TIGHT 覆盖不得降档。
+        tier = _tighten_tier(tier, gate_result.tier_override)
 
-        # 网络检查（STRICT tier）
-        if self._sandbox_policy is not None:
-            net_check = self._sandbox_policy.check_network_access(tier)
-            if net_check:
-                return {
-                    "exit_code": -1,
-                    "stdout": "",
-                    "stderr": f"SandboxPolicy deny: {net_check}",
-                    "timed_out": False,
-                    "tier_used": tier.value,
-                }
+        # 注意：这里**不能**因 STRICT 档直接拒绝 bash。
+        # STRICT 的语义是「断网」，由 _build_bwrap_args 的 --unshare-net 在内核层
+        # 强制；命令本身照常执行。历史实现在此处调用 check_network_access()，
+        # 把「禁止联网」误实现成「禁止一切命令」，导致 restricted 容器连
+        # officecli 这类纯本地命令都跑不了（officecli 实测不需要网络）。
+        # 真正的联网操作（http_get）仍受 check_network_access 约束。
 
         # 构建沙箱上下文
         sandbox_ctx = SimpleNamespace(
@@ -574,7 +588,11 @@ class RuntimeExecutor:
     # ── http_get ──────────────────────────────────────────────────────
 
     async def http_get(
-        self, url: str, *, tier: SandboxTier = SandboxTier.STANDARD
+        self,
+        url: str,
+        *,
+        tier: SandboxTier = SandboxTier.STANDARD,
+        workspace_tag: object | None = None,
     ) -> dict[str, Any]:
         if not self._allow_net:
             return {"success": False, "error": "strict_deny_network"}
@@ -591,6 +609,7 @@ class RuntimeExecutor:
             tool_name="http_get",
             arguments={"url": url},
             meta=meta,
+            workspace_tag=workspace_tag,
         )
         if not gate_result.allowed:
             return {"success": False, "error": f"RuleGate deny: {gate_result.reason}"}

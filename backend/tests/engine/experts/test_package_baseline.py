@@ -89,7 +89,7 @@ async def test_shipped_expert_skills_have_stable_qualified_identities() -> None:
     ]
     identities = {(descriptor.expert_name, descriptor.manifest.name) for descriptor in descriptors}
 
-    assert len(descriptors) == len(identities) == 200
+    assert len(descriptors) == len(identities) == 202
     assert all(":" not in descriptor.manifest.name for descriptor in descriptors)
     assert {
         ("ai-law", "ai-law-playbook"),

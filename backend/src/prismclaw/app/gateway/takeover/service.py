@@ -17,6 +17,8 @@ from prismclaw.runtime.facade.execution import (
     recovery_probe_required,
     run_agent_stream,
 )
+from prismclaw.engine.security.gate.policies import WorkspaceTag
+from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import CustomEntry, generate_entry_id, now_iso
 
@@ -147,6 +149,35 @@ def resolve_takeover_workspace_path(state: object, *, session_id: str, workspace
 
     return resolve_workspace_dir(user_id, workspace_id)
 
+
+def _resolve_recovery_tier(eligibility: dict[str, Any], workspace_id: str) -> SandboxTier | None:
+    """恢复运行时沿用原工作区的沙箱档位。
+
+    取不到 user_id（非 web 会话）时返回 None，由 RunPreparer 退回 STANDARD——
+    与正常路径的缺省行为一致，不在此处假装知道档位。
+    """
+    user_id = session_user_id(str(eligibility.get("session_id") or ""))
+    if user_id is None:
+        return None
+
+    from prismclaw.app.web.routers.workspace import resolve_workspace_sandbox_tier
+
+    return resolve_workspace_sandbox_tier(user_id, workspace_id)
+
+
+def _resolve_recovery_tag(eligibility: dict[str, Any], workspace_id: str) -> WorkspaceTag | None:
+    """恢复运行时沿用原工作区的安全标签（容器路由 + 外部写权限）。
+
+    取不到 user_id 时返回 None：RuleGate 会跳过工作区交叉校验，容器路由退回
+    ``__default__``，与历史行为一致。
+    """
+    user_id = session_user_id(str(eligibility.get("session_id") or ""))
+    if user_id is None:
+        return None
+
+    from prismclaw.app.web.routers.workspace import resolve_workspace_tag
+
+    return resolve_workspace_tag(user_id, workspace_id)
 
 def _parse_takeover_task_name(name: str) -> tuple[str, str] | None:
     if not name.startswith("takeover:"):
@@ -720,6 +751,10 @@ async def spawn_takeover_recovery(
         agent_id="default",
         user_message="",
         sandbox_policy=_require_runtime_sandbox_policy(state),
+        # 恢复运行要沿用该工作区的档位，否则 STRICT 工作区的接管任务会
+        # 悄悄退回 STANDARD，断网承诺在恢复路径上失效。
+        sandbox_tier=_resolve_recovery_tier(eligibility, workspace_id),
+        workspace_tag=_resolve_recovery_tag(eligibility, workspace_id),
         request_id=run_id,
         recovery_run_id=run_id,
         recovery_owner_worker_id=str(eligibility.get("previous_owner_worker_id")),

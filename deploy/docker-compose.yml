@@ -75,6 +75,12 @@ services:
   # 卷。任一方先写就会创建 0755 目录，另一个 UID 随后写入直接 EPERM —— 表现
   # 为技能安装、依赖写入随机失败且难以定位。这里在业务容器启动前统一建目录并
   # 放开组/其他写权限；该卷只在容器之间共享，不含主机敏感数据。
+  #
+  # 同时预建 prismclaw-home 卷的 .prismclaw/assets 子目录：两个 runtime-agent
+  # 用 volume.subpath 只挂该子目录，而 subpath 要求目标路径**在挂载前已存在**，
+  # 否则 daemon 直接报 "cannot access path ... no such file or directory"。
+  # 该目录原本由 app 启动时 sync_prismclaw_home() 创建，但 agent 依赖
+  # service_healthy 才起 app —— 不预建就构成启动顺序死锁。
   runtime-init:
     image: alpine:3.20
     user: "0:0"
@@ -87,8 +93,13 @@ services:
         mkdir -p /runtime/skills/_default/node_modules
         mkdir -p /runtime/cache/pip /runtime/cache/npm /runtime/cache/uv
         chmod -R a+rwX /runtime
+        # agent 只读挂载点；属主交给 app 的 UID，容器内再 chown 一次
+        mkdir -p /home/.prismclaw/assets
+        chown -R 10001:10001 /home/.prismclaw
+        chmod -R a+rX /home/.prismclaw
     volumes:
       - prismclaw-runtime:/runtime
+      - prismclaw-home:/home
     restart: "no"
 
   # ── Runtime-Agent: default workspace (SafetyGate STANDARD tier) ────
@@ -128,11 +139,15 @@ services:
         condition: service_completed_successfully
     # bubblewrap 需要创建 user/mount namespace；Docker 默认 seccomp 会拦下
     # unshare/pivot_root。普通 Linux 宿主只需放宽 seccomp（不加 SYS_ADMIN）。
-    # 若你的宿主是 Docker Desktop（LinuxKit），bwrap 会在启动自检时失败，
-    # Runtime-Agent 按 fail-closed 拒绝启动，此时才需要额外加 cap_add: SYS_ADMIN。
+    # NET_ADMIN 是 --unshare-net（STRICT 档断网）建立独立 loopback 所必需，
+    # 缺它时 bwrap 报 "loopback: Failed RTM_NEWADDR"。
+    # 若宿主是 Docker Desktop（LinuxKit），bwrap 仍可能因 mount proc 被拒而
+    # 触发降级（自动改用 --ro-bind /proc），无需额外加 SYS_ADMIN。
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
+    cap_add:
+      - NET_ADMIN
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9001/health').status==200 else 1)"]
       interval: 15s
@@ -146,7 +161,9 @@ services:
     restart: unless-stopped
 
   # ── Runtime-Agent: restricted workspace (SafetyGate STRICT tier) ──
-  # 与 default 同一存储根，仅策略不同（无网络、禁 PID 命名空间）。
+  # 与 default 同一存储根，仅策略不同：STRICT 档断网（bwrap --unshare-net），
+  # 命令本身照常执行（officecli / python 等本地命令不受影响）。
+  # 注意不要据此认为「禁 PID 命名空间」——--unshare-pid 始终开启。
   runtime-agent-restricted:
     build:
       context: ..
@@ -174,11 +191,15 @@ services:
         condition: service_completed_successfully
     # bubblewrap 需要创建 user/mount namespace；Docker 默认 seccomp 会拦下
     # unshare/pivot_root。普通 Linux 宿主只需放宽 seccomp（不加 SYS_ADMIN）。
-    # 若你的宿主是 Docker Desktop（LinuxKit），bwrap 会在启动自检时失败，
-    # Runtime-Agent 按 fail-closed 拒绝启动，此时才需要额外加 cap_add: SYS_ADMIN。
+    # NET_ADMIN 是 --unshare-net（STRICT 档断网）建立独立 loopback 所必需，
+    # 缺它时 bwrap 报 "loopback: Failed RTM_NEWADDR"。
+    # 若宿主是 Docker Desktop（LinuxKit），bwrap 仍可能因 mount proc 被拒而
+    # 触发降级（自动改用 --ro-bind /proc），无需额外加 SYS_ADMIN。
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
+    cap_add:
+      - NET_ADMIN
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9001/health').status==200 else 1)"]
       interval: 15s
@@ -194,7 +215,12 @@ services:
   # ── web-search-mcp: standalone MCP web search/fetch service ───────
   # Serves the single `search` tool over streamable-http; not published
   # to the host — only the prismclaw app reaches it via the compose network.
+  #
+  # 归属 `mcp` profile：默认由 .env 的 COMPOSE_PROFILES=mcp 激活（单机联网形态）。
+  # 形态 B（MCP 部署在另一台机）清空 COMPOSE_PROFILES，并把 WEB_SEARCH_MCP_URL
+  # 指向对端；形态 C（气隙）两者都留空。
   web-search-mcp:
+    profiles: ["mcp"]
     build:
       context: ../mcp_servers/web-search-mcp
       dockerfile: Dockerfile
@@ -240,7 +266,11 @@ services:
       PRISMCLAW_RUNTIME_AGENT_URLS: '{"default-v1":"http://runtime-agent-default:9001","restricted-v1":"http://runtime-agent-restricted:9001"}'
       PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
       # web-search-mcp (streamable-http, token authenticated)
-      WEB_SEARCH_MCP_URL: http://web-search-mcp:9002/mcp
+      # 形态 A 不设该变量 → 落到 compose 内服务名；形态 B 在 .env 指向对端；
+      # 形态 C 显式留空 → 该 MCP 连接判定为 failed 并 warn，不阻断启动。
+      # 必须用 `-` 而非 `:-`：`:-` 会把「显式留空」也当成未设置并回填默认值，
+      # 气隙形态就会在不知不觉中仍然指向本地服务。
+      WEB_SEARCH_MCP_URL: ${WEB_SEARCH_MCP_URL-http://web-search-mcp:9002/mcp}
       WEB_SEARCH_MCP_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
       # P10-OBS-01: structured JSON logs in production containers
       PRISMCLAW_LOG_FORMAT: json
@@ -273,6 +303,9 @@ services:
         condition: service_healthy
       web-search-mcp:
         condition: service_healthy
+        # 形态 B/C 下本机不启动 web-search-mcp（profile 未激活），
+        # required:false 让 depends_on 不再因此报错。需 compose >= 2.20。
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)"]
       interval: 15s

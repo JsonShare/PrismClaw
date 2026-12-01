@@ -526,7 +526,7 @@ services:
 | Runtime-Agent 容器 | template_id | SandboxTier | 网络策略 | 适用场景 |
 |---|---|---|---|---|
 | `runtime-agent-default` | `default-v1` | STANDARD | 共享网络 + 代理白名单 | 通用办公 |
-| `runtime-agent-restricted` | `restricted-v1` | STRICT | 完全断网（`PRISMCLAW_ALLOW_NET=false`） | 医疗 PHI / 高敏感 |
+| `runtime-agent-restricted` | `restricted-v1` | STRICT | 完全断网（`--unshare-net`），命令仍可执行 | 医疗 PHI / 高敏感 |
 
 **HMAC 配置**：
 
@@ -539,7 +539,16 @@ services:
 
 **template_id 路由**：主应用根据工作区 `kind` 选择对应 `template_id`，从 `PRISMCLAW_RUNTIME_AGENT_URLS` 查询对应 Runtime-Agent URL，HMAC 签名后 HTTP POST。
 
-**双层隔离**：Runtime-Agent 容器自身通过 Docker namespace 实现文件系统/进程隔离（`PRISMCLAW_WORKSPACE_ID` 限定请求范围）；容器内 `RuntimeExecutor` 还会调用 `BwrapPolicy.wrap_bash_command()` 进行 bwrap 内核级隔离（前提是 Runtime-Agent 镜像已安装 bubblewrap，当前 `Dockerfile.runtime-agent` 默认未安装——若需启用，在 Dockerfile 中追加 `RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap && rm -rf /var/lib/apt/lists/*`，并配置 `security_opt: - seccomp=unconfined`）。未安装 bwrap 时 Runtime-Agent 自动降级为容器级隔离（`_resolve_sandbox_policy()` 返回 `None`，记 warning）。
+**STRICT 档语义（`runtime-agent-restricted`）**：断网，但**命令照常执行**。
+
+- 断网由 bwrap 的 `--unshare-net` 在内核层强制，实测沙箱内 `ip addr` 无任何 `inet` 地址
+- `officecli`、python 脚本等纯本地命令在该档位正常工作（officecli 实测断网下生成 5113 字节 docx）
+- 只有真正的联网入口（`http_get`）会被 `check_network_access()` 拒绝
+- ⚠️ 不要把「禁止联网」理解成「禁止执行命令」——历史实现曾这样误拦 bash，导致该档位除文件读写外几乎不可用
+
+`--unshare-net` 需要 `NET_ADMIN` 能力。compose 现有的 `seccomp=unconfined` + `apparmor=unconfined` 在普通 Linux 宿主上足够；Docker Desktop 上若 STRICT 容器启动失败，补 `cap_add: [SYS_ADMIN, NET_ADMIN]`。
+
+**双层隔离**：Runtime-Agent 容器自身通过 Docker namespace 实现文件系统/进程隔离（`PRISMCLAW_WORKSPACE_ID` 限定请求范围）；容器内 `RuntimeExecutor` 还会调用 `BwrapPolicy.wrap_bash_command()` 进行 bwrap 内核级隔离（`Dockerfile.runtime-agent` 已安装 bubblewrap 与 libicu72，并内置 officecli）。
 
 ### 4.6 workspace_root 传递链
 

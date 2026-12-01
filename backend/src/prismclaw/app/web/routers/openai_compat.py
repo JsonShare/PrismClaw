@@ -14,6 +14,10 @@ from pydantic import BaseModel
 from prismclaw.app.auth import resolve_profile
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.session_router import SessionRouter
+from prismclaw.app.web.routers.workspace import (
+    resolve_workspace_sandbox_tier,
+    resolve_workspace_tag,
+)
 from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.infra.settings import WebSettings
 from prismclaw.schema.agent.types import RunRequest
@@ -110,6 +114,8 @@ async def chat_completions(
         user_id=user_id,
         user_profile=user_profile,
         sandbox_policy=_sandbox_policy,
+        sandbox_tier=resolve_workspace_sandbox_tier(user_id, "default"),
+        workspace_tag=resolve_workspace_tag(user_id, "default"),
     )
 
     if body.stream:

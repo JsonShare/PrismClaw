@@ -14,9 +14,15 @@ from pydantic import BaseModel
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web._routes_helpers import _clean_workspace_id
 from prismclaw.app.web.deps import get_web_deps
+from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.infra.workspace_paths import resolve_user_root
+from prismclaw.schema.content.workspace import SandboxTier
 
 logger = logging.getLogger(__name__)
+
+# 合法档位值：与 SandboxTier 保持单一来源，避免 JSON 里写入无法解析的档位。
+_VALID_TIER_VALUES = frozenset(t.value for t in SandboxTier)
+_DEFAULT_TIER_VALUE = SandboxTier.STANDARD.value
 
 # ---------------------------------------------------------------------------
 # Workspace constants
@@ -72,8 +78,9 @@ def _workspace_meta_file(user_root: Path) -> Path:
 def _load_workspace_meta(user_root: Path) -> dict[str, dict[str, str]]:
     """Return cloud workspace metadata keyed by workspace id.
 
-    Each value carries ``name`` and ``created_at_ms`` (both stored as strings
-    for JSON stability). Missing/corrupt files yield an empty dict.
+    Each value may carry ``name``, ``created_at_ms`` and ``sandbox_tier``
+    (all stored as strings for JSON stability). Missing/corrupt files yield
+    an empty dict.
     """
     p = _workspace_meta_file(user_root)
     if not p.is_file():
@@ -103,6 +110,9 @@ def _load_workspace_meta(user_root: Path) -> dict[str, dict[str, str]]:
                 created_num = None
             if created_num is not None and created_num >= 0:
                 item["created_at_ms"] = str(int(created_num))
+        tier_value = v.get("sandbox_tier")
+        if isinstance(tier_value, str) and tier_value in _VALID_TIER_VALUES:
+            item["sandbox_tier"] = tier_value
         if item:
             out[k] = item
     return out
@@ -113,6 +123,35 @@ def _save_workspace_meta(user_root: Path, meta: dict[str, dict[str, str]]) -> No
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = {"workspaces": meta, "updated_at_ms": int(time.time() * 1000)}
     p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def resolve_workspace_sandbox_tier(user_id: str, workspace_id: str) -> SandboxTier:
+    """解析工作区配置的沙箱档位。
+
+    这是「工作区 → 档位」的**唯一权威解析点**：chat_runner 等 delivery 层
+    一律经它取档位，不要在别处直接读 ``workspaces.json``。
+
+    内部委托 :func:`build_workspace_tag`，保证档位与 ``template_id`` 由同一
+    份元数据、同一套映射推导出来，不会出现「STRICT 档却路由到 default 容器」。
+    """
+    return resolve_workspace_tag(user_id, workspace_id).sandbox_tier
+
+
+def resolve_workspace_tag(user_id: str, workspace_id: str) -> WorkspaceTag:
+    """解析工作区的完整安全标签（档位 + 容器模板 + 写权限标志）。
+
+    **运行期唯一权威构造点**：``RunRequest.workspace_tag`` 由 delivery 层经此
+    获得，下游 ``ws_kind()``（容器路由）、``RuleGate``（外部写拦截）、
+    bwrap（隔离档位）全部从同一对象取值。
+    """
+    from prismclaw.engine.security.gate.workspace_tag_factory import build_workspace_tag
+
+    meta = _load_workspace_meta(resolve_user_root(user_id))
+    return build_workspace_tag(
+        workspace_id=workspace_id,
+        owner_id=user_id,
+        meta=meta.get(workspace_id),
+    )
 
 
 def _workspace_created_ms(entry: dict[str, str], ws_dir: Path) -> float:
@@ -146,6 +185,7 @@ def _workspace_created_ms(entry: dict[str, str], ws_dir: Path) -> float:
 class WorkspaceItem(BaseModel):
     id: str
     name: str
+    sandbox_tier: str = _DEFAULT_TIER_VALUE
 
 
 class WorkspacesResponse(BaseModel):
@@ -155,6 +195,7 @@ class WorkspacesResponse(BaseModel):
 class CreateWorkspaceRequest(BaseModel):
     id: str
     name: str | None = None
+    sandbox_tier: str | None = None
 
 
 class CreateWorkspaceResponse(BaseModel):
@@ -215,7 +256,13 @@ async def list_workspaces(
                 continue
             entry = meta.get(wid, {})
             name = entry.get("name") or wid
-            custom.append((_workspace_created_ms(entry, p), WorkspaceItem(id=wid, name=name)))
+            tier = entry.get("sandbox_tier") or _DEFAULT_TIER_VALUE
+            custom.append(
+                (
+                    _workspace_created_ms(entry, p),
+                    WorkspaceItem(id=wid, name=name, sandbox_tier=tier),
+                )
+            )
 
     custom.sort(key=lambda t: (t[0], t[1].name.lower()))
     items.extend(item for _, item in custom)
@@ -372,12 +419,26 @@ async def create_workspace(
     ws_dir.mkdir(parents=True, exist_ok=True)
 
     name = payload.name.strip() if isinstance(payload.name, str) and payload.name.strip() else wid
+    # 档位：未指定 → STANDARD；指定了非法值 → 400，拒绝静默回退。
+    tier = _DEFAULT_TIER_VALUE
+    if payload.sandbox_tier is not None:
+        if payload.sandbox_tier not in _VALID_TIER_VALUES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"invalid sandbox_tier '{payload.sandbox_tier}'; "
+                f"expected one of {sorted(_VALID_TIER_VALUES)}",
+            )
+        tier = payload.sandbox_tier
     # Persist display metadata so the friendly name survives restarts instead
     # of degrading to the raw directory id on next list.
     meta = _load_workspace_meta(user_root)
-    meta[wid] = {"name": name, "created_at_ms": str(int(time.time() * 1000))}
+    meta[wid] = {
+        "name": name,
+        "created_at_ms": str(int(time.time() * 1000)),
+        "sandbox_tier": tier,
+    }
     _save_workspace_meta(user_root, meta)
-    return CreateWorkspaceResponse(workspace=WorkspaceItem(id=wid, name=name))
+    return CreateWorkspaceResponse(workspace=WorkspaceItem(id=wid, name=name, sandbox_tier=tier))
 
 
 @workspace_router.delete("/workspaces/{workspace_id}")

@@ -65,7 +65,7 @@
 | `wrap_bash_command(cmd, ctx)` | 包装 bash 命令，返回 `(bwrap_path, [args..., /bin/sh, -c, cmd])` |
 | `wrap_mcp_stdio(params, server_name, sandbox_config)` | 包装 MCP stdio 进程 |
 | `validate_path(path, tier, workspace_root)` | 路径校验（工作区内允许、系统只读允许、其余拒绝） |
-| `check_network_access(tier)` | STRICT tier 禁止网络 |
+| `check_network_access(tier)` | STRICT 档禁止**联网类**操作（如 `http_get`）；不拦截 bash |
 
 **`_build_bwrap_args()`** — per-user bwrap 参数生成：
 
@@ -74,10 +74,84 @@
 | `--ro-bind /usr /usr` | 系统目录只读挂载 |
 | `--bind workspace_root /workspace` | 用户工作区读写挂载 |
 | `--tmpfs /tmp` | 隔离临时目录 |
-| `--unshare-pid` | 进程隔离 |
+| `--unshare-pid` | 进程隔离（与 `/proc` 探测共用常量，见下） |
 | `--die-with-parent` | 父进程退出时子进程退出 |
 | `--unshare-net` / `--share-net` | STRICT 断网 / 其他共享 |
 | `--clearenv` + `--setenv` 白名单 | 环境变量清零+白名单注入 |
+
+**`/proc` 挂载探测 `_proc_mount_mode()`：** Docker（尤其 Desktop 的 LinuxKit）可能拒绝在沙箱内 mount proc。启动时探测一次，按三级降级选择可用形态：
+
+| 形态 | bwrap 参数 | 说明 |
+|------|------------|------|
+| `mount` | `--proc /proc` | 全新 procfs，pid 视图与沙箱进程一致，最干净 |
+| `bind` | `--ro-bind /proc /proc` | mount 被拒时的回退；代价是暴露外层 pid 视图 |
+| `none` | 无 | 两者都不可用，依赖 procfs 的进程必然失败 |
+
+**注意**：`--proc` 失败**不等于**沙箱能看到容器自身的 `/proc`。bwrap 会把 `/proc` 建成空目录，.NET/officecli、`ps` 等进程直接崩溃（实测 `Failed to create CoreCLR, HRESULT: 0x8007000E`）。因此必须继续尝试 `--ro-bind`，不能直接放弃。
+
+**探测参数必须与实际 wrap 完全一致**：探测命令与 `_build_bwrap_args()` 共用 `_PROC_PROBE_UNSHARE_FLAGS`（`--unshare-pid`）。历史缺陷是探测用了更严格的 `--unshare-all`，把「user namespace 受限」误判为「proc 不可用」。回归用例 `test_proc_probe_shares_unshare_flags_with_real_wrap` 锁死二者一致性。
+
+**STRICT 档语义：断网，但命令照常执行。**
+
+断网由 `_build_bwrap_args()` 的 `--unshare-net` 在内核层强制；`check_network_access()` 只用于拒绝 `http_get` 这类真正的联网入口，**不得**在 bash 入口拦截。
+
+> 历史缺陷：`RuntimeExecutor.bash()` 曾在执行前调用 `check_network_access(tier)`，把「禁止联网」误实现成「禁止一切命令」，导致 `runtime-agent-restricted` 容器连 `officecli`、python 脚本这类纯本地命令都返回 `strict_deny_network`。officecli 实测不需要网络，一刀切拒绝让该档位的绝大部分能力失效。
+
+**已验证（Docker，`--network none` + `SYS_ADMIN`/`NET_ADMIN`/`apparmor=unconfined`）**：
+
+| 验证项 | 结果 |
+|---|---|
+| 断网容器内 `officecli create` | exit 0，生成 5111 字节 docx |
+| STRICT 沙箱内（`--unshare-net`）`officecli create` | exit 0，生成 5113 字节 docx |
+| 沙箱内 `ip addr` 的 inet 计数 | 0（确认已断网） |
+| STRICT 档 `http_get` | 拒绝，`strict_deny_network` |
+| `--proc /proc`（权限充分时） | 可用，`proc_mode = mount` |
+
+注：`--unshare-net` 需要 `NET_ADMIN` 能力；只放宽 seccomp 不足（报 `Creating new namespace failed: Operation not permitted`），仅加 `SYS_ADMIN` 也不足。compose 现有 `security_opt` 中 `seccomp=unconfined` + `apparmor=unconfined` 在普通 Linux 宿主上足够，Docker Desktop 上若 STRICT 容器启动失败需补 `cap_add: [SYS_ADMIN, NET_ADMIN]`。
+
+#### 档位传递链路（工作区配置 → executor）
+
+STRICT 要真正生效，tier 必须从工作区配置一路传到 `RuntimeExecutor`。权威路径只有一条：
+
+```
+workspaces.json（持久化：sandbox_tier 等）
+  → resolve_workspace_tag(user_id, workspace_id)   # app/web/routers/workspace.py
+    → build_workspace_tag(...)                     # gate/workspace_tag_factory.py（唯一构造点）
+      → WorkspaceTag { sandbox_tier, template_id, allow_external_write, ... }
+        → RunRequest.workspace_tag（chat_runner / openai_compat / takeover）
+          → _resolve_workspace_tag(request)        # execution/loop/preparer.py
+            → ToolContext.workspace_tag
+              ├─ ws_kind() → template_id           # 容器路由
+              ├─ RuleGate Rule 4                   # 外部写拦截 / tier_override
+              └─ current_sandbox_tier → bwrap      # --unshare-net
+```
+
+| 环节 | 文件 | 缺省行为 |
+|---|---|---|
+| 构造 | `build_workspace_tag` | 缺字段 → `standard` / `default-v1` / `allow_external_write=false` |
+| 序列化 | `serialize_workspace_tag` | 只传 RuleGate 与路由真正读的字段 |
+| 反序列化 | `deserialize_workspace_tag` | 非 dict → None（RuleGate 跳过 Rule 4） |
+| 归一 | `_resolve_request_sandbox_tier` | 非法 → `STANDARD`（warn） |
+| 收紧 | `_tighten_tier` | `max(配置, RuleGate 覆盖)`，**只升不降** |
+
+**`template_id` 由 `sandbox_tier` 推导**（`TIER_TO_TEMPLATE`），不独立配置——避免
+「tier=strict 却路由到联网容器」的错配。TIGHT 与 STANDARD 共用 `default-v1` 容器。
+
+**RuleGate Rule 4 灰度**：`PRISMCLAW_WORKSPACE_TAG_ENFORCE`，默认 `false`（只记
+`[observe-only]` warn）。原因见下节「已知缺口」。
+
+> **历史缺陷（已修）**：这条链路此前**完全没接线**——`WorkspaceTag` 全仓零实例化，
+> `RunRequest` 没有 tag、`workspaces.json` 没有档位字段，`current_sandbox_tier`
+> 恒为 STANDARD，`ws_kind()` 恒返回 `"__default__"`。restricted 容器从未被路由到。
+
+#### 已知缺口：打开 Rule 4 拦截前必须先补工具分类
+
+`get_tool_safety_meta()` 对**未注册**工具返回 fail-closed 元数据
+（`EXTERNAL_IRREVERSIBLE`），而 `http_get` / `write_file` / `send_email` 都不在
+`_BUILTIN_SAFETY_META` 里。实测：一旦 `PRISMCLAW_WORKSPACE_TAG_ENFORCE=true`，
+**连工作区内写文件都会被拒绝**。
+
+因此在补齐内置工具的 `SideEffectScope` 之前，该开关必须保持 `false`。
 
 **硬编码安全底线 `_HARDCODED_DENY_BIND`：** `/root`, `/home`, `/etc/ssh`, `/etc/shadow`, `/etc/ssl/private`, `/var/lib/docker`, `/var/lib/kubelet`
 

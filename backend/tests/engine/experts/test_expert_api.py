@@ -509,14 +509,14 @@ async def test_skill_list_base_group_contains_all_shipped_global_skills(
 
     assert response.status_code == 200
     base = next(group for group in response.json() if group["expert_name"] == "base")
-    assert len(base["skills"]) == 15
+    assert len(base["skills"]) == 14
     assert {skill["id"] for skill in base["skills"]} == {
         skill.name for skill in result.global_skills
     }
 
     listed = client.get("/api/skills/list")
     assert listed.status_code == 200
-    assert len(listed.json()) == 15
+    assert len(listed.json()) == 14
     assert {skill["id"] for skill in listed.json()} == {
         skill.name for skill in result.global_skills
     }

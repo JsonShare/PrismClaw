@@ -34,20 +34,3 @@ domains:
         label: 医学知识库
         group: 临床业务
         icon_asset: assets/icons/knowledge.svg
-
-  legal:
-    enabled: true
-    label: 法律工作台
-
-    backend_path: backend/src/subpackages/legal
-    frontend_path: subpackages/legal
-
-    menus:
-      - key: contract
-        label: 合同审查
-        group: 法律合同
-        icon_asset: assets/icons/contract.svg
-      - key: compliance
-        label: 合规检查
-        group: 法律合同
-        icon_asset: assets/icons/compliance.svg

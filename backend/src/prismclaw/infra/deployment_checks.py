@@ -10,19 +10,29 @@
   分发的权威源，宿主机与容器都必然有；为空即说明同步链路坏了，没有合理降级。
 * :func:`validate_runtime_volume` —— 仅容器内执行。宿主机允许 runtime 回落到
   ``~/.prismclaw/runtime``，此时「卷未挂载」不是错误。
+* :func:`validate_officecli` —— 仅容器内执行。officecli 只在 runtime-agent 镜像
+  内安装，宿主机开发不保证有，强校验会阻断本地开发。
 """
 
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 __all__ = [
     "DeploymentCheckError",
     "is_container",
     "validate_assets",
+    "validate_officecli",
     "validate_runtime_volume",
 ]
+
+# 技能正文只承诺 ``v1.0.137+`` 可用，这是可接受的最低版本。
+_OFFICECLI_MIN_VERSION = (1, 0, 137)
 
 
 class DeploymentCheckError(RuntimeError):
@@ -89,3 +99,130 @@ def validate_runtime_volume(runtime_root: Path) -> None:
             f"runtime 卷不可写（{runtime_root}）：{error}。"
             "UID 不匹配时先运行 compose 的 runtime-init 服务对齐权限。"
         )
+
+
+def _parse_version(raw: str) -> tuple[int, ...] | None:
+    """从 ``officecli --version`` 输出里抽出第一段数字版本号。"""
+    for token in raw.replace("\n", " ").split():
+        cleaned = token.lstrip("vV")
+        head = cleaned.split("-")[0].split("+")[0]
+        parts = head.split(".")
+        if all(part.isdigit() for part in parts) and parts:
+            return tuple(int(part) for part in parts)
+    return None
+
+
+def validate_officecli(
+    sandbox_policy: object,
+    workspace_root: Path,
+    *,
+    tier_name: str = "standard",
+) -> None:
+    """校验 officecli 可用且能在沙箱内真正跑通；宿主机直接返回。
+
+    三段检查缺一不可，任何一段失败都中止启动：
+
+    1. ``shutil.which`` 能找到二进制——镜像漏装时这里就暴露；
+    2. ``--version`` 可执行且不低于技能要求的下限——libicu 缺失时 CoreCLR
+       起不来，报错是误导性的 ``0x8007000E``，提前拦下；
+    3. **经沙箱实际创建一次文档**——裸跑通过不代表沙箱内通过。沙箱缺
+       ``/proc`` 时 officecli 一定崩，而第 2 段裸跑无法发现。
+
+    Args:
+        sandbox_policy: ``wrap_bash_command`` 可用的沙箱策略；None 表示无隔离
+        workspace_root: 沙箱内 /workspace 对应的宿主路径（探针文件落在这里）
+        tier_name: 沙箱档位名，需与 ``SandboxTier`` 取值一致
+
+    Raises:
+        DeploymentCheckError: 容器内任一段检查失败
+    """
+    if not is_container():
+        return
+
+    binary = shutil.which("officecli")
+    if binary is None:
+        raise DeploymentCheckError(
+            "officecli 未安装：$PATH 上找不到 officecli。"
+            "runtime-agent 镜像必须内置该二进制（deploy/Dockerfile.runtime-agent），"
+            "否则全部 officecli 系列技能（docx/xlsx/pptx 等）都会在调用时才失败。"
+        )
+
+    try:
+        version_proc = subprocess.run(
+            [binary, "--version"], capture_output=True, timeout=30, check=False
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise DeploymentCheckError(
+            f"officecli --version 执行失败：{exc}。"
+            "常见原因是镜像缺少 libicu（.NET 运行时硬依赖），"
+            "报错可能表现为 CoreCLR 0x8007000E。"
+        ) from exc
+
+    if version_proc.returncode != 0:
+        detail = version_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise DeploymentCheckError(
+            f"officecli --version 退出码 {version_proc.returncode}：{detail or '无输出'}。"
+            "常见原因是镜像缺少 libicu（.NET 运行时硬依赖）。"
+        )
+
+    version_raw = version_proc.stdout.decode("utf-8", errors="replace").strip()
+    parsed = _parse_version(version_raw)
+    if parsed is None:
+        raise DeploymentCheckError(f"无法解析 officecli 版本号：{version_raw!r}")
+    if parsed < _OFFICECLI_MIN_VERSION:
+        raise DeploymentCheckError(
+            f"officecli 版本过低：{version_raw} < 要求 "
+            f"{'.'.join(str(p) for p in _OFFICECLI_MIN_VERSION)}。"
+        )
+
+    # 第三段：必须在沙箱里真实创建一次文档。裸跑通过不代表沙箱内通过。
+    workspace_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="officecli-probe-", dir=workspace_root) as tmp:
+        probe_dir = Path(tmp)
+        # 沙箱内路径 = /workspace/<相对 workspace_root 的部分>/<probe 目录名>
+        relative = probe_dir.relative_to(workspace_root)
+        sandbox_probe_path = f"/workspace/{relative}/probe.docx"
+        command = f"officecli create {sandbox_probe_path}"
+
+        if sandbox_policy is None:
+            raise DeploymentCheckError(
+                "PRISMCLAW_SANDBOX_ENFORCE 关闭时无法验证 officecli 在沙箱内的可用性。"
+                "生产部署必须开启沙箱，否则跳过自检会把缺 /proc 的问题留到运行时。"
+            )
+
+        from prismclaw.schema.content.workspace import SandboxTier
+
+        try:
+            tier = SandboxTier(tier_name)
+        except ValueError as exc:
+            valid = ", ".join(t.value for t in SandboxTier)
+            raise DeploymentCheckError(
+                f"无效的沙箱档位 {tier_name!r}；可选值：{valid}。"
+                "请检查 PRISMCLAW_ALLOW_NET 等档位推导来源。"
+            ) from exc
+
+        ctx = SimpleNamespace(
+            workspace_root=str(workspace_root),
+            sandbox_tier=tier,
+        )
+        executable, args = sandbox_policy.wrap_bash_command(command, ctx)
+        try:
+            probe_proc = subprocess.run(
+                [executable, *args], capture_output=True, timeout=120, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise DeploymentCheckError(
+                f"officecli 沙箱内探针无法执行：{exc}（命令：{command}）"
+            ) from exc
+
+        created = probe_dir / "probe.docx"
+        if probe_proc.returncode != 0 or not created.is_file() or created.stat().st_size == 0:
+            stderr = probe_proc.stderr.decode("utf-8", errors="replace").strip()
+            tail = stderr[-800:] if stderr else "无 stderr"
+            raise DeploymentCheckError(
+                "officecli 在沙箱内无法创建文档"
+                f"（退出码 {probe_proc.returncode}，产出 {created} 不存在或为空）。"
+                f"命令：{command}\n沙箱输出：{tail}\n"
+                "若报 CoreCLR 0x8007000E，先查沙箱是否缺 /proc"
+                "（bwrap 的 _proc_mount_supported 探测参数必须与实际 wrap 一致）。"
+            )

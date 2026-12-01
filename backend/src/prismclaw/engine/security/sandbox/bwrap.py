@@ -53,28 +53,88 @@ def _resolve_runtime_root() -> Path | None:
         return None
 
 
-@lru_cache(maxsize=1)
-def _proc_mount_supported() -> bool:
-    """探测当前环境是否允许在 sandbox 内挂载 /proc。
+# 探测命令与真实 wrap 必须使用同一组 unshare 参数，否则探测结果没有参考价值。
+# 历史缺陷：探测用 ``--unshare-all``（Docker Desktop 下含 user ns 必然失败），
+# 真实 wrap 用 ``--unshare-pid`` —— 探测误判为「不支持」→ 沙箱内永远没有 /proc
+# → 所有依赖 procfs 的子进程（.NET / officecli / ps 等）都起不来。
+_PROC_PROBE_UNSHARE_FLAGS: tuple[str, ...] = ("--unshare-pid",)
 
-    Docker（尤其 Desktop 的 LinuxKit）即使给了 SYS_ADMIN + seccomp/apparmor
-    unconfined，仍可能返回 "Can't mount proc on /newroot/proc: Operation not
-    permitted"。这个探测只做一次，不支持就不加 ``--proc``，退回容器自身的
-    只读 /proc 视图——可见性不变，但沙箱里每条命令都能正常执行。
-    """
-    bwrap = shutil.which("bwrap")
-    if bwrap is None:
-        return False
+# 沙箱内 /proc 的三种可用形态，按优先级降级：
+#   mount — 挂载全新 procfs（`--proc`），pid 视图与沙箱进程一致，最干净；
+#   bind  — 把容器自身的 /proc 只读映射进去（`--ro-bind`）。Docker Desktop 的
+#           LinuxKit 即便给了 SYS_ADMIN 也拒绝 mount proc，但允许 ro-bind。
+#           代价是暴露外层 pid 视图（进程列表可被沙箱读到）。
+#   none  — 两者都不可用。沙箱内没有 /proc，任何依赖 procfs 的进程都会崩。
+PROC_MODE_MOUNT = "mount"
+PROC_MODE_BIND = "bind"
+PROC_MODE_NONE = "none"
+
+
+def _proc_probe_command(bwrap: str, proc_args: tuple[str, ...]) -> list[str]:
+    """构造 /proc 探测命令；unshare 参数与 ``_build_bwrap_args`` 共用常量。"""
+    return [
+        bwrap,
+        *_PROC_PROBE_UNSHARE_FLAGS,
+        "--ro-bind",
+        "/",
+        "/",
+        *proc_args,
+        "true",
+    ]
+
+
+def _probe_proc_args(bwrap: str, proc_args: tuple[str, ...]) -> bool:
     try:
         probe = subprocess.run(
-            [bwrap, "--unshare-all", "--ro-bind", "/", "/", "--proc", "/proc", "true"],
+            _proc_probe_command(bwrap, proc_args),
             capture_output=True,
             timeout=10,
         )
     except (OSError, subprocess.SubprocessError):
-        logger.debug("bwrap proc 挂载探测失败", exc_info=True)
+        logger.debug("bwrap proc 探测失败：%s", proc_args, exc_info=True)
         return False
     return probe.returncode == 0
+
+
+@lru_cache(maxsize=1)
+def _proc_mount_mode() -> str:
+    """探测沙箱内 /proc 的最佳可用形态，按 mount → bind → none 降级。
+
+    注意：``--proc`` 失败时沙箱内**并没有**「容器自身的只读 /proc 视图」——
+    bwrap 会把 /proc 建成空目录，任何读 procfs 的进程（.NET/officecli、ps）
+    都会失败（实测报 ``Failed to create CoreCLR, HRESULT: 0x8007000E``）。所以
+    不能直接放弃，必须再试 ``--ro-bind /proc /proc``。
+
+    **探测命令的 unshare 参数必须与实际 wrap 完全一致**（见
+    ``_PROC_PROBE_UNSHARE_FLAGS``）：用更严格的 ``--unshare-all`` 探测会把
+    「user namespace 受限」误判成「proc 不可用」。改这里必须同步改
+    ``_build_bwrap_args``。
+    """
+    bwrap = shutil.which("bwrap")
+    if bwrap is None:
+        return PROC_MODE_NONE
+    if _probe_proc_args(bwrap, ("--proc", "/proc")):
+        return PROC_MODE_MOUNT
+    if _probe_proc_args(bwrap, ("--ro-bind", "/proc", "/proc")):
+        logger.debug("bwrap 无法挂载 proc，降级为 ro-bind 容器 /proc")
+        return PROC_MODE_BIND
+    logger.debug("bwrap 无法在沙箱内提供 /proc，依赖 procfs 的进程将不可用")
+    return PROC_MODE_NONE
+
+
+def _proc_mount_supported() -> bool:
+    """沙箱内是否存在可用的 /proc（mount 或 bind 形态任一）。"""
+    return _proc_mount_mode() != PROC_MODE_NONE
+
+
+def _proc_bwrap_args() -> list[str]:
+    """按探测结果生成 /proc 相关参数；none 形态不传任何参数。"""
+    mode = _proc_mount_mode()
+    if mode == PROC_MODE_MOUNT:
+        return ["--proc", "/proc"]
+    if mode == PROC_MODE_BIND:
+        return ["--ro-bind", "/proc", "/proc"]
+    return []
 
 
 class BwrapCommandTooLongError(RuntimeError):
@@ -240,7 +300,13 @@ class BwrapPolicy:
         return f"path_outside_workspace: {path} outside {workspace_root}"
 
     def check_network_access(self, tier: SandboxTier) -> str | None:
-        """检查网络访问权限。STRICT tier 禁止网络。"""
+        """STRICT 档禁止**联网类**操作（如 http_get）。
+
+        注意：这**不是** bash 的执行闸门。STRICT 的断网由
+        ``_build_bwrap_args`` 里的 ``--unshare-net`` 在内核层强制，bash 命令
+        照常执行——大量本地命令（officecli、python 脚本、文本处理）并不需要
+        网络，一刀切拒绝会让 restricted 容器的绝大部分能力失效。
+        """
         if tier == SandboxTier.STRICT:
             return "strict_deny_network"
         return None
@@ -337,13 +403,16 @@ class BwrapPolicy:
                 # ── 虚拟文件系统 ──
                 # Docker（含 Desktop 的 LinuxKit）可能拒绝在 sandbox 内 mount proc，
                 # 实测报 "Can't mount proc on /newroot/proc: Operation not permitted"。
-                # 不支持时退回容器自身的只读 /proc 视图：可见性不变，但不会让每条
-                # 命令都失败。
-                *(["--proc", "/proc"] if _proc_mount_supported() else []),
+                # 此时降级为 ro-bind 容器自身的 /proc：mount 失败并不等于「沙箱内
+                # 能看到容器 /proc」——不加任何参数时沙箱里 /proc 是空的，.NET /
+                # officecli / ps 全部起不来。三种形态见 _proc_mount_mode()。
+                *_proc_bwrap_args(),
                 "--dev",
                 "/dev",
                 # ── 进程隔离 ──
-                "--unshare-pid",
+                # 与 _proc_probe_command 共用常量：探测参数若与实际 wrap 漂移，
+                # /proc 探测就会失去意义。
+                *_PROC_PROBE_UNSHARE_FLAGS,
                 "--die-with-parent",
                 "--chdir",
                 "/workspace",
