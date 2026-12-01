@@ -388,10 +388,9 @@ class AgentRunnerDeps:
     persistence: PersistenceContextProtocol = field(default_factory=PersistenceBundle)
     worker_id: str | None = field(default=None)
     # Web 渠道的会话队列，用于 AskUserQuestion 等人机交互的「执行中途暂停-续跑」。
-    # 非交互渠道（CLI / 测试 / 子代理）为 None，即「无头执行」：
-    # 无法暂停等人，因此 AskUserQuestion 这类 requires_interactive_user 的工具
-    # 会被 HeadlessModeReducer 直接从模型的工具清单中摘除（不可见、不可调用）。
-    # 定时任务已复用 Web 主链路、持有队列，不属此类。
+    # 为 None 的渠道（CLI / 测试 / 子代理）无法暂停等人，即「无头执行」。
+    # 注意队列**不是**「有没有人回答」的判据：定时任务持有队列但无人值守，
+    # 因此引擎侧 headless 由 RunRequest.unattended 与本字段共同决定。
     session_queue: SessionQueueProtocol | None = (
         None  # channels/web 专属，避免 core→channels 反向依赖
     )

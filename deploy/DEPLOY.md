@@ -11,7 +11,7 @@ PrismClaw 提供两种服务器部署形态，沙箱执行路径随形态切换�
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  形态 A: 单节点全栈（docker-compose.yml）                                │
+│  形态 A: 单节点全栈（compose.yaml）                                      │
 │    客户端 → Nginx → prismclaw:8000                                       │
 │      Docker backend 网络                                                 │
 │      ├── prismclaw (主应用)                                              │
@@ -24,7 +24,7 @@ PrismClaw 提供两种服务器部署形态，沙箱执行路径随形态切换�
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  形态 B: 多 Worker 生产（docker-compose.multi.yml）                      │
+│  形态 B: 多 Worker 生产（compose.multi.yaml）                            │
 │    客户端                                                                │
 │      │                                                                   │
 │      ▼                                                                   │
@@ -49,11 +49,92 @@ PrismClaw 提供两种服务器部署形态，沙箱执行路径随形态切换�
 | 单节点全栈 | 中小规模生产 / 单机私有化 | 容器化 Runtime-Agent | 中（多容器） |
 | 多 Worker | 大规模生产 / 高可用 | 进程级 bwrap | 高（多 Worker） |
 
+### 目录结构（按容器平铺）
+
+`deploy/` 下每个容器一个目录，容器的全部参数（镜像、端口、资源、挂载）只在自己目录里；
+两个入口文件只负责 `include` 汇总 + 声明两种形态的差异。
+
+```
+deploy/
+├── compose.yaml            # 入口：单节点全栈
+├── compose.multi.yaml      # 入口：多 Worker 生产
+├── compose.dev.yaml        # 入口：本地开发（只跑 PG + Redis）
+├── postgres/
+│   ├── compose.yaml        # PG + 按需 backup（profile: backup）
+│   └── sql/init_postgres.sql
+├── redis/
+│   └── compose.yaml
+├── runtime/
+│   ├── Dockerfile          # 同一 Dockerfile → default-v1 / restricted-v1 两镜像
+│   └── compose.yaml        # runtime-init + 两个沙箱档位
+├── mcp-servers/
+│   ├── compose.generated.yaml   # 生成物：每个 MCP 一个独立容器
+│   └── deps.single.yaml         # 生成物：app 对各 MCP 的 depends_on
+├── app/
+│   ├── Dockerfile
+│   ├── compose.yaml        # 单实例 prismclaw
+│   ├── compose.multi.yaml  # worker1/2/3
+│   └── configs/            # 容器视角配置（server/infra/mcp.prod）
+├── nginx/nginx.conf        # 宿主机 nginx 参考配置（不是容器，不进 compose）
+└── scripts/                # affinity_status.py / redis_clean.py
+```
+
+> **改 compose 的硬约束**：入口文件通过 `include` 引入片段，而 compose **不支持
+> 「后引入的片段覆盖先引入的片段」** —— 只有入口文件的顶层 `services` 能覆盖片段。
+> 所以「单节点 vs 多 Worker」的差异必须写进 `compose.yaml` / `compose.multi.yaml`
+> 的顶层服务里，不要新建 `postgres/compose.multi.yaml` 这类文件（会被静默忽略）。
+
+### MCP 服务：按目录自动扫描
+
+`mcp_servers/` 下每个服务是**独立容器**，容器定义不手写，由
+`scripts/gen-mcp-services.py` 扫描生成（compose 的 `include` 不支持 glob，也没有
+服务自动发现，只能靠生成器）。
+
+```
+mcp_servers/<name>/
+├── Dockerfile          # 必需：容器构建入口
+├── mcp.service.yaml    # 必需：端口 / 环境变量 / 挂载 / app 侧连接参数
+└── src/ ...
+```
+
+**新增一个 MCP 只要三步**：建目录 → 写 Dockerfile → 写 `mcp.service.yaml`，然后
+
+```bash
+make mcp-scan     # 重生成三份产物
+make mcp-check    # 校验产物是否最新（CI / 提交前）
+```
+
+生成器产出（都是提交进仓库的，便于 review）：
+
+| 产物 | 作用 |
+|------|------|
+| `deploy/mcp-servers/compose.generated.yaml` | 每个 MCP 的 compose service（profile: mcp） |
+| `deploy/mcp-servers/deps.single.yaml` | `prismclaw.depends_on` 汇总（`service_healthy` + `required: false`） |
+| `deploy/app/configs/mcp.prod.json` | app 侧连接器注册表（streamable-http） |
+
+容器化规范（两个 MCP 都遵守，新服务照抄）：
+
+- `python -m <pkg> --transport http --host 0.0.0.0 --port <port>`
+- 暴露 `GET /health`（Docker HEALTHCHECK 用），MCP 端点在 `/mcp`
+- 镜像非 root（UID 10002）+ tini 做 PID1
+- HTTP 需要跨容器访问，**stdio-only 的上游要包一层代理**：`china-law-mcp` 的
+  [bridge.py](../mcp_servers/china-law-mcp/src/china_law_mcp/bridge.py) 就是拿
+  mcp SDK 的 lowlevel `Server` 把 vendor 的 stdio server 转成 streamable-http
+
+`china-law-mcp` 的额外前提：8.7GB 语料必须以**宿主机绝对路径 = 容器内绝对路径**只读挂载
+（语料里 `china/national/acts` 是指向 `china-law` 的绝对路径软链，换个挂载点就断，
+服务会判定无可用语料并退出）。默认取 `$HOME/.prismclaw/database`，可用
+`MCP_LAW_DATA_ROOT` 改写；语料更新（`git pull`）在宿主机做。
+
 ---
 
 ## 一、单节点全栈部署（含 Runtime-Agent 容器化沙箱）
 
-`docker-compose.yml` 提供**整套应用栈**：PostgreSQL + Redis + PrismClaw 主应用 + 2 个 Runtime-Agent 容器（STANDARD / STRICT 双 tier）。Nginx 在宿主机或前置负载均衡。
+`compose.yaml` 提供**整套应用栈**：PostgreSQL + Redis + PrismClaw 主应用 + 2 个 Runtime-Agent 容器（STANDARD / STRICT 双 tier），以及 `profile: mcp` 下的 MCP 容器。
+
+**对外入口只有宿主机 nginx**（TLS 终结 + 前端静态 + `/api` 反代），两种部署形态一致。
+应用与数据库端口一律只绑 `127.0.0.1`，不落公网；远程连库走 ssh 隧道。
+本地开发不装 nginx，用 `scripts/dev/static-server.mjs` 模拟同一层代理（见 [§1.6](#16-配置-nginx单节点) 末尾）。
 
 适合中小规模生产部署，单机即可承载完整生产功能。
 
@@ -97,12 +178,11 @@ cd -
 - `backend/configs/server.yaml`：`channels.web.jwt_secret`、SMTP（注册/找回密码）
 - `backend/configs/infra.yaml`：Redis 与 PostgreSQL 连接串
 
-**同时生成容器部署配置**（compose 会 bind mount 三个文件，缺任何一个都会被挂载成空目录）：
+**容器视角配置已随仓库提交**（compose 会 bind mount 三个文件，缺任何一个都会被挂载成空目录）：
 
 ```bash
-cd deploy/configs
-for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done
-cd -
+ls deploy/app/configs/
+# infra.yaml  mcp.prod.json  server.yaml
 ```
 
 这三份是容器内视角的配置（路径为 `/workspace`、`/runtime`，连接地址为 compose 服务名），
@@ -113,17 +193,17 @@ cd -
 
 ```bash
 # 主应用镜像
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env build prismclaw
+docker compose -f deploy/compose.yaml --env-file deploy/.env build prismclaw
 
 # Runtime-Agent 镜像（两种 tier）
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env build runtime-agent-default
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env build runtime-agent-restricted
+docker compose -f deploy/compose.yaml --env-file deploy/.env build runtime-agent-default
+docker compose -f deploy/compose.yaml --env-file deploy/.env build runtime-agent-restricted
 ```
 
 或一次性构建全部：
 
 ```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env build
+docker compose -f deploy/compose.yaml --env-file deploy/.env build
 ```
 
 > 私有化裁剪详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
@@ -131,13 +211,13 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env build
 ### 1.5 启动服务
 
 ```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
 ```
 
 验证：
 
 ```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
+docker compose -f deploy/compose.yaml --env-file deploy/.env ps
 ```
 
 应看到 6 个服务（prismclaw + postgres + redis + 2 个 runtime-agent + backup profile）。
@@ -160,7 +240,7 @@ Tool → WorkspaceRuntimeClient.bash("ls", tier=STANDARD)
 
 ### 1.6 配置 Nginx（单节点 upstream 切换）
 
-`deploy/nginx.conf` 默认 upstream 指向多 Worker 端口 8001/8002/8003。**单节点部署必须切换**为 8000：
+`deploy/nginx/nginx.conf` 默认 upstream 指向多 Worker 端口 8001/8002/8003。**单节点部署必须切换**为 8000：
 
 ```nginx
 upstream prismclaw {
@@ -181,9 +261,9 @@ curl -k https://localhost/health
 curl http://localhost:8000/health
 
 # Runtime-Agent 健康检查
-docker compose -f deploy/docker-compose.yml exec runtime-agent-default \
+docker compose -f deploy/compose.yaml exec runtime-agent-default \
   curl -s http://localhost:9001/health
-docker compose -f deploy/docker-compose.yml exec runtime-agent-restricted \
+docker compose -f deploy/compose.yaml exec runtime-agent-restricted \
   curl -s http://localhost:9001/health
 
 # 主应用通过 WorkspaceRuntimeClient 调用 Runtime-Agent（需 admin token）
@@ -194,8 +274,8 @@ curl -k -H "x-admin-token: ${PRISMCLAW_WEB_ADMIN_TOKEN}" \
 ### 1.8 停止
 
 ```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env down      # 停止
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v   # 停止 + 清空数据卷
+docker compose -f deploy/compose.yaml --env-file deploy/.env down      # 停止
+docker compose -f deploy/compose.yaml --env-file deploy/.env down -v   # 停止 + 清空数据卷
 ```
 
 ---
@@ -243,7 +323,7 @@ cd -
 ### 2.4 构建镜像
 
 ```bash
-docker build -t prismclaw:latest -f deploy/Dockerfile .
+docker build -t prismclaw:latest -f deploy/app/Dockerfile .
 ```
 
 > 私有化裁剪详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
@@ -251,13 +331,13 @@ docker build -t prismclaw:latest -f deploy/Dockerfile .
 ### 2.5 启动服务
 
 ```bash
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env up -d
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d
 ```
 
 验证：
 
 ```bash
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env ps
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env ps
 ```
 
 应看到 5 个服务（worker1/2/3 + postgres + redis）均为 `healthy`。
@@ -270,7 +350,7 @@ sudo mkdir -p /var/www/prismclaw
 sudo cp -r frontend/dist/* /var/www/prismclaw/
 
 # 拷贝 Nginx 配置
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/prismclaw
+sudo cp deploy/nginx/nginx.conf /etc/nginx/sites-available/prismclaw
 sudo ln -sf /etc/nginx/sites-available/prismclaw /etc/nginx/sites-enabled/
 
 # 测试配置
@@ -326,12 +406,12 @@ PYTHONPATH=backend/src python deploy/scripts/affinity_status.py
 
 ```bash
 # 单节点全栈
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f prismclaw
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f runtime-agent-default
+docker compose -f deploy/compose.yaml --env-file deploy/.env logs -f prismclaw
+docker compose -f deploy/compose.yaml --env-file deploy/.env logs -f runtime-agent-default
 
 # 多 Worker
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env logs -f
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env logs -f worker1
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env logs -f
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env logs -f worker1
 
 # Nginx
 sudo tail -f /var/log/nginx/prismclaw-access.log
@@ -340,11 +420,11 @@ sudo tail -f /var/log/nginx/prismclaw-error.log
 
 ### 3.2 扩缩容（仅多 Worker）
 
-修改 `docker-compose.multi.yml`，增减 worker 数量，同步更新 `nginx.conf` 的 upstream 块：
+修改 `app/compose.multi.yaml`，增减 worker 数量，同步更新 `deploy/nginx/nginx.conf` 的 upstream 块：
 
 ```bash
-# 扩展到 5 个 Worker（在 docker-compose.multi.yml 中添加 worker4/5）
-# 然后在 nginx.conf 的 upstream 块中添加对应端口
+# 扩展到 5 个 Worker（在 deploy/app/compose.multi.yaml 中添加 worker4/5）
+# 然后在 deploy/nginx/nginx.conf 的 upstream 块中添加对应端口
 sudo nginx -s reload
 ```
 
@@ -352,16 +432,16 @@ sudo nginx -s reload
 
 ```bash
 # 重新构建镜像
-docker build -t prismclaw:latest -f deploy/Dockerfile .
+docker build -t prismclaw:latest -f deploy/app/Dockerfile .
 
 # 多 Worker 滚动重启
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env up -d --no-deps worker1
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d --no-deps worker1
 # 等待 worker1 healthy 后
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env up -d --no-deps worker2
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env up -d --no-deps worker3
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d --no-deps worker2
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d --no-deps worker3
 
 # 单节点全栈重启
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --no-deps prismclaw
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-deps prismclaw
 ```
 
 ### 3.4 更新前端
@@ -376,11 +456,11 @@ sudo cp -r frontend/dist/* /var/www/prismclaw/
 
 **方式 A：Docker compose 备份 profile（推荐，仅单节点全栈）**
 
-`docker-compose.yml` 已内置 backup profile，基于 `scripts/pg_backup.sh`：
+`deploy/postgres/compose.yaml`（由 `compose.yaml` 经 include 引入）已内置 backup profile，基于 `scripts/pg_backup.sh`：
 
 ```bash
 # 触发一次性备份容器（写入 pg-backups 卷，可选 S3 上传）
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env \
+docker compose -f deploy/compose.yaml --env-file deploy/.env \
   --profile backup run --rm backup
 
 # 启用 S3 上传：在 .env 中设置
@@ -394,11 +474,11 @@ backup profile 会自动完成：pg_dump 压缩 → 本地保留 7 天（`find -
 
 ```bash
 # 单节点（用户 postgres）
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec postgres \
+docker compose -f deploy/compose.yaml --env-file deploy/.env exec postgres \
   pg_dump -U postgres prismclaw | gzip > prismclaw_$(date +%Y%m%d).sql.gz
 
 # 多 Worker（用户 prismclaw）
-docker compose -f deploy/docker-compose.multi.yml --env-file deploy/.env exec postgres \
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env exec postgres \
   pg_dump -U prismclaw prismclaw | gzip > prismclaw_$(date +%Y%m%d).sql.gz
 ```
 
@@ -488,7 +568,7 @@ yum install -y bubblewrap
 bwrap --version
 ```
 
-**Docker 镜像中安装**：`deploy/Dockerfile` 与 `deploy/Dockerfile.runtime-agent`
+**Docker 镜像中安装**：`deploy/app/Dockerfile` 与 `deploy/runtime/Dockerfile`
 均已安装 `bubblewrap`，无需额外改动。
 
 **注意**：Docker 容器内运行 bwrap 需要放宽内核限制：
@@ -503,10 +583,11 @@ services:
     # cap_add: [SYS_ADMIN]
 ```
 
-> `docker-compose.yml` 的两个 Runtime-Agent 服务已按上述配置声明（**不含
-> `SYS_ADMIN`**）。`docker-compose.multi.yml` 未显式配置：启用
-> `PRISMCLAW_SANDBOX_ENFORCE=true` 时必须自行补齐，否则 Runtime-Agent 会按
-> fail-closed 策略拒绝启动（启动自检直接报「bwrap 不可用」，而不是静默降级为无隔离）。
+> `deploy/runtime/compose.yaml` 的两个 Runtime-Agent 服务已按上述配置声明（**不含
+> `SYS_ADMIN`**），两种形态都经 `include` 继承同一份声明，无需在
+> `compose.multi.yaml` 里重复配置。启用 `PRISMCLAW_SANDBOX_ENFORCE=true` 时
+> 缺这段配置会让 Runtime-Agent 按 fail-closed 策略拒绝启动（启动自检直接报
+> 「bwrap 不可用」，而不是静默降级为无隔离）。
 >
 > **在 macOS 的 Docker Desktop 上跑 compose**：LinuxKit 会拒绝 `pivot_root`，
 > 需要临时加回 `cap_add: [SYS_ADMIN]`，否则两个 Runtime-Agent 起不来。
@@ -611,7 +692,7 @@ bwrap 沙箱会将 `https_proxy` / `http_proxy` 注入子进程环境，由代�
 | Worker 启动报 `SandboxStartupError: bwrap binary not found` | 检查 `apt install bubblewrap` 是否成功；检查 `bwrap --version` |
 | bash 命令返回 `EPERM` 或 `Permission denied` | bwrap 正常行为——命令尝试访问沙箱边界外的资源 |
 | MCP 服务器标记 `failed: sandbox-config` | 检查 MCP 进程是否需要特殊路径或环境变量，在 `default_env_allowlist` 中添加 |
-| 容器内 bwrap 报 `Failed to create user namespace` | 添加 `security_opt: - seccomp=unconfined` 到 docker-compose.yml |
+| 容器内 bwrap 报 `Failed to create user namespace` | 添加 `security_opt: - seccomp=unconfined` 到 `deploy/runtime/compose.yaml` |
 | workspace_root 报 `ValueError: falls inside denied path` | workspace_root 配置了敏感路径（如 /root、/home），需改为专用数据目录 |
 | Runtime-Agent 健康检查失败 | `docker exec runtime-agent-default curl localhost:9001/health` 检查容器内服务 |
 | 主应用报 `Runtime-Agent 401 Unauthorized` | HMAC_SECRET 主应用与 Runtime-Agent 不一致；检查 `.env` 与 compose 一致性 |
@@ -641,13 +722,13 @@ domains:
 
 ```bash
 # 仅医疗域
-docker build --build-arg PRISMCLAW_DOMAINS=medical -t prismclaw:medical -f deploy/Dockerfile .
+docker build --build-arg PRISMCLAW_DOMAINS=medical -t prismclaw:medical -f deploy/app/Dockerfile .
 
 # 医疗 + 法律
-docker build --build-arg PRISMCLAW_DOMAINS=medical,legal -t prismclaw:medlegal -f deploy/Dockerfile .
+docker build --build-arg PRISMCLAW_DOMAINS=medical,legal -t prismclaw:medlegal -f deploy/app/Dockerfile .
 
 # 全量（默认）
-docker build -t prismclaw:latest -f deploy/Dockerfile .
+docker build -t prismclaw:latest -f deploy/app/Dockerfile .
 ```
 
 `Dockerfile` 在 Stage 1（frontend-builder）和 Stage 2（builder）都会读取 `PRISMCLAW_DOMAINS`：
@@ -697,5 +778,5 @@ docker build -t prismclaw:latest -f deploy/Dockerfile .
 | Nginx 502 | 检查 Worker 是否 healthy；检查 upstream 端口与 Worker 端口映射一致（单节点 8000 / 多 Worker 8001-8003） |
 | WebSocket 断连 | 检查 Nginx `proxy_read_timeout`（默认 600s）；检查 `proxy_set_header Upgrade` |
 | 前端白屏 | 检查 `/var/www/prismclaw/index.html` 是否存在；检查 Nginx `root` 路径 |
-| Runtime-Agent 不响应 | `docker compose -f deploy/docker-compose.yml logs runtime-agent-default`；检查 HMAC_SECRET 一致性 |
+| Runtime-Agent 不响应 | `docker compose -f deploy/compose.yaml logs runtime-agent-default`；检查 HMAC_SECRET 一致性 |
 | bwrap 报 user namespace 错误 | Worker 容器添加 `security_opt: - seccomp=unconfined`，或切换到单节点全栈方案 |

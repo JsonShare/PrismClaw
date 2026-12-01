@@ -39,7 +39,6 @@ export function buildPhaseSubtitle(phase: HeartbeatPayload, elapsedS: number): s
 // 这些 task.state 已有更具体的 UI 语义，心跳相位文案不抢占它们。
 export const PHASE_OVERRIDE_PROTECTED_STATES = new Set([
   'awaiting_confirmation',
-  'awaiting_risk_confirmation',
   'blocked',
   'completed',
 ])

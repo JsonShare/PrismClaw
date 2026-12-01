@@ -11,6 +11,9 @@
    `_emit_terminal_done` 排在 timeline / 交付物落库之前，收尾会被整体拖慢。
 3. 调度层不设执行超时、不设租约：`run_chat` 完整执行且不被取消。
 4. 会话 ID 必须满足 `_run_chat` 的 `web:{user_id}:` 前缀与 workspace 一致性校验。
+5. 定时触发恒为无人值守：`unattended=True` 必须传给 `_run_chat`，与界面是否
+   打开无关——界面关着时更没人回答，开着也只是旁观，一次需要补充信息的执行
+   会挂在 clarify 通道无限等待，任务永不完成。
 
 测试通过显式 DI 测试桩注入确定性状态，不为测试修改任何生产代码。
 装配函数 `_run_scheduled_chat` 定义在 `_lifespan` 闭包内部、无法直接 import，
@@ -223,8 +226,8 @@ async def _drive_virtual_socket(monkeypatch, peers_before, peers_after=None):
     captured: dict = {}
     sent: list[bool] = []
 
-    async def fake_run_chat(state, msg) -> None:
-        captured.update(state=state, msg=msg)
+    async def fake_run_chat(state, msg, *, unattended: bool = False) -> None:
+        captured.update(state=state, msg=msg, unattended=unattended)
         for i in range(2):
             _seq, ok = await send_event(state, "chat.delta", msg.conversation_id, {"i": i})
             sent.append(ok)
@@ -272,6 +275,9 @@ async def test_virtual_socket_is_silent_but_never_fails_when_ui_closed(monkeypat
     assert state.ws_dead is False
     assert captured["msg"].content == _INSTRUCTION
     assert captured["msg"].conversation_id == _CONV_ID
+    # 定时触发恒为无人值守：与界面是否打开无关——界面关着时更没人回答，
+    # 开着也只是旁观，提问会挂住整个 run。
+    assert captured["unattended"] is True
 
 
 async def test_virtual_socket_fanouts_every_frame_when_ui_open(monkeypatch):

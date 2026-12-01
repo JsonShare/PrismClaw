@@ -131,8 +131,11 @@ workspaces.json（持久化：sandbox_tier 等）
 | 构造 | `build_workspace_tag` | 缺字段 → `standard` / `default-v1` / `allow_external_write=false` |
 | 序列化 | `serialize_workspace_tag` | 只传 RuleGate 与路由真正读的字段 |
 | 反序列化 | `deserialize_workspace_tag` | 非 dict → None（RuleGate 跳过 Rule 4） |
-| 归一 | `_resolve_request_sandbox_tier` | 非法 → `STANDARD`（warn） |
+| 归一 | `_resolve_request_sandbox_tier` | 只读 `workspace_tag.sandbox_tier`；无 tag → `STANDARD` |
 | 收紧 | `_tighten_tier` | `max(配置, RuleGate 覆盖)`，**只升不降** |
+
+档位只有 `WorkspaceTag.sandbox_tier` 一个来源。`RunRequest` 上不再有平行的
+`sandbox_tier` 字段——两份来源必然漂移，且 tag 优先时副本永远失效。
 
 **`template_id` 由 `sandbox_tier` 推导**（`TIER_TO_TEMPLATE`），不独立配置——避免
 「tier=strict 却路由到联网容器」的错配。TIGHT 与 STANDARD 共用 `default-v1` 容器。
@@ -204,8 +207,9 @@ workspaces.json（持久化：sandbox_tier 等）
 
 归属门控在会话作用域存在时生效：`Scope(kind="none")` 按本轮正文 chips 所属包放行专家归属工具，`Scope(kind="expert")` 按专家包 + 本轮 chips 包放行，`Scope(kind="rejected")` 的集合为空即全拒。新 run 不读取 header 旧选择拼授权；确认与恢复续跑沿用会话投影。只有 `session_scope is None`（headless / 装配未就绪）才不做归属限制。语义见 [03-expert-system.md](03-expert-system.md) 的作用域一节。
 
-需要用户确认的场景由**任务级确认状态机**承担：`awaiting_risk_confirmation` /
-`awaiting_confirmation` + `confirmation_decision` 写入任务状态，前端确认条解析后继续执行。
+需要用户确认的场景由**任务级确认状态机**承担：`awaiting_confirmation` +
+`confirmation_decision` 写入任务状态，前端确认条解析后继续执行。该状态只由恢复探针
+（`task.resume_probe_completed`）产生；预检探针不再做风险判级，故没有「风险确认」这一支。
 
 
 ### 6. RuleGate (`gate/routing/rule_gate.py`)
@@ -420,7 +424,8 @@ R4 Constraint 硬护栏检测缝隙：
 - Workspace tree 单次遍历（文件/目录/代码文件计数上限 400/120）与关键路径识别（`pyproject.toml`, `docker-compose.yml` 等）
 - Python 依赖扫描（AST import 分析，上限 8 个文件）
 - 信号生成（`critical_path`, `cross_module_span`, `workspace_tree_broad` 等）
-- 不读取 Git 状态；`baseline_risk` 只由 high 级信号决定
+- 不读取 Git 状态；信号最高只到 `warning` —— 量的是触碰面，不是后果，不做风险判级
+  （`high` 档只留给恢复探针的阻塞级事实）
 
 **`run_recovery_probe()`** — Recovery 模式下的 workspace 状态检查：
 

@@ -1,0 +1,99 @@
+# PrismClaw 应用 Worker（多 Worker 生产形态）
+#
+# 由 deploy/compose.multi.yaml include；服务名与单实例形态（compose.yaml 的
+# prismclaw）不同，无法互相复用 YAML 锚点，故单实例定义与 worker 定义分开维护。
+#
+# 与单实例的差异（除服务名/端口外）：
+#   - 走 backend 网络（不加入默认网络），PG/Redis 不对外暴露
+#   - 打开 session/lock/affinity 的 Redis 后端与模块发布版本对齐（多副本必需）
+#   - json-file 日志轮转（按容器名打 tag）
+#
+# Worker 端口 8001/8002/8003 仅绑 127.0.0.1，由宿主机 nginx 反代
+# （参考 deploy/nginx/nginx.conf）。扩缩容见 DEPLOY.md §3.2。
+
+x-worker-env: &worker-env
+  # ── PostgreSQL ───────────────────────────────────────────────────
+  # {env:} 占位符只能整值替换，DSN 在这里插值（infra.yaml 只做整值引用）。
+  PRISMCLAW_STORAGE_POSTGRES_DSN: postgresql+asyncpg://prismclaw:${POSTGRES_PASSWORD}@postgres:5432/prismclaw
+  # ── Redis（session / lock / affinity）────────────────────────────
+  PRISMCLAW_STORAGE_SESSION_BACKEND: redis
+  PRISMCLAW_STORAGE_LOCK_BACKEND: redis
+  PRISMCLAW_AFFINITY_ENABLED: "true"
+  # 模块发布版本 / 包 hash 对齐；current 缺失或不符时健康检查 fail-closed。
+  PRISMCLAW_MODULE_RELEASE_COORDINATED: "true"
+  PRISMCLAW_MODULE_RELEASE_KEY_PREFIX: ${PRISMCLAW_MODULE_RELEASE_KEY_PREFIX:-prismclaw:modules}
+  # Redis 密码：app/configs/infra.yaml 的 redis.password 用 {env:} 引用
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
+  # ── Web channel auth ─────────────────────────────────────────────
+  PRISMCLAW_WEB_JWT_SECRET: ${PRISMCLAW_WEB_JWT_SECRET:?set in deploy/.env}
+  # 首轮 seed 后忽略
+  PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID:-admin}
+  PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD:?set in deploy/.env}
+  # ── Production flags ─────────────────────────────────────────────
+  PRISMCLAW_LOG_LEVEL: ${PRISMCLAW_LOG_LEVEL:-INFO}
+  PRISMCLAW_DEPLOYMENT_ENV: production
+  # ── Runtime-Agent 路由（生产强制要求，缺失则 fail-fast）───────────
+  PRISMCLAW_RUNTIME_AGENT_URLS: '{"default-v1":"http://runtime-agent-default:9001","restricted-v1":"http://runtime-agent-restricted:9001"}'
+  PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
+
+services:
+  worker1: &worker
+    build:
+      context: ../..
+      dockerfile: deploy/app/Dockerfile
+    image: prismclaw:latest
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment: *worker-env
+    volumes:
+      - ../../backend/configs:/app/backend/configs:ro
+      # 容器视角覆盖：runtime/workspaces 改 /runtime、/workspace，
+      # redis/postgres 改 compose 服务名（与单实例形态一致）。
+      - ./configs/server.yaml:/app/backend/configs/server.yaml:ro
+      - ./configs/infra.yaml:/app/backend/configs/infra.yaml:ro
+      # ★ 与 runtime-agent 同卷同路径（对称于 app/compose.yaml）
+      - prismclaw-workspaces:/workspace
+      - prismclaw-runtime:/runtime
+      - prismclaw-home:/app/home
+    networks:
+      - backend
+    depends_on:
+      runtime-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      runtime-agent-default:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g
+        reservations:
+          cpus: "0.5"
+          memory: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        tag: "prismclaw-{{.Name}}"
+    restart: unless-stopped
+
+  worker2:
+    <<: *worker
+    ports:
+      - "127.0.0.1:8002:8000"
+
+  worker3:
+    <<: *worker
+    ports:
+      - "127.0.0.1:8003:8000"

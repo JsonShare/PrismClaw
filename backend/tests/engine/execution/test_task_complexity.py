@@ -14,7 +14,6 @@ def _spec(
     *,
     goal: str,
     paths: tuple[str, ...] = (),
-    risk: str = "normal",
     critical: tuple[str, ...] = (),
     turn_index: int = 1,
 ) -> TaskSpec:
@@ -23,13 +22,11 @@ def _spec(
         session_id="s1",
         turn_index=turn_index,
         goal=goal,
-        risk_level=risk,
         source_message=goal,
         preflight_probe=PreflightProbeResult(
             probe_id="p1",
             summary="",
             mentioned_paths=list(paths),
-            baseline_risk=risk,
             critical_workspace_paths=list(critical),
         ),
     )
@@ -39,7 +36,6 @@ def _assess(
     message: str,
     *,
     paths: tuple[str, ...] = (),
-    risk: str = "normal",
     critical: tuple[str, ...] = (),
     turn_index: int = 1,
 ):
@@ -48,7 +44,6 @@ def _assess(
         task_spec=_spec(
             goal=message,
             paths=paths,
-            risk=risk,
             critical=critical,
             turn_index=turn_index,
         ),
@@ -72,7 +67,6 @@ def test_multi_file_refactor_is_complex() -> None:
     result = _assess(
         "重构 auth.py 和 session.py",
         paths=("auth.py", "session.py"),
-        risk="high",
         critical=("auth.py",),
     )
     assert result.level == "complex"

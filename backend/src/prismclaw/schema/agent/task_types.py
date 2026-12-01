@@ -14,15 +14,11 @@ can reference these types without TYPE_CHECKING coupling to kernel.
 """
 
 
-TaskRiskLevel = Literal["normal", "high"]
-
-
 class TaskSpec(BaseModel):
     task_id: str
     session_id: str
     turn_index: int = 1
     goal: str
-    risk_level: TaskRiskLevel = "normal"
     constraints: list[str] = Field(default_factory=list)
     source_message: str = ""
     preflight_probe: PreflightProbeResult | None = None
@@ -58,4 +54,4 @@ class TaskInfo:
     result_payload: object | None = None
 
 
-__all__ = ["TaskSpec", "TaskRiskLevel", "TaskCategory", "TaskState", "TaskInfo"]
+__all__ = ["TaskSpec", "TaskCategory", "TaskState", "TaskInfo"]

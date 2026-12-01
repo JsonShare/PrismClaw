@@ -1,0 +1,51 @@
+# PrismClaw 单节点全栈部署（入口文件）
+#
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
+#
+# 本文件只做两件事：
+#   1. 通过 include 汇总各容器片段（每个容器的全部参数都在自己的目录里）
+#   2. 声明**单节点形态特有**的差异 —— 当前只有 PG / Redis 往宿主机暴露端口（仅 127.0.0.1）
+#
+# 对外入口：单节点与多 Worker 完全一致 —— 生产环境都由**宿主机 nginx** 做唯一入口
+# （TLS 终结 + 前端静态 + /api 反代），应用/数据库端口只绑 127.0.0.1 供本机 nginx
+# 与运维工具访问。本地开发不装 nginx，用 scripts/dev/static-server.mjs 模拟同一层。
+# 参考配置：deploy/nginx/nginx.conf
+#
+# 重要：compose 的 include 不支持「后引入的片段覆盖先引入的片段」，
+# 只有入口文件的顶层 services 才能覆盖片段里的服务。所以两种形态的差异
+# 一律写在各入口文件里，不要试图放到 <容器>/compose.multi.yaml 里。
+#
+# 目录结构：
+#   postgres/        PG 片段 + sql/ 初始化脚本
+#   redis/           Redis 片段
+#   runtime/         Runtime-Agent 镜像 Dockerfile + init/两档沙箱片段
+#   web-search-mcp/  MCP 联网检索片段
+#   app/             主应用 Dockerfile + configs/ + 单实例/worker 片段
+#   nginx/           宿主机 nginx 参考配置（不是容器，不进 compose）
+#
+# Profile：deploy/.env 的 COMPOSE_PROFILES=mcp 会激活 web-search-mcp；
+# 形态 B/C 按 DEPLOY.md §1.2 处理。
+
+name: prismclaw
+
+include:
+  - path: postgres/compose.yaml
+  - path: redis/compose.yaml
+  - path: runtime/compose.yaml
+  # MCP 服务由 scripts/gen-mcp-services.py 扫描 mcp_servers/*/mcp.service.yaml 生成；
+  # compose 的 include 不支持 glob，所以这里是「生成器写死的入口 + 生成产物」的组合。
+  - path: mcp-servers/compose.generated.yaml
+  - path: app/compose.yaml
+
+services:
+  postgres:
+    # 单节点把 PG 暴露到宿主（运维直连 / 备份脚本 / 本地工具），但只绑 127.0.0.1：
+    # 生产唯一对外入口是宿主机 nginx，数据库端口绝不能落到公网。
+    # 需要远程连库时用 ssh 隧道，不要把这里改成 0.0.0.0。
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    # 同上：只绑 127.0.0.1。
+    ports:
+      - "127.0.0.1:6379:6379"

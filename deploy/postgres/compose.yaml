@@ -1,0 +1,65 @@
+# PostgreSQL（VectorChord Suite：vchord_bm25 + pg_tokenizer + vchord + pgvector）
+#
+# 片段文件，由 deploy/compose.yaml（单节点）、deploy/compose.multi.yaml（多 Worker）
+# 与 deploy/compose.dev.yaml（本地开发）通过 include 引入。
+#
+# 本文件是**单节点基线**：多 Worker 形态的差异（用户 prismclaw、内存 4g、
+# backend 网络、调优参数）写在 deploy/compose.multi.yaml 的顶层覆盖里 ——
+# compose 的 include 不支持「同服务后引入覆盖先引入」，只有入口文件的顶层
+# services 才能覆盖片段。
+#
+# 宿主端口不出现在此：单节点在 deploy/compose.yaml 里追加 5432:5432，
+# 多 Worker 不暴露（只允许 workers 经 backend 网络访问）。
+
+services:
+  postgres:
+    image: tensorchord/vchord-suite:pg17-latest
+    # NOTE: pin to an immutable digest in production, e.g.
+    #   tensorchord/vchord-suite@sha256:<digest>
+    # `latest` 是厂商受控发布标签，进生产前需锁死。
+    environment:
+      POSTGRES_DB: prismclaw
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./sql/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "prismclaw"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g
+    restart: unless-stopped
+
+  # ── 按需备份（profile: backup）────────────────────────────────────
+  # 运行：docker compose --profile backup run --rm backup
+  # 需要 PGPASSWORD / POSTGRES_PASSWORD，可选 BACKUP_S3_BUCKET。
+  backup:
+    image: postgres:17-alpine
+    profiles: ["backup"]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      PGDATABASE: prismclaw
+      BACKUP_DIR: /backups
+      S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    volumes:
+      - ../../scripts/pg_backup.sh:/pg_backup.sh:ro
+      - pg-backups:/backups
+    command: ["sh", "-c", "apk add --no-cache aws-cli 2>/dev/null; sh /pg_backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres-data:
+  pg-backups:

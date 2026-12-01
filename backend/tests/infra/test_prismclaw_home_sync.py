@@ -120,6 +120,31 @@ def test_sync_wipes_unmanaged_files_in_assets(
     assert not (home / ".prismclaw" / "assets" / "experts").exists()
 
 
+def test_sync_preserves_assets_inode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同步不得替换 assets 目录本身的 inode。
+
+    容器部署里 runtime-agent 用 volume.subpath 把 ``~/.prismclaw/assets``
+    绑成只读挂载点，Docker 记住该目录 inode。若同步时 rmtree + mkdir，
+    inode 被换掉后 agent 的挂载源变成 ``.../assets//deleted``，bwrap 随即报
+    ``Can't find source path /app/home/.prismclaw/assets``，所有 bash 调用全部
+    失败，而 app 自身日志毫无异常。
+    """
+    home = _setup_home(tmp_path, monkeypatch)
+    assets = home / ".prismclaw" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "stale.md").write_text("旧", encoding="utf-8")
+    inode_before = assets.stat().st_ino
+
+    project = tmp_path / "proj"
+    _make_source(project)
+    result = ph.sync_prismclaw_home(project)
+
+    assert result.ok, f"failed={result.failed} drifted={result.drifted}"
+    assert assets.stat().st_ino == inode_before, "assets 目录 inode 被替换，容器 subpath 挂载会失效"
+    assert not (assets / "stale.md").exists(), "残留文件应被清空"
+    assert (assets / "agents" / "a.md").read_text(encoding="utf-8") == "新版内容"
+
+
 def test_sync_replaces_file_content_regardless_of_mtime(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

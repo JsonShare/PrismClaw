@@ -235,6 +235,22 @@
 
 业务页面沿用系统主题变量、按钮、输入框、卡片、加载态和错误态。业务域可以定义自身业务布局，但不建立第二套全局主题系统。
 
+### 8.5 与核心的交互边界
+
+域页面与核心之间只有三个接触面，**全部是显式入口，不含任何 store**：
+
+| 方向 | 通道 | 内容 |
+|---|---|---|
+| 核心 → 域 | `WorkbenchPageProps` + `nav-bus` | `page` / `pageNonce` 下行；域用 `reportDomainPage` 回报当前页 |
+| 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，`consumeHandoff()` 由核心一次性取走 |
+| 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
+
+- 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
+- 需要让核心页面接着执行的内容（如"起草页填完 → 去新建任务页生成"），一律走 `submitHandoff`，由核心自己决定怎么落地（写草稿态、预填、跳转、是否自动发送）。
+- 交接通道当前刻意保持最小：一个 payload 类型 + 两个函数，**不带版本坐标与协商层**。等出现第二个消费域、或核心需要独立发版时再升级为带版本号的正式协议。
+
+细则（字段表、三条硬规则、禁止项）见 [业务域分包标准范本 · §5.5-5.7](./domain-package-template.md)。
+
 ## 九、后端模块与装配规范
 
 > 目录级落地方案与代码骨架见 [业务域分包标准范本](./domain-package-template.md)。
@@ -291,7 +307,7 @@ frontend/subpackages/<domain>/
 
 ### 9.4 SQL 自建脚本
 
-业务域的建表 DDL 是域自有资产，随域包存放；仓库根 `deploy/sql/` 只保留核心 `init_postgres.sql`。
+业务域的建表 DDL 是域自有资产，随域包存放；仓库根 `deploy/postgres/sql/` 只保留核心 `init_postgres.sql`。
 
 | 项目 | 规范 |
 |---|---|
@@ -361,6 +377,7 @@ frontend/subpackages/<domain>/
 - [ ] 会话、运行、事件和产出物没有第二套状态存储。
 - [ ] 模型结果经过业务校验后才写入业务数据。
 - [ ] 用户、工作区、专家和业务对象权限均未被绕过。
+- [ ] 前端分包未 import 核心 `stores/` `context/` `hooks/chat/` `components/chat/`；跨页交接走 `@/domains/handoff`（见 §8.5）。
 
 ## 十四、存量实现迁移规则
 

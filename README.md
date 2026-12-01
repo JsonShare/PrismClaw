@@ -21,7 +21,7 @@ Put the AI agent back on your own infrastructure
 
 </div>
 
-> **Status:** beta. The medical domain is the reference implementation; legal has navigation and a page skeleton only; office and research run as general agent tasks.
+> **Status:** beta. No domain bundle is currently installed: the medical domain was removed for a rewrite on 2026-12-01, and legal has design documents only. Office and research run as general agent tasks.
 
 ---
 
@@ -114,7 +114,7 @@ Every toggle asks the user to make one more judgment. Model selection, context a
 ```bash
 # 1. Generate local configs
 cd backend/configs && for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done && cd ../..
-# Edit deploy/configs/mcp.prod.json if you need extra MCP connectors
+# Edit deploy/app/configs/mcp.prod.json if you need extra MCP connectors
 # Only models.yaml needs your endpoint and API key (an intranet OpenAI-compatible service works)
 
 # 2. Set deployment secrets and the admin password
@@ -244,8 +244,8 @@ Eight YAML files under `backend/configs/`, covering service, storage, models, ag
 
 | Form | Entry | Fit |
 | --- | --- | --- |
-| Single-host Docker (recommended) | [`deploy/docker-compose.yml`](./deploy/docker-compose.yml) | One org, one server, includes PG + Redis + Runtime-Agent |
-| Multi-worker cluster | [`deploy/docker-compose.multi.yml`](./deploy/docker-compose.multi.yml) | Nginx + 3 workers, active-active |
+| Single-host Docker (recommended) | [`deploy/compose.yaml`](./deploy/compose.yaml) | One org, one server, includes PG + Redis + Runtime-Agent |
+| Multi-worker cluster | [`deploy/compose.multi.yaml`](./deploy/compose.multi.yaml) | Nginx + 3 workers, active-active |
 | Source production | `./scripts/start.sh` (stop with `./scripts/stop.sh`) | Backend only; frontend served by your existing nginx |
 | Local development | `cd frontend && npm run dev` | Frontend hot reload |
 

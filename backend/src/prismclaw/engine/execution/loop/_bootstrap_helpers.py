@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import time
 import uuid
-from typing import Literal
 
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.agent.task_runtime import (
@@ -87,27 +86,15 @@ def _build_task_runtime_from_spec(
         prior_runtime.created_at_epoch_ms if prior_runtime is not None else int(time.time() * 1000)
     )
     updated_at_epoch_ms = int(time.time() * 1000)
-    requires_risk_confirmation = task_spec.risk_level == "high" or bool(
-        task_spec.preflight_probe is not None and task_spec.preflight_probe.baseline_risk == "high"
-    )
-    runtime_state: Literal["awaiting_risk_confirmation", "executing"] = (
-        "awaiting_risk_confirmation" if requires_risk_confirmation else "executing"
-    )
-    pending_confirmation_reason = (
-        "当前任务包含高风险执行，确认后才会继续进入执行主链。"
-        if requires_risk_confirmation
-        else None
-    )
     return TaskRuntimeState(
         task_id=task_spec.task_id,
         session_id=task_spec.session_id,
         workspace_id=workspace_id,
-        state=runtime_state,
+        state="executing",
         state_version=prior_runtime.state_version if prior_runtime is not None else 1,
         latest_review_decision_id=(
             prior_runtime.latest_review_decision_id if prior_runtime is not None else None
         ),
-        pending_confirmation_reason=pending_confirmation_reason,
         checkpoint_cursor=prior_runtime.checkpoint_cursor if prior_runtime is not None else None,
         last_mutation_id=prior_runtime.last_mutation_id if prior_runtime is not None else None,
         created_at_epoch_ms=created_at_epoch_ms,

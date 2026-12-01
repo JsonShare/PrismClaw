@@ -83,7 +83,6 @@ class _FakeStrategy:
 class _FakeTaskProfile:
     requires_grounding = False
     prefers_tooling = False
-    risk_level = "low"
 
 
 def _retriever(store: _FakeStore) -> MemoryRetriever:

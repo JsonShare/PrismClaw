@@ -25,6 +25,8 @@ class TurnAssessment(BaseModel):
 
 class ProbeSignal(BaseModel):
     code: str
+    # high 只用于恢复探针的阻塞级事实（工作区不可用/关键路径漂移）；
+    # 预检探针的信号最高到 warning——触碰面不构成风险判级。
     severity: Literal["info", "warning", "high"]
     summary: str
 
@@ -35,7 +37,6 @@ class PreflightProbeResult(BaseModel):
     mentioned_paths: list[str] = Field(default_factory=list)
     existing_paths: list[str] = Field(default_factory=list)
     critical_workspace_paths: list[str] = Field(default_factory=list)
-    baseline_risk: Literal["normal", "high"] = "normal"
     signals: list[ProbeSignal] = Field(default_factory=list)
     summary: str
 
@@ -98,7 +99,6 @@ class TaskRuntimeState(BaseModel):
     workspace_id: str | None = None
     state: Literal[
         "awaiting_confirmation",
-        "awaiting_risk_confirmation",
         "executing",
         "completed",
         "blocked",

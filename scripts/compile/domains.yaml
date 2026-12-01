@@ -2,7 +2,7 @@
 #
 # 编译：node scripts/compile/domains-registry.mjs
 #   产出前端侧栏 / 懒加载映射、各域 _manifest_generated.py、能力开关表与部署 env。
-# 裁剪：把 enabled 改为 false，或构建时传 PRISMCLAW_DOMAINS=medical。
+# 裁剪：把 enabled 改为 false，或构建时传 PRISMCLAW_DOMAINS=<域>。
 # 新增：在 domains 下加条目，并在 backend/src/subpackages/<域> 与 frontend/subpackages/<域> 建分包。
 #
 # 前端入口按标准约定推导，不需要在此声明：
@@ -12,25 +12,6 @@
 # 可选文件（按约定自动识别，存在即加载）：
 #   <前端分包>/suggestions.json   空态「试一试」案例；不存在时该域回落默认池
 
-domains:
-  medical:
-    enabled: true
-    label: 医疗工作台
-
-    backend_path: backend/src/subpackages/medical
-    frontend_path: subpackages/medical
-
-    # group：侧栏分组；icon_asset：侧栏图标（相对前端分包，构建期哈希，CSS mask 跟随文字颜色）
-    menus:
-      - key: records
-        label: 智能病历
-        group: 临床业务
-        icon_asset: assets/icons/records.svg
-      - key: patients
-        label: 患者管理
-        group: 临床业务
-        icon_asset: assets/icons/patients.svg
-      - key: knowledge
-        label: 医学知识库
-        group: 临床业务
-        icon_asset: assets/icons/knowledge.svg
+# 当前无启用域。医疗域（medical）已于 2026-12-01 移除、待重做，
+# 原条目与前端分包见备份：/Users/json/Desktop/100/未命名文件夹 2
+domains: {}

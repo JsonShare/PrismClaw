@@ -60,14 +60,12 @@ class TaskProfileInference:
 
         requires_grounding = image_seen or file_seen or bool(memory_blocks)
         prefers_tooling = image_seen or file_seen or tool_turn_seen
-        risk_level = "high" if requires_grounding else "normal"
         notes: list[str] = []
         if memory_blocks:
             notes.append("memory_retrieval_attached")
         if image_seen or file_seen:
             notes.append("non_text_input_present")
         return TaskProfile(
-            risk_level=risk_level,
             material_types=material_types,
             prefers_tooling=prefers_tooling,
             requires_grounding=requires_grounding,

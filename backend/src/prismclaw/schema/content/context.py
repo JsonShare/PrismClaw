@@ -4,8 +4,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from prismclaw.schema.agent.task_types import TaskRiskLevel as TaskRiskLevel  # noqa: F401
-
 ContextZone = Literal["static", "dynamic", "history", "result"]
 ContextStability = Literal["stable", "semi_stable", "volatile"]
 ContextPriority = Literal["critical", "high", "medium", "low"]
@@ -59,7 +57,6 @@ class ContextBlock(BaseModel):
 
 
 class TaskProfile(BaseModel):
-    risk_level: TaskRiskLevel = "normal"
     material_types: list[TaskMaterialType] = Field(default_factory=list)
     prefers_tooling: bool = False
     requires_grounding: bool = False
@@ -72,7 +69,7 @@ class TaskProfile(BaseModel):
         return self.has_material_type("document", "table", "image")
 
     def verification_mode(self) -> Literal["none", "light", "strict"]:
-        if self.requires_grounding or self.risk_level == "high":
+        if self.requires_grounding:
             return "strict"
         if self.prefers_tooling:
             return "light"

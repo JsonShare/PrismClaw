@@ -770,6 +770,10 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     （~31.5s），拖慢主链路收尾并导致时间线 / 交付物来不及
                     落库。
                     消息 / 执行时间线 / 交付物仍由主链路照常落库。
+
+                    与交互式 chat 的唯一差异是 unattended=True：定时触发时没有
+                    人在场，执行体据此摘除交互工具、降级高风险确认门，并在结果
+                    中交代假设与待确认项。执行链本身不分叉——仍是同一个 run_loop。
                     """
                     from types import SimpleNamespace
 
@@ -795,7 +799,10 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                         workspace_id=workspace_id,
                         content=content,
                     )
-                    await _run_chat(state, msg)
+                    # 无人值守：定时触发时没有人能看到提问，也没有人会回答。
+                    # 不传这个标志，一次需要补充信息的执行会在 clarify 通道
+                    # 无限等待（等待时长还会被从 run 预算里扣除），任务永不完成。
+                    await _run_chat(state, msg, unattended=True)
 
                 executor = ScheduledRunExecutor(
                     app=app,

@@ -32,7 +32,6 @@ class SubagentContextSnapshot(BaseModel):
     constraints: list[str] = Field(default_factory=list)
     open_questions: list[str] = Field(default_factory=list)
     artifact_refs: list[str] = Field(default_factory=list)
-    expected_output: str | None = None
     system_prompt_section_names: list[str] = Field(default_factory=list)
     system_prompt_cache_break_sections: list[str] = Field(default_factory=list)
     active_skill_name: str | None = None

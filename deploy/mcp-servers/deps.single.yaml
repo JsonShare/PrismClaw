@@ -1,0 +1,12 @@
+# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；改 mcp_servers/*/mcp.service.yaml 后重跑。
+# app 的 depends_on 由生成器汇总：容器起不来时 app 仍可启动（required: false），
+# 但 MCP 客户端只在启动时连一次、失败不会自动重试，所以健康后再起 app 才是对的。
+services:
+  prismclaw:
+    depends_on:
+      china-law-mcp:
+        condition: service_healthy
+        required: false
+      web-search-mcp:
+        condition: service_healthy
+        required: false

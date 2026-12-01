@@ -1,0 +1,67 @@
+# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；改 mcp_servers/*/mcp.service.yaml 后重跑。
+services:
+  china-law-mcp:
+    profiles:
+    - mcp
+    build:
+      context: ../../mcp_servers/china-law-mcp
+      dockerfile: Dockerfile
+    image: prismclaw/china-law-mcp:latest
+    environment:
+      CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
+      CLM_ACTS_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law
+      CLM_JURISDICTIONS: china
+      CLM_TOKEN: ${MCP_LAW_TOKEN:-}
+    volumes:
+    - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:ro
+    - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:ro
+    expose:
+    - '9003'
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2g
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9003/health',
+        timeout=3).status==200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+  web-search-mcp:
+    profiles:
+    - mcp
+    build:
+      context: ../../mcp_servers/web-search-mcp
+      dockerfile: Dockerfile
+    image: prismclaw/web-search-mcp:latest
+    environment:
+      WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
+      WSM_TAVILY_API_KEYS: ${TAVILY_API_KEYS:-}
+      WSM_ANYSEARCH_API_KEY: ${ANYSEARCH_API_KEY:-}
+      WSM_LOG_LEVEL: ${WEB_SEARCH_MCP_LOG_LEVEL:-INFO}
+    expose:
+    - '9002'
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512m
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9002/health',
+        timeout=3).status==200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped

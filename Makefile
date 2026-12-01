@@ -34,7 +34,7 @@ help:
 	@echo "  ================ 测试 ================"
 	@echo "    make test              全量单测"
 	@echo ""
-	@echo "  Nginx 由宿主机独立部署，参考配置见 deploy/nginx.conf"
+	@echo "  Nginx 由宿主机独立部署，参考配置见 deploy/nginx/nginx.conf"
 
 # ---------- 测试 ----------
 
@@ -111,18 +111,27 @@ run-cloud:
 stop-cloud:
 	@./scripts/stop.sh
 
-docker-build:
+docker-build: mcp-scan
 	@echo "→ 正在构建 Docker 镜像 (project=prismclaw)..."
-	docker compose -f deploy/docker-compose.yml build
+	docker compose -f deploy/compose.yaml build
 
-docker-run:
+docker-run: mcp-scan
 	@echo "→ 正在启动 Docker 容器 (project=prismclaw, 端口 8000)..."
-	docker compose -f deploy/docker-compose.yml up -d
+	docker compose -f deploy/compose.yaml up -d
+
+# 扫描 mcp_servers/*/mcp.service.yaml，重生成 compose 片段与生产连接器注册表
+mcp-scan:
+	@echo "→ 扫描 MCP 服务并生成 compose 片段..."
+	@python3 scripts/gen-mcp-services.py
+
+# CI / 提交前检查：生成产物是否与 mcp_servers/ 源不一致
+mcp-check:
+	@python3 scripts/gen-mcp-services.py --check
 
 docker-stop:
 	@echo "→ 正在停止 Docker 容器 (project=prismclaw)..."
-	docker compose -f deploy/docker-compose.yml down
+	docker compose -f deploy/compose.yaml down
 
 docker-logs:
 	@echo "→ 跟踪日志 (Ctrl+C 退出)..."
-	docker compose -f deploy/docker-compose.yml logs -f prismclaw
+	docker compose -f deploy/compose.yaml logs -f prismclaw

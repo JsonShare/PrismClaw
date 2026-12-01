@@ -1,0 +1,30 @@
+# Web 检索 MCP 服务的容器自描述。
+#
+# scripts/gen-mcp-services.py 扫描 mcp_servers/*/mcp.service.yaml，生成本文件对应的
+# 三份产物：deploy/mcp-servers/compose.generated.yaml（容器定义）、
+# deploy/mcp-servers/deps.single.yaml（app 的 depends_on）、
+# deploy/app/configs/mcp.prod.json（生产连接器注册表）。
+# 新增 MCP 只需三步：建目录、写 Dockerfile、写这个文件，然后 `make mcp-scan`。
+
+port: 9002
+health_path: /health
+profile: mcp
+
+env:
+  WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
+  WSM_TAVILY_API_KEYS: ${TAVILY_API_KEYS:-}
+  WSM_ANYSEARCH_API_KEY: ${ANYSEARCH_API_KEY:-}
+  WSM_LOG_LEVEL: ${WEB_SEARCH_MCP_LOG_LEVEL:-INFO}
+
+resources:
+  cpus: "1.0"
+  memory: 512m
+
+# app 侧连接器参数（原样写进 mcp.prod.json，url 默认 http://<服务名>:<port>/mcp）
+connector:
+  headers:
+    X-WSM-Token: "{env:WEB_SEARCH_MCP_TOKEN}"
+  trust_annotations: true
+  forced_tool_class: read
+  connect_timeout_seconds: 15.0
+  call_timeout_seconds: 90.0

@@ -104,12 +104,25 @@ def _verify_tree(source: Path, target: Path) -> list[str]:
 
 
 def _reset_dir(path: Path) -> None:
-    """清空目录（保留目录本身）。非目录的同名路径一并删除。"""
+    """清空目录内容（**保留目录自身与其 inode**）。非目录的同名路径一并删除。
+
+    必须保留目录本身：runtime-agent 容器用 ``volume.subpath`` 把
+    ``~/.prismclaw/assets`` 绑成自己的只读挂载点，Docker 记住的是该目录的
+    inode。若这里 rmtree 后重建，inode 被替换，agent 里的挂载源会变成
+    ``.../assets//deleted``，随后 bwrap 报
+    ``Can't find source path /app/home/.prismclaw/assets`` —— 所有 bash 调用
+    全部失败，而 app 自身毫无异常迹象。
+    """
     if path.is_symlink() or path.is_file():
         path.unlink()
-    elif path.is_dir():
-        shutil.rmtree(path)
+        path.mkdir(parents=True, exist_ok=True)
+        return
     path.mkdir(parents=True, exist_ok=True)
+    for child in path.iterdir():
+        if child.is_symlink() or child.is_file():
+            child.unlink()
+        else:
+            shutil.rmtree(child)
 
 
 def sync_prismclaw_home(project_root: Path) -> SyncResult:
@@ -132,7 +145,7 @@ def sync_prismclaw_home(project_root: Path) -> SyncResult:
         # 但启动成功、UI 无报错，故障只在用户点开具体功能时才暴露。
         raise RuntimeError(
             f"静态能力源目录不存在：{source}。"
-            f"镜像必须包含 backend/.prismclaw（见 deploy/Dockerfile），"
+            f"镜像必须包含 backend/.prismclaw（见 deploy/app/Dockerfile），"
             f"否则技能/专家包/子代理全部不可用。"
         )
 

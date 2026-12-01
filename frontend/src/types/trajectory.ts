@@ -91,7 +91,6 @@ export interface PreflightProbeResult {
   mentioned_paths: string[]
   existing_paths: string[]
   critical_workspace_paths: string[]
-  baseline_risk: 'normal' | 'high'
   signals: ProbeSignal[]
   summary: string
 }
@@ -140,7 +139,6 @@ export interface TaskRuntimeStateRecord {
   workspace_id?: string | null
   state:
     | 'awaiting_confirmation'
-    | 'awaiting_risk_confirmation'
     | 'executing'
     | 'completed'
     | 'blocked'

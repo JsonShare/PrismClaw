@@ -456,8 +456,9 @@ GatewayRouter.route(session_key, event_payload)
 POST /api/v1/chat/completions
   → get_current_user() → user_id
   → resolve_profile()
-  → SessionRouter.resolve_or_create(f"openai:{user_id}")
-  → RunRequest 构建
+  → workspace_id 校验（clean_workspace_id 白名单 + 目录存在性）
+  → SessionRouter.resolve_or_create(f"openapi:{user_id}:{workspace_id}")
+  → RunRequest 构建（workspace_tag / unattended=True）
   → stream=True:
     → _stream_sse()
       → SSE: chat.completion.chunk（TextChunk → delta.content）
@@ -467,6 +468,10 @@ POST /api/v1/chat/completions
     → _complete_response()
       → 收集 TextChunk/ReasoningChunk → 合并响应
 ```
+
+`session_key` 用独立的 `openapi:` 前缀，**不复用 `web:`**：后者在十余处被当作
+会话归属的安全边界校验（`session_id.startswith(f"web:{user_id}:")`），复用会让
+API 调用方被当作 Web 用户放行。前缀不同同时实现渠道级记忆隔离。
 
 ### 文件上传流
 

@@ -309,7 +309,7 @@ keytool -genkeypair -v \
 
 1. `pnpm build:h5`，产物在 `dist/h5`；
 2. 上传到 Nginx 静态目录（可与 PC 端同域，如 `https://prismclaw.example.com/m/`）；
-3. Nginx 配置（仓库已有 `deploy/nginx.conf` 的 `/api/`、`/api/ws` 转发，可直接复用）：
+3. Nginx 配置（仓库已有 `deploy/nginx/nginx.conf` 的 `/api/`、`/api/ws` 转发，可直接复用）：
 
 ```nginx
 # 移动端 H5（history 路由）

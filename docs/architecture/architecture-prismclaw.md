@@ -33,7 +33,7 @@
 
 单节点部署可省掉 Nginx：Worker 内置 SPA 托管（`SPAStaticFiles`），一个容器就是完整系统。
 
-主侧栏入口收敛为：**新任务**（主工作区）、**能力扩展**、**自动化**、**产出物**（输出文件与预览）、按开通显示的**领域工作台**（医疗已完整接入，法律为导航与页面骨架）以及**设置**。左侧会话按工作区分组，右侧可直接预览与编辑文档，不需要切到别的系统。
+主侧栏入口收敛为：**新任务**（主工作区）、**能力扩展**、**自动化**、**产出物**（输出文件与预览）、按开通显示的**领域工作台**（当前无启用域：医疗域已移除待重做，法律仅有设计文档）以及**设置**。左侧会话按工作区分组，右侧可直接预览与编辑文档，不需要切到别的系统。
 
 ---
 
@@ -95,13 +95,18 @@ schema   (L0) 契约层：Protocol + 数据类型 + 配置，零依赖
 
 | 形态 | 适用 | 组成 | 沙箱 |
 |------|------|------|------|
-| 单节点全栈 | 中小规模、私有化交付 | `docker-compose.yml`：app + PG + Redis + Runtime-Agent | 容器级 |
-| 多 Worker | 高并发、高可用 | `docker-compose.multi.yml`：Nginx + 3×Worker + PG + Redis | 进程级 bwrap |
+| 单节点全栈 | 中小规模、私有化交付 | `compose.yaml`：app + PG + Redis + Runtime-Agent + MCP 容器 | 容器级 |
+| 多 Worker | 高并发、高可用 | `compose.multi.yaml`：nginx + 3×Worker + PG + Redis | 进程级 bwrap |
+
+`deploy/` 按容器平铺：`postgres/`、`redis/`、`runtime/`、`web-search-mcp/`、`app/`、`nginx/`
+各一个目录，容器的镜像/端口/资源/挂载只写在自己的 `compose.yaml` 片段里。
+两个入口文件用 compose 的 `include:` 汇总片段，并只声明形态差异 —— 因为 include
+不支持「后引入片段覆盖先引入片段」，差异（单节点 vs 多 Worker）只能写在入口文件顶层。
 
 日常运维只需三条命令：
 
 ```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d   # 启动 / 升级
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d   # 启动 / 升级
 curl -fsS http://127.0.0.1:8000/api/health                                  # 健康检查
 docker compose exec postgres pg_dump -U postgres prismclaw > backup.sql     # 备份
 ```

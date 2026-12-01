@@ -143,7 +143,7 @@ def validate_officecli(
     if binary is None:
         raise DeploymentCheckError(
             "officecli 未安装：$PATH 上找不到 officecli。"
-            "runtime-agent 镜像必须内置该二进制（deploy/Dockerfile.runtime-agent），"
+            "runtime-agent 镜像必须内置该二进制（deploy/runtime/Dockerfile），"
             "否则全部 officecli 系列技能（docx/xlsx/pptx 等）都会在调用时才失败。"
         )
 

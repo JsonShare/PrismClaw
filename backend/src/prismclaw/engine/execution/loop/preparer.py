@@ -116,7 +116,11 @@ from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.config.config import WorkspaceConfig
 from prismclaw.schema.content.streaming import AgentEvent, ErrorEvent
 from prismclaw.schema.content.workspace import SandboxTier
-from prismclaw.schema.services.skills import SkillInvocation, SkillInvocationState
+from prismclaw.schema.services.skills import (
+    SkillInvocation,
+    SkillInvocationState,
+    SkillManifest,
+)
 from prismclaw.schema.session.projection import SessionProjectionEngine
 from prismclaw.schema.session.types import generate_entry_id, now_iso
 
@@ -124,27 +128,18 @@ logger = logging.getLogger(__name__)
 
 
 def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
-    """解析本次 run 的沙箱档位。
+    """解析本次 run 的沙箱档位：只认 ``workspace_tag.sandbox_tier``。
 
-    优先取 ``request.workspace_tag.sandbox_tier``（delivery 层构造的权威标签），
-    其次取兼容字段 ``request.sandbox_tier``；都没有则 STANDARD。
-    非法值不抛错、退回 STANDARD，避免一条坏配置让整个会话无法继续。
+    缺失（CLI / 测试等未构造 tag 的调用方）一律 STANDARD。档位只能由
+    :func:`resolve_workspace_tag` 从 ``workspaces.json`` 推导，不再接受
+    ``RunRequest`` 上的平行副本——两份来源必然漂移，且 tag 优先时副本永远失效。
     """
-    tag = getattr(request, "workspace_tag", None)
-    tag_tier = getattr(tag, "sandbox_tier", None)
-    if isinstance(tag_tier, SandboxTier):
-        return tag_tier
+    return _sandbox_tier_of(_resolve_workspace_tag(request))
 
-    raw = getattr(request, "sandbox_tier", None)
-    if raw is None:
-        return SandboxTier.STANDARD
-    if isinstance(raw, SandboxTier):
-        return raw
-    try:
-        return SandboxTier(str(raw))
-    except ValueError:
-        logger.warning("invalid sandbox_tier on RunRequest: %r; falling back to standard", raw)
-        return SandboxTier.STANDARD
+
+def _sandbox_tier_of(workspace_tag: object | None) -> SandboxTier:
+    tag_tier = getattr(workspace_tag, "sandbox_tier", None)
+    return tag_tier if isinstance(tag_tier, SandboxTier) else SandboxTier.STANDARD
 
 
 def _resolve_workspace_tag(request: RunRequest) -> object | None:
@@ -155,12 +150,12 @@ def _resolve_workspace_tag(request: RunRequest) -> object | None:
     「只做通用规则、跳过工作区交叉校验」，与历史行为一致；但此时容器路由会
     退到 ``__default__``，所以正常路径不应走到这里。
     """
-    tag = getattr(request, "workspace_tag", None)
+    tag: object | None = request.workspace_tag
     if tag is not None:
         return tag
     # 兜底：按 workspace_id 重新解析一次，避免调用方漏传导致 STRICT 静默失效。
-    user_id = getattr(request, "user_id", None)
-    workspace_id = getattr(request, "workspace_id", None)
+    user_id = request.user_id
+    workspace_id = request.workspace_id
     if not user_id or not workspace_id:
         return None
     try:
@@ -442,8 +437,7 @@ class RunPreparer:
                 if (
                     existing_task_runtime is not None
                     and existing_task_spec is not None
-                    and existing_task_runtime.state
-                    in {"awaiting_confirmation", "awaiting_risk_confirmation"}
+                    and existing_task_runtime.state == "awaiting_confirmation"
                 )
                 else None
             )
@@ -662,7 +656,6 @@ class RunPreparer:
                     actor="preflight_probe",
                     payload={
                         "request_id": request.request_id,
-                        "baseline_risk": initial_task_spec.preflight_probe.baseline_risk,
                         "mentioned_paths": initial_task_spec.preflight_probe.mentioned_paths,
                         "existing_paths": initial_task_spec.preflight_probe.existing_paths,
                         "critical_workspace_paths": (
@@ -685,10 +678,9 @@ class RunPreparer:
                 task_id=initial_task_spec.task_id,
                 turn_index=initial_task_spec.turn_index,
                 event_type="task_interpreted",
-                summary=f"Task spec resolved (risk={initial_task_spec.risk_level}).",
+                summary="Task spec resolved.",
                 payload={
                     "request_id": request.request_id,
-                    "risk_level": initial_task_spec.risk_level,
                     "constraints": initial_task_spec.constraints,
                 },
             )
@@ -711,36 +703,9 @@ class RunPreparer:
                         "level": turn_assessment.level,
                         "score": turn_assessment.score,
                         "signals": turn_assessment.signals,
-                        "risk_level": initial_task_spec.risk_level,
                     },
                 )
                 await _persist_decision_ledger_event(deps, tree, event=assessment_event)
-
-            # 风险门进入等待态原本只体现在 task_runtime 字段上，决策链缺这一环。
-            # 这里补一条账本事件，说明"为什么停下来等确认"。
-            if task_runtime.state == "awaiting_risk_confirmation":
-                risk_gate_event = make_ledger_event(
-                    session_id=request.session_id,
-                    task_id=initial_task_spec.task_id,
-                    turn_index=initial_task_spec.turn_index,
-                    event_type="risk_confirmation_requested",
-                    summary=task_runtime.pending_confirmation_reason
-                    or "任务风险较高，确认后才会继续执行。",
-                    actor="risk_gate",
-                    payload={
-                        "request_id": request.request_id,
-                        "risk_level": initial_task_spec.risk_level,
-                        "signal_codes": [
-                            signal.code
-                            for signal in (
-                                initial_task_spec.preflight_probe.signals
-                                if initial_task_spec.preflight_probe is not None
-                                else []
-                            )
-                        ],
-                    },
-                )
-                await _persist_decision_ledger_event(deps, tree, event=risk_gate_event)
 
             snapshot.active_context = snapshot.active_context.model_copy(
                 update={
@@ -884,11 +849,7 @@ class RunPreparer:
 
         if pending_confirmation_state is not None:
             if pending_confirmation_response == "deny":
-                deny_reason = (
-                    "用户拒绝风险确认，任务已停止。"
-                    if pending_confirmation_state == "awaiting_risk_confirmation"
-                    else "用户拒绝人工确认，任务已停止。"
-                )
+                deny_reason = "用户拒绝人工确认，任务已停止。"
                 block_mutation = _new_task_mutation(
                     task_runtime,
                     actor_kind="system",
@@ -1018,29 +979,6 @@ class RunPreparer:
                 evidence_records=evidence_ledger,
             )
 
-        elif task_runtime.state == "awaiting_risk_confirmation":
-            _set_resume_boundary(snapshot, boundary=ResumeBoundary.BEFORE_MODEL_CALL)
-            await persist_snapshot_fn(rt)
-            done_event = await complete_no_tool_turn(
-                deps=deps,
-                request=request,
-                tree=tree,
-                session_messages=confirmation_messages,
-                append_entry=_append,
-                response_text=task_runtime.pending_confirmation_reason
-                or "当前任务风险较高，请确认后继续执行。",
-                usage_totals={},
-            )
-            # ── EarlyExit path #6: Awaiting risk confirmation ──
-            rt.tool_ctx = tool_ctx
-            rt.ownership_lease = ownership_lease
-            rt.active_skill_invocation = active_skill_invocation
-            rt.initial_task_spec = initial_task_spec
-            return EarlyExit(
-                events=_single_event_iter(done_event),
-                runtime=rt,
-            )
-
         _set_resume_boundary(snapshot, boundary=ResumeBoundary.BEFORE_MODEL_CALL)
         await persist_snapshot_fn(rt)
 
@@ -1093,7 +1031,11 @@ class RunPreparer:
             mcp_runtime_manager=deps.expert.runtime_mcp_manager,
             context_engine=deps.context_engine,
             channel=deps.channel,
-            headless=deps.session_queue is None,
+            # 无人值守与「无会话队列」等价：两者都不存在能回答提问的人。
+            # 前者是定时任务（有队列但没人），后者是 CLI/测试。
+            # 置 headless 后 HeadlessModeReducer 摘除 requires_interactive_user
+            # 工具，模型既看不到也无法调用一个注定无人应答的提问工具。
+            headless=request.unattended or deps.session_queue is None,
             current_sandbox_tier=_sandbox_tier,
             runtime=deps.runtime_client,
             workspace_tag=_workspace_tag,
@@ -1407,11 +1349,9 @@ class RunPreparer:
         hook_context_injections: list[str],
     ) -> SkillInvocationState | None:
         """逐个激活 designated_skills，返回合并后的 active_skill_invocation。"""
-        from prismclaw.schema.services.skills import SkillInvocation
-
         view = tool_ctx.skill_view()
         states: list[SkillInvocationState] = []
-        resolved_by_name = {}
+        resolved_by_name: dict[str, SkillManifest] = {}
         for skill_ref in dict.fromkeys(n for n in request.designated_skills if n):
             manifest, error_code = resolve_designated_in_scope(
                 view, tool_ctx.capability_catalog, skill_ref

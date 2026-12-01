@@ -131,7 +131,6 @@ async def build_initial_task_spec(
         user_message=user_message,
         workspace_path=workspace_path,
     )
-    risk_level = "high" if preflight_probe.baseline_risk == "high" else "normal"
     task_id = f"{session_id}:t:{secrets.token_hex(4)}"
     turn_index = _count_user_turns(tree)
     return TaskSpec(
@@ -139,7 +138,6 @@ async def build_initial_task_spec(
         session_id=session_id,
         turn_index=turn_index,
         goal=_normalize_goal(user_message),
-        risk_level=risk_level,
         source_message=user_message.strip(),
         preflight_probe=preflight_probe,
     )
@@ -208,27 +206,22 @@ def assess_turn(*, user_message: str, task_spec: TaskSpec) -> TurnAssessment:
     if mentioned > 0:
         signals.append(f"mentioned_paths={mentioned}")
 
-    # 2. 工作区基线风险
-    if preflight and preflight.baseline_risk == "high":
-        score += 3
-        signals.append("baseline_risk=high")
-
-    # 3. 触碰关键路径
+    # 2. 触碰关键路径
     if preflight and preflight.critical_workspace_paths:
         score += 2
         signals.append(f"critical_paths={len(preflight.critical_workspace_paths)}")
 
-    # 4. 首轮（延续轮上下文更充分，倾向简单）
+    # 3. 首轮（延续轮上下文更充分，倾向简单）
     if task_spec.turn_index == 1:
         score += 2
         signals.append("turn_relation=new")
 
-    # 5. 目标缺失：等价于「信息缺失 + 高歧义」两个原信号，合并为一次判断。
+    # 4. 目标缺失：等价于「信息缺失 + 高歧义」两个原信号，合并为一次判断。
     if not task_spec.goal.strip():
         score += 5
         signals.extend(("missing_info=1", "ambiguity=high"))
 
-    # 6. 写操作意图启发式
+    # 5. 写操作意图启发式
     if _has_write_intent(user_message):
         score += 2
         signals.append("write_intent=true")
@@ -268,18 +261,6 @@ def make_ledger_event(
         summary=summary,
         payload=payload or {},
     )
-
-
-def runtime_notes_for(task_spec: TaskSpec | None) -> list[str]:
-    """高风险任务的审查要求提示（4 项要求始终同真同假，源自 risk_level）。"""
-    if task_spec is None or task_spec.risk_level != "high":
-        return []
-    return [
-        "审查要求：在改变状态之前，先确认工具与资源的边界。",
-        "审查要求：完成定稿需要以事实为依据的证据。",
-        "审查要求：完成之前须包含工具层面的验证。",
-        "审查要求：高风险收尾须上报人工复核。",
-    ]
 
 
 def _normalize_goal(text: str) -> str:

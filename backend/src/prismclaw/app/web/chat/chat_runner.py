@@ -58,10 +58,7 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_TOOL_CLARIFY_REQUEST,
     ChatSendMessage,
 )
-from prismclaw.app.web.routers.workspace import (
-    resolve_workspace_sandbox_tier,
-    resolve_workspace_tag,
-)
+from prismclaw.app.web.routers.workspace import resolve_workspace_tag
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner, Scope
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.trajectory import (
@@ -125,7 +122,8 @@ async def _lifecycle_broadcaster(
 ) -> None:
     """独立生命周期心跳 + 周期 run.snapshot——与 start_conversation 事件流解耦。
 
-    事件流在 HITL 长阻塞（wait_for_clarification 600s）期间不 yield 任何事件，
+    事件流在 HITL 长阻塞（wait_for_clarification 是无限等待，直到用户回答或
+    本轮被取消）期间不 yield 任何事件，
     前端若仅依赖事件流判断后端死活，会在等待期误判「已断」而空白。此 task 每
     15s 读取共享 phase 状态（由 agent_loop 进入/退出澄清等待时更新）并广播
     phase + elapsed_s，前端据此持续显示「等待你的回答…」。同时在该相位窗口
@@ -224,6 +222,8 @@ async def _run_projection_flusher(
 async def _run_chat(
     state: ConnectionState,
     msg: ChatSendMessage,
+    *,
+    unattended: bool = False,
 ) -> None:
     user_id = state.user_id
     if not user_id:
@@ -376,11 +376,12 @@ async def _run_chat(
         sandbox_policy=sandbox_policy,
         # 工作区安全标签：容器路由（template_id）、沙箱档位、外部写权限的唯一来源。
         workspace_tag=resolve_workspace_tag(user_id, effective_workspace_id),
-        sandbox_tier=resolve_workspace_sandbox_tier(user_id, effective_workspace_id),
         trajectory_audit_header=msg.trajectory,
         designated_skills=mention_skills,
         referenced_files=mention_files or [],
         conversation_id=msg.conversation_id,
+        # 透传到引擎：摘除交互工具 + 高风险确认门降级 + 注入无人值守行为契约。
+        unattended=unattended,
     )
 
     if web_deps is not None and web_deps.scheduler_context is not None:

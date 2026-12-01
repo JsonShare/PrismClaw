@@ -125,18 +125,6 @@ def _save_workspace_meta(user_root: Path, meta: dict[str, dict[str, str]]) -> No
     p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def resolve_workspace_sandbox_tier(user_id: str, workspace_id: str) -> SandboxTier:
-    """解析工作区配置的沙箱档位。
-
-    这是「工作区 → 档位」的**唯一权威解析点**：chat_runner 等 delivery 层
-    一律经它取档位，不要在别处直接读 ``workspaces.json``。
-
-    内部委托 :func:`build_workspace_tag`，保证档位与 ``template_id`` 由同一
-    份元数据、同一套映射推导出来，不会出现「STRICT 档却路由到 default 容器」。
-    """
-    return resolve_workspace_tag(user_id, workspace_id).sandbox_tier
-
-
 def resolve_workspace_tag(user_id: str, workspace_id: str) -> WorkspaceTag:
     """解析工作区的完整安全标签（档位 + 容器模板 + 写权限标志）。
 

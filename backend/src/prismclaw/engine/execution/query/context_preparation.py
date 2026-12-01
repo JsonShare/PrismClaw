@@ -52,7 +52,6 @@ from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.prompt_slot import ExpertPromptSlotCollector
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
-from prismclaw.engine.security.gate.governance import runtime_notes_for
 from prismclaw.engine.subagent.definition.parser import parse_agent_md
 from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillInvocationState
@@ -190,7 +189,6 @@ class StaticContextBuilder:
                     shell_cache.put(cache_key, shell_snapshot)
                     result = "built"
             task_spec = getattr(request, "task_spec", None)
-            strategy_notes = list(runtime_notes_for(task_spec))
             tool_summaries = list(shell_snapshot.tool_summaries)
             # 冻结前缀只索引项目技能名、专家包计数与核心子代理；专家包内的
             # 技能/子代理由 skill_search / subagent_search 按需披露。
@@ -216,7 +214,7 @@ class StaticContextBuilder:
                 invocation_context=(
                     skill_invocation.invocation_context if skill_invocation is not None else "skill"
                 ),
-                runtime_strategy_notes=tuple(strategy_notes),
+                runtime_strategy_notes=(),
                 # 注入当前时间（本地化格式 + UTC 精确时间），让模型在每一轮
                 # 都能获取准确的实时日期，而不依赖训练数据中的知识截止日期。
                 now_iso=now_iso(),

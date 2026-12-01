@@ -45,4 +45,21 @@ def build_web_session_key(user_id: str, workspace_id: str | None = None) -> str:
     return f"web:{user_id}:{wid}"
 
 
-__all__ = ["derive_memory_session_key", "build_web_session_key"]
+def build_openapi_session_key(user_id: str, workspace_id: str | None = None) -> str:
+    """OpenAI 兼容端点的 ``session_key`` —— 与 web 渠道**完全隔离**。
+
+    不复用 ``web:`` 前缀，原因有二：
+
+    1. ``web:`` 在十余处被当作安全边界校验（会话归属、接管校验、
+       office/experts 权限，如 ``session_id.startswith(f"web:{user_id}:")``）。
+       若 API 端点也用 ``web:``，这些校验会把 API 调用方当作 Web 用户放行，
+       等于让第三方通过 API 读写 Web 会话。
+    2. 记忆按 ``session_key`` 分桶，独立前缀天然实现渠道级记忆隔离。
+
+    仍保留 workspace 段：不同工作区的 API 调用互不干扰，档位也各自解析。
+    """
+    wid = (workspace_id or "").strip() or "default"
+    return f"openapi:{user_id}:{wid}"
+
+
+__all__ = ["derive_memory_session_key", "build_web_session_key", "build_openapi_session_key"]

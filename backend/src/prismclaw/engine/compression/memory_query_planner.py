@@ -43,10 +43,12 @@ def build_evidence_strategy(
     if prefers_tooling:
         per_layer_limits["L3"] = max(per_layer_limits["L3"], 2)
         notes.append("tooling_bias")
-    if task_profile.risk_level == "high":
+    # 需要 grounding 的任务（带图/文件/检索结果）必须把历史一并纳入，否则新事实
+    # 没有可对照的既有记录。
+    if task_profile.requires_grounding:
         temporal_mode = "include_history"
         artifact_kinds = _merge_unique(artifact_kinds, ["archive", "relation"])
-        notes.append("high_risk_include_history")
+        notes.append("grounding_include_history")
     if task_spec is not None:
         # 检索策略：prefers_tooling → 流程优先（执行/编辑/创建），
         # 否则 fact_episode（事实/案例优先，覆盖 answer/analyze/mixed）。
@@ -54,9 +56,6 @@ def build_evidence_strategy(
             strategy = "procedure_first"
         elif task_profile.requires_grounding:
             strategy = "fact_episode_first"
-        if task_spec.risk_level == "high" and temporal_mode != "include_history":
-            temporal_mode = "include_history"
-            notes.append("task_spec_high_risk_include_history")
         if task_spec.constraints:
             notes.append(f"task_constraints:{min(len(task_spec.constraints), 4)}")
 
@@ -132,7 +131,6 @@ def _plan_digest(
     payload = "|".join(
         [
             retrieval_query or "",
-            str(task_profile.risk_level),
             str(task_profile.prefers_tooling),
             str(task_profile.requires_grounding),
         ]

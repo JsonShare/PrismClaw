@@ -1,0 +1,91 @@
+# PrismClaw 主应用（单实例）
+#
+# 单节点形态 service：prismclaw。多 Worker 形态的 worker1/2/3 在同目录的
+# compose.multi.yaml（服务名不同，YAML 锚点无法跨文件复用，故分开写）。
+#
+# 构建上下文是**仓库根**（context: ../..）：片段文件的相对路径按片段自身
+# 目录解析，不是按入口文件。
+#
+# MCP 依赖（depends_on）由生成器汇总在 ../mcp-servers/deps.single.yaml，
+# 这里 include 进来即可；新增 MCP 不需要改本文件。
+
+include:
+  - path: ../mcp-servers/deps.single.yaml
+
+services:
+  prismclaw:
+    build:
+      context: ../..
+      dockerfile: deploy/app/Dockerfile
+    image: prismclaw:latest
+    # 只绑 127.0.0.1：生产（单机与多 Worker 都一样）的唯一对外入口是宿主机
+    # nginx，应用端口不对公网暴露。本地开发由 scripts/dev/static-server.mjs
+    # 模拟同一层代理，直连 127.0.0.1:8000 调试。
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Postgres 连接串：infra.yaml 用 {env:PRISMCLAW_STORAGE_POSTGRES_DSN} 整值引用。
+      # {env:} 占位符只能整值替换，无法嵌入密码，故整条 DSN 在这里插值。
+      PRISMCLAW_STORAGE_POSTGRES_DSN: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/prismclaw"
+      # Redis 密码：app/configs/infra.yaml 用 {env:REDIS_PASSWORD} 引用
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 首次启动管理员（users 表为空时写入一次；留空则不创建）
+      PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID:-}
+      PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD:-}
+      # JWT 签名密钥：设置后覆盖 server.yaml 中的 jwt_secret。
+      # 必须强制必填 —— {env:} 缺失会展开为空串，空密钥可伪造任意用户 token。
+      PRISMCLAW_WEB_JWT_SECRET: ${PRISMCLAW_WEB_JWT_SECRET:?set PRISMCLAW_WEB_JWT_SECRET in deploy/.env}
+      # 生产标记：缺失会退化为 development，使 runtime client 的 fail-fast
+      # 与启动校验全部失效（静默退回进程内执行）。
+      PRISMCLAW_DEPLOYMENT_ENV: production
+      # SafetyGate + Runtime-Agent 连接（template_id → agent URL 路由表）
+      PRISMCLAW_RUNTIME_AGENT_URLS: '{"default-v1":"http://runtime-agent-default:9001","restricted-v1":"http://runtime-agent-restricted:9001"}'
+      PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
+      # web-search-mcp (streamable-http, token authenticated)
+      # 形态 A 不设该变量 → 落到 compose 内服务名；形态 B 在 .env 指向对端；
+      # 形态 C 显式留空 → 该 MCP 连接判定为 failed 并 warn，不阻断启动。
+      # 必须用 `-` 而非 `:-`：`:-` 会把「显式留空」也当成未设置并回填默认值，
+      # 气隙形态就会在不知不觉中仍然指向本地服务。
+      WEB_SEARCH_MCP_URL: ${WEB_SEARCH_MCP_URL-http://web-search-mcp:9002/mcp}
+      WEB_SEARCH_MCP_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
+      # P10-OBS-01: structured JSON logs in production containers
+      PRISMCLAW_LOG_FORMAT: json
+      # 容器内不落盘文件，日志统一走 stdout 由 docker logs / 采集端收集
+      PRISMCLAW_LOG_DIR: "off"
+    volumes:
+      - ../../backend/configs:/app/backend/configs:ro
+      # 容器路径配置：覆盖 server.yaml 的 runtime/workspaces 为容器内绝对路径，
+      # 覆盖 infra.yaml 的 redis/postgres 为 compose 服务名。
+      # redis/storage 的归属文件是 infra.yaml，写在 server.yaml 里会被覆盖。
+      - ./configs/server.yaml:/app/backend/configs/server.yaml:ro
+      - ./configs/infra.yaml:/app/backend/configs/infra.yaml:ro
+      # 生产 MCP 连接器注册表覆盖仓库默认（backend/configs/mcp.json）
+      - ./configs/mcp.prod.json:/app/backend/configs/mcp.json:ro
+      # 工作区根：与 runtime-agent 挂**同一个卷、同一个容器路径**（C 批定为
+      # /workspace，见 deploy/app/configs/server.yaml 的 workspaces.default）。
+      - prismclaw-workspaces:/workspace
+      # 技能依赖共享卷（与 runtime-agent 共用）
+      - prismclaw-runtime:/runtime
+      # Non-root home (UID 10001, HOME=/app/home)：~/.prismclaw/assets 在此
+      - prismclaw-home:/app/home
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      runtime-init:
+        condition: service_completed_successfully
+      runtime-agent-default:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g
+    restart: unless-stopped

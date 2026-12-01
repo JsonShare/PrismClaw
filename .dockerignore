@@ -1,6 +1,8 @@
 .venv/
-__pycache__/
-*.pyc
+# 必须用 **/ 前缀：docker 的 * 不跨越 /，`__pycache__/` 只匹配上下文根，
+# 子目录缓存（backend/src/**、frontend/subpackages/**）会全部带进镜像。
+**/__pycache__/
+**/*.pyc
 .git/
 frontend/node_modules/
 frontend/.vite/
@@ -8,7 +10,10 @@ frontend-app/node_modules/
 frontend-app/dist/
 backend/tests/
 deploy/*
-!deploy/sql/
+# 应用镜像需要表结构 SQL（deploy/app/Dockerfile 的 COPY 源）。父目录必须先
+# 放开，否则子路径的 `!` 例外无法生效。
+!deploy/postgres
+!deploy/postgres/sql/
 docs/
 mcp_servers/
 .pytest_cache/

@@ -149,7 +149,7 @@ PC 工作台与移动端 H5 保持一致的信息层级与操作逻辑，亮色 
 ```bash
 # 1. 生成本地配置
 cd backend/configs && for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done && cd ../..
-# 如需额外 MCP 连接器，编辑 deploy/configs/mcp.prod.json
+# 如需额外 MCP 连接器，编辑 deploy/app/configs/mcp.prod.json
 # 只需改 models.yaml 的模型端点与 API Key（可填内网 OpenAI 兼容服务）
 
 # 2. 填写部署密钥与管理员密码
@@ -281,8 +281,8 @@ graph TB
 
 | 形态 | 入口 | 适用 |
 | --- | --- | --- |
-| 单机 Docker（推荐） | [`deploy/docker-compose.yml`](./deploy/docker-compose.yml) | 一个组织、一台服务器，含 PG + Redis + Runtime-Agent |
-| 多 Worker 集群 | [`deploy/docker-compose.multi.yml`](./deploy/docker-compose.multi.yml) | Nginx + 3 Worker，active-active |
+| 单机 Docker（推荐） | [`deploy/compose.yaml`](./deploy/compose.yaml) | 一个组织、一台服务器，含 PG + Redis + Runtime-Agent |
+| 多 Worker 集群 | [`deploy/compose.multi.yaml`](./deploy/compose.multi.yaml) | Nginx + 3 Worker，active-active |
 | 源码生产 | `./scripts/start.sh`（停止 `./scripts/stop.sh`） | 只跑后端，前端由已有 nginx 托管 |
 | 本地开发 | `cd frontend && npm run dev` | 前端热更新 |
 
@@ -313,7 +313,7 @@ backend/src/prismclaw/
 ├── persistence/  存储实现：PG 记忆 / Redis 会话 / 用户 / 审计
 └── infra/        基础设施：settings · redis · db · 启动校验
 
-backend/src/subpackages/   领域分包（medical 为参考实现）
+backend/src/subpackages/   领域分包（当前无启用域，待重做）
 frontend/                  PC 端 SPA（Vite + React）
 frontend-app/              移动端 H5（Taro）
 deploy/                    容器编排 · nginx · 部署文档

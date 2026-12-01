@@ -157,9 +157,7 @@ export default function ChatArea({
     (s) => s.convStates[conversationId]?.activeTaskRuntime ?? null,
   )
   // 风险确认操作条：由统一运行态 + socket 就绪态直接派生（此前在 ChatPage 派生后透传）。
-  const confirmationVisible =
-    liveTaskRuntime?.task?.state === 'awaiting_confirmation' ||
-    liveTaskRuntime?.task?.state === 'awaiting_risk_confirmation'
+  const confirmationVisible = liveTaskRuntime?.task?.state === 'awaiting_confirmation'
   const confirmationDisabled = !conversationId || controller.wsState !== 'ready' || isStreaming
   const liveToolCalls = liveTaskRuntime?.tool_calls ?? []
   const liveSubagentItems = useMemo(
@@ -1289,9 +1287,7 @@ export default function ChatArea({
               {confirmationVisible && (
                 <div className="mb-3 p-4 rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)]/80 backdrop-blur-sm">
                   <div className="text-[length:var(--fs-sm)] font-medium text-[var(--c-text)] mb-2">
-                    {liveTaskRuntime?.task?.state === 'awaiting_risk_confirmation'
-                      ? '高风险任务需要确认'
-                      : '恢复运行前需要确认'}
+                    恢复运行前需要确认
                   </div>
                   {liveTaskRuntime?.task?.pending_confirmation_reason && (
                     <p className="mb-2 text-[length:var(--fs-xs)] text-[var(--c-text-muted)]">

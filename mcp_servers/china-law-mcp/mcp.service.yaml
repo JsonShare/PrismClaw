@@ -1,0 +1,38 @@
+# 中国法条 MCP 服务的容器自描述（生成规则见 web-search-mcp/mcp.service.yaml）。
+#
+# 语料是 8.7GB 的外部 git 仓库，不进镜像，只挂载：
+#   ~/.prismclaw/database/global-law (1.9G)  +  china-law (6.8G)
+#
+# 挂载点必须与宿主机路径**逐字节相同**：global-law 里的
+# china/national/acts 是指向 china-law 的绝对路径软链，容器内换个路径软链就断，
+# official.tree_ready() 会判定「没有可读语料」并直接退出（exit 2）。
+# 所以下面用 ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database} 同时拼源和目标。
+#
+# 只读挂载的代价：容器内无法执行 git pull，也无法自动建软链。语料更新在宿主机做：
+#   cd ~/.prismclaw/database/china-law && git pull
+# acts 软链宿主机首次部署时已建立（official.ensure_acts 只在该软链缺失时才尝试写）。
+
+port: 9003
+health_path: /health
+profile: mcp
+
+env:
+  CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
+  CLM_ACTS_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law
+  CLM_JURISDICTIONS: china
+  # 可选共享 token：留空则 HTTP 端点不鉴权（该服务只读、只在内网暴露）
+  CLM_TOKEN: ${MCP_LAW_TOKEN:-}
+
+volumes:
+  - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:ro
+  - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:ro
+
+resources:
+  cpus: "1.0"
+  memory: 2g
+
+connector:
+  trust_annotations: true
+  server_read_only: true
+  connect_timeout_seconds: 60.0
+  call_timeout_seconds: 100.0

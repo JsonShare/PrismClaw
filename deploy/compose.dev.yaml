@@ -1,0 +1,49 @@
+# 本地开发基础设施（入口文件）：只跑 PostgreSQL + Redis
+#
+#   docker compose -f deploy/compose.dev.yaml up -d
+#   docker compose -f deploy/compose.dev.yaml down        # 停止
+#   docker compose -f deploy/compose.dev.yaml down -v     # 停止 + 清空数据
+#
+# PrismClaw 应用本身在宿主机跑（IDE / uvicorn），以便快速迭代。
+# 本形态复用 postgres/ 与 redis/ 片段，只覆盖开发所需的差异：
+#   - PG：用户/口令 postgres、暴露 5432、减少调优、无资源上限
+#   - Redis：口令 devredis、暴露 6379、内存 256mb
+#
+# 启动后 backend/configs/server.yaml 应指向：
+#   storage.postgres_dsn = postgresql+asyncpg://postgres:postgres@localhost:5432/prismclaw
+#   redis.host           = localhost
+#   redis.password       = devredis
+#
+# 注意：本文件与生产共用 project name（prismclaw），卷名与生产一致 ——
+# `down -v` 会清掉同名数据卷。需要隔离时用 `-p prismclaw-dev` 单独启动。
+
+name: prismclaw
+
+include:
+  - path: postgres/compose.yaml
+  - path: redis/compose.yaml
+
+services:
+  postgres:
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    command: >
+      postgres
+      -c shared_preload_libraries=vchord
+      -c max_connections=100
+      -c log_min_duration_statement=200
+
+  redis:
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass devredis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "devredis", "ping"]

@@ -9,7 +9,7 @@
 - **分布式 leader 选举**：通过 `LockManager` 确保只有一个 worker 执行 tick
 - **事件通知**：Redis Streams 作为 one-shot 唤醒信号，consumer group 保证跨 worker 单次投递
 - **触发幂等**：确定性 `run.id` + PostgreSQL `ON CONFLICT DO NOTHING`，赢家才入队
-- **复用主链路**：`ScheduledRunExecutor` 只负责调度状态机；执行由 app 层注入 `run_chat` → `chat_runner._run_chat` → `run_agent_stream`，与普通 `chat.send` 完全一致
+- **复用主链路**：`ScheduledRunExecutor` 只负责调度状态机；执行由 app 层注入 `run_chat` → `chat_runner._run_chat` → `run_agent_stream`，与普通 `chat.send` 完全一致。唯一的差异是一个每-run 事实 `unattended=True`（摘除交互工具 + 注入行为契约），不是另一套执行模式
 - **跨 worker 缓存失效**：Redis pub/sub 通知 + dirty flag 兜底
 - **跨节点事件可达**：本地连接优先投递，本机无连接时转发给 affinity owner
 - **熔断器**：连续失败达阈值时自动禁用任务
@@ -216,11 +216,14 @@ await _run_chat(state, msg, app.state.web_deps.web_settings)
 
 **已知边界**：`GatewayRouter` 是单 owner affinity，同一用户多个连接分散在多个节点时只有 owner 节点收到帧。逐帧全投递需把 affinity 改成 user 级频道集合，属第二阶段。
 
-### 与主链路一致带来的行为
+### 与主链路一致，但「无人值守」是唯一差异
 
-- 定时任务持有真实的 `session_queue`，因此引擎侧 `headless=False`：`scheduled_task` 工具与交互类工具（如 `AskUserQuestion`）在模型 tool surface 中可见，与普通会话相同
+- 定时任务复用同一执行链（`_run_chat` → `run_agent_stream` → `run_loop`），不存在第二套 loop。差异只有一个**每-run 事实**：`RunRequest.unattended=True`
+- 无人值守下引擎侧 `headless=True`（`preparer` 中 `headless=request.unattended or deps.session_queue is None`）：`AskUserQuestion` 等 `requires_interactive_user` 工具被 `HeadlessModeReducer` 摘除。**不能再用「有没有 `session_queue`」判断「有没有人回答」**——队列回答的是「能否把消息推给客户端」，不是「有没有人会回答问题」。定时任务两者恰好相反：有队列，没人
+- 摘除工具只保证模型「**不能**」提问；「**不想**」提问由 `runtime_strategy_notes` 注入的行为契约承担（不提问 / 不等待确认 / 信息缺失按最优推荐先执行 / 结果里单列「本次采用的假设」与「需要你确认或补充的项」）
+- 任务状态在 bootstrap 后恒为 `executing`：风险确认门已随 `baseline_risk` 一起删除，无人值守与有人值守在「是否会停下等人」上没有分叉；`awaiting_confirmation` 仍由恢复探针单独产生
 - 定时任务不设专用工具策略（`CronToolPolicy` / `max_tool_calls_per_run` / 轮次上限 / 交付物兜底落盘），统一由核心引擎的通用机制约束
-- 调度层不设执行超时、`status="timeout"`、`tool_calls_count` 与 DB 全局活跃 run 限流；`max_concurrent_*` 仅作每节点本地背压
+- 调度层仍不设执行超时，理由变得更强而非更弱：不进入 HITL 之后 `hard_at`（run budget 600s）不再被 `_deduct_wait_time_from_budget` 推后，run 必然在有限时间内落终态，无需第二套 deadline
 
 ## 关键数据流
 

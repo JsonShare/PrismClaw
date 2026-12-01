@@ -32,26 +32,25 @@ def test_preflight_reports_existing_and_critical_paths(tmp_path: Path) -> None:
     assert result.mentioned_paths == ["src/main.py"]
     assert result.existing_paths == ["src/main.py"]
     assert "pyproject.toml" in result.critical_workspace_paths
-    assert result.baseline_risk == "normal"
     assert set(result.model_dump()) == {
         "probe_id",
         "workspace_root",
         "mentioned_paths",
         "existing_paths",
         "critical_workspace_paths",
-        "baseline_risk",
         "signals",
         "summary",
     }
 
 
-def test_preflight_marks_critical_path_high(tmp_path: Path) -> None:
+def test_preflight_marks_critical_path_as_warning(tmp_path: Path) -> None:
+    """触碰关键路径只是提示级信号：量的是触碰面，不是后果。"""
     _write(tmp_path, "configs/app.yaml")
 
     result = run_preflight_probe(user_message="改 configs/app.yaml", workspace_path=tmp_path)
 
-    assert result.baseline_risk == "high"
-    assert "critical_path" in _signal_codes(result)
+    severities = {s.code: s.severity for s in result.signals}
+    assert severities["critical_path"] == "warning"
 
 
 def test_preflight_detects_single_file_adjacent_to_cjk(tmp_path: Path) -> None:
@@ -62,8 +61,7 @@ def test_preflight_detects_single_file_adjacent_to_cjk(tmp_path: Path) -> None:
 
     assert result.mentioned_paths == ["pyproject.toml"]
     assert result.existing_paths == ["pyproject.toml"]
-    assert result.baseline_risk == "high"
-    assert "critical_path" in _signal_codes(result)
+    assert {s.code: s.severity for s in result.signals}["critical_path"] == "warning"
 
 
 def test_preflight_preserves_dot_directory_paths(tmp_path: Path) -> None:
@@ -76,7 +74,7 @@ def test_preflight_preserves_dot_directory_paths(tmp_path: Path) -> None:
 
     assert result.mentioned_paths == [".github/workflows/pages.yml"]
     assert result.existing_paths == [".github/workflows/pages.yml"]
-    assert result.baseline_risk == "high"
+    assert {s.code: s.severity for s in result.signals}["critical_path"] == "warning"
 
 
 def test_path_extraction_ignores_urls_and_versions() -> None:
@@ -93,12 +91,11 @@ def test_preflight_without_workspace(tmp_path: Path) -> None:
     assert result.workspace_root is None
     assert result.mentioned_paths == []
     assert result.existing_paths == []
-    assert result.baseline_risk == "normal"
     assert _signal_codes(result) == ["workspace_unavailable"]
 
 
 def test_preflight_ignores_git_worktree_state(tmp_path: Path) -> None:
-    """风险基线不随 Git 工作区脏度变化（git 探查已删除）。"""
+    """预检信号不随 Git 工作区脏度变化（git 探查已删除）。"""
     _write(tmp_path, "src/main.py")
     before = run_preflight_probe(user_message="看 src/main.py", workspace_path=tmp_path)
 
@@ -106,8 +103,6 @@ def test_preflight_ignores_git_worktree_state(tmp_path: Path) -> None:
     _write(tmp_path, "src/untracked.py")
     after = run_preflight_probe(user_message="看 src/main.py", workspace_path=tmp_path)
 
-    assert before.baseline_risk == "normal"
-    assert after.baseline_risk == before.baseline_risk
     assert [s.code for s in after.signals] == [s.code for s in before.signals]
 
 
@@ -161,7 +156,7 @@ def test_recovery_blocked_when_critical_path_missing(tmp_path: Path) -> None:
 
     assert result.status == "blocked"
     assert result.missing_paths == ["pyproject.toml"]
-    assert "critical_workspace_drift" in _signal_codes(result)
+    assert {s.code: s.severity for s in result.signals}["critical_workspace_drift"] == "high"
 
 
 def test_recovery_blocked_without_workspace(tmp_path: Path) -> None:
@@ -173,6 +168,7 @@ def test_recovery_blocked_without_workspace(tmp_path: Path) -> None:
 
     assert result.status == "blocked"
     assert _signal_codes(result) == ["workspace_missing"]
+    assert result.signals[0].severity == "high"
 
 
 def test_recovery_falls_back_to_task_spec_text(tmp_path: Path) -> None:

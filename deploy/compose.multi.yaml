@@ -1,0 +1,117 @@
+# PrismClaw 多 Worker 生产部署（入口文件）
+#
+#   docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d
+#
+# 拓扑：
+#   宿主机 nginx（TLS 终结 + 前端静态 + 反代）
+#     ├── /           → frontend/dist/（nginx 直接托管 SPA）
+#     ├── /api/ws     → worker1/2/3:8001-8003（WebSocket）
+#     ├── /api/v1/    → workers（OpenAI 兼容 SSE）
+#     └── /api/       → workers（REST）
+#   worker 端口只绑 127.0.0.1，对外由 nginx 统一收敛。
+#   PG / Redis 不进宿主端口，只在 backend 内部网络可达。
+#
+# 本文件 = include 共享片段 + 顶层覆盖。**差异只能写在这里**：
+# compose 的 include 不支持「后引入覆盖先引入」，片段之间互相覆盖无效。
+#
+# 与单节点形态（deploy/compose.yaml）的差异：
+#   - 应用：3 个 worker（app/compose.multi.yaml），无单实例 prismclaw
+#   - PG：用户 prismclaw、内存 4g、调优参数、不暴露端口、进 backend 网络
+#   - Redis：强制 requirepass 并禁用 FLUSHDB/FLUSHALL、内存 768m、进 backend 网络
+#   - Runtime-Agent：default 档也断网（生产不允许工作区直连外网）
+#   - web-search-mcp：不部署（形态 B）或用对端地址；见 DEPLOY.md §2.2
+#
+# 宿主机 nginx 参考配置：deploy/nginx/nginx.conf
+
+name: prismclaw
+
+include:
+  - path: postgres/compose.yaml
+  - path: redis/compose.yaml
+  - path: runtime/compose.yaml
+  - path: app/compose.multi.yaml
+
+services:
+  # ── PostgreSQL ─────────────────────────────────────────────────────
+  postgres:
+    environment:
+      POSTGRES_USER: prismclaw
+      # 多 Worker 强制要求密码：缺失直接报错，不允许退化成默认口令。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "prismclaw", "-d", "prismclaw"]
+    command: >
+      postgres
+      -c shared_preload_libraries=vchord
+      -c ssl=off
+      -c max_connections=200
+      -c work_mem=64MB
+      -c maintenance_work_mem=256MB
+      -c effective_cache_size=2GB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c log_min_duration_statement=500
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4g
+        reservations:
+          cpus: "0.5"
+          memory: 1g
+    # 日志轮转：json-file 按容器名打 tag（锚点在此定义，其余服务复用）
+    logging: &json-logging
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        tag: "prismclaw-{{.Name}}"
+
+  # ── Redis ──────────────────────────────────────────────────────────
+  redis:
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --timeout 0
+      --tcp-keepalive 30
+      --requirepass ${REDIS_PASSWORD}
+      --rename-command FLUSHDB ""
+      --rename-command FLUSHALL ""
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 768m
+        reservations:
+          cpus: "0.1"
+          memory: 256m
+    logging: *json-logging
+
+  # ── Runtime-Agent ──────────────────────────────────────────────────
+  runtime-init:
+    networks:
+      - backend
+
+  runtime-agent-default:
+    # 生产形态：default 档同样断网（单节点形态允许联网便于本地联调）。
+    environment:
+      PRISMCLAW_ALLOW_NET: "false"
+    networks:
+      - backend
+    logging: *json-logging
+
+  runtime-agent-restricted:
+    networks:
+      - backend
+    logging: *json-logging
+
+networks:
+  backend:

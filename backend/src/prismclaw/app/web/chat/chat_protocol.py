@@ -295,7 +295,8 @@ class SessionQueue:
         self._closed: bool = False
         # 生命周期相位：由 agent_loop.wait_for_clarification 进入/退出时更新，
         # 由 chat_runner 的独立 lifecycle broadcaster 周期读取并广播。与事件流
-        # 解耦——事件流在 HITL 长阻塞（600s）期间不 yield，此状态仍可被读取。
+        # 解耦——事件流在 HITL 等待（无上限，直到用户回答或本轮取消）期间不
+        # yield，此状态仍可被读取。
         self._phase: str | None = None
         self._phase_started_monotonic: float = 0.0
         self._phase_started_epoch_ms: int = 0

@@ -621,9 +621,7 @@ def runtime_context_section(inputs: PromptInputs) -> str | None:
             tools = ", ".join(tool for tool in inputs.allowed_tools_override if tool)
             lines.append(f"<allowed_tools>{tools}</allowed_tools>")
     if inputs.task_spec is not None:
-        lines.append(
-            f'<task_spec id="{inputs.task_spec.task_id}" risk="{inputs.task_spec.risk_level}">'
-        )
+        lines.append(f'<task_spec id="{inputs.task_spec.task_id}">')
         lines.append(f"<goal>{inputs.task_spec.goal}</goal>")
         if inputs.task_spec.preflight_probe is not None:
             lines.append(f"<preflight>{inputs.task_spec.preflight_probe.summary}</preflight>")

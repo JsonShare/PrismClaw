@@ -1,7 +1,7 @@
 # 业务域分包标准范本（demo）
 
 > 适用：`backend/src/subpackages/<domain>` 与 `frontend/subpackages/<domain>`。
-> 本文以 `demo` 为占位域名，给出目录结构、分层契约与实现规范；新增业务域时整体复制本范本，只替换域名与业务内容。现有两类落地形态可对照：`medical` 为完整参考实现，`legal` 为导航与页面骨架。
+> 本文以 `demo` 为占位域名，给出目录结构、分层契约与实现规范；新增业务域时整体复制本范本，只替换域名与业务内容。当前仓库内**没有**可对照的落地实现：医疗域（`medical`）已于 2026-12-01 移除待重做，法律域（`legal`）只有设计文档。范本本身是唯一依据。
 >
 > 上位规范：[业务域功能架构规范](./domain-bundle-design.md)。范本只解决“怎么组织代码”，不改变“业务域不含独立 Agent / 专家 / 技能 / 插件”的定位。
 
@@ -150,6 +150,28 @@ domains.yaml
 
 被裁剪（`enabled: false`）的域不生成前端映射；若后端仍返回该域 manifest，前端会跳过注册，不报错也不白屏。
 
+**域包的 wheel 只承载 entry point，不承载代码。** 运行期域代码一律从
+`backend/src/subpackages/<域>/` 导入（`PYTHONPATH` 已包含 `backend/src`），
+site-packages 里那份永远不会被 import。因此 `pyproject.toml` 用
+`bypass-selection = true` 只产 dist-info：
+
+```toml
+[tool.hatch.build.targets.wheel]
+bypass-selection = true   # 只注册 entry point，不打包 .py
+```
+
+两种看似正常的写法都有实测缺陷，不要用：
+
+| 写法 | 后果 |
+|---|---|
+| `packages = ["."]` | 把 `api/` `config/` `services/` `tools/` 等**通用名字**平铺进 site-packages 根。裸 `import tools` 会命中域内部模块，抛 `attempted relative import beyond top-level package` |
+| `packages = ["subpackages/<domain>"]`（误写实际域名以外的路径） | hatch 相对项目根（即域目录）解析，找不到该路径，产出**空 wheel**，entry point 缺失 |
+
+`_manifest_generated.py` 由编译器生成且被 `.gitignore` 排除，干净检出时
+宿主机没有该文件。Docker 构建需在 `COPY backend/src/` **之后**显式从
+Stage 1 复制一次 `subpackages/`，否则运行期 `get_manifest()` 抛
+`ModuleNotFoundError`。
+
 ---
 
 ## 四、后端分层契约
@@ -255,7 +277,7 @@ api（校验业务对象与参数）
 
 ### 4.6 SQL 自建脚本
 
-业务表 DDL 属于域自有资产，随域包存放，不进入仓库根 `deploy/sql/`（那里只保留核心 `init_postgres.sql`）。
+业务表 DDL 属于域自有资产，随域包存放，不进入仓库根 `deploy/postgres/sql/`（那里只保留核心 `init_postgres.sql`）。
 
 | 项目 | 规范 |
 |---|---|
@@ -272,7 +294,7 @@ api（校验业务对象与参数）
 - 表名、索引名仍按 `<pc_<domain>_*>` 命名；SQL 文件只描述结构，不写入业务数据。
 - 变更已有脚本仅限未上线阶段；上线后新增改动一律追加新序号脚本，不改历史文件。
 
-## 五、前端实现规范
+## 五、前端实现与交互规范
 
 ### 5.1 入口文件
 
@@ -311,6 +333,77 @@ export default WorkbenchPage
 - 所有请求经 `api/client.ts`，统一附带 token、归一错误结构。
 - 类型定义放 `types/index.ts`，与后端 view model 字段一一对应。
 - 不在组件内直接 `fetch`，不硬编码 `/api/demo` 之外的地址。
+
+### 5.5 依赖边界：分三档，别一刀切
+
+| 档 | 允许 import | 说明 |
+|---|---|---|
+| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*` | 这些就是域与核心的契约面，放心用 |
+| ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
+| ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
+| ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth.v1` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
+
+核心存储键同样算契约外的东西。现存 `medical/src/features/consultation/useConsultationChat.ts:103` 与 `medical/src/api/client.ts:32` 都在直读 `localStorage['prismclaw.auth.v1']`，而核心自己也有三处硬编码（`App.tsx:47`、`context/AuthContext.tsx:12`、`stores/tasks.ts:17`）。这是同一类债：应该由核心提供 `getAuthToken()` 门面，双方都改用它。
+
+**为什么 ❌ 这一档是硬的**：`useUiStore.pendingComposerPrefill` 当前是 `{ text, nonce }`（`stores/ui.ts:204`）。域一旦直接写它，核心把字段改名、搬去别的 store、或加一个必填字段，域侧**不报错、只是不生效**——点了按钮没反应，也没有日志。类型系统只挡得住显式写入，`getState()` 松散赋值和 `as any` 都挡不住。
+
+**⚠️ 这一档指的是什么**：`@/components/chat/ChatInputBox` 看起来是个输入框，其实内部 `ChatInputBox.tsx:196-199` **无条件**订阅核心 store（`activeConvId` / `expertStates[sessionKey]`），并把 `DRAFT_SESSION_KEY` 写死在 `:436/440/468`。域复用它，就隐式依赖了核心 store 的读接口和两个导出常量（`DRAFT_SESSION_KEY`、`EMPTY_EXPERT_STATE`）。
+
+传 `abilitiesEnabled={false}` 只能关掉技能/专家入口（`:634`）和两个目录拉取 effect（`:206/225`），**写路径**确实不可达；但订阅还在——核心换会话会让域里的输入框跟着重渲染，核心改常量名会让域编译失败。
+
+> 2026-12-01 之前 `medical` 域就是这样的用法，该域已移除待重做。现在没有域在用它，这条暂时只是"别人问起时怎么回答"。
+
+- **当前无域在用**（medical 已移除），先视为待拆项，不急着动；
+- **新增域不得再引入 `ChatInputBox`**。需要输入框就自己写一个受控组件，或等核心把它拆成"纯受控 InputBox + 外层容器"两半之后再复用；
+- 任何域如果确实要复用一个非叶子组件，必须在域 README 里写明"它内部依赖了什么"，别让下一个人以为是纯展示件。
+
+---
+
+### 5.6 域 → 核心：交接通道（handoff）
+
+**什么时候用**：域页面收集完内容，需要交给核心的会话/任务页继续执行。典型场景：文书起草页填完 → 去新建任务页生成。
+
+**怎么用**：只调 `@/domains/handoff`。
+
+```ts
+// frontend/src/domains/handoff.ts —— 核心拥有，与 nav-bus 同构（模块级状态 + 订阅）
+import type { AttachmentBlock } from '../types/chat'
+
+export interface HandoffPayload {
+  domainKey: string                 // 域名，用于日志与排错
+  text: string                      // 已组装好的纯文本，核心不改写
+  title?: string                    // 缺省由核心从 text 截断 200
+  attachments?: AttachmentBlock[]   // 只放"上传已完成"的 FileBlock
+  expertId?: string | null          // 核心只校验存在性，不解释语义
+  skillIds?: string[]
+  workspaceId?: string              // 缺省 'default'（不是 'ws_default'）
+  autoSend?: boolean                // 默认 false
+}
+
+/** 域调用：同步返回是否受理，不抛异常 */
+export function submitHandoff(p: HandoffPayload): { accepted: boolean; reason?: string }
+/** 核心调用：一次性取走，取完即清 */
+export function consumeHandoff(): HandoffPayload | null
+```
+
+**三条硬规则**
+
+| # | 规则 | 违反后果 |
+|---|---|---|
+| R1 | 域只调 `submitHandoff`，不 import 任何 store/context | 核心重构即静默失效 |
+| R2 | `consumeHandoff` 一次性；消费方（`ChatPage`）的本地副本也必须清 | 二次预填：`ChatPage.tsx:134` 的本地副本只 set 不清，`ChatSection` 以 `key={activeConvId ?? 'landing'}`（`:1243`）重挂载后 `ChatArea:716-720` 会再 `setInput` 一次 |
+| R3 | `autoSend` 前校验连接就绪（`wsState === 'ready'`），否则降级为预填并提示 | `useConversationController.ts:169-188` 未就绪时直接 `return`，消息不发、只有 toast，用户看到"跳走了却什么都没发生" |
+
+**不放进去的东西**：模板结构、槽位元数据、文书类型枚举、模型与提示词、富文本样式、附件二进制、会话 ID。核心只吃纯文本 + 文件引用，其余都是域的编辑期概念。
+
+**什么时候升级成带版本的正式协议**：出现第二个消费域、或核心需要独立发版时。届时把 `HandoffPayload` 升级为带 `apiVersion` / `kind` 坐标 + 协商报告的协议，改的是同一个文件，不是推倒重来。**在此之前不要提前造协商层**——只有一个实现方时，版本号和协商表都是空转。
+
+### 5.7 域内交互归属
+
+- 业务状态（当前页、选中项、详情 ID、表单草稿）归域自己，不写进核心 store。
+- URL 由域维护，核心只读 `?domain=x&page=y`，不写域内参数。
+- 加载态、空态、错误态在域内显式实现，不用通用 toast 掩盖业务失败。
+- 域内跨页跳转（如"列表 → 详情"）用 URL 参数，不用全局状态。
 
 ---
 
@@ -357,6 +450,7 @@ export default WorkbenchPage
 - 数据：与核心并行的会话表、消息表、运行状态表。
 - 接口：`/api/<domain>/agent`、`/api/<domain>/skills`、`/api/<domain>/experts`。
 - 前端：独立聊天应用、专家主页、专家团介绍页、与系统侧栏平行的自有导航。
+- 前端依赖：import `@/stores/*`、`@/context/*`；或新增域复用 `ChatInputBox` 这类内部读写 store 的组件。跨页交接必须走 `@/domains/handoff`，不得直接写核心 store。
 
 ---
 
@@ -374,6 +468,9 @@ export default WorkbenchPage
 - [ ] `on_build_infrastructure` 只注册 Store，未调用任何 schema / DDL 函数。
 - [ ] 前端入口仍在分包根目录，样式只导入一次。
 - [ ] 页切换同时更新 URL 并调用 `reportDomainPage`。
+- [ ] 域分包内无 `@/stores`、`@/context` 的 import；若复用了内部依赖 store 的组件（如 `ChatInputBox`），已在 README 写明。
+- [ ] 需要交给核心页面执行的内容走 `submitHandoff`，未直接写核心 store。
+- [ ] `autoSend` 分支校验了连接就绪，未就绪时降级为预填。
 - [ ] 无第八节禁止清单中的任何目录或接口。
 - [ ] `enabled: false` 时构建不报错，`enabled: true` 时菜单与页面正常出现。
 

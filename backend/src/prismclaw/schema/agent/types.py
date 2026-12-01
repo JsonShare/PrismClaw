@@ -47,10 +47,6 @@ class RunRequest:
     extra_system: str = ""
     user_id: str | None = None
     workspace_tag: Any = None
-    # 本次 run 使用的沙箱档位。由 delivery 层按工作区配置解析后写入，
-    # 引擎侧据此选择 bwrap 的隔离参数（STRICT = --unshare-net）。
-    # None 表示调用方未指定，RunPreparer 退回 STANDARD。
-    sandbox_tier: Any = None
     user_profile: Any = None
     request_id: str | None = None
     task_id: str | None = None
@@ -77,6 +73,13 @@ class RunRequest:
     # 引擎用它从 session_queue 桥 drain steering（排队消息提升注入）；
     # 非 web channel（CLI / 测试）不填 → steering 消费为 no-op；定时任务走 web channel。
     conversation_id: str | None = None
+    # 本次 run 是否无人值守：没有人在场，也没有人会回答。
+    # True 时① 摘除需要交互用户的工具（AskUserQuestion 等）——模型根本看不到
+    # 提问入口，也就不会调用一个只会返回「等待回答」却不等人的工具；
+    # ② 高风险任务的确认门降级为「按最优推荐先执行」，假设与待确认项写进正文。
+    # 只由自动触发路径置位（定时任务、OpenAI 兼容 HTTP 端点），不进入客户端协议：
+    # chat.send 恒为有人值守。
+    unattended: bool = False
     # 用户显式引用的工作区文件（工作区根相对路径）
     referenced_files: list[str] = field(default_factory=list)
     # 落树/回放用的正文（原样，可含内联卡片标记）；user_message 是给模型的

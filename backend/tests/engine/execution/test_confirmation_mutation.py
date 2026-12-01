@@ -9,12 +9,12 @@ from prismclaw.engine.execution.state.task_persistence import (
 from prismclaw.schema.agent.task_runtime import TaskRuntimeState
 
 
-def _runtime(state: str = "awaiting_risk_confirmation") -> TaskRuntimeState:
+def _runtime(state: str = "awaiting_confirmation") -> TaskRuntimeState:
     return TaskRuntimeState(
         task_id="t1",
         session_id="s1",
         state=state,  # type: ignore[arg-type]
-        pending_confirmation_reason="高风险",
+        pending_confirmation_reason="等待用户确认",
     )
 
 
@@ -34,7 +34,7 @@ def test_confirmation_resolved_resumes_execution() -> None:
 
 
 def test_block_records_reason() -> None:
-    runtime = _runtime("awaiting_confirmation")
+    runtime = _runtime()
     mutation = _new_task_mutation(
         runtime,
         actor_kind="system",

@@ -349,8 +349,7 @@ def test_r11_dynamic_findings_limit():
     class MockTaskSpec:
         goal = "test"
         constraints = []
-        execution_mode = "sync"
-        risk_level = None
+        preflight_probe = None
 
     class MockCtx:
         task_spec = MockTaskSpec()
@@ -689,8 +688,7 @@ def test_r20_full_evidence_chain_e2e():
     class MockTaskSpec:
         goal = "Check drug interactions"
         constraints = []
-        execution_mode = "sync"
-        risk_level = None
+        preflight_probe = None
 
     class MockCtx:
         task_spec = MockTaskSpec()

@@ -14,15 +14,15 @@ from pydantic import BaseModel
 from prismclaw.app.auth import resolve_profile
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.session_router import SessionRouter
-from prismclaw.app.web.routers.workspace import (
-    resolve_workspace_sandbox_tier,
-    resolve_workspace_tag,
-)
+from prismclaw.app.web._routes_helpers import _clean_workspace_id
+from prismclaw.app.web.routers.workspace import resolve_workspace_tag
 from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.infra.settings import WebSettings
+from prismclaw.infra.workspace_paths import resolve_workspace_dir
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.streaming import Done, ReasoningChunk, TextChunk
 from prismclaw.schema.services.chat_service import ChatService
+from prismclaw.schema.session.ids import build_openapi_session_key
 from prismclaw.schema.shared.reference_block import (
     ReferenceBlockStreamFilter,
     strip_reference_block,
@@ -71,6 +71,20 @@ class ChatMessage(BaseModel):
     content: str
 
 
+# 工作区 id 的合法性由 ``clean_workspace_id`` 统一裁决（与 /chat 同一套白名单：
+# 字母/数字/`_`/`-`/中文，长度 ≤64，不含 `.` `/` `\`），不在此另立正则。
+# 唯一补充是存在性：不存在的目录会让 bwrap 在 bind/chdir 阶段报出与
+# "工作区不存在"无关的错误，排查成本极高。
+def _resolve_workspace_id(user_id: str, raw: str | None) -> str:
+    """校验请求体里的 ``workspace_id``（不可信输入）。非法 → 400，不存在 → 404。"""
+    wid = _clean_workspace_id(raw)
+    if wid == "default":
+        return wid
+    if not resolve_workspace_dir(user_id, wid).is_dir():
+        raise HTTPException(404, f"workspace not found: {wid}")
+    return wid
+
+
 class ChatCompletionRequest(BaseModel):
     model: str = "default"
     messages: list[ChatMessage]
@@ -78,6 +92,9 @@ class ChatCompletionRequest(BaseModel):
     temperature: float | None = None
     max_tokens: int | None = None
     user: str | None = None
+    # 目标工作区。缺省走 "default"，与改动前行为完全一致，现有客户端零影响。
+    # 仅影响沙箱档位与会话分桶，不影响用户身份（身份只认 JWT，见下方 body.user 注释）。
+    workspace_id: str | None = None
 
 
 @openai_router.post("/chat/completions", response_model=None)
@@ -89,14 +106,15 @@ async def chat_completions(
         raise HTTPException(500, "OpenAI compat deps not configured")
 
     # Task 10.3: ignore body.user to prevent session spoofing
-    session_key = f"openai:{user_id}"
+    wid = _resolve_workspace_id(user_id, body.workspace_id)
+    session_key = build_openapi_session_key(user_id, wid)
 
     user_messages = [m for m in body.messages if m.role == "user"]
     if not user_messages:
         raise HTTPException(400, "No user message")
     last_msg = user_messages[-1].content
 
-    session_id, _tree = await _session_router.resolve_or_create(session_key, "default")
+    session_id, _tree = await _session_router.resolve_or_create(session_key, wid)
 
     user_profile = None
     if _web_settings is not None:
@@ -108,42 +126,48 @@ async def chat_completions(
 
     request = RunRequest(
         session_id=session_id,
-        workspace_id="default",
+        workspace_id=wid,
         agent_id="default",
         user_message=last_msg,
         user_id=user_id,
         user_profile=user_profile,
         sandbox_policy=_sandbox_policy,
-        sandbox_tier=resolve_workspace_sandbox_tier(user_id, "default"),
-        workspace_tag=resolve_workspace_tag(user_id, "default"),
+        workspace_tag=resolve_workspace_tag(user_id, wid),
+        # HTTP 调用方只能等一个响应体，无法回答 tool.clarify：本端点没有
+        # conversation_id，澄清/确认根本没有可投递的通道。不置位的话，模型
+        # 一旦提问就会挂在这个请求上，直到客户端超时。
+        unattended=True,
     )
+
+    tool_workspace = _resolve_tool_workspace(user_id, wid)
 
     if body.stream:
         return StreamingResponse(
-            _stream_sse(request, body.model, user_id),
+            _stream_sse(request, body.model, tool_workspace),
             media_type="text/event-stream",
             headers={"X-Accel-Buffering": "no"},
         )
 
-    return await _complete_response(request, body.model, user_id)
+    return await _complete_response(request, body.model, tool_workspace)
 
 
-def _resolve_user_workspace(user_id: str) -> Path:
-    # OpenAI 兼容路由没有 workspace_id 维度：web_<uid>/ 本身就是本次运行的
-    # workspace 根，与 /chat 的 <ws> 使用同一套目录脚手架。
-    from prismclaw.infra.workspace_paths import resolve_user_root
+def _resolve_tool_workspace(user_id: str, workspace_id: str) -> Path:
+    """本次运行的工具工作区根目录，与 ``/chat`` 用同一套解析。
 
-    user_workspace = resolve_user_root(user_id)
-    user_workspace.mkdir(parents=True, exist_ok=True)
-    return user_workspace
+    必须按 ``workspace_id`` 落到 ``<user_root>/<wid>/``，不能用 ``<user_root>``：
+    后者会让 STRICT 档的 bwrap 绑定整个用户根，把其它工作区一并暴露出去，
+    而 ``workspace_tag`` / ``session_id`` 声称的却是 ``wid``。
+    """
+    workspace = resolve_workspace_dir(user_id, workspace_id)
+    workspace.mkdir(parents=True, exist_ok=True)
+    return workspace.resolve()
 
 
-async def _stream_sse(request: RunRequest, model: str, user_id: str) -> AsyncIterator[str]:
+async def _stream_sse(
+    request: RunRequest, model: str, tool_workspace: Path
+) -> AsyncIterator[str]:
     assert _chat_service is not None
     completion_id = f"chatcmpl-{secrets.token_hex(12)}"
-
-    # Task 10.4: per-user workspace isolation
-    tool_workspace = _resolve_user_workspace(user_id)
 
     first_chunk = {
         "id": completion_id,
@@ -233,14 +257,14 @@ async def _stream_sse(request: RunRequest, model: str, user_id: str) -> AsyncIte
     yield "data: [DONE]\n\n"
 
 
-async def _complete_response(request: RunRequest, model: str, user_id: str) -> dict[str, Any]:
+async def _complete_response(
+    request: RunRequest, model: str, tool_workspace: Path
+) -> dict[str, Any]:
     assert _chat_service is not None
     completion_id = f"chatcmpl-{secrets.token_hex(12)}"
     collected_text: list[str] = []
     collected_reasoning: list[str] = []
     usage: dict[str, int] = {}
-
-    tool_workspace = _resolve_user_workspace(user_id)
 
     async for event in _chat_service.start_conversation(
         request, tool_workspace_path=tool_workspace

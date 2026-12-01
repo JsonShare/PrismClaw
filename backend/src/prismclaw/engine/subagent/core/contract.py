@@ -10,7 +10,6 @@ import contextlib
 from pydantic import BaseModel
 
 from prismclaw.schema.agent.session import SessionContextItem, SessionContextState
-from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.content.subagent import (
     EvidenceRef,
     SubagentContextSnapshot,
@@ -43,7 +42,6 @@ def context_snapshot_json_schema() -> dict[str, Any]:
                 "type": "array",
                 "items": {"type": "string"},
             },
-            "expected_output": {"type": "string"},
             "system_prompt_section_names": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -128,7 +126,6 @@ def build_context_snapshot(
     )
     done_so_far = _dedupe(
         [
-            *(_task_profile_lines(task_spec)),
             *(_prefixed_lines("Decision", getattr(session_state, "decisions", []), limit=3)),
             *(_recent_messages(session_state, limit=3)),
         ]
@@ -158,7 +155,6 @@ def build_context_snapshot(
         constraints=constraints,
         open_questions=open_questions,
         artifact_refs=artifact_refs,
-        expected_output=_expected_output(task_spec),
         system_prompt_section_names=system_prompt_section_names,
         system_prompt_cache_break_sections=system_prompt_cache_break_sections,
         active_skill_name=active_skill_name,
@@ -187,8 +183,6 @@ def render_context_snapshot(snapshot: SubagentContextSnapshot) -> str:
             for key, value in ev.domain_extensions.items():
                 lines.append(f"  {key}: {value}")
         lines.append("</prior_evidence>")
-    if snapshot.expected_output:
-        lines.extend(_render_section("expected_output", [snapshot.expected_output]))
     lines.extend(
         _render_section("system_prompt_section_names", snapshot.system_prompt_section_names)
     )
@@ -426,20 +420,6 @@ def _invoked_skill_names(ctx: ToolContext) -> list[str]:
     if active_skill_name:
         names.append(active_skill_name)
     return _dedupe(names)
-
-
-def _task_profile_lines(task_spec: TaskSpec | None) -> list[str]:
-    if task_spec is None:
-        return []
-    return [f"父任务概要：risk={task_spec.risk_level}"]
-
-
-def _expected_output(task_spec: TaskSpec | None) -> str | None:
-    if task_spec is None:
-        return None
-    if task_spec.risk_level == "high":
-        return "风险任务：产物须含明确证据。"
-    return None
 
 
 def _dedupe(values: list[str]) -> list[str]:

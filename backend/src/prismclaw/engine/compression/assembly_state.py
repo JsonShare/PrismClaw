@@ -59,7 +59,6 @@ def build_state_driven_retrieval_query(
     prompt_text = (prompt or "").strip()
     if task_spec is not None:
         lines.append(f"task_goal: {task_spec.goal.strip()}")
-        lines.append(f"task_risk: {task_spec.risk_level}")
         if task_spec.constraints:
             lines.append("task_constraints:")
             lines.extend(f"- {value}" for value in task_spec.constraints[:_MAX_SECTION_ITEMS])

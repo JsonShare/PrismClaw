@@ -113,7 +113,6 @@ def _patch_chat_service(
     events: list[object],
 ) -> None:
     monkeypatch.setattr(openai_compat, "_chat_service", _FakeChatService(events))
-    monkeypatch.setattr(openai_compat, "_resolve_user_workspace", lambda _user_id: tmp_path)
 
 
 async def test_openai_stream_hides_split_reference_block(
@@ -132,7 +131,9 @@ async def test_openai_stream_hides_split_reference_block(
         ],
     )
 
-    frames = [frame async for frame in openai_compat._stream_sse(_request(), "m", "u1")]
+    frames = [
+        frame async for frame in openai_compat._stream_sse(_request(), "m", tmp_path)
+    ]
     payloads = [
         json.loads(frame.removeprefix("data: ").strip())
         for frame in frames
@@ -163,7 +164,7 @@ async def test_openai_non_stream_hides_reference_block(
         ],
     )
 
-    response = await openai_compat._complete_response(_request(), "m", "u1")
+    response = await openai_compat._complete_response(_request(), "m", tmp_path)
     content = response["choices"][0]["message"]["content"]
 
     assert content == "答案"

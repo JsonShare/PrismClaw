@@ -41,13 +41,25 @@ from prismclaw.engine.execution.request.system_prompt import (
     SystemPromptResult,
     build_per_turn_suffix,
 )
-from prismclaw.engine.security.gate.governance import runtime_notes_for
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.infra.workspace_paths import session_dir_in
 from prismclaw.schema.content.context import ContextBlock
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
 
 logger = logging.getLogger(__name__)
+
+# 无人值守执行的行为契约。这些字符串随 runtime_strategy_notes 进入系统提示的
+# 动态区，是「不提问、按最优推荐先执行、结果里交代假设」的唯一载体：
+# 摘除交互工具只保证模型「不能」提问，这几条才让它「不想」提问。
+# 触发条件是 request.unattended（定时任务、OpenAI 兼容 HTTP 等自动触发路径置位）。
+#
+# 只写指令，不写解释：交互工具已摘除，模型发不出提问，「没有人会看到你的提问」
+# 这类事实陈述不改变任何行为，只稀释指令密度。
+_UNATTENDED_NOTES: tuple[str, ...] = (
+    "无人值守：不要向用户提问、请求确认或等待回复；关键信息缺失时按你判断的最优推荐直接执行完毕。",
+    "无人值守：保持改动可回滚，不做不可逆的破坏性操作；无法回避时选择保守方案并在结果中说明。",
+    "无人值守：交付时在正文开头单列「本次采用的假设」，结尾单列「需要你确认或补充的项」。",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -197,10 +209,16 @@ class QueryTurnPreparator:
             runtime_strategy_notes=tuple(
                 dict.fromkeys(
                     (
+                        # 无人值守契约排在最前：它约束的是「怎么回答」这一层，
+                        # 优先于内容层面的策略提示。有人值守时为空，零影响。
+                        *(
+                            _UNATTENDED_NOTES
+                            if getattr(request, "unattended", False)
+                            else ()
+                        ),
                         # 保留 context_preparation 写入的策略提示（含后续动作 note），
                         # 再追加本轮基于 task_profile 的提示，重复项只保留一次。
                         *prompt_inputs.runtime_strategy_notes,
-                        *runtime_notes_for(getattr(request, "task_spec", None)),
                         *(
                             deps.task_request_policy.runtime_strategy_notes(task_profile)
                             if task_profile is not None

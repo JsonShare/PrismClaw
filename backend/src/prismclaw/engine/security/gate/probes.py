@@ -306,7 +306,7 @@ def run_preflight_probe(
                 signals.append(
                     _signal(
                         "critical_path",
-                        "high",
+                        "warning",
                         f"引用了关键工作区目标 `{relative_path}`。",
                     )
                 )
@@ -315,7 +315,7 @@ def run_preflight_probe(
             signals.append(
                 _signal(
                     "local_dependency_span",
-                    "high",
+                    "warning",
                     "被引用的 Python 文件依赖多个本地工作区根目录。",
                 )
             )
@@ -332,7 +332,7 @@ def run_preflight_probe(
         signals.append(
             _signal(
                 "cross_module_span",
-                "high",
+                "warning",
                 "被引用的文件跨越多个顶层工作区区域。",
             )
         )
@@ -345,18 +345,16 @@ def run_preflight_probe(
             )
         )
 
-    baseline_risk = "high" if any(signal.severity == "high" for signal in signals) else "normal"
     return PreflightProbeResult(
         probe_id=f"pfp_{secrets.token_hex(4)}",
         workspace_root=str(root) if root is not None else None,
         mentioned_paths=mentioned_paths,
         existing_paths=existing_paths,
         critical_workspace_paths=critical_workspace_paths,
-        baseline_risk=baseline_risk,
         signals=signals,
         summary=(
             f"预检探测发现 {len(existing_paths)} 个已存在目标、"
-            f"{len(critical_workspace_paths)} 个关键工作区路径；基线风险={baseline_risk}。"
+            f"{len(critical_workspace_paths)} 个关键工作区路径。"
         ),
     )
 

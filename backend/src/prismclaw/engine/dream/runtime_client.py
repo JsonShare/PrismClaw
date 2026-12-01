@@ -169,14 +169,22 @@ class InProcessDreamBoundary:
             )
 
     async def run_dispatched_job(self, job: DreamDispatchJob) -> bool:
+        """执行一个已派发的梦境任务。
+
+        失败原因必须上抛，不能在这里吞掉：调用方
+        ``DreamDispatcher._process_and_finalize`` 依赖捕获异常来填充死信的
+        ``last_error``。此前 ``except Exception: return False`` 让异常在此终止，
+        dispatch 侧的 ``except Exception as exc: failure_reason = str(exc)``
+        永远不执行，死信 ``last_error`` 恒为空串 —— 结果就是夜间任务重试 3 次
+        全失败，运维拿不到任何错误信息（线上实测到 3 条这样的死信 record）。
+
+        两个 ``scheduler`` 缺失分支同样抛错而非返回 False：它们是**配置缺失**，
+        与「任务执行失败」是不同故障，静默返回 False 会让死信里没有任何线索。
+        """
         scheduler = self._scheduler
         if scheduler is None:
-            return False
+            raise RuntimeError("dream scheduler unavailable")
         run = getattr(scheduler, "run_dispatched_job", None)
         if not callable(run):
-            return False
-        try:
-            return bool(await run(job))
-        except Exception:
-            logger.warning("dream dispatched job failed", exc_info=True)
-            return False
+            raise RuntimeError("scheduler.run_dispatched_job unavailable")
+        return bool(await run(job))

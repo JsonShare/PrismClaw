@@ -920,8 +920,7 @@ def test_m14_dynamic_findings_limit_medical():
     class MockTaskSpec:
         goal = "评估二甲双胍安全性"
         constraints = ["必须引用一级证据"]
-        execution_mode = "sync"
-        risk_level = "high"
+        preflight_probe = None
 
     class MockCtx:
         task_spec = MockTaskSpec()
@@ -1120,8 +1119,7 @@ def test_m18_full_medical_e2e():
     class MockTaskSpec:
         goal = "eGFR=35患者的二甲双胍剂量调整"
         constraints = ["必须基于一级证据"]
-        execution_mode = "sync"
-        risk_level = "high"
+        preflight_probe = None
 
     class MockCtx:
         task_spec = MockTaskSpec()

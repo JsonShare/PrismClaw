@@ -227,7 +227,18 @@ MCP 配置模型；运行期 `McpSettings` 由 `ConnectorRegistry.settings()` �
 - **环境变量解析**：`_substitute_env_placeholder()` — `{env:VAR_NAME}` 占位符
   - resolved / literal / missing-env-var 三种状态
 
-### 部署形态与外网开关（`deploy/docker-compose.yml` + `deploy/.env.example`）
+### 部署形态与外网开关（`deploy/compose.yaml` + `deploy/.env.example`）
+
+容器化的 MCP 服务由 `scripts/gen-mcp-services.py` 扫描 `mcp_servers/*/mcp.service.yaml`
+生成（compose 的 `include` 不支持 glob，也没有服务自动发现能力）：产物是
+`deploy/mcp-servers/compose.generated.yaml`（每个 MCP 一个独立容器，`profile: mcp`）、
+`deploy/mcp-servers/deps.single.yaml`（app 的 `depends_on`）和
+`deploy/app/configs/mcp.prod.json`（app 侧 streamable-http 连接器注册表）。
+`make mcp-scan` 重生成，`make mcp-check` 做漂移校验。
+
+容器化规范：`python -m <pkg> --transport http --port <port>` + `GET /health` + `/mcp` 端点。
+stdio-only 的上游（`china-law-mcp` 的 vendor server）由 `china_law_mcp/bridge.py` 用
+mcp SDK 的 lowlevel `Server` 代理成 streamable-http，tools 列表与调用结果原样透传。
 
 `web-search-mcp` 归属 compose 的 `mcp` profile，由两个变量组合出三种部署形态：
 

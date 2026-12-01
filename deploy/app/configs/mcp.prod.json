@@ -1,0 +1,27 @@
+{
+  "connectors": {
+    "china-law-mcp": {
+      "enabled": true,
+      "transport": "streamable-http",
+      "url": "http://china-law-mcp:9003/mcp",
+      "trust_annotations": true,
+      "server_read_only": true,
+      "deferred": false,
+      "connect_timeout_seconds": 60.0,
+      "call_timeout_seconds": 100.0
+    },
+    "web-search-mcp": {
+      "enabled": true,
+      "transport": "streamable-http",
+      "url": "http://web-search-mcp:9002/mcp",
+      "headers": {
+        "X-WSM-Token": "{env:WEB_SEARCH_MCP_TOKEN}"
+      },
+      "trust_annotations": true,
+      "forced_tool_class": "read",
+      "deferred": false,
+      "connect_timeout_seconds": 15.0,
+      "call_timeout_seconds": 90.0
+    }
+  }
+}
