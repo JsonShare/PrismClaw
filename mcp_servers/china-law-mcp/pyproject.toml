@@ -6,6 +6,10 @@ license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic-settings>=2.5.0",
+    # HTTP 传输（容器部署）需要 mcp SDK 的 lowlevel server 与 uvicorn；
+    # stdio 开发用法下这两个包不参与运行路径。
+    "mcp>=2.0,<3.0",
+    "uvicorn>=0.30.0",
 ]
 
 [project.optional-dependencies]

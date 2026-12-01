@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     jurisdictions: str = "china"
     """Passed to the server as ``GLOBAL_LAW_JURISDICTIONS``; comma-separated, empty serves all."""
 
+    token: str = ""
+    """HTTP 传输的共享 token（``CLM_TOKEN``）。留空则不校验鉴权。"""
+
     @property
     def global_law_path(self) -> Path:
         return Path(self.global_law_root).expanduser().resolve()

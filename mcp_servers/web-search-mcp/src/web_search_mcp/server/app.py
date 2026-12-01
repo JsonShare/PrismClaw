@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from starlette.responses import JSONResponse
 
@@ -167,6 +168,14 @@ async def _health(_request: Any) -> JSONResponse:
 
 def build_http_app():
     """ASGI app: MCPServer's /mcp endpoint plus an unauthenticated /health."""
-    app = mcp.streamable_http_app()
+    # DNS rebinding 保护按 Host 头白名单校验。mcp 的 streamable_http_app 只在
+    # host 为 127.0.0.1/localhost 时自动开启该保护，但本服务在 compose 内以
+    # 服务名（web-search-mcp:9002）被访问，Host 不在 127.0.0.1 白名单内 →
+    # 所有 POST /mcp 返回 421 Misdirected Request，MCP 连接直接 failed。
+    # 该保护针对的是浏览器侧的 DNS rebinding，本服务不面向浏览器（仅内网
+    # 服务名 + X-WSM-Token 鉴权），故显式关闭。
+    app = mcp.streamable_http_app(
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    )
     app.add_middleware(TokenAuthMiddleware, token=settings.token)
     return app
