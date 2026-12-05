@@ -19,14 +19,6 @@ class AffinitySettings(BaseSettings):
     )
 
 
-class SandboxFilesystemConfig(BaseModel):
-    allow_write: list[str] = Field(default_factory=list)
-    deny_read: list[str] = Field(default_factory=list)
-    deny_write: list[str] = Field(default_factory=list)
-
-    model_config = ConfigDict(populate_by_name=True, extra="ignore")
-
-
 class SandboxNetworkConfig(BaseModel):
     allowed_domains: list[str] = Field(default_factory=list)
     denied_domains: list[str] = Field(
@@ -38,9 +30,6 @@ class SandboxNetworkConfig(BaseModel):
 
 class SandboxSettings(BaseSettings):
     enforce: bool = Field(True, description="沙箱强制执行，生产环境恒为 True")
-    default_filesystem: SandboxFilesystemConfig = Field(
-        default_factory=lambda: SandboxFilesystemConfig(),
-    )
     default_network: SandboxNetworkConfig = Field(
         default_factory=lambda: SandboxNetworkConfig(),
     )

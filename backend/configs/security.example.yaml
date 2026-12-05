@@ -12,17 +12,6 @@ sandbox:
   # 是否强制启用沙箱；关闭时仅记录不拦截（开发环境保持 false）
   enforce: false
 
-  default_filesystem:
-    # 允许写入的路径（相对/绝对均可，~ 会被展开）
-    allow_write:
-      - "~/.prismclaw/workspaces"
-    # 禁止读取的路径（凭据目录，防止 prompt injection 读取密钥）
-    deny_read:
-      - "~/.ssh"
-      - "~/.aws"
-      - "~/.config"
-    deny_write: []
-
   default_network:
     # 云元数据地址默认封禁，防止 SSRF 拿到实例凭据
     denied_domains:

@@ -724,15 +724,6 @@ class SubAgentConfig(BaseModel):
     max_parallel_per_turn: int = Field(5, ge=1, le=20)
 
 
-class SandboxFilesystemRule(BaseModel):
-    """Sandbox default filesystem access rules."""
-
-    model_config = {"populate_by_name": True}
-    allow_write: list[str] = Field(default_factory=list)
-    deny_read: list[str] = Field(default_factory=list)
-    deny_write: list[str] = Field(default_factory=list)
-
-
 class SandboxNetworkRule(BaseModel):
     """Sandbox default network access rules."""
 
@@ -746,7 +737,6 @@ class SandboxNetworkRule(BaseModel):
 class SandboxConfig(BaseModel):
     model_config = {"populate_by_name": True}
     enforce: bool = True
-    default_filesystem: SandboxFilesystemRule = Field(default_factory=SandboxFilesystemRule)
     default_network: SandboxNetworkRule = Field(default_factory=SandboxNetworkRule)
     default_env_allowlist: list[str] = Field(default_factory=list)
 

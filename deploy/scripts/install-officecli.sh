@@ -14,7 +14,24 @@ case "${TARGETARCH}" in
   *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;;
 esac
 
-python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/iOfficeAI/OfficeCLI/releases/download/${OFFICECLI_VERSION}/officecli-linux-${asset}', '/tmp/officecli')"
+# GitHub 下载偶发 RemoteDisconnected / Read timed out；构建期重试 3 次，
+# 每次失败清掉半成品，避免 sha256 校验拿到截断文件。
+# OFFICECLI_URL 可由构建方覆盖（例如网络不通时指向 GitHub 代理）；
+# 默认仍是官方 release，sha256 校验对任何来源都强制执行。
+url="${OFFICECLI_URL:-https://github.com/iOfficeAI/OfficeCLI/releases/download/${OFFICECLI_VERSION}/officecli-linux-${asset}}"
+i=1
+while [ "$i" -le 3 ]; do
+  rm -f /tmp/officecli
+  if python -c "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/officecli')" "$url"; then
+    break
+  fi
+  if [ "$i" -eq 3 ]; then
+    echo "officecli download failed after 3 attempts" >&2
+    exit 1
+  fi
+  i=$((i + 1))
+  sleep 5
+done
 echo "${sha}  /tmp/officecli" | sha256sum -c -
 install -m 0755 /tmp/officecli /usr/local/bin/officecli
 rm -f /tmp/officecli

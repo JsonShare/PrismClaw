@@ -26,7 +26,6 @@ from ._models import (
 from ._redis import RedisSettings
 from ._sandbox import (
     AffinitySettings,
-    SandboxFilesystemConfig,
     SandboxNetworkConfig,
     SandboxSettings,
 )
@@ -71,7 +70,6 @@ __all__ = [
     "BuiltinToolSettings",
     # Sandbox
     "AffinitySettings",
-    "SandboxFilesystemConfig",
     "SandboxNetworkConfig",
     "SandboxSettings",
     # Experts & scheduling

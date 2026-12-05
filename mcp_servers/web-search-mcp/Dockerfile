@@ -3,7 +3,8 @@
 FROM python:3.12.7-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 \
     UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1
+    UV_COMPILE_BYTECODE=1 \
+    UV_HTTP_TIMEOUT=120
 COPY --from=ghcr.io/astral-sh/uv:0.5.9 /uv /usr/local/bin/uv
 WORKDIR /build
 COPY pyproject.toml ./

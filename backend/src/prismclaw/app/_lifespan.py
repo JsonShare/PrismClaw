@@ -377,7 +377,6 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     sandbox_config = SandboxConfig(
         enforce=settings.sandbox.enforce,
-        default_filesystem=settings.sandbox.default_filesystem.model_dump(),
         default_network=settings.sandbox.default_network.model_dump(),
         default_env_allowlist=list(settings.sandbox.default_env_allowlist),
     )

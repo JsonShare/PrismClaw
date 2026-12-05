@@ -105,8 +105,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # officecli；与 runtime-agent 共用同一份安装脚本，版本/哈希只维护一处。
 ARG OFFICECLI_VERSION=v1.0.163
 ARG TARGETARCH
+ARG OFFICECLI_URL=
 COPY deploy/scripts/install-officecli.sh /tmp/install-officecli.sh
-RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" \
+RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" OFFICECLI_URL="${OFFICECLI_URL}" \
     sh /tmp/install-officecli.sh \
     && rm -f /tmp/install-officecli.sh
 

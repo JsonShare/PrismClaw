@@ -19,6 +19,7 @@ FROM python:${PYTHON_VERSION}-slim AS builder
 WORKDIR /build
 COPY backend/pyproject.toml ./
 COPY backend/src/ ./src/
+ENV PIP_RETRIES=10 PIP_TIMEOUT=120
 RUN pip install --no-cache-dir --prefix=/install .
 
 # ── Stage 2: Node 运行时（npx 型 stdio MCP 需要）─────────────────────
@@ -39,6 +40,7 @@ ARG TEMPLATE_ID=default-v1
 # 但它的取值与 officecli 资产名不同，必须显式映射。
 ARG OFFICECLI_VERSION=v1.0.163
 ARG TARGETARCH
+ARG OFFICECLI_URL=
 
 LABEL prismclaw.template_id=${TEMPLATE_ID}
 LABEL prismclaw.component=runtime-agent
@@ -57,7 +59,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # 两者构建上下文同为仓库根，共用一份脚本，版本/架构哈希只维护一处。
 # 脚本内用镜像自带 python 下载，不引入 curl 依赖。
 COPY deploy/scripts/install-officecli.sh /tmp/install-officecli.sh
-RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" \
+RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" OFFICECLI_URL="${OFFICECLI_URL}" \
     sh /tmp/install-officecli.sh \
     && rm -f /tmp/install-officecli.sh
 

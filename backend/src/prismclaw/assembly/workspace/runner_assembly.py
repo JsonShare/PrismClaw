@@ -323,11 +323,6 @@ def build_kernel_runtime(settings: Settings) -> KernelRuntimeBundle:
             },
             "sandbox": {
                 "enforce": settings.sandbox.enforce,
-                "default_filesystem": {
-                    "allow_write": list(settings.sandbox.default_filesystem.allow_write),
-                    "deny_read": list(settings.sandbox.default_filesystem.deny_read),
-                    "deny_write": list(settings.sandbox.default_filesystem.deny_write),
-                },
                 "default_network": {
                     "allowed_domains": list(settings.sandbox.default_network.allowed_domains),
                     "denied_domains": list(settings.sandbox.default_network.denied_domains),
