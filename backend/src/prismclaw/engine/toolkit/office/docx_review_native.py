@@ -56,7 +56,10 @@ _sha256hex = sha256hex
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[5]
+    for candidate in Path(__file__).resolve().parents:
+        if (candidate / "frontend" / "scripts" / "docx-review-bridge.mjs").is_file():
+            return candidate
+    raise DocxReviewEngineGapError("找不到 docx-review-bridge.mjs，无法定位审阅引擎")
 
 
 def _bridge_path() -> Path:

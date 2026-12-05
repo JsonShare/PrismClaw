@@ -31,6 +31,12 @@ class ChatSendMessage:
     # 当前 run）与 chat.cancel（取消排队）按 id 引用。None 时不可操作（兼容
     # 不带 id 的调用方）。
     client_message_id: str | None = None
+    # 本轮右栏激活的 PrismDoc（§5.3 / P3-04）：服务端据此决定注入哪份文档的
+    # 结构摘要；与 doc chip 无关，chip 随 content 上行。字段名是 wire 契约。
+    activeDocId: str | None = None
+    # V2 §7.1：客户端完成文稿结算后看到的 HEAD；服务端据此标注 current / stale-client。
+    docHeadRevision: int | None = None
+    docHeadHash: str | None = None
 
 
 @dataclass
@@ -105,6 +111,13 @@ SERVER_RUN_KEEPALIVE = "run.keepalive"
 SERVER_TOOL_CLARIFY_REQUEST = "tool.clarify_request"
 SERVER_PING = "ping"
 SERVER_ERROR = "error"
+
+# PrismDoc 服务端方向事件：只需前端 switch 消费，不改 ClientMessage 联合
+# 与 parse_client_message（客户端方向）零交集。
+SERVER_DOCUMENT_CREATED = "event:document.created"
+SERVER_DOCUMENT_COMMITTED = "document.committed"
+SERVER_DOCUMENT_REVIEW = "document.review"
+SERVER_DOCUMENT_CONFLICT = "document.conflict"
 
 _CLIENT_MESSAGE_MAP: dict[str, type[ClientMessage]] = {
     "identify": IdentifyMessage,

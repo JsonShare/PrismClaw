@@ -8,6 +8,13 @@ from typing import Literal
 _STDERR_BUFFER_LINES = 200
 _TOOL_COUNT_WARN_THRESHOLD = 100
 
+# 首次连接失败后的后台重连：间隔指数退避（3s → 6s → 12s），用完次数就放弃。
+# HTTP 传输的服务常常比后端晚启动（本地手工起、容器滚动更新），一次性失败即
+# 永久 failed 会让该连接器整轮进程生命周期都不可用。
+_CONNECT_RETRY_ATTEMPTS = 3
+_CONNECT_RETRY_DELAY_S = 3.0
+_CONNECT_RETRY_MAX_DELAY_S = 30.0
+
 ServerStatusLiteral = Literal["connected", "failed", "disabled", "pending"]
 
 
@@ -36,6 +43,9 @@ class ServerStatus:
     last_connect_at: datetime | None = None
     reason: str | None = None
     runtime: MCPRuntimeTelemetry | None = None
+    # True = 失败发生在传输层（超时 / 连接被拒 / 对端未就绪），值得按间隔重试；
+    # False = 配置层错误（缺环境变量、命令不存在、工具重名），重试没有意义。
+    retryable: bool = False
 
 
 @dataclass

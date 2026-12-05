@@ -15,7 +15,7 @@ function isMarkdownBlob(file: File | Blob | null): boolean {
 /**
  * .md / .markdown 文件的富文本预览。
  *
- * 复用聊天区 RichMarkdown 渲染管线（remark-gfm 表格/任务列表、KaTeX 数学、
+ * 复用聊天区 RichMarkdown 渲染管线（共享 AST 的 GFM 表格/任务列表、KaTeX 数学、
  * shiki 双主题代码高亮），保证右面板预览与聊天正文视觉一致——替代
  * @file-viewer/renderer-text 的等宽纯文本渲染。
  *

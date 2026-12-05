@@ -1,0 +1,203 @@
+{
+  "generator": "scripts/compile/legal_templates.py",
+  "package": "law-trainee",
+  "groups": [
+    "律所与咨询管理",
+    "法律报告"
+  ],
+  "template_count": 19,
+  "legacy_count": 0,
+  "files": [
+    {
+      "path": "律所与咨询管理/个人购买银行不良债权注意事项清单.md",
+      "source": "律所与咨询管理/个人购买银行不良债权注意事项清单.md",
+      "sha256": "b51f44c4dc254a2e90f06b1e6b8fa39e1be441158d4050a03dff34f8d98789f0",
+      "source_sha256": "b51f44c4dc254a2e90f06b1e6b8fa39e1be441158d4050a03dff34f8d98789f0",
+      "category": "律所与咨询管理",
+      "title": "个人购买银行不良债权注意事项清单",
+      "doc_type": "清单",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/尽职调查报告.md",
+      "source": "律所与咨询管理/尽职调查报告.md",
+      "sha256": "f0e9c04c0d522942eb55a6c801dd4fe89ad5d0f6031fbde54d28fa6724408de1",
+      "source_sha256": "f0e9c04c0d522942eb55a6c801dd4fe89ad5d0f6031fbde54d28fa6724408de1",
+      "category": "律所与咨询管理",
+      "title": "尽职调查报告",
+      "doc_type": "报告",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/收费标准说明.md",
+      "source": "律所与咨询管理/收费标准说明.md",
+      "sha256": "84ada99bc4ef38bf7c8e367bce05972e4c43381e90b1b8479de045f641f04230",
+      "source_sha256": "84ada99bc4ef38bf7c8e367bce05972e4c43381e90b1b8479de045f641f04230",
+      "category": "律所与咨询管理",
+      "title": "收费标准说明",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/案件评估报告.md",
+      "source": "律所与咨询管理/案件评估报告.md",
+      "sha256": "985c009d43214216300f908b4721d4b9744cb1a00f78d48ed0e06ea32c36e3d0",
+      "source_sha256": "985c009d43214216300f908b4721d4b9744cb1a00f78d48ed0e06ea32c36e3d0",
+      "category": "律所与咨询管理",
+      "title": "案件评估报告",
+      "doc_type": "报告",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.md",
+      "source": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.md",
+      "sha256": "3e74e27af8f36921786e3fd2a82f6930e8cd237de8dc4185f97f9f95d0988950",
+      "source_sha256": "3e74e27af8f36921786e3fd2a82f6930e8cd237de8dc4185f97f9f95d0988950",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 NPL 催收 — 客户锁定策略与合同合规升级",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.md",
+      "source": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.md",
+      "sha256": "468d9d78bc1fd99cef43c36b19e3d34b90207f055bb02c35f403305bb19869c8",
+      "source_sha256": "468d9d78bc1fd99cef43c36b19e3d34b90207f055bb02c35f403305bb19869c8",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 vs 律师 — 权限边界速查表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.md",
+      "source": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.md",
+      "sha256": "457b171aee0f47c8e137f3c9648f4115f005e7ad6b8d4fea5369dbb1017bf7cc",
+      "source_sha256": "457b171aee0f47c8e137f3c9648f4115f005e7ad6b8d4fea5369dbb1017bf7cc",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 — 竞争优势与客户沟通话术大全",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.md",
+      "source": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.md",
+      "sha256": "b0d283f2e0ccf4e56b747c0ac25a6af460c71d31b15fd795ee974765d2cb2def",
+      "source_sha256": "b0d283f2e0ccf4e56b747c0ac25a6af460c71d31b15fd795ee974765d2cb2def",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司不良资产催收业务 — 全案服务资料包",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司与合作律师协作协议.md",
+      "source": "律所与咨询管理/法律咨询公司与合作律师协作协议.md",
+      "sha256": "c267931cabdad1027f8de43791bc0b8ca1da3eae0b25f259518201ec4583627d",
+      "source_sha256": "c267931cabdad1027f8de43791bc0b8ca1da3eae0b25f259518201ec4583627d",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司与合作律师协作协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询客户档案表.md",
+      "source": "律所与咨询管理/法律咨询客户档案表.md",
+      "sha256": "059be97f2327d0065aa55a8feb4a876c3ceba8e1089fe38c8dd8dc1c41415753",
+      "source_sha256": "059be97f2327d0065aa55a8feb4a876c3ceba8e1089fe38c8dd8dc1c41415753",
+      "category": "律所与咨询管理",
+      "title": "法律咨询客户档案表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询服务记录表.md",
+      "source": "律所与咨询管理/法律咨询服务记录表.md",
+      "sha256": "1e6d2823e7b46678257cc8773f14d5ffd10c5a1207dfd7fa6bc8bd5cb1ec1732",
+      "source_sha256": "1e6d2823e7b46678257cc8773f14d5ffd10c5a1207dfd7fa6bc8bd5cb1ec1732",
+      "category": "律所与咨询管理",
+      "title": "法律咨询服务记录表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "法律报告/合规审查意见.md",
+      "source": "法律报告/合规审查意见.md",
+      "sha256": "2136db78e2a62c4de930f93ec01c45eebd18a874bb9a8cf6a68afb2856adc38f",
+      "source_sha256": "2136db78e2a62c4de930f93ec01c45eebd18a874bb9a8cf6a68afb2856adc38f",
+      "category": "法律报告",
+      "title": "合规审查意见",
+      "doc_type": "法律报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/尽职调查报告.md",
+      "source": "法律报告/尽职调查报告.md",
+      "sha256": "4af6312ee2fcead0ff6f8cb5f11eac3674069b12737a6f0e759738f4a983c965",
+      "source_sha256": "4af6312ee2fcead0ff6f8cb5f11eac3674069b12737a6f0e759738f4a983c965",
+      "category": "法律报告",
+      "title": "尽职调查报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/律师工作报告.md",
+      "source": "法律报告/律师工作报告.md",
+      "sha256": "58b63f139b90ff45ad87c77877e81e443f9cbbf6ed85d8ac4a9044d5c08e42bb",
+      "source_sha256": "58b63f139b90ff45ad87c77877e81e443f9cbbf6ed85d8ac4a9044d5c08e42bb",
+      "category": "法律报告",
+      "title": "律师工作报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/案件分析报告.md",
+      "source": "法律报告/案件分析报告.md",
+      "sha256": "29d7f684c8cc9f1a880571eaac562b81c0290ff433dac7b55ffbe629c98f6a5a",
+      "source_sha256": "29d7f684c8cc9f1a880571eaac562b81c0290ff433dac7b55ffbe629c98f6a5a",
+      "category": "法律报告",
+      "title": "案件分析报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/民事法律意见书.md",
+      "source": "法律报告/民事法律意见书.md",
+      "sha256": "be779e4f0e19ad8ee78e63376c6532c4099ee62940b33a25fd325900f9ecfc14",
+      "source_sha256": "be779e4f0e19ad8ee78e63376c6532c4099ee62940b33a25fd325900f9ecfc14",
+      "category": "法律报告",
+      "title": "民事法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "法律报告/法律意见书.md",
+      "source": "法律报告/法律意见书.md",
+      "sha256": "08dad9e524a7b86f2c80d269e9e328fc779e1343511e38fd81698d3343ee67c4",
+      "source_sha256": "08dad9e524a7b86f2c80d269e9e328fc779e1343511e38fd81698d3343ee67c4",
+      "category": "法律报告",
+      "title": "法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/法律风险评估报告.md",
+      "source": "法律报告/法律风险评估报告.md",
+      "sha256": "4717662d705a1a8e464d240fdbf99d0c29b8204e3b8ff82c37fca5aa3073f2e9",
+      "source_sha256": "4717662d705a1a8e464d240fdbf99d0c29b8204e3b8ff82c37fca5aa3073f2e9",
+      "category": "法律报告",
+      "title": "法律风险评估报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/非诉法律意见书.md",
+      "source": "法律报告/非诉法律意见书.md",
+      "sha256": "2eca7ff962bd6c5504aaa82836ef56d4ec7545d28445e89e3b2ae8b7882c9ce5",
+      "source_sha256": "2eca7ff962bd6c5504aaa82836ef56d4ec7545d28445e89e3b2ae8b7882c9ce5",
+      "category": "法律报告",
+      "title": "非诉法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "自编补全"
+    }
+  ],
+  "legacy_templates": []
+}

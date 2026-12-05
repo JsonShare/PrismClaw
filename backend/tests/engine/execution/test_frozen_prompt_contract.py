@@ -91,14 +91,30 @@ def test_runtime_context_uses_xml_tags() -> None:
         assert marker not in source
 
 
-def test_soft_landing_prompt_is_xml_and_unnumbered() -> None:
-    """软着陆指令用 XML 包裹，且不占用编号（避免与工作循环的编号冲突）。"""
-    from prismclaw.engine.execution.loop.stream import _SOFT_LANDING_PROMPT
+def test_final_turn_directive_is_xml_and_unnumbered() -> None:
+    """收尾指令用 XML 包裹，且不占用编号（避免与工作循环的编号冲突）。"""
+    from prismclaw.engine.execution.checkpoint.models import LoopState
+    from prismclaw.engine.execution.control.budget import (
+        BudgetConfig,
+        BudgetPhase,
+        BudgetPolicy,
+        BudgetState,
+        DirectiveAudience,
+        render,
+    )
 
-    body = _SOFT_LANDING_PROMPT.strip()
+    policy = BudgetPolicy(BudgetConfig(max_steps=1))
+    decision = policy.evaluate(
+        BudgetState.of(LoopState(steps_spent=0)),
+        phase=BudgetPhase.STREAM,
+        now=0.0,
+    )
+    (directive,) = render(decision, audience=DirectiveAudience.USER)
+
+    body = directive.text.strip()
     assert body.startswith('<system_directive scope="final_turn">')
     assert body.endswith("</system_directive>")
-    assert "\n1." not in _SOFT_LANDING_PROMPT
+    assert "\n1." not in directive.text
 
 
 def test_frozen_section_order_and_stability() -> None:
@@ -107,6 +123,7 @@ def test_frozen_section_order_and_stability() -> None:
     assert names == [
         "role",
         "principles",
+        "rich_output",
         "tools",
         "delegation",
         "workspace",

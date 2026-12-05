@@ -413,7 +413,6 @@ R4 Constraint 硬护栏检测缝隙：
 | 函数 | 作用 |
 |------|------|
 | `build_initial_task_spec()` | 构建 TaskSpec（含 preflight_probe） |
-| `assess_turn()` | 单轮任务评估（轮次/目标/风险/路径/写意图） |
 | `make_ledger_event()` | 构建决策账本事件 |
 
 ### 20. Preflight & Recovery Probes (`gate/probes.py`)

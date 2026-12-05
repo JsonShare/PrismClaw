@@ -1,4 +1,4 @@
-"""Auto-extracted Mixin from instance.py — DO NOT edit method signatures."""
+"""子代理生命周期：准入、运行、结果封装与资源清理。"""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.execution.control.budget import BudgetConfig
 from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.engine.subagent.core._instance_base import _InstanceBase
 from prismclaw.engine.subagent.core._result_types import (
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from prismclaw.engine.execution.skills.runtime import SkillRuntime
     from prismclaw.schema.config.config import SubAgentConfig
     from prismclaw.schema.llm.types import LLMClient
-    from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
+    from prismclaw.schema.storage.storage_types import MemoryStore
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ logger = logging.getLogger(__name__)
 # 单条任务记录与父上下文膨胀。
 _SYNTHESIZED_RESULT_BUDGET = 6000
 
-# 预算内为截断标注预留的空间
+# 给截断标注（"... (truncated)"）预留的字符数
 _RESULT_TAIL_RESERVE = 40
 
 
@@ -63,7 +64,6 @@ class LifecycleMixin(_InstanceBase):
         llm_client: LLMClient,
         settings: SubAgentConfig,
         memory_store: MemoryStore | None = None,
-        session_store: SessionStore | None = None,  # SessionStore for loading parent session
         audit_logger: logging.Logger | None = None,
         default_model: str | None = None,
         channel: str = "web",
@@ -80,7 +80,6 @@ class LifecycleMixin(_InstanceBase):
         self._llm = llm_client
         self._settings = settings
         self._memory_store = memory_store
-        self._session_store = session_store
         self._audit = audit_logger or logging.getLogger("prismclaw.audit.subagent")
         self._default_model = default_model
         self._channel = channel
@@ -90,7 +89,6 @@ class LifecycleMixin(_InstanceBase):
         self._run_context = run_context
 
         # -- state --
-        self._status: str = "created"
         self._mcp_servers: list[Any] = []
         self._registered_hooks: list[Any] = []
         self._task: str | None = None  # Current task description
@@ -111,10 +109,6 @@ class LifecycleMixin(_InstanceBase):
         return self._run_id
 
     @property
-    def status(self) -> str:
-        return self._status
-
-    @property
     def manifest(self) -> AgentManifest:
         return self._manifest
 
@@ -132,7 +126,6 @@ class LifecycleMixin(_InstanceBase):
         This method preserves the production `SubAgentExecutor.run()`
         behaviour while owning resource cleanup and lifecycle tracking.
         """
-        self._status = "running"
         self._task = task  # Save task description for resumption
         started_at = time.monotonic()
 
@@ -140,7 +133,6 @@ class LifecycleMixin(_InstanceBase):
         current_depth = self._parent_ctx.subagent_depth
         max_depth = self._settings.max_subagent_depth
         if current_depth >= max_depth:
-            self._status = "failed"
             return AgentRunResult(
                 tool_result=ToolResult(
                     tool_call_id=call_id,
@@ -160,7 +152,7 @@ class LifecycleMixin(_InstanceBase):
         # Build sub-context
         sub_ctx = self._build_sub_context()
 
-        # Approval hook inheritance removed — tool-level gating lives in the parent runner
+        # 工具级门控由父级 runner 负责，这里只承接 channel
         if self._parent_ctx.channel is not None:
             self._channel = self._parent_ctx.channel
 
@@ -176,7 +168,6 @@ class LifecycleMixin(_InstanceBase):
                 self._manifest.name,
                 exc_info=True,
             )
-            self._status = "failed"
             return AgentRunResult(
                 tool_result=error_result(
                     call_id,
@@ -191,23 +182,21 @@ class LifecycleMixin(_InstanceBase):
             )
 
         effective_model = self._resolve_model()
-        # fork 是主流程的延续分支：与主流程「无 max_iterations / run_seconds」的
-        # 进度驱动哲学对齐，不施加 max_turns 与 timeout_s 两层机械上限
-        # （timeout_s 见 _context_mixin._resolve_timeout 的 fork 分支）。
-        # max_turns=0 被 run_subagent_turn_loop 解释为「无迭代上限」，退出条件只剩：
-        # 父级 abort / LLM 返回无工具调用（正常完成）/ 单个工具的时限。非 fork 的孤立
-        # 派生子代理保持原有限额不变。
+        # 预算统一由 BudgetConfig 表达：fork 是主流程的延续分支，沿用「无
+        # 步数/墙钟上限」的哲学（max_turns / timeout_seconds 均 None）；非 fork
+        # 的孤立派生子代理按 manifest 默认值封顶。
         if getattr(self, "_is_fork", False):
-            max_turns = 0
+            budget = BudgetConfig.unlimited()
         else:
-            max_turns = self._manifest.max_turns or self._settings.default_max_turns
-        timeout_s = self._resolve_timeout()
+            budget = BudgetConfig.from_manifest(
+                max_turns=self._manifest.max_turns or self._settings.default_max_turns,
+                timeout_seconds=self._resolve_timeout(),
+            )
         settled_tool_surface = self._settle_tool_surface(sub_ctx=sub_ctx)
         tool_schemas = self._tools.list_for_llm(settled_tool_surface.visible_tool_names)
         memory_block = await self._collect_memory_injection(
             parent_ctx=self._parent_ctx,
             task=task,
-            manifest=self._manifest,
         )
         system_prompt = compose_subagent_system_prompt(
             system_prompt=self._manifest.system_prompt,
@@ -221,7 +210,7 @@ class LifecycleMixin(_InstanceBase):
         if self._run_context is not None:
             messages = self._run_context.build_messages()
         else:
-            messages = await self._build_context(task, context_snapshot)
+            messages = self._build_messages(task, context_snapshot)
 
         if self._run_context is not None:
             self._run_context.start_heartbeat()
@@ -231,8 +220,7 @@ class LifecycleMixin(_InstanceBase):
                 messages=messages,
                 system_prompt=system_prompt,
                 model=effective_model,
-                max_turns=max_turns,
-                timeout_s=timeout_s,
+                budget=budget,
                 tool_surface=settled_tool_surface,
                 tool_schemas=tool_schemas,
                 sub_ctx=sub_ctx,
@@ -244,7 +232,6 @@ class LifecycleMixin(_InstanceBase):
             outcome = "error"
             turns = self._count_assistant_turns(messages)
             usage = {}
-            self._status = "failed"
         finally:
             if self._run_context is not None:
                 await self._run_context.stop_heartbeat()
@@ -274,11 +261,12 @@ class LifecycleMixin(_InstanceBase):
             detail = final_text.strip()
             has_substance = bool(detail or synthesized)
 
-            if outcome == "max_turns_exceeded":
-                reason = f"已达最大轮次上限（{turns} 轮）"
+            if outcome == "budget_exhausted":
+                reason = f"已达执行预算上限（{turns} 轮）"
                 failure_prefix = f"[子代理{reason}]"
             elif outcome == "timeout":
-                reason = f"超时：{timeout_s:g}s 后共执行 {turns} 轮"
+                _limit = budget.max_seconds if budget.max_seconds is not None else 0
+                reason = f"超时：{_limit:g}s 后共执行 {turns} 轮"
                 failure_prefix = f"[子代理{reason}]"
             elif outcome == "aborted":
                 reason = "已被父级中止"
@@ -328,8 +316,6 @@ class LifecycleMixin(_InstanceBase):
             ),
         )
 
-        self._status = "completed" if outcome == "success" else "failed"
-
         result = AgentRunResult(
             tool_result=tool_result,
             outcome=outcome,
@@ -345,7 +331,7 @@ class LifecycleMixin(_InstanceBase):
     # -- internal: context & model -----------------------------------------
 
     async def _cleanup_light(self) -> None:
-        """Full resource cleanup (Phase 5/6 implementation).
+        """完整资源清理，在 ``run()`` 的 ``finally`` 中调用。
 
         This method is called in the ``finally`` block of ``run()``
         to ensure proper resource cleanup.

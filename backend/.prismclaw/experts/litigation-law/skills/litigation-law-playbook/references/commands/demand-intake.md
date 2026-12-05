@@ -8,11 +8,10 @@ category: 争议诉讼
 
 # /demand-intake
 
-1. 加载 `执业配置文件（请按当前系统指引创建）` → 律师函实践、格局、风险校准。
 2. 遵循以下工作流和参考。
 3. 运行自适应收集（核心 8 题始终询问；如属于重大事项或使用 `--full` 则询问战略块）。
 4. 从标题 + 对方 + 年份-月份生成 slug。
-5. 写入 `{expert_runtime_dir}/demand-letters/[slug]/intake.md`。
+5. 写入 `${PRISMCLAW_PLUGIN_DATA}/demand-letters/[slug]/intake.md`。
 6. 向用户确认："Intake saved. Run `skills/litigation-law-playbook/references/commands/demand-draft.md [slug]` when ready."（收集已保存。准备好时运行 `skills/litigation-law-playbook/references/commands/demand-draft.md [slug]`）
 
 ---
@@ -22,10 +21,6 @@ category: 争议诉讼
 ## 目的
 
 起草是下游环节。价值在于写作前准备——强制回答草率函件会跳过的问题。杠杆、BATNA、下行容忍度、特权过滤器、实际受众。未经思考这些问题就发出的律师函，比不发函件更糟。
-
-## 加载背景
-
-- `执业配置文件（请按当前系统指引创建）` → 律师函实践（保险提交时机、事项创建的重大性阈值、任何种子文档模板）、格局（对手类型、重复对手模式）、风险校准（预先估计重大性）、内部风格。**语气、合规期限、签署人不是实践级默认值——它们在下面的"本案事项姿态"步骤中针对每个事项设置。**
 
 ## 标志
 
@@ -90,8 +85,6 @@ category: 争议诉讼
 重大性启发式：如果以下任何一项为真，则询问战略块。
 
 - 要求类型为停止侵权、违约补救、雇佣离职或保全
-- 期望结果的货币价值 ≥ `执业配置文件（请按当前系统指引创建）` 风险校准中的中等严重性区间
-- 对方是客户、竞争对手或频繁对手（根据 `执业配置文件（请按当前系统指引创建）` 格局）
 - 用户使用 `--full` 运行
 
 **明确跳过选项。** 当触发战略块时，用户可以拒绝回答。直接询问：
@@ -133,9 +126,9 @@ category: 争议诉讼
 
 ### Slug
 
-`[type]-[counterparty-short]-[yyyy-mm]`。在 `{expert_runtime_dir}/demand-letters/` 中确认唯一性。
+`[type]-[counterparty-short]-[yyyy-mm]`。在 `${PRISMCLAW_PLUGIN_DATA}/demand-letters/` 中确认唯一性。
 
-### `{expert_runtime_dir}/demand-letters/[slug]/intake.md`
+### `${PRISMCLAW_PLUGIN_DATA}/demand-letters/[slug]/intake.md`
 
 ```markdown
 [工作产品标记——根据插件配置 ## Outputs ——因角色而异；参见"## 谁在使用"]
@@ -264,6 +257,5 @@ category: 争议诉讼
 
 - 起草信函。那是 `demand-draft` 的工作——这两个步骤故意分开，以便法律顾问可以在起草前暂停以获取业务意见、外部顾问咨询或保险提交。
 - 决定是否发送信函。一些收集会话以"实际上，不要发送——让我们直接谈判"结束。这是有效结果；收集体记录仍然有价值。
-- 运行利益冲突检查。如果对方是客户或已知实体，标记这应在发送前清除利益冲突（根据 `执业配置文件（请按当前系统指引创建）`）——但检查本身存在于事项收集工作流中或此技能之外。
 
 > 注意：本回复由 AI 辅助生成，仅提供一般性参考，不构成法律意见。具体法律问题，请咨询持有执业证的律师或律师事务所。

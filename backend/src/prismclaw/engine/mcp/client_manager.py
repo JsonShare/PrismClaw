@@ -119,6 +119,7 @@ class MCPClientManager(ConfigMixin, ConnectionMixin, LifecycleMixin, RegistryMix
         self._supervisor_task: asyncio.Task[Any] | None = None
         self._shutdown_requested: asyncio.Event = asyncio.Event()
         self._supervisor_commands: asyncio.Queue[_SupervisorCommand] = asyncio.Queue()
+        self._retry_tasks: set[asyncio.Task[Any]] = set()
         self._group: ClientSessionGroup = PrismClawClientSessionGroup()
         self._sessions: dict[str, mcp.ClientSession] = {}
         self._sandbox_policy: Any = None

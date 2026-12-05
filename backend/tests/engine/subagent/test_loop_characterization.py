@@ -6,7 +6,7 @@ self._llm / self._tools / self._tool_timeout_s 三个属性。
 
 覆盖 7 条黄金路径（SDD §P3b 迁移步骤 1）：
 1. 自然完成（max_turns=2 与 max_turns=0 无界两形态）——outcome/turns/usage/messages
-2. max_turns_exceeded——末轮工具执行完、无第 3 次 LLM 调用
+2. budget_exhausted——末轮工具执行完、无第 3 次 LLM 调用
 3. abort——轮顶检查，0 次 LLM 调用，终态 aborted
 4. deadline 超时——wait_for 打断 complete，turns=0，终态 timeout→failed
 5. 工具执行抛异常——错误结果落 tool 消息，循环继续至自然完成
@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 
+from prismclaw.engine.execution.control.budget import BudgetConfig
 from prismclaw.engine.subagent.core._loop_mixin import LoopMixin
 from prismclaw.engine.subagent.core._result_types import SettledSubagentToolSurface
 from prismclaw.engine.subagent.core._subagent_loop_runner import run_subagent_turn_loop
@@ -179,8 +180,8 @@ async def _run(
     harness: LoopHarness,
     *,
     messages: list | None = None,
-    max_turns: int = 8,
-    timeout_s: float = 30.0,
+    max_turns: int | None = 8,
+    timeout_s: float | None = 30.0,
     sub_ctx: ToolContext | None = None,
     llm: MockLLM | None = None,
     tools: MockToolRegistry | None = None,
@@ -193,8 +194,10 @@ async def _run(
         messages=messages,
         system_prompt="sys",
         model="test-model",
-        max_turns=max_turns,
-        timeout_s=timeout_s,
+        budget=BudgetConfig.from_manifest(
+            max_turns=max_turns,
+            timeout_seconds=timeout_s,
+        ),
         tool_surface=_surface(tuple(t.name for t in tools._tools.values())),
         tool_schemas=tools.list_for_llm(),
         sub_ctx=sub_ctx or _sub_ctx(),
@@ -233,11 +236,11 @@ async def test_natural_completion(max_turns: int) -> None:
     assert all(c["n_tools"] == 1 for c in llm.calls)
 
 
-# ── 2. max_turns_exceeded ────────────────────────────────────────────────────
+# ── 2. budget_exhausted ──────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
-async def test_max_turns_exceeded() -> None:
+async def test_budget_exhausted() -> None:
     recorder = ProgressRecorder()
     llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(4)])
     harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
@@ -248,7 +251,7 @@ async def test_max_turns_exceeded() -> None:
         harness, messages=messages, max_turns=2, sub_ctx=sub_ctx, llm=llm
     )
 
-    assert outcome == "max_turns_exceeded"
+    assert outcome == "budget_exhausted"
     assert turns == 2
     assert len(llm.calls) == 2  # 无第 3 次 LLM 调用
     # 第 2 次调用时只见第 1 轮的工具结果（第 2 轮结果尚未产生）
@@ -264,12 +267,71 @@ async def test_max_turns_exceeded() -> None:
         "tool",
     ]
     assert messages[4]["tool_call_id"] == "tc1"
-    # 终端进度映射：max_turns_exceeded → failed
-    assert recorder.items[-1].partial_status == "failed"
+    # 终端进度映射：budget_exhausted → truncated（预算内跑到边界，非执行故障）
+    assert recorder.items[-1].partial_status == "truncated"
 
 
 def _last_messages(llm: MockLLM) -> list[dict]:
     return llm.calls[-1]["messages"]
+
+
+# ── 2b. system 指令注入（final_turn / 90% 收敛提醒）────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_final_turn_directive_on_last_turns() -> None:
+    """最后一轮（turns_left<=1）注入 final_turn；messages 不追加 user 消息。
+
+    与主循环同一公式：stream 入口先自增 steps_spent，故 max_turns=2 时
+    第 1 轮即 turns_left=1，final_turn 从第 1 轮起注入。
+    """
+    llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(3)])
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    messages = [{"role": "user", "content": "go"}]
+
+    outcome, _turns, _usage = await _run(harness, messages=messages, max_turns=2, llm=llm)
+
+    assert outcome == "budget_exhausted"
+    assert len(llm.calls) == 2
+    assert all("final_turn" in c["system"] for c in llm.calls)
+    # 指令只进 system：messages 里没有被追加的 user 消息
+    user_msgs = [m for m in messages if m["role"] == "user"]
+    assert len(user_msgs) == 1
+    assert user_msgs[0]["content"] == "go"
+
+
+@pytest.mark.asyncio
+async def test_near_limit_advisory_before_final_turn() -> None:
+    """90% 预算处注入收敛 advisory；进入最后一轮后由 final_turn 取代。"""
+    llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(24)])
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+
+    outcome, turns, _usage = await _run(harness, max_turns=20, llm=llm)
+
+    assert outcome == "budget_exhausted"
+    assert turns == 20
+    warned = [i + 1 for i, c in enumerate(llm.calls) if "budget_advisory" in c["system"]]
+    assert warned == [18]  # 0.9*20=18，turns_left=2 尚未最后一轮
+    # 进入最后一轮后只带 final_turn，不叠 advisory
+    assert "final_turn" in llm.calls[-1]["system"]
+    assert "budget_advisory" not in llm.calls[-1]["system"]
+
+
+@pytest.mark.asyncio
+async def test_small_budget_final_turn_suppresses_near_limit() -> None:
+    """小预算下 0.9 阈值与最后一轮重叠：final_turn 压制 advisory，不叠加。"""
+    llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(14)])
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+
+    outcome, turns, _usage = await _run(harness, max_turns=12, llm=llm)
+
+    assert outcome == "budget_exhausted"
+    assert turns == 12
+    # 0.9*12=10.8，第 11 轮既到阈值又是最后一轮（turns_left=1）→ 只发 final_turn
+    warned = [i + 1 for i, c in enumerate(llm.calls) if "budget_advisory" in c["system"]]
+    assert warned == []
+    assert "final_turn" in llm.calls[10]["system"]
+    assert "final_turn" in llm.calls[-1]["system"]
 
 
 # ── 3. abort ─────────────────────────────────────────────────────────────────

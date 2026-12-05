@@ -17,6 +17,22 @@ from prismclaw.schema.memory.classify import normalize_type
 MemoryLayer = Literal["L1", "L2", "L3"]
 L4ArtifactKind = Literal["archive", "pattern", "graph", "relation"]
 
+#: 8 位短 id 长度：与 memory 工具的 entry_id 约定一致（取 UUID 前 8 位）。
+MEMORY_SHORT_ID_CHARS = 8
+
+
+def format_memory_header(entry_type: object, entry_id: object) -> str:
+    """记忆行的回指头 ``[type|8位id]``。
+
+    L1 索引行、``<memory_facts>``、``<memory_procedures>`` 三处必须用同一种
+    记法：模型只有看到行头里的 id，才能对这条记忆发起 archive / search；
+    三处格式不一致时，工具说明里的「记忆行中以 [type|8位id] 展示」就只在
+    其中一处成立。
+    """
+    label = str(entry_type or "fact")
+    short_id = str(entry_id or "")[:MEMORY_SHORT_ID_CHARS]
+    return f"[{label}|{short_id}]" if short_id else f"[{label}]"
+
 
 class MemoryEntry(BaseModel):
     id: str

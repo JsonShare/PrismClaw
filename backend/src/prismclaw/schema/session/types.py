@@ -153,6 +153,13 @@ class _CustomPayloadReferenceSources(BaseModel):
     data: dict[str, Any]
 
 
+class _CustomPayloadDocumentRef(BaseModel):
+    """SessionTree 只挂 4 个标量，键名为 snake_case（见 routes.py 投影循环）。"""
+
+    custom_type: Literal["document_ref"]
+    data: dict[str, Any]
+
+
 class _CustomPayloadResultCompactionReference(BaseModel):
     custom_type: Literal["result_compaction_reference"]
     data: dict[str, Any]
@@ -277,7 +284,8 @@ CustomPayload = Annotated[
     | _CustomPayloadResultCompactionReference
     | _CustomPayloadDecisionLedgerEvent
     | _CustomPayloadTransientRetryNotice
-    | _CustomPayloadFactSheet,
+    | _CustomPayloadFactSheet
+    | _CustomPayloadDocumentRef,
     Field(discriminator="custom_type"),
 ]
 
@@ -304,6 +312,7 @@ CustomType = Literal[
     "file_changes",
     "execution_timeline",
     "reference_sources",
+    "document_ref",
     "context_compaction_reference",
     "result_compaction_reference",
     "decision_ledger_event",

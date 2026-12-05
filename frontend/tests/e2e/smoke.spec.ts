@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test'
 
 // SPA shell smoke test — intentionally credential-free.
 //
-// playwright.config.ts points at a locally built SPA served by `vite preview`.
+// tests/playwright.config.ts points at a locally built SPA served by `vite preview`.
 // These assertions only require the app shell to boot, so they stay green
 // without a live backend, a database, or any user account. Deeper flows
 // (login → chat → scheduled tasks) belong in integration specs, not here.
 //
-// Run: npm run test:e2e   (webServer in playwright.config.ts builds + serves)
+// Run: npm run test:e2e   (webServer in tests/playwright.config.ts builds + serves)
 test.describe('PrismClaw SPA shell', () => {
   test('renders the login form without live credentials', async ({ page }) => {
     const pageErrors: string[] = []

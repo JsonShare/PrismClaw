@@ -13,9 +13,7 @@ category: 劳动用工
 
 ## 说明
 
-1. 加载 `执业配置文件（请按当前系统指引创建）`。
-
-2. 识别追踪器文件：`{expert_runtime_dir}/expansion-[slug].yaml`。如果不存在，响应："未找到 [省市/国家] 的扩展追踪器。运行 `skills/employment-law-playbook/references/commands/expansion-kickoff.md [省市/国家]` 来启动一个。"
+2. 识别追踪器文件：`${PRISMCLAW_PLUGIN_DATA}/expansion-[slug].yaml`。如果不存在，响应："未找到 [省市/国家] 的扩展追踪器。运行 `skills/employment-law-playbook/references/commands/expansion-kickoff.md [省市/国家]` 来启动一个。"
 
 3. 读取追踪器。显示当前状态：
 

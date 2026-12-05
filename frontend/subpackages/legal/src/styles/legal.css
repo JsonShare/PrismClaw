@@ -1,0 +1,913 @@
+/* ============================================================
+   legal 域 · 文书起草页样式
+   ------------------------------------------------------------
+   取值基准是**设计稿**，不是全局色板：
+
+     docs/design/法律文书起草_界面还原原型.html
+
+   原型里每个元素用什么数值，这里就写什么数值（尺寸、间距、圆角、
+   字号、色值逐条对应）。原型没写成变量的，这里也不引入第二套令牌，
+   只用 --legal-* 这一层把「亮色原值 / 暗色派生值」分开——暗色是本文件
+   唯一需要派生的部分，因为原型只有一套亮色。
+
+   原型里有、但产品不需要的：`.sheet*`（交接载荷抽屉，原型自己标了
+   「原型调试用，非产品界面」）。
+   原型里没有、产品必须有的：上传中/上传失败态，
+   按原型同一刻度派生（12px 字、8px 圆角、同色语义）。
+
+   为什么不是「把原型 HTML 直接挂上去」：原型是一个完整文档
+   （自带 <html> / <body> 全局样式、数据写死在内联 <script>），
+   而工作台只接受 WorkbenchPage.tsx 导出的 React 组件，见
+   docs/architecture/biz_domain/domain-package-template.md §5.6。
+   ============================================================ */
+
+.legal-page {
+  /* ── 面 ─────────────────────────────────────────────── */
+  --legal-bg: #fff; /* 原型 body background */
+  --legal-surface: #fff; /* .card / .composer background */
+  --legal-surface-2: #f5f7fa; /* .mode-tabs / .sel-chip / .chip / .plus:hover */
+  --legal-file-bg: #f5f5f5; /* .file-card background */
+
+  /* ── 字 ─────────────────────────────────────────────── */
+  --legal-text: rgba(0, 0, 0, 0.82); /* .card-title / .editor 正文 */
+  --legal-text-strong: rgba(0, 0, 0, 0.84); /* .file-name */
+  --legal-text-2: rgba(0, 0, 0, 0.52); /* .tab 未选中 / .card-desc */
+  --legal-text-3: rgba(0, 0, 0, 0.45); /* .sheet-sub（借用作辅助行） */
+  --legal-text-4: rgba(0, 0, 0, 0.32); /* .empty */
+  --legal-text-nav: rgba(0, 0, 0, 0.72); /* .mode-tab 未选中 */
+  --legal-text-meta: rgba(0, 0, 0, 0.6); /* .file-size */
+  --legal-text-ph: rgba(0, 0, 0, 0.25); /* .ph 占位语 */
+
+  /* ── 品牌 ───────────────────────────────────────────── */
+  --legal-navy: #16294a; /* .mode-tab.active 底 */
+  /* 标题色：亮色与 .mode-tab.active 同色，暗色必须分开——
+     暗色下选中页签底会被提亮成 #2a3a5c，标题若跟着走就压进背景里了 */
+  --legal-title: var(--legal-navy);
+  --legal-accent: #0057ff; /* .card.selected / .chip.picked / .slot */
+  --legal-accent-2: #396af6; /* .tab.active / .hint-btn / :focus 边框 */
+  --legal-accent-soft: rgba(0, 87, 255, 0.06); /* .slot 底 / .chip:hover */
+  --legal-accent-halo: rgba(0, 87, 255, 0.08); /* .card.selected 光晕 */
+  --legal-accent-border: rgba(0, 87, 255, 0.35); /* .card:hover 边框 */
+  --legal-slot-ph: #adc9ff; /* .slot-ph 提示语 */
+
+  /* ── 线 ─────────────────────────────────────────────── */
+  --legal-line: rgba(0, 0, 0, 0.1); /* .composer / .card 边框 */
+  --legal-line-2: rgba(0, 0, 0, 0.12); /* .divider */
+  --legal-line-3: rgba(0, 0, 0, 0.07); /* .sheet-head 分隔线 */
+  --legal-shadow: 0 8px 20px rgba(141, 158, 184, 0.2); /* .composer */
+
+  /* ── 软校验 ─────────────────────────────────────────── */
+  --legal-warn-bg: #fff8ec; /* .hint 底 */
+  --legal-warn-border: rgba(214, 145, 0, 0.18); /* .hint 边框 */
+  --legal-warn-text: #8a5a00; /* .hint 文字 */
+  --legal-warn-ring: rgba(214, 145, 0, 0.5); /* .slot.miss 高亮 */
+  --legal-btn-hover: rgba(57, 106, 246, 0.08); /* .hint-btn:hover */
+
+  /* ── 上传失败（原型无此态，按同刻度派生）───────────── */
+  --legal-danger: #b3261e;
+  --legal-danger-bg: #fdf3f2;
+  --legal-danger-border: rgba(179, 38, 30, 0.2);
+
+  /* ── 其它 ───────────────────────────────────────────── */
+  --legal-file-x: rgba(0, 0, 0, 0.35); /* .file-x 圆点底 */
+  --legal-send-idle: rgba(0, 0, 0, 0.12); /* .send 未启用 */
+  --legal-send-on: linear-gradient(128deg, #3cbbff, #396af6); /* .send.on */
+
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--legal-bg);
+}
+
+/* 暗色：原型只有亮色，这一组是派生值 —— 同一批角色，换明度。
+   规则是「面下沉、字提亮、品牌色提饱和」，不引入新的角色。 */
+[data-theme='dark'] .legal-page {
+  --legal-bg: #161b22;
+  --legal-surface: #1b2129;
+  --legal-surface-2: #232a34;
+  --legal-file-bg: #232a34;
+
+  --legal-text: rgba(233, 237, 244, 0.88);
+  --legal-text-strong: rgba(233, 237, 244, 0.92);
+  --legal-text-2: rgba(233, 237, 244, 0.58);
+  --legal-text-3: rgba(233, 237, 244, 0.48);
+  --legal-text-4: rgba(233, 237, 244, 0.34);
+  --legal-text-nav: rgba(233, 237, 244, 0.72);
+  --legal-text-meta: rgba(233, 237, 244, 0.6);
+  --legal-text-ph: rgba(233, 237, 244, 0.3);
+
+  --legal-navy: #2a3a5c;
+  --legal-title: #e9edf4;
+  --legal-accent: #5b8cff;
+  --legal-accent-2: #7fa6ff;
+  --legal-accent-soft: rgba(91, 140, 255, 0.14);
+  --legal-accent-halo: rgba(91, 140, 255, 0.18);
+  --legal-accent-border: rgba(91, 140, 255, 0.5);
+  --legal-slot-ph: rgba(91, 140, 255, 0.55);
+
+  --legal-line: rgba(255, 255, 255, 0.1);
+  --legal-line-2: rgba(255, 255, 255, 0.14);
+  --legal-line-3: rgba(255, 255, 255, 0.08);
+  --legal-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+
+  --legal-warn-bg: #2a2318;
+  --legal-warn-border: rgba(214, 145, 0, 0.32);
+  --legal-warn-text: #e2ab55;
+  --legal-warn-ring: rgba(226, 171, 85, 0.6);
+  --legal-btn-hover: rgba(127, 166, 255, 0.12);
+
+  --legal-danger: #ff8a80;
+  --legal-danger-bg: rgba(255, 138, 128, 0.1);
+  --legal-danger-border: rgba(255, 138, 128, 0.28);
+
+  --legal-file-x: rgba(255, 255, 255, 0.35);
+  --legal-send-idle: rgba(255, 255, 255, 0.16);
+}
+
+/* 舞台：原型 .stage 是固定 800px、body 左右不留白。
+   这里用 840 上限 + 20 内边距，稳定出 800 的内容宽，
+   于是三列卡片各自正好 260（260×3 + 10×2 = 800）。
+
+   上边距沿用核心页头标准 pt-[56px]（见 ScheduledTasksPage.tsx 页头容器），
+   原型的 28 是它自己那套独立稿的留白，进到产品里要服从系统。 */
+.legal-stage {
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 56px 20px 56px;
+}
+
+/* ── 页头（文书起草 / 常用工具 / 法律知识库三页共用） ──
+   三页曾各写一套：上边距 56/56/32、标题到页签 38/38/26、页签字号 16/14/15、
+   容器圆角 6/6/8、内间距 16/4/8。同一个产品里同一层级的标题和分段控件
+   量出五种数值，切换页面时肉眼能看出跳动。现在只在这里定义一次，
+   三个页面共用同一组类名，宽度差异用 modifier 覆盖。 */
+.legal-head {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.legal-head__title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--legal-title);
+}
+
+/* ── 分段页签（三页共用） ──
+   字号统一 14px：起草页原型是 16px，但工具页 5 项要在 560 内放下
+   「劳动与律师费」6 字，16px 放不开；三个页面之间的一致性优先于
+   单页复刻原型，故整体取 14px。
+   下边距不设：由后续内容自己给 margin-top，避免起草页 composer
+   已有的 24px 叠加成 48。 */
+.legal-seg {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  margin: 0 auto;
+  background: var(--legal-surface-2);
+  border-radius: 6px;
+}
+.legal-seg--draft {
+  width: 332px;
+  max-width: 100%;
+}
+.legal-seg--tools {
+  width: 100%;
+  max-width: 560px;
+}
+.legal-seg--kb {
+  width: 360px;
+  max-width: 100%;
+}
+.legal-seg__item {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--legal-text-nav);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.legal-seg__item:hover:not(.is-active) {
+  color: var(--legal-text);
+  background: rgba(0, 0, 0, 0.03);
+}
+.legal-seg__item.is-active {
+  background: var(--legal-navy);
+  color: #fff;
+  font-weight: 500;
+}
+.legal-seg__item:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 2px;
+}
+
+/* ── 输入区（原型 .composer：min-height140 / padding 14 15 15 / radius16）── */
+
+.legal-composer {
+  margin-top: 24px;
+  min-height: 140px;
+  padding: 14px 15px 15px;
+  display: flex;
+  flex-direction: column;
+  background: var(--legal-surface);
+  border: 1px solid var(--legal-line);
+  border-radius: 16px;
+  box-shadow: var(--legal-shadow);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.legal-composer:focus-within {
+  border-color: var(--legal-accent-2);
+}
+
+/* ── 附件（原型 .file-card：204×60 / padding 9 8 / radius8 / #f5f5f5）── */
+
+.legal-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+
+.legal-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 204px;
+  max-width: 100%;
+  height: 60px;
+  padding: 9px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--legal-file-bg);
+}
+
+/* 原型 .file-ico 是 40×40 缩略图；这里用同位尺寸的图标块顶上 */
+.legal-file__icon {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--legal-surface);
+  color: var(--legal-accent-2);
+}
+
+.legal-file__info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.legal-file__name {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--legal-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legal-file__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 原型 .file-x：14×14 圆点，hover 才出现，压在卡片右上角 */
+.legal-file__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--legal-file-x);
+  color: #fff;
+  font-size: 11px;
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.legal-file:hover .legal-file__remove {
+  display: flex;
+}
+
+.legal-file__remove:hover {
+  background: var(--legal-surface);
+}
+
+/* ── 正文区（原型 .editor：16/24，min-height 67，max-height 220）── */
+
+.legal-sheet {
+  flex: 1;
+  min-height: 67px;
+  display: flex;
+  flex-direction: column;
+}
+
+.legal-sheet__prose {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--legal-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.legal-sheet__text {
+  flex: 1;
+  min-height: 67px;
+  max-height: 220px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--legal-text);
+  caret-color: var(--legal-accent); /* 原型 .editor{caret-color:#0057ff} */
+}
+
+.legal-sheet__text::placeholder {
+  color: var(--legal-text-ph);
+}
+
+/* 未选文书时不再有独立空态：咨询框一直可输入（占位语即原型的 .ph） */
+
+/* ── 填空位（原型 .slot：底 rgba(0,87,255,.06) / 字 #0057ff / radius10）──
+   影子层撑尺寸，控件叠在上面 —— 宽度随内容走，删空回落到提示语宽度。 */
+
+.legal-slot {
+  position: relative;
+  display: inline-grid;
+  vertical-align: baseline;
+  max-width: 100%;
+  margin: 2px 3px;
+}
+
+.legal-slot > * {
+  grid-area: 1 / 1;
+}
+
+.legal-slot__ghost {
+  visibility: hidden;
+  white-space: pre;
+  padding: 2px 6px;
+  font-weight: 600;
+  line-height: inherit;
+}
+
+.legal-slot--long .legal-slot__ghost {
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 1.9em;
+}
+
+.legal-slot__control {
+  /* width:0 + min-width:100%：让输入框「不参与」网格轨道定尺，
+     否则它会用自己的固有宽度（默认 size≈20 字符）把槽撑到 178px，
+     影子层就白算了。轨道宽度只由影子层决定，控件再填满它。 */
+  width: 0;
+  min-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--legal-accent-soft);
+  color: var(--legal-accent);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  outline: none;
+}
+
+/* 原型 .slot-ph 是 #adc9ff —— 提示语比已填内容浅，读起来才不像正文 */
+.legal-slot__control::placeholder {
+  color: var(--legal-slot-ph);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.legal-slot__control:focus {
+  box-shadow: 0 0 0 2px var(--legal-accent-halo);
+}
+
+/* 长文本：多行、随内容增高（高度由影子层决定），不出现滚动条 */
+.legal-slot__control--long {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+}
+
+/* 缺项定位：原型 .slot.miss = 2px 琥珀圈 + 抖动 .32s，类保留 1.2s */
+.legal-slot__control.is-flash {
+  box-shadow: 0 0 0 2px var(--legal-warn-ring);
+  animation: legal-slot-shake 0.32s;
+}
+
+@keyframes legal-slot-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+/* ── 软校验提示条（原型 .hint：#fff8ec / radius8 / 13-20 / #8a5a00）── */
+
+.legal-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 8px;
+  background: var(--legal-warn-bg);
+  border: 1px solid var(--legal-warn-border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-warn-text);
+}
+
+/* 硬错误（交接未受理）：原型无此态，用同结构的红系 */
+.legal-hint.is-error {
+  background: var(--legal-danger-bg);
+  border-color: var(--legal-danger-border);
+  color: var(--legal-danger);
+}
+
+.legal-hint__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legal-hint__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.legal-hint__btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-accent-2);
+  cursor: pointer;
+}
+
+.legal-hint__btn:hover {
+  background: var(--legal-btn-hover);
+}
+
+.legal-hint__btn.is-primary {
+  font-weight: 500;
+}
+
+/* ── 底部操作条（原型 .footer：高 36 / margin-top 6，无分隔线）── */
+
+.legal-composer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 36px;
+  margin-top: 6px;
+}
+
+.legal-composer__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.legal-composer__right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 0 0 auto;
+}
+
+/* 上传中说明（原型无，派生）：不参与布局重排，靠右压缩 */
+/* 原型 .plus：36×36 / radius8 / hover 变圆 */
+.legal-icon-btn {
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--legal-text);
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+
+.legal-icon-btn:hover {
+  background: var(--legal-surface-2);
+  border-radius: 50%;
+}
+
+/* 原型 .sel-chip：高 32 / #f5f7fa / radius8 / 14-20 / max-width 220 */
+.legal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--legal-surface-2);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--legal-text);
+}
+
+/* 原型这里是 20×20 的文书图标；本域没有逐类图标资源，用同色圆点占位 */
+.legal-chip__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--legal-accent);
+}
+
+.legal-chip__text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 原型 .send：36×36 圆形；未启用 rgba(0,0,0,.12)；启用是 128deg 渐变 */
+.legal-send {
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--legal-send-idle);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    opacity 0.16s;
+}
+
+.legal-send:not(:disabled) {
+  background: var(--legal-send-on);
+}
+
+.legal-send:hover:not(:disabled) {
+  opacity: 0.8;
+}
+
+.legal-send:disabled {
+  cursor: pointer; /* 原型灰态仍可点（点了才提示缺什么），置灰只是视觉 */
+}
+
+/* 发送图标：与核心输入区同源（send.png + mask），18×18，吃掉 currentColor */
+.legal-send__icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+}
+
+/* ── 目录（原型 .tabs-nav：gap30 / 高 54 / margin-top 30）── */
+
+.legal-catalog {
+  margin-top: 30px;
+}
+
+.legal-catalog__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 30px;
+  height: 54px;
+  padding: 10px 0;
+}
+
+.legal-catalog__tab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 18.4px;
+  color: var(--legal-text-2);
+  cursor: pointer;
+}
+
+.legal-catalog__tab.is-active {
+  color: var(--legal-accent-2);
+}
+
+.legal-catalog__tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--legal-accent-2);
+}
+
+.legal-catalog__empty {
+  padding: 32px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--legal-text-4);
+}
+
+/* 原型 .grid：repeat(3,260px) gap10 padding-top10；
+   内容宽 800 时三列各 260，与原型逐像素一致 */
+.legal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+}
+
+/* 原型 .card：260×76 / radius12 / border rgba(0,0,0,.1) */
+.legal-card {
+  position: relative;
+  display: block;
+  height: 76px;
+  padding: 0;
+  text-align: left;
+  border: 1px solid var(--legal-line);
+  border-radius: 12px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.legal-card:hover {
+  border-color: var(--legal-accent-border);
+}
+
+.legal-card.is-selected {
+  border-color: var(--legal-accent);
+  box-shadow: 0 0 0 3px var(--legal-accent-halo);
+}
+
+.legal-card:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 2px;
+}
+
+/* 原型 .card-icon：left 20 / top 12 / 24×24
+   改为 32×32 圆角色块，图标在块内居中、18px、线宽 1.75。
+   原因：25 张卡片全是同色 24px 线性图标时，扫视没有分类锚点，
+   只能逐张读文字；色块把分类信息前置到视觉层，且小图标在深色块上
+   比大图标在纯白底上更清晰。 */
+.legal-card__badge {
+  position: absolute;
+  left: 16px;
+  top: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  /* 色相由下面的 --tone-* 类切换 */
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    transform 0.16s;
+}
+.legal-card:hover .legal-card__badge {
+  transform: translateY(-1px);
+}
+
+/* 六个分类色相：亮色为浅底 + 同色系深图标。
+   这组变量是公共的，文书起草的卡片色块与常用工具的卡片图标共用一套，
+   保证两页并排看时色义一致（蓝=一审/金额，绿=客户/劳动，橙=执行/违约，红=保全/债务）。 */
+.tone--first {
+  --tone-bg: rgba(0, 87, 255, 0.1);
+  --tone-fg: #0057ff;
+}
+.tone--second {
+  --tone-bg: rgba(8, 145, 178, 0.1);
+  --tone-fg: #0e7f9c;
+}
+.tone--retry {
+  --tone-bg: rgba(124, 77, 255, 0.1);
+  --tone-fg: #6b3fd4;
+}
+.tone--exec {
+  --tone-bg: rgba(217, 119, 6, 0.1);
+  --tone-fg: #b45309;
+}
+.tone--client {
+  --tone-bg: rgba(5, 150, 105, 0.1);
+  --tone-fg: #047857;
+}
+.tone--preserve {
+  --tone-bg: rgba(220, 38, 38, 0.09);
+  --tone-fg: #c02a2a;
+}
+
+/* 暗色：低饱和深底 + 提亮前景，避免浅色块在深背景上刺眼 */
+[data-theme='dark'] .tone--first {
+  --tone-bg: rgba(91, 140, 255, 0.16);
+  --tone-fg: #8fb3ff;
+}
+[data-theme='dark'] .tone--second {
+  --tone-bg: rgba(34, 211, 238, 0.14);
+  --tone-fg: #6fd6ea;
+}
+[data-theme='dark'] .tone--retry {
+  --tone-bg: rgba(167, 139, 250, 0.16);
+  --tone-fg: #b9a3ff;
+}
+[data-theme='dark'] .tone--exec {
+  --tone-bg: rgba(251, 191, 36, 0.14);
+  --tone-fg: #e8b95c;
+}
+[data-theme='dark'] .tone--client {
+  --tone-bg: rgba(52, 211, 153, 0.14);
+  --tone-fg: #6fdba9;
+}
+[data-theme='dark'] .tone--preserve {
+  --tone-bg: rgba(248, 113, 113, 0.14);
+  --tone-fg: #f89b9b;
+}
+
+/* 原型 .card-title：left 64 / top 12 / 16-24 / 500
+   色块改为 32 宽后，左距 16+32+12 = 60，与色块留 12 视觉间隔 */
+.legal-card__title {
+  position: absolute;
+  left: 60px;
+  top: 12px;
+  right: 14px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--legal-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 原型 .card-desc：left 64 / top 44 / 12-20 */
+.legal-card__desc {
+  position: absolute;
+  left: 60px;
+  top: 44px;
+  right: 14px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 要素式卡片：原型 .e-card 高 96，子标签在 top 44 */
+.legal-card--element {
+  height: 96px;
+}
+
+.legal-card__hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.legal-card__hit:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.legal-card__chips {
+  position: absolute;
+  left: 60px;
+  top: 44px;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+}
+
+/* 原型 .chip：12-20 / #f5f7fa / radius4 / padding 0 8 */
+.legal-card__chip {
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--legal-surface-2);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-2);
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
+.legal-card__chip:hover,
+.legal-card__chip.is-picked {
+  background: var(--legal-accent-soft);
+  color: var(--legal-accent);
+}
+
+/* ── 通用 ─────────────────────────────────────────────── */
+
+/* 原型是固定 800 的桌面稿，这里补两级收窄：先两列，再一列 */
+@media (max-width: 780px) {
+  .legal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .legal-stage {
+    padding: 20px 12px 40px;
+  }
+
+  .legal-seg--draft,
+  .legal-seg--kb {
+    width: 100%;
+  }
+
+  .legal-catalog__tabs {
+    gap: 18px;
+  }
+
+  .legal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

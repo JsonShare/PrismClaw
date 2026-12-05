@@ -182,6 +182,7 @@ def build_app_web_deps(
         scheduler_store=getattr(state, "scheduler_store", None),
         scheduler_engine=getattr(state, "scheduler_engine", None),
         scheduler_dispatch_queue=getattr(state, "scheduler_dispatch_queue", None),
+        notification_store=getattr(state, "notification_store", None),
         user_repository=getattr(state, "user_repository", None),
         apply_settings_fn=apply_app_settings,
         cleanup_working_dir_fn=cleanup_working_dir,

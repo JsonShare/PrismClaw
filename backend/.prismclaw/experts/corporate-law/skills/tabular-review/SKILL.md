@@ -10,7 +10,6 @@ category: 公司法务
 
 执行顺序：
 
-1. 加载 `执业配置文件（请按当前系统指引创建）` → 尽调结构、阈值、内部格式。
 2. 确认：哪些文件、哪些列、输出去哪里。
 3. 构建类型化模式。写入 `.review-schema.yaml`。与用户确认。
 4. 样本运行（3-5 份文件）。调整模式。确认。
@@ -38,8 +37,7 @@ category: 公司法务
 
 ## 加载上下文
 
-- `执业配置文件（请按当前系统指引创建）` → 尽调结构、重要性阈值、内部格式偏好
-- `{expert_runtime_dir}/deals/[code]/deal-context.md` 如果在处理特定交易
+- `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/deal-context.md` 如果在处理特定交易
 - 现有模式文件（如果用户有的话）（`.review-schema.yaml`）
 
 ## 列类型系统

@@ -71,21 +71,12 @@ class LoopRuntime:
     # ── 装配产物（build_runtime 原地填充）──
     completion_config: Any = None
     completion_state: Any = None
-    budget_guard: Any = None
-    run_budget: Any = None
+    budget_policy: Any = None
     completion_kernel: CompletionKernel | None = None
     terminal_messages: dict[str, str] = field(default_factory=dict)
     run_projector: Any = None
 
-    # ── 可变标志（run 级一次性）──
-    # 迭代预算警告（continue_.py 注入 user message 收敛指令）
-    iteration_budget_warned: bool = False
-    # 时间/硬墙钟预算警告（stream.py 在 is_last_turn 时注入 system prompt）
-    time_budget_warned: bool = False
-    # Token/上下文预算警告（stream.py 在 ratio≥warning_ratio 时注入 system prompt）
-    token_budget_warned: bool = False
-    # 三个 flag 独立：迭代先耗尽不阻断时间警告，反之亦然；token 警告
-    # 基于上下文窗口占用率，与时间/迭代无耦合。
+    # ── 状态位 ──
     # context_overflow 恢复只重试一次：True 表示已尝试过压缩恢复，
     # 再次 overflow 直接终态（避免无限压缩循环）。
     overflow_recovered: bool = False
@@ -97,8 +88,10 @@ class LoopRuntime:
 
 # 终态码 → 用户可见文案（terminate 的唯一文案源）
 TERMINAL_MESSAGES: dict[str, str] = {
-    "budget_iterations": "任务已用尽本轮预算（步数或工具调用上限）。",
+    "budget_iterations": "任务已用尽本轮预算（步数上限）。",
+    "budget_tool_calls": "任务已用尽本轮工具调用预算。",
     "budget_seconds": "任务已超出运行时上限（硬边界）。",
+    "timeout": "模型调用超时，任务终止。",
     "blocked_no_progress": "完成要求未满足且修复额度已用尽，任务终止。",
     "blocked_tools_denied": "工具调用被策略整体拒绝且重规划机会已用尽，任务终止。",
     "error": "恢复链已耗尽，完成控制无法继续。",
@@ -139,19 +132,17 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
     """装配 LoopRuntime：预算、完成内核、终态文案、责任投影器一次生成。
 
     这是**唯一知道完成控制子系统存在的地方**；stage 模块只消费 ``rt``
-    的字段，不知道 CompletionKernel / BudgetGuard 如何构造。
+    的字段，不知道 CompletionKernel 如何构造。
 
     原地填充同一 ``rt`` 并返回它——全程只有一个对象，teardown 持有的
     引用与 loop 内看到的是同一份状态。
     """
     from prismclaw.engine.execution.control.artifacts import ArtifactScanner
+    from prismclaw.engine.execution.control.budget import BudgetConfig, BudgetPolicy
     from prismclaw.engine.execution.control.completion import CompletionReviewer
     from prismclaw.engine.execution.control.kernel import (
-        Budget,
-        BudgetGuard,
         CompletionKernel,
         CompletionState,
-        resolve_run_budget,
     )
     from prismclaw.engine.execution.projection.project import RunProjector
     from prismclaw.engine.execution.query.pre_request_pipeline import PreRequestPipeline
@@ -165,23 +156,22 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
 
     rt.completion_config = rt.deps.config.control
     rt.completion_state = CompletionState(contract=None, contract_resolved=False)
-    rt.run_budget = resolve_run_budget(config=rt.deps.config.budget)
-    rt.run_state.loop_state.soft_at = float(rt.run_started) + rt.run_budget.soft_s
-    rt.run_state.loop_state.hard_at = float(rt.run_started) + rt.run_budget.hard_s
-    rt.budget_guard = BudgetGuard(
-        Budget(
-            max_iterations=rt.run_budget.steps,
-            run_deadline_s=float(rt.run_deadline_s or 0.0),
-            run_started=float(rt.run_started or 0.0),
-        )
-    )
+    rt.budget_policy = BudgetPolicy(BudgetConfig.from_run_config(rt.deps.config.budget))
+    # run 时钟：started_at 是唯一真相源，每次装配都以新鲜单调时钟重置。
+    # time.monotonic 只在本进程内可比，落库后跨进程/跨重启无意义——恢复时
+    # 沿用旧值会误杀或放大量；已消耗的 steps/tool_calls 仍从 checkpoint 继承，
+    # 只有墙钟从本轮恢复点重新起算。
+    _loop_state = rt.run_state.loop_state
+    _loop_state.started_at = float(rt.run_started)
+    rt.run_started = _loop_state.started_at
     rt.completion_kernel = CompletionKernel(
         state=rt.completion_state,
         reviewer=CompletionReviewer(
             ArtifactScanner(rt.tool_workspace_path),
             artifact_candidates=_artifact_candidates(rt),
         ),
-        budget=rt.budget_guard,
+        budget=rt.budget_policy,
+        loop_state=_loop_state,
         recovery=rt.recovery,
     )
     rt.terminal_messages = TERMINAL_MESSAGES

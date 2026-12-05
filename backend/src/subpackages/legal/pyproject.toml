@@ -1,0 +1,30 @@
+[project]
+name = "prismclaw-legal"
+version = "0.1.0"
+description = "PrismClaw Legal Domain Bundle — legal document drafting workbench"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+
+dependencies = [
+    "prismclaw>=0.1.0,<2.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project.entry-points."prismclaw.domains"]
+legal = "subpackages.legal.integration.bundle:LegalBundle"
+
+[tool.hatch.build.targets.wheel]
+# 本包只承担一件事：注册 entry point，让 core 通过
+# entry_points(group="prismclaw.domains") 发现该域。
+#
+# 运行期代码一律来自 `backend/src/subpackages/legal/`（PYTHONPATH 已包含），
+# 不来自 site-packages。因此 wheel **不应打包任何 .py**：
+#   - `packages = ["."]` 会把 api/ services/ 等通用名字平铺进 site-packages 根，
+#     裸 `import services` 会命中域内部模块并抛
+#     "attempted relative import beyond top-level package"；
+#   - `packages = ["subpackages/legal"]` 在 hatch 下相对本目录解析，产不出包。
+# 两种写法都只会带来副作用，故显式跳过文件选择，只留 dist-info。
+bypass-selection = true

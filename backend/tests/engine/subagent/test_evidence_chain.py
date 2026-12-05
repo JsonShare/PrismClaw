@@ -890,3 +890,38 @@ def test_session_state_without_evidence_has_content_false():
     """无 evidence 且无其他内容时 has_content 为 False。"""
     state = _make_session_state()
     assert state.has_content() is False
+
+
+def test_parallel_budget_exhausted_counts_as_delivered():
+    """触顶（budget_exhausted）的并行结果不算失败：不置 is_error、不填 error。"""
+    from prismclaw.engine.subagent.tool import SubAgentTool
+    from prismclaw.schema.content.content_types import (
+        SubagentEnvelopeArtifact,
+        TextBlock,
+        ToolResult,
+    )
+    from prismclaw.schema.content.subagent import SubagentResultEnvelope
+
+    def raw_result(name: str) -> dict:
+        envelope = SubagentResultEnvelope(summary=name)
+        return {
+            "agent_name": name,
+            "outcome": "budget_exhausted",
+            "tool_result": ToolResult(
+                tool_call_id="call-budget",
+                content=[TextBlock(text=envelope.model_dump_json())],
+                is_error=False,
+                subagent_envelope=SubagentEnvelopeArtifact(result_envelope=envelope),
+            ),
+        }
+
+    aggregated = SubAgentTool._aggregate_results(
+        None,
+        [raw_result("explore-1"), raw_result("explore-2")],
+        "call-budget",
+    )
+
+    assert aggregated.is_error is False
+    assert aggregated.subagent_envelope is not None
+    assert [item.error for item in aggregated.subagent_envelope.results] == [None, None]
+    assert "2 succeeded, 0 failed" in aggregated.content[0].text

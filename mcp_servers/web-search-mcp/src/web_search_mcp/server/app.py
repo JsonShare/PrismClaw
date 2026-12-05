@@ -24,20 +24,24 @@ from .auth import TokenAuthMiddleware
 logger = logging.getLogger(__name__)
 
 settings = Settings()
-logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
 
 # PrismClaw 客户端注入：server 进程内文件日志（logs/mcp_server_<name>/）
+# 必须在 basicConfig 之前装：logkit 会接管 root 的 handler，且只落文件。
 _infra_path = os.environ.get("PRISMCLAW_INFRA_PATH")
 if _infra_path and _infra_path not in sys.path:
     sys.path.insert(0, _infra_path)
+_logkit_installed = False
 try:
     from mcp_logkit import install_from_env
 
-    install_from_env()
+    _logkit_installed = install_from_env() is not None
 except ImportError:
     pass
 
-
+# 没有注入日志目录（单独 `make mcp-http` 等）时退回控制台输出，
+# 否则进程会静默无日志。
+if not _logkit_installed:
+    logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
 @asynccontextmanager
 async def lifespan(_app: Any):
     init_state(settings)

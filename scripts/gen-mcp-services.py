@@ -8,8 +8,8 @@
 
 产物（全部提交进仓库，便于 review 与 git diff）：
 
-    deploy/mcp-servers/compose.generated.yaml   # 每个 MCP 一个 compose service
-    deploy/mcp-servers/deps.single.yaml         # app(prismclaw) 的 depends_on
+    deploy/mcp/compose.generated.yaml   # 每个 MCP 一个 compose service
+    deploy/mcp/deps.single.yaml         # app(prismclaw) 的 depends_on
     deploy/app/configs/mcp.prod.json            # app 侧连接器注册表
 
 用法：
@@ -32,8 +32,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 MCP_ROOT = ROOT / "mcp_servers"
-OUT_COMPOSE = ROOT / "deploy/mcp-servers/compose.generated.yaml"
-OUT_DEPS = ROOT / "deploy/mcp-servers/deps.single.yaml"
+OUT_COMPOSE = ROOT / "deploy/mcp/compose.generated.yaml"
+OUT_DEPS = ROOT / "deploy/mcp/deps.single.yaml"
 OUT_REGISTRY = ROOT / "deploy/app/configs/mcp.prod.json"
 
 GEN_NOTE = "# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；改 mcp_servers/*/mcp.service.yaml 后重跑。\n"
@@ -169,7 +169,7 @@ def render() -> dict[Path, str]:
     deps_text = (
         GEN_NOTE
         + "# app 的 depends_on 由生成器汇总：容器起不来时 app 仍可启动（required: false），\n"
-        + "# 但 MCP 客户端只在启动时连一次、失败不会自动重试，所以健康后再起 app 才是对的。\n"
+        + "# transport 级连接失败由 MCPClientManager 后台重试，健康依赖仍避免首连竞态。\n"
         + yaml.safe_dump(deps_body, sort_keys=False, allow_unicode=True, default_flow_style=False)
     )
 

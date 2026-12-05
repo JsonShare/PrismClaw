@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
+  Bell,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../components/ui/ThemeToggle'
@@ -69,6 +70,9 @@ interface ChatSidebarProps {
   setTheme: (theme: Theme) => void
   logout: (reason?: string) => void
   displayName: string | null
+  /** 消息中心未读数：>0 时铃铛右上角显示红色角标 */
+  unreadNotificationCount: number
+  onOpenNotifications: () => void
   formatRelativeTime: (ts: number) => string
   /** 会话项 ⋯ 菜单：重命名（乐观更新+PATCH 回滚，实现在 ChatPage） */
   onRenameSession: (convId: string, title: string) => void
@@ -266,8 +270,11 @@ export function ChatSidebar(props: ChatSidebarProps) {
               const isWorkspaceGroup = props.historyGroupBy === 'workspace'
               return (
                 <div key={group.id} className="space-y-0.5">
-                  {/* 分组标题行：文件夹图标 + 名称 + 折叠拐角 + 行末快捷新建（仅工作区分组） */}
-                  <div className="flex items-center gap-1 pl-6 pr-2 pt-1.5 pb-0.5">
+                  {/* 分组标题行：文件夹图标 + 名称 + 折叠拐角 + 行末快捷新建（仅工作区分组）
+                      用命名 group（group/ws）而不是默认 group：任务行本身也有 group，
+                      Tailwind 的 group-hover 会同时匹配两层祖先，导致悬停任务行时
+                      分组标题的 + 也被点亮。 */}
+                  <div className="group/ws flex items-center gap-1 pl-6 pr-2 pt-1.5 pb-0.5">
                     <button
                       type="button"
                       onClick={toggleGroupCollapsed}
@@ -285,10 +292,12 @@ export function ChatSidebar(props: ChatSidebarProps) {
                       />
                     </button>
                     {isWorkspaceGroup && (
+                      /* 常态隐藏、悬停分组行才出现；focus-visible 也要能看见，
+                         否则键盘用户 Tab 到它时是一块不可见的按钮 */
                       <button
                         type="button"
                         onClick={() => props.onNewSessionInWorkspace(group.id)}
-                        className="shrink-0 h-6 w-6 grid place-items-center rounded-[var(--radius-control)] text-[var(--c-text-secondary)] hover:text-[var(--c-text)] hover:bg-[var(--c-hover-bg)] transition-colors cursor-pointer"
+                        className="shrink-0 h-6 w-6 grid place-items-center rounded-[var(--radius-control)] text-[var(--c-text-secondary)] hover:text-[var(--c-text)] hover:bg-[var(--c-hover-bg)] transition-[color,background-color,opacity] cursor-pointer opacity-0 group-hover/ws:opacity-100 focus-visible:opacity-100"
                         title={`在「${group.label}」新建任务`}
                         aria-label={`在「${group.label}」新建任务`}
                       >
@@ -449,7 +458,7 @@ export function ChatSidebar(props: ChatSidebarProps) {
           {props.userMenuOpen && (
             <div
               ref={props.userMenuRef}
-              className="absolute left-3 right-3 bottom-12 z-50 rounded-[var(--radius-card)] overlay-panel overflow-hidden"
+              className="absolute left-3 right-3 bottom-[52px] z-50 rounded-[var(--radius-card)] overlay-panel overflow-hidden"
             >
               <div className="p-1.5">
                 <button
@@ -494,25 +503,48 @@ export function ChatSidebar(props: ChatSidebarProps) {
             </div>
           )}
 
-          <button
-            ref={props.userMenuButtonRef}
-            type="button"
-            onClick={() => props.setUserMenuOpen((v) => !v)}
-            className={`w-full flex items-center gap-2 rounded-[var(--radius-md)] px-3 py-1 transition-colors cursor-pointer ${
-              props.userMenuOpen ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)]'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-full grid place-items-center text-[length:var(--fs-xs)] font-semibold bg-[var(--c-accent)]/10 text-[var(--c-accent)] ring-1 ring-[var(--c-accent)]/25">
-              {(props.displayName || 'U').slice(0, 1).toUpperCase()}
-            </div>
-            <span className="min-w-0 flex-1 truncate text-left text-[length:var(--fs-sm)] font-medium text-[var(--c-text)]">
-              {props.displayName || '未登录'}
-            </span>
-            <ChevronUp
-              size={13}
-              className={`shrink-0 text-[var(--c-text-secondary)] transition-transform duration-200 ${props.userMenuOpen ? '' : 'rotate-180'}`}
-            />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              ref={props.userMenuButtonRef}
+              type="button"
+              onClick={() => props.setUserMenuOpen((v) => !v)}
+              className={`min-w-0 flex-1 flex items-center gap-2.5 rounded-[var(--radius-md)] px-2 py-1.5 transition-colors cursor-pointer ${
+                props.userMenuOpen ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)]'
+              }`}
+              aria-haspopup="menu"
+              aria-expanded={props.userMenuOpen}
+            >
+              {/* 头像：32px 圆形，淡蓝底 + 淡蓝字 + 1px 淡描边（对齐设计稿的浅色头像）。
+                  用 px 而非 w-8：根字号是 14px，w-8 只有 28px。
+                  取 --c-icon-blue 系列而非 --c-accent：后者是动作色，满彩度放在头像上过重。 */}
+              <div className="w-[32px] h-[32px] shrink-0 rounded-full grid place-items-center text-[length:var(--fs-md)] font-semibold bg-[var(--c-icon-blue-soft)] text-[var(--c-icon-blue)] ring-1 ring-[color-mix(in_srgb,var(--c-icon-blue)_22%,transparent)]">
+                {(props.displayName || 'U').slice(0, 1).toUpperCase()}
+              </div>
+              <span className="min-w-0 flex-1 truncate text-left text-[length:var(--fs-md)] font-semibold text-[var(--c-text)]">
+                {props.displayName || '未登录'}
+              </span>
+            </button>
+
+            {/* 消息中心入口：未读时右上角红色角标 */}
+            <button
+              type="button"
+              onClick={props.onOpenNotifications}
+              className="relative shrink-0 h-8 w-8 grid place-items-center rounded-[var(--radius-control)] text-[var(--c-text-secondary)] hover:text-[var(--c-text)] hover:bg-[var(--c-hover-bg)] transition-colors cursor-pointer"
+              title="消息中心"
+              aria-label={
+                props.unreadNotificationCount > 0
+                  ? `消息中心，${props.unreadNotificationCount} 条未读`
+                  : '消息中心'
+              }
+            >
+              <Bell size={18} />
+              {props.unreadNotificationCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--c-danger)] text-white text-[10px] font-semibold leading-4 text-center">
+                  {props.unreadNotificationCount > 99 ? '99+' : props.unreadNotificationCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 

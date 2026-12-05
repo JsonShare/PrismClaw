@@ -31,25 +31,30 @@ def _entry(
     )
 
 
-def test_preview_is_structured_not_truncated() -> None:
-    entry = _entry(
-        "e1a2b3c4",
-        content="kafka 部署必须先迁移 schema。后续步骤见文档",
-        updated_at=time.time(),
-    )
-    preview = _build_l1_preview(entry)
-    assert preview.startswith("[fact|")
-    assert "|刚刚|" in preview or "|" in preview
-    assert "迁移 schema" in preview  # 主干保留
-    assert "kafka 部署必须先迁移 schema" in preview  # 首句语义不再被 64 字符腰斩
-    assert "(id=e1a2b3c4)" in preview  # v1.4：短 id 尾注支持 archive 操作
+def test_preview_header_is_the_shared_memory_header() -> None:
+    """行头 = schema 层单点定义的 `[type|8位id]`，与注入行逐字一致。
+
+    subject（恒为正文前缀）与 age（写入瞬间恒为「刚刚」）已随 C′ 删除，
+    行头只剩类型与短 id 两段。旧断言只查「包含首句」，把 subject 删掉后
+    照样通过——假绿，所以这里对行头做全等比较。
+    """
+    content = "kafka 部署必须先迁移 schema。后续步骤见文档"
+    preview = _build_l1_preview(_entry("e1a2b3c4", content=content))
+    header, _, body = preview.partition("] ")
+    assert header == "[fact|e1a2b3c4"
+    assert body.startswith(content)  # 正文保留，语义不被腰斩
 
 
-def test_preview_subject_uses_first_sentence() -> None:
-    entry = _entry("e2", content="第一句是主体。第二句与主体无关……")
-    preview = _build_l1_preview(entry)
-    assert "第一句是主体" in preview
-    assert not preview.startswith("[fact|第一句是主体。第二句")  # subject 独立截断
+def test_preview_does_not_assert_freshness() -> None:
+    """写入瞬间 updated_at == now，旧实现让每条新记忆永久显示「刚刚」。
+
+    删掉年龄字段比修它更彻底：索引行不再承载时间，新鲜度由 memory search
+    在结果里给出真实时间戳。
+    """
+    preview = _build_l1_preview(_entry("e2", content="第一句是主体。第二句与主体无关……"))
+    assert "刚刚" not in preview
+    assert "unknown" not in preview
+    assert preview.startswith("[fact|e2] 第一句是主体")
 
 
 class _FakeL1:
@@ -82,7 +87,7 @@ async def test_store_preserves_full_metadata_in_l1_mirror() -> None:
     assert mirrored.layer == "L1"
     assert mirrored.supersedes == ["older"]  # 淘汰依据保真
     assert mirrored.confidence == 0.95
-    assert mirrored.content.startswith("[fact|")
+    assert mirrored.content.startswith("[fact|e3]")
 
 
 def test_eviction_rank_superseded_first() -> None:

@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import time as _time
 from typing import TYPE_CHECKING
@@ -258,9 +257,9 @@ async def wait_for_clarification(
     （assistant(tool_calls) → tool 结果；答案只存在于 ask 工具结果中）。
 
     **等待时间不计入运行预算**：用户在想问题 / 打字回答的时间不是引擎
-    消耗的算力。返回时扣除等待时间——把 ``run_started``、``soft_at``、
-    ``hard_at``、``budget.run_started`` 全部往后推同样的值，让后续所有
-    deadline 检查（stream_llm、pipeline、BudgetGuard、evaluate_loop_control）
+    消耗的算力。返回时扣除等待时间——把唯一 run 时钟
+    ``loop_state.started_at``（及镜像 ``run_started``）往后推同样的值，
+    让后续所有 deadline 检查（stream_llm、pipeline、BudgetPolicy、内核预算）
     自动读到正确的剩余时间。
     """
     rt.deps.session_queue.set_phase("awaiting_clarification")
@@ -288,49 +287,32 @@ async def wait_for_clarification(
 
     logger.warning(
         "hitl.wait.done approval_id=%s elapsed=%.1fs answered=%s "
-        "run_started_deduced=%.1fs new_hard_at=%.1f",
+        "run_started_deduced=%.1fs started_at=%.1f",
         _wait_id,
         _elapsed,
         answer is not None,
         _elapsed,
-        _read_attr(rt, "run_state", "loop_state", "hard_at") or 0.0,
+        _read_attr(rt, "run_state", "loop_state", "started_at") or 0.0,
     )
     return answer
 
 
 def _deduct_wait_time_from_budget(rt: LoopRuntime, elapsed_s: float) -> None:
-    """把澄清等待时间从运行预算中扣除（推所有 deadline 源头字段）。
+    """把澄清等待时间从运行预算中扣除（推 run 时钟起点）。
 
-    影响的字段（都是源头，下游每次读都会重新计算剩余时间）：
-    - rt.run_started（stream_llm 每轮读）
-    - rt.run_state.loop_state.soft_at / hard_at（evaluate_loop_control、BudgetGuard）
-    - rt.budget_guard._budget.run_started（BudgetGuard.check 里的硬墙钟检查）
+    唯一真相源是 ``loop_state.started_at``（软/硬截止时点均由其派生）；
+    ``rt.run_started`` 是下游每轮读取的同值镜像，必须同步平移，
+    否则 stream 的剩余时间与策略判定会分叉。
 
-    防御：字段未初始化（0 或 None）时跳过对应项，不改变原值。
+    防御：字段未初始化（0 或 None）时跳过，不改变原值。
     """
     if elapsed_s <= 0.0:
         return
 
-    # LoopRuntime.run_started
-    if getattr(rt, "run_started", 0.0) > 0.0:
-        rt.run_started += elapsed_s
-
-    # RunState.loop_state.soft_at / hard_at
     _loop_state = getattr(getattr(rt, "run_state", None), "loop_state", None)
-    if _loop_state is not None:
-        if getattr(_loop_state, "soft_at", 0.0) > 0.0:
-            _loop_state.soft_at += elapsed_s
-        if getattr(_loop_state, "hard_at", 0.0) > 0.0:
-            _loop_state.hard_at += elapsed_s
-
-    # BudgetGuard._budget.run_started
-    # Budget 是 frozen dataclass，不能原地改字段——用 dataclasses.replace
-    # 生成新实例赋回 BudgetGuard._budget。
-    _bg = getattr(rt, "budget_guard", None)
-    if _bg is not None and hasattr(_bg, "_budget"):
-        _budget = _bg._budget
-        if getattr(_budget, "run_started", 0.0) > 0.0:
-            _bg._budget = dataclasses.replace(_budget, run_started=_budget.run_started + elapsed_s)
+    if _loop_state is not None and getattr(_loop_state, "started_at", 0.0) > 0.0:
+        _loop_state.started_at += elapsed_s
+        rt.run_started = _loop_state.started_at
 
 
 def _read_attr(obj: object, *path: str) -> object:

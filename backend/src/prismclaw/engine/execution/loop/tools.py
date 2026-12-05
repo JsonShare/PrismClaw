@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import posixpath
 import time as _time
 from collections.abc import AsyncIterator
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -42,6 +44,69 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # before_tool_call → gate_tool_call
 # ---------------------------------------------------------------------------
+
+
+def _registered_pdoc_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) -> str | None:
+    """V2 §8.2：结构化 write/edit 命中已登记 .pdoc 时给出可执行的纠正理由。
+
+    路径口径与文件工具一致：先走 clean_rel_path 剥格式泄漏，再归一本会话
+    sessions/<sid> 自引用与 outbox 内的 ../，最后按 sourcePath 精确匹配。
+    自由 shell 不做不可靠的硬拦，由提示词纠正。
+    """
+    if tool_name not in {"write", "edit"}:
+        return None
+    from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+
+    cleaned = clean_rel_path(args.get("file_path"))
+    if not cleaned or not cleaned.lower().endswith(".pdoc"):
+        return None
+    request = rt.request
+    session_id = getattr(request, "session_id", None)
+    workspace_path = rt.tool_workspace_path
+    if not session_id or not workspace_path:
+        return None
+
+    from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, ensure_session_layout
+    from prismclaw.schema.document import PrismDoc
+
+    session_root = ensure_session_layout(workspace_path, session_id)
+    docs_root = session_root / DOCUMENTS_DIR_NAME
+    if not docs_root.is_dir():
+        return None
+
+    if cleaned.startswith("workspace/") and not (workspace_path / "workspace").exists():
+        cleaned = cleaned[len("workspace/"):]
+    if cleaned.startswith("sessions/"):
+        seg, sep, rest = cleaned[len("sessions/"):].partition("/")
+        if not sep or seg != session_id:
+            return None
+        cleaned = rest
+    parts = PurePosixPath(cleaned).parts
+    if not parts or parts[0] != "outbox":
+        return None
+    target = posixpath.normpath("/".join(parts[1:]))
+    if target in {"", ".", ".."} or target.startswith(("../", "/")):
+        return None
+    if not target.lower().endswith(".pdoc"):
+        return None
+
+    user_id = getattr(request, "user_id", None)
+    for meta_path in docs_root.glob("*/meta.json"):
+        try:
+            meta = PrismDoc.model_validate_json(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if meta.state != "active" or not meta.sourcePath:
+            continue
+        if user_id and meta.ownerUserId != str(user_id):
+            continue
+        if posixpath.normpath(PurePosixPath(meta.sourcePath).as_posix()) == target:
+            return (
+                f"此文稿已登记为 PrismDoc（docId={meta.id}，baseRevision={meta.headRevision}）。"
+                "请改用 document.patch，baseRevision 取自 <document-context>；"
+                "不要 write/edit 重写 .pdoc 留档文件。"
+            )
+    return None
 
 
 async def gate_tool_call(
@@ -123,6 +188,10 @@ async def gate_tool_call(
         from prismclaw.engine.execution.loop.types import BeforeToolCallResult
 
         return BeforeToolCallResult(block=True, reason=reason)
+
+    pdoc_write_reason = _registered_pdoc_write_reason(rt, call.name or "", _args)
+    if pdoc_write_reason is not None:
+        return BeforeToolCallResult(block=True, reason=pdoc_write_reason)
     return None
 
 

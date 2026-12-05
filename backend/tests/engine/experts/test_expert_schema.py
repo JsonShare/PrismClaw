@@ -70,6 +70,7 @@ def test_plugin_json_parsed_once(
     manifest_path = package / MANIFEST_REL_PATH
     read_paths: list[Path] = []
     real_read_text = Path.read_text
+    manifest_json = real_read_text(manifest_path, encoding="utf-8")
 
     def read_text_spy(path: Path, encoding: str | None = None) -> str:
         if path == manifest_path:
@@ -81,7 +82,9 @@ def test_plugin_json_parsed_once(
 
     def json_loads_spy(value: str) -> object:
         nonlocal json_parse_calls
-        json_parse_calls += 1
+        # pytest 缓存插件也会调用 json.loads；只计 manifest 自身的解析。
+        if value == manifest_json:
+            json_parse_calls += 1
         return real_json_loads(value)
 
     raw_by_model: list[dict[str, Any]] = []

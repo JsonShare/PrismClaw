@@ -21,6 +21,7 @@ import type {
   WSClientMessage,
   WSState,
 } from '../../types'
+import type { Settlement } from '../../components/file/docEditor/PrismDocPanel'
 
 /**
  * 咨询页会话控制器：发送/队列/历史/确认/澄清/重试/中止的唯一入口。
@@ -42,8 +43,8 @@ import type {
 export interface ConversationController {
   wsState: WSState
   sendMessage: (text: string, attachments?: AttachmentBlock[]) => Promise<void>
-  retryMessage: (errorMessageId: string) => void
-  submitConfirmation: (decision: ConfirmationDecision) => void
+  retryMessage: (errorMessageId: string) => Promise<void>
+  submitConfirmation: (decision: ConfirmationDecision) => Promise<void>
   clarifySubmit: (approvalId: string, toolCallId: string, answer: string) => void
   abort: () => void
   runQueued: (itemId: string) => { message: string; tone: 'success' | 'error' } | undefined
@@ -59,6 +60,10 @@ interface ControllerDeps {
   wsState: WSState
   send: (msg: WSClientMessage) => void
   loadMessagesFor: (convId: string) => Promise<void>
+  /** 当前右栏打开的 PrismDoc；发送时随 chat.send 上行（§5.3 / P3-04） */
+  activeDocId?: string | null
+  /** V2 §6：发送前统一结算文稿，返回客户端看到的 HEAD 断言。 */
+  settleDoc?: (expectedDocId?: string | null) => Promise<Settlement>
 }
 
 /** 只扣减本次快照包含的选择；发送期间为下一轮新增的其它选择必须保留。 */
@@ -78,6 +83,8 @@ export function useConversationController({
   wsState,
   send,
   loadMessagesFor,
+  activeDocId,
+  settleDoc,
 }: ControllerDeps): ConversationController {
   const { toast } = useToast()
   const activeConvId = useSessionStore((s) => s.activeConvId)
@@ -97,24 +104,45 @@ export function useConversationController({
         content: text,
         trajectory: 'full',
         ...(attachments.length > 0 ? { attachments } : {}),
+        ...(activeDocId ? { activeDocId } : {}),
         ...extra,
       } as WSClientMessage)
     },
-    [backendWorkspaceId, send],
+    [backendWorkspaceId, send, activeDocId],
   )
+
+  // V2 §6：所有 chat.send 共用的结算前置。返回 null 表示出口必须停止。
+  const settleForSend = useCallback(async (): Promise<Record<string, unknown> | null> => {
+    if (!activeDocId) return {}
+    if (!settleDoc) {
+      toast('文稿结算未就绪，消息未发送', 'error')
+      return null
+    }
+    const settled = await settleDoc(activeDocId)
+    if (!settled.ok) {
+      toast(settled.reason === 'review-mode'
+        ? '审阅视图不是交付内容，请先全部接受或全部拒绝后再发送'
+        : '文稿未保存，消息未发送', 'error')
+      return null
+    }
+    return {
+      docHeadRevision: settled.revision,
+      docHeadHash: settled.contentHash,
+    }
+  }, [activeDocId, settleDoc, toast])
 
   // ── 落一条新用户消息并发起执行（outbox 执行、确认决策、发问共用） ──
   const dispatchUserMessage = useCallback(
-    (
+    async (
       convId: string,
       msgId: string,
       text: string,
       attachments: AttachmentBlock[],
       options: { extra?: Record<string, unknown>; selectedSkillIds?: string[] } = {},
-    ) => {
-      // 正文里的内联卡片标记是传输契约，也是气泡渲染卡片的唯一真相源：
-      // 本地消息原样保留标记串，气泡按标记分段渲染；复制/标题等派生展示再
-      // 转成可读文本（markersToReadable）。
+    ): Promise<void> => {
+      // V2 §6：先结算，再落本地气泡；失败时不留空气泡、不开流、不发帧。
+      const assertion = await settleForSend()
+      if (assertion === null) return
       const userContent: string | ContentBlock[] =
         attachments.length > 0
           ? [...attachments, ...(text.length > 0 ? [{ type: 'text' as const, text }] : [])]
@@ -131,10 +159,13 @@ export function useConversationController({
       if (options.selectedSkillIds) {
         runsNeedingSkillSettleRef.current.add(convId)
       }
-      // 正文 chips 与 run 原子交接；header 只承担编辑器持久化，不做 run-start 双写。
-      wsSendChat(convId, text, attachments, { ...extra, client_message_id: msgId })
+      wsSendChat(convId, text, attachments, {
+        ...extra,
+        ...assertion,
+        client_message_id: msgId,
+      })
     },
-    [wsSendChat],
+    [settleForSend, wsSendChat],
   )
 
   // ── 历史加载的唯一判定逻辑（幂等：已加载/加载中/有本地消息均不重取） ──
@@ -288,7 +319,7 @@ export function useConversationController({
       }
 
       consumeSkillSnapshot(sourceKey, selectedSkillIds)
-      dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments, { selectedSkillIds })
+      await dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments, { selectedSkillIds })
     },
     [backendWorkspaceId, dispatchUserMessage, toast, token, wsState],
   )
@@ -316,7 +347,7 @@ export function useConversationController({
   // ── outbox drain：上一条执行完毕后自动取下一条执行 ──
   const executeOutboxItem = useCallback(
     (convId: string, item: OutboxItem) => {
-      dispatchUserMessage(convId, item.id, item.text, item.attachments, {
+      void dispatchUserMessage(convId, item.id, item.text, item.attachments, {
         selectedSkillIds: item.selectedSkillIds,
       })
     },
@@ -374,10 +405,10 @@ export function useConversationController({
 
   // ── 风险确认（确认继续/取消任务） ──
   const submitConfirmation = useCallback(
-    (decision: ConfirmationDecision) => {
+    async (decision: ConfirmationDecision): Promise<void> => {
       if (!activeConvId || wsState !== 'ready' || isStreaming) return
       const text = decision === 'approve' ? '确认继续' : '取消任务'
-      dispatchUserMessage(activeConvId, `usr_${Date.now()}`, text, [], {
+      await dispatchUserMessage(activeConvId, `usr_${Date.now()}`, text, [], {
         extra: { confirmation_decision: decision },
       })
     },
@@ -386,7 +417,7 @@ export function useConversationController({
 
   // ── 失败重试：复用最后一条用户消息的内容重新发起（不重复落消息） ──
   const retryMessage = useCallback(
-    (errorMessageId: string) => {
+    async (errorMessageId: string): Promise<void> => {
       if (!activeConvId) return
       const all = useChatStore.getState().convStates[activeConvId]?.messages ?? []
       const errIdx = all.findIndex((m) => m.id === errorMessageId)
@@ -409,10 +440,12 @@ export function useConversationController({
         })
         return
       }
+      const assertion = await settleForSend()
+      if (assertion === null) return
       useChatStore.getState().initStreaming(activeConvId)
-      wsSendChat(activeConvId, text, attachments)
+      wsSendChat(activeConvId, text, attachments, assertion)
     },
-    [activeConvId, wsSendChat, wsState],
+    [activeConvId, settleForSend, wsSendChat, wsState],
   )
 
   // ── AskUserQuestion 澄清提交：后端断点续跑 ──

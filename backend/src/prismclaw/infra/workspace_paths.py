@@ -15,6 +15,7 @@
       │   ├── context_blocks/             # session prompt 组装归档（本 session 只读）
       │   │   └── images/                 # 文档抽取出的图片（7 天 TTL，删会话即回收）
       │   ├── tool_results/               # session 大 tool result 归档（本 session 读写）
+      │   ├── documents/                  # PrismDoc 事件存储（docId/meta.json/events.jsonl/head.cache）
       │   └── .work/                      # session 私有系统区
       │       ├── tmp/                    # 临时文件
       │       └── cache/ocr/              # 会话内文件（inbox/ 图片等）的 OCR 缓存
@@ -61,12 +62,16 @@ __all__ = [
     "session_dir_in",
     "session_dir_name",
     "normalize_session_rel_path",
+    "DOCUMENTS_DIR_NAME",
     "SESSION_SUBDIRS",
     "ensure_session_layout",
     "resolve_session_inbox_dir",
 ]
 
 _DEFAULT_WORKSPACE_ID = "default"
+
+#: PrismDoc 事件存储目录名：布局 / 文件树隔离 / 路由 / GC 共用的单一权威源。
+DOCUMENTS_DIR_NAME = "documents"
 
 # 工作区系统区四组（判定依据只有一条：删了会怎样）。
 #   state/ 删了丢功能 | audit/ 删了丢撤销 | cache/ 删了重算 | run/ 删了无所谓
@@ -217,6 +222,7 @@ SESSION_SUBDIRS: tuple[str, ...] = (
     "context_blocks",
     "context_blocks/images",
     "tool_results",
+    DOCUMENTS_DIR_NAME,
     ".work/tmp",
     ".work/cache/ocr",
 )

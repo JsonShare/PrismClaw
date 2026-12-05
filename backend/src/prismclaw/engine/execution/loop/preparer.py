@@ -93,10 +93,7 @@ from prismclaw.engine.hooks import (
 from prismclaw.engine.hooks.schema import (
     HookDecision,
 )
-from prismclaw.engine.security.gate.governance import (
-    assess_turn,
-    make_ledger_event,
-)
+from prismclaw.engine.security.gate.governance import make_ledger_event
 from prismclaw.engine.security.gate.probes import run_recovery_probe
 from prismclaw.engine.security.gate.types import ParallelTaskExtras
 from prismclaw.engine.subagent.team_registry import get_team_registry, load_team_manifest
@@ -164,7 +161,9 @@ def _resolve_workspace_tag(request: RunRequest) -> object | None:
         return resolve_workspace_tag(str(user_id), str(workspace_id))
     except Exception:
         logger.warning(
-            "workspace_tag 兜底解析失败 workspace=%s user=%s", workspace_id, user_id,
+            "workspace_tag 兜底解析失败 workspace=%s user=%s",
+            workspace_id,
+            user_id,
             exc_info=True,
         )
         return None
@@ -322,8 +321,7 @@ class RunPreparer:
                     events=_single_event_iter(
                         ErrorEvent(
                             error_code=session_scope.reject.code.value,
-                            message=session_scope.reject.reason
-                            or "selected expert is unavailable",
+                            message=session_scope.reject.reason or "selected expert is unavailable",
                         )
                     ),
                     runtime=rt,
@@ -493,18 +491,6 @@ class RunPreparer:
         else:
             initial_task_spec = request.task_spec
 
-        # ── 单轮任务评估（减法：简单任务跳过重管道）──
-        # 复用 TaskSpec 的 preflight/turn_index/goal 信号，纯规则零 LLM 调用。
-        # 仅新任务回合评估：确认轮/恢复轮沿用既有任务路径。
-        _is_fresh_turn = not recovery_mode and pending_confirmation_state is None
-        turn_assessment = None
-        if _is_fresh_turn and initial_task_spec is not None:
-            turn_assessment = assess_turn(
-                user_message=request.user_message,
-                task_spec=initial_task_spec,
-            )
-            request.complexity = turn_assessment.level
-
         projection = SessionProjectionEngine(tree)
         latest_review_decision = projection.task.get_latest_review_decision()
         persisted_task_runtime = projection.task.get_latest_task_runtime()
@@ -597,8 +583,7 @@ class RunPreparer:
             run_state.loop_state.steps_spent = 0
             run_state.loop_state.tool_calls_spent = 0
             run_state.loop_state.tool_wrapup_step = -1
-            run_state.loop_state.soft_at = 0.0
-            run_state.loop_state.hard_at = 0.0
+            # run 时钟由 build_runtime 在装配时以新鲜单调时钟重置，此处不必置位。
         snapshot.worker_id = getattr(deps, "worker_id", None)
         run_state.current_phase = "prepare"
 
@@ -687,26 +672,6 @@ class RunPreparer:
             await _persist_decision_ledger_event(deps, tree, event=task_interpreted_event)
 
             assessment_event = None
-            if turn_assessment is not None:
-                assessment_event = make_ledger_event(
-                    session_id=request.session_id,
-                    task_id=initial_task_spec.task_id,
-                    turn_index=initial_task_spec.turn_index,
-                    event_type="turn_assessed",
-                    summary=(
-                        f"Turn complexity assessed: {turn_assessment.level} "
-                        f"(score={turn_assessment.score})."
-                    ),
-                    actor="turn_assessor",
-                    payload={
-                        "request_id": request.request_id,
-                        "level": turn_assessment.level,
-                        "score": turn_assessment.score,
-                        "signals": turn_assessment.signals,
-                    },
-                )
-                await _persist_decision_ledger_event(deps, tree, event=assessment_event)
-
             snapshot.active_context = snapshot.active_context.model_copy(
                 update={
                     "request_id": request.request_id,
@@ -1182,9 +1147,7 @@ class RunPreparer:
                 )
             except Exception:
                 _auto_activation = None  # best-effort; never block run start
-            _auto_artifact = (
-                _auto_activation.artifact if _auto_activation is not None else None
-            )
+            _auto_artifact = _auto_activation.artifact if _auto_activation is not None else None
             _auto_inv = _auto_artifact.skill_invocation if _auto_artifact is not None else None
             _auto_skill_name = _auto_inv.skill_name if _auto_inv is not None else None
             if isinstance(_auto_skill_name, str) and _auto_skill_name:
@@ -1252,6 +1215,44 @@ class RunPreparer:
             hook_context_injections.append(
                 "用户显式引用了以下工作区文件，请先读取或参考后再回答：\n" + "\n".join(_ref_lines)
             )
+
+        # ── PrismDoc 上下文回流（§5.3 / §16，P3-05 / P3-06）──
+        # 复用既有 hook_context_injections 通道（SystemReminderProjection → 既有
+        # 预算设施），不另造 ContextBlock 构造链；全程只读派生，不回写真相源（I5）。
+        from prismclaw.engine.document import (
+            build_document_context,
+            build_document_context_unavailable,
+            build_quote_context,
+        )
+
+        if request.active_doc_id:
+            # V2 §7.2：文档上下文直读 store，卸载到线程，避免阻塞 async 事件循环。
+            _doc_ctx = await asyncio.to_thread(
+                build_document_context,
+                workspace_root=resolved_ws_path,
+                session_id=request.session_id,
+                doc_id=request.active_doc_id,
+                user_id=request.user_id,
+                client_revision=request.doc_head_revision,
+                client_hash=request.doc_head_hash,
+            )
+            # 同一轮显式引用优先于自动摘要，避免同一片段重复计入预算（§5.3）。
+            if _doc_ctx and not request.referenced_doc_quotes:
+                hook_context_injections.append(_doc_ctx)
+            elif _doc_ctx is None:
+                hook_context_injections.append(
+                    build_document_context_unavailable(request.active_doc_id)
+                )
+        if request.referenced_doc_quotes:
+            _quote_ctx = await asyncio.to_thread(
+                build_quote_context,
+                workspace_root=resolved_ws_path,
+                session_id=request.session_id,
+                quote_ids=request.referenced_doc_quotes,
+                user_id=request.user_id,
+            )
+            if _quote_ctx:
+                hook_context_injections.append(_quote_ctx)
 
         project_preservation_runtime(
             request=request,

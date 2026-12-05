@@ -1,5 +1,7 @@
 import { Fragment } from 'react'
-import { CHIP_ICON_MARKUP, chipLabel, splitMarkers, type ChipRef } from '../../lib/chat/inputMarkers'
+import {
+  CHIP_ICON_MARKUP, DOC_CHIP_ICON_PATH, chipLabel, splitMarkers, type ChipRef,
+} from '../../lib/chat/inputMarkers'
 import { fileIconSrc } from '../file/FileIcon'
 
 // ---------------------------------------------------------------------------
@@ -9,7 +11,7 @@ import { fileIconSrc } from '../file/FileIcon'
 // inline-flex 用无基线图标合成基线导致文字偏移。
 // ---------------------------------------------------------------------------
 
-/** 卡片图标与输入框同源：技能锤子、专家积木、文件按扩展名 */
+/** 卡片图标与输入框同源：技能锤子、文件按扩展名、文稿引用用点击图标 */
 function ChipIcon({ chip }: { chip: ChipRef }) {
   if (chip.kind === 'file') {
     return (
@@ -21,6 +23,20 @@ function ChipIcon({ chip }: { chip: ChipRef }) {
         height={14}
         draggable={false}
       />
+    )
+  }
+  if (chip.kind === 'doc') {
+    return (
+      <svg
+        className="chip-icon-svg chip-icon-doc"
+        viewBox="0 0 1024 1024"
+        width={14}
+        height={14}
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d={DOC_CHIP_ICON_PATH} />
+      </svg>
     )
   }
   return (
@@ -35,7 +51,7 @@ function ChipIcon({ chip }: { chip: ChipRef }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: CHIP_ICON_MARKUP[chip.kind] }}
+      dangerouslySetInnerHTML={{ __html: CHIP_ICON_MARKUP[chip.kind] ?? '' }}
     />
   )
 }

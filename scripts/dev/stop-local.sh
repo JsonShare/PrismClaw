@@ -61,13 +61,15 @@ kill_port() {
 stop_pid_file backend
 stop_pid_file pc
 stop_pid_file mobile
+stop_pid_file law-mcp
 
-# 默认端口：后端 / PC 端 / 移动端 / 旧版后端(9000)
+# 默认端口：后端 / PC 端 / 移动端 / 法律 MCP / 旧版后端(9000)
 if [ ${#PORTS[@]} -eq 0 ]; then
   PORTS=(
     "${PRISMCLAW_PORT:-8000}"
     "${PC_PORT:-5173}"
     "${MOBILE_PORT:-10086}"
+    "${LAW_MCP_PORT:-9003}"
     9000
   )
 fi

@@ -1,6 +1,7 @@
-import { Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { parseMarkdownDocument, unclosedMarkdownFenceOffset } from '../../lib/markdown-ast/index.js'
 
 import CodeBlock from '../RichContent/CodeBlock'
 import DataTable from '../RichContent/DataTable'
@@ -12,203 +13,56 @@ import { RICH_LANGUAGES } from '../../lib/richText'
 
 interface MarkdownTextProps {
   text: string
-  /**
-   * 该段是否只是长文的一个分块（后面还有内容）。为 true 时保留末段的下外边距，
-   * 否则 `.md-paragraph:last-child` 会把块与块之间的间距吃掉，多段正文会黏成一片。
-   */
-  chunked?: boolean
+  streaming?: boolean
 }
 
-type Block =
-  | { type: 'paragraph'; lines: string[] }
-  | { type: 'heading'; level: number; text: string }
-  | { type: 'code'; lang: string; content: string; closed: boolean }
-  | { type: 'math'; content: string }
-  | { type: 'list'; ordered: boolean; items: string[] }
-  | { type: 'quote'; lines: string[] }
-  | { type: 'table'; header: string[]; rows: string[][] }
-  | { type: 'hr' }
-
-const isTableRow = (line: string) => line.includes('|') && line.trim().length > 0
-const isTableDivider = (line: string) => /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes('-')
-const splitRow = (line: string) =>
-  line
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => cell.trim())
-
-function parseBlocks(source: string): Block[] {
-  const lines = source.replace(/\r\n/g, '\n').split('\n')
-  const blocks: Block[] = []
-  let paragraph: string[] = []
-  let code: string[] | null = null
-  let codeLang = ''
-
-  const flushParagraph = () => {
-    if (paragraph.length) {
-      blocks.push({ type: 'paragraph', lines: paragraph })
-      paragraph = []
-    }
+interface MarkdownNode {
+  type: string
+  value?: string
+  url?: string
+  alt?: string
+  identifier?: string
+  lang?: string | null
+  depth?: number
+  ordered?: boolean | null
+  start?: number | null
+  checked?: boolean | null
+  align?: Array<'left' | 'right' | 'center' | null>
+  children?: MarkdownNode[]
+  position?: {
+    start: { offset?: number }
+    end: { offset?: number }
   }
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
-    if (code) {
-      if (line.trim().startsWith('```')) {
-        blocks.push({ type: 'code', lang: codeLang, content: code.join('\n'), closed: true })
-        code = null
-        codeLang = ''
-      } else {
-        code.push(line)
-      }
-      continue
-    }
-    const trimmed = line.trim()
-    if (trimmed.startsWith('```')) {
-      flushParagraph()
-      code = []
-      codeLang = trimmed.slice(3).trim()
-      continue
-    }
-    // 块级公式：$$ ... $$（允许单行）
-    if (trimmed.startsWith('$$')) {
-      flushParagraph()
-      const rest = trimmed.slice(2)
-      if (rest.endsWith('$$') && rest.length >= 2) {
-        blocks.push({ type: 'math', content: rest.slice(0, -2) })
-        continue
-      }
-      const content = [rest]
-      let cursor = i + 1
-      while (cursor < lines.length) {
-        const current = lines[cursor].trim()
-        if (current.endsWith('$$')) {
-          content.push(current.slice(0, -2))
-          break
-        }
-        content.push(lines[cursor])
-        cursor += 1
-      }
-      blocks.push({ type: 'math', content: content.join('\n').trim() })
-      i = cursor
-      continue
-    }
-    // 表格：表头 + 分隔行 + 若干数据行
-    if (isTableRow(line) && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
-      flushParagraph()
-      const header = splitRow(line)
-      const rows: string[][] = []
-      let cursor = i + 2
-      while (cursor < lines.length && isTableRow(lines[cursor])) {
-        rows.push(splitRow(lines[cursor]))
-        cursor += 1
-      }
-      blocks.push({ type: 'table', header, rows })
-      i = cursor - 1
-      continue
-    }
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-      flushParagraph()
-      blocks.push({ type: 'hr' })
-      continue
-    }
-    const heading = /^(#{1,4})\s+(.*)$/.exec(line)
-    if (heading) {
-      flushParagraph()
-      blocks.push({ type: 'heading', level: heading[1].length, text: heading[2] })
-      continue
-    }
-    if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
-      flushParagraph()
-      const ordered = /^\s*\d+\./.test(line)
-      const last = blocks[blocks.length - 1]
-      const item = line.replace(/^\s*([-*+]|\d+\.)\s+/, '')
-      if (last && last.type === 'list' && last.ordered === ordered) last.items.push(item)
-      else blocks.push({ type: 'list', ordered, items: [item] })
-      continue
-    }
-    if (/^\s*>\s?/.test(line)) {
-      flushParagraph()
-      const last = blocks[blocks.length - 1]
-      if (last && last.type === 'quote') last.lines.push(line.replace(/^\s*>\s?/, ''))
-      else blocks.push({ type: 'quote', lines: [line.replace(/^\s*>\s?/, '')] })
-      continue
-    }
-    if (!trimmed) {
-      flushParagraph()
-      continue
-    }
-    paragraph.push(line)
-  }
-  flushParagraph()
-  if (code) blocks.push({ type: 'code', lang: codeLang, content: code.join('\n'), closed: false })
-  return blocks
 }
 
-const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\$[^\s$](?:[^$\n]*[^\s$])?\$)/g
-const MATH_RE = /^\$([^\s$](?:[^$\n]*[^\s$])?)\$$/
+interface RenderContext {
+  source: string
+  definitions: Map<string, MarkdownNode>
+  unclosedTailOffset: number | null
+}
 
-function mathSource(part: string): string | null {
-  const match = MATH_RE.exec(part)
-  if (!match) return null
-  const inner = match[1]
-  // 含空格又没有任何 LaTeX 特征时按普通文本处理，避免把 "$100 和 $200" 当成公式
-  if (/\s/.test(inner) && !/[\\^_{}]/.test(inner)) return null
-  return inner
+function originalSource(node: MarkdownNode, context: RenderContext): string {
+  const start = node.position?.start.offset
+  const end = node.position?.end.offset
+  return Number.isInteger(start) && Number.isInteger(end)
+    ? context.source.slice(start, end)
+    : node.value || ''
 }
 
 function openLink(href: string) {
   if (process.env.TARO_ENV === 'h5') {
-    window.open(href, '_blank')
+    window.open(href, '_blank', 'noopener,noreferrer')
     return
   }
   void Taro.setClipboardData({ data: href })
   void Taro.showToast({ title: '链接已复制', icon: 'none' })
 }
 
-function renderInline(line: string, keyPrefix: string): ReactNode[] {
-  const nodes: ReactNode[] = []
-  const parts = line.split(INLINE_RE)
-  parts.forEach((part, index) => {
-    if (!part) return
-    const key = `${keyPrefix}-${index}`
-    if (/^\*\*[^*]+\*\*$/.test(part)) {
-      nodes.push(
-        <Text key={key} className='md-strong'>
-          {part.slice(2, -2)}
-        </Text>,
-      )
-      return
-    }
-    if (/^`[^`]+`$/.test(part)) {
-      nodes.push(
-        <Text key={key} className='md-code'>
-          {part.slice(1, -1)}
-        </Text>,
-      )
-      return
-    }
-    if (part.startsWith('$')) {
-      const tex = mathSource(part)
-      if (tex) {
-        nodes.push(<InlineMath key={key} tex={tex} />)
-        return
-      }
-    }
-    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part)
-    if (link) {
-      nodes.push(
-        <Text key={key} className='md-link' onClick={() => openLink(link[2])}>
-          {link[1]}
-        </Text>,
-      )
-      return
-    }
-    nodes.push(<Text key={key}>{part}</Text>)
-  })
-  return nodes
+function mathFenceBody(value: string): string {
+  const trimmed = value.trim()
+  return trimmed.length >= 4 && trimmed.startsWith('$$') && trimmed.endsWith('$$')
+    ? trimmed.slice(2, -2)
+    : value
 }
 
 function RichBlock({ code, lang }: { code: string; lang: string }) {
@@ -216,104 +70,154 @@ function RichBlock({ code, lang }: { code: string; lang: string }) {
   if (!RICH_LANGUAGES.has(language)) return <CodeBlock code={code} lang={lang} />
   if (language === 'html-render') return <HtmlRender code={code} />
   if (language === 'mermaid') return <MermaidBlock code={code} />
-  if (language === 'latex' || language === 'math') return <BlockMath tex={code} />
+  if (language === 'latex' || language === 'math') return <BlockMath tex={mathFenceBody(code)} />
   if (language === 'datatable' || language === 'spreadsheet') return <DataTable code={code} />
-  return <PreviewBlock kind={language.replace('-preview', '') as 'image' | 'pdf' | 'html' | 'markdown'} code={code} />
+  if (language === 'image-preview') return <PreviewBlock kind='image' code={code} />
+  if (language === 'pdf-preview') return <PreviewBlock kind='pdf' code={code} />
+  if (language === 'html-preview') return <PreviewBlock kind='html' code={code} />
+  if (language === 'markdown-preview') return <PreviewBlock kind='markdown' code={code} />
+  return <CodeBlock code={code} lang={lang} />
 }
 
-export function MarkdownText({ text, chunked = false }: MarkdownTextProps) {
-  const blocks = parseBlocks(text)
-  return (
-    <View className={`md${chunked ? ' md-chunked' : ''}`}>
-      {blocks.map((block, index) => {
-        const key = `block-${index}`
-        if (block.type === 'heading') {
-          return (
-            <Text key={key} className={`md-heading md-h${block.level}`}>
-              {renderInline(block.text, key)}
-            </Text>
-          )
-        }
-        if (block.type === 'code') {
-          const rich = RICH_LANGUAGES.has(block.lang.trim().toLowerCase())
-          if (rich && !block.closed) {
-            return (
-              <View key={key} className='rich-frame rich-pending'>
-                <Text className='rich-pending-text'>正在生成内容，完成后自动呈现…</Text>
-              </View>
-            )
-          }
-          return (
-            <View key={key} className='md-rich'>
-              <RichBlock code={block.content} lang={block.lang} />
-            </View>
-          )
-        }
-        if (block.type === 'math') {
-          return (
-            <View key={key} className='md-rich'>
-              <BlockMath tex={block.content} />
-            </View>
-          )
-        }
-        if (block.type === 'list') {
-          return (
-            <View key={key} className='md-list'>
-              {block.items.map((item, itemIndex) => (
-                <View key={`${key}-${itemIndex}`} className='md-list-item'>
-                  {block.ordered ? (
-                    <Text className='md-list-mark'>{`${itemIndex + 1}.`}</Text>
-                  ) : (
-                    <View className='md-list-dot' />
-                  )}
-                  <Text className='md-list-text'>{renderInline(item, `${key}-${itemIndex}`)}</Text>
-                </View>
-              ))}
-            </View>
-          )
-        }
-        if (block.type === 'quote') {
-          return (
-            <View key={key} className='md-quote'>
-              <Text>{renderInline(block.lines.join('\n'), key)}</Text>
-            </View>
-          )
-        }
-        if (block.type === 'hr') {
-          return <View key={key} className='md-hr' />
-        }
-        if (block.type === 'table') {
-          return (
-            <View key={key} className='md-table-wrap'>
-              <View className='md-table'>
-                <View className='md-tr is-head'>
-                  {block.header.map((cell, cellIndex) => (
-                    <View className='md-td' key={`${key}-h-${cellIndex}`}>
-                      <Text>{renderInline(cell, `${key}-h-${cellIndex}`)}</Text>
-                    </View>
-                  ))}
-                </View>
-                {block.rows.map((row, rowIndex) => (
-                  <View className='md-tr' key={`${key}-r-${rowIndex}`}>
-                    {block.header.map((_, cellIndex) => (
-                      <View className='md-td' key={`${key}-r-${rowIndex}-${cellIndex}`}>
-                        <Text>
-                          {renderInline(row[cellIndex] ?? '', `${key}-r-${rowIndex}-${cellIndex}`)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            </View>
-          )
-        }
-        return (
-          <Text key={key} className='md-paragraph'>
-            {renderInline(block.lines.join('\n'), key)}
-          </Text>
-        )
-      })}
+function containsImage(node: MarkdownNode): boolean {
+  return node.type === 'image'
+    || node.type === 'imageReference'
+    || (node.children || []).some(containsImage)
+}
+
+function renderInlineContainer(
+  node: MarkdownNode,
+  context: RenderContext,
+  key: string,
+  className?: string,
+  href?: string,
+) {
+  const children = renderInlineNodes(node.children, context, key)
+  const safeHref = href !== undefined && /^(https?:|mailto:)/i.test(href) ? href : null
+  const props = { className, onClick: safeHref !== null ? () => openLink(safeHref) : undefined }
+  return containsImage(node)
+    ? <View key={key} {...props}>{children}</View>
+    : <Text key={key} {...props}>{children}</Text>
+}
+
+function renderInlineNodes(nodes: MarkdownNode[] | undefined, context: RenderContext, keyPrefix: string): ReactNode[] {
+  return (nodes || []).map((node, index) => {
+    const key = `${keyPrefix}-${index}`
+    if (node.type === 'text' || node.type === 'html') return <Text key={key}>{node.value || ''}</Text>
+    if (node.type === 'strong') return renderInlineContainer(node, context, key, 'md-strong')
+    if (node.type === 'emphasis') return renderInlineContainer(node, context, key, 'md-em')
+    if (node.type === 'delete') return renderInlineContainer(node, context, key, 'md-delete')
+    if (node.type === 'inlineCode') return <Text key={key} className='md-code'>{node.value || ''}</Text>
+    if (node.type === 'inlineMath') return <InlineMath key={key} tex={node.value || ''} />
+    if (node.type === 'break') return <Text key={key}>{'\n'}</Text>
+    if (node.type === 'link' && node.url !== undefined) {
+      return renderInlineContainer(node, context, key, 'md-link', node.url)
+    }
+    if (node.type === 'linkReference') {
+      const definition = context.definitions.get(node.identifier || '')
+      if (!definition) return <Text key={key}>{originalSource(node, context)}</Text>
+      return renderInlineContainer(node, context, key, 'md-link', definition.url ?? '')
+    }
+    if (node.type === 'image' && node.url !== undefined) {
+      return <Image key={key} className='md-image' src={node.url} mode='widthFix' aria-label={node.alt || ''} />
+    }
+    if (node.type === 'imageReference') {
+      const definition = context.definitions.get(node.identifier || '')
+      if (!definition) return <Text key={key}>{originalSource(node, context)}</Text>
+      return <Image key={key} className='md-image' src={definition.url ?? ''} mode='widthFix' aria-label={node.alt || ''} />
+    }
+    if (node.children?.length) return renderInlineContainer(node, context, key)
+    return <Text key={key}>{originalSource(node, context)}</Text>
+  })
+}
+
+function renderList(node: MarkdownNode, context: RenderContext, key: string): ReactNode {
+  const ordered = Boolean(node.ordered)
+  const start = node.start ?? 1
+  return <View key={key} className='md-list'>
+    {(node.children || []).map((item, itemIndex) => {
+      const itemKey = `${key}-${itemIndex}`
+      const task = item.checked !== null && item.checked !== undefined
+      return <View key={itemKey} className='md-list-item'>
+        {task
+          ? <Text className='md-task-mark'>{item.checked ? '☑' : '☐'}</Text>
+          : ordered
+            ? <Text className='md-list-mark'>{`${start + itemIndex}.`}</Text>
+            : <View className='md-list-dot' />}
+        <View className='md-list-text'>{renderBlocks(item.children, context, itemKey)}</View>
+      </View>
+    })}
+  </View>
+}
+
+function renderTable(node: MarkdownNode, context: RenderContext, key: string): ReactNode {
+  return <View key={key} className='md-table-wrap'>
+    <View className='md-table'>
+      {(node.children || []).map((row, rowIndex) => <View className={`md-tr${rowIndex === 0 ? ' is-head' : ''}`} key={`${key}-r-${rowIndex}`}>
+        {(row.children || []).map((cell, cellIndex) => {
+          const align = node.align?.[cellIndex]
+          return <View className='md-td' key={`${key}-r-${rowIndex}-${cellIndex}`} style={align ? { textAlign: align } : undefined}>
+            {renderInlineNodes(cell.children, context, `${key}-r-${rowIndex}-${cellIndex}`)}
+          </View>
+        })}
+      </View>)}
     </View>
-  )
+  </View>
+}
+
+function renderBlock(node: MarkdownNode, context: RenderContext, key: string): ReactNode {
+  if (node.type === 'definition') return null
+  if (node.type === 'paragraph') return <View key={key} className='md-paragraph'>{renderInlineNodes(node.children, context, key)}</View>
+  if (node.type === 'heading') {
+    const level = Math.max(1, Math.min(6, node.depth || 1))
+    return renderInlineContainer(node, context, key, `md-heading md-h${level}`)
+  }
+  if (node.type === 'code') {
+    const lang = node.lang || ''
+    const language = lang.trim().toLowerCase()
+    const pending = context.unclosedTailOffset !== null
+      && node.position?.end.offset === context.unclosedTailOffset
+      && RICH_LANGUAGES.has(language)
+    if (pending) {
+      return <View key={key} className='rich-frame rich-pending'>
+        <Text className='rich-pending-text'>正在生成内容，完成后自动呈现…</Text>
+      </View>
+    }
+    return <View key={key} className='md-rich'><RichBlock code={node.value || ''} lang={lang} /></View>
+  }
+  if (node.type === 'math') return <View key={key} className='md-rich'><BlockMath tex={node.value || ''} /></View>
+  if (node.type === 'list') return renderList(node, context, key)
+  if (node.type === 'blockquote') return <View key={key} className='md-quote'>{renderBlocks(node.children, context, key)}</View>
+  if (node.type === 'table') return renderTable(node, context, key)
+  if (node.type === 'thematicBreak') return <View key={key} className='md-hr' />
+  if (node.type === 'html') return <Text key={key} className='md-paragraph'>{node.value || ''}</Text>
+  if (node.children?.length) return <View key={key}>{renderBlocks(node.children, context, key)}</View>
+  return <Text key={key} className='md-paragraph'>{originalSource(node, context)}</Text>
+}
+
+function renderBlocks(nodes: MarkdownNode[] | undefined, context: RenderContext, keyPrefix: string): ReactNode[] {
+  return (nodes || []).map((node, index) => renderBlock(node, context, `${keyPrefix}-${index}`))
+}
+
+function collectDefinitions(root: MarkdownNode): Map<string, MarkdownNode> {
+  const definitions = new Map<string, MarkdownNode>()
+  const visit = (node: MarkdownNode) => {
+    if (node.type === 'definition' && node.identifier && !definitions.has(node.identifier)) {
+      definitions.set(node.identifier, node)
+    }
+    for (const child of node.children || []) visit(child)
+  }
+  visit(root)
+  return definitions
+}
+
+export function MarkdownText({ text, streaming = false }: MarkdownTextProps) {
+  const tree = useMemo(() => parseMarkdownDocument(text), [text]) as unknown as MarkdownNode
+  const definitions = useMemo(() => collectDefinitions(tree), [tree])
+  const context: RenderContext = {
+    source: text,
+    definitions,
+    unclosedTailOffset: streaming ? unclosedMarkdownFenceOffset(text) : null,
+  }
+  return <View className='md'>{renderBlocks(tree.children, context, 'block')}</View>
 }

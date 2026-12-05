@@ -13,6 +13,7 @@ from prismclaw.engine.execution.query._static_context_types import (
     format_l1_snapshot,
 )
 from prismclaw.schema.memory.memory_types import MemoryEntry
+from prismclaw.token_counting import count_text
 
 
 def _l1_entry(entry_id: str, content: str, status: str = "active") -> MemoryEntry:
@@ -35,7 +36,36 @@ def test_l1_snapshot_cap_with_trailer() -> None:
     assert lines[-1] == "</memory_index>"
     body = lines[1:-1]
     assert len(body) == MAX_L1_SNAPSHOT_LINES + 1  # 15 条 + trailer
-    assert body[-1].startswith("- …及 5 条")
+    assert body[-1].startswith("- …另有 5 条")
+
+
+def test_l1_snapshot_excludes_entries_already_in_facts() -> None:
+    """已以正文注入的条目不再进索引——索引是「尚未进正文」的清单。"""
+    entries = [_l1_entry(f"entry-{i:04d}", f"记忆 {i}") for i in range(4)]
+    text = format_l1_snapshot(entries, exclude_ids={"entry-0001"})
+    assert "记忆 1" not in text
+    assert "记忆 0" in text and "记忆 3" in text
+    assert "…另有" not in text
+
+
+def test_l1_snapshot_exclude_accepts_short_id() -> None:
+    entries = [_l1_entry("abcdef1234567890", "短 id 命中的条目")]
+    assert format_l1_snapshot(entries, exclude_ids={"abcdef12"}) == ""
+
+
+def test_l1_snapshot_token_cap_bounds_output() -> None:
+    entries = [_l1_entry(f"e{i}", "记忆片段内容" * 20) for i in range(20)]
+    text = format_l1_snapshot(entries, token_cap=650)
+    assert count_text(text) <= 650
+    assert "…另有" in text
+
+
+def test_l1_snapshot_does_not_mutate_input_order() -> None:
+    """索引缓存返回的是同一 list 对象，渲染不得原地重排。"""
+    entries = [_l1_entry(f"e{i}", f"记忆 {i}") for i in range(5)]
+    before = [entry.id for entry in entries]
+    format_l1_snapshot(entries)
+    assert [entry.id for entry in entries] == before
 
 
 def test_l1_snapshot_filters_non_active() -> None:

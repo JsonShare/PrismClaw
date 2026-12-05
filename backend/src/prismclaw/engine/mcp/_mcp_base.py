@@ -51,6 +51,7 @@ class _MCPBackendBase:
     _loop: asyncio.AbstractEventLoop | None
     _shutdown_requested: asyncio.Event
     _supervisor_commands: asyncio.Queue[_SupervisorCommand]
+    _retry_tasks: set[asyncio.Task[Any]]
     ready: asyncio.Event
     _task_manager: Any  # TaskManager
     runtime_observer: Any

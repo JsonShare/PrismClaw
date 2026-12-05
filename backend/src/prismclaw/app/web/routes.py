@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.session_router import SessionRouter
@@ -20,6 +20,7 @@ from prismclaw.app.web.chat._chat_helpers import _build_run_projection_payload
 from prismclaw.app.web.deps import get_web_deps, get_web_deps_from_app
 from prismclaw.app.web.routers._message_helpers import _build_display_messages
 from prismclaw.app.web.routers.config import config_router
+from prismclaw.app.web.routers.documents import documents_router
 from prismclaw.app.web.routers.domains import router as domains_router
 from prismclaw.app.web.routers.experts import (
     ExpertStateResponse,
@@ -28,6 +29,8 @@ from prismclaw.app.web.routers.experts import (
     raise_expert_http_error,
 )
 from prismclaw.app.web.routers.files import files_router
+from prismclaw.app.web.routers.notifications import notifications_router
+from prismclaw.app.web.routers.rich_preview import rich_preview_router
 from prismclaw.app.web.routers.office import office_router
 from prismclaw.app.web.routers.settings import settings_router
 from prismclaw.app.web.routers.skills import session_skills_router, skills_router
@@ -57,6 +60,7 @@ if TYPE_CHECKING:
     from prismclaw.schema.llm.types import LLMClient
     from prismclaw.schema.storage.storage_types import MemoryStore
     from prismclaw.schema.trajectory.trajectory import TrajectoryPersistence
+from prismclaw.schema.document import DOCUMENT_REF_CUSTOM_TYPE, DocumentRefData
 from prismclaw.schema.session.ids import build_web_session_key
 from prismclaw.schema.session.types import (
     EXECUTION_TIMELINE_CUSTOM_TYPE,
@@ -78,6 +82,7 @@ _event_logger = SessionEventLogger()
 web_router = APIRouter(prefix="/api", tags=["web"])
 
 web_router.include_router(files_router)
+web_router.include_router(rich_preview_router)
 web_router.include_router(experts_router)
 web_router.include_router(skills_router)
 web_router.include_router(session_skills_router)
@@ -85,8 +90,10 @@ web_router.include_router(speech_router)
 web_router.include_router(settings_router)
 web_router.include_router(workspace_router)
 web_router.include_router(office_router)
+web_router.include_router(documents_router)
 web_router.include_router(domains_router)
 web_router.include_router(config_router)
+web_router.include_router(notifications_router)
 
 # Module-level globals are set once via set_web_deps() at lifespan startup.
 # Production-safe (single-process per uvicorn worker), but causes flakiness in
@@ -375,22 +382,28 @@ def _mark_in_progress(messages: list[dict[str, Any]], run_state: str) -> None:
         item["in_progress"] = item is target
 
 
-def _timeline_retain_ids(tree: SessionTree) -> set[str]:
-    """挂着执行时间线的 message_id 集合。
+def _metadata_retain_ids(tree: SessionTree) -> set[str]:
+    """挂着元数据 CustomEntry 的 message_id 集合。
 
     /sessions/{id} 的 message_count 与 /messages 的返回必须同源，否则分页
-    切片会把"正文为空但有时间线"的回合裁掉（其 seq 已被水位越过，增量也
-    补不回来）。
+    切片会把"正文为空但挂元数据"的回合裁掉（其 seq 已被水位越过，增量也
+    补不回来）。execution_timeline 与 document_ref 都属此类。
     """
     retain: set[str] = set()
     for entry in tree.entries.values():
         if not isinstance(entry, CustomEntry):
             continue
-        if entry.custom_type != EXECUTION_TIMELINE_CUSTOM_TYPE:
+        if entry.custom_type not in (
+            EXECUTION_TIMELINE_CUSTOM_TYPE,
+            DOCUMENT_REF_CUSTOM_TYPE,
+        ):
             continue
         data = entry.data or {}
         mid = data.get("message_id")
-        if isinstance(mid, str) and data.get("nodes"):
+        if not isinstance(mid, str):
+            continue
+        # document_ref 无 nodes；时间线必须有 nodes 才算有效挂靠。
+        if entry.custom_type == DOCUMENT_REF_CUSTOM_TYPE or data.get("nodes"):
             retain.add(mid)
     return retain
 
@@ -423,6 +436,7 @@ def _build_conversation_messages(
     file_changes_by_message: dict[str, list[dict[str, Any]]] = {}
     execution_timeline_by_message: dict[str, list[dict[str, Any]]] = {}
     reference_sources_by_message: dict[str, list[dict[str, Any]]] = {}
+    document_refs_by_message: dict[str, list[dict[str, Any]]] = {}
     # 单条消息可能挂着多条 CustomEntry（反馈、交付物、时间线各自独立落库）；
     # 取挂靠条目的最大 seq，才保证"后到的交付物/时间线"不被增量同步跳过。
     meta_seq_by_message: dict[str, int] = {}
@@ -461,18 +475,34 @@ def _build_conversation_messages(
                 clean_sources = [s for s in sources if isinstance(s, dict)]
                 if clean_sources:
                     reference_sources_by_message[mid] = clean_sources
+        elif entry.custom_type == DOCUMENT_REF_CUSTOM_TYPE:
+            # CustomEntry.data 的写入契约是 snake_case（DocumentRefData），
+            # 投影输出统一 camelCase，前端 DocumentRef 直接消费、零转换。
+            try:
+                ref = DocumentRefData.model_validate(data)
+            except ValidationError:
+                continue
+            document_refs_by_message.setdefault(ref.message_id, []).append(
+                {
+                    "docId": ref.doc_id,
+                    "revision": ref.revision,
+                    "messageId": ref.message_id,
+                    "batchId": ref.batch_id,
+                }
+            )
         else:
             continue
         if isinstance(mid, str):
             meta_seq_by_message[mid] = max(meta_seq_by_message.get(mid, 0), entry.seq)
 
-    # 正文为空、但挂着执行时间线的回合（纯推理 / 仅交付物 / 空答案）必须保留：
-    # 时间线指向它的 entry id，丢掉就等于刷新后执行过程永久消失。保留在
+    # 正文为空、但挂着元数据 CustomEntry（执行时间线 / 文稿引用）的回合
+    # （纯推理 / 仅交付物 / 空答案）必须保留：这些条目指向它的 entry id，
+    # 丢掉就等于刷新后执行过程或文档引用永久消失。保留在
     # _build_display_messages 内部完成，保证消息顺序与 message_count 同源。
     display = _build_display_messages(
         tree,
         review_utils=deps.review_utils,
-        retain_ids=_timeline_retain_ids(tree),
+        retain_ids=_metadata_retain_ids(tree),
     )
     for item in display:
         mid = item.get("id")
@@ -491,6 +521,7 @@ def _build_conversation_messages(
         item["timeline"] = execution_timeline_by_message.get(mid, [])
         # 结构化参考来源：与实时 event:reference 同字段名，刷新后来源面板不丢。
         item["reference_sources"] = reference_sources_by_message.get(mid, [])
+        item["document_refs"] = document_refs_by_message.get(mid, [])
         item["seq"] = max(int(item.get("seq") or 0), meta_seq_by_message.get(mid, 0))
     return display
 
@@ -709,7 +740,7 @@ async def get_session(
     h = tree.header
     # 与 /messages 的列表同源：正文为空但有时间线的回合也计入，否则分页
     # 取最后一页时会被裁掉。
-    msg_count = len(_build_display_messages(tree, retain_ids=_timeline_retain_ids(tree)))
+    msg_count = len(_build_display_messages(tree, retain_ids=_metadata_retain_ids(tree)))
     builtin, states = get_expert_registries(request)
     return {
         "id": h.id,

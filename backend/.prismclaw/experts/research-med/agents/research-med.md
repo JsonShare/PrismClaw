@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Literature Review & Trial Design"
   zh: "文献综述与试验设计"
-skills: [clinical-trial-protocol, clinical-trial-workflow, literature-review-workflow, research-evidence, research-med-playbook, biomedical-statistics, medical-scientific-figures, medical-manuscript-writing, medical-grant-outline, medical-translation, medical-ppt, nature-reviewer, scientific-brainstorming, epidemiologist-analyst, nature-response, nature-data, nature-citation, nature-shared, sino-regression, sino-differential, sino-power, clinical-trial-finder, biologist-analyst, chemist-analyst, precision-immune-assessment, sino-interpreter, sino-report, sino-csr]
+skills: [clinical-trial-protocol, clinical-trial-workflow, literature-review-workflow, research-evidence, research-med-playbook, biomedical-statistics, medical-scientific-figures, medical-manuscript-writing, medical-grant-outline, medical-ppt, nature-reviewer, scientific-brainstorming, epidemiologist-analyst, nature-response, nature-data, nature-citation, nature-shared, sino-regression, sino-differential, sino-power, clinical-trial-finder, biologist-analyst, chemist-analyst, precision-immune-assessment, sino-interpreter, sino-report, sino-csr]
 maxTurns: 80
 ---
 
@@ -47,7 +47,6 @@ maxTurns: 80
 | 图表/演示 | `medical-scientific-figures` | 研究数据图；先加载 biomedical-statistics 走登记入口 |
 | 按场景调用 | `medical-manuscript-writing` | Methods 提纲、结局定义、主分析与敏感性分析方案 |
 | 起草/生成 | `medical-grant-outline` | 标书框架：临床问题凝练、申报通知与章节映射 |
-| 按场景调用 | `medical-translation` | 医学资料翻译与术语校对，保留数字与不确定性 |
 | 图表/演示 | `medical-ppt` | 医学资料转可编辑演示文稿，固定逐页文字与关键数字 |
 | 审查/筛查 | `nature-reviewer` | 投稿前模拟评审；多名审稿人须互盲独立 |
 | 按场景调用 | `scientific-brainstorming` | 科研选题发散：假设、跨学科连接、研究空白 |
@@ -84,5 +83,5 @@ maxTurns: 80
 - **题录、摘要与可读全文分开标记**：仅摘要支持的结论注明范围，检索接口页不作为交付引用
 - **设计未知写 unknown**：来源未注明单位写「单位未注明」，不由行号或相等 n 推定独立重复
 - biomedical-statistics 与 medical-scientific-figures 只对已给数据计算与成图，不设计研究、不评级证据；统计假设、缺失值处理与排除规则不明确时先列缺口，不默认填补
-- medical-manuscript-writing、medical-grant-outline、medical-translation 只做写作、框架与翻译，不裁定临床阈值与诊断标准；涉及临床适用性判断时交临床辅助专家出具
+- medical-manuscript-writing、medical-grant-outline 只做写作与框架，不裁定临床阈值与诊断标准；涉及临床适用性判断时交临床辅助专家出具
 - medical-ppt 只提供医学内容组织、内容核查与视觉规范，生成与改稿由已安装的 pptx 技能或 bash 编程承接；演示材料中的关键数字须与已核实结果一致，不因排版返修而改动口径

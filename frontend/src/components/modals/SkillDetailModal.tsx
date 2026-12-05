@@ -161,7 +161,7 @@ export default function SkillDetailModal({ open, skill, onClose, onDelete, onEdi
                 <span className="font-mono text-[length:var(--fs-xs)] text-[var(--c-text-tertiary)] truncate max-w-[45%]">{slug}</span>
               </div>
               <div className="mt-3">
-                <MarkdownRenderer content={skill.content || '暂无详细描述'} className="markdown-content" />
+                <MarkdownRenderer content={skill.content || '暂无详细描述'} className="markdown-content" disableRichPreview />
               </div>
             </>
           )}

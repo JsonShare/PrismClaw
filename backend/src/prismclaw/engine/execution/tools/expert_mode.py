@@ -14,6 +14,9 @@ EXPERT_MODE_TOOLS = frozenset(
         "activate_skill",
         "skill_search",
         "tool_search",
+        # 记忆是基础能力，不属于某个专家包的专有能力：专家会话同样会注入
+        # <memory_index>，不给工具就等于给了一份读不到的清单。
+        "memory",
     }
 )
 TEAM_LEAD_TOOLS = frozenset({"sub_agent", "subagent_control"})

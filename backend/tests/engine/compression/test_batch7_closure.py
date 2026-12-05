@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 
+from prismclaw.engine.execution.query._static_context_types import (
+    format_l1_snapshot,
+)
 from prismclaw.engine.execution.request.attachments import (
     _compute_attachment_char_budget,
 )
-from prismclaw.engine.execution.request.system_prompt import (
-    _l1_rough_token_count,
-    _truncate_l1_snapshot,
-)
 from prismclaw.schema.config.config import ContextBudgetConfig
+from prismclaw.schema.memory.memory_types import MemoryEntry
+from prismclaw.token_counting import count_text
 
 # ---------------------------------------------------------------------------
 # G1：附件预算（absolute）
@@ -25,24 +26,42 @@ def test_g1_absolute_zero_drift():
 
 
 # ---------------------------------------------------------------------------
-# G3：l1_snapshot token 截断
+# G3：l1_snapshot token 截断（单点裁决：省略条数 = 总数 − 实际展示数）
 # ---------------------------------------------------------------------------
 
 
+def _l1_entries(count: int, *, repeats: int = 30) -> list[MemoryEntry]:
+    return [
+        MemoryEntry(
+            id=f"entry-{i:04d}",
+            layer="L1",
+            type="fact",
+            content="记忆片段内容" * repeats,
+            created_at=1.0,
+            updated_at=1.0,
+            status="active",
+        )
+        for i in range(count)
+    ]
+
+
 def test_g3_l1_snapshot_truncation():
-    long_line = "- " + ("记忆片段内容" * 30)  # 每行约 180 字符，超 500 token 限额
-    lines = ["<memory_index>"] + [long_line for _ in range(20)] + ["</memory_index>"]
-    text = "\n".join(lines)
-    assert _l1_rough_token_count(text) > 500
-    out = _truncate_l1_snapshot(text, 500)
-    assert _l1_rough_token_count(out) <= 500
-    assert "另有" in out
-    assert "使用记忆检索工具获取" in out
+    entries = _l1_entries(20)
+    out = format_l1_snapshot(entries, token_cap=650)
+    assert count_text(out) <= 650
+    body = out.splitlines()[1:-1]
+    shown = [line for line in body if not line.startswith("- …另有")]
+    trailer = body[-1]
+    assert trailer.startswith("- …另有")
+    # 回归：两级截断各自计数曾让「另有 N 条」与实际未显示数不一致。
+    assert f"{len(entries) - len(shown)} 条未显示" in trailer
 
 
 def test_g3_l1_snapshot_short_untouched():
-    text = "<memory_index>\n- 一条记忆\n- 另一条记忆\n</memory_index>"
-    assert _truncate_l1_snapshot(text, 500) == text
+    out = format_l1_snapshot(_l1_entries(2, repeats=1), token_cap=650)
+    assert out.splitlines()[0] == "<memory_index>"
+    assert out.splitlines()[-1] == "</memory_index>"
+    assert "…另有" not in out
 
 
 # ---------------------------------------------------------------------------

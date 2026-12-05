@@ -1,15 +1,9 @@
 # PostgreSQL（VectorChord Suite：vchord_bm25 + pg_tokenizer + vchord + pgvector）
 #
-# 片段文件，由 deploy/compose.yaml（单节点）、deploy/compose.multi.yaml（多 Worker）
-# 与 deploy/compose.dev.yaml（本地开发）通过 include 引入。
-#
-# 本文件是**单节点基线**：多 Worker 形态的差异（用户 prismclaw、内存 4g、
-# backend 网络、调优参数）写在 deploy/compose.multi.yaml 的顶层覆盖里 ——
-# compose 的 include 不支持「同服务后引入覆盖先引入」，只有入口文件的顶层
-# services 才能覆盖片段。
-#
-# 宿主端口不出现在此：单节点在 deploy/compose.yaml 里追加 5432:5432，
-# 多 Worker 不暴露（只允许 workers 经 backend 网络访问）。
+# 片段文件，被 compose.yaml / compose.multi.yaml / compose.dev.yaml include。
+# 此处是单节点基线；多 Worker 的差异（用户 prismclaw、内存 4g、backend 网络、调优参数）
+# 写在 deploy/compose.multi.yaml 顶层 —— include 之间不能互相覆盖。
+# 宿主端口也不在这里：单节点在 compose.yaml 里追加 127.0.0.1:5432。
 
 services:
   postgres:

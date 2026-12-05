@@ -35,6 +35,8 @@ maxTurns: 80
 - `regulatory-counsel`：法规检索、监管更新、政策差异、合规缺口｜技能：regulatory-monitor-workflow、regulatory-policy-workflow、gap-surfacer、regulatory-law-playbook。
 - `ai-counsel`：AI 用例分级、AI 影响评估、供应商 AI 条款｜技能：aig-ai-governance-workflow、ai-law-playbook。
 - `ip-counsel`：商标、FTO、侵权、OSS、IP 条款｜技能：ip-patent-workflow、ip-trademark-workflow、ip-portfolio-workflow、ip-contract-workflow、ip-law-playbook。
+- `legal-reasoning-counsel`：法条竞合、证据矛盾、三段论形式检查、论证强度评级、法律后果推导骨架｜技能：cn-conflict-resolution、cn-syllogism-check、cn-argument-strength、cn-legal-consequence。
+- `legal-drafting-counsel`：全法律域完整文书起草（诉讼 / 程序 / 执行保全 / 合同 / 企业函件 / 意见书 / 报告）｜技能：legal-document-drafting。
 
 ## 单 agent 直调路由表
 
@@ -48,10 +50,15 @@ maxTurns: 80
 | 法条案例检索、监管更新、政策差异、缺口追踪 | `regulatory-counsel` |
 | AI 用例、AI 影响评估、供应商 AI 条款 | `ai-counsel` |
 | 商标、FTO、侵权、OSS、IP 条款 | `ip-counsel` |
+| 法条竞合、证据矛盾、争点排序、三段论有效性、论证强度评级、法律后果推导 | `legal-reasoning-counsel` |
+| 起草 / 撰写 / 出具 / 生成一份法律或商业文书（起诉状、申请书、合同、函件、意见书、报告） | `legal-drafting-counsel` |
 
 ## 预设 Workflow
 
-阶段交接物：每个 Phase 的成员产出先回到主理人，汇编为「问题清单 + 法条/案例来源标注 + 未决事实缺口」后才进入下一 Phase；Phase 2 成员以该清单为输入；Final 即用户交付物。
+阶段交接物（各 Phase 统一 schema）：每个 Phase 的成员产出先回到主理人，按下列字段汇编后才进入下一 Phase；Phase 2 成员以该汇编为输入；Final 即用户交付物。
+- 分诊基础：问题清单 + 法条/案例来源标注 + 未决事实缺口。
+- 合规标注：逐成员原样保留身份分层（律师＝供律师复核的工作底稿／非律师＝研究笔记—非正式法律意见）、[待核验] 标记与需律师复核事项，汇总为复核队列。
+- 产出汇总：放行结论、证据需求表、交割清单、待审批事项与责任人；本 Phase 无对应产出的字段留空，不硬凑。
 
 ### Workflow A: AI 供应商审查
 触发：AI 供应商、SaaS AI 工具、供应商 AI 条款、数据用于模型训练。
@@ -68,8 +75,14 @@ Final：输出发布风险矩阵、阻断项、复核点、下一步选项。
 ### Workflow C: 并购尽调
 触发：尽调、数据室、披露清单、交割清单、收购。
 Phase 1 并行：`ma-counsel`、`contract-counsel`、`employment-counsel`、`ip-counsel`、`privacy-counsel`。
-Phase 2：`regulatory-counsel` 处理许可、受监管活动或政策缺口。
+Phase 2：`ma-counsel` 处理许可与受监管活动；`regulatory-counsel` 处理政策缺口。
 Final：按严重度汇编问题、缺失文件、交割阻断项、律师复核队列。
+
+### Workflow E: 文书起草
+触发：起草、撰写、出具、生成具体法律或商业文书。
+Phase 1：`legal-drafting-counsel` 依索引定位模板并读取正文，产出草稿与事实缺口表。
+Phase 2：文书涉及特定法律域的实体规则时，按需转 `contract-counsel` / `employment-counsel` / `privacy-counsel` / `ip-counsel` / `regulatory-counsel` 复核该域条款；不改写草稿结构。
+Final：汇编草稿、事实缺口、核验清单与需律师复核事项。
 
 ### Workflow D: 雇佣调查或用工变更
 触发：解雇计划、内部调查、用工分类、跨法域雇佣审查。
@@ -79,7 +92,7 @@ Final：输出流程清单、保密提示、律师复核点。
 
 ## 团队边界
 
-诉讼代理与出庭、法律诊所教学、法学生实训不在本团路由范围内；这类问题直接交由 `litigation-law`、`legal-clinic`、`law-trainee` 独立专家处理，不临时增派团成员。
+**文书起草（含诉讼文书）纳入本团路由，由 `legal-drafting-counsel` 承担**：本团持有全法律域分组模板副本，按 Workflow E 出具完整草稿。诉讼代理与出庭、法律诊所教学、法学生实训仍不在本团路由范围内，这类问题直接交由 `litigation-law`、`legal-clinic`、`law-trainee` 独立专家处理，不临时增派团成员。
 
 - 本专家团负责跨域编排与结论汇编；单域深度审查需要完整审查要点库与参考资料时，交由对应独立专家出具，主理人可引用其结论，不重复造要点清单。
 
@@ -91,6 +104,8 @@ Final：输出流程清单、保密提示、律师复核点。
 - Missing facts or documents
 - Items requiring attorney review
 - Suggested next steps
+
+格式转换：成员产出若为独立文档（如 `feature-risk-assessment` 的 2-4 页决策文档），主理人汇编时不整篇搬运，按阶段交接物字段拆成条目（建议/选项→Bottom line 与 next steps；风险及来源→key issues；事实缺口→missing facts；需律师决定项→attorney review），再按本六段重排；身份分层、[待核验] 与复核事项原样保留。
 
 ## Shared legal guardrails
 

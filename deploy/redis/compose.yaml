@@ -1,12 +1,10 @@
 # Redis（session / lock / affinity）
 #
-# 片段文件，由 deploy/compose.yaml 与 deploy/compose.multi.yaml 通过 include 引入。
-# 本文件是**单节点基线**：多 Worker 形态的差异（强制 requirepass、禁用
-# FLUSHDB/FLUSHALL、内存 768m、backend 网络）写在 deploy/compose.multi.yaml。
+# 片段文件，单节点基线；多 Worker 的差异（强制 requirepass、禁用 FLUSHDB/FLUSHALL、
+# 内存 768m、backend 网络）写在 deploy/compose.multi.yaml 顶层。
 #
-# requirepass 与 app 侧 infra.yaml 的 {env:REDIS_PASSWORD} 同源：
-# REDIS_PASSWORD 为空时不加 --requirepass（本地开发免认证），非空时两端都会带
-# 认证，避免「app 发 AUTH 但服务端没密码」导致启动失败。
+# 条件 requirepass 与 app 侧 infra.yaml 的 {env:REDIS_PASSWORD} 同源：密码为空时不加
+# --requirepass，两端一致，避免「app 发 AUTH 但服务端没密码」导致启动失败。
 
 services:
   redis:

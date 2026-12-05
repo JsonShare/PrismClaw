@@ -67,7 +67,7 @@ deploy/
 ├── runtime/
 │   ├── Dockerfile          # 同一 Dockerfile → default-v1 / restricted-v1 两镜像
 │   └── compose.yaml        # runtime-init + 两个沙箱档位
-├── mcp-servers/
+├── mcp/
 │   ├── compose.generated.yaml   # 生成物：每个 MCP 一个独立容器
 │   └── deps.single.yaml         # 生成物：app 对各 MCP 的 depends_on
 ├── app/
@@ -75,8 +75,7 @@ deploy/
 │   ├── compose.yaml        # 单实例 prismclaw
 │   ├── compose.multi.yaml  # worker1/2/3
 │   └── configs/            # 容器视角配置（server/infra/mcp.prod）
-├── nginx/nginx.conf        # 宿主机 nginx 参考配置（不是容器，不进 compose）
-└── scripts/                # affinity_status.py / redis_clean.py
+├── nginx/nginx.conf        # 宿主机 nginx 配置（两种形态共用；不是容器，不进 compose）
 ```
 
 > **改 compose 的硬约束**：入口文件通过 `include` 引入片段，而 compose **不支持
@@ -108,8 +107,8 @@ make mcp-check    # 校验产物是否最新（CI / 提交前）
 
 | 产物 | 作用 |
 |------|------|
-| `deploy/mcp-servers/compose.generated.yaml` | 每个 MCP 的 compose service（profile: mcp） |
-| `deploy/mcp-servers/deps.single.yaml` | `prismclaw.depends_on` 汇总（`service_healthy` + `required: false`） |
+| `deploy/mcp/compose.generated.yaml` | 每个 MCP 的 compose service（profile: mcp） |
+| `deploy/mcp/deps.single.yaml` | `prismclaw.depends_on` 汇总（`service_healthy` + `required: false`） |
 | `deploy/app/configs/mcp.prod.json` | app 侧连接器注册表（streamable-http） |
 
 容器化规范（两个 MCP 都遵守，新服务照抄）：
@@ -125,6 +124,44 @@ make mcp-check    # 校验产物是否最新（CI / 提交前）
 （语料里 `china/national/acts` 是指向 `china-law` 的绝对路径软链，换个挂载点就断，
 服务会判定无可用语料并退出）。默认取 `$HOME/.prismclaw/database`，可用
 `MCP_LAW_DATA_ROOT` 改写；语料更新（`git pull`）在宿主机做。
+
+### 构建期生成物与部署边界
+
+PrismDoc 的屏幕排版与 Word 导出共用一份**编译期契约**：
+
+```text
+scripts/compile/document-style.json
+  → scripts/compile/document_style.py
+  → frontend/src/components/file/docEditor/prismdoc-tokens.generated.css
+  → backend/src/prismclaw/engine/document/export/theme.py
+  → backend/src/prismclaw/engine/document/numbering.py
+```
+
+原始 `document-style.json` **不在运行时读取**，不需要挂载到容器。前端运行时加载生成的 CSS，后端运行时导入生成的 `theme.py` / `numbering.py`。三份生成物必须随源码提交，`deploy/app/Dockerfile` 会在构建镜像时直接复制这些已生成文件。
+
+**当前部署不会自动执行排版生成器**：`make build-cloud`、`scripts/build-frontend.sh`、`frontend/package.json` 的构建命令和 `deploy/app/Dockerfile` 都只消费生成物，不重新生成，也不修改源码。这样可保证镜像内容确定、可 review，避免生产构建悄悄产生未审查的改动。
+
+若要调整排版，必须在开发阶段完成：
+
+```bash
+# 1. 修改唯一事实源
+vim scripts/compile/document-style.json
+
+# 2. 重新生成三份产物
+python3 scripts/compile/document_style.py
+
+# 3. 只读校验生成物与契约一致
+python3 scripts/compile/document_style.py --check
+
+# 4. 跑后端契约测试（也会执行 --check）
+cd backend && python3 -m pytest tests/engine/document/test_document_style_contract.py -q
+
+# 5. 提交 JSON 与三份生成物，之后才允许部署
+```
+
+部署前建议至少执行第 3 步。当前 CI 尚未把 `--check` 设为强制门禁，`make test` 会覆盖后端契约测试，但直接执行 `python3 scripts/compile/document_style.py --check` 是最短的发布前校验。
+
+> 禁止只提交 `document-style.json` 而不提交生成物，也禁止在容器内手改生成物：前者会让部署继续使用旧版式，后者会在下次生成或一致性检查时被覆盖/拦截。
 
 ---
 
@@ -155,12 +192,13 @@ cp deploy/.env.example deploy/.env
 | 变量 | 说明 | 生成方式 |
 |------|------|----------|
 | `PRISMCLAW_WEB_JWT_SECRET` | JWT 签名密钥 | `python -c "import secrets; print(secrets.token_urlsafe(64))"` |
-| `PRISMCLAW_WEB_ADMIN_TOKEN` | 管理接口令牌 | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `WEB_SEARCH_MCP_TOKEN` | 主应用与 web-search-mcp 共享 bearer token | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `POSTGRES_PASSWORD` | PostgreSQL 密码 | 强随机密码 |
+| `REDIS_PASSWORD` | Redis 密码 | 强随机密码 |
 | `HMAC_SECRET` | 主应用 ↔ Runtime-Agent HMAC 签名密钥 | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD` | 首次启动管理员密码 | 强随机密码 |
 
-> **注意**：单节点 compose 中 Redis 未启用密码。生产环境建议自行在 `redis` 服务 `command` 中追加 `--requirepass <strong-password>`，并在主应用环境变量中配置对应 `PRISMCLAW_REDIS_PASSWORD`。
+> **注意**：Redis 是否启用密码由部署形态决定：启用 `requirepass` 时，必须同时配置 `.env` 中的 `REDIS_PASSWORD`，使主应用与 Worker 能连接。
 
 ### 1.3 配置应用
 
@@ -253,12 +291,17 @@ upstream prismclaw {
 
 详细 Nginx 配置流程见 [§2.6 配置 Nginx](#26-配置-nginx)。
 
+> **本地开发不需要装 nginx**：`scripts/dev/start-local.sh` 会用
+> `scripts/dev/static-server.mjs` 模拟同一层代理（`/api`、`/api/ws`、`/api/v1` 转发到
+> `127.0.0.1:8000`，并托管 `frontend/dist` 与 `frontend-app/dist/h5`）。
+> 容器端口只绑 `127.0.0.1`，所以本地与生产的访问链路一致，唯一差别是代理进程谁在跑。
+
 ### 1.7 验证部署
 
 ```bash
-# 健康检查（通过 Nginx 或直接访问主应用 8000）
+# 健康检查（经 Nginx 走 https，或在宿主上直连 127.0.0.1:8000）
 curl -k https://localhost/health
-curl http://localhost:8000/health
+curl http://localhost:8000/api/health
 
 # Runtime-Agent 健康检查
 docker compose -f deploy/compose.yaml exec runtime-agent-default \
@@ -266,9 +309,7 @@ docker compose -f deploy/compose.yaml exec runtime-agent-default \
 docker compose -f deploy/compose.yaml exec runtime-agent-restricted \
   curl -s http://localhost:9001/health
 
-# 主应用通过 WorkspaceRuntimeClient 调用 Runtime-Agent（需 admin token）
-curl -k -H "x-admin-token: ${PRISMCLAW_WEB_ADMIN_TOKEN}" \
-  https://localhost/api/admin/cluster | jq
+# 集群状态以上面的 compose ps 与 /api/health（Nginx 别名 /health）为准。
 ```
 
 ### 1.8 停止
@@ -303,7 +344,7 @@ cp deploy/.env.example deploy/.env
 | 变量 | 说明 | 生成方式 |
 |------|------|----------|
 | `PRISMCLAW_WEB_JWT_SECRET` | JWT 签名密钥 | `python -c "import secrets; print(secrets.token_urlsafe(64))"` |
-| `PRISMCLAW_WEB_ADMIN_TOKEN` | 管理接口令牌 | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `WEB_SEARCH_MCP_TOKEN` | 主应用与 web-search-mcp 共享 bearer token | `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `POSTGRES_PASSWORD` | PostgreSQL 密码（用户 `prismclaw`） | 强随机密码 |
 | `REDIS_PASSWORD` | Redis 密码 | 强随机密码 |
 | `PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD` | 首次启动管理员密码 | 强随机密码 |
@@ -387,16 +428,10 @@ sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 # 健康检查
 curl -k https://localhost/health
 
-# Worker 状态
-curl -k -H "x-admin-token: ${PRISMCLAW_WEB_ADMIN_TOKEN}" \
-  https://localhost/api/admin/cluster | jq
+# Worker 状态：/api/health 的 cluster_size 与 compose ps 为准。
 
-# Session affinity（在宿主机执行，需 PYTHONPATH 指向 backend/src）
-cd /path/to/PrismClaw
-PYTHONPATH=backend/src python deploy/scripts/affinity_status.py
+# Session affinity 明细（redis-cli 进容器查，见 §3.6）
 ```
-
-> **注意**：`affinity_status.py` / `redis_clean.py` 通过 `prismclaw.infra.settings.load_settings()` 读取 `backend/configs/` 下的 YAML 配置，**只能在宿主机执行**，不能在 Worker 容器内执行（容器内没有 `deploy/scripts/` 目录）。
 
 ---
 
@@ -482,25 +517,29 @@ docker compose -f deploy/compose.multi.yaml --env-file deploy/.env exec postgres
   pg_dump -U prismclaw prismclaw | gzip > prismclaw_$(date +%Y%m%d).sql.gz
 ```
 
-### 3.6 Redis 清理
+### 3.6 Redis 运维命令（session affinity / worker 注册表）
 
 ```bash
-# 在宿主机执行（脚本通过 load_settings() 读 backend/configs/infra.yaml）
-cd /path/to/PrismClaw
-PYTHONPATH=backend/src python deploy/scripts/redis_clean.py
+# REDISCLI_AUTH 比 -a 安全（不会出现在 ps 里）
+RP=$(grep -E '^REDIS_PASSWORD=' deploy/.env | cut -d= -f2-)
+
+# 1) 会话粘滞键
+docker compose -f deploy/compose.yaml exec -e REDISCLI_AUTH="$RP" redis \
+  redis-cli --scan --pattern 'prismclaw:affinity:*'
+
+# 2) worker 注册表（成员格式 worker:{hostname}:{pid}:{4hex}）
+docker compose -f deploy/compose.yaml exec -e REDISCLI_AUTH="$RP" redis \
+  redis-cli ZRANGE prismclaw:workers 0 -1 WITHSCORES
+
+# 3) 清理某个已下线 worker 的遗留成员（先看清 2) 的结果再执行）
+docker compose -f deploy/compose.yaml exec -e REDISCLI_AUTH="$RP" redis \
+  redis-cli ZREM prismclaw:workers 'worker:<hostname>:<pid>:<hex>'
 ```
 
-> `redis_clean.py` 不接受 `--host` / `--password` 参数，所有配置来自 `backend/configs/infra.yaml` 的 `redis` 段。
+`exec` 进容器执行，所以单节点与多 Worker 都适用（不依赖宿主机能否连到 redis）。
 
-### 3.7 查询 Session Affinity 状态
-
-```bash
-# 在宿主机执行
-cd /path/to/PrismClaw
-PYTHONPATH=backend/src python deploy/scripts/affinity_status.py
-```
-
-输出 `prismclaw:affinity:*` 键及 `prismclaw:workers` ZSET 状态。
+> **不要**无差别 `DEL prismclaw:affinity:*` 或 `FLUSHDB`：那会把在途会话的粘滞信息一并清掉，
+> 所有 WebSocket 连接都会漂移到别的 Worker。原 `deploy/scripts/redis_clean.py` 正是这种实现，已删除。
 
 ---
 
@@ -721,11 +760,8 @@ domains:
 通过 Docker build-arg `PRISMCLAW_DOMAINS` 覆盖 `domains.yaml`（逗号分隔，空值 = 全量编译）：
 
 ```bash
-# 仅医疗域
-docker build --build-arg PRISMCLAW_DOMAINS=medical -t prismclaw:medical -f deploy/app/Dockerfile .
-
-# 医疗 + 法律
-docker build --build-arg PRISMCLAW_DOMAINS=medical,legal -t prismclaw:medlegal -f deploy/app/Dockerfile .
+# 仅法律域
+docker build --build-arg PRISMCLAW_DOMAINS=legal -t prismclaw:legal -f deploy/app/Dockerfile .
 
 # 全量（默认）
 docker build -t prismclaw:latest -f deploy/app/Dockerfile .

@@ -383,8 +383,10 @@ def compute_turn_token_telemetry(
         turn_context_layout.zone_blocks("static"),
         source="bootstrap",
     )
+    # L1 索引已移到动态区（SDD D3 方案 A），所以它在这里属于 per_turn 的子块，
+    # 不再是 static 区的子块——按 static 区取会恒为 0。
     l1_tokens = sum_block_tokens(
-        turn_context_layout.zone_blocks("static"),
+        turn_context_layout.zone_blocks("dynamic"),
         source="l1_snapshot",
     )
     memory_context_tokens = sum(
@@ -454,12 +456,14 @@ def log_turn_token_usage(
     # is ERROR (un-accounted component, overflow risk), real < accounted is
     # WARNING (conservative estimate, no overflow risk).
     #
-    # ``frozen_tokens`` is the WHOLE static zone, so ``bootstrap_tokens`` and
-    # ``l1_tokens`` are sub-blocks of it (same static zone, filtered by
-    # source). They are printed separately for decomposition only and must
-    # NOT be added again — doing so over-accounts whenever bootstrap/L1
-    # snapshots are injected, which erodes the sentinel in the dangerous
-    # direction (hiding a genuinely un-accounted component).
+    # ``frozen_tokens`` is the WHOLE static zone, so ``bootstrap_tokens`` is a
+    # sub-block of it (same static zone, filtered by source). ``l1_tokens``
+    # belongs to the dynamic zone, so it is a sub-block of
+    # ``per_turn_tokens`` instead. Both are printed separately for
+    # decomposition only and must NOT be added again — doing so
+    # over-accounts whenever bootstrap/L1 snapshots are injected, which erodes
+    # the sentinel in the dangerous direction (hiding a genuinely un-accounted
+    # component).
     accounted = (
         telemetry.frozen_tokens
         + telemetry.per_turn_tokens

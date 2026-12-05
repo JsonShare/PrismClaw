@@ -1,8 +1,11 @@
 import { ErrorBoundary } from '../../../components/ui/ErrorBoundary'
 import { ChatHeader } from '../../../components/chat/ChatHeader'
 import ChatArea from '../../../components/chat/ChatArea'
-import type { FileChange, ReferenceSource, Workspace } from '../../../types'
+import type { ReferenceSource, Workspace } from '../../../types'
+import type { ComposerPrefill } from '../../../types/chat'
 import type { ConversationController } from '../../../hooks/chat/useConversationController'
+import type { RefObject } from 'react'
+import type { RichInputHandle } from '../../../components/chat/RichInput'
 
 interface ChatSectionProps {
   sidebarCollapsed: boolean
@@ -23,14 +26,17 @@ interface ChatSectionProps {
   onUploadServerFiles: (files: File[]) => Promise<void>
   onRemoveServerWorkspace: (id: string) => Promise<void>
   isWorkspacesLoading: boolean
-  onOpenReviewInPanel?: (change: FileChange) => void
   onOpenSource?: (source: ReferenceSource) => void
   conversationId: string
   // 会话级状态/动作不再逐层透传：ChatArea 自行订阅 store，交互统一走 controller。
   controller: ConversationController
-  prefillInput: { text: string; nonce: number } | null
+  prefillInput: ComposerPrefill | null
+  /** 预填被 ChatArea 应用后回调，供上层清空本地副本，避免重挂载二次填充 */
+  onPrefillConsumed?: () => void
   onOpenFilePreview: (path: string) => void
   showLandingHome: boolean
+  /** 由 ChatPage 持有：右栏段落引用要把 doc chip 插进输入框（§16.4 落点 5） */
+  editorRef: RefObject<RichInputHandle | null>
 }
 
 export function ChatSection(props: ChatSectionProps) {
@@ -59,12 +65,13 @@ export function ChatSection(props: ChatSectionProps) {
           onUploadServerFiles={props.onUploadServerFiles}
           onRemoveServerWorkspace={props.onRemoveServerWorkspace}
           isWorkspacesLoading={props.isWorkspacesLoading}
-          onOpenReviewInPanel={props.onOpenReviewInPanel}
           onOpenSource={props.onOpenSource}
           conversationId={props.conversationId}
           controller={props.controller}
           prefillInput={props.prefillInput}
+          onPrefillConsumed={props.onPrefillConsumed}
           onOpenFilePreview={props.onOpenFilePreview}
+          editorRef={props.editorRef}
         />
       </ErrorBoundary>
     </div>

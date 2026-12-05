@@ -33,7 +33,5 @@ class AgentInstance(LifecycleMixin, ContextMixin, LoopMixin):
 
     Resource cleanup is performed in a ``finally``-equivalent block
     inside ``run()``.
-
-    Phase 1: minimal implementation that preserves existing behaviour.
     The ``SubAgentExecutor`` delegates to this class.
     """

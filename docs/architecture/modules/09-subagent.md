@@ -5,7 +5,7 @@
 子代理（Sub-agent）模块实现了多代理协作的核心运行机制。它负责：
 
 - 从 `.md` 清单文件发现和注册子代理定义
-- 根据上下文模式（isolated/inherit）构建子代理的初始消息上下文
+- 构建子代理的初始消息上下文（零上下文：仅任务封套，不继承父会话历史）
 - 执行子代理的 turn 循环，包括 LLM 调用、工具分发和进度上报
 - 支持 sync 和 parallel 两种执行模式，以及 `dispatch_mode=background` 的后台派发
 - 后台任务的进程内句柄映射、真实取消与终态投递
@@ -71,8 +71,6 @@
 class AgentManifest(BaseModel):
     name: str                    # kebab-case 格式，验证器强制
     description: str
-    context_mode: Literal["inherit", "isolated"]
-    max_inherit_messages: int          # 默认值 20
     model: str | None
     max_turns: int | None              # alias "maxTurns"
     timeout_seconds: float | None
@@ -92,8 +90,6 @@ Agent 通过 `.md` 文件的 YAML frontmatter 声明自身配置，无需编写 
 ---
 name: chart-watcher                    # 必需。小写字母+数字+连字符，1-64字符
 description: 监控电子病历中的异常生命体征  # 必需。1-1024字符
-context_mode: isolated                  # "inherit" | "isolated"，默认 "isolated"
-max_inherit_messages: 20                # 1-100，仅 context_mode="inherit" 时生效
 model: Qwen3.5-27B                      # 可选。指定模型
 max_turns: 15                            # 可选。最大迭代轮次
 timeout_seconds: 240.0                   # 可选。超时秒数
@@ -166,29 +162,57 @@ class LifecycleMixin:
 ```python
 # core/_context_mixin.py
 class ContextMixin:
-    def _build_context()               # 根据 context_mode 分发
-    def _build_isolated_messages()     # 零上下文，全新代理
-    def _build_inherit_messages()      # 加载父 session → 提取消息 → 注入 Prompt Cache 断点
+    def _build_messages()              # 子会话初始消息：仅任务封套，不携带父会话历史
     def _build_sub_context()           # 创建子 ToolContext，递增 subagent_depth
     def _resolve_model()
     def _resolve_timeout()
-    def _resolve_max_turns()
     def _collect_memory_injection()
 ```
 
-inherit 模式通过 `inject_cache_control_breakpoints` 实现 Prompt Cache 共享，避免子代理重复传输父会话的历史消息。
+子代理上下文只有一种形态：子会话从零开始，只拿到任务封套（任务目标 + 结构化快照），
+不加载也不复制父会话的任何消息。跨上下文的状态传递靠 `context_snapshot` 显式握手，
+而不是共享历史。
+
+> fork ≠ inherit：`is_fork`（`engine/state/turn_state.py`、`engine/state/versioning.py`
+> 的 fork inheritance）是主流程自身分支的状态继承，与子代理上下文无关；
+> 子代理既不是 fork 的分支，也不继承任何父会话消息。
+>
+> 升级说明：本版本已删除 `context_mode=inherit`。升级前通过该模式创建的持久化
+> 子会话仍可加载，但继承来的消息会按普通消息处理，其中未完成的 tool_calls 可能
+> 被补写中断结果；建议关闭或丢弃这类旧会话，新会话只有 isolated 一种形态。
 
 ### LoopMixin
 
 ```python
 # core/_loop_mixin.py
 class LoopMixin:
-    def _loop()                    # 标准 turn 循环：超时/截止时间、LLM 调用、工具分发、进度发射
     def _settle_tool_surface()     # 工具治理：resolve_registry_tool_governance()
     def _dispatch_tool_calls()     # 委托 execute_preflighted_tool_calls()
+    def _emit_progress() / _emit_terminal()  # 进度与终态上报
 ```
 
 工具表面治理通过 `SettledSubagentToolSurface` 实现，区分 `visible_tool_names` 和 `callable_tool_names`，支持 skill-gated 工具。
+
+### 子代理 turn 循环（`core/_subagent_loop_runner.py`）
+
+循环跑在共享骨架 `engine/execution/loop.run_loop` 上，构造 `prepare / stream /
+execute / should_continue` 四端口（`run_subagent_turn_loop`）。
+
+预算与终态：
+
+- 预算与主循环同一实现：`BudgetConfig.from_manifest(max_turns, timeout_seconds)` 经
+  `BudgetPolicy.evaluate` 裁决，`LoopState` 承载消耗量（`steps_spent` 在 stream 入口自增）。
+  post 相位用 `DECIDE` 判停；fork 走 `BudgetConfig.unlimited()`（全 `None`），永不触顶。
+- 墙钟：策略窗口起点与本地 `deadline` 同源（`loop_started_at + max_seconds`），
+  `asyncio.wait_for` 负责打断单次调用，两者判定一致、不构成双权威。
+- 最后一轮（`turns_left<=1` 或墙钟进入 reserve 窗口）在 system 注入 `final_turn`
+  指令（`directives.render(audience=CALLER)`，逼模型输出结构化结论）；接近上限时注入
+  `budget_advisory` 收敛提醒，进入最后一轮后由 `final_turn` 压制。每轮按状态重算，
+  不设一次性标志，也只改 system、不追加 messages。
+- 触顶终态：`outcome=budget_exhausted`、进度 `partial_status=truncated`；
+  协作路径的 `AgentRunRecord.status` 记 `succeeded`，并行任务的
+  `ParallelTaskRuntimeRecord.status` 记 `completed`（预算是跑到边界，不是执行故障）；
+  有实质工具结果时 `tool_result.is_error=False`，父级可正常采用部分产出。
 
 ### SubAgentExecutor（核心执行层门面）
 
@@ -273,8 +297,8 @@ class SessionParallelTaskStore:
 
 ```
 已派出 2 个后台子任务：
-- pt:3f9a1c2d8e4b explorer（进行中）
-- pt:7c21b45f0a9d executor（进行中）
+- pt:3f9a1c2d8e4b explore（进行中）
+- pt:7c21b45f0a9d apply（进行中）
 完成状态会自动更新；后台派发返回 (agent_id, task_id)，用 subagent_control 的 status 查询、interrupt 停止（除 list 外必须同时提供两个键）。
 ```
 
@@ -335,7 +359,6 @@ def render_preloaded_skill_instructions()
 ```python
 # core/constants.py
 TIMEOUT_HARD_CEILING_S = 1800.0   # 30 分钟
-MAX_TURNS_CEILING = 50
 MAX_FILES_PER_LAYER = 200
 MAX_FILE_BYTES = 256_000
 ```
@@ -346,18 +369,26 @@ MAX_FILE_BYTES = 256_000
 
 | Agent | 职责 | 工具 |
 |-------|------|------|
-| **explorer** | 只读核对事实与出处：位置、现状、原文 | 共享 `EXPERT_MODE_TOOLS`（约束靠 system_prompt 的只读要求） |
-| **executor** | 在划定范围内修改或生成内容，并自行验证生效 | 共享 `EXPERT_MODE_TOOLS` |
-| **reviewer** | 独立验收结论或产出，给出可复现依据 | 共享 `EXPERT_MODE_TOOLS` |
+| **explore** | 只读核对事实与出处：位置、现状、原文；不评判方案、不改文件 | 共享 `EXPERT_MODE_TOOLS`（约束靠 system_prompt 的只读要求） |
+| **apply** | 在划定范围内落地改动并自验生效；不扩大范围、不代替验收 | 共享 `EXPERT_MODE_TOOLS` |
+| **verify** | 独立验收结论或产出是否成立，给出可复现依据；只验不改 | 共享 `EXPERT_MODE_TOOLS` |
+
+三个内置 Agent 用**动词**命名，表示它们是宿主提供的动作单元；专家包内的 Agent 用名词（职业角色）命名。
+两者共用同一 Registry 与生命周期，但归属不同：内置 Agent 的 `expert_name is None`，只有它们进入固定 prompt 索引。
+
 
 `EXPERT_MODE_TOOLS` 的实际内容（`engine/execution/tools/expert_mode.py:3`）：
 `read`、`write`、`edit`、`glob`、`grep`、`bash`、`todo_write`、`present_files`、
-`ask_user_question`、`activate_skill`、`skill_search`、`tool_search`。
+`ask_user_question`、`activate_skill`、`skill_search`、`tool_search`、`memory`。
 MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
+
+`memory` 虽在同一白名单内，但它的 `visibility_scope="main_only"`，治理层会对
+`actor_identity="subagent"` 剥除它（`tool_hidden_for_subagent`）：记忆由主链路的
+专家会话读写，子代理只引用不落库，避免并行子代理互相污染记忆。
 
 协作拓扑：不设固定的角色瀑布流或必经审查节点。主 Agent 负责规划、任务拆解、
 写入范围分工、冲突裁决、架构取舍与最终综合；子代理只承担边界清晰的能力单元。
-三个角色共用同一套生命周期和结果契约；默认 `context_mode="isolated"`。
+三个动作单元共用同一套生命周期和结果契约，子代理上下文一律为零上下文（只接收任务封套）。
 工具面不来自 manifest 声明——所有子代理统一拿 `SUBAGENT_TOOL_SURFACE`
 （即 `EXPERT_MODE_TOOLS`，`restricted=True` 永不回退全放行，见
 `engine/subagent/tool_surface.py`）。
@@ -380,7 +411,7 @@ MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 
 ### 专家领域 Agent
 
-专家包下的领域 Agent 聚焦特定业务域，默认 `context_mode="isolated"`。团队专家
+专家包下的领域 Agent 聚焦特定业务域。团队专家
 （`expertType=team`）在会话启动时由 `engine/execution/loop/preparer.py` 注册
 `team_create`（`TeamCreateTool`）：派发前必须先注册当次运行的团队成员，仅当前 team
 lead 可派发成员，成员之间不可互连（`team_guard.py`）。工具面不区分内置与专家 Agent：
@@ -455,23 +486,13 @@ SubAgentTool.execute()
       → LifecycleMixin.run()
         → 技能预加载（resolve_preloaded_skill_context）
         → 工具表面治理（_settle_tool_surface）
-        → 上下文构建（ContextMixin._build_context）
-        → turn 循环（LoopMixin._loop）
+        → 上下文构建（ContextMixin._build_messages）
+        → turn 循环（_subagent_loop_runner.run_subagent_turn_loop）
         → 证据收集（_collect_evidence_from_messages，模块级函数）
         → 结果组装
       → ParallelTaskRecord: running → completed/failed
       → SubagentEnvelopeArtifact 盖章
   → parse_subagent_result_envelope()
-```
-
-### 上下文继承流（inherit 模式）
-
-```
-ContextMixin._build_inherit_messages()
-  → 从 session_store 加载父 session
-  → 提取父 session 消息列表
-  → inject_cache_control_breakpoints()  # Prompt Cache 断点注入
-  → 追加当前任务消息
 ```
 
 ### 并行子代理执行流
@@ -561,12 +582,9 @@ _collect_evidence_from_messages()（模块级函数）
 | 配置 | 位置 | 说明 | 默认值 |
 |------|------|------|--------|
 | `TIMEOUT_HARD_CEILING_S` | `core/constants.py` | 超时硬上限 | `1800.0` (30 min) |
-| `MAX_TURNS_CEILING` | `core/constants.py` | 最大 turn 数硬上限 | `50` |
 | `MAX_FILES_PER_LAYER` | `core/constants.py` | 每层最大文件数 | `200` |
 | `MAX_FILE_BYTES` | `core/constants.py` | 单文件最大字节数 | `256_000` |
-| `AgentManifest.context_mode` | `.md` frontmatter | 上下文模式 | `isolated` |
-| `AgentManifest.max_inherit_messages` | `.md` frontmatter | 可继承父会话消息条数（仅 inherit 生效） | `20` |
-| `AgentManifest.max_turns` | `.md` frontmatter | 自定义 turn 上限 | — |
+| `AgentManifest.max_turns` | `.md` frontmatter | 自定义 turn 上限（`>=1`，无上界；缺省回落默认值） | — |
 | `AgentManifest.timeout_seconds` | `.md` frontmatter | 自定义超时 | — |
 | `AgentManifest.preload_skills` | `.md` frontmatter | 预加载技能列表（alias `skills`） | `[]` |
 | `AgentManifest.model` | `.md` frontmatter | 指定模型 | — |

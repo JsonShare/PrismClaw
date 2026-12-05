@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from prismclaw.engine.experts.registry.identity import is_valid_expert_name
 
 
-
 class CommandMetadata(BaseModel):
     """命令元数据。
 

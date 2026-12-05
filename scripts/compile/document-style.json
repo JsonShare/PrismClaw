@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "page": {
+    "width_mm": 210,
+    "height_mm": 297,
+    "margin_pt": 72
+  },
+  "body": {
+    "word_latin": "Times New Roman",
+    "word_cjk": "仿宋_GB2312",
+    "css_stack": [
+      "Times New Roman",
+      "FangSong_GB2312",
+      "仿宋_GB2312",
+      "FangSong",
+      "STFangsong",
+      "Noto Serif CJK SC",
+      "Songti SC",
+      "SimSun",
+      "serif"
+    ],
+    "size_pt": 14,
+    "line_spacing": {
+      "word": "1.75x",
+      "multiple": 1.75
+    },
+    "space_after_pt": 6,
+    "first_line_indent_pt": 28,
+    "align": "justify"
+  },
+  "headings": {
+    "space_before_pt": 10,
+    "space_after_pt": 6,
+    "first_line_indent_pt": 28,
+    "keep_next": true,
+    "h1": {
+      "word_latin": "Times New Roman",
+      "word_cjk": "方正小标宋简体",
+      "css_stack": [
+        "Times New Roman",
+        "FZXiaoBiaoSong-B05S",
+        "方正小标宋简体",
+        "STZhongsong",
+        "SimSun",
+        "Songti SC",
+        "serif"
+      ],
+      "size_pt": 16,
+      "align": "center"
+    },
+    "h2": {
+      "word_latin": "Times New Roman",
+      "word_cjk": "SimHei",
+      "css_stack": [
+        "Times New Roman",
+        "SimHei",
+        "Heiti SC",
+        "PingFang SC",
+        "Microsoft YaHei",
+        "sans-serif"
+      ],
+      "size_pt": 15,
+      "align": "justify"
+    },
+    "h3": {
+      "word_latin": "Times New Roman",
+      "word_cjk": "SimHei",
+      "css_stack": [
+        "Times New Roman",
+        "SimHei",
+        "Heiti SC",
+        "PingFang SC",
+        "Microsoft YaHei",
+        "sans-serif"
+      ],
+      "size_pt": 14,
+      "align": "justify"
+    }
+  },
+  "lists": {
+    "ordered_marker": "chinese_legal"
+  },
+  "table": {
+    "style": "none",
+    "border": {
+      "word": "single;6;E7E7E7",
+      "eighth_points": 6,
+      "color": "E7E7E7"
+    },
+    "padding_twips": 160,
+    "header_fill": "F9F9F9",
+    "row_fill": "FFFFFF",
+    "alt_fill": "F9F9F9"
+  },
+  "themes": {
+    "light": {
+      "text": "1F242B",
+      "heading": "1F242B"
+    },
+    "dark": {
+      "text": "2B313A",
+      "heading": "4A90D9"
+    }
+  }
+}

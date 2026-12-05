@@ -7,8 +7,10 @@ import logging
 import os
 import tempfile
 from collections import deque
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import TextIO
+from urllib.parse import urlsplit
 
 import anyio
 from mcp.client.session_group import SseServerParameters, StreamableHttpParameters
@@ -20,6 +22,9 @@ from prismclaw.engine.mcp._patch import (
     _STDIO_ERRLOG_FILE,
 )
 from prismclaw.engine.mcp._types import (
+    _CONNECT_RETRY_ATTEMPTS,
+    _CONNECT_RETRY_DELAY_S,
+    _CONNECT_RETRY_MAX_DELAY_S,
     _STDERR_BUFFER_LINES,
     RestartResult,
     ServerStatus,
@@ -376,14 +381,30 @@ class ConnectionMixin(_MCPBackendBase):
                     )
                     return
 
+            # HTTP 系传输（sse / streamable-http / http）不再外套 asyncio.timeout：
+            # 超时由 SDK 的请求参数自带（Sse/StreamableHttpParameters 的 timeout 与
+            # sse_read_timeout）。外套 asyncio.timeout 会在超时时取消当前 task，而
+            # SDK 内部的 anyio cancel scope 不允许跨 task 退出，实测抛
+            # "Attempted to exit cancel scope in a different task" / CancelledError，
+            # 并把这次取消泄漏给宿主 task（supervisor），连带打死后续重连。
+            # stdio 仍保留外层超时：拉起子进程没有 SDK 侧超时可依赖。
+            connect_deadline = (
+                asyncio.timeout(config.connect_timeout_seconds)
+                if config.transport == "stdio"
+                else nullcontext()
+            )
             try:
-                async with asyncio.timeout(config.connect_timeout_seconds):
+                async with connect_deadline:
                     errlog_file = self._open_stderr_capture(name)
                     # 进程一 spawn 即开始 pump：连接期间的 stderr（含崩溃堆栈）
                     # 全程进入 logs/mcp_<name>/log.log，而不是只靠失败时读尾巴
                     self._start_stderr_pump(name, errlog_file)
                     token_file = _STDIO_ERRLOG_FILE.set(errlog_file)
                     try:
+                        if config.transport != "stdio" and config.url:
+                            await self._probe_http_endpoint(
+                                config.url, config.connect_timeout_seconds
+                            )
                         session = await self._group.connect_to_server(server_params)
                     finally:
                         _STDIO_ERRLOG_FILE.reset(token_file)
@@ -392,6 +413,7 @@ class ConnectionMixin(_MCPBackendBase):
                     name=name,
                     status="failed",
                     reason=f"connect timeout ({config.connect_timeout_seconds}s)",
+                    retryable=True,
                 )
                 self._warn_failed(
                     name,
@@ -414,18 +436,14 @@ class ConnectionMixin(_MCPBackendBase):
                         name=name,
                         status="failed",
                         reason=self._failure_reason("MCPError", exc, stderr_tail),
+                        retryable=True,
                     )
                 self._warn_failed(
                     name, "MCP server %r failed: %s%s", name, err_msg, self._read_stderr_tail(name)
                 )
                 return
-            except (
-                anyio.ClosedResourceError,
-                anyio.BrokenResourceError,
-                ConnectionError,
-                OSError,
-                FileNotFoundError,
-            ) as exc:
+            except FileNotFoundError as exc:
+                # 命令本身不存在：等到下一次启动也不会自己出现，不重试。
                 stderr_tail = self._read_stderr_tail(name)
                 self._servers[name] = ServerStatus(
                     name=name,
@@ -441,12 +459,62 @@ class ConnectionMixin(_MCPBackendBase):
                     stderr_tail,
                 )
                 return
+            except (
+                anyio.ClosedResourceError,
+                anyio.BrokenResourceError,
+                ConnectionError,
+                OSError,
+            ) as exc:
+                # 传输层失败（HTTP 连接被拒、stdio 进程立刻退出…）：对端很可能只是还没起来。
+                stderr_tail = self._read_stderr_tail(name)
+                self._servers[name] = ServerStatus(
+                    name=name,
+                    status="failed",
+                    reason=self._failure_reason(type(exc).__name__, exc, stderr_tail),
+                    retryable=True,
+                )
+                self._warn_failed(
+                    name,
+                    "MCP server %r failed: %s: %s%s",
+                    name,
+                    type(exc).__name__,
+                    exc,
+                    stderr_tail,
+                )
+                return
+            except asyncio.CancelledError:
+                # 超时 / 内层 anyio cancel scope 的竞态会把取消抛到这里（实测连接
+                # 一个不响应的 HTTP 端点时会发生）。只有关停时的取消才是真取消；
+                # 其余按「握手前连接失败」处理，否则它就是脱出 connect_all 的洞。
+                if self._shutdown_requested.is_set():
+                    raise
+                # 这次取消来自 SDK 内层 anyio cancel scope（它的 scope 在另一个
+                # task 里退出失败，取消就留在当前 task 上）。不清掉的话，宿主
+                # task 之后的每个 await 都会被同一个取消打死（实测：supervisor
+                # 收不到后续命令，重连也跑不起来）。
+                current_task = asyncio.current_task()
+                if current_task is not None:
+                    while current_task.cancelling():
+                        current_task.uncancel()
+                stderr_tail = self._read_stderr_tail(name)
+                cancel_exc = asyncio.CancelledError("连接在握手完成前被取消")
+                self._servers[name] = ServerStatus(
+                    name=name,
+                    status="failed",
+                    reason=self._failure_reason("CancelledError", cancel_exc, stderr_tail),
+                    retryable=True,
+                )
+                self._warn_failed(
+                    name, "MCP server %r failed: cancelled before handshake%s", name, stderr_tail
+                )
+                return
             except Exception as exc:
                 stderr_tail = self._read_stderr_tail(name)
                 self._servers[name] = ServerStatus(
                     name=name,
                     status="failed",
                     reason=self._failure_reason(type(exc).__name__, exc, stderr_tail),
+                    retryable=True,
                 )
                 self._warn_failed(
                     name,
@@ -482,6 +550,86 @@ class ConnectionMixin(_MCPBackendBase):
                 tool_count,
                 "" if tool_count > 0 else " (check server config — server reports zero tools)",
             )
+
+    async def _probe_http_endpoint(self, url: str, timeout_s: float) -> None:
+        """HTTP 系传输先探一次 TCP 可达性，再交给 SDK 握手。
+
+        SDK 的 ``streamable_http_client`` 在「连不上」时会撒出
+        ``RuntimeError: Attempted to exit cancel scope in a different task``，并把
+        这次取消残留在宿主 task 上——实测会打死 supervisor 和后续重连。
+        自己先探活，把「服务还没起来」这种最常见的失败挡在 SDK 之外：失败就是
+        一条干净的 ``ConnectionRefusedError`` / ``TimeoutError``。
+        """
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        if not host:
+            return
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        async with asyncio.timeout(timeout_s):
+            _reader, writer = await asyncio.open_connection(host, port)
+            writer.close()
+
+    # ── 首次连接失败后的后台重连 ──────────────────────────────────────
+    def _schedule_reconnect(self, name: str) -> None:
+        """给一个「传输层失败」的连接器排后台重连。
+
+        不阻塞 `connect_all` / `ready`：聊天不该被一个还没起来的 MCP 服务拖住启动。
+        重连走 `restart_server`，与用户手动重启同一条路径（同一把每服务锁）。
+        """
+        expected_name = f"mcp:reconnect:{name}"
+        if any(task.get_name() == expected_name for task in self._retry_tasks):
+            return
+        task = asyncio.create_task(
+            self._reconnect_with_retries(name), name=f"mcp:reconnect:{name}"
+        )
+        self._retry_tasks.add(task)
+        task.add_done_callback(self._retry_tasks.discard)
+
+    async def _reconnect_with_retries(self, name: str) -> None:
+        delay = _CONNECT_RETRY_DELAY_S
+        reason = ""
+        for attempt in range(1, _CONNECT_RETRY_ATTEMPTS + 1):
+            await asyncio.sleep(delay)
+            config = self._settings.servers.get(name)
+            if config is None or not config.enabled:
+                return
+            current = self._servers.get(name)
+            if current is not None and current.status == "connected":
+                return  # 期间已被手动 restart 连上，不再打扰
+            logger.warning(
+                "MCP server %r reconnect attempt %d/%d",
+                name,
+                attempt,
+                _CONNECT_RETRY_ATTEMPTS,
+            )
+            try:
+                result = await self.restart_server(name)
+            except Exception as exc:  # noqa: BLE001 — 单次重连异常不该让整个重连任务炸掉
+                logger.warning("MCP server %r reconnect attempt %d raised: %s", name, attempt, exc)
+                reason = f"{type(exc).__name__}: {exc}"
+            else:
+                if result.ok:
+                    logger.info(
+                        "MCP server %r reconnected on attempt %d (%d tools)",
+                        name,
+                        attempt,
+                        result.tool_count,
+                    )
+                    return
+                reason = result.reason or "unknown"
+            delay = min(delay * 2, _CONNECT_RETRY_MAX_DELAY_S)
+
+        current = self._servers.get(name)
+        if current is not None and current.status != "connected":
+            current.reason = f"{reason}（已自动重连 {_CONNECT_RETRY_ATTEMPTS} 次仍失败）"
+        msg = (
+            "MCP server %r giving up after %d reconnect attempts: %s"
+        )
+        logger.error(msg, name, _CONNECT_RETRY_ATTEMPTS, reason)
+        try:
+            self._server_logger(name).error(msg, name, _CONNECT_RETRY_ATTEMPTS, reason)
+        except Exception:
+            logger.debug("mcp server logger emit error", exc_info=True)
 
     def _build_server_params(
         self,

@@ -1,7 +1,7 @@
 {
   "name": "contract-law",
   "version": "1.0.0",
-  "description": "Reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries.",
+  "description": "Drafts commercial agreements from approved templates, reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries.",
   "agents": [
     "./agents/contract-law.md"
   ],
@@ -26,12 +26,16 @@
     "en": "Contract Review & Negotiation"
   },
   "displayDescription": {
-    "zh": "按审查剧本逐条审查供应商协议与 NDA，追踪续约与期限风险，并输出业务可直接阅读的风险摘要。",
-    "en": "Reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries."
+    "zh": "依权威模板起草商事合同，按审查剧本逐条审查供应商协议与 NDA，追踪续约与期限风险，并输出业务可直接阅读的风险摘要。",
+    "en": "Drafts commercial agreements from approved templates, reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "commercial",
   "tags": [
+    {
+      "zh": "合同起草",
+      "en": "Contract Drafting"
+    },
     {
       "zh": "合同审查",
       "en": "Contract Review"
@@ -39,16 +43,12 @@
     {
       "zh": "续约管理",
       "en": "Renewal Tracking"
-    },
-    {
-      "zh": "风险摘要",
-      "en": "Risk Summary"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "按我们的剧本审这份 SaaS 协议，标出红线条款并给出业务可读摘要。",
-      "en": "Review this SaaS agreement against our playbook and flag red-line clauses with a business-readable summary."
+      "zh": "按模板起草一份服务合同，交易要素我来补充。",
+      "en": "Draft a service agreement from the template; I will provide the deal terms."
     },
     {
       "zh": "这份 NDA 是绿黄红哪一级？依据是什么？",

@@ -1,7 +1,7 @@
 """本轮前置决策的唯一计算点。
 
 `TurnPlanner.plan()` 每轮调用一次，把散落在产物构造函数里的判断
-（governance 可见集、是否跳过重管道、是否加载 L1、是否无头）收敛成一份
+（governance 可见集、是否无头）收敛成一份
 `TurnPlan`。调用方只消费，不重算（R3：同一决策只允许一个计算点）。
 """
 
@@ -19,7 +19,6 @@ from prismclaw.engine.toolkit.registry.governance import (
 if TYPE_CHECKING:
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-    from prismclaw.schema.agent.types import RunRequest
     from prismclaw.schema.services.skills import SkillInvocationState
 
 
@@ -50,16 +49,12 @@ class TurnPlanner:
     def plan(
         self,
         *,
-        request: RunRequest,
         deps: AgentRunnerDeps,
         turn_state: TurnState,
         tool_ctx: ToolContext,
         skill_invocation: SkillInvocationState | None,
         frozen_tools: frozenset[str] | set[str] = frozenset(),
     ) -> TurnPlan:
-        complexity = getattr(request, "complexity", None)
-        is_simple = complexity == "simple"
-
         # 能否暂停等人回答，取决于是否持有会话队列（当前仅 Web 主循环具备）。
         # CLI / 测试等无队列场景属无头执行，需交互用户的工具不下发给模型。
         # 定时任务复用 Web 主链路，持有队列，因此与普通会话同等待遇。
@@ -83,13 +78,6 @@ class TurnPlanner:
             toolset = _with_frozen_excluded(toolset, frozen_tools)
 
         return TurnPlan(
-            complexity=complexity,
             toolset=toolset,
-            # 减法：simple（RunPreparer 规则评估写入）跳过 microcompact /
-            # file_reinjection 等对短上下文无意义的重步骤；只跳过管道步骤，
-            # 不裁剪工具集（关键词打分不足以判断是否需要写工具）。
-            skip_history_compaction=is_simple,
-            # L1 记忆索引在 simple 轮次维持零 IO，不加载。
-            include_l1_memory=not is_simple,
             headless=headless,
         )

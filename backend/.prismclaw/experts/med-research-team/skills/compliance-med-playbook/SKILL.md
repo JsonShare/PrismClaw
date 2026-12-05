@@ -3,7 +3,6 @@ name: compliance-med-playbook
 name_zh: 医疗合规执业资料（团内副本）
 description: >
   ethics-auditor 承接受试者数据合规与隐私审查所需的命令流程参考（HIPAA 审查、泄露响应、审计追踪）。
-  本副本为团内镜像，仅含上述三个命令文件；完整版见 compliance-med 同名技能。
 category: 医疗合规审计专家
 ---
 

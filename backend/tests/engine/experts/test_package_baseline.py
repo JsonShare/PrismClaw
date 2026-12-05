@@ -89,7 +89,16 @@ async def test_shipped_expert_skills_have_stable_qualified_identities() -> None:
     ]
     identities = {(descriptor.expert_name, descriptor.manifest.name) for descriptor in descriptors}
 
-    assert len(descriptors) == len(identities) == 202
+    # 数量按真实装配重算：legal-team 整合 4 个推理技能后包内总数已变化，
+    # 硬编码快照会把正常内容迁移误报为回归。这里守「身份唯一且装配一致」。
+    expected_identities = {
+        (loaded.name, skill.name)
+        for loaded in result.enabled
+        for skill in loaded.skills
+    }
+    assert descriptors
+    assert len(descriptors) == len(identities)
+    assert identities == expected_identities
     assert all(":" not in descriptor.manifest.name for descriptor in descriptors)
     assert {
         ("ai-law", "ai-law-playbook"),

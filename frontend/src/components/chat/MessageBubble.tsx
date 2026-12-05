@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight, Clock, CornerDownRight, Copy, Download, FileText, Loader2, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react'
-import type { ContentBlock, FileBlock, FileChange, ImageBlock, Message, ReferenceSource } from '../../types'
+import type { ContentBlock, FileBlock, ImageBlock, Message, ReferenceSource } from '../../types'
 import MarkdownRenderer, { RichMarkdown } from './MarkdownRenderer'
 import ReferenceSources from './ReferenceSources'
 import { renderMarkdownToHtml } from '../../lib/render/markdown-export'
@@ -39,14 +39,12 @@ interface Props {
   questionText?: string | null
   onRetry?: () => void
   onQuickReply?: (text: string) => void
-  onOpenFile?: (path: string) => void
   onOpenFilePreview?: (path: string) => void
   onCopy?: (message: Message) => void | Promise<void>
   onFeedback?: (messageId: string, vote: 'up' | 'down' | null) => void | Promise<void>
   workspaceId?: string
   token?: string
   conversationId?: string
-  onOpenReviewInPanel?: (change: FileChange) => void
   /** 点击参考来源条目：外链新标签打开，RAG 来源进右侧栏 */
   onOpenSource?: (source: ReferenceSource) => void
 }
@@ -81,12 +79,12 @@ function formatDuration(ms: number): string {
    2) 导出完整正文：遍历 message.content 块并按原始顺序拼接 —
       text → Markdown 渲染；image → dataURL 内联（无内联数据时退化为文件卡，
       不臆造服务端拉取）；file → 文件卡。不含 timeline/reasoning/执行时长。
-   3) 样式 1:1 抄 .markdown-content，CSS 变量落地为亮色硬编码值；
-      导出自带文档、隔离于父页面，故不写任何 `!important` 继承覆盖
-      （那类规则会误杀 shiki 的内联配色）。
+   3) 导出文档采用与聊天正文一致的排版层级，主题变量落地为固定亮色值；
+      文档隔离于父页面，打印颜色保护不覆盖代码配色。
    4) 边距不在 body 上写死：PDF 由 jsPDF 统一加 marginX/marginY，
       Word 由 @page / 模板页边距控制，两侧边距一致、跨页稳定。
-   5) 代码高亮走项目已缓存的 shiki highlighter（github-light），与正文一致。
+   5) 正文经共享 Markdown AST/HAST 导出管线生成并执行白名单消毒，
+      数学保留源定界符，普通代码块保留源码。
    6) Word 导出 .doc（Word 97-2003 "Web Page, Filtered" 单文件格式，
       mso 命名空间 + Generator 标记，原生打开无安全警告）。
    7) PDF 走 jspdf + html2canvas：渲染去 padding 的 body 为整图，
@@ -94,8 +92,7 @@ function formatDuration(ms: number): string {
    ════════════════════════════════════════════════════════════════════════ */
 
 /**
- * 导出专属 CSS（从 index.css 中 .markdown-content 规则 1:1 抄底）。
- * 所有 var(--c-xxx) 替换为亮色主题硬编码值（见 frontend/src/theme/light.css）。
+ * 导出专属 CSS：沿用聊天正文的排版层级，颜色使用独立文档的固定亮色值。
  */
 function buildExportCss(): string {
   return `
@@ -129,7 +126,7 @@ function buildExportCss(): string {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
     }
 
-    /* ================ 直接复制自 index.css .markdown-content（去掉前缀 + var 硬编码） ================ */
+    /* ================ Markdown 基础排版（独立文档固定亮色值） ================ */
     h1 { font-size: 1.5em; margin: 1.8em 0 0.9em; font-weight: 700; color: #1F232B;
          line-height: 1.3; padding-bottom: 0.4em; border-bottom: 1px solid rgba(17,24,39,.08); }
     h2 { font-size: 1.3em; margin: 1.6em 0 0.7em; font-weight: 700; color: #1F232B;
@@ -139,7 +136,7 @@ function buildExportCss(): string {
     h5 { font-size: 0.95em; margin: 0.9em 0 0.5em; font-weight: 600; color: #575B62; line-height: 1.5; }
     h6 { font-size: 0.9em;  margin: 0.8em 0 0.5em; font-weight: 500; color: #575B62; line-height: 1.5; }
 
-    p { margin: 0.75em 0; line-height: 1.75; }
+    p { margin: 0.75em 0; line-height: 1.75; white-space: pre-line; }
 
     hr { border: 0; border-top: 1px solid rgba(17,24,39,.14); margin: 2em 0; }
 
@@ -169,7 +166,7 @@ function buildExportCss(): string {
     blockquote p:last-child { margin-bottom: 0; }
 
     /* —— 列表（原生 list-style + ::marker 调色；Word/Blink/Chrome 三端均支持）—— */
-    li { margin: 0.3em 0; line-height: 1.7; }
+    li { margin: 0.3em 0; line-height: 1.7; white-space: pre-line; }
     body > ul, body > ol, li > ul, li > ol { margin: 0.75em 0; padding-left: 1.6em; }
     ul ul, ol ul, ul ol, ol ol { margin: 0.25em 0; padding-left: 1.3em; }
 
@@ -278,9 +275,8 @@ function buildExportCss(): string {
 /* —————————————————————————————————— 导出内容构建 —————————————————————————————————— */
 
 function buildAnswerBodyHtml(text: string): string {
-  const trimmed = text.trim()
-  if (!trimmed) return `<p style="color:#59636E;font-style:italic;">(回答内容为空)</p>`
-  return renderMarkdownToHtml(trimmed, 'export')
+  if (!text.trim()) return `<p style="color:#59636E;font-style:italic;">(回答内容为空)</p>`
+  return renderMarkdownToHtml(text)
 }
 
 function escapeHtml(s: string): string {
@@ -333,7 +329,7 @@ function renderFileCardHtml(name: string, path: string, ext: string, size = ''):
 function renderImageBlockHtml(img: ImageBlock): string {
   const hasInline = Boolean(img.data && img.data.trim()) && (img.mime_type || '').startsWith('image/')
   if (hasInline) {
-    return `<div class="export-image"><img src="${imageBlockToDataUrl(img)}" alt="图片" /></div>`
+    return `<div class="export-image"><img src="${escapeHtml(imageBlockToDataUrl(img))}" alt="图片" /></div>`
   }
   const name = (img.source_path ? img.source_path.split('/').pop() : '') || 'image'
   const ext = (name.split('.').pop() || 'IMG').toUpperCase()
@@ -757,14 +753,12 @@ export default function MessageBubble({
   questionText,
   onRetry,
   onQuickReply,
-  onOpenFile,
   onOpenFilePreview,
   onCopy,
   onFeedback,
   workspaceId,
   token,
-  conversationId: _conversationId,
-  onOpenReviewInPanel: _onOpenReviewInPanel,
+  conversationId,
   onOpenSource,
 }: Props) {
   if (message.role === 'system') {
@@ -975,11 +969,8 @@ export default function MessageBubble({
           }
           const renderFileCard = (a: any, index: number) => {
             const ext = ('ext' in a ? a.ext : ((a.name || a.path).split('.').pop() || 'FILE')).toUpperCase()
-            const clickable = Boolean(onOpenFilePreview || onOpenFile)
-            const handlePreview = () => {
-              if (onOpenFilePreview) onOpenFilePreview(a.path)
-              else onOpenFile?.(a.path)
-            }
+            const clickable = Boolean(onOpenFilePreview)
+            const handlePreview = () => onOpenFilePreview?.(a.path)
             return (
               <div
                 key={`${a.path}:${a.name}:${index}`}
@@ -1042,7 +1033,7 @@ export default function MessageBubble({
                     <InlineChips text={displayText} />
                   </div>
                 ) : (
-                  <MarkdownRenderer key={`user-${message.id}`} content={displayText} className="break-words text-[length:var(--fs-md)] font-medium leading-[1.75] text-[var(--c-text)]" />
+                  <MarkdownRenderer content={displayText} className="break-words text-[length:var(--fs-md)] font-medium leading-[1.75] text-[var(--c-text)]" threadId={conversationId} workspaceId={workspaceId} />
                 )
               ) : (
                 <div className="text-[length:var(--fs-md)] leading-[1.9] text-[var(--c-text)]">
@@ -1069,10 +1060,10 @@ export default function MessageBubble({
                     />
                   )}
                   {displayText.length > 0 ? (
-                    // 流式与终态用同一个组件、同一个 key：切换时只改 streaming 参数，
-                    // 避免整棵 Markdown DOM 卸载重建（代码块重新高亮、整段闪烁跳动）。
+                    // 流式与终态由 ChatArea 的轮次级展示 key 保持同一组件身份；
+                    // 本层不再按 message.id 二次 key，避免定稿交接时卸载整棵 Markdown DOM。
                     <div className="break-words px-1">
-                      <RichMarkdown key={`msg-${message.id}`} content={displayText} streaming={isStreaming} />
+                      <RichMarkdown content={displayText} streaming={isStreaming} threadId={conversationId} workspaceId={workspaceId} />
                     </div>
                   ) : null}
 
@@ -1129,14 +1120,8 @@ export default function MessageBubble({
                         const name = (a.name || basename(a.path) || 'file').trim()
                         const extRaw = (name.split('.').pop() || '').trim()
                         const ext = extRaw ? extRaw.toUpperCase() : ''
-                        const clickable = Boolean(onOpenFilePreview || onOpenFile)
-                        const handlePreview = () => {
-                          if (onOpenFilePreview) {
-                            onOpenFilePreview(a.path)
-                          } else {
-                            onOpenFile?.(a.path)
-                          }
-                        }
+                        const clickable = Boolean(onOpenFilePreview)
+                        const handlePreview = () => onOpenFilePreview?.(a.path)
                         return (
                           <div
                             key={`out:${a.path}:${a.name}:${index}`}
@@ -1165,14 +1150,8 @@ export default function MessageBubble({
                         const name = basename(p) || p
                         const extRaw = (name.split('.').pop() || '').trim()
                         const ext = extRaw ? extRaw.toUpperCase() : ''
-                        const clickable = Boolean(onOpenFilePreview || onOpenFile)
-                        const handlePreview = () => {
-                          if (onOpenFilePreview) {
-                            onOpenFilePreview(p)
-                          } else {
-                            onOpenFile?.(p)
-                          }
-                        }
+                        const clickable = Boolean(onOpenFilePreview)
+                        const handlePreview = () => onOpenFilePreview?.(p)
                         return (
                           <div
                           key={`outpath:${p}`}

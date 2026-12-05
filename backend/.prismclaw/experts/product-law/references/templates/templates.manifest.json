@@ -1,0 +1,202 @@
+{
+  "generator": "scripts/compile/legal_templates.py",
+  "package": "product-law",
+  "groups": [
+    "商事合同"
+  ],
+  "template_count": 19,
+  "legacy_count": 0,
+  "files": [
+    {
+      "path": "商事合同/个人购买银行不良债权—周边法律文档速查手册.md",
+      "source": "商事合同/个人购买银行不良债权—周边法律文档速查手册.md",
+      "sha256": "ff05e6afc1759689c3d7baffd0c486c34daef30b55a4fe7170c5b4153331c7b2",
+      "source_sha256": "ff05e6afc1759689c3d7baffd0c486c34daef30b55a4fe7170c5b4153331c7b2",
+      "category": "商事合同",
+      "title": "个人购买银行不良债权 — 周边法律文档速查手册",
+      "doc_type": "商事合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/买卖合同.md",
+      "source": "商事合同/买卖合同.md",
+      "sha256": "3d5b1b96b2bb82edde17c8a40e1e2675aeaf00b25aacb47d4c5b5b7fe5ce9143",
+      "source_sha256": "3d5b1b96b2bb82edde17c8a40e1e2675aeaf00b25aacb47d4c5b5b7fe5ce9143",
+      "category": "商事合同",
+      "title": "买卖合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/买卖合同纠纷起诉状（要素式）.md",
+      "source": "商事合同/买卖合同纠纷起诉状（要素式）.md",
+      "sha256": "4671aebff39a8c77c31d780348359c5ca380a39e149f1d7a85d0c3a2bbd402bc",
+      "source_sha256": "4671aebff39a8c77c31d780348359c5ca380a39e149f1d7a85d0c3a2bbd402bc",
+      "category": "商事合同",
+      "title": "买卖合同纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/保证合同（连带责任保证）.md",
+      "source": "商事合同/保证合同（连带责任保证）.md",
+      "sha256": "04b4d98eea6214e83e13bdbea5d77ff66d44de2c02df8eb9937b4fc90f20a2ce",
+      "source_sha256": "04b4d98eea6214e83e13bdbea5d77ff66d44de2c02df8eb9937b4fc90f20a2ce",
+      "category": "商事合同",
+      "title": "保证合同（连带责任保证）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/借据（借条）.md",
+      "source": "商事合同/借据（借条）.md",
+      "sha256": "d867b2eb6dc2e0c80a09d26e61517455e3a117ee8da646968f2762209930c8ed",
+      "source_sha256": "d867b2eb6dc2e0c80a09d26e61517455e3a117ee8da646968f2762209930c8ed",
+      "category": "商事合同",
+      "title": "借据（借条）",
+      "doc_type": "商事合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/借款合同.md",
+      "source": "商事合同/借款合同.md",
+      "sha256": "d220fb50457b2519d659c85775fae5965563f3ec5f4c5deddeacd8334bcc5e7e",
+      "source_sha256": "d220fb50457b2519d659c85775fae5965563f3ec5f4c5deddeacd8334bcc5e7e",
+      "category": "商事合同",
+      "title": "借款合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/借款合同（企业·民间借贷）.md",
+      "source": "商事合同/借款合同（企业·民间借贷）.md",
+      "sha256": "3619d44bfca3e764800b200fe5177b1c98652ae52af59baaa9410bce4f868c8b",
+      "source_sha256": "3619d44bfca3e764800b200fe5177b1c98652ae52af59baaa9410bce4f868c8b",
+      "category": "商事合同",
+      "title": "借款合同（企业/民间借贷）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/债权转让协议.md",
+      "source": "商事合同/债权转让协议.md",
+      "sha256": "716de4489b476624cce17e06c04f5361e982431b661544d03f8074bffe1dbb41",
+      "source_sha256": "716de4489b476624cce17e06c04f5361e982431b661544d03f8074bffe1dbb41",
+      "category": "商事合同",
+      "title": "债权转让协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/债权转让通知公告.md",
+      "source": "商事合同/债权转让通知公告.md",
+      "sha256": "c300eabbc0476fa6f1e93aaeaa74053073d09c687fa7bb9ecd0c430977903890",
+      "source_sha256": "c300eabbc0476fa6f1e93aaeaa74053073d09c687fa7bb9ecd0c430977903890",
+      "category": "商事合同",
+      "title": "债权转让通知公告",
+      "doc_type": "通知函",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/合伙企业合伙协议.md",
+      "source": "商事合同/合伙企业合伙协议.md",
+      "sha256": "eaf06c4cd5c624d7410280950d942c58c677e88b406fad9e7c0b374bfee7bd13",
+      "source_sha256": "eaf06c4cd5c624d7410280950d942c58c677e88b406fad9e7c0b374bfee7bd13",
+      "category": "商事合同",
+      "title": "合伙企业合伙协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/律师函（通用模板）.md",
+      "source": "商事合同/律师函（通用模板）.md",
+      "sha256": "5a4a3868a0a9b25c2328c6650156423e55baea3215a66edf86af912e59cbaa6d",
+      "source_sha256": "5a4a3868a0a9b25c2328c6650156423e55baea3215a66edf86af912e59cbaa6d",
+      "category": "商事合同",
+      "title": "律师函（通用模板）",
+      "doc_type": "律师函",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/律师委托代理合同.md",
+      "source": "商事合同/律师委托代理合同.md",
+      "sha256": "a5b9f4c00829011be51a471340ed129e8c378511cc0799b0f73f77b4f6def51f",
+      "source_sha256": "a5b9f4c00829011be51a471340ed129e8c378511cc0799b0f73f77b4f6def51f",
+      "category": "商事合同",
+      "title": "律师委托代理合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/抵押合同（不动产·动产）.md",
+      "source": "商事合同/抵押合同（不动产·动产）.md",
+      "sha256": "40fd8e6ecedc0c90eddbb6400fa3357ee3b4ed0555722d30f65d1b5dec57c341",
+      "source_sha256": "40fd8e6ecedc0c90eddbb6400fa3357ee3b4ed0555722d30f65d1b5dec57c341",
+      "category": "商事合同",
+      "title": "抵押合同（不动产/动产）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/担保合同.md",
+      "source": "商事合同/担保合同.md",
+      "sha256": "43aad9d4b6ed96441d354ef79f5540fcfab108492d06cbf7bf999829e966d3af",
+      "source_sha256": "43aad9d4b6ed96441d354ef79f5540fcfab108492d06cbf7bf999829e966d3af",
+      "category": "商事合同",
+      "title": "担保合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/最高额保证合同.md",
+      "source": "商事合同/最高额保证合同.md",
+      "sha256": "2391f99f0353e0b8f88db3c8227da116eaf35273b7e566ce69f2bcb414855833",
+      "source_sha256": "2391f99f0353e0b8f88db3c8227da116eaf35273b7e566ce69f2bcb414855833",
+      "category": "商事合同",
+      "title": "最高额保证合同",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/法律意见书.md",
+      "source": "商事合同/法律意见书.md",
+      "sha256": "40e1e25948ee705369218767c50137a3f080caa8f1dc26af545efe79026694d7",
+      "source_sha256": "40e1e25948ee705369218767c50137a3f080caa8f1dc26af545efe79026694d7",
+      "category": "商事合同",
+      "title": "法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/法律顾问服务合同.md",
+      "source": "商事合同/法律顾问服务合同.md",
+      "sha256": "7bcb4c5b0f5f8764af45811202f82a44ae4fa1fd43560b2992d545f6ea0c5ff6",
+      "source_sha256": "7bcb4c5b0f5f8764af45811202f82a44ae4fa1fd43560b2992d545f6ea0c5ff6",
+      "category": "商事合同",
+      "title": "法律顾问服务合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/质押合同（股权·应收账款）.md",
+      "source": "商事合同/质押合同（股权·应收账款）.md",
+      "sha256": "4890db60c59484dedcbbbced41e3727a622adbaa0c101c44618b876b0731071f",
+      "source_sha256": "4890db60c59484dedcbbbced41e3727a622adbaa0c101c44618b876b0731071f",
+      "category": "商事合同",
+      "title": "质押合同（股权/应收账款）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/还款协议（债务确认与分期）.md",
+      "source": "商事合同/还款协议（债务确认与分期）.md",
+      "sha256": "918fb57795fc28ace595b69c7d58f9bef4975691d57b4a36662d1cbf0e64a084",
+      "source_sha256": "918fb57795fc28ace595b69c7d58f9bef4975691d57b4a36662d1cbf0e64a084",
+      "category": "商事合同",
+      "title": "还款协议（债务确认与分期）",
+      "doc_type": "协议",
+      "source_corpus": "法律文书模板"
+    }
+  ],
+  "legacy_templates": []
+}

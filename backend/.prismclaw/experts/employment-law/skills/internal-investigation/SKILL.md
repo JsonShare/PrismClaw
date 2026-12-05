@@ -9,8 +9,6 @@ category: 雇佣法务
 # 内部调查 Skill
 ## 输出标题
 
-在前面加上 `执业配置文件（请按当前系统指引创建）` → `## Outputs` 中的工作产品标题（根据用户角色而不同——见 `## Who's using this`）。此 skill 创建的每个文件、日志、备忘录和摘要都以该标题开头。
-
 > **分发纪律。** 此 skill 创建的每个文件——日志条目、备忘录草稿、受众摘要、文档注释——继承底层调查的特权性和保密性状态。在特权圈子之外分发（转发给调查团队外的非律师、未限定范围地抄送 HR、交给业务方）可能会放弃整个调查的特权。将这些文件存储在特权材料所在的地方，按照工作产品标题标记，并慎重做出每个分发决定。
 
 ## ⚠️ 特权通知——在继续之前阅读
@@ -34,8 +32,6 @@ category: 雇佣法务
 此 skill 创建的所有文件都带有上面的特权标记。关于该标记的作用和限制，请参阅此 skill 顶部的完整说明。
 
 ## 加载上下文
-
-阅读 `执业配置文件（请按当前系统指引创建）` → 升级表、任何记录的调查协议。
 
 ---
 
@@ -73,7 +69,7 @@ category: 雇佣法务
 
 创建以下文件：
 
-`{expert_runtime_dir}/investigation-[matter-slug]/log.yaml`：
+`${PRISMCLAW_PLUGIN_DATA}/investigation-[matter-slug]/log.yaml`：
 
 ```yaml
 # [WORK-PRODUCT HEADER — per plugin config ## Outputs — differs by role; see `## Who's using this`]
@@ -98,11 +94,11 @@ entries: []
 evidentiary_gaps: []
 ```
 
-`{expert_runtime_dir}/investigation-[matter-slug]/sources-checklist.yaml`:
+`${PRISMCLAW_PLUGIN_DATA}/investigation-[matter-slug]/sources-checklist.yaml`:
 
 根据调查类型生成。见下方来源检查清单模板。
 
-`{expert_runtime_dir}/investigation-[matter-slug]/documents-reviewed.yaml`:
+`${PRISMCLAW_PLUGIN_DATA}/investigation-[matter-slug]/documents-reviewed.yaml`:
 
 ```yaml
 # [WORK-PRODUCT HEADER — per plugin config ## Outputs — differs by role; see `## Who's using this`]
@@ -319,7 +315,7 @@ sources:
 ```
 
 展示检查清单后，将其写入
-`{expert_runtime_dir}/investigation-[slug]/sources-checklist.yaml`。
+`${PRISMCLAW_PLUGIN_DATA}/investigation-[slug]/sources-checklist.yaml`。
 
 ---
 
@@ -329,7 +325,7 @@ sources:
 
 ### 步骤 1 — 识别事项
 
-如果 `{expert_runtime_dir}/` 中存在多个调查文件夹，询问这些数据属于哪个事项。如果只有一个，继续。
+如果 `${PRISMCLAW_PLUGIN_DATA}/` 中存在多个调查文件夹，询问这些数据属于哪个事项。如果只有一个，继续。
 
 ### 步骤 2 — 识别数据类型
 
@@ -571,7 +567,7 @@ sources:
 [来自 documents-reviewed.yaml 的摘要表格]
 ```
 
-将草稿写入 `{expert_runtime_dir}/investigation-[slug]/memo.md`。
+将草稿写入 `${PRISMCLAW_PLUGIN_DATA}/investigation-[slug]/memo.md`。
 
 ### 如果备忘录已存在——更新
 
@@ -631,8 +627,6 @@ sources:
 ---
 
 ## 后果行动门槛（响应要求或投诉）
-
-**在生成摘要、备忘录或用于外部响应的内容之前（EEOC/DFEH/州机构指控响应、原告律师要求函响应、监管机构响应或任何正式投诉回复）：** 阅读 `执业配置文件（请按当前系统指引创建）` 中的 `## Who's using this`。如果角色是 **非律师**：
 
 > 响应要求、指控或投诉具有法律后果——此处采取的立场是后续程序中的承认、抗辩放弃可能是无意的，基础调查的特权可能丧失。您是否与律师审查过此响应？如果是，继续。如果否，这是带给他们的简报：
 >

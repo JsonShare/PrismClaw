@@ -21,9 +21,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      // 仅在按需加载分支使用的包保持外链；react-pdf 在主入口有静态引用，
+      // 外链会生成浏览器无法解析的裸模块并让整个 SPA 启动失败。
       external: [
         '@pierre/diffs/react',
-        'react-pdf',
         'write-excel-file/browser',
       ],
       output: {

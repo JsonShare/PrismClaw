@@ -54,6 +54,8 @@ class WebDeps:
     scheduler_store: SchedulerStoreProtocol | None = None
     scheduler_engine: SchedulerEngineProtocol | None = None
     scheduler_dispatch_queue: Any = None
+    # 消息中心（公告 + 已读状态），PostgreSQL 实现
+    notification_store: Any = None
     # auth 相关
     user_repository: Any = None
     apply_settings_fn: Any = (

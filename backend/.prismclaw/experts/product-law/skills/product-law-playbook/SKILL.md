@@ -2,7 +2,7 @@
 name: product-law-playbook
 name_zh: 产品合规专家执业资料
 description: >
-  本包的执业资料索引：命令流程、执业档案模板、子代理参考定义、MCP 配置记录与领域文档，按主题按需读取。触发条件：需要查阅冷启动访谈、发布审查流程、风险校准、营销主张立场、八类审查框架或法规时效清单时。不适用于直接产出结论——具体交付走 product-compliance-workflow 与 feature-risk-assessment。命令仅作流程参考，不注册为斜杠命令。
+  本包的执业资料索引：命令流程、执业档案模板、子代理参考定义、MCP 配置记录与领域文档，按主题按需读取。触发条件：需要查阅发布审查流程、风险校准、营销主张立场、八类审查框架或法规时效清单时。不适用于直接产出结论——具体交付走 product-compliance-workflow 与 feature-risk-assessment。命令仅作流程参考，不注册为斜杠命令。
 category: 产品合规专家
 ---
 

@@ -6,11 +6,11 @@
 # 构建上下文是**仓库根**（context: ../..）：片段文件的相对路径按片段自身
 # 目录解析，不是按入口文件。
 #
-# MCP 依赖（depends_on）由生成器汇总在 ../mcp-servers/deps.single.yaml，
+# MCP 依赖（depends_on）由生成器汇总在 ../mcp/deps.single.yaml，
 # 这里 include 进来即可；新增 MCP 不需要改本文件。
 
 include:
-  - path: ../mcp-servers/deps.single.yaml
+  - path: ../mcp/deps.single.yaml
 
 services:
   prismclaw:
@@ -18,9 +18,7 @@ services:
       context: ../..
       dockerfile: deploy/app/Dockerfile
     image: prismclaw:latest
-    # 只绑 127.0.0.1：生产（单机与多 Worker 都一样）的唯一对外入口是宿主机
-    # nginx，应用端口不对公网暴露。本地开发由 scripts/dev/static-server.mjs
-    # 模拟同一层代理，直连 127.0.0.1:8000 调试。
+    # 只绑 127.0.0.1：对外入口只有宿主机 nginx（本地开发由 scripts/dev/static-server.mjs 模拟）
     ports:
       - "127.0.0.1:8000:8000"
     environment:

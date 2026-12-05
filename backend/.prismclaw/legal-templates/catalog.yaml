@@ -1,0 +1,187 @@
+# 法律 / 商业文书模板：编译分发配置
+#
+# 事实源：本目录 14 个分类子目录下的全部 .md（不含 README / INDEX / COVERAGE / catalog）；份数以编译输出为准。
+# 消费者：scripts/compile/legal_templates.py
+# 产物：  backend/.prismclaw/experts/<包>/references/templates/<分类>/<模板>.md
+#         同目录 index.md（分组索引）与 templates.manifest.json（hash 门禁）
+#         起草技能目录下 references/central-index.md（精简索引，供 doc_inline 内联）
+#
+# 设计口径（2026-12-02 用户要求「所有模板全部引入专家团、专家内，且分组便于索引」）：
+#   - 落点统一为包级 references/templates/，12 个法律包（含专家团）完全一致，无兼容分支。
+#     技能目录只放编译生成的精简索引，不复制模板正文；正文靠 read 按 assets 绝对路径按需取。
+#   - 包内按「分类」二级目录分组，index.md 按分组列全量条目，一处可查全包。
+#   - 同一份模板可复制到多个包：每包独立完整、运行时不跨包引用，重复副本是设计而非耦合。
+#   - 中心库只配置分发路径并覆盖包内 references/templates/；专家包不记录中心库路径，也不反向依赖中心库。
+#   - 既有 skills/*/references/templates/ 下的自编模板保留原位，仅在 index.md 单列，不覆盖、不消歧。
+version: 1
+
+source:
+  root: backend/.prismclaw/legal-templates
+  exclude: [README.md, INDEX.md, COVERAGE.md, catalog.yaml]
+
+target:
+  root: backend/.prismclaw/experts
+  templates_dir: references/templates
+  index_file: index.md
+  manifest_file: templates.manifest.json
+
+# 14 个分类 → 目标单专家包
+category_packages:
+  民事诉讼:       [litigation-law, legal-clinic]
+  执行与保全:     [litigation-law]
+  程序申请:       [litigation-law]
+  特殊程序:       [litigation-law]
+  行政诉讼:       [litigation-law, regulatory-law]
+  刑事:           [litigation-law]
+  商事合同:       [contract-law, corporate-law, ip-law, product-law]
+  企业函件:       [corporate-law, contract-law]
+  委托授权:       [contract-law, corporate-law]
+  婚姻家庭:       [legal-clinic, contract-law]
+  劳动用工:       [employment-law]
+  个人债务:       [legal-clinic, litigation-law]
+  法律报告:       [legal-clinic, law-trainee, ai-law, privacy-law, regulatory-law]
+  律所与咨询管理: [legal-clinic, law-trainee, ai-law]
+
+# 专家团：全量 14 个分类副本，按分组目录组织 + 包级分组索引
+full_copy_packages: [legal-team]
+
+# ---- v3: 暗示语 → 模板 显式映射（R5 编译期断言的唯一事实源）----
+# key = 前端 DOC_TEMPLATES 的 docType；hint = 收尾句中文书名；template = 中心库相对路径。
+# 一对多（同名异文）靠显式 template 消歧，不靠改名；coverage: full | generic | missing。
+hint_map:
+  "民事起诉状":
+    hint: "民事起诉状"
+    template: "民事诉讼/民事起诉状.md"
+    coverage: full
+  "民事答辩状（一审）":
+    hint: "民事答辩状"
+    template: "民事诉讼/民事答辩状.md"
+    coverage: generic
+  "民事代理词（一审）":
+    hint: "民事代理词（一审）"
+    template: "民事诉讼/民事代理词（一审）.md"
+    coverage: full
+  "民事反诉状":
+    hint: "民事反诉状"
+    template: "民事诉讼/民事反诉状.md"
+    coverage: full
+  "行政起诉状":
+    hint: "行政起诉状"
+    template: "行政诉讼/行政起诉状.md"
+    coverage: full
+  "行政复议申请书":
+    hint: "行政复议申请书"
+    template: "行政诉讼/行政复议申请书.md"
+    coverage: full
+  "刑事自诉状":
+    hint: "刑事自诉状"
+    template: "刑事/刑事自诉状.md"
+    coverage: full
+  "管辖权异议申请书":
+    hint: "管辖权异议申请书"
+    template: "程序申请/管辖权异议申请书.md"
+    coverage: full
+  "延期举证申请书":
+    hint: "延期举证申请书"
+    template: "程序申请/延期举证申请书.md"
+    coverage: full
+  "证据清单":
+    hint: "证据清单"
+    template: "民事诉讼/证据清单.md"
+    coverage: full
+  "民事答辩状（二审）":
+    hint: "民事答辩状（二审）"
+    template: "民事诉讼/民事答辩状（二审）.md"
+    coverage: full
+  "民事上诉状":
+    hint: "民事上诉状"
+    template: "民事诉讼/民事上诉状.md"
+    coverage: full
+  "民事代理词（二审）":
+    hint: "民事代理词（二审）"
+    template: "民事诉讼/民事代理词（二审）.md"
+    coverage: full
+  "行政上诉状":
+    hint: "行政上诉状"
+    template: "行政诉讼/行政上诉状.md"
+    coverage: full
+  "民事再审申请书":
+    hint: "民事再审申请书"
+    template: "民事诉讼/民事再审申请书.md"
+    coverage: full
+  "执行申请书":
+    hint: "执行申请书"
+    template: "执行与保全/执行申请书（执行实施）.md"
+    coverage: generic
+  "强制执行异议申请书":
+    hint: "强制执行异议申请书"
+    template: "执行与保全/强制执行异议申请书.md"
+    coverage: full
+  "律师函":
+    hint: "律师函"
+    template: "企业函件/律师函.md"
+    coverage: full
+  "法律意见书（民事）":
+    hint: "民事法律意见书"
+    template: "法律报告/民事法律意见书.md"
+    coverage: full
+  "法律意见书（非诉）":
+    hint: "非诉法律意见书"
+    template: "法律报告/非诉法律意见书.md"
+    coverage: full
+  "诉前财产保全申请书":
+    hint: "诉前财产保全申请书"
+    template: "执行与保全/诉前财产保全申请书.md"
+    coverage: full
+  "诉前证据保全申请书":
+    hint: "诉前证据保全申请书"
+    template: "执行与保全/诉前证据保全申请书.md"
+    coverage: full
+  "诉中财产保全申请书":
+    hint: "诉中财产保全申请书"
+    template: "执行与保全/诉中财产保全申请书.md"
+    coverage: full
+  "诉中证据保全申请书":
+    hint: "诉中证据保全申请书"
+    template: "执行与保全/诉中证据保全申请书.md"
+    coverage: full
+
+# ---- v3: 要素式 43 案由 × subType = 77 组合，按 subType 规则化标注 coverage ----
+# 不逐条手写 77 行；R5 断言用 element.ts 的真实组合数校验覆盖。
+element_coverage:
+  sub_type_rules:
+    "起诉状": { template: "民事诉讼/民事起诉状.md", coverage: generic }
+    "答辩状": { template: "民事诉讼/民事答辩状.md", coverage: generic }
+    "自诉状": { template: "刑事/刑事自诉状.md", coverage: generic }
+    "申请书": { template: "执行与保全/执行申请书（执行实施）.md", coverage: generic }
+
+# ---- v3: 7 组同名异文的稳定 ID（写在各自 frontmatter 的 asset_id）----
+duplicate_asset_ids:
+  - path: "民事诉讼/实现担保物权申请书.md"
+    asset_id: "civil-realize-security-interest"
+  - path: "特殊程序/实现担保物权申请书.md"
+    asset_id: "special-realize-security-interest"
+  - path: "律所与咨询管理/尽职调查报告.md"
+    asset_id: "firm-due-diligence-report"
+  - path: "法律报告/尽职调查报告.md"
+    asset_id: "report-due-diligence-report"
+  - path: "执行与保全/强制执行申请书.md"
+    asset_id: "exec-compulsory-enforcement"
+  - path: "民事诉讼/强制执行申请书.md"
+    asset_id: "civil-compulsory-enforcement"
+  - path: "民事诉讼/民事上诉状.md"
+    asset_id: "civil-appeal-main"
+  - path: "民事诉讼/民事上诉状（开源库）.md"
+    asset_id: "civil-appeal-opensource"
+  - path: "民事诉讼/民事答辩状.md"
+    asset_id: "civil-answer-main"
+  - path: "民事诉讼/民事答辩状（开源库）.md"
+    asset_id: "civil-answer-opensource"
+  - path: "商事合同/法律意见书.md"
+    asset_id: "contract-legal-opinion"
+  - path: "法律报告/法律意见书.md"
+    asset_id: "report-legal-opinion"
+  - path: "民事诉讼/财产保全申请书.md"
+    asset_id: "civil-preservation-main"
+  - path: "民事诉讼/财产保全申请书（开源库）.md"
+    asset_id: "civil-preservation-opensource"

@@ -20,7 +20,7 @@
  *
  * 用法：
  *   node scripts/compile/domains-registry.mjs
- *   PRISMCLAW_DOMAINS=medical node scripts/compile/domains-registry.mjs
+ *   PRISMCLAW_DOMAINS=legal node scripts/compile/domains-registry.mjs
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs'
@@ -278,7 +278,9 @@ function generateManifestPy(domain) {
     '"""自动生成 — 由 scripts/compile/domains-registry.mjs 从 domains.yaml 生成。',
     `域: ${domain.key} | ⚠ 请勿手动修改！"""`,
     '',
-    'from prismclaw.schema.services.domain import DomainManifest, MenuEntry, PageEntry',
+    `from prismclaw.schema.services.domain import DomainManifest, MenuEntry${
+      pagesLines.length > 0 ? ', PageEntry' : ''
+    }`,
     '',
     'MANIFEST = DomainManifest(',
     `    key="${domain.key}",`,

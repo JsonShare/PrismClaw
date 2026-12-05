@@ -228,7 +228,7 @@ async def _run_chat(state: ConnectionState, msg: ChatSendMessage):
 关键机制：
 - **正文 = 终态轮**：所有 `TextChunk` 即时推送 `chat.delta`（带 `segmentId`，零缓冲）。正文只呈现「运行结束时仍在进行的那一轮」的文本；轮次一旦结束（下一轮 `llm_start`）或出现工具调用，其文本即属过程过语，只进执行时间线。`Done` 的 `final_message` 直接取引擎 `complete_no_tool_turn` 落库的终态轮内容，Web 层不再把流式片段拼成第二条真相源。
 - **chat.done 指数退避**：覆盖 WS 短暂断开（退避序列 0.5, 1, 2, 4, 6, 8, 10, 15s，共 8 次）
-- **交付物确定策略**：仅 LLM 通过 `present_files` 主动声明的文件才展示；自动扫描 `outbox/` 仅用于验证
+- **交付物确定策略**：优先 LLM 通过 `present_files` 主动声明的文件，并与本轮 `ArtifactScanner` 扫到的 `outbox/` 增量取交集（交集为空时退回声明列表）；未声明时以本轮 `outbox/` 增量兜底。最终一律按磁盘 `is_file()` 过滤，不存在的文件不进入 `event:outbox`。
 
 ### Session 队列（chat_protocol.py）
 
@@ -339,6 +339,7 @@ class WebDeps:
     gateway_router: Any
     mcp_manager: Any
     user_repository: Any
+    notification_store: NotificationStoreProtocol | None  # 消息中心公告与已读状态
     # 函数引用（消除 delivery 层直接 import engine 内部）
     apply_settings_fn: Any
     cleanup_working_dir_fn: Any
@@ -371,6 +372,10 @@ GET    /workspaces           # 列出用户工作区
 POST   /workspaces           # 创建工作区
 DELETE /workspaces/{id}      # 删除工作区
 GET    /workspaces/outbox   # 聚合交付物文件
+
+# notifications.py — notifications_router（由 web_router 挂载到 /api）
+GET    /notifications?limit=20&offset=0  # 公告分页；返回全量 unread 与 has_more
+POST   /notifications/read-all           # 当前用户全部公告标记已读
 
 # experts.py — experts_router
 GET    /experts                                   # 专家包目录（含 members / quickPrompts）
@@ -489,6 +494,54 @@ POST /files/upload
     → 返回 uploaded + skipped 列表
 ```
 
+### 业务域 handoff 与文件上传不变量
+
+业务域把任务交给核心会话页时，使用前端公开 handoff 通道，不直接调用本层的聊天 HTTP/WS 接口，也不自行上传任务文件。
+
+```text
+业务域选择 File + 组装参数
+  → submitHandoff({ files, workspaceId, expertId, skillIds, autoSend, onComplete })
+  → 核心校验技能
+  → 按目标 workspaceId 创建会话
+  → 原子切换工作区 / 会话 / 预填
+  → ChatArea 调用 POST /api/files/upload?workspace_id=<会话工作区>&session_id=<新会话>
+  → 填充文本、专家、技能
+  → autoSend 时走普通 chat.send 链路
+```
+
+必须保持以下不变量：
+
+1. **先建会话，后上传**：上传查询参数必须带本会话 `session_id`，否则后端可能创建临时会话，文件与对话会话错配。
+2. **工作区同源**：上传的 `workspace_id`、会话绑定工作区、`chat.send` 的 `workspace_id` 必须一致；后端按会话工作区解析附件路径。
+3. **域不落盘**：业务域只做文件选择与本地校验，不调用上传接口、不保存上传三态、不拼装 `FileBlock.path`。
+4. **终态回传**：核心在 `committed` 时回传 `sessionId / workspaceId / title`；技能失败、建会话失败、上下文取消或被新交接取代时分别回传失败或取消终态，且只回调一次。
+5. **取消清理**：等待技能或建会话期间上下文失效，旧交接不得继续提交；已创建但未提交的空会话必须删除。
+6. **协议分层**：handoff 使用 `files?: File[]`，不再保留旧 `attachments` 字段；消息协议中的 `AttachmentBlock[]` 仍由核心在发送时生成，两者不是同一层契约。
+
+完整字段与前端时序见 [业务域分包标准范本 · §5.6](../biz_domain/domain-package-template.md)。
+
+### 合同审查最终交付物的落点与边界
+
+确定性产物生成不属于业务域，也不属于本层 HTTP/WS 路由：它位于 `engine/toolkit/office/review_delivery.py`，由会话内技能通过 `bash` 调用 CLI 执行，产物写入会话 `outbox/<audit_id>/`。
+
+```text
+上传原件（inbox/，只读）
+  → 一次审查一个 audit job；粘贴文本只出意见书
+  → 技能审查，输出 tool_results/<audit_id>/findings.json
+  → CLI 解析锚点并在原件副本上落痕
+  → outbox/<audit_id>/<原件名>_审阅修订版.docx / _审阅批注版.pdf / _审查意见书.md
+  → present_files 声明 → event:outbox → 右侧交付物面板
+```
+
+边界：
+
+1. **域不产产物**：`frontend/subpackages/legal/` 只做内容收集、参数组装与 handoff，不生成 Word/PDF、不建结果页、不轮询、不导出。
+2. **原件只读**：CLI 以字节读入原件，产出后校验 SHA-256 未变；产物写 `outbox/<audit_id>/`，中间报告写 `tool_results/<audit_id>/`。
+3. **不声明半成品**：`present_files` 的 `files` 只列出 `outbox/<audit_id>/` 中已存在的文件；全部 finding 无法落痕时只产出审查意见书。本层对不存在路径按 `is_file()` 过滤。
+4. **不进 PrismDoc 实体链**：产物为 `.docx`/`.pdf`/`.md`，不写 `.pdoc`，不触发 `materialize_prismdoc`。
+5. **Word 与 PDF 语义不等价**：`.docx` 是原生修订（`w:ins`/`w:del`，可接受/拒绝）；`.pdf` 仅为高亮 + 便签批注，无原生修订语义，必须向用户说明。
+6. **输入形式不写死**：文件模式落痕，粘贴文本模式只出意见书；audit_id 由 shell 真实环境生成并回显，不由模型编造时间戳。
+
 ### 应用启动编排流
 
 ```
@@ -520,6 +573,8 @@ _lifespan(app)
 | `GET/POST /api/files/*` | HTTP | 文件操作（列表/读取/上传/搜索/导出等） |
 | `GET/POST/DELETE /api/workspaces*` | HTTP | 工作区管理 |
 | `GET /api/workspaces/outbox` | HTTP | 聚合交付物文件 |
+| `GET /api/notifications` | HTTP | 消息中心公告分页（含全量未读数） |
+| `POST /api/notifications/read-all` | HTTP | 当前用户全部公告标记已读 |
 | `GET /metrics` | HTTP | Prometheus 指标 |
 
 ## 依赖关系

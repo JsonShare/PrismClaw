@@ -5,7 +5,7 @@
         dev-cloud build-cloud run-cloud stop-cloud \
         docker-build docker-run docker-stop docker-logs \
         mcp-dev mcp-test mcp-http \
-        mcp-law-dev mcp-law-test mcp-law-corpus \
+        mcp-law-http mcp-law-test mcp-law-corpus mcp-law-index \
         test
 
 help:
@@ -29,7 +29,8 @@ help:
 	@echo "  ================ china-law-mcp (conda pyclaw) ================"
 	@echo "    make mcp-law-corpus    拉取语料到 ~/.prismclaw/database (两份克隆)"
 	@echo "    make mcp-law-test      运行 china-law-mcp 单测"
-	@echo "    make mcp-law-dev       以 stdio 启动 (18 个工具，官方实现)"
+	@echo "    make mcp-law-http      以 streamable-http 启动 (:9003，核心 Agent 与法律知识库页共用)"
+	@echo "    make mcp-law-index     构建/增量更新全文索引（缺失时全量，约 8 分钟）"
 	@echo ""
 	@echo "  ================ 测试 ================"
 	@echo "    make test              全量单测"
@@ -65,6 +66,9 @@ mcp-http:
 # 跑的是官方 server 的只读副本（mcp_servers/china-law-mcp/vendor/global-law），18 个工具。
 # 语料是 global-law 克隆：CLM_GLOBAL_LAW_ROOT 指向它，make mcp-law-corpus 可拉取。
 # 依赖安装（一次性）: conda run -n pyclaw pip install -e mcp_servers/china-law-mcp
+#
+# 只起一份 HTTP 实例：核心 Agent（backend/configs/mcp.json）与法律知识库页
+# （backend/src/subpackages/legal）都连它，不再各自拉 stdio 子进程。
 
 LAW_MCP_DIR := mcp_servers/china-law-mcp
 LAW_PY := conda run -n pyclaw python
@@ -82,12 +86,23 @@ mcp-law-corpus:
 mcp-law-test:
 	cd $(LAW_MCP_DIR) && PYTHONPATH=src $(LAW_PY) -m pytest -q
 
-mcp-law-dev:
-	cd $(LAW_MCP_DIR) && PYTHONPATH=src $(LAW_PY) -m china_law_mcp
+# 索引与语料同级：$(DB_DIR)/law-fts/law-fts.db（用户指定的硬约束）。
+# 索引缺失时 build 自动全量；已存在则按 git diff 增量（秒级）。
+# 日常由 start-local.sh 的 `--ensure` 后台对齐，这个目标用于手动补建/排障。
+mcp-law-index:
+	cd $(LAW_MCP_DIR) && $(LAW_PY) -m china_law_mcp.index.build
+
+# 本地只绑 127.0.0.1：该实例只服务本机后端，不对外暴露（容器部署另见 deploy/mcp）。
+mcp-law-http:
+	cd $(LAW_MCP_DIR) && PYTHONPATH=src $(LAW_PY) -m china_law_mcp \
+		--transport http --host 127.0.0.1 --port 9003
 
 # ---------- 云端 Web 部署 (FastAPI + React) ----------
 
 dev-cloud:
+	@echo "提示：法律检索需要先单独起一份 MCP HTTP 实例（核心 Agent 与知识库页共用）："
+	@echo "  终端 0: make mcp-law-http"
+	@echo ""
 	@echo "提示：请在两个终端分别运行:"
 	@echo "  终端 1: cd backend && uvicorn prismclaw.app:create_app --factory --reload --port 8000"
 	@echo "  终端 2: cd frontend && npm run dev"

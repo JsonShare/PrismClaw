@@ -1,0 +1,456 @@
+/* ============================================================
+   legal 域 · 法律工具页样式
+   ------------------------------------------------------------
+   与起草页 / 知识库页共用一套视觉语言，数值全部取自：
+
+     styles/legal.css（起草页，来自设计稿）
+
+   颜色只用 `.legal-page` 上已有的 `--legal-*` 令牌，不再派生第二套，
+   这样暗色主题自动跟随。作用域收在 `.tl-page` 下，避免与 `.kb-*`
+   和起草页的 `.legal-*` 互相污染。
+
+   刻意不用 Tailwind / shadcn：本项目没有这两个依赖，引入等于为几个
+   输入框多背一套构建链。
+   ============================================================ */
+
+.tl-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--legal-bg);
+}
+
+/* 工具页比起草页宽：要放下三段并排的结果卡与 9 列冲抵表 */
+.tl-stage {
+  max-width: 960px;
+}
+
+/* 工具卡片网格。页签样式走三页共用的 .legal-seg（见 legal.css），
+   这里的上间距由内容自己给，不依赖页签的下边距。 */
+.tl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 14px;
+  margin-top: 24px;
+}
+.tl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 20px 22px;
+  border: 1px solid #e5e6eb;
+  border-radius: 10px;
+  background: var(--legal-surface);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s,
+    transform 0.16s;
+}
+.tl-card:hover {
+  border-color: var(--legal-accent-border);
+  box-shadow: 0 6px 18px rgba(57, 106, 246, 0.09);
+  transform: translateY(-1px);
+}
+.tl-card:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 2px;
+}
+/* 卡片图标：32×32 色块，与文书起草页的卡片色块同尺寸同色相，
+   色值取 legal.css 的公共 .tone--* 变量。 */
+.tl-card__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--tone-bg, var(--legal-accent-soft));
+  color: var(--tone-fg, var(--legal-accent-2));
+}
+.tl-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #1d2129;
+}
+.tl-card__desc {
+  font-size: 13px;
+  line-height: 20px;
+  color: #86909c;
+}
+
+/* ── 工具面板头：返回按钮单起一行，标题在下一行 ──
+   之前返回按钮与标题同排、靠 margin-top 硬凑基线，28px 按钮和 24px 行高
+   的标题怎么调都对不齐。改为上下两行，两者各自左对齐，不再需要对齐微调。 */
+.tl-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.tl-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  font-size: 13px;
+  color: #4e5969;
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+.tl-back:hover {
+  border-color: var(--legal-accent-2);
+  color: var(--legal-accent-2);
+}
+.tl-head__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #1d2129;
+}
+
+/* ── 面板容器 ── */
+.tl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ── 表单 ── */
+.tl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: var(--legal-surface);
+  border: 1px solid #e5e6eb;
+  border-radius: 10px;
+}
+.tl-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.tl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tl-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: #4e5969;
+}
+
+.tl-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tl-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  color: #1d2129;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.tl-input::placeholder {
+  color: #a8aeba;
+}
+.tl-input:focus {
+  outline: 0;
+  border-color: var(--legal-accent-2);
+  box-shadow: 0 0 0 3px var(--legal-accent-soft);
+}
+.tl-input-wrap .tl-input {
+  padding-right: 46px;
+}
+.tl-input-suffix {
+  position: absolute;
+  right: 11px;
+  font-size: 12px;
+  color: #a8aeba;
+  pointer-events: none;
+}
+
+/* 分段选择 chip */
+.tl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tl-chip {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  font-size: 13px;
+  color: #4e5969;
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    background-color 0.14s,
+    color 0.14s;
+}
+.tl-chip:hover {
+  border-color: var(--legal-accent-border);
+  color: var(--legal-accent-2);
+}
+.tl-chip.is-active {
+  border-color: var(--legal-accent-2);
+  background: var(--legal-accent-soft);
+  color: var(--legal-accent-2);
+  font-weight: 500;
+}
+
+/* ── 结果卡 ── */
+.tl-result {
+  padding: 20px;
+  background: var(--legal-surface);
+  border: 1px solid #e5e6eb;
+  border-radius: 10px;
+}
+.tl-result__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f0f1f4;
+}
+.tl-result__label {
+  font-size: 13px;
+  color: #4e5969;
+}
+.tl-result__value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--legal-navy);
+  font-variant-numeric: tabular-nums;
+}
+.tl-result__value em {
+  margin-left: 3px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  color: #86909c;
+}
+
+/* 逐段算式 */
+.tl-steps {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tl-steps li {
+  position: relative;
+  padding-left: 20px;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: #4e5969;
+  font-variant-numeric: tabular-nums;
+}
+.tl-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f2f4f7;
+  color: #86909c;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* 结果概要（月数 / 基数 / 封顶标记） */
+.tl-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: #4e5969;
+}
+.tl-facts b {
+  color: #1d2129;
+  font-variant-numeric: tabular-nums;
+}
+.tl-facts__flag {
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: var(--legal-warn-bg);
+  color: var(--legal-warn-text);
+  font-size: 11.5px;
+}
+
+/* 并列结果 */
+.tl-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+.tl-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tl-sub__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #1d2129;
+}
+
+/* 提示条 */
+.tl-warn {
+  padding: 10px 14px;
+  border: 1px solid var(--legal-warn-border);
+  border-radius: 8px;
+  background: var(--legal-warn-bg);
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--legal-warn-text);
+}
+
+/* ── 还款记录 ── */
+.tl-repay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tl-repay__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.tl-repay__del {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  font-size: 13px;
+  color: #86909c;
+  cursor: pointer;
+  transition:
+    border-color 0.14s,
+    color 0.14s;
+}
+.tl-repay__del:hover:not(:disabled) {
+  border-color: #f53f3f;
+  color: #f53f3f;
+}
+.tl-repay__del:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tl-add {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px dashed #d5d8de;
+  border-radius: 6px;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--legal-accent-2);
+  cursor: pointer;
+  transition: border-color 0.14s;
+}
+.tl-add:hover {
+  border-color: var(--legal-accent-2);
+}
+
+/* ── 冲抵明细表 ── */
+.tl-table-wrap {
+  margin-top: 14px;
+  overflow-x: auto;
+  border: 1px solid #eff0f3;
+  border-radius: 8px;
+}
+.tl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tl-table th {
+  padding: 9px 10px;
+  background: #f7f9fc;
+  border-bottom: 1px solid #eff0f3;
+  font-weight: 500;
+  color: #4e5969;
+  text-align: right;
+}
+.tl-table th:first-child,
+.tl-table th:nth-child(2) {
+  text-align: left;
+}
+.tl-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #f5f6f8;
+  color: #1d2129;
+  text-align: right;
+}
+.tl-table td:first-child,
+.tl-table td:nth-child(2) {
+  text-align: left;
+}
+.tl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tl-table__date {
+  color: #4e5969;
+}
+
+/* ── 窄屏 ── */
+@media (max-width: 720px) {
+  .tl-grid2,
+  .tl-repay__row {
+    grid-template-columns: 1fr;
+  }
+  .tl-result__value {
+    font-size: 20px;
+  }
+}

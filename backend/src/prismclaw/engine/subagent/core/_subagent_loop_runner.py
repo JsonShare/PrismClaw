@@ -1,19 +1,13 @@
-"""Subagent 侧 run_loop 骨架适配器（P3b 步骤 2）。
+"""子代理的 run_loop 骨架适配器。
 
-将 LoopMixin._loop 的手写 while 循环迁移到 engine/execution/loop.run_loop 骨架，
-行为由 tests/engine/subagent/test_loop_characterization.py 的 parity 基准锁定
-（断言逐字不变）。
+骨架在固定相位调用 ``should_continue``：
+- 轮顶（``stream_llm`` 入口）处理 abort 与墙钟，先于下一次 LLM 调用
+- 轮底（post）处理 break_flag 与轮次预算
 
-骨架语义（0a 冒烟实证，见 tests/engine/execution/loop/test_run_loop_minimal.py）：
-- preflight should_continue 在 LLM 调用之后、iteration 递增之前运行
-  事件用 ``LoopEvent(site=...)`` 声明位置，裁决返回 ``Decision``
-- 骨架自身无 abort/墙钟感知 → 终局检查放在 stream_llm 入口（对齐现实现
-  轮顶检查 L50-62，发生在下一次 LLM 调用之前）
-- 消费至枯竭或异常，从不 break → 无需 aclose
-
-turns 映射（现实现 turns 在 tool_calls 判断前自增；骨架 iteration 在轮底自增）：
-- 自然完成 / break_flag / max_turns / dispatch 前超时 → turns = iteration + 1
-- LLM 调用前 abort / 超时 → turns = iteration
+轮次与墙钟预算统一由 ``BudgetPolicy`` 裁决（与主循环同一实现）。
+``LoopState`` 承载消耗量：steps 在 stream 入口自增，因此 post 看到的是
+「本轮已计入」的值。触顶在 post 相位 TERMINATE；最后一轮在 system 注入
+``final_turn`` 指令，逼模型输出最终结论。
 """
 
 from __future__ import annotations
@@ -24,7 +18,24 @@ import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.execution.control.kernel import Decision, LoopEvent
+from prismclaw.engine.execution.checkpoint.models import LoopState
+from prismclaw.engine.execution.control.budget import (
+    BudgetConfig,
+    BudgetDecision,
+    BudgetPhase,
+    BudgetPolicy,
+    BudgetState,
+    BudgetStopReason,
+    DirectiveAudience,
+)
+from prismclaw.engine.execution.control.budget import (
+    render as _render_directives,
+)
+from prismclaw.engine.execution.control.kernel import (
+    Decision,
+    LoopEvent,
+    budget_terminal_reason,
+)
 from prismclaw.engine.execution.dispatch.pipeline import LLMStreamError
 from prismclaw.engine.execution.loop.agent_loop import run_loop
 from prismclaw.engine.execution.loop.types import (
@@ -53,16 +64,16 @@ logger = logging.getLogger(__name__)
 _OUTCOME_BY_CAUSE = {
     "natural": "success",
     "break_flag": "success",
-    "max_turns": "max_turns_exceeded",
+    "budget_iterations": "budget_exhausted",
+    "budget_seconds": "timeout",
     "aborted": "aborted",
     "timeout": "timeout",
     "blocked": "failed",
 }
-
 _TERMINAL_STATUS = {
     "success": "completed",
     "aborted": "aborted",
-    "max_turns_exceeded": "failed",
+    "budget_exhausted": "truncated",
 }
 
 
@@ -72,29 +83,38 @@ async def run_subagent_turn_loop(
     messages: list[dict[str, Any]],
     system_prompt: str,
     model: str,
-    max_turns: int,
-    timeout_s: float,
+    budget: BudgetConfig,
     tool_surface: SettledSubagentToolSurface,
     tool_schemas: list[dict[str, Any]],
     sub_ctx: ToolContext,
     parent_ctx: ToolContext,
     manifest: AgentManifest,
 ) -> tuple[str, int, dict[str, int]]:
-    """Run the canonical sub-agent turn loop on the shared run_loop skeleton.
+    """在共享 run_loop 骨架上驱动子代理：预算统一走 ``BudgetPolicy``。
 
-    返回 (outcome, turns, usage_acc)；outcome 字符串与旧 _loop 完全一致。
+    返回 (outcome, turns, usage_acc)。触顶 outcome 为 ``budget_exhausted``
+    （轮次耗尽）或 ``timeout``（墙钟耗尽）。
     """
     emitter = instance._resolve_progress_emitter(sub_ctx, manifest)
     run_context = getattr(instance, "_run_context", None)
     loop_started_at = time.monotonic()
-    # timeout_s <= 0 表示「无墙钟上限」（fork 子代理沿用主流程哲学）：
-    # deadline 置 None，整个循环不检查时间。fork 场景通常 max_turns 也为 0，
-    # 此时退出条件仅剩 abort / 正常完成 / 单工具时限。
-    deadline = (loop_started_at + timeout_s) if timeout_s > 0 else None
+    # 预算状态：LoopState 只装消耗量，started_at 是策略的时间原点。
+    loop_state = LoopState(started_at=loop_started_at)
+    policy = BudgetPolicy(budget)
+    max_turns = budget.max_steps or 0
+    # 绝对墙钟截止：与策略的 origin 同源（started_at + max_seconds）。
+    deadline = (loop_started_at + budget.max_seconds) if budget.max_seconds is not None else None
     # 骨架终止原因与末轮计数：cause 由 should_continue / stream_llm 入口写入
     end: dict[str, Any] = {"cause": None, "turns": 0, "llm_turn": None}
 
     state = RunLoopState(tool_ctx=sub_ctx)
+
+    def _budget_decision(phase: BudgetPhase) -> BudgetDecision:
+        return policy.evaluate(
+            BudgetState.of(loop_state),
+            phase=phase,
+            now=time.monotonic(),
+        )
 
     async def prepare_next_turn(s: RunLoopState) -> None:
         if run_context is None:
@@ -102,7 +122,7 @@ async def run_subagent_turn_loop(
         s.pending_messages.extend(await run_context.collect_pending_messages())
 
     async def stream_llm(s: RunLoopState) -> AsyncIterator[None]:
-        # 轮顶终局检查（对齐现实现 L50-62：abort / 墙钟，均在 LLM 调用之前）
+        # 轮顶终局检查：abort 与墙钟都在 LLM 调用之前
         if sub_ctx.abort.is_set():
             end["cause"], end["turns"] = "aborted", s.iteration
             s.llm_outcome = LLMStreamError(
@@ -113,7 +133,7 @@ async def run_subagent_turn_loop(
             )
             return
             yield  # pragma: no cover — 使本函数成为 async generator
-        if deadline is not None and deadline - time.monotonic() <= 0:
+        if _budget_decision(BudgetPhase.PREPARE).stop_reason is BudgetStopReason.HARD_SECONDS:
             logger.warning(
                 "AgentInstance '%s' exhausted time budget before LLM call.",
                 manifest.name,
@@ -142,7 +162,7 @@ async def run_subagent_turn_loop(
                 return
                 yield  # pragma: no cover
 
-        # D1 advisory 预留通道（当前恒空；启用后 advisory 经此进下一轮上下文）
+        # 冲刷 run_context 收集的待办消息（用户补充 / 恢复消息）
         if s.pending_messages:
             messages.extend(dict(m) for m in s.pending_messages if isinstance(m, dict))
             s.pending_messages = []
@@ -158,12 +178,21 @@ async def run_subagent_turn_loop(
         )
         _t0 = time.monotonic()
         end["llm_turn"] = None  # 本轮 LLM 未完成；异常终态 turn 以此区分阶段
+        turn_no = s.iteration + 1
+        # 消耗自增与指令注入同一处：STREAM 相位看到的是本轮已计入的值。
+        loop_state.steps_spent += 1
+        _decision = _budget_decision(BudgetPhase.STREAM)
+        # 运行时 system 指令：只追加到 system，不动 messages。子代理面向父
+        # Agent（CALLER），无用户侧上下文预算。
+        request_system = system_prompt
+        for _d in _render_directives(_decision, audience=DirectiveAudience.CALLER):
+            request_system = f"{request_system}\n\n{_d.text}"
         try:
             response = await asyncio.wait_for(
                 instance._llm.complete(
                     request=PackedLLMRequest(
                         messages=messages,
-                        system=system_prompt,
+                        system=request_system,
                         context_payload=None,
                         cache_strategy={},
                     ),
@@ -202,7 +231,7 @@ async def run_subagent_turn_loop(
             s.iteration + 1,
             int((time.monotonic() - _t0) * 1000),
         )
-        end["llm_turn"] = s.iteration + 1  # 对齐旧实现：LLM 成功后 turns 即自增
+        end["llm_turn"] = s.iteration + 1
 
         usage = getattr(response, "usage", None)
         if usage is not None:
@@ -218,7 +247,6 @@ async def run_subagent_turn_loop(
             await run_context.persist_assistant(assistant_text, tool_calls)
         messages.append(assistant_msg)
 
-        turn_no = s.iteration + 1
         instance._emit_progress(
             emitter,
             sub_ctx=sub_ctx,
@@ -252,9 +280,9 @@ async def run_subagent_turn_loop(
             current_tool_summary=instance._summarize_tool_call(tool_calls),
             started_at=loop_started_at,
         )
-        # dispatch 前墙钟门（对齐现实现 L168-174：不打工具，assistant tool_calls
-        # 保持孤儿状态——现状语义，parity 保持）
-        if deadline is not None and deadline - time.monotonic() <= 0:
+        # dispatch 前墙钟门：超时不再执行工具，本轮 assistant tool_calls
+        # 保持未配对状态
+        if _budget_decision(BudgetPhase.STREAM).stop_reason is BudgetStopReason.HARD_SECONDS:
             logger.warning(
                 "AgentInstance '%s' exhausted time budget before tool dispatch.",
                 manifest.name,
@@ -329,9 +357,12 @@ async def run_subagent_turn_loop(
         if sub_ctx.should_break_after_results:
             end["cause"], end["turns"] = "break_flag", s.iteration + 1
             return Decision("COMPLETE", "subagent_break_flag")
-        if max_turns > 0 and s.iteration + 1 >= max_turns:
-            end["cause"], end["turns"] = "max_turns", s.iteration + 1
-            return Decision("COMPLETE", "subagent_max_turns")
+        # 轮次/墙钟预算统一由 BudgetPolicy 裁决（DECIDE 相位 = 轮底）。
+        _decision = _budget_decision(BudgetPhase.DECIDE)
+        if _decision.should_stop:
+            _reason = budget_terminal_reason(_decision.stop_reason)
+            end["cause"], end["turns"] = _reason.value, s.iteration + 1
+            return Decision("TERMINATE", f"subagent_{_reason.value}")
         return Decision("PROCEED", "ok")
 
     config = LoopConfig(

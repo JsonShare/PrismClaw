@@ -55,7 +55,6 @@ def _plan(
     )
     deps = SimpleNamespace(tools=registry, session_queue=object())
     return TurnPlanner().plan(
-        request=SimpleNamespace(complexity=None),
         deps=deps,
         turn_state=TurnState(),
         tool_ctx=SimpleNamespace(

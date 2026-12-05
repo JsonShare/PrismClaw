@@ -1,4 +1,5 @@
 import type { FileChange } from './file'
+import type { DocEvent, DocEventActor, DocEventKind, DocumentEnvelope, DocumentRef, NodePatch, ReviewBatchStatus } from './document'
 import type { DomainTaskEventPayload } from './tasks'
 import type { RunProjection, TimelineNode, TaskRuntimeProjection, TaskTimelinePayload } from './trajectory'
 
@@ -111,6 +112,8 @@ export interface MessageMetadata {
   outputFiles?: string[]
   /** 后端经 event:file_changes 注入的文件变更审阅数据（来自 ToolResult.metadata["file_change"]） */
   fileChanges?: FileChange[]
+  /** SessionTree document_ref 回放：文稿引用（4 个标量，不含正文） */
+  documentRefs?: DocumentRef[]
   interrupted?: boolean
 }
 
@@ -164,9 +167,45 @@ export interface WSClientChatSend {
   attachments?: AttachmentBlock[]
   trajectory?: string  // 'full', 'dry', or undefined (use env default)
   // 技能/插件/引用文件不单独下发：输入框卡片序列化为正文标记，正文是唯一真相源。
+  // 当前右栏打开的 PrismDoc（§5.3 / §16.4）：doc chip 走正文标记串，此字段只带
+  // 文档身份，供服务端注入 document-context；与段落引用无关，不放 MessageMetadata。
+  activeDocId?: string | null
+  // V2 §7.1：结算后看到的文稿 HEAD，服务端比对后注入 current / stale-client 标注。
+  docHeadRevision?: number
+  docHeadHash?: string
   // 客户端生成的消息标识：后端写入 user entry，sync 回传后用于本地气泡 re-key。
   client_message_id?: string
 }
+
+/**
+ * 跨页预填：核心页面（自动化页「通过对话创建」、业务域交接）跳转到会话页时携带的内容。
+ *
+ * store 只保存待消费载荷，不复制进本地 state；`ChatArea` 应用后回调
+ * `onPrefillConsumed` 清空，避免切走再切回时二次填充。
+ */
+export interface ComposerPrefill {
+  text: string
+  /** 自增序号：重复写入同一文本时也能触发消费 */
+  nonce: number
+  /** 业务域交接的目标会话；缺省时仅文本预填可应用于当前会话。 */
+  conversationId?: string
+  /** 业务域交接的目标工作区；与 conversationId 一起防止预填误落到其它会话。 */
+  workspaceId?: string
+  /**
+   * 业务域交接来的文件（浏览器 `File` 实例，尚未落盘）。
+   * 核心消费时上传到「会话绑定的工作区」，上传完成后转成 `FileBlock` 进入待发附件。
+   */
+  files?: File[]
+  /**
+   * 业务域预选的技能 id（文书起草用）。应用 prefill 时编码成 `<|skill|id|>` 标记
+   * 并入正文，等价于用户在咨询框选中技能后发送：后端从正文标记解析 designated_skills。
+   * 不存在的技能由核心的 skill scope 校验拦截，不在预填层假校验。
+   */
+  skillIds?: string[]
+  /** 为真时应用 prefill 后走发送按钮同一链路直接发送；缺省为 false（仅预填）。未就绪由 sendMessage 统一提示 */
+  autoSend?: boolean
+}
+
 
 export interface WSClientChatAbort {
   type: 'chat.abort'
@@ -262,6 +301,59 @@ export interface WSServerFileChanges {
   data: { message_id?: string; changes: FileChange[] }
 }
 
+/**
+ * PrismDoc 服务端方向事件（方案 §6.1）。
+ * 帧信封由后端 broadcast_to_user 统一构造为
+ * {type, conversation_id: null, seq: 0, ts, data}，业务数据全在 data 内；
+ * conversationId 也放 data 内（广播帧顶层为 null），前端据此定位会话。
+ */
+export interface WSServerDocumentCreated {
+  type: 'event:document.created'
+  conversation_id: string | null
+  data: {
+    conversationId: string
+    envelope: DocumentEnvelope
+    /** 首轮 pending 批次：create 提交的 envelope 里没有，由产出侧单独带。 */
+    batchId: string | null
+    title: string
+    schemaVersion: number
+  }
+}
+
+export interface WSServerDocumentCommitted {
+  type: 'document.committed'
+  conversation_id: string | null
+  data: {
+    conversationId: string
+    envelope: DocumentEnvelope
+    actor: DocEventActor
+    kind: DocEventKind
+    patches: NodePatch[]
+  }
+}
+
+export interface WSServerDocumentReview {
+  type: 'document.review'
+  conversation_id: string | null
+  data: {
+    conversationId: string
+    envelope: DocumentEnvelope
+    batchId: string
+    status: ReviewBatchStatus
+  }
+}
+
+export interface WSServerDocumentConflict {
+  type: 'document.conflict'
+  conversation_id: string | null
+  data: {
+    conversationId: string
+    envelope: DocumentEnvelope
+    headRevision: number
+    missedEvents: DocEvent[]
+  }
+}
+
 export interface WSServerTaskRuntime {
   type: 'task.runtime'
   conversation_id: string
@@ -311,6 +403,7 @@ export interface SubagentProgressItem {
     | 'completed'
     | 'failed'
     | 'aborted'
+    | 'truncated'
   current_tool: string | null
   active_skill_name?: string | null
   invoked_skill_names?: string[]
@@ -360,6 +453,10 @@ export type WSServerMessage =
   | WSServerQuestions
   | WSServerOutbox
   | WSServerFileChanges
+  | WSServerDocumentCreated
+  | WSServerDocumentCommitted
+  | WSServerDocumentReview
+  | WSServerDocumentConflict
   | WSServerTaskRuntime
   | WSServerTaskTimeline
   | WSServerRunSnapshot

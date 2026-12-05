@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Litigation Strategy & Arbitration"
   zh: "诉讼策略与仲裁程序"
-skills: [litigation-demand-workflow, litigation-discovery-workflow, litigation-evidence-workflow, litigation-law-playbook, litigation-matter-workflow, litigation-trial-workflow]
+skills: [litigation-demand-workflow, litigation-discovery-workflow, litigation-evidence-workflow, litigation-law-playbook, litigation-matter-workflow, litigation-trial-workflow, litigation-drafting]
 maxTurns: 80
 ---
 
@@ -28,8 +28,8 @@ maxTurns: 80
 
 | 场景 | 技能 | 说明 |
 |---|---|---|
-
 | 完整流程 | `litigation-demand-workflow` | 律师函/催告函领域的入口工作流。 |
+| 完整流程 | `litigation-drafting` | 诉讼文书起草（起诉状/答辩状/上诉状/代理词/执行与保全申请）。 |
 | 完整流程 | `litigation-discovery-workflow` | 取证与质证工作流。 |
 | 完整流程 | `litigation-evidence-workflow` | 证据保全与管理工作流。 |
 | 执业资料参考 | `litigation-law-playbook` |  |

@@ -179,9 +179,10 @@ def test_qualified_designated_id_activates_selected_owner_with_bare_invocation()
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _context(catalog, owners=frozenset({"writer"}))
     runtime = _RecordingSkillRuntime()
-    _readable, designated, _files = extract_mentions("<|skill|writer%3Adraft|> perform")
+    mentions = extract_mentions("<|skill|writer%3Adraft|> perform")
 
-    assert designated == ["writer:draft"]
+    assert mentions.skills == ["writer:draft"]
+    designated = mentions.skills
     state = _activate_designated(context, runtime, designated[0])
 
     assert state is not None
@@ -397,8 +398,14 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
     monkeypatch.setattr(turn_preparation_module, "_build_runtime_status_blocks", _no_runtime_status)
     monkeypatch.setattr(SkillDiscoveryRuntime, "search", _counting_search)
 
+    async def _empty_l1(session_id: str, *, query: str | None = None) -> list[object]:
+        # L1 快照恒加载（复杂度开关已删除），本用例不关心记忆，返回空即可；
+        # 不给替身会走 AttributeError→except 分支，每轮刷 warning 日志。
+        return []
+
     deps = SimpleNamespace(
         context_assembler=_EmptyAssembler(),
+        context_memory_provider=SimpleNamespace(get_l1_snapshot=_empty_l1),
         capability_catalog=RuntimeCatalog(),
         hooks=None,
         task_request_policy=SimpleNamespace(runtime_strategy_notes=lambda profile: []),
@@ -439,7 +446,6 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
             prompt_inputs=prompt_inputs,
             frozen_result=frozen_result,
             history_budget=4096,
-            include_l1_memory=False,
             attachment_guidance=None,
             message_set=message_set,
         )

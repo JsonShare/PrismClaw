@@ -1,0 +1,574 @@
+/* ============================================================
+   medical 域 · 医学翻译页样式
+   ------------------------------------------------------------
+   取值基准是**设计稿**，不是全局色板：
+
+     .trae/designs/medical-translate-ui.html
+
+   设计稿的数值逐条对齐法律域文书起草页（`legal.css`），因此本文件
+   与 `legal.css` 是同一套刻度：舞台 840 / 咨询框 140 / 附件卡 204×60 /
+   选择位 32 / 发送 36 圆形。原型没写成变量的，这里也不引入第二套令牌，
+   只用 --med-* 这一层把「亮色原值 / 暗色派生值」分开。
+
+   与文书起草的唯一有意偏离：正文 textarea 随内容自动增高到 220px
+   （文书起草是固定 67px + 内部滚动）。这是产品要求，不是遗漏。
+   ============================================================ */
+
+.med-page {
+  /* ── 面 ─────────────────────────────────────────────── */
+  --med-bg: #fff;
+  --med-surface: #fff;
+  --med-surface-2: #f5f7fa;
+  --med-file-bg: #f5f5f5;
+
+  /* ── 字 ─────────────────────────────────────────────── */
+  --med-text: rgba(0, 0, 0, 0.82);
+  --med-text-strong: rgba(0, 0, 0, 0.84);
+  --med-text-2: rgba(0, 0, 0, 0.52);
+  --med-text-meta: rgba(0, 0, 0, 0.6);
+  --med-text-ph: rgba(0, 0, 0, 0.25);
+  --med-text-4: rgba(0, 0, 0, 0.32);
+
+  /* ── 品牌 ───────────────────────────────────────────── */
+  --med-navy: #16294a;
+  --med-title: var(--med-navy);
+  --med-accent: #0057ff;
+  --med-accent-2: #396af6;
+
+  /* ── 线 ─────────────────────────────────────────────── */
+  --med-line: rgba(0, 0, 0, 0.1);
+  --med-shadow: 0 8px 20px rgba(141, 158, 184, 0.2);
+
+  /* ── 软校验 ─────────────────────────────────────────── */
+  --med-warn-bg: #fff8ec;
+  --med-warn-border: rgba(214, 145, 0, 0.18);
+  --med-warn-text: #8a5a00;
+
+  /* ── 其它 ───────────────────────────────────────────── */
+  --med-file-x: rgba(0, 0, 0, 0.35);
+  --med-send-idle: rgba(0, 0, 0, 0.12);
+  --med-send-on: linear-gradient(128deg, #3cbbff, #396af6);
+
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--med-bg);
+  color: var(--med-text);
+}
+
+/* 暗色：设计稿只有亮色，这一组是派生值 —— 同一批角色，换明度。
+   规则是「面下沉、字提亮、品牌色提饱和」，不引入新的角色。 */
+[data-theme='dark'] .med-page {
+  --med-bg: #161b22;
+  --med-surface: #1b2129;
+  --med-surface-2: #232a34;
+  --med-file-bg: #232a34;
+
+  --med-text: rgba(233, 237, 244, 0.88);
+  --med-text-strong: rgba(233, 237, 244, 0.92);
+  --med-text-2: rgba(233, 237, 244, 0.58);
+  --med-text-meta: rgba(233, 237, 244, 0.6);
+  --med-text-ph: rgba(233, 237, 244, 0.3);
+  --med-text-4: rgba(233, 237, 244, 0.34);
+
+  --med-navy: #2a3a5c;
+  --med-title: #e9edf4;
+  --med-accent: #5b8cff;
+  --med-accent-2: #7fa6ff;
+
+  --med-line: rgba(255, 255, 255, 0.1);
+  --med-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+
+  --med-warn-bg: #2a2318;
+  --med-warn-border: rgba(214, 145, 0, 0.32);
+  --med-warn-text: #e2ab55;
+
+  --med-file-x: rgba(255, 255, 255, 0.35);
+  --med-send-idle: rgba(255, 255, 255, 0.16);
+}
+
+/* ── 舞台（.legal-stage：840 / padding 56 20 56）─────── */
+
+.med-stage {
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 56px 20px 56px;
+}
+
+/* ── 页头（.legal-head：居中 / 24-34 / 600 / ls .02em）── */
+
+.med-head {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.med-head__title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--med-title);
+}
+
+/* ── 咨询框（.legal-composer：140 / padding 14 15 15 / radius16 / 阴影）── */
+
+.med-composer {
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  margin-top: 24px;
+  padding: 14px 15px 15px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  border-radius: 16px;
+  box-shadow: var(--med-shadow);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.med-composer:focus-within {
+  border-color: var(--med-accent-2);
+}
+
+/* 拖拽悬停：与设计稿一致，边框变强调色 */
+.med-composer.is-drag {
+  border-color: var(--med-accent-2);
+}
+
+/* ── 附件（.legal-file：204×60 / padding 9 8 / radius8 / #f5f5f5）── */
+
+.med-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+
+.med-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 204px;
+  max-width: 100%;
+  height: 60px;
+  padding: 9px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--med-file-bg);
+}
+
+.med-file__icon {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--med-surface);
+  color: var(--med-accent-2);
+}
+
+.med-file__info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.med-file__name {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--med-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-file__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--med-text-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-file__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--med-file-x);
+  color: #fff;
+  cursor: pointer;
+}
+
+.med-file:hover .med-file__remove {
+  display: flex;
+}
+
+/* ── 正文（.legal-sheet__text：16 / 22 / min-height 67 / max 220）── */
+
+.med-sheet {
+  flex: 1;
+  min-height: 67px;
+  display: flex;
+  flex-direction: column;
+}
+
+.med-sheet__text {
+  width: 100%;
+  height: 67px;
+  min-height: 67px;
+  max-height: 220px;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  background: transparent;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--med-text);
+  caret-color: var(--med-accent);
+}
+
+.med-sheet__text::placeholder {
+  color: var(--med-text-ph);
+}
+
+/* ── 底部操作条（.legal-composer__footer：36 高 / margin-top 6）── */
+
+.med-composer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 36px;
+  margin-top: 6px;
+}
+
+.med-composer__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.med-composer__right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 0 0 auto;
+}
+
+/* ── 加号（.legal-icon-btn：36×36 / radius8 / hover 变圆）── */
+
+.med-icon-btn {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--med-text);
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    border-radius 0.16s;
+}
+
+.med-icon-btn:hover {
+  background: var(--med-surface-2);
+  border-radius: 50%;
+}
+
+/* ── 选择位（.legal-chip：32 高 / #f5f7fa / radius8 / 14-20）── */
+
+.med-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.med-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--med-surface-2);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--med-text);
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+
+.med-chip:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-theme='dark'] .med-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.med-chip__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--med-accent);
+}
+
+.med-chip__text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-chip__caret {
+  flex: 0 0 auto;
+  color: var(--med-text-2);
+}
+
+/* ── 选择位浮层（radius12 / rgba(0,0,0,.1) 边）── */
+
+.med-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--med-line);
+  border-radius: 12px;
+  background: var(--med-surface);
+  box-shadow: 0 8px 20px rgba(141, 158, 184, 0.28);
+}
+
+[data-theme='dark'] .med-pop {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.med-pop__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--med-text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.med-pop__item:hover {
+  background: var(--med-surface-2);
+}
+
+.med-pop__item.is-sel {
+  color: var(--med-accent-2);
+  font-weight: 500;
+}
+
+.med-pop__check {
+  visibility: hidden;
+}
+
+.med-pop__item.is-sel .med-pop__check {
+  visibility: visible;
+}
+
+/* ── 发送（.legal-send：36 圆形 / 未启用 rgba(0,0,0,.12) / 启用渐变）── */
+
+.med-send {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--med-send-idle);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    opacity 0.16s;
+}
+
+.med-send:not(:disabled) {
+  background: var(--med-send-on);
+}
+
+.med-send:hover:not(:disabled) {
+  opacity: 0.8;
+}
+
+.med-send:disabled {
+  cursor: pointer; /* 灰态仍可点（点了才提示缺什么），置灰只是视觉 */
+}
+
+/* 发送图标：与核心输入区同源（send.png + mask），18×18，吃掉 currentColor */
+.med-send__icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+}
+
+/* ── 提示条（.legal-hint：#fff8ec / radius8 / 13-20）──
+   本页提示只有一句纯文本，没有「去填写」这类操作按钮，因此不需要
+   space-between + 内层 span 的两段结构；允许换行，长错误信息不截断。 */
+
+.med-hint {
+  margin-top: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--med-warn-bg);
+  border: 1px solid var(--med-warn-border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--med-warn-text);
+  word-break: break-word;
+}
+
+/* ── 推荐问题区（.legal-catalog：margin-top 30）── */
+
+.med-catalog {
+  margin-top: 30px;
+}
+
+.med-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 「试一试」分隔标题（对齐 EmptyStateSuggestions：居中 / 两侧渐隐线 / 16 图标 + 14 字） */
+
+.med-catalog__head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  color: var(--med-text-2);
+}
+
+.med-catalog__rule {
+  height: 1px;
+  width: 120px;
+  background: linear-gradient(to right, transparent, var(--med-line));
+}
+
+.med-catalog__rule--r {
+  background: linear-gradient(to left, transparent, var(--med-line));
+}
+
+.med-catalog__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--med-text-2);
+}
+
+.med-catalog__label svg {
+  color: var(--med-accent);
+}
+
+/* 推荐问题（对齐 EmptyStateSuggestions：min-h 42 / radius 8 / 14px / 1.55 / 箭头 15 内联）
+   标题**不设 nowrap**：箭头是文字的内联尾巴，一旦 nowrap + ellipsis，长标题会把
+   箭头一起裁掉。规范里也是允许换行的（min-height 42 兜住单行高度）。 */
+
+.med-card {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+
+.med-card:hover {
+  background: var(--med-surface-2);
+}
+
+.med-card__title {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  color: var(--med-text);
+}
+
+/* 箭头是文字的内联尾巴：必须 inline-block，否则 Tailwind preflight 的
+   `svg { display: block }` 会让它独占一行、掉到文字下方。 */
+.med-card__arrow {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: middle;
+  color: var(--med-text-4);
+  transition: color 0.16s;
+}
+
+.med-card:hover .med-card__arrow {
+  color: var(--med-accent);
+}
+
+@media (max-width: 719px) {
+  .med-stage {
+    padding: 32px 16px 40px;
+  }
+
+  .med-head__title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .med-chip {
+    max-width: 132px;
+  }
+}

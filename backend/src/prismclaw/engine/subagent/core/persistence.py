@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from typing import Any, Literal, Self
+from typing import Any, Self
 
 from prismclaw.engine.subagent.core.contract import (
     coerce_context_snapshot,
@@ -44,19 +44,11 @@ class SubagentPersistence:
         agent_id: str,
         workspace_id: str,
         task: str,
-        context_mode: Literal["inherit", "isolated"] = "isolated",
         context_snapshot: SubagentContextSnapshot | dict[str, Any] | None = None,
         request_id: str | None = None,
         run_id: str | None = None,
-        max_inherit_messages: int = 20,
         title: str | None = None,
     ) -> Self:
-        parent_tree: SessionTree | None = None
-        if context_mode == "inherit":
-            parent_tree = await session_store.load(parent_session_id)
-            if parent_tree is None:
-                raise ValueError(f"parent session {parent_session_id!r} was not found")
-
         tree = await session_store.create_new_session(
             session_key=f"subagent:{parent_session_id}:{agent_id}",
             workspace_id=workspace_id,
@@ -66,12 +58,10 @@ class SubagentPersistence:
         )
         persistence = cls(session_store, tree)
         entries = persistence._initial_messages(
-            parent_tree=parent_tree,
             task=task,
             context_snapshot=context_snapshot,
             request_id=request_id,
             run_id=run_id,
-            max_inherit_messages=max_inherit_messages,
         )
         if entries:
             await persistence._commit_message_entries(entries)
@@ -91,35 +81,13 @@ class SubagentPersistence:
     def _initial_messages(
         self,
         *,
-        parent_tree: SessionTree | None,
         task: str,
         context_snapshot: SubagentContextSnapshot | dict[str, Any] | None,
         request_id: str | None,
         run_id: str | None,
-        max_inherit_messages: int,
     ) -> list[MessageEntry]:
         entries: list[MessageEntry] = []
         existing_ids = self.tree.all_entry_ids()
-        if parent_tree is not None:
-            inheritable = [
-                entry
-                for entry in parent_tree.get_branch()
-                if isinstance(entry, MessageEntry) and entry.role in {"user", "assistant"}
-            ]
-            for source in inheritable[-max_inherit_messages:]:
-                inherited_metadata = dict(source.metadata or {})
-                inherited_metadata.update({"kind": "inherited", "source_entry_id": source.id})
-                entry = source.model_copy(deep=True)
-                # 父会话的 tool 结果不会一并继承；若保留 tool_calls，会生成
-                # 「assistant 带 tool_calls 但缺少对应 tool 消息」的非法序列。
-                entry = entry.model_copy(update={"tool_calls": None, "tool_call_id": None})
-                entry.id = generate_entry_id(existing_ids)
-                existing_ids.add(entry.id)
-                entry.parent_id = entries[-1].id if entries else self.tree.leaf_id
-                entry.seq = 0
-                entry.metadata = inherited_metadata
-                entries.append(entry)
-
         snapshot = (
             SubagentContextSnapshot(task_goal=task)
             if context_snapshot in (None, {})
@@ -136,7 +104,7 @@ class SubagentPersistence:
             metadata["run_id"] = run_id
         entry = MessageEntry(
             id=generate_entry_id(existing_ids),
-            parent_id=entries[-1].id if entries else self.tree.leaf_id,
+            parent_id=self.tree.leaf_id,
             role="user",
             content=render_task_envelope(task, snapshot),
             metadata=metadata,
@@ -337,8 +305,6 @@ class SubagentPersistence:
             if not isinstance(entry, MessageEntry) or entry.role != "user":
                 continue
             metadata = entry.metadata or {}
-            if metadata.get("kind") == "inherited":
-                continue
             message_id = metadata.get("message_id")
             if not isinstance(message_id, str) or not message_id:
                 message_id = entry.id

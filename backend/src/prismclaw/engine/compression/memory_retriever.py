@@ -124,6 +124,8 @@ class MemoryRetriever:
             else _DEFAULT_INTERACTIVE_RETRIEVAL_BUDGET_S
         )
         self._l1_cache: dict[str, list[Any]] = {}
+        # 本轮检索的查询向量（L1 索引排序复用，不再二次向量化）。
+        self._turn_query_vec: dict[str, list[float]] = {}
         self._archive_cache: dict[str, tuple[str, bool, list[Any]]] = {}
         self._aftermath_boundary = aftermath_boundary or _NullMemoryAftermathBoundary()
         # 检索熔断状态（SDD D2）：连续失败 → 衰减窗口内直走启发式 fallback。
@@ -139,22 +141,61 @@ class MemoryRetriever:
         return derive_memory_session_key(session_id)
 
     async def get_l1_snapshot(self, session_id: str) -> list[Any]:
+        """L1 索引（原始预览）。本轮检索算过查询向量时按相关性重排。
+
+        排序用**本轮检索已经算过的那个向量**，不在这里重新向量化：索引与
+        `<memory_facts>` 因此按同一个意图排序，也不额外产生 embedding 调用。
+        检索没跑（或没拿到向量）时保持时间序。
+
+        缓存里存的是**未排序**的原对象：排序结果每轮都可能不同，写回缓存
+        会让下一轮拿到上一轮的顺序。返回值恒为新列表，调用方可放心持有。
+        """
         if self._memory_store is None:
             return []
         if session_id in self._l1_cache:
-            return self._l1_cache[session_id]
-        session_key = self.derive_session_key(session_id)
+            entries = self._l1_cache[session_id]
+        else:
+            session_key = self.derive_session_key(session_id)
+            try:
+                entries = await self._memory_store.index_get(session_key)
+            except Exception:
+                logger.warning(
+                    "L1 snapshot load failed for session %s",
+                    session_id,
+                    exc_info=True,
+                )
+                entries = []
+            self._l1_cache[session_id] = entries
+        if not entries:
+            return list(entries)
+        return await self._rank_l1_by_query(session_id, entries)
+
+    async def _rank_l1_by_query(self, session_id: str, entries: list[Any]) -> list[Any]:
+        """按相关性排序 L1 预览；无向量的条目退回原（时间）顺序排在尾部。
+
+        条目向量是写 L2/L3 时算好的那一份，查询向量是本轮检索算好的那一份。
+        任何一环缺失都安静退回时间序——索引不能用「排序失败」换「索引消失」。
+        """
+        store = self._memory_store
+        query_vec = self._turn_query_vec.get(session_id)
+        if store is None or not query_vec:
+            return list(entries)
+        ids = [str(getattr(entry, "id", "") or "") for entry in entries]
         try:
-            entries = await self._memory_store.index_get(session_key)
-        except Exception:
-            logger.warning(
-                "L1 snapshot load failed for session %s",
-                session_id,
-                exc_info=True,
+            scores = await store.rank_ids_by_query(
+                self.derive_session_key(session_id), ids, query_vec
             )
-            entries = []
-        self._l1_cache[session_id] = entries
-        return entries
+        except Exception:
+            logger.warning("L1 relevance ranking failed; keeping time order", exc_info=True)
+            return list(entries)
+        if not scores:
+            return list(entries)
+        scored = [entry for entry in entries if str(getattr(entry, "id", "") or "") in scores]
+        unscored = [
+            entry for entry in entries if str(getattr(entry, "id", "") or "") not in scores
+        ]
+        scored.sort(key=lambda entry: scores[str(getattr(entry, "id", "") or "")], reverse=True)
+        return [*scored, *unscored]
 
     async def retrieve(
         self,
@@ -422,6 +463,11 @@ class MemoryRetriever:
                     if str(getattr(entry, "scope", "") or "").lower() != "agent"
                 ]
             memory_search_meta = _search_meta(memory_store, kind="memory")
+            # 记下本轮检索用的查询向量：L1 索引排序复用它，而不是拿用户原文
+            # 再向量化一次——同一轮里索引与 <memory_facts> 必须按同一个意图排序。
+            _query_vec = memory_search_meta.get("query_embedding")
+            if isinstance(_query_vec, list) and _query_vec:
+                self._turn_query_vec[session_id] = _query_vec
         except Exception:
             l2l3_error = True
             logger.warning(
@@ -599,6 +645,7 @@ class MemoryRetriever:
 
     async def after_turn(self, session_id: str) -> None:
         self._l1_cache.pop(session_id, None)
+        self._turn_query_vec.pop(session_id, None)
         self._archive_cache.pop(session_id, None)
         await self._aftermath_boundary.after_turn(session_id)
 

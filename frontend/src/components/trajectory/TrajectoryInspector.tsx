@@ -306,7 +306,7 @@ function PreviewTab({ cell }: { cell: TrajectoryCell }) {
   if (!source) return <p className="text-[var(--c-text-secondary)]">无可渲染内容</p>
   return (
     <div className="rounded-[var(--radius-control)] border border-[var(--c-border)] bg-[var(--c-surface-2)] p-3">
-      <MarkdownRenderer content={source} />
+      <MarkdownRenderer content={source} disableRichPreview />
     </div>
   )
 }

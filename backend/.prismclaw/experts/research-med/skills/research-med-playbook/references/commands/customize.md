@@ -3,7 +3,6 @@ name: research-customize
 description: '引导式自定义研究执业档案——只改一项。'
 argument_hint: '[章节名称]'
 category: 医学研究
-customizes: medical-research
 ---
 
 # 自定义医学研究配置

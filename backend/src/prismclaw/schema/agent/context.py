@@ -23,7 +23,9 @@ class BootstrapContextProvider(Protocol):
 
 @runtime_checkable
 class MemoryContextProvider(Protocol):
-    async def get_l1_snapshot(self, session_id: str) -> list[MessageEntry]: ...
+    async def get_l1_snapshot(self, session_id: str) -> list[MessageEntry]:
+        """L1 索引条目；实现方可用本轮检索已算的查询向量决定顺序。"""
+        ...
 
     # SDD audit fix: the rotation boundary calls this as the canonical
     # session-end consolidation (chat-fact flush + archive + dream enqueue).

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrismDoc 文稿编辑闭环 · 最终方案说明</title>
+<style>
+:root{--bg:#FCFCFC;--panel:#FFFFFF;--border:#D7DDE6;--border-2:#CBD1DB;--text:#1F232B;--text2:#5F626B;--accent:#2318CC;--blue:#185FA5;--blue-bg:#E6F1FB;--blue-deep:#B5D4F4;--red:#A32D2D;--red-bg:#FCEBEB;--green:#1F6B45;--green-bg:#E7F3EC;--neutral-bg:#F1EFE8;--code-bg:#F7F8FA;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13.5px;line-height:1.75}
+.wrap{max-width:1000px;margin:0 auto;padding:48px 40px 80px}
+header{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:8px}
+h1{font-size:24px;font-weight:500;margin:0 0 10px;letter-spacing:.2px}
+.meta{color:var(--text2);font-size:12.5px}
+.meta span{margin-right:18px}
+.lead{margin-top:18px;font-size:14px;color:var(--text2)}
+h2{font-size:17px;font-weight:500;margin:46px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+h3{font-size:14px;font-weight:500;margin:26px 0 10px}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-weight:500;color:var(--text2);background:#F7F9FC}
+td code,th code,p code,li code{font-family:var(--mono);font-size:12px;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:6px;padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.7;margin:12px 0}
+pre code{background:none;padding:0;font-size:12px}
+.note{border-left:2px solid var(--blue);background:var(--blue-bg);padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:12.5px}
+.warn{border-left:2px solid var(--red);background:var(--red-bg);padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:12.5px}
+.good{border-left:2px solid var(--green);background:var(--green-bg);padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:12.5px}
+.fig{margin:18px 0;border:1px solid var(--border);border-radius:8px;padding:14px;background:var(--panel)}
+.cap{font-size:12px;color:var(--text2);margin-top:8px}
+.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:4px;border:1px solid var(--border-2);color:var(--text2);margin-right:6px}
+.tag.b{background:var(--blue-bg);border-color:var(--blue-deep);color:#0C447C}
+.tag.r{background:var(--red-bg);border-color:#F7C1C1;color:#791F1F}
+.tag.g{background:var(--green-bg);border-color:#B9DCC7;color:#14532D}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--border);color:var(--text2);font-size:12px}
+.toc{font-size:12.5px;color:var(--text2);margin:18px 0 0}
+.toc a{color:var(--blue);text-decoration:none;margin-right:14px;white-space:nowrap}
+.toc a:hover{text-decoration:underline}
+.inv{border:1px solid var(--blue-deep);background:var(--panel);border-radius:8px;padding:4px 18px;margin:14px 0}
+.inv p{margin:12px 0}
+.inv b{color:#0C447C}
+@media(max-width:760px){.wrap{padding:28px 18px}.two{grid-template-columns:1fr}table{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+<h1>PrismDoc 文稿编辑闭环 · 最终方案说明</h1>
+<div class="meta">
+<span>状态：定案</span>
+<span>日期：2026-12-04</span>
+<span>范围：frontend/src + backend/src/prismclaw</span>
+<span>依据：生产代码契约</span>
+</div>
+<p class="lead">PrismDoc 是系统中唯一可编辑的一等公民文稿。本文定义其实体内核、提交协议、四条链路、AI 写入约束与验收边界。</p>
+<div class="toc">
+<a href="#s0">0 编号约定</a><a href="#s1">1 问题定性</a><a href="#s2">2 产品定案</a><a href="#s3">3 不变量</a><a href="#s4">4 统一内核</a><a href="#s5">5 数据与身份</a><a href="#s6">6 四条链路</a><a href="#s7">7 补遗通道</a><a href="#s8">8 实施状态</a><a href="#s9">9 验收</a><a href="#s10">10 边界</a><a href="#s11">11 风险</a><a href="#sa">附录 A 代码索引</a>
+</div>
+</header>
+
+<h2 id="s0">0 · 编号约定</h2>
+<p>全文使用三套编号，引用时必须带前缀，避免 <code>C</code> 编号在验收断言与补遗约束之间产生歧义。</p>
+<table>
+<tr><th>编号</th><th>含义</th><th>所在章节</th></tr>
+<tr><td><code>I1–I5</code></td><td>地基不变量：唯一真相源 / 节点稳定身份 / 单一提交通道 / 身份贯穿全链路 / 视图单向派生</td><td>§3</td></tr>
+<tr><td><code>C1–C16</code></td><td>闭环验收断言，16 条可证伪断言</td><td>§9.1</td></tr>
+<tr><td><code>V1–V5</code></td><td>补遗约束：产品口径 / 结算先行 / 统一发送 / 版本断言 / 分级写入门</td><td>§7.1</td></tr>
+</table>
+<p>引用规则：<code>I3</code> 不变量、<code>C4</code> 验收断言、<code>V3</code> 补遗约束；禁止裸写 <code>C</code> 编号。</p>
+
+<h2 id="s1">1 · 问题定性与根因</h2>
+<p>两个根因决定了架构形态，都不是「补一个 flush」能修的单点缺陷：</p>
+<table>
+<tr><th>根因</th><th>诊断</th><th>表现</th><th>消解</th></tr>
+<tr><td>R1 · 整篇覆盖范式</td><td>AI 后续生成整篇覆盖 <code>content</code>，用户手改必然被冲掉</td><td>五簇 P0 同源：版本契约、产出回流、手改保真、导出映射、全链路身份</td><td>换范式：身份 + append-only <code>DocEvent[]</code> + 派生视图 + 唯一 <code>commit()</code>（§4）</td></tr>
+<tr><td>R2 · 双真相源 + 结算分散</td><td>实体 HEAD 与 <code>outbox/*.pdoc</code> 都被当正文；发送/引用/导出/审阅各自决定何时把 draft 写成 HEAD；AI 写入只有提示词软劝</td><td>五个断点 B1–B5；用户手改「1111」后助手回答「1111 不在文件中」</td><td>统一结算屏障 + 统一发送原语 + 版本断言 + 工具门硬拦 + 产品口径改写（§7）</td></tr>
+</table>
+<pre><code>用户手改 1111 → 内存 draft（800ms 防抖未提交）
+  → 发送不结算 → 服务端注入旧 HEAD（整轮 run 复用）
+  → 助手按软约束去搜 / 改文件
+  → .pdoc 首轮留档永不回写，文件里本来就没有 1111
+  → 助手结论「1111 不在文件中」
+
+数据没丢，但被在错误的地方寻找。</code></pre>
+<p>逐点打补丁（在发送前加一次 flush、给 revision 加字段、给导出加映射表）只会留下其余四处同样的裂缝；必须换结构层，不是补洞。</p>
+
+<h2 id="s2">2 · 产品定案</h2>
+<p>产品定案如下：</p>
+<table>
+<tr><th>#</th><th>定案</th></tr>
+<tr><td>1</td><td>默认产出 <code>PrismDoc</code> / <code>.pdoc</code> / 对外称「文稿」；未指明格式时唯一产出</td></tr>
+<tr><td>2</td><td>只做 AI 生成文档的结构化双向编辑；外部材料（docx/xlsx/pptx/音频/法条/网页）只读上下文，不产生可编辑产出</td></tr>
+<tr><td>3</td><td>不做 Office 文件编辑、不做任意上传文件的编辑；编辑多态换成导出多态</td></tr>
+<tr><td>4</td><td>富文本，Tiptap <code>JSONContent</code>（ProseMirror schema）为内容表示；不新增 Tiptap Pro / Cloud / 官方整页模板</td></tr>
+<tr><td>5</td><td>只导出 <code>.docx</code> 与 <code>.pdf</code>，且必须服务端真转换；不复用消息级伪导出、不做截图式 PDF</td></tr>
+<tr><td>6</td><td>一轮对话 = 一个 <code>ReviewBatch</code> 的批次回滚语义；Reject 整篇回 baseline</td></tr>
+<tr><td>7</td><td><code>Confirm</code> 零内容改动、零 DocEvent、零版本变化</td></tr>
+<tr><td>8</td><td>不做三方合并、版本树 UI、任意祖先跳转、cherry-pick、<code>DocRevision</code> 历史表</td></tr>
+<tr><td>9</td><td>不改 <code>@file-viewer/react</code> 预览链路、三条既有编辑/审阅路径、<code>event:outbox</code> 与 <code>/files/raw</code></td></tr>
+<tr><td>10</td><td>用户语义「先改，改完如果拒绝则回滚，接受则确认即可，参考 git 的历史版本逻辑」——实现为 <code>revert</code>（追加反向提交），不是 <code>reset</code>（回退指针）</td></tr>
+</table>
+
+<h2 id="s3">3 · 五条不变量 I1–I5</h2>
+<div class="inv">
+<p><b>I1 · 唯一真相源</b>：PrismDoc 的真相源是 append-only 的 <code>DocEvent[]</code> 提交序列。<code>content: JSONContent</code> 是 <code>reduce(events)</code> 的派生视图，可缓存、可重建、可丢弃重算；它不是被写入的对象。</p>
+<p><b>I2 · 节点稳定身份</b>：每个块节点带服务端分配的 <code>nodeId</code>。所有修改以 <code>nodeId</code> 为锚，禁止整篇替换（唯一例外：首轮 create，此时无手改可保）。这是手改保真的充分必要条件。</p>
+<p><b>I3 · 单一提交通道</b>：AI 改动、用户手改、Reject 回滚、自动保存，全部经 <code>commit(docId, baseRevision, patches, actor)</code>。<code>revision</code> 是提交序号，严格单调递增、永不回退；CAS 以 <code>baseRevision</code> 为唯一依据。</p>
+<p><b>I4 · 身份贯穿全链路</b>：产出路由、WS 事件、REST、SessionTree 引用、历史回放、导出与 GC，每一跳都携带 <code>{docId, sessionId, messageId, revision, baseRevision}</code>；缺任一字段的事件视为无效。</p>
+<p><b>I5 · 视图单向派生</b>：<code>docToMarkdown</code> / inline diff / 导出 / 上下文摘要都只读真相源，绝不回写。段落引用是 I5 的又一应用：只读片段、锁定 revision，不产生 DocEvent、不改 HEAD，因此不需要第六条不变量。</p>
+</div>
+<p>任何实现违反其中一条即为缺陷，不视为「另一条路」。<code>revision</code> 是提交序号而非计数器；<code>DocEvent[]</code> 是实现层提交日志，不暴露历史浏览 UI，老事件由 snapshot compaction 折叠。</p>
+
+<h2 id="s4">4 · 统一内核与提交协议</h2>
+<pre><code>真相源（唯一，服务端权威）
+  PrismDoc · identity         docId / sessionId / owner
+  DocEvent[] · append-only    create / patch / revert / snapshot
+                    │
+  唯一写入口：commit(docId, baseRevision, patches: NodePatch[], actor)
+              → CAS → revision+1 → append DocEvent → 广播
+                    │
+派生视图（只读，绝不回写）
+  content: JSONContent  ·  inline diff  ·  ContextBlock  ·  docx / pdf</code></pre>
+<p><strong>写只有一条路，读可以有无数条。</strong> 真相源是不可变事件序列而非可覆盖的 content 字段；修改单位是 <code>NodePatch</code> 而非整篇 Markdown；写入方收敛为单一 <code>commit()</code>；Reject 是追加反向提交而非回退 <code>revision</code>。</p>
+
+<h3>4.1 commit 的九步</h3>
+<pre><code>commit(docId, baseRevision, patches, actor, ctx) -> CommitResult
+1. 鉴权：_load_and_verify(session_id, user_id) + _resolve_workspace_root(...)
+2. CAS：baseRevision != headRevision → 409 REVISION_CONFLICT
+        { headRevision, headContentHash, missedEvents[] }
+3. 锚点校验：每个 patch 的 nodeId 在当前 content 可达
+        否则 422 PATCH_ANCHOR_MISSING { missingNodeIds[] }
+4. apply(patches) → newContent（纯函数）
+5. seq = headRevision + 1（永不回退）
+6. append DocEvent（含 parentHash / resultHash 链）
+7. 更新 meta.headRevision / headContentHash；失效 head.cache
+8. emit document.committed { 全字段信封 }
+9. 返回 { revision: seq, contentHash }</code></pre>
+
+<h3>4.2 动作矩阵</h3>
+<table>
+<tr><th>动作</th><th>actor</th><th>产生 event</th><th>revision</th><th>说明</th></tr>
+<tr><td>首轮生成</td><td>ai</td><td>是（create）</td><td>1</td><td>唯一允许整篇内容的时机，此时无手改可保</td></tr>
+<tr><td>AI 后续修改</td><td>ai</td><td>是（patch）</td><td>+1</td><td>必须节点级；禁止 <code>replace_doc</code></td></tr>
+<tr><td>用户手改</td><td>user</td><td>是（patch）</td><td>+1</td><td>防抖 800ms 合并为一个 commit；保存即确认，不进审阅批次</td></tr>
+<tr><td>Confirm All</td><td>—</td><td>否</td><td>不变</td><td>仅置 <code>batch.status=confirmed</code>；零内容、零版本改动</td></tr>
+<tr><td>Reject All</td><td>revert</td><td>是（revert）</td><td>+1</td><td>对 <code>batch.eventSeqs</code> 求逆 patch 并 commit，不是回退指针</td></tr>
+<tr><td>自动保存</td><td>user</td><td>与上合并</td><td>+1</td><td>与用户手改同一条路径，不另设端点</td></tr>
+<tr><td>导出</td><td>—</td><td>否</td><td>不变</td><td>纯只读派生视图（但导出前须先结算末态，见 §8.2）</td></tr>
+</table>
+<div class="note"><strong>编辑器末态与提交收敛</strong>：编辑器 <code>onUpdate</code> 只上报完整末态 <code>getJSON()</code>，不再逐次 diff；右栏用 <code>confirmedRef</code>（服务端已确认内容，唯一 diff 基准）+ <code>draftRef</code>（末态，覆盖式）作为末态模型，不保留 <code>patchesRef</code> 累积队列；防抖到期重算一次 <code>diff</code>。删除了 <code>FlushOutcome</code> / <code>remaining</code> / <code>unshift</code> 归还逻辑，失败时基准不推进、末态保留。<code>flushPatches()</code> 改为带上限的收敛循环，返回 <code>ok</code> 时 <code>confirmedRef</code> 必须追上 <code>draftRef</code>；409 重放只发生在它内部一次，出口层禁止二次重放。</div>
+
+<h2 id="s5">5 · 数据模型与全链路身份</h2>
+<table>
+<tr><th>实体</th><th>职责</th><th>关键字段</th></tr>
+<tr><td><code>PrismDoc</code></td><td>身份 + HEAD 指针</td><td><code>docId / sessionId / ownerUserId / fileName / sourcePath / headRevision / headContentHash / state</code></td></tr>
+<tr><td><code>DocEvent</code></td><td>不可变提交</td><td><code>kind: create / patch / revert / snapshot</code>、<code>actor: ai / user / revert / system</code>、<code>parentHash / resultHash</code>、<code>patches</code></td></tr>
+<tr><td><code>NodePatch</code></td><td>节点级变更单元</td><td>9 种 op（见下）、以 <code>nodeId</code> 为锚</td></tr>
+<tr><td><code>ReviewBatch</code></td><td>一轮 = 一个批次</td><td><code>status: pending / confirmed / rejected / reverted</code>、<code>baselineRef / eventSeqs</code></td></tr>
+<tr><td><code>DocQuote</code></td><td>段落引用只读快照</td><td><code>quoteId / docId / nodeIds / baseRevision / contentHash</code>；独立存储，不进真相源</td></tr>
+</table>
+<p><strong>NodePatch 九种 op</strong>（<code>schema/document/types.py:81-137</code>）：<code>create_doc</code>、<code>replace</code>、<code>insert_after</code>、<code>insert_before</code>、<code>delete</code>、<code>set_text</code>、<code>set_marks</code>、<code>set_attrs</code>、<code>move</code>。</p>
+
+<h3>5.1 REST 端点（9 个）</h3>
+<p>全部带 <code>session_id</code> 归属，落点 <code>app/web/routers/documents.py</code>：</p>
+<table>
+<tr><th>#</th><th>方法</th><th>路径</th><th>用途</th></tr>
+<tr><td>1</td><td>POST</td><td><code>/sessions/{sid}/documents</code></td><td>创建文稿</td></tr>
+<tr><td>2</td><td>GET</td><td><code>/sessions/{sid}/documents/{doc_id}</code></td><td>读 HEAD 快照</td></tr>
+<tr><td>3</td><td>POST</td><td><code>…/{doc_id}/commit</code></td><td>唯一提交通道</td></tr>
+<tr><td>4</td><td>POST</td><td><code>…/{doc_id}/confirm</code></td><td>确认批次</td></tr>
+<tr><td>5</td><td>POST</td><td><code>…/{doc_id}/revert</code></td><td>反向提交回滚</td></tr>
+<tr><td>6</td><td>GET</td><td><code>…/{doc_id}/events?since=</code></td><td>断线增量补拉</td></tr>
+<tr><td>7</td><td>POST</td><td><code>…/{doc_id}/quotes</code></td><td>创建只读引用快照</td></tr>
+<tr><td>8</td><td>GET</td><td><code>/sessions/{sid}/documents/quotes/{quote_id}</code></td><td>doc chip 悬浮只读预览；过期 410</td></tr>
+<tr><td>9</td><td>POST</td><td><code>…/{doc_id}/export</code></td><td>服务端导出</td></tr>
+</table>
+
+<h3>5.2 服务端方向 WS 事件（4 个）</h3>
+<p>服务端方向事件共 4 个（<code>useChatSocket.ts:525-528</code>）：<code>event:document.created</code>、<code>document.committed</code>、<code>document.review</code>（结算结果 confirmed/rejected/reverted）、<code>document.conflict</code>（漏帧，供锚点可达性校验）。</p>
+<p><strong>document_ref 共十处落点</strong>：含 <code>CustomPayload</code> 判别联合、<code>CustomType</code> 30 项 Literal、<code>__init__.py</code> 的 <code>__all__</code>、前端 <code>MessageMetadata</code>、<code>useSessionLoader</code>、<code>useChatSocket</code> case 等，写入后须经 routes 投影保证历史回放不丢。</p>
+
+<h2 id="s6">6 · 四条链路</h2>
+<p>四条链路共享同一套身份与 <code>commit()</code> 内核；只有第一条产生写入。</p>
+<table>
+<tr><th>链路</th><th>方向</th><th>载体</th><th>是否写入</th></tr>
+<tr><td>对话 → 文档</td><td>AI 产出与后续修改</td><td>首轮 create 整篇、后续 <code>document.patch</code> 节点片段 → <code>commit()</code></td><td><span class="tag b">是</span></td></tr>
+<tr><td>文档 → 对话（自动回流）</td><td>下一轮上下文</td><td><code>build_document_context()</code> → 结构摘要 + 版本标注，走既有预算设施</td><td>否</td></tr>
+<tr><td>文档 → 对话（显式引用）</td><td>选中段落送进输入框</td><td><code>doc chip</code> 只带 <code>quoteId</code> → 服务端按 <code>baseRevision</code> 取只读快照</td><td>否</td></tr>
+<tr><td>文档 → 导出</td><td>交付物</td><td>HEAD → <code>docToMarkdown</code> 受控白名单 → officecli → <code>.docx</code> → soffice → <code>.pdf</code></td><td>否</td></tr>
+</table>
+
+<h3>6.1 段落级引用（I5 展开）</h3>
+<p>右栏选中若干块节点 → 浮动条「引用到咨询框」→ 创建 <code>DocQuote</code> → 插入<strong>一枚</strong> doc chip（<code>value = quoteId</code>，不携带正文）→ 后端 <code>extract_mentions()</code> 解析 → <code>RunRequest.referenced_doc_quotes</code> → <code>build_quote_context()</code> 注入精确片段。</p>
+<ul>
+<li><strong>版本锁定</strong>：<code>DocQuote.baseRevision</code> 锁定标记那一刻的 HEAD，片段快照独立存于 <code>documents/&lt;docId&gt;/quotes/&lt;quoteId&gt;.json</code>。即使 snapshot compaction 折叠历史事件，引用仍可解析。</li>
+<li><strong>漂移标注</strong>：发送时若当前 HEAD &gt; baseRevision，注入「引用自 rN，当前文档已更新至 rM」，不静默改用新版本。</li>
+<li><strong>零副作用</strong>：不产生 DocEvent、不改 revision、不进 commit 通道、不影响 Confirm/Reject/自动保存。</li>
+<li><strong>否决</strong>：把段落正文塞进 <code>chip.value</code>（副本漂移 + 污染「正文是唯一真相源」契约 + 无出处）；复用 <code>referenced_files</code>（它只拼路径提示，不注入内容）。</li>
+<li><strong>悬浮预览</strong>：card DOM 只带 <code>data-value=quoteId</code>，hover 时按 GET 端点异步拉取只读浮层，显示摘要与 drift；过期返回 <code>410 DOC_QUOTE_EXPIRED</code>。</li>
+</ul>
+<p><strong>命名消歧</strong>：统一字段 <code>RunRequest.referenced_doc_quotes</code>，禁用 <code>referenced_docs</code>；解析中间量 <code>mention_doc_quotes</code>；<code>ContextPicker.tsx</code> / <code>contextRefs.ts</code> / @ 面板明确不改；<code>ChatSendMessage</code> 不因段落引用新增字段，chip 随 <code>content</code> 上行。</p>
+
+<h3>6.2 导出</h3>
+<p>唯一走服务端 <code>/export</code>：当前末态先结算成 HEAD → <code>docToMarkdown</code> 受控节点白名单 → officecli 展开 OOXML → soffice 转 PDF。服务端显式打印主题令牌，不读浏览器 CSS 变量；<code>convert()</code> / <code>convert_bytes()</code> 抽为纯函数；缺失 soffice 时只给 <code>.docx</code> 并明确提示，不静默降级。不引入 Tiptap Pro / Cloud 导出或任何客户端 DOM 导出路径。</p>
+
+<h2 id="s7">7 · 补遗：手改可见性与 AI 写入通道</h2>
+<p>本层不改变 §3 的 I1–I5，只回答「用户手改何时被别人看到、AI 在哪个通道写入」。</p>
+
+<h3>7.1 补遗约束 V1–V5</h3>
+<table>
+<tr><th>编号</th><th>约束</th><th>与 I 的关系</th></tr>
+<tr><td>V1</td><td>产品口径唯一：「文稿当前内容」只指实体 HEAD；<code>.pdoc</code> 是首轮留档，不得据它断言手改不存在</td><td>把 I1 翻译成用户/助手可见语言</td></tr>
+<tr><td>V2</td><td>结算先于任何读取：发送、引用、导出、审阅结算前先把 draft 结算为 HEAD；唯一实现 <code>settleDraft() → flushPatches()</code></td><td>不碰锚点契约，只约束 draft 何时变成可锚定的 HEAD</td></tr>
+<tr><td>V3</td><td>统一发送原语：所有 <code>chat.send</code> 经同一 async 函数；结算失败不得先落气泡、不得开流、不得发帧</td><td>I4 从「带 docId」升级为「带一致版本快照」</td></tr>
+<tr><td>V4</td><td>传输带版本断言，写入仍由 CAS 裁决：发送携带 <code>docId / revision / contentHash</code>；服务端用最新 HEAD 注入并标注 current / stale-client</td><td>读侧断言，不替代 I3 的 CAS</td></tr>
+<tr><td>V5</td><td>写入通道唯一且分级强制：内容改动只走 <code>document.patch</code> / <code>commit()</code>；结构化 write/edit 对已登记 <code>.pdoc</code> 硬拦，自由 bash 返回纠正提醒而非承诺不可绕过</td><td>写侧工具门，不得绕开 I3</td></tr>
+</table>
+
+<h3>7.2 统一结算屏障</h3>
+<pre><code>export interface PrismDocSettleHandle {
+  /** 无改动时零事件零版本返回当前 HEAD。 */
+  settleDraft(expectedDocId?: string): Promise&lt;Settlement&gt;
+}
+export interface PrismDocSettleRegistration {
+  docId: string
+  handle: PrismDocSettleHandle
+}
+export interface Settlement {
+  ok: boolean
+  docId: string
+  revision: number
+  contentHash: string
+  reason?: 'conflict' | 'network' | 'review-mode' | 'not-document' | 'stale-handle'
+}</code></pre>
+<p>采用<strong>注册式句柄</strong>（<code>onSettleReady</code>）而非 <code>forwardRef</code> 上提：组件不是 forwardRef、非文档视图返回 null、条件渲染时 ref 可为空，都是真实代码事实。<code>ChatPage</code> 保存注册对象，发送前校验 <code>registration.docId === activeDocId</code>，不一致返回 <code>stale-handle</code> 且不提交、不发送；<code>generation</code> 只由句柄闭包捕获，不进注册对象。实现约束：清 saveTimer、删除 timer 回调里的第二份提交代码；<code>localPatches()</code> 是唯一 diff 来源；成功才推进 <code>confirmedRef</code>；Diff Mode / 非文档视图返回明确 reason，不静默成功。</p>
+
+<h3>7.3 统一发送出口</h3>
+<table>
+<tr><th>入口</th><th>行为</th></tr>
+<tr><td>普通发送 / 失败重试 / 确认决策 / outbox drain</td><td>汇入同一 <code>sendChat()</code>：<code>await</code> 结算 → 成功后才 append/initStreaming/发帧；失败只提示「文稿未保存，消息未发送」，不留空气泡；retry 不重复落用户消息</td></tr>
+<tr><td>澄清提交</td><td>独立 resume 路径，不创建新文稿读取出口；暂停期改了文稿则要求重新发送，不拿旧 run 继续</td></tr>
+<tr><td>引用段落</td><td>先结算，用返回 revision 创建 quote；卡片仍只带 <code>quoteId</code>（不再直接用 <code>s.revision</code>）</td></tr>
+<tr><td>导出 / 审阅</td><td>复用 <code>settleDraft()</code>，删除各自内联 flush</td></tr>
+</table>
+<p>阻断语义只有一种用户可见结果；<strong>版本落后不是失败</strong>——用最新 HEAD 注入并标注 <code>stale-client</code>，两者不能混成同一句报错。</p>
+
+<h3>7.4 上下文版本断言</h3>
+<p>前后端 wire 同步新增 <code>activeDocId / docHeadRevision / docHeadHash</code>（只改前端类型不生效，<code>parse_client_message</code> 会过滤未知字段），<code>chat_runner.py</code> 透传进 <code>RunRequest</code>。服务端用 <code>asyncio.to_thread</code> 卸载同步磁盘 IO，读 HEAD 后比较断言：一致 → <code>status="current"</code>；落后 → <code>status="stale-client"</code> 并附 clientRevision / headRevision，正文仍用最新 HEAD；docId 不存在或软删 → 不注入正文，附 <code>DOC_CONTEXT_EXPIRED</code> 提示，<strong>不回退 .pdoc</strong>；无断言字段（旧客户端 / headless / 定时任务）→ 退化为现行「读最新 HEAD」，不报错。断言只负责可见性，不用于拒绝写入。</p>
+
+<h3>7.5 AI 写入分级强制与产品口径</h3>
+<table>
+<tr><th>产物</th><th>角色</th><th>读写规则</th></tr>
+<tr><td><code>documents/&lt;docId&gt;/</code></td><td>唯一可编辑真相源</td><td>身份 + append-only 事件 + 派生 HEAD；所有写入走 <code>commit()</code></td></tr>
+<tr><td><code>outbox/&lt;标题&gt;.pdoc</code></td><td>首轮产出留档</td><td>materialize 一次后冻结；<code>sourcePath</code> 记录映射；不回写、不是当前正文</td></tr>
+<tr><td><code>&lt;标题&gt;.docx / .pdf</code></td><td>派生交付物</td><td>从 HEAD 生成，不反推正文</td></tr>
+<tr><td><code>DocQuote</code> 快照</td><td>标记时只读片段</td><td>按 quoteId 独立存储，不进真相源、不改 revision</td></tr>
+</table>
+<p>先补齐映射再谈拦截：<code>PrismDoc</code> 原只有 <code>fileName</code>，<code>production.py</code> 接收 <code>outbox_rel</code> 却未持久化；现新增 <code>sourcePath</code>。工具门按 <code>{sessionId, ownerUserId, sourcePath}</code> 构造已登记集合，路径先走 <code>clean_rel_path</code> 剥格式泄漏、再归一会话自引用与 outbox 内 <code>../</code>，最后精确匹配——不按裸文件名匹配。</p>
+<table>
+<tr><th>工具形态</th><th>策略</th></tr>
+<tr><td><code>write</code> / <code>edit</code></td><td>命中已登记 <code>sourcePath</code> 且以 .pdoc 结尾 → <code>block=True</code>，reason 含 docId、baseRevision 与 <code>document.patch</code> 指引</td></tr>
+<tr><td>bash 显式命令</td><td>若可判定确写已登记 .pdoc，返回纠正提醒；<strong>不宣称硬拦所有 shell</strong></td></tr>
+<tr><td>自由 shell / heredoc</td><td>不能稳定解析目标，不列入硬拦；由提示词与工具归属约束</td></tr>
+<tr><td><code>document.patch</code></td><td>唯一合法写入；CAS + 锚点校验；409 返回补「重新读取 document-context 后以新 revision 重试」，422 返回缺失锚点列表</td></tr>
+</table>
+<p>系统提示词口径必须改写：当前正文只来自 <code>&lt;document-context&gt;</code>；<code>.pdoc</code> 是首轮留档、可能早于用户手改；用户问「保存到哪里」回答「已保存到 PrismDoc 实体当前版本（rN）」；助手不得据文件内容断言手改不存在；修改当前文稿只走 <code>document.patch</code>。同名 .pdoc 重写发生在 run 收尾，无法回注当前 run 的上下文，故保持 <code>warning</code> + 提示词软纠正，不宣称 run 内 reminder 已生效。</p>
+
+<h2 id="s8">8 · 实施状态</h2>
+
+<h3>8.1 S0–S5 落地范围</h3>
+<table>
+<tr><th>阶段</th><th>内容</th><th>状态</th></tr>
+<tr><td>S0</td><td>WS 断言字段、RunRequest 透传、<code>sourcePath</code>、materialize 写映射</td><td rowspan="6">S0–S5 已落生产代码；关键符号见附录 A。</td></tr>
+<tr><td>S1</td><td>抽出 <code>settleDraft()</code> 注册式句柄；导出与审阅复用，删除内联 flush</td></tr>
+<tr><td>S2</td><td>统一异步发送原语，接入普通发送 / retry / 确认决策 / outbox / 引用</td></tr>
+<tr><td>S3</td><td>服务端版本断言 + <code>to_thread</code> 卸载同步 IO</td></tr>
+<tr><td>S4</td><td>工具门分级强制 + 系统提示词口径 + <code>document.patch</code> 自愈提示</td></tr>
+<tr><td>S5</td><td>全回归、残留清理、文档同步</td></tr>
+</table>
+<p>上线原子性：<code>S0–S2</code> 必须同批上线（只上 S1 会「能结算但没人用」，只上 S2 会「发送要断言但句柄不存在」）；<code>S3/S4</code> 可独立回滚。</p>
+
+<h3>8.2 实施裁决相对设计表述的偏离（以生产代码为准）</h3>
+<table>
+<tr><th>#</th><th>原设计表述</th><th>现行实现</th></tr>
+<tr><td>1</td><td>段落引用新建 ContextBlock 构造链</td><td>复用既有 <code>hook_context_injections</code> 通道（<code>build_document_context</code> / <code>build_quote_context</code>），不自造预算算法</td></tr>
+<tr><td>2</td><td><code>chipLabel()</code> 显示「文稿名 · N 段」</td><td>固定返回「文稿引用」；卡片为白底发丝边框 + 摘要前 10 字与字数，数据按 quoteId 异步派生</td></tr>
+<tr><td>3</td><td><code>extract_mentions()</code> 返回元组并继续膨胀</td><td>返回 <code>MentionExtraction</code> dataclass，<code>doc_quotes</code> 只带 quoteId</td></tr>
+<tr><td>4</td><td>REST 八端点</td><td>九个：补列 GET <code>quotes/{quote_id}</code> 只读预览</td></tr>
+<tr><td>5</td><td>新增 3 个服务端 WS 事件</td><td>4 个 case：<code>created / committed / review / conflict</code></td></tr>
+<tr><td>6</td><td>导出直接读 HEAD</td><td><code>doExport()</code> 先清防抖 timer、重算 <code>localPatches()</code> 并提交末态，成功后才调 <code>/export</code>；commit 失败 / conflict / Diff Mode 一律阻断</td></tr>
+<tr><td>7</td><td>提交失败后把 pending 归还队首</td><td><code>confirmedRef</code> / <code>draftRef</code> 覆盖式末态，无 <code>FlushOutcome</code> 与归还逻辑</td></tr>
+<tr><td>8</td><td>工具门从 meta 派生 docId ↔ .pdoc 路径</td><td>新增 <code>sourcePath</code> 持久字段，路径改用 <code>clean_rel_path</code> 口径</td></tr>
+<tr><td>9</td><td>提交回包在途时继续输入</td><td><code>flushPatches</code> 带上限收敛循环，<code>ok</code> 时 <code>confirmedRef</code> 必须追上 <code>draftRef</code>，二次提交回到「保存中」</td></tr>
+<tr><td>10</td><td>导出链行内 mark 静默丢失</td><td><code>markdown.py</code> 增加 <code>~~删除线~~</code> 双向；<code>ooxml.py</code> 用 <code>_strip_unsupported_inline()</code> 剥离不被 officecli 渲染的 <code>==高亮==</code>，<code>_detect_degraded()</code> 对 highlight / underline / textAlign 显式记账</td></tr>
+</table>
+<div class="warn"><strong>已删除的残留</strong>：无消费方的 <code>ensureNodeIds</code> 导出与 <code>registration.generation</code> 字段已删除，<code>generation</code> 仅由句柄闭包捕获。<code>DOC_CONTEXT_EXPIRED</code> 已实现（文稿不可用时只注入过期提示，不回退 .pdoc）。bash 仍只做提示词软纠正，不宣称硬拦。</div>
+
+<h2 id="s9">9 · 验收</h2>
+<h3>9.1 闭环验收断言 C1–C16</h3>
+<table>
+<tr><th>#</th><th>断言</th><th>验证方式</th></tr>
+<tr><td>C1</td><td>未指明格式产文档 → 生成 .pdoc 且右栏自动进编辑态</td><td>E2E：<code>event:document.created</code> 五字段齐全 + <code>view=document</code></td></tr>
+<tr><td>C2</td><td>AI 后续修改后 revision +1，<code>document.committed</code> 带完整信封</td><td>合约测试：WS 载荷 schema</td></tr>
+<tr><td>C3</td><td>用户手改防抖后 commit 一次、显示 Saved、刷新后内容一致</td><td>E2E + GET 比对 hash</td></tr>
+<tr><td>C4</td><td>AI 修改 n_02 后，用户手改过的 n_03（表格/图片/公式）逐字节不变</td><td>单测：未引用 nodeId 做 JSON deep-equal</td></tr>
+<tr><td>C5</td><td>Confirm 零 DocEvent、revision 与 contentHash 均不变</td><td>单测：事件序列长度不变</td></tr>
+<tr><td>C6</td><td>Reject 后 revision +1、内容语义回 baseline、旧 baseRevision 提交被 409 拒绝</td><td>单测：模拟旧 PUT 验证 CAS</td></tr>
+<tr><td>C7</td><td>下一轮 ContextBlock 含当前 docId/revision/status，AI patch 的 baseRevision 与 HEAD 一致</td><td>抓取实际 prompt 断言字段</td></tr>
+<tr><td>C8</td><td>刷新会话后 document_ref 回放，右栏还原同一 docId 与 revision</td><td>E2E：刷新前后 state 相等</td></tr>
+<tr><td>C9</td><td>断线期间 3 次提交，重连后 <code>/events?since=</code> 补齐，无重复无丢失</td><td>集成测试：seq 连续</td></tr>
+<tr><td>C10</td><td>写入 document_ref 后历史回放不丢（十处落点全通）</td><td>后端单测：写入 → 投影 → 断言字段</td></tr>
+<tr><td>C11</td><td>.docx 是真 OOXML、PDF 有文本层、暗色主题样式正确、审阅 mark 被剥离</td><td>解压 docx 验 XML；PDF 文本可选中</td></tr>
+<tr><td>C12</td><td>跨用户 / 跨会话访问返回 404/403；路径穿越被拒</td><td>接口鉴权测试</td></tr>
+<tr><td>C13</td><td><code>ensure_session_layout</code> 建出 <code>documents/</code>；删会话清理；GC 不误删 active</td><td>文件系统断言</td></tr>
+<tr><td>C14</td><td>编辑态上线（P2）之前生成的 .pdoc 只读、无编辑按钮，无「引用到咨询框」浮动条；移动端只读卡片</td><td>阶段门禁 + 移动端快照</td></tr>
+<tr><td>C15</td><td>标记 3 个段落 → 输入框一枚 doc chip，值为 quoteId 而非正文；发送后模型上下文含且仅含这 3 段原文</td><td>E2E：抓取实际 prompt 断言片段与数量</td></tr>
+<tr><td>C16</td><td>引用后 AI 改了文档再发送，模型读到的仍是标记时 baseRevision 的内容并带版本标注；引用零 DocEvent、revision 不变</td><td>集成测试：事件序列长度与 revision 不变</td></tr>
+</table>
+<p><strong>唯一开工门禁</strong>：<code>C4 手改保真</code> 必须先于 P3 通过。若 AI 后续修改仍走整篇覆盖，P2/P3 全部白做；门禁未过不得启动 P3-01。中间态：P2 之前生成的 .pdoc 一律只读、无编辑按钮、无引用浮动条。</p>
+
+<h3>9.2 补遗验收（手改 V2 §13，8 条）</h3>
+<ol>
+<li>手改可见：输入 1111 后立即发送，<code>build_document_context()</code> 输出含 1111，助手调用 <code>document.patch</code> 删除且不出现「文件里没有」。</li>
+<li>所有发送出口（普通 / retry / 确认决策 / outbox drain）的 <code>chat.send</code> 帧均带 <code>docHeadRevision / docHeadHash</code>；retry 不重复落用户消息。</li>
+<li>失败不留空气泡：commit 失败后发送与 retry 被阻断，无本地气泡、无 streaming 态、编辑器末态保留；恢复后重发成功且不重复插入。</li>
+<li>409 不重复重放：只有 <code>flushPatches()</code> 内一次重放，出口层不产生第二次 commit。</li>
+<li>写入唯一：结构化 write/edit 命中 <code>sourcePath</code> 被 block，reason 含 docId 与 baseRevision；改用 <code>document.patch</code> 成功；bash 场景断言为纠正提醒而非硬拦承诺。</li>
+<li>版本分叉：客户端断言 r3、服务端 HEAD r5 时标注 <code>stale-client</code> 并使用 r5；一致时 <code>current</code>。</li>
+<li>产品口径：用户问「信息保存到哪里了」，回答实体当前版本，不说文件保存错误。</li>
+<li>引用一致：防抖窗口内引用刚手改的段落，quote 的 <code>baseRevision</code> 为结算后版本，快照含该改动。</li>
+</ol>
+<p>另有一条横切要求：无回归（PrismDoc E2E、文档域单测、<code>tsc -b</code>、生产构建全绿），且无临时配置、截图代码与死 CSS 残留。</p>
+
+<h2 id="s10">10 · 不做与不改动边界</h2>
+<div class="two">
+<div>
+<h3>不做（产品定案）</h3>
+<ul>
+<li>版本树 UI、任意祖先跳转、cherry-pick、DocRevision 历史表</li>
+<li>三方合并（冲突只做节点级裁决）</li>
+<li>md / html 导出按钮（仅「复制为 Markdown」）</li>
+<li>Office 文件编辑、任意上传文件编辑</li>
+<li>消息级导出复用、截图式 PDF</li>
+<li>AI 流式吐全量结构化 JSON 文档</li>
+<li>frontend-app/（Taro 移动端）的编辑器实现</li>
+<li>段落引用的整篇注入、引用内容回写文档、引用进 @ 面板</li>
+<li>新建 <code>.pdoc</code> / PrismDoc agent 技能（会形成第三处真相源）</li>
+<li>Tiptap Pro / Cloud 导出、客户端 DOM 导出、官方整页 Simple Editor 模板</li>
+<li>把 .pdoc 变成第二个可编辑正文、实体→文件双向同步</li>
+<li>全局事件总线；<code>forwardRef</code> 直接上提右栏句柄</li>
+<li>承诺硬拦所有自由 shell 写入</li>
+<li>为测试保留生产兼容分支</li>
+</ul>
+</div>
+<div>
+<h3>不改动（既有链路）</h3>
+<ul>
+<li><code>@file-viewer/react</code> 预览链路与 8 个 capability</li>
+<li>三条既有编辑 / 审阅路径（textarea、docx 审阅、xlsx/pptx 只读 TipTap）</li>
+<li><code>event:outbox</code> 与 <code>/files/raw</code>：非文档交付物照旧</li>
+<li>后端 office 编辑引擎与 ReviewSet 语义</li>
+<li><code>present_files</code> 与 <code>ArtifactScanner</code> 的 outbox 兜底（只加归属判定，不堵不删）</li>
+<li><code>ContextPicker.tsx</code> / <code>contextRefs.ts</code></li>
+<li><code>ClientMessage</code> 联合 / <code>parse_client_message</code>（服务端方向事件无需改）</li>
+<li>Reject 的 git-revert 语义、ReviewBatch 一轮一批、DocQuote 只读快照契约</li>
+</ul>
+</div>
+</div>
+<p><strong>阶段边界</strong>：P0→P1→P2→P3 为主线，P4 可并行于 P2/P3；P3 不可提前（同时依赖 P1 mapper 与 P2 浮动条）。控件级对齐 Tiptap 官方 UI，模板级未对齐且不引入——官方 Toolbar 的 <code>variant=fixed</code> 白底与 Spacer 的 <code>flex:1</code> 均与既有裁决冲突，分别用 <code>floating + data-plain</code> 与固定 <code>size</code> 规避。</p>
+
+<h2 id="s11">11 · 风险与待决</h2>
+<table>
+<tr><th>风险</th><th>等级</th><th>缓解 / 待决</th></tr>
+<tr><td>LLM 能否稳定产出带 nodeId 的片段而非整篇</td><td>高</td><td>系统提示给结构摘要 + 严格工具 schema；P1 门禁先验证。<strong>待决</strong>：片段粒度用「块节点」还是「章节子树」，需压测后定</td></tr>
+<tr><td>nodeId 在 Tiptap 编辑中丢失</td><td>高</td><td>只读 attribute + 保存前校验；复制粘贴产生的新块由服务端重新分配</td></tr>
+<tr><td>soffice 部署依赖 / CJK 字体</td><td>中</td><td>Dockerfile 已装 <code>libreoffice-writer</code> + CJK 字体；<code>convert.py</code> 独立 profile 避免并发锁；缺失只给 .docx。<strong>生产镜像构建与字体仍待部署环境验收</strong></td></tr>
+<tr><td>事件序列膨胀</td><td>中</td><td>snapshot compaction；<strong>阈值待定</strong>（建议每 50 事件或 200KB）</td></tr>
+<tr><td>单节点 Markdown mapper 保真</td><td>中</td><td>白名单节点逐类测试；不等价节点显式降级并记 <code>EXPORT_DEGRADED</code></td></tr>
+<tr><td>多标签页同时编辑</td><td>低</td><td>CAS + 增量补拉已覆盖；极端情况降级为后到者只读</td></tr>
+<tr><td>自动保存 commit 失败后的本地末态</td><td>中（已重构）</td><td>方案 A：基准不推进、末态保留、下次编辑重算 diff。<strong>剩余边界</strong>：失败后若不再编辑则无自动重试；冲突态「刷新后重试」会 GET HEAD 覆盖本地未提交内容</td></tr>
+<tr><td>导出链行内 mark</td><td>中（已修复）</td><td><code>~~删除线~~</code> 保真；<code>==高亮==</code> / <code>&lt;u&gt;</code> 剥成纯文本并记账。<strong>剩余边界</strong>：<code>_inline()</code> 单层正则，<code>**~~粗删~~**</code> 内层 strike 不解析成独立 mark，但字面仍被渲染，Word 结果不丢</td></tr>
+<tr><td>发送前 await 增加延迟</td><td>低</td><td>无改动时 <code>settleDraft()</code> 零网络立即返回；有改动一次 commit。测量后再决定是否只对 <code>activeDocId</code> 消息启用</td></tr>
+<tr><td>注册句柄失效 / 工具门误拦</td><td>低</td><td>父层 docId 校验 + 闭包 generation；工具门按 sessionId + ownerUserId + sourcePath 精确匹配，S4 可独立回滚</td></tr>
+</table>
+
+<h2 id="sa">附录 A · 代码索引</h2>
+<p>以下为生产代码中的契约落点。行号仅作定位，以「文件 + 符号名」为准。</p>
+<table>
+<tr><th>契约</th><th>真实落点</th></tr>
+<tr><td><code>PrismDocSettleHandle.settleDraft</code> / <code>onSettleReady</code></td><td><code>frontend/src/components/file/docEditor/PrismDocPanel.tsx:54,70,369,422</code></td></tr>
+<tr><td><code>confirmedRef</code> / <code>draftRef</code> / <code>generation</code></td><td><code>PrismDocPanel.tsx:112,114,121,266,298-325</code></td></tr>
+<tr><td>统一发送 <code>settleForSend()</code></td><td><code>frontend/src/hooks/chat/useConversationController.ts:121,144,443</code></td></tr>
+<tr><td><code>docHeadRevision</code> / <code>docHeadHash</code></td><td><code>frontend/src/types/chat.ts:174-175</code>；<code>backend/.../protocol/messages.py:38-39</code>；<code>chat_runner.py:395-396</code></td></tr>
+<tr><td><code>sourcePath</code></td><td><code>backend/.../schema/document/types.py:70</code>；<code>engine/document/commit.py:146</code>；<code>engine/execution/loop/tools.py:99-103</code></td></tr>
+<tr><td>工具门 <code>clean_rel_path</code></td><td><code>engine/toolkit/file/workspace.py:85</code>；<code>tools.py:52-60</code></td></tr>
+<tr><td><code>current</code> / <code>stale-client</code> / <code>DOC_CONTEXT_EXPIRED</code></td><td><code>engine/document/context.py:73,98</code></td></tr>
+<tr><td><code>MentionExtraction</code></td><td><code>app/web/chat/chat_mentions.py:22,43</code></td></tr>
+<tr><td><code>build_quote_context</code> / <code>hook_context_injections</code></td><td><code>engine/document/context.py:143</code>；<code>engine/execution/loop/preparer.py:1220-1255</code></td></tr>
+<tr><td>9 个 REST 端点</td><td><code>app/web/routers/documents.py:218,270,295,338,363,401,423,472,511</code></td></tr>
+<tr><td>4 个服务端 WS 事件 case</td><td><code>frontend/src/hooks/chat/useChatSocket.ts:525-528</code></td></tr>
+<tr><td><code>NodePatch</code> 九种 op / <code>DocEventKind</code></td><td><code>backend/.../schema/document/types.py:31-35,81-137</code></td></tr>
+<tr><td><code>document.patch</code> 工具</td><td><code>engine/toolkit/document/document_patch.py:37</code>；<code>system_prompt.py:428</code></td></tr>
+<tr><td>doc chip「文稿引用」与悬浮预览</td><td><code>frontend/src/lib/chat/inputMarkers.ts:68-72</code>；<code>components/chat/RichInput.tsx:121-186</code></td></tr>
+<tr><td>E2E 套件</td><td><code>frontend/tests/e2e/prismdoc-panel.spec.ts</code></td></tr>
+</table>
+
+<div class="foot">PrismDoc 文稿编辑闭环 · 最终方案说明 · 2026-12-04 · 文档与代码冲突时以生产代码为准。</div>
+
+</div>
+</body>
+</html>

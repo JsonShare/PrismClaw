@@ -79,11 +79,11 @@ class SoftBudgetConfig(BaseModel):
     )
     warning_template: str = Field(
         default=(
-            '<budget_warning ratio="{ratio:.0%}">\n'
-            "你已使用有效上下文窗口的 {ratio:.0%}。"
-            "请完成当前步骤，返回结果后停止。"
-            "不要开始新的探索；除非绝对必要，不要调用更多工具。\n"
-            "</budget_warning>"
+            '<system_directive scope="context_advisory">\n'
+            "上下文窗口已使用 {ratio:.0%}，可继续追加的对话与工具历史正在变少。\n"
+            "优先收敛：不要开启新的探索方向，先交付已有证据支持的结论；"
+            "确有必要时只补齐关键证据。\n"
+            "</system_directive>"
         ),
         description=(
             "Template rendered into the system message when the warning threshold is crossed."
@@ -428,7 +428,7 @@ class CompletionControlConfig(BaseModel):
     """完成控制内核的修复额度。
 
     轮次 / 墙钟上限不在这里：它们由 ``agent.budget`` 解析，
-    由 BudgetGuard 统一读取。
+    由 ``BudgetPolicy`` 统一读取。
     修复额度属于「完成要求」，因此挂在契约上、由本配置给出上限。
     """
 
@@ -486,7 +486,9 @@ class SubcapsSettings(BaseModel):
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
     runtime_status: int = Field(500, ge=1)
-    l1_snapshot: int = Field(500, ge=1)
+    # L1 索引注入上限。按 0.90 tok/char 的权威口径计量（此前误用 0.667，
+    # 名义 500 实际注入约 650），取值 650 与修正前的实际可见量持平。
+    l1_snapshot: int = Field(650, ge=1)
     doc_inline_min_chars: int = Field(2500, ge=1)
     doc_inline_max_chars: int = Field(7500, ge=1)
     max_constraints: int = Field(4, ge=0)

@@ -31,3 +31,22 @@ export const authedUrl = (path: string, token: string | null | undefined): strin
 export const openExternal = (url: string): void => {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
+
+/**
+ * 当前登录 token —— 业务域唯一允许使用的取 token 方式。
+ *
+ * 存储键 `prismclaw.auth.v1` 是核心内部实现（AuthContext 与 tasks store 也写它）。
+ * 域直接读 localStorage 会在核心改键名时静默失效（表现为接口 401 而不是报错），
+ * 所以域一律走这里；核心内部改存储结构时只需改这一个函数。
+ */
+export const getAuthToken = (): string | null => {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem('prismclaw.auth.v1')
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { token?: unknown }
+    return typeof parsed.token === 'string' ? parsed.token : null
+  } catch {
+    return null
+  }
+}

@@ -4,11 +4,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import SmallInteger
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from prismclaw.persistence import sql_runner
-from subpackages.medical.models import tables as medical_tables
 
 
 @pytest.fixture(autouse=True)
@@ -71,10 +69,13 @@ async def test_schema_cache_distinguishes_databases_and_checks_session_factory(
 
 def test_core_schema_contains_static_memory_objects() -> None:
     schema = (sql_runner.sql_root() / "init_postgres.sql").read_text(encoding="utf-8")
-    memory_schema = schema[schema.index("-- ── 记忆") :]
+    memory_start = schema.index("-- ── 记忆")
+    memory_end = schema.index("-- ── 消息中心")
+    memory_schema = schema[memory_start:memory_end]
     statements = sql_runner.split_sql(memory_schema)
 
-    assert sum(stmt.startswith("CREATE TABLE") for stmt in sql_runner.split_sql(schema)) == 19
+    # 21 = 原有 19 张 + 消息中心 2 张（pc_notifications / pc_notification_reads）
+    assert sum(stmt.startswith("CREATE TABLE") for stmt in sql_runner.split_sql(schema)) == 21
     assert schema.count("VECTOR(1024)") == 3
     assert "VECTOR{" not in schema
     assert len(statements) == 25
@@ -105,16 +106,3 @@ async def test_memory_backend_uses_core_schema(
 
     assert calls == [engine]
     await backend.close()
-
-
-def test_medical_tables_leave_defaults_to_database() -> None:
-    for table in medical_tables.metadata.tables.values():
-        for column in table.c:
-            assert column.default is None, f"{table.name}.{column.name}"
-
-    for table in (
-        medical_tables.kb_literatures,
-        medical_tables.kb_guidelines,
-        medical_tables.kb_drugs,
-    ):
-        assert isinstance(table.c.is_deleted.type, SmallInteger)

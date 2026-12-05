@@ -4,15 +4,16 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, Loader2 } from 'lucide-react'
-import type { AttachmentBlock, FileChange, Message, ReferenceSource, Workspace } from '../../types'
+import type { AttachmentBlock, Message, ReferenceSource, Workspace } from '../../types'
 import MessageBubble, { extractQuestionPlainText } from './MessageBubble'
 import EmptyStateSuggestions from './EmptyStateSuggestions'
 import ChatInputBox, { type ChatInputBoxProps } from './ChatInputBox'
 import type { RichInputHandle } from './RichInput'
-import { collectChips, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
+import { collectChips, encodeChip, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
 import QueueBar from './QueueBar'
 import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
@@ -29,15 +30,19 @@ import {
   type SkippedFile,
   type UploadedWorkspaceFile,
 } from '../../lib/chat/attachments'
+import type { ComposerPrefill } from '../../types/chat'
 import {
   fileToImageBlock,
   isImageError,
   isSupportedImageType,
   MAX_IMAGES_PER_MESSAGE,
 } from '../../lib/file/image'
+import { messagePresentationKey, STREAMING_MESSAGE_ID } from '../../lib/chat/messageIdentity'
 import { apiUrl } from '../../lib/system-adapter'
+import { getDocumentQuote } from '../../lib/chat/prismDocApi'
 import { useToast } from '../../lib/toast'
 import { useChatStore, useSessionStore } from '../../stores'
+import { DRAFT_SESSION_KEY } from '../../stores/session'
 import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
@@ -54,7 +59,9 @@ interface Props {
   // 会话级动作（发送/中止/重试/澄清/确认/队列）统一走 controller——
   // 不再经 ChatPage → ChatSection 逐层透传（原 16 个会话级 props 已移除）。
   controller: ConversationController
-  prefillInput?: { text: string; nonce: number } | null
+  prefillInput?: ComposerPrefill | null
+  /** 预填应用完成（含附件注入）后回调，上层据此清空一次性副本 */
+  onPrefillConsumed?: () => void
   onOpenFilePreview?: (path: string) => void
   layout?: 'default' | 'landing'
   workspaces?: Workspace[]
@@ -63,12 +70,12 @@ interface Props {
   onUploadServerFiles?: (files: File[]) => Promise<void>
   onRemoveServerWorkspace?: (id: string) => Promise<void>
   isWorkspacesLoading?: boolean
-  onOpenReviewInPanel?: (change: FileChange) => void
   /** 点击参考来源条目：外链新标签打开，RAG 来源进右侧栏 */
   onOpenSource?: (source: ReferenceSource) => void
+  /** 输入框句柄归 ChatPage 所有：右栏「引用到咨询框」经它插入 doc chip */
+  editorRef: RefObject<RichInputHandle | null>
 }
 
-const STREAMING_ID = '__streaming__'
 // zustand selector 的 fallback 必须是稳定引用，否则每次 store 变更都触发重渲染。
 const EMPTY_MESSAGES: Message[] = []
 const EMPTY_OUTBOX: OutboxItem[] = []
@@ -85,6 +92,7 @@ export default function ChatArea({
   conversationId,
   controller,
   prefillInput,
+  onPrefillConsumed,
   onOpenFilePreview,
   layout,
   workspaces,
@@ -93,8 +101,8 @@ export default function ChatArea({
   onUploadServerFiles,
   onRemoveServerWorkspace,
   isWorkspacesLoading = false,
-  onOpenReviewInPanel,
   onOpenSource,
+  editorRef,
 }: Props) {
   const { toast } = useToast()
   const [input, setInput] = useState('')
@@ -123,7 +131,6 @@ export default function ChatArea({
   }, [])
   const submitInFlightRef = useRef(false)
   const submitCooldownUntilRef = useRef(0)
-  const editorRef = useRef<RichInputHandle>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const asrSessionRef = useRef<StreamingAsrSession | null>(null)
   const dragCounterRef = useRef(0)
@@ -448,8 +455,8 @@ export default function ChatArea({
   )
 
   const addFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return false
+    async (files: File[]): Promise<PendingAttachment[]> => {
+      if (files.length === 0) return []
 
       const next = [...pendingAttachments]
       const existing = new Set(next.map((a) => a.id))
@@ -501,12 +508,12 @@ export default function ChatArea({
         // 选中即预上传，不等发送；失败/跳过在回调里 toast
         for (const att of addedAttachments) void startPrefetch(att)
       }
-      return added > 0
+      return addedAttachments
     },
     [attachmentId, pendingAttachments, startPrefetch, toast],
   )
 
-  /** 文件库引用：直接进入待定区，随消息以 file block 发送，无需上传 */
+  /** 我的文件引用：直接进入待定区，随消息以 file block 发送，无需上传 */
   const addRefAttachments = useCallback((refs: { path: string; name: string; sizeBytes?: number }[]) => {
     if (refs.length === 0) return
     const next = [...pendingAttachments]
@@ -542,6 +549,7 @@ export default function ChatArea({
     prefetchAbortRef.current.forEach((controller) => controller.abort())
     prefetchAbortRef.current.clear()
     prefetchPromiseRef.current.clear()
+    uploadSessionIdRef.current = null
     setPendingAttachments([])
     setUploadTasks([])
   }, [workspaceId])
@@ -711,11 +719,55 @@ export default function ChatArea({
     [focusInputAtEnd],
   )
 
+  // 跨页预填：文本进输入框，附件进待发区。
+  // 业务域交接来的文件是**未落盘的 File**，由核心在这里上传——落点必须是
+  // 「会话绑定的工作区」，否则后端按会话工作区解析后会指向不存在的目录。
+  // 用 nonce 去重：ChatSection 以会话 id 为 key，切换会话会重挂载本组件，
+  // 若按引用相等判断会重复注入同一批附件。
+  const appliedPrefillNonceRef = useRef<number | null>(null)
+  const prefillMountedRef = useRef(true)
+  useEffect(() => {
+    prefillMountedRef.current = true
+    return () => { prefillMountedRef.current = false }
+  }, [])
+  // submit 定义在下方，用 ref 转发避免在这里提前引用（TDZ）；ref 在 render 期赋值，
+  // effect 执行时已就绪。
+  const submitAutoRef = useRef<(text: string, attachments: PendingAttachment[]) => void>(
+    () => {},
+  )
   useEffect(() => {
     if (!prefillInput) return
-    setInput(prefillInput.text)
-    focusInputAtEnd()
-  }, [prefillInput, focusInputAtEnd])
+    // 交接预填绑定目标会话/工作区。用户中途切走时保留载荷，回到目标会话再消费，
+    // 绝不能把自动发送任务投到无关历史会话。
+    if (prefillInput.conversationId && prefillInput.conversationId !== conversationId) return
+    if (prefillInput.workspaceId && prefillInput.workspaceId !== workspaceId) return
+    // 自动发送等 WS 就绪后再消费，避免 sendMessage 在未就绪分支只落一条本地错误消息。
+    if (prefillInput.autoSend && controller.wsState !== 'ready') return
+    if (appliedPrefillNonceRef.current === prefillInput.nonce) return
+    appliedPrefillNonceRef.current = prefillInput.nonce
+
+    const skillMarkers = (prefillInput.skillIds ?? [])
+      .filter((id) => typeof id === 'string' && id.length > 0)
+      .map((id) => encodeChip({ kind: 'skill', value: id }))
+      .join('')
+    const textWithSkills = skillMarkers
+      ? `${prefillInput.text}${prefillInput.text ? ' ' : ''}${skillMarkers}`
+      : prefillInput.text
+
+    setInput(textWithSkills)
+
+    // 所有文件（手选、拖拽、粘贴、业务域交接）都走 addFiles：数量上限、批内去重、
+    // 图片分类与预上传只有一条实现。autoSend 使用同一份返回结果，UI 与发送载荷不会分叉。
+    void addFiles(prefillInput.files ?? []).then((handed) => {
+      if (
+        !prefillMountedRef.current ||
+        useUiStore.getState().pendingComposerPrefill?.nonce !== prefillInput.nonce
+      ) return
+      focusInputAtEnd()
+      onPrefillConsumed?.()
+      if (prefillInput.autoSend) submitAutoRef.current(textWithSkills, handed)
+    })
+  }, [prefillInput, conversationId, workspaceId, controller.wsState, addFiles, focusInputAtEnd, onPrefillConsumed])
 
   const scrollerRef = useRef<HTMLDivElement>(null)
 
@@ -734,7 +786,7 @@ export default function ChatArea({
 
     if (!isStreaming && !answerText) return base
     const streaming: Message = {
-      id: STREAMING_ID,
+      id: STREAMING_MESSAGE_ID,
       role: 'assistant',
       content: answerText,
       timestamp: Date.now(),
@@ -742,7 +794,7 @@ export default function ChatArea({
       timeline: liveTimeline.length > 0 ? liveTimeline : undefined,
     }
     return [...base, streaming]
-  }, [answerText, isLoadingHistory, isStreaming, layout, liveSubagentItems, liveToolCalls, liveTimeline, messages])
+  }, [answerText, isLoadingHistory, isStreaming, layout, liveToolCalls, liveTimeline, messages])
 
   const waitingUserMessages = useMemo(() => {
     return (queuedUserMessages ?? []).filter((m) => (m.text || '').trim().length > 0)
@@ -761,7 +813,7 @@ export default function ChatArea({
     getScrollElement: () => scrollerRef.current,
     estimateSize: () => 96,
     overscan: 6,
-    getItemKey: (index) => items[index]?.id ?? index,
+    getItemKey: (index) => messagePresentationKey(items, index),
   })
 
   // 底部对齐的虚拟器精修：程序性滚动后虚拟器先用 estimateSize 绘制、再经
@@ -921,17 +973,27 @@ export default function ChatArea({
     useChatStore.getState().clearPinRequest(conversationId)
   }, [pinRequest, isLoadingHistory, messages, pinNewQuestion, conversationId])
 
-  const submit = useCallback(async (textOverride?: string) => {
+  const submit = useCallback(async (
+    textOverride?: string,
+    attachmentsOverride?: PendingAttachment[],
+  ) => {
+    // 显式覆盖用于跨页自动发送：绕过 setState 的异步窗口，直接使用 prefill 带来的附件。
+    const pending = attachmentsOverride ?? pendingAttachments
     // 正文以标记串承载卡片；判空只看卡片以外的文字（只有卡片不算有效提问），
     // 发送仍用原始正文（含标记）
     const trimmed = (textOverride ?? input).trim()
     const hasText = hasPlainText(trimmed)
-    const imageAttachments = pendingAttachments.filter((a): a is Extract<PendingAttachment, { kind: 'image' }> => a.kind === 'image')
+    const imageAttachments = pending.filter((a): a is Extract<PendingAttachment, { kind: 'image' }> => a.kind === 'image')
     const hasImages = imageAttachments.length > 0
-    const hasFiles = pendingAttachments.length > 0
+    const hasFiles = pending.length > 0
     if (!hasText && !hasImages && !hasFiles) return
     if (isUploading) return
     if (clarifyFlow.isClarifying) return
+    const expertState = useSessionStore.getState().expertStates[conversationId || DRAFT_SESSION_KEY]
+    if (expertState?.unavailable_reason) {
+      toast('该专家当前不可用，消息未发送', 'error')
+      return
+    }
 
     const now = Date.now()
     if (submitInFlightRef.current) return
@@ -948,16 +1010,31 @@ export default function ChatArea({
           // 附件在选中时就开始预上传；这里只等待尚未完成的请求，
           // 不再重复上传，也保证失败项不会混进消息。
           const settled = await Promise.all(
-            pendingAttachments.map(async (att) => {
+            pending.map(async (att) => {
               if (att.kind === 'ref') return att
               if (att.upload?.status === 'done') return att
               const promise = prefetchPromiseRef.current.get(att.id) ?? startPrefetch(att)
               return { ...att, upload: await promise } as PendingAttachment
             }),
           )
+          // 上传失败即中止发送：附件没传上去却把消息发出去，用户以为文件带上了、
+          // 模型却看不到，产出一份基于残缺上下文的回答。这类"静默降级"比直接
+          // 报错更危险。附件保留在待发区，用户可在重试上传后再次发送。
           const failed = settled.filter((a) => a.kind !== 'ref' && a.upload?.status !== 'done')
           if (failed.length > 0) {
-            toast(`有 ${failed.length} 个附件上传失败，已从本次发送中移除。`, 'error')
+            toast(
+              failed.length === 1
+                ? '附件上传失败，未发送。请检查网络后重试。'
+                : `有 ${failed.length} 个附件上传失败，未发送。请检查网络后重试。`,
+              'error',
+            )
+            // 丢弃失败项的缓存 promise：否则再次发送时 startPrefetch 会命中它
+            // （startPrefetch 会直接返回在跑的 promise），永远拿不到新的上传尝试。
+            for (const att of failed) {
+              prefetchPromiseRef.current.delete(att.id)
+              prefetchAbortRef.current.delete(att.id)
+            }
+            return
           }
           const blocks = buildOutgoingAttachments(settled)
           if (blocks.length === 0) return
@@ -965,6 +1042,16 @@ export default function ChatArea({
         } finally {
           setIsUploading(false)
         }
+      }
+
+      // 上传是异步窗口：等待期间用户可能切会话/工作区。旧实例的上传结果绝不能
+      // 发到新活跃会话，否则附件 path 与消息会话会分家。
+      if (
+        useSessionStore.getState().activeConvId !== (conversationId || null) ||
+        useUiStore.getState().activeWorkspaceId !== workspaceId
+      ) {
+        toast('会话或工作区已切换，消息未发送', 'info')
+        return
       }
 
       // 技能/专家/引用文件都在正文标记串里，随 content 一并发送，不再单发字段
@@ -1000,11 +1087,15 @@ export default function ChatArea({
     pendingAttachments,
     startPrefetch,
     messages,
-    items,
     markMsgClarified,
     conversationId,
+    workspaceId,
     toast,
   ])
+
+  submitAutoRef.current = (text, attachments) => {
+    void submit(text, attachments)
+  }
 
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
@@ -1016,6 +1107,16 @@ export default function ChatArea({
   // 不再区分 analyzing / executing / waiting_llm / compacting 等子相位——用户感知
   // 到「LLM 还在跑」就行，工具细节由消息时间线（ExecutionTimeline）呈现。
   const streamingLabel = 'AI 正在处理'
+
+  // doc chip 悬浮预览只在真实会话里可用：草稿态没有 sessionId，
+  // 此时返回 null，卡片退化为纯标签，不拿空 id 打后端。
+  const loadQuotePreview = useCallback(
+    async (quoteId: string) => {
+      if (!conversationId) return null
+      return getDocumentQuote(token, conversationId, quoteId)
+    },
+    [token, conversationId],
+  )
 
   // landing 与 normal 两处输入框共享同一组 props（此前是两份逐属性拷贝，
   // 仅 variant/placeholder/children 有差异，留在 JSX 处）。
@@ -1051,6 +1152,7 @@ export default function ChatArea({
     onAbort: controller.abort,
     onRemoveAttachment: removeAttachment,
     onAddRefs: addRefAttachments,
+    loadQuotePreview,
     onPreviewAttachment: (att) => {
       if (att.kind === 'ref') {
         // 新任务页不渲染右侧栏，打开预览不会有任何可见变化 —— 直接说明而不是静默无响应
@@ -1168,7 +1270,7 @@ export default function ChatArea({
               {virtualItems.map((vi) => {
                 const item = items[vi.index]
                 if (!item) return null
-                const isStreamingItem = item.id === STREAMING_ID
+                const isStreamingItem = item.id === STREAMING_MESSAGE_ID
                 const followups = !isStreamingItem ? item.metadata?.followupQuestions : undefined
                 const showSupplementalSections =
                   !isStreamingItem &&
@@ -1206,7 +1308,6 @@ export default function ChatArea({
                       questionText={questionText}
                       onQuickReply={(t) => void controller.sendMessage(t)}
                       onOpenFilePreview={onOpenFilePreview}
-                      onOpenFile={onOpenFilePreview}
                       onCopy={handleCopy}
                       onFeedback={handleFeedback}
                       onRetry={
@@ -1217,7 +1318,6 @@ export default function ChatArea({
                       workspaceId={workspaceId}
                       token={token}
                       conversationId={conversationId}
-                      onOpenReviewInPanel={onOpenReviewInPanel}
                       onOpenSource={onOpenSource}
                     />
                   </div>

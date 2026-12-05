@@ -59,7 +59,7 @@ export function UploadIcon(props: SystemIconProps) {
   return <MaskIcon src={uploadIcon} scale={ICON_SCALE.upload} {...props} />
 }
 
-/** 文件夹 / 工作区 / 文件库 */
+/** 文件夹 / 工作区 / 我的文件 */
 export function FolderIcon(props: SystemIconProps) {
   return <MaskIcon src={folderIcon} scale={ICON_SCALE.folder} {...props} />
 }

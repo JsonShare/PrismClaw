@@ -1,10 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import rehypeRaw from 'rehype-raw';
+import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Copy, Download, FileText, Lightbulb, Maximize2, Minus, Plus, Search, X, XCircle } from 'lucide-react';
 import { RefreshIcon } from '../icons/SystemIcons'
 import { createHighlighterCore } from '@shikijs/core';
@@ -24,28 +21,19 @@ import sqlLanguage from '@shikijs/langs/sql';
 import tsxLanguage from '@shikijs/langs/tsx';
 import typescriptLanguage from '@shikijs/langs/typescript';
 import yamlLanguage from '@shikijs/langs/yaml';
-import { hasUnclosedMarkdownFence, markStreamRevealTail, MD_EMOJI_IFRAME_CSS, normalizeDataSpec, normalizeMarkdownTables, normalizePreviewSpec, rehypeEmojiIcons, rehypeSafeHtml, rehypeSemanticAlerts, rehypeTableLabels, remarkCjkStrong, replaceEmojiIconsInHtml, splitStreamingMarkdown } from '../../lib/chat/markdown-utils';
-// @ts-ignore
-import { STREAM_REVEAL_ANIMATION_MS } from '../../stream-reveal.mjs';
+import { parseMarkdownDocument, unclosedMarkdownFenceOffset } from '../../lib/markdown-ast/index.js';
+import { MD_EMOJI_IFRAME_CSS, normalizeDataSpec, normalizePreviewSpec, replaceEmojiIconsInHtml, type ColumnDef, type DataSpec, type DataValue, type PreviewItem, type PreviewSpec } from '../../lib/chat/markdown-utils';
+import { markdownDocumentToDisplayHast, mathSource } from '../../lib/render/markdown-hast';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import 'katex/dist/katex.min.css';
 
 type PreviewContext = { threadId?: string | null; workspaceId?: string | null };
-type StreamRevealMeta = { appendedGraphemes: number; revision: number };
-type RichMarkdownProps = PreviewContext & { content: string; streaming?: boolean; streamReveal?: StreamRevealMeta; depth?: number };
-type PreviewItem = { src: string; title?: string; label?: string };
-type PreviewSpec = PreviewItem & { items?: PreviewItem[] };
-type DataValue = string | number | boolean | null;
-type ColumnDef = { key: string; label?: string; type?: string };
-type DataSpec = { title?: string; filename?: string; sheetName?: string; columns?: Array<string | ColumnDef>; rows?: Array<DataValue[] | Record<string, DataValue>>; src?: string; groupBy?: string };
+type RichMarkdownProps = PreviewContext & { content: string; streaming?: boolean; depth?: number; disableRichPreview?: boolean };
 
 const RICH_LANGUAGES = new Set(['diff', 'json', 'mermaid', 'latex', 'math', 'datatable', 'spreadsheet', 'html-render', 'html-preview', 'image-preview', 'pdf-preview', 'markdown-preview']);
-const REPAIRABLE_DIAGRAM_LANGUAGES = new Set(['plantuml', 'puml']);
-// @ts-ignore - optional dependency
 const LazyPatchDiff = React.lazy(() => import('@pierre/diffs/react').then((module) => ({ default: module.PatchDiff })));
 const LazyJsonView = React.lazy(() => import('@uiw/react-json-view').then((module) => ({ default: module.default })));
-// @ts-ignore - optional dependency
 const LazyPdfDocument = React.lazy(() => import('react-pdf').then((module) => ({ default: module.Document })));
-// @ts-ignore - optional dependency
 const LazyPdfPage = React.lazy(() => import('react-pdf').then((module) => ({ default: module.Page })));
 
 /*
@@ -111,34 +99,16 @@ async function highlightedCodeHtml(code: string, requestedLanguage: string) {
   });
 }
 
-function contentKey(value: string, index: number) {
-  let hash = 2166136261;
-  for (let offset = 0; offset < value.length; offset += 1) hash = Math.imul(hash ^ value.charCodeAt(offset), 16777619);
-  return `${index}-${(hash >>> 0).toString(36)}`;
-}
-
-function rehypeStreamRevealTail(options: StreamRevealMeta) {
-  return (tree: any) => {
-    markStreamRevealTail(tree, options.appendedGraphemes, options.revision);
-  };
-}
-
-function StreamRevealTail({ children, revision, ...props }: { children: React.ReactNode; revision: string; [key: string]: any }) {
-  const ref = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof node.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    node.getAnimations().forEach((animation) => animation.cancel());
-    node.animate([
-      { opacity: .6, transform: 'translateY(1px)', filter: 'blur(.6px)' },
-      { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
-    ], {
-      duration: STREAM_REVEAL_ANIMATION_MS,
-      easing: 'cubic-bezier(.2, .8, .2, 1)',
-      fill: 'both',
-    });
-  }, [revision]);
-  return <span ref={ref} className="stream-reveal-tail" data-stream-reveal-revision={revision} {...props}>{children}</span>;
+function hastToReact(tree: any, components: Record<string, any> = {}) {
+  return toJsxRuntime(tree, {
+    Fragment,
+    components,
+    ignoreInvalidStyle: true,
+    jsx,
+    jsxs,
+    passKeys: true,
+    passNode: true,
+  });
 }
 
 function previewUrl(src: string, context: PreviewContext) {
@@ -237,6 +207,7 @@ function RichFrame({ title, actions, children, className = '' }: { title: string
 }
 
 function Fullscreen({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+  const theme = useResolvedTheme();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
@@ -244,8 +215,10 @@ function Fullscreen({ open, title, onClose, children }: { open: boolean; title: 
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
   if (!open) return null;
+  // 全屏面板 portal 到 body，脱离 .app 节点；显式写出与全局同一套 data-theme，
+  // 让 [data-theme] 作用域内的 CSS 变量与暗色样式在此容器内同样生效。
   return createPortal(<div className="rich-fullscreen-backdrop" role="presentation" onMouseDown={onClose}>
-    <section className="rich-fullscreen" data-appearance={document.querySelector('.app')?.getAttribute('data-appearance') || 'light'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
+    <section className="rich-fullscreen" data-theme={theme} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
       <header><strong>{title}</strong><IconButton label="关闭" onClick={onClose}><X size={17} /></IconButton></header>
       <div className="rich-fullscreen-content">{children}</div>
     </section>
@@ -325,6 +298,7 @@ function MermaidCanvas({ svg, zoom = 1 }: { svg: string; zoom?: number }) {
 }
 
 function MermaidBlock({ code }: { code: string }) {
+  const theme = useResolvedTheme();
   const [fullscreen, setFullscreen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [result, setResult] = useState({ svg: '', error: '', loading: true });
@@ -332,7 +306,9 @@ function MermaidBlock({ code }: { code: string }) {
     let cancelled = false;
     setResult({ svg: '', error: '', loading: true });
     void import('mermaid').then(async ({ default: mermaid }) => {
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', fontFamily: 'Inter, system-ui, sans-serif', fontSize: 14 });
+      // 主题跟随应用 data-theme（不是系统 prefers-color-scheme）；theme 进入依赖数组，
+      // 切换主题时重新 initialize + render，已渲染的图表随之换肤。
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', fontFamily: 'Inter, system-ui, sans-serif', fontSize: 14, theme: theme === 'dark' ? 'dark' : 'default' });
       const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const { svg } = await mermaid.render(id, code);
       if (!cancelled) setResult({ svg: cleanSvg(svg), error: '', loading: false });
@@ -340,7 +316,7 @@ function MermaidBlock({ code }: { code: string }) {
       if (!cancelled) setResult({ svg: '', error: String(error instanceof Error ? error.message : error), loading: false });
     });
     return () => { cancelled = true; };
-  }, [code]);
+  }, [code, theme]);
   if (result.loading) return <RichFrame title="Mermaid" actions={<CopyButton value={code} />} className="rich-mermaid-frame"><p className="rich-loading">正在绘制图表…</p></RichFrame>;
   if (!result.svg) return <RichFrame title="Mermaid 无法渲染" actions={<CopyButton value={code} />} className="rich-error-frame"><p>{result.error || '图表语法无效。'}</p><CodeBlock code={code} language="mermaid" /></RichFrame>;
   return <>
@@ -357,7 +333,11 @@ function MermaidBlock({ code }: { code: string }) {
 }
 
 function MathBlock({ code }: { code: string }) {
-  return <RichFrame title="Math" actions={<CopyButton value={code} />} className="rich-math-frame"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{`$$\n${code}\n$$`}</ReactMarkdown></RichFrame>;
+  const tree = useMemo(
+    () => markdownDocumentToDisplayHast(parseMarkdownDocument(mathSource(code, true))),
+    [code],
+  );
+  return <RichFrame title="Math" actions={<CopyButton value={code} />} className="rich-math-frame">{hastToReact(tree)}</RichFrame>;
 }
 
 function formattedDataValue(value: DataValue, type = 'text') {
@@ -425,7 +405,6 @@ function DataGrid({ code, spreadsheet, context }: { code: string; spreadsheet: b
 
   const exportData = async (format: 'csv' | 'xlsx') => {
     if (format === 'xlsx') {
-      // @ts-ignore - optional dependency
       const { default: writeXlsxFile } = await import('write-excel-file/browser');
       const sheet = [normalized.columns, ...visibleRows].map((row) => row.map((value) => value == null ? '' : value));
       await writeXlsxFile(sheet).toFile(`${spec.filename || spec.title || 'frakio-data'}.xlsx`);
@@ -454,7 +433,8 @@ function DataGrid({ code, spreadsheet, context }: { code: string; spreadsheet: b
 
 function previewItems(spec: PreviewSpec | null): PreviewItem[] {
   if (!spec) return [];
-  return spec.items?.length ? spec.items : [{ src: spec.src, title: spec.title, label: spec.label }];
+  if (spec.items?.length) return spec.items;
+  return spec.src ? [{ src: spec.src, title: spec.title, label: spec.label }] : [];
 }
 
 function PreviewTabs({ items, active, onSelect }: { items: PreviewItem[]; active: number; onSelect: (index: number) => void }) {
@@ -484,22 +464,17 @@ function HtmlFrame({ item, context, fullscreen = false }: { item: PreviewItem; c
   if (resource.loading) return <p className="rich-loading">正在读取 HTML…</p>;
   // emoji → 软底徽章 SVG，同时注入 md-emoji CSS
   const processed = replaceEmojiIconsInHtml(resource.text);
-  const srcdoc = `<style>${MD_EMOJI_IFRAME_CSS}</style>${processed}`;
+  // html-preview 走 fetch + srcdoc：后端响应头的 CSP 不作用于 srcdoc 文档；空 sandbox
+  // 只禁脚本，不阻止 img/link/@import/font 等外联资源加载。故在 srcdoc 内注入与
+  // html-render 同一份 CSP（单点常量）作为实际外联拦截点；脚本仍由 sandbox="" 禁止。
+  const srcdoc = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${HTML_RENDER_CSP}"><style>${MD_EMOJI_IFRAME_CSS}</style></head><body>${processed}</body></html>`;
   return <iframe className={fullscreen ? 'rich-fullscreen-iframe' : undefined} title={item.title || item.label || 'HTML preview'} sandbox="" srcDoc={srcdoc} />;
 }
 
-function wrapHtmlForRender(fragment: string): string {
-  // 防御：如果 LLM 输出了完整 HTML 文档，提取 <body> 内容作为片段
-  let content = fragment.trim();
-  const bodyMatch = content.match(/<body[^>]*>([\s\S]*)<\/body>/i);
-  if (bodyMatch) content = bodyMatch[1].trim();
-  else if (/<!doctype|<html/i.test(content)) content = content.replace(/<!doctype[^>]*>/gi, '').replace(/<\/?html[^>]*>/gi, '').replace(/<head[\s\S]*<\/head>/gi, '').replace(/<\/?body[^>]*>/gi, '').trim();
-  // 状态表情 → 软底徽章 SVG（跳过 code/pre/script/style）
-  content = replaceEmojiIconsInHtml(content);
-
-  const tokens = `<style>
-:root {
-  color-scheme: light dark;
+// html-render 卡片令牌：颜色随应用 data-theme 切换（由 theme 参数决定），
+// 字体/圆角/字重与主题无关，共用同一段。srcdoc 是独立文档，读不到外部 data-theme，
+// 故在生成时按当前主题选定一套，主题变化由调用方重新生成 srcdoc。
+const HTML_RENDER_LIGHT_TOKENS = `
   --color-background-primary: #fff;
   --color-background-secondary: #f6f8fa;
   --color-background-tertiary: #eaeef2;
@@ -517,6 +492,50 @@ function wrapHtmlForRender(fragment: string): string {
   --color-text-success: #1a7f37;
   --color-background-warning: rgba(154,103,0,.10);
   --color-text-warning: #9a6700;
+  --shadow-hairline: 0 0 0 1px rgba(31,35,40,.08);
+  --shadow-sm: 0 1px 2px rgba(31,35,40,.06);
+  --shadow-md: 0 8px 20px -12px rgba(31,35,40,.12);`;
+const HTML_RENDER_DARK_TOKENS = `
+  --color-background-primary: #1a1a1a;
+  --color-background-secondary: #262626;
+  --color-background-tertiary: #303030;
+  --color-text-primary: #f3f4f6;
+  --color-text-secondary: #9ca3af;
+  --color-text-tertiary: #6b7280;
+  --color-border-primary: rgba(255,255,255,.20);
+  --color-border-secondary: rgba(255,255,255,.12);
+  --color-border-tertiary: rgba(255,255,255,.08);
+  --color-background-info: rgba(9,105,218,.15);
+  --color-text-info: #58a6ff;
+  --color-background-danger: rgba(248,81,73,.15);
+  --color-text-danger: #f85149;
+  --color-background-success: rgba(63,185,80,.15);
+  --color-text-success: #3fb950;
+  --color-background-warning: rgba(210,153,34,.15);
+  --color-text-warning: #d29922;
+  --shadow-hairline: 0 0 0 1px rgba(255,255,255,.08);
+  --shadow-sm: 0 1px 2px rgba(255,255,255,.06);
+  --shadow-md: 0 8px 20px -12px rgba(255,255,255,.12);`;
+
+// srcdoc 内 HTML 的安全策略：卡片只允许内联样式、内联脚本（高度上报）、
+// data:/blob: 内联图片与字体；default-src 'none' 连带禁掉外联脚本/框架/表单，
+// connect-src 'none' 禁止 fetch/XHR/WebSocket 外联。height 上报走 postMessage，
+// 不受 CSP 约束，故无需放行 connect-src。
+const HTML_RENDER_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'";
+
+function wrapHtmlForRender(fragment: string, theme: 'light' | 'dark'): string {
+  // 防御：如果 LLM 输出了完整 HTML 文档，提取 <body> 内容作为片段
+  let content = fragment.trim();
+  const bodyMatch = content.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  if (bodyMatch) content = bodyMatch[1].trim();
+  else if (/<!doctype|<html/i.test(content)) content = content.replace(/<!doctype[^>]*>/gi, '').replace(/<\/?html[^>]*>/gi, '').replace(/<head[\s\S]*<\/head>/gi, '').replace(/<\/?body[^>]*>/gi, '').trim();
+  // 状态表情 → 软底徽章 SVG（跳过 code/pre/script/style）
+  content = replaceEmojiIconsInHtml(content);
+
+  const colorTokens = theme === 'dark' ? HTML_RENDER_DARK_TOKENS : HTML_RENDER_LIGHT_TOKENS;
+  const tokens = `<style>
+:root {
+  color-scheme: ${theme};${colorTokens}
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Menlo', 'Consolas', monospace;
   --border-radius-md: 8px;
@@ -526,33 +545,6 @@ function wrapHtmlForRender(fragment: string): string {
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 600;
-  --shadow-hairline: 0 0 0 1px rgba(31,35,40,.08);
-  --shadow-sm: 0 1px 2px rgba(31,35,40,.06);
-  --shadow-md: 0 8px 20px -12px rgba(31,35,40,.12);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-background-primary: #1a1a1a;
-    --color-background-secondary: #262626;
-    --color-background-tertiary: #303030;
-    --color-text-primary: #f3f4f6;
-    --color-text-secondary: #9ca3af;
-    --color-text-tertiary: #6b7280;
-    --color-border-primary: rgba(255,255,255,.20);
-    --color-border-secondary: rgba(255,255,255,.12);
-    --color-border-tertiary: rgba(255,255,255,.08);
-    --color-background-info: rgba(9,105,218,.15);
-    --color-text-info: #58a6ff;
-    --color-background-danger: rgba(248,81,73,.15);
-    --color-text-danger: #f85149;
-    --color-background-success: rgba(63,185,80,.15);
-    --color-text-success: #3fb950;
-    --color-background-warning: rgba(210,153,34,.15);
-    --color-text-warning: #d29922;
-    --shadow-hairline: 0 0 0 1px rgba(255,255,255,.08);
-    --shadow-sm: 0 1px 2px rgba(255,255,255,.06);
-    --shadow-md: 0 8px 20px -12px rgba(255,255,255,.12);
-  }
 }
 body { margin: 0; padding: 16px; font-family: var(--font-sans); color: var(--color-text-primary); background: var(--color-background-primary); }
 ${MD_EMOJI_IFRAME_CSS}
@@ -567,14 +559,15 @@ ${MD_EMOJI_IFRAME_CSS}
   window.addEventListener('load',r);
 })();
 </script>`;
-  return `<!DOCTYPE html><html><head>${tokens}</head><body>${content}${reporter}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${HTML_RENDER_CSP}">${tokens}</head><body>${content}${reporter}</body></html>`;
 }
 
 function HtmlRenderBlock({ code }: { code: string }) {
+  const theme = useResolvedTheme();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(200);
   const [fullscreen, setFullscreen] = useState(false);
-  const srcdoc = useMemo(() => wrapHtmlForRender(code), [code]);
+  const srcdoc = useMemo(() => wrapHtmlForRender(code, theme), [code, theme]);
   const maxHeight = 1200;
 
   useEffect(() => {
@@ -672,25 +665,29 @@ function MarkdownPreview({ code, context, depth }: { code: string; context: Prev
   </>;
 }
 
-function RichFence({ language, code, context, depth }: { language: string; code: string; context: PreviewContext; depth: number }) {
+function RichFence({ language, code, context, depth, disableRichPreview }: { language: string; code: string; context: PreviewContext; depth: number; disableRichPreview: boolean }) {
   const fallback = <CodeBlock code={code} language={language} />;
   let content: React.ReactNode = fallback;
-  if (language === 'diff') content = <DiffBlock code={code} />;
-  else if (language === 'json') content = <JsonBlock code={code} />;
-  else if (language === 'mermaid') content = <MermaidBlock code={code} />;
-  else if (language === 'latex' || language === 'math') content = <MathBlock code={code} />;
-  else if (language === 'datatable') content = <DataGrid code={code} spreadsheet={false} context={context} />;
-  else if (language === 'spreadsheet') content = <DataGrid code={code} spreadsheet context={context} />;
-  else if (language === 'html-render') content = <HtmlRenderBlock code={code} />;
-  else if (language === 'html-preview') content = <HtmlPreview code={code} context={context} />;
-  else if (language === 'image-preview') content = <ImagePreview code={code} context={context} />;
-  else if (language === 'pdf-preview') content = <PdfPreview code={code} context={context} />;
-  else if (language === 'markdown-preview') content = <MarkdownPreview code={code} context={context} depth={depth} />;
+  // 旁路视图（轨迹回放 / 技能详情）显式关闭富预览：所有富围栏一律降级为代码块，
+  // 且不会发起 rich-preview 资源请求——避免把不可信来源的路径带进预览链路。
+  if (!disableRichPreview) {
+    if (language === 'diff') content = <DiffBlock code={code} />;
+    else if (language === 'json') content = <JsonBlock code={code} />;
+    else if (language === 'mermaid') content = <MermaidBlock code={code} />;
+    else if (language === 'latex' || language === 'math') content = <MathBlock code={code} />;
+    else if (language === 'datatable') content = <DataGrid code={code} spreadsheet={false} context={context} />;
+    else if (language === 'spreadsheet') content = <DataGrid code={code} spreadsheet context={context} />;
+    else if (language === 'html-render') content = <HtmlRenderBlock code={code} />;
+    else if (language === 'html-preview') content = <HtmlPreview code={code} context={context} />;
+    else if (language === 'image-preview') content = <ImagePreview code={code} context={context} />;
+    else if (language === 'pdf-preview') content = <PdfPreview code={code} context={context} />;
+    else if (language === 'markdown-preview') content = <MarkdownPreview code={code} context={context} depth={depth} />;
+  }
   return <RichBlockBoundary fallback={fallback}>{content}</RichBlockBoundary>;
 }
 
 function PendingRichBlock({ language }: { language: string }) {
-  return <RichFrame title={REPAIRABLE_DIAGRAM_LANGUAGES.has(language) || language === 'mermaid' ? '正在生成图表' : '正在生成内容'} className="rich-pending-frame"><p className="rich-loading">内容完成后将自动呈现。</p></RichFrame>;
+  return <RichFrame title={language === 'mermaid' ? '正在生成图表' : '正在生成内容'} className="rich-pending-frame"><p className="rich-loading">内容完成后将自动呈现。</p></RichFrame>;
 }
 
 function tableColumnCount(node: any): number {
@@ -740,84 +737,76 @@ const MarkdownTable = memo(function MarkdownTable({ children, node }: { children
   </div>;
 });
 
-const MarkdownChunk = memo(function MarkdownChunk({ content, context, depth, streaming, streamReveal }: { content: string; context: PreviewContext; depth: number; streaming: boolean; streamReveal?: StreamRevealMeta }) {
-  const incompleteFence = streaming && hasUnclosedMarkdownFence(content);
-  const rehypePlugins = streamReveal?.appendedGraphemes
-    // rehypeRaw 把正文里的 HTML 解析成真实节点，rehypeSafeHtml 紧随其后做白名单过滤，
-    // rehypeSemanticAlerts 再把 > [!NOTE] 一类引用转成语义色 callout
-    ? [rehypeRaw, rehypeSafeHtml, rehypeSemanticAlerts, rehypeKatex, rehypeEmojiIcons, [rehypeStreamRevealTail, streamReveal], rehypeTableLabels]
-    : [rehypeRaw, rehypeSafeHtml, rehypeSemanticAlerts, rehypeKatex, rehypeEmojiIcons, rehypeTableLabels];
-  return <ReactMarkdown
-    // remark-gfm 默认 singleTilde: true，会把 "1~2 袋，一日 1~2 次" 里的
-    // 两个单波浪号配对当删除线，中间大段文字被划掉。关闭 singleTilde 后
-    // 只有标准 GFM 双波浪号 ~~...~~ 才会触发删除线（这才是 GFM 规范）。
-    remarkPlugins={[
-      [remarkGfm, { singleTilde: false }],
-      remarkMath,
-      remarkCjkStrong,
-    ]}
-    rehypePlugins={rehypePlugins as any}
-    components={{
-      // 原始 HTML 已由 rehypeRaw 解析成真实节点、rehypeSafeHtml 做白名单过滤
-      table: MarkdownTable,
-      a: ({ href, children, ...props }) => {
-        const safe = typeof href === 'string' && /^(https?:|mailto:)/i.test(href);
-        return safe ? <a href={href} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openSafeMarkdownLink(href); }} {...props}>{children}</a> : <span>{children}</span>;
-      },
-      span: ({ children, ...props }) => {
-        const icon = String((props as any)['data-md-icon'] || '');
-        if (icon) return <MarkdownEmojiIcon icon={icon} tone={String((props as any)['data-md-tone'] || 'neutral')} />;
-        const revision = String((props as any)['data-stream-reveal-revision'] || '');
-        return revision
-          ? <StreamRevealTail revision={revision} {...props}>{children}</StreamRevealTail>
-          : <span {...props}>{children}</span>;
-      },
-      pre: ({ children }) => <>{children}</>,
-      code: ({ className, children }) => {
-        const match = /language-([^\s]+)/.exec(className || '');
-        const language = match?.[1]?.toLowerCase() || '';
-        const code = String(children).replace(/\n$/, '');
-        if (!match) {
-          const isMultiLine = code.includes('\n');
-          if (isMultiLine) {
-            return <CodeBlock code={code} language="text" />;
-          }
-          return <code className={className}>{children}</code>;
-        }
-        if (streaming && (incompleteFence || REPAIRABLE_DIAGRAM_LANGUAGES.has(language)) && (RICH_LANGUAGES.has(language) || REPAIRABLE_DIAGRAM_LANGUAGES.has(language))) {
-          return <PendingRichBlock language={language} />;
-        }
-        return <RichFence language={RICH_LANGUAGES.has(language) ? language : language || 'text'} code={code} context={context} depth={depth} />;
-      },
-    }}
-  >{content}</ReactMarkdown>;
-});
+type MarkdownRuntime = {
+  context: PreviewContext;
+  depth: number;
+  streaming: boolean;
+  unclosedTailOffset: number | null;
+  disableRichPreview: boolean;
+};
 
-export function RichMarkdown({ content, streaming = false, streamReveal, threadId, workspaceId, depth = 0 }: RichMarkdownProps) {
-  const normalized = useMemo(() => {
-    const base = String(content || '').replace(/^\s*\n+/, '').trimStart();
-    return normalizeMarkdownTables(base);
-  }, [content]);
-  const chunks = useMemo(() => splitStreamingMarkdown(normalized, streaming), [normalized, streaming]);
-  const context = useMemo(() => ({ threadId, workspaceId }), [threadId, workspaceId]);
+const MarkdownRuntimeContext = React.createContext<MarkdownRuntime | null>(null);
 
-  return <div className="message-text markdown-message rich-markdown">
-    {chunks.map((chunk, index) => {
-      const isLiveTail = streaming && index === chunks.length - 1;
-      return <MarkdownChunk
-        content={chunk}
-        context={context}
-        depth={depth}
-        streaming={streaming}
-        streamReveal={isLiveTail ? streamReveal : undefined}
-        key={isLiveTail ? `streaming-tail-${index}` : contentKey(chunk, index)}
-      />;
-    })}
-  </div>;
+function MarkdownLink({ node: _node, href, children, ...props }: any) {
+  const safe = typeof href === 'string' && /^(https?:|mailto:)/i.test(href);
+  return safe ? <a href={href} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openSafeMarkdownLink(href); }} {...props}>{children}</a> : <span>{children}</span>;
 }
 
-// PrismClaw compatibility wrappers
-export default function MarkdownRenderer(props: { content: string; className?: string; streaming?: boolean }) {
-  return <div className={props.className}><RichMarkdown content={props.content} streaming={props.streaming} /></div>;
+function MarkdownSpan({ node: _node, children, ...props }: any) {
+  const icon = String(props['data-md-icon'] || '');
+  return icon
+    ? <MarkdownEmojiIcon icon={icon} tone={String(props['data-md-tone'] || 'neutral')} />
+    : <span {...props}>{children}</span>;
+}
+
+function MarkdownPre({ node: _node, children }: any) {
+  return <>{children}</>;
+}
+
+function MarkdownCode({ node, className, children }: any) {
+  const runtime = React.useContext(MarkdownRuntimeContext)!;
+  const match = /language-([^\s]+)/.exec(className || '');
+  const language = match?.[1]?.toLowerCase() || '';
+  const code = String(children).replace(/\n$/, '');
+  if (!match) {
+    if (code.includes('\n')) return <CodeBlock code={code} language="text" />;
+    return <code className={className}>{children}</code>;
+  }
+  const isUnclosedTail = runtime.unclosedTailOffset !== null && node?.position?.end?.offset === runtime.unclosedTailOffset;
+  if (runtime.streaming && isUnclosedTail && RICH_LANGUAGES.has(language)) {
+    return <PendingRichBlock language={language} />;
+  }
+  return <RichFence language={language || 'text'} code={code} context={runtime.context} depth={runtime.depth} disableRichPreview={runtime.disableRichPreview} />;
+}
+
+const MARKDOWN_COMPONENTS = {
+  table: MarkdownTable,
+  a: MarkdownLink,
+  span: MarkdownSpan,
+  pre: MarkdownPre,
+  code: MarkdownCode,
+};
+
+export function RichMarkdown({ content, streaming = false, threadId, workspaceId, depth = 0, disableRichPreview = false }: RichMarkdownProps) {
+  const source = String(content ?? '');
+  const tree = useMemo(
+    () => markdownDocumentToDisplayHast(parseMarkdownDocument(source)),
+    [source],
+  );
+  const context = useMemo(() => ({ threadId, workspaceId }), [threadId, workspaceId]);
+  const unclosedTailOffset = streaming ? unclosedMarkdownFenceOffset(source) : null;
+  const runtime = useMemo(
+    () => ({ context, depth, streaming, unclosedTailOffset, disableRichPreview }),
+    [context, depth, streaming, unclosedTailOffset, disableRichPreview],
+  );
+
+  return <MarkdownRuntimeContext.Provider value={runtime}>
+    <div className="message-text markdown-message rich-markdown">{hastToReact(tree, MARKDOWN_COMPONENTS)}</div>
+  </MarkdownRuntimeContext.Provider>;
+}
+
+// 默认包装器：保留调用方的 className 容器，正文统一委托 RichMarkdown。
+export default function MarkdownRenderer(props: { content: string; className?: string; streaming?: boolean; threadId?: string | null; workspaceId?: string | null; disableRichPreview?: boolean }) {
+  return <div className={props.className}><RichMarkdown content={props.content} streaming={props.streaming} threadId={props.threadId} workspaceId={props.workspaceId} disableRichPreview={props.disableRichPreview} /></div>;
 }
 

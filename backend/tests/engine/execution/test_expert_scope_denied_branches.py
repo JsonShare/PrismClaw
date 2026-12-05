@@ -144,7 +144,6 @@ class _Manifest:
 
     name = "stub"
     model = "stub-model"
-    context_mode = "isolated"
 
     def model_copy(self, update: dict[str, object] | None = None) -> object:
         return self

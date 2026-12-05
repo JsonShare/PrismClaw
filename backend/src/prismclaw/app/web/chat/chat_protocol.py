@@ -34,7 +34,7 @@ STEER_NOT_FOUND = "not_found"
 STEER_CAP_REACHED = "cap_reached"
 CANCEL_OK = "cancelled"
 
-_SUBAGENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "aborted"})
+_SUBAGENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "aborted", "truncated"})
 
 
 # ── Inlined approval runtime (previously channels.web.approval_runtime) ──────

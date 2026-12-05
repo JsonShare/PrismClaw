@@ -13,12 +13,11 @@ category: 劳动用工
 
 ## 说明
 
-1. 加载 `执业配置文件（请按当前系统指引创建）` → 省市足迹、升级表。
 2. 加载 `employment-expansion-workflow` 并按省市分支运行完整工作流；境外用工不在本包范围。
-3. 如果此省市/国家的追踪器文件已存在（`{expert_runtime_dir}/expansion-[slug].yaml`），
+3. 如果此省市/国家的追踪器文件已存在（`${PRISMCLAW_PLUGIN_DATA}/expansion-[slug].yaml`），
    标记它："[省市/国家] 的扩张追踪器已存在。使用
    `skills/employment-law-playbook/references/commands/expansion-update.md [省市/国家]` 来更新它，或确认你想重新开始。"
-4. 完成后创建 `{expert_runtime_dir}/expansion-[slug].yaml`。
+4. 完成后创建 `${PRISMCLAW_PLUGIN_DATA}/expansion-[slug].yaml`。
 
 ## 中国境内省市扩张关注点
 

@@ -1,6 +1,4 @@
-"""Auto-extracted Mixin from instance.py — DO NOT edit method signatures.
-
-轮次循环已迁移至 _subagent_loop_runner.run_subagent_turn_loop（复用
+"""轮次循环已迁移至 _subagent_loop_runner.run_subagent_turn_loop（复用
 run_loop 骨架）；本 Mixin 仅保留循环所需的工具分发与进度上报辅助。
 """
 
@@ -241,6 +239,8 @@ class LoopMixin(_InstanceBase):
             "completed": "succeeded",
             "aborted": "interrupted",
             "failed": "failed",
+            # 触顶是部分交付的终态，进度通道与后台终态通道都按成功收敛。
+            "truncated": "succeeded",
         }.get(partial_status, partial_status)
         self._emit_progress(
             emitter,

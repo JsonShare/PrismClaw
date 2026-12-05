@@ -11,6 +11,7 @@ import audioIcon from '../../images/file_icon/YINLE.png'
 import videoIcon from '../../images/file_icon/SHIPIN.png'
 import zipIcon from '../../images/file_icon/ZIP.png'
 import defaultFileIcon from '../../images/file_icon/WENJIAN.png'
+import { PRISMDOC_EXTENSION } from '../../types/document'
 
 function normalizeExt(ext: string): string {
   return (ext || '').trim().replace(/^\./, '').toLowerCase()
@@ -36,6 +37,9 @@ const EXCEL_EXTS = [
 const PPT_EXTS = ['ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'ppsm', 'pot', 'potx', 'potm', 'key', 'odp']
 
 const MARKDOWN_EXTS = ['md', 'markdown', 'mdx']
+// PrismDoc 自有格式：本质是结构化富文本，复用 markdown 图标，
+// 不为单一扩展名新增图片资产（减法）。
+const PDOC_EXTS = [normalizeExt(PRISMDOC_EXTENSION)]
 const TXT_EXTS = ['txt', 'text', 'log', 'nfo', 'readme']
 
 const CODE_EXTS = [
@@ -88,6 +92,7 @@ function resolveIconByExt(ext: string, filename?: string): string {
   if (e === 'pdf') return pdfIcon
   if (EXCEL_EXTS.includes(e)) return excelIcon
   if (PPT_EXTS.includes(e)) return pptIcon
+  if (PDOC_EXTS.includes(e)) return markdownIcon
   if (MARKDOWN_EXTS.includes(e)) return markdownIcon
   if (TXT_EXTS.includes(e)) return txtIcon
   if (e === 'svg') return svgIcon

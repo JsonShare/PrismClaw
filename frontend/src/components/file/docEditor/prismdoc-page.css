@@ -1,0 +1,219 @@
+/* PrismDoc 页面视图与阅读模式。数值统一来自 prismdoc-tokens.generated.css。 */
+.prismdoc-editor-host {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--c-surface);
+}
+
+/* 页面视图只保留 Word 版式刻度（页宽 / 页边距 / 字体 / 行距 / 缩进）。
+   纸张边框是屏幕装饰，不是排版契约的一部分：不加框，靠版式本身对齐。 */
+.prismdoc-editor {
+  box-sizing: border-box;
+  width: min(100%, var(--pdoc-page-width));
+  min-height: var(--pdoc-page-height);
+  margin: 0 auto;
+  padding: var(--pdoc-page-margin);
+  background: var(--c-surface);
+  outline: none;
+  font-family: var(--pdoc-font-body);
+  font-size: var(--pdoc-body-size);
+  line-height: var(--pdoc-line-height);
+  color: var(--pdoc-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.prismdoc-editor > * { margin: 0; }
+
+.prismdoc-editor > h1 {
+  margin: 0 0 var(--pdoc-heading-before);
+  font-family: var(--pdoc-font-title);
+  font-size: var(--pdoc-h1-size);
+  font-weight: 600;
+  text-align: center;
+  color: var(--pdoc-heading-ink);
+}
+
+.prismdoc-editor > h2,
+.prismdoc-editor > h3 {
+  margin: var(--pdoc-heading-before) 0 var(--pdoc-heading-after);
+  font-family: var(--pdoc-font-heading);
+  font-weight: 600;
+  text-align: justify;
+  text-indent: var(--pdoc-first-line-indent);
+  color: var(--pdoc-heading-ink);
+}
+
+.prismdoc-editor > h2 { font-size: var(--pdoc-h2-size); }
+.prismdoc-editor > h3 { font-size: var(--pdoc-h3-size); }
+
+.prismdoc-editor > p {
+  margin: 0 0 var(--pdoc-para-gap);
+  text-indent: var(--pdoc-first-line-indent);
+  text-align: justify;
+}
+
+.prismdoc-editor > ul,
+.prismdoc-editor > ol { margin: 0 0 var(--pdoc-para-gap); }
+
+.prismdoc-editor > ul { padding-left: var(--pdoc-list-indent); }
+.prismdoc-editor ul { list-style: disc; }
+
+.prismdoc-editor > ol {
+  padding: 0;
+  list-style: none;
+}
+
+.prismdoc-editor > ol > li {
+  display: block;
+  margin: 0;
+  text-indent: var(--pdoc-first-line-indent);
+}
+
+.prismdoc-editor > ol > li::before { content: attr(data-cn-number) "、"; }
+.prismdoc-editor > ol > li > p { display: inline; margin: 0; text-indent: 0; }
+.prismdoc-editor li > p { margin: 0; }
+.prismdoc-editor ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.prismdoc-editor li[data-type="taskItem"] { display: flex; align-items: flex-start; gap: 8px; }
+.prismdoc-editor li[data-type="taskItem"] > label { flex: 0 0 auto; margin-top: 3px; }
+.prismdoc-editor li[data-type="taskItem"] > div { flex: 1; min-width: 0; }
+
+.prismdoc-editor blockquote {
+  margin: var(--pdoc-para-gap) 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--c-accent, var(--c-border));
+  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  color: var(--c-text-secondary);
+}
+
+.prismdoc-editor blockquote p { margin: 0; }
+
+.prismdoc-editor pre {
+  margin: var(--pdoc-para-gap) 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.prismdoc-editor code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  font-family: ui-monospace, monospace;
+  font-size: .92em;
+}
+
+.prismdoc-editor pre code { padding: 0; background: none; }
+.prismdoc-editor a { color: var(--c-accent, #185FA5); text-decoration: underline; text-underline-offset: 2px; }
+
+.prismdoc-editor table {
+  width: 100%;
+  margin: var(--pdoc-para-gap) 0;
+  border-collapse: collapse;
+  font-size: inherit;
+}
+
+.prismdoc-editor th,
+.prismdoc-editor td {
+  padding: var(--pdoc-table-cell-padding);
+  border: var(--pdoc-table-border-width) solid var(--pdoc-table-border-color);
+  vertical-align: top;
+  text-align: left;
+}
+
+.prismdoc-editor th { background: var(--pdoc-table-header-fill); font-weight: 600; }
+.prismdoc-editor table tr:nth-child(odd) td { background: var(--pdoc-table-alt-fill); }
+.prismdoc-editor table tr:nth-child(even) td { background: var(--pdoc-table-row-fill); }
+.prismdoc-editor th p,
+.prismdoc-editor td p { margin: 0; text-indent: 0; text-align: left; }
+.prismdoc-editor hr { border: none; border-top: 1px solid var(--c-border); margin: 20px 0; }
+
+/* 编辑辅助态：不属于 Word 交付版式。 */
+.prismdoc-editor .tracked-change--insertion { background: rgba(34, 139, 87, .16); text-decoration: underline; }
+.prismdoc-editor .tracked-change--deletion { background: rgba(163, 45, 45, .14); text-decoration: line-through; }
+.prismdoc-editor [data-quote-selected] {
+  background: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  border-radius: 3px;
+}
+
+/* 阅读模式只改容器与对齐：间距与页面视图共用同一组 tokens，不另写一套。
+   仍只优化屏幕阅读，不承诺与 Word 导出一致。 */
+.prismdoc-editor-host.-pdoc-reading { padding: 32px 40px 64px; }
+
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor {
+  width: 100%;
+  max-width: 760px;
+  min-height: 100%;
+  padding: 0;
+  background: transparent;
+}
+
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h2,
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h3 { text-indent: 0; }
+
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > p {
+  text-indent: 0;
+  text-align: left;
+}
+
+.prismdoc-editor-host.-pdoc-reading.-pdoc-sans .prismdoc-editor {
+  font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+}
+
+.prismdoc-editor-host.-pdoc-reading.-pdoc-indent .prismdoc-editor > p {
+  text-indent: var(--pdoc-first-line-indent);
+}
+
+.prismdoc-editor-host.-pdoc-reading.-pdoc-justify .prismdoc-editor > p { text-align: justify; }
+
+.prismdoc-panel { background: var(--c-surface); color: var(--c-text); }
+
+.pdoc-settings { position: relative; }
+
+.pdoc-settings-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: 248px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  background: var(--c-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
+}
+
+.pdoc-settings-title { margin-bottom: 6px; font-size: var(--fs-sm); color: var(--c-text-secondary); }
+.pdoc-settings-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: var(--fs-md); color: var(--c-text); }
+.pdoc-settings-note { margin-top: 6px; font-size: var(--fs-sm); line-height: 1.5; color: var(--c-text-secondary); }
+
+.pdoc-settings-switch {
+  position: relative;
+  margin-left: auto;
+  width: 30px;
+  height: 18px;
+  flex: 0 0 auto;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  background: var(--c-surface-3);
+  cursor: pointer;
+}
+
+.pdoc-settings-switch[data-on="true"] { background: var(--c-accent); border-color: var(--c-accent); }
+
+.pdoc-settings-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s ease;
+}
+
+.pdoc-settings-switch[data-on="true"]::after { transform: translateX(12px); }

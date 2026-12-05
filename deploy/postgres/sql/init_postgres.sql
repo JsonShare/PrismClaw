@@ -605,3 +605,60 @@ CREATE INDEX IF NOT EXISTS idx_pc_memory_content_bm25
     ON pc_memory_entries USING bm25 (content_bm25 bm25_ops);
 CREATE INDEX IF NOT EXISTS idx_pc_l4_summary_bm25
     ON pc_memory_l4_artifacts USING bm25 (summary_bm25 bm25_ops);
+
+-- ── 消息中心 ────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS pc_notifications (
+    id           VARCHAR     PRIMARY KEY,
+    title        VARCHAR     NOT NULL,
+    summary      TEXT        NOT NULL,
+    body         TEXT        NOT NULL,
+    icon         VARCHAR     NOT NULL DEFAULT 'sparkles',
+    published_at TIMESTAMPTZ NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pc_notifications_published
+    ON pc_notifications (published_at DESC);
+
+DROP TRIGGER IF EXISTS trg_pc_notifications_touch ON pc_notifications;
+CREATE TRIGGER trg_pc_notifications_touch
+    BEFORE UPDATE ON pc_notifications
+    FOR EACH ROW
+    EXECUTE FUNCTION touch_updated_at();
+
+-- 已读关系表。user_id 不建外键：用户表由 web 渠道管理，消息中心不应耦合其生命周期。
+-- notification_id 建外键 + CASCADE：公告删除后已读行必须一起消失，否则留下孤儿行。
+CREATE TABLE IF NOT EXISTS pc_notification_reads (
+    user_id         VARCHAR     NOT NULL,
+    notification_id VARCHAR     NOT NULL
+                    REFERENCES pc_notifications(id) ON DELETE CASCADE,
+    read_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, notification_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pc_notif_reads_user
+    ON pc_notification_reads (user_id);
+
+-- 初始公告：仅在表为空时写入。
+-- 不能用 ON CONFLICT DO NOTHING —— 那样运营删掉这条公告后，下次启动会被重新插回来，
+-- 「数据库是唯一事实源」的承诺就破了。WHERE NOT EXISTS 保证只在全新库上 seed 一次。
+INSERT INTO pc_notifications (id, title, summary, body, icon, published_at)
+SELECT
+    'prismwork-v1-0-0-0-beta',
+    'PrismWork V1.0.0.0Beta 版本正式发布',
+    'PrismWork V1.0.0.0Beta 正式上线，欢迎体验首个公开测试版本；使用中的问题与建议可通过 GitHub Issues 反馈。',
+    'PrismWork V1.0.0.0Beta 版本现已正式发布，欢迎使用。
+
+本版本为 PrismWork 的首个公开测试版本，核心功能已可完整体验。作为 Beta 版本，部分模块仍在持续打磨中，界面与交互可能随迭代调整，正式版将在此基础上进一步完善。
+
+使用过程中如遇到功能异常、显示问题或有改进建议，请提交到：
+https://github.com/JsonShare/PrismClaw/issues
+
+提交时建议附上问题现象、复现步骤及运行环境，便于我们快速定位处理。
+
+感谢你的支持与反馈。',
+    'sparkles',
+    '2026-11-01 14:23:15+08'
+WHERE NOT EXISTS (SELECT 1 FROM pc_notifications);

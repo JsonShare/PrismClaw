@@ -29,7 +29,7 @@ const MAIN_MENU_ITEMS = [
   { key: 'chat' as const, label: '新建对话', img: iconNew },
   { key: 'experts' as const, label: '专家·技能', img: iconWork },
   { key: 'files' as const, label: '定时任务', img: iconClock },
-  { key: 'outbox' as const, label: '文件库', img: iconFolder },
+  { key: 'outbox' as const, label: '我的文件', img: iconFolder },
 ]
 
 /** 侧栏平铺后的一组：分组标签 + 该组内的域菜单项 */
@@ -50,9 +50,9 @@ function buildNavGroups(activeDomain: string | null): NavGroup[] {
   const entry = getDomainEntry(activeDomain)
   if (!entry) return [] // 缓存里的域已被裁剪/停用
   const items = getDomainNavItems(activeDomain)
-  // 单页域：整域就是一个块，标签用域名
-  if (items.length < 2) return [{ label: entry.manifest.label, domainKey: activeDomain, items: [] }]
-
+  // 菜单一律平铺成「分组标签 + 菜单行」。单菜单域也是菜单行（带 icon_asset 图标），
+  // 不再降级成一块「进入工作台」——那样会把 domains.yaml 里配好的 label/icon
+  // 全部丢掉，侧栏看不到「文书起草」，用户只能靠猜。
   const groups: NavGroup[] = []
   for (const item of items) {
     let group = groups.find((g) => g.label === item.group)
@@ -142,64 +142,49 @@ export function SidebarNav({ activeSection, activeConvId, onNavigate, onNewSessi
                     <span className="truncate">{group.label}</span>
                   </div>
 
-                  {/* 单页域没有子项，整块只有标题，点击标题进入 —— 见下方 onClick 分支 */}
-                  {group.items.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(`domain:${group.domainKey}` as AppSection)}
-                      className={`sidebar-nav-row w-[calc(100%-1.5rem)] mx-3 flex items-center rounded-[var(--radius-control)] px-3 py-2.5 text-[length:var(--fs-md)] font-semibold text-left transition-colors duration-150 cursor-pointer ${
-                        activeSection === `domain:${group.domainKey}`
-                          ? 'is-active'
-                          : 'text-[var(--c-text-secondary)] hover:bg-[color-mix(in_srgb,var(--c-text)_6%,transparent)] hover:text-[var(--c-text)]'
-                      }`}
-                    >
-                      <span className="truncate">进入工作台</span>
-                    </button>
-                  ) : (
-                    group.items.map((item) => {
-                      const active =
-                        activeSection === `domain:${group.domainKey}` && navActive.page === item.key
-                      return (
-                        <button
-                          key={`${group.domainKey}:${item.key}`}
-                          type="button"
-                          onClick={() => handleDomainItemClick(group.domainKey, item.key)}
-                          aria-current={active ? 'page' : undefined}
-                          // 与主菜单完全同构：同样的 mx-3 + px-3 + 1.25rem 图标列 + gap-2 + py-2.5，
-                          // 因此图标落在 22.5px、文字落在 48.75px、行高与行距都与主菜单一致。
-                          // 字号同主菜单、字重 600；层级只靠灰字色与主菜单区分。
-                          className={`sidebar-nav-row grid w-[calc(100%-1.5rem)] mx-3 grid-cols-[1.25rem_1fr] items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-[length:var(--fs-md)] font-semibold text-left transition-colors duration-150 cursor-pointer ${
-                            active
-                              ? 'is-active'
-                              : 'text-[var(--c-text-secondary)] hover:bg-[color-mix(in_srgb,var(--c-text)_6%,transparent)] hover:text-[var(--c-text)]'
-                          }`}
-                        >
-                          {item.icon ? (
-                            // 业务域自配的图标图片：用 mask 渲染而非 <img>，
-                            // 这样能吃掉 currentColor，普通/悬停/选中自动跟随文字变色，
-                            // 也不必为明暗主题各准备一套图。16px 居中于 18.75px 图标列。
-                            <span
-                              aria-hidden="true"
-                              className="h-[16px] w-[16px] justify-self-center bg-current"
-                              style={{
-                                WebkitMaskImage: `url("${item.icon}")`,
-                                maskImage: `url("${item.icon}")`,
-                                WebkitMaskRepeat: 'no-repeat',
-                                maskRepeat: 'no-repeat',
-                                WebkitMaskPosition: 'center',
-                                maskPosition: 'center',
-                                WebkitMaskSize: 'contain',
-                                maskSize: 'contain',
-                              }}
-                            />
-                          ) : (
-                            <span aria-hidden="true" />
-                          )}
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      )
-                    })
-                  )}
+                  {group.items.map((item) => {
+                    const active =
+                      activeSection === `domain:${group.domainKey}` && navActive.page === item.key
+                    return (
+                      <button
+                        key={`${group.domainKey}:${item.key}`}
+                        type="button"
+                        onClick={() => handleDomainItemClick(group.domainKey, item.key)}
+                        aria-current={active ? 'page' : undefined}
+                        // 与主菜单完全同构：同样的 mx-3 + px-3 + 1.25rem 图标列 + gap-2 + py-2.5，
+                        // 因此图标落在 22.5px、文字落在 48.75px、行高与行距都与主菜单一致。
+                        // 字号同主菜单、字重 600；层级只靠灰字色与主菜单区分。
+                        className={`sidebar-nav-row grid w-[calc(100%-1.5rem)] mx-3 grid-cols-[1.25rem_1fr] items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-[length:var(--fs-md)] font-semibold text-left transition-colors duration-150 cursor-pointer ${
+                          active
+                            ? 'is-active'
+                            : 'text-[var(--c-text-secondary)] hover:bg-[color-mix(in_srgb,var(--c-text)_6%,transparent)] hover:text-[var(--c-text)]'
+                        }`}
+                      >
+                        {item.icon ? (
+                          // 业务域自配的图标图片：用 mask 渲染而非 <img>，
+                          // 这样能吃掉 currentColor，普通/悬停/选中自动跟随文字变色，
+                          // 也不必为明暗主题各准备一套图。16px 居中于 18.75px 图标列。
+                          <span
+                            aria-hidden="true"
+                            className="h-[16px] w-[16px] justify-self-center bg-current"
+                            style={{
+                              WebkitMaskImage: `url("${item.icon}")`,
+                              maskImage: `url("${item.icon}")`,
+                              WebkitMaskRepeat: 'no-repeat',
+                              maskRepeat: 'no-repeat',
+                              WebkitMaskPosition: 'center',
+                              maskPosition: 'center',
+                              WebkitMaskSize: 'contain',
+                              maskSize: 'contain',
+                            }}
+                          />
+                        ) : (
+                          <span aria-hidden="true" />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    )
+                  })}
                 </Fragment>
               )
             })}

@@ -107,7 +107,7 @@ gaps:
 ### `regulatory_deadline` vs `due`
 
 - `regulatory_deadline`：监管要求的**硬截止日**，错过有处罚风险
-- `due`：公司**内部截止日**，默认是 `regulatory_deadline - 5 个工作日`（缓冲）。可在冷启动访谈中调整缓冲天数
+- `due`：公司**内部截止日**，默认是 `regulatory_deadline - 5 个工作日`（缓冲）。可由维护者调整缓冲天数
 
 提醒按 `regulatory_deadline` 倒计时：
 

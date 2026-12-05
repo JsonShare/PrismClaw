@@ -34,7 +34,7 @@ from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.content.content_types import SubagentEnvelopeArtifact
 from prismclaw.schema.content.subagent import SubagentContextSnapshot
 from prismclaw.schema.llm.types import LLMClient
-from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
+from prismclaw.schema.storage.storage_types import MemoryStore
 
 _AUDIT_LOGGER_NAME = "prismclaw.audit.subagent"
 logger = logging.getLogger(__name__)
@@ -59,7 +59,6 @@ class SubAgentExecutor:
         settings: SubAgentConfig,
         llm_client: LLMClient,
         memory_store: MemoryStore | None = None,
-        session_store: SessionStore | None = None,
         audit_logger: logging.Logger | None = None,
         default_model: str | None = None,
         channel: str = "web",
@@ -73,7 +72,6 @@ class SubAgentExecutor:
         self._settings = settings
         self._llm = llm_client
         self._memory_store = memory_store
-        self._session_store = session_store
         self._default_model = default_model or getattr(llm_client, "default_model", None)
         self._audit = audit_logger or logging.getLogger(_AUDIT_LOGGER_NAME)
         self._channel = channel
@@ -257,8 +255,8 @@ class SubAgentExecutor:
             )
             await store.append(scheduled)
             # ``scheduled → running`` 必须在执行开始前落库：闸门按
-            # scheduled|running 统计并发，旧实现等到 run 返回才翻 running，
-            # 导致后台任务执行全程都是 scheduled，且已结束的任务仍占额度。
+            # scheduled|running 统计并发，延后翻 running 会让后台任务
+            # 全程停留在 scheduled，已结束的任务仍占额度。
             await store.append(
                 scheduled.model_copy(
                     update={
@@ -277,7 +275,6 @@ class SubAgentExecutor:
             llm_client=self._llm,
             settings=self._settings,
             memory_store=self._memory_store,
-            session_store=self._session_store,
             audit_logger=self._audit,
             default_model=self._default_model,
             channel=self._channel,
@@ -350,6 +347,10 @@ class SubAgentExecutor:
         outcome = result.outcome
         terminal_status: _TerminalStatus
         if outcome == "success":
+            terminal_status = "completed"
+        elif outcome == "budget_exhausted":
+            # 触顶是「预算内跑到边界」，不是执行故障：run 记录仍记 completed，
+            # 部分交付由进度终态 truncated 表达，不新增 run 状态枚举。
             terminal_status = "completed"
         elif outcome == "aborted":
             terminal_status = "cancelled"

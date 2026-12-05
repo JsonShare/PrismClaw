@@ -114,6 +114,7 @@ SubagentPartialStatus = Literal[
     "completed",
     "failed",
     "aborted",
+    "truncated",
 ]
 
 
@@ -127,7 +128,7 @@ class SubagentProgressItem(BaseModel):
     lifecycle: Literal["one_shot", "persistent"] | None = None
     status: str | None = None
     turn: int = Field(ge=0)
-    max_turns: int = Field(ge=1)
+    max_turns: int = Field(ge=0)
     partial_status: SubagentPartialStatus
     current_tool: str | None = None
     active_skill_name: str | None = None

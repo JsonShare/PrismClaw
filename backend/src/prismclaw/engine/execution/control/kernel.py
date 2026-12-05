@@ -20,6 +20,12 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 
+from prismclaw.engine.execution.control.budget import (
+    BudgetPhase,
+    BudgetPolicy,
+    BudgetState,
+    BudgetStopReason,
+)
 from prismclaw.engine.execution.control.completion import (
     CompletionContract,
     ReviewResult,
@@ -31,8 +37,7 @@ from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.agent.task_runtime import EvidenceRecord
 
 if TYPE_CHECKING:
-    from prismclaw.engine.execution.checkpoint.models import RunState
-    from prismclaw.schema.config.config import RunBudgetConfig
+    from prismclaw.engine.execution.checkpoint.models import LoopState
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +73,7 @@ class TerminalReason(StrEnum):
     EARLY_EXIT = "early_exit"
     NO_RESPONSE_EXHAUSTED = "no_response_exhausted"
     BUDGET_ITERATIONS = "budget_iterations"
+    BUDGET_TOOL_CALLS = "budget_tool_calls"
     BUDGET_SECONDS = "budget_seconds"
     BLOCKED_DECLARED = "blocked_declared"
     BLOCKED_NO_PROGRESS = "blocked_no_progress"
@@ -118,142 +124,15 @@ class CompletionState:
     advisory_nudged: bool = False
 
 
-@dataclass(frozen=True)
-class Budget:
-    """资源上限。修复额度不在这里——它属于完成契约。
-
-    steps / hard_s 由 ``resolve_run_budget`` 按配置预算派生，不在此配置。
-    """
-
-    max_iterations: int
-    run_deadline_s: float
-    run_started: float
-
-
-@dataclass(frozen=True)
-class RunBudget:
-    """生效预算（配置上限 + 运行时派生值）。"""
-
-    steps: int
-    tool_calls: int
-    soft_s: float
-    hard_s: float
-    reserve_s: float
-    cap_s: float
-    converge_tools: int
-
-
-def resolve_run_budget(*, config: RunBudgetConfig) -> RunBudget:
-    """按配置上限解析生效预算。
-
-    派生值不配置：reserve_s = clamp(hard_s*0.25, 20, 120)，
-    cap_s = clamp(hard_s*0.6, 90, 240)，converge_tools = max(2, tool_calls//3)。
-    """
-    steps = int(config.steps)
-    tool_calls = int(config.tool_calls)
-    soft_s = float(config.soft_s)
-    hard_s = float(config.hard_s)
-    reserve_s = min(max(hard_s * 0.25, 20.0), 120.0)
-    cap_s = min(max(hard_s * 0.6, 90.0), 240.0)
-    converge_tools = max(2, tool_calls // 3)
-    return RunBudget(
-        steps=steps,
-        tool_calls=tool_calls,
-        soft_s=soft_s,
-        hard_s=hard_s,
-        reserve_s=reserve_s,
-        cap_s=cap_s,
-        converge_tools=converge_tools,
-    )
-
-
-@dataclass(frozen=True)
-class ControlDecision:
-    """loop 控制单一评估点的输出。
-
-    should_stop：本轮直接终止（steps / tool_calls / hard_s 任一耗尽）。
-    freeze_tools：需要冻结部分工具（wrapping 冻结搜索类，last_turn 冻结非写入类）。
-    is_last_turn：本轮是最后一轮（剩余 hard_s <= reserve_s 或 turns_left <= 1）。
-
-    doom-loop 签名冻结不在此判定——由 call_handling.py Check 2 负责。
-    """
-
-    should_stop: bool
-    freeze_tools: bool
-    is_last_turn: bool
-    turns_left: int
-    tools_left: int
-
-
-def evaluate_loop_control(
-    *,
-    run_state: RunState,
-    run_budget: RunBudget,
-    now: float,
-    phase: str,
-) -> ControlDecision:
-    """loop 控制的单一评估点。
-
-    收尾判定不落库、不做状态机：
-    wrapping  = turns_left <= 2 or remaining_soft <= 0 or tools_left <= converge_tools
-    last_turn = turns_left <= 1 or remaining_hard <= reserve_s or 工具预算收尾轮
-    should_stop = turns_left <= 0 or remaining_hard <= 0
-                  or (tools_left <= 0 且收尾轮已结束)
-
-    工具预算耗尽时先安排一次纯文本收尾轮：模型通常正处在「拿到最后一批工具
-    结果、还没输出结论」的时刻，直接终止会让整轮内容凭空消失。收尾轮的
-    step 序号记录在 loop_state.tool_wrapup_step，prepare 阶段安排、stream
-    阶段消费，下一轮 prepare 才真正停止。
-    """
-    ls = run_state.loop_state
-    turns_left = run_budget.steps - ls.steps_spent
-    tools_left = run_budget.tool_calls - ls.tool_calls_spent
-    remaining_soft = ls.soft_at - now
-    remaining_hard = ls.hard_at - now
-    _wrapup_target = ls.steps_spent + 1 if phase == "prepare" else ls.steps_spent
-    if tools_left <= 0 and turns_left > 0 and remaining_hard > run_budget.reserve_s:
-        if phase == "prepare" and ls.tool_wrapup_step < 0:
-            ls.tool_wrapup_step = _wrapup_target
-        wrapup_turn = ls.tool_wrapup_step == _wrapup_target
-    else:
-        wrapup_turn = False
-    wrapping = turns_left <= 2 or remaining_soft <= 0 or tools_left <= run_budget.converge_tools
-    last_turn = turns_left <= 1 or remaining_hard <= run_budget.reserve_s or wrapup_turn
-    should_stop = turns_left <= 0 or remaining_hard <= 0 or (tools_left <= 0 and not wrapup_turn)
-    return ControlDecision(
-        should_stop=should_stop,
-        freeze_tools=wrapping or last_turn,
-        is_last_turn=last_turn,
-        turns_left=turns_left,
-        tools_left=tools_left,
-    )
-
-
-class BudgetGuard:
-    """轮次 / 墙钟的唯一预算权威。0 表示未设上限。"""
-
-    _WARN_FRACTION = 0.9
-
-    def __init__(self, budget: Budget) -> None:
-        self._budget = budget
-
-    def check(self, *, iteration: int) -> TerminalReason | None:
-        budget = self._budget
-        if budget.max_iterations > 0 and iteration >= budget.max_iterations:
+def budget_terminal_reason(stop: BudgetStopReason) -> TerminalReason:
+    """预算停止维度 → run 终态标签。资源维度与终态码一一对应。"""
+    match stop:
+        case BudgetStopReason.STEPS:
             return TerminalReason.BUDGET_ITERATIONS
-        if (
-            budget.run_deadline_s > 0
-            and (time.monotonic() - budget.run_started) > budget.run_deadline_s
-        ):
+        case BudgetStopReason.TOOL_CALLS:
+            return TerminalReason.BUDGET_TOOL_CALLS
+        case BudgetStopReason.HARD_SECONDS:
             return TerminalReason.BUDGET_SECONDS
-        return None
-
-    def warn(self, *, iteration: int) -> TerminalReason | None:
-        """临限预警（不改变裁决）。返回触发预警的资源维度。"""
-        budget = self._budget
-        if budget.max_iterations > 0 and iteration >= self._WARN_FRACTION * budget.max_iterations:
-            return TerminalReason.BUDGET_ITERATIONS
-        return None
 
 
 class RecoveryPolicy:
@@ -332,12 +211,14 @@ class CompletionKernel:
         *,
         state: CompletionState,
         reviewer: CompletionReviewer,
-        budget: BudgetGuard,
+        budget: BudgetPolicy,
+        loop_state: LoopState,
         recovery: RecoveryPolicy,
     ) -> None:
         self._state = state
         self._reviewer = reviewer
         self._budget = budget
+        self._loop_state = loop_state
         self._recovery = recovery
         self.last_review: ReviewResult | None = None
         # 收敛提示一次性护栏：after_tool_call 注入"请给出最终答复"提示
@@ -399,13 +280,15 @@ class CompletionKernel:
         self.last_review = None
 
         # 1. 硬边界：预算 / 恢复链熔断。独立于契约评估——预算耗尽或
-        #    恢复额度用尽时没有"继续跑"的可能。
-        if (
-            code := self._budget.check(
-                iteration=event.iteration,
-            )
-        ) is not None:
-            return Decision("TERMINATE", code)
+        #    恢复额度用尽时没有"继续跑"的可能。预算判定唯一来自策略，
+        #    DECIDE 相位不抢工具收尾轮（由 prepare 安排）。
+        _budget_decision = self._budget.evaluate(
+            BudgetState.of(self._loop_state),
+            phase=BudgetPhase.DECIDE,
+            now=time.monotonic(),
+        )
+        if _budget_decision.stop_reason is not None:
+            return Decision("TERMINATE", budget_terminal_reason(_budget_decision.stop_reason))
 
         if event.site == "all_blocked":
             recovery_code = self._recovery.consult("all_tools_denied")

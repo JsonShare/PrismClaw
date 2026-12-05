@@ -46,9 +46,16 @@ from prismclaw.app.web.chat.chat_protocol import (
     _get_session_queue,
     _set_loading_active,
 )
-from prismclaw.app.web.connection import ConnectionState, send_event
+from prismclaw.app.web.connection import (
+    INTERACTIVE_BACKOFF,
+    ConnectionState,
+    send_event,
+    send_event_reliable,
+)
 from prismclaw.app.web.protocol.messages import (
     SERVER_CHAT_DELTA,
+    SERVER_DOCUMENT_COMMITTED,
+    SERVER_DOCUMENT_CREATED,
     SERVER_CHAT_DONE,
     SERVER_CHAT_START,
     SERVER_ERROR,
@@ -59,6 +66,13 @@ from prismclaw.app.web.protocol.messages import (
     ChatSendMessage,
 )
 from prismclaw.app.web.routers.workspace import resolve_workspace_tag
+from prismclaw.engine.document import (
+    EXPORT_REQUEST_SUFFIX,
+    export_prismdoc,
+    materialize_prismdoc,
+    read_export_request,
+    split_prismdoc_keys,
+)
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner, Scope
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.trajectory import (
@@ -83,6 +97,7 @@ from prismclaw.schema.agent.types import AgentDeps, RunRequest
 from prismclaw.schema.content.streaming import SubagentProgressItem
 from prismclaw.schema.protocol.protocol_types import ProtocolErrorCode
 from prismclaw.schema.session.ids import build_web_session_key
+from prismclaw.schema.session.document_ref_metadata import persist_document_ref_metadata
 from prismclaw.schema.session.output_files_metadata import persist_output_files_metadata
 from prismclaw.schema.shared.path_sanitizer import StreamingPathRedactor
 from prismclaw.schema.shared.reference_block import (
@@ -359,7 +374,8 @@ async def _run_chat(
         )
     # 输入框的内联卡片随正文以标记串发来，这里还原成模型可读文本并拆出结构化字段。
     # 正文是唯一真相源：协议不再接受客户端单独下发技能/文件数组。
-    user_text, mention_skills, mention_files = extract_mentions(msg.content)
+    mentions = extract_mentions(msg.content)
+    user_text = mentions.readable
     request = RunRequest(
         session_id=session_id,
         workspace_id=effective_workspace_id,
@@ -377,8 +393,12 @@ async def _run_chat(
         # 工作区安全标签：容器路由（template_id）、沙箱档位、外部写权限的唯一来源。
         workspace_tag=resolve_workspace_tag(user_id, effective_workspace_id),
         trajectory_audit_header=msg.trajectory,
-        designated_skills=mention_skills,
-        referenced_files=mention_files or [],
+        designated_skills=mentions.skills,
+        referenced_files=mentions.files,
+        active_doc_id=msg.activeDocId,
+        doc_head_revision=msg.docHeadRevision,
+        doc_head_hash=msg.docHeadHash,
+        referenced_doc_quotes=mentions.doc_quotes,
         conversation_id=msg.conversation_id,
         # 透传到引擎：摘除交互工具 + 高风险确认门降级 + 注入无人值守行为契约。
         unattended=unattended,
@@ -531,35 +551,19 @@ async def _run_chat(
                 await presence_task
         if run_presence is not None:
             await run_presence.clear(msg.conversation_id)
-        # 指数退避重试：覆盖 WS 短暂断开（网络抖动/VPN 切换/缓冲区满）。
-        # 总窗口 ~31.5s，远超大多数 WS 重连时间（通常 <10s）。
-        # 退避序列：0.5, 1, 2, 4, 6, 8, 10, 15 秒（8 次）
-        _backoff_schedule = [0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 10.0, 15.0]
-        seq = 0
-        for attempt, delay in enumerate(_backoff_schedule):
-            seq, sent = await send_event(
-                state,
-                SERVER_CHAT_DONE,
-                msg.conversation_id,
-                {
-                    "final_message": final_message,
-                    "message_id": assistant_message_id,
-                    "usage": usage,
-                    "aborted": aborted,
-                },
-            )
-            if sent:
-                terminal_done_sent = True
-                break
-            if attempt < len(_backoff_schedule) - 1:
-                await asyncio.sleep(delay)
-        if not terminal_done_sent:
-            logger.warning(
-                "chat.done event permanently lost after %d attempts (conversation_id=%s, seq=%d)",
-                len(_backoff_schedule),
-                msg.conversation_id,
-                seq,
-            )
+        # 终态事件走统一的可靠投递（connection.send_event_reliable），
+        # 退避重试策略与 event:outbox 等其它不可丢弃事件共用单一真源。
+        _, terminal_done_sent = await send_event_reliable(
+            state,
+            SERVER_CHAT_DONE,
+            msg.conversation_id,
+            {
+                "final_message": final_message,
+                "message_id": assistant_message_id,
+                "usage": usage,
+                "aborted": aborted,
+            },
+        )
 
     async def _finalize_artifacts(
         anchor_id: str | None,
@@ -588,13 +592,75 @@ async def _run_chat(
             tool_workspace_path,
             session_root=session_root,
         )
-        if final_output_files:
-            await send_event(
-                state,
-                SERVER_OUTBOX,
-                msg.conversation_id,
-                {"message_id": anchor_id, "files": final_output_files},
+        # AI 写的格式声明是产出侧控制信息，不作为交付物展示。
+        final_output_files = [
+            f for f in final_output_files if not f.endswith(EXPORT_REQUEST_SUFFIX)
+        ]
+        # ── 默认文稿归属登记 + 自动导出（§5.2 / P3-02 / §9 / P4-05）──
+        # AI 把默认文稿写成 outbox/<标题>.pdoc（Markdown 正文）；用户明确要
+        # Word / PDF 时另写一份纯文本格式声明（EXPORT_REQUEST_SUFFIX）。这里
+        # 先落地实体与派生导出，再统一推送 / 落库：帧顺序仍为 OUTBOX →
+        # DOCUMENT_CREATED，与改动前一致；声明文件不作为交付物展示。
+        _created_doc: tuple[Any, dict[str, Any], Any] | None = None
+        if final_output_files and anchor_id:
+            # 只登记本轮首次出现的新标题：同名 .pdoc 若已在本轮基线里，
+            # 说明是整篇重写（应走 document.patch），再 materialize 一份会
+            # 另起 docId、右栏用户已确认的手改不再跟随。换标题写第二份文稿
+            # 仍合法（新文件名不在基线里）。判定收口在领域层纯函数，可单测。
+            _pdoc_keys, _rewritten_pdocs = split_prismdoc_keys(
+                final_output_files, outbox_baseline
             )
+            if _rewritten_pdocs:
+                logger.warning(
+                    "web.document.rewrite_ignored files=%s", _rewritten_pdocs
+                )
+            for _key in _pdoc_keys[:1]:
+                _rel = _key.split("/outbox/", 1)[-1]
+                try:
+                    _materialized = await asyncio.to_thread(
+                        materialize_prismdoc,
+                        session_root=session_root,
+                        session_id=session_id,
+                        user_id=str(state.user_id),
+                        workspace_id=effective_workspace_id,
+                        message_id=anchor_id,
+                        outbox_rel=_rel,
+                    )
+                except Exception:
+                    logger.warning("web.document.production_failed", exc_info=True)
+                    _materialized = None
+                if _materialized is None:
+                    continue
+                _store, _meta, _envelope, _batch = _materialized
+                # P4-05：只在 AI 显式声明格式时自动导出一次；失败不影响
+                # PrismDoc 本身（用户仍可在右栏手动导出），不静默改格式。
+                try:
+                    _fmt = await asyncio.to_thread(
+                        read_export_request,
+                        session_root=session_root,
+                        outbox_rel=_rel,
+                    )
+                    _exported = (
+                        await asyncio.to_thread(
+                            export_prismdoc,
+                            session_root=session_root,
+                            outbox_rel=_rel,
+                            store=_store,
+                            fmt=_fmt,
+                        )
+                        if _fmt
+                        else None
+                    )
+                except Exception:
+                    logger.warning("web.document.auto_export_failed", exc_info=True)
+                    _exported = None
+                if _exported:
+                    final_output_files.append(_exported)
+                _created_doc = (_meta, _envelope, _batch)
+
+        if final_output_files:
+            # 先落库再推送：交付物已持久化，推送失败可由重连 sync 读回。
+            # 这里只用短退避，避免右栏刷新失败把整轮 chat.done 拖后 ~31s。
             if anchor_id:
                 await persist_output_files_metadata(
                     deps.session_store,
@@ -602,6 +668,38 @@ async def _run_chat(
                     message_id=anchor_id,
                     files=final_output_files,
                 )
+            await send_event_reliable(
+                state,
+                SERVER_OUTBOX,
+                msg.conversation_id,
+                {"message_id": anchor_id, "files": final_output_files},
+                backoff=INTERACTIVE_BACKOFF,
+            )
+
+        if _created_doc is not None and anchor_id:
+            _meta, _envelope, _batch = _created_doc
+            await persist_document_ref_metadata(
+                deps.session_store,
+                session_id=session_id,
+                message_id=anchor_id,
+                doc_id=_meta.id,
+                revision=_meta.headRevision,
+                batch_id=_batch.id,
+            )
+            await send_event(
+                state,
+                SERVER_DOCUMENT_CREATED,
+                msg.conversation_id,
+                {
+                    "conversationId": msg.conversation_id,
+                    "envelope": _envelope,
+                    "batchId": _batch.id,
+                    "title": _meta.title,
+                    "schemaVersion": _meta.schemaVersion,
+                },
+            )
+
+
         if file_changes:
             await send_event(
                 state,
@@ -946,6 +1044,28 @@ async def _run_chat(
                             session_root=session_root,
                         )
                     )
+
+                if (
+                    tool_name == "document.patch"
+                    and not getattr(event.result, "is_error", False)
+                ):
+                    _doc_meta = getattr(event.result, "metadata", None) or {}
+                    _doc_env = _doc_meta.get("documentEnvelope")
+                    if _doc_env:
+                        # 与 REST commit 端点的 _emit 载荷键集保持一致，
+                        # 前端同一套 DocumentEventNotice 消费两条路径。
+                        await send_event(
+                            state,
+                            SERVER_DOCUMENT_COMMITTED,
+                            msg.conversation_id,
+                            {
+                                "conversationId": msg.conversation_id,
+                                "envelope": _doc_env,
+                                "actor": "ai",
+                                "kind": "patch",
+                                "patches": _doc_meta.get("documentPatches") or [],
+                            },
+                        )
 
                 ui_artifact = getattr(event.result, "ui_artifact", None)
                 if ui_artifact is not None and ui_artifact.artifact_type == "file_changes":

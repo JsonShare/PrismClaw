@@ -2,7 +2,7 @@
 
 由 ``build_loop_config`` 绑定为 ``LoopConfig.should_continue``。
 所有运行期依赖通过 ``rt: LoopRuntime`` 显式访问，``nonlocal`` 变量
-（initial_task_spec、iteration_budget_warned）已改为 ``rt`` 属性读写。
+已改为 ``rt`` 属性读写。
 """
 
 from __future__ import annotations
@@ -156,23 +156,6 @@ async def should_continue(
     # + contract satisfied / 无 contract）。post 路径 contract satisfied
     # + not is_stop 时内核返回 PROCEED + last_review.accepted=True，
     # after_tool_call 会读内核结果注入收敛提示引导下一轮输出最终答复。
-
-    # ── 预算临限提醒（不改变裁决，只提醒一次）──
-    _budget_dim = rt.budget_guard.warn(iteration=state.perf.llm_calls)
-    if _budget_dim is not None and not rt.iteration_budget_warned:
-        rt.iteration_budget_warned = True
-        state.pending_messages.append(
-            {
-                "role": "user",
-                "content": (
-                    "[系统提示：本轮次迭代预算已用去九成。"
-                    "收敛信号——不要再开新探索分支，"
-                    "本轮只用自然语言交付已有结论；"
-                    "末尾自然收尾点明尚未覆盖的方向，"
-                    "让用户决定后续是否继续。]"
-                ),
-            },
-        )
 
     # ── 工具循环策略（post 独有 — 先 record 再 evaluate）──
     if event.site == "post" and response is not None and response.tool_calls:

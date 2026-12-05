@@ -6,6 +6,11 @@ import './theme/base.css'
 import './theme/dark.css'
 import './theme/light.css'
 
+// react-pdf 10 需要显式指定 pdf.js worker，否则首次渲染 PDF 围栏时因找不到 worker 而失败。
+// 用 Vite 的 new URL(..., import.meta.url) 让构建期解析并带上哈希、产出独立 worker 资源。
+import { pdfjs } from 'react-pdf'
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+
 // @file-viewer 可选能力全局启用（副作用注册，一次即可）：
 // - pptx-charts：PPTX 内嵌图表
 // - mermaid：renderer-text 中 md 代码块的 Mermaid 渲染

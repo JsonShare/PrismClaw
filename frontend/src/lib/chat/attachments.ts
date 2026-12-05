@@ -35,7 +35,7 @@ export interface PendingUpload {
 export type PendingAttachment =
   | { kind: 'image'; id: string; file: File; block: ImageBlock; upload?: PendingUpload }
   | { kind: 'file'; id: string; file: File; upload?: PendingUpload }
-  /** 从文件库引用的工作区文件：已存在，无需上传 */
+  /** 从我的文件引用的工作区文件：已存在，无需上传 */
   | {
     kind: 'ref'
     id: string

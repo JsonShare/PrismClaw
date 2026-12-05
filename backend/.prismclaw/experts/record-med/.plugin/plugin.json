@@ -1,0 +1,57 @@
+{
+  "name": "record-med",
+  "version": "1.0.0",
+  "description": "Turns case materials into a single self-contained panoramic medical record HTML page with overview, timeline and trend views.",
+  "agents": [
+    "./agents/record-med.md"
+  ],
+  "skills": [
+    "./skills/panoramic-record-html"
+  ],
+  "expertType": "agent",
+  "agentName": "record-med",
+  "displayName": {
+    "en": "Medical Record Expert",
+    "zh": "智能病历专家"
+  },
+  "profession": {
+    "zh": "病历整理与全景页生成",
+    "en": "Medical Record Structuring"
+  },
+  "displayDescription": {
+    "zh": "把出院记录、化验单、影像与病理报告整理成单页全景病历 HTML，事实可溯源、冲突并列、缺失标待确认。",
+    "en": "Turns discharge notes, lab sheets, imaging and pathology reports into a single panoramic record page; facts traceable, conflicts kept side by side, gaps marked unconfirmed."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "clinical",
+  "tags": [
+    {
+      "zh": "病历整理",
+      "en": "Record Structuring"
+    },
+    {
+      "zh": "全景病历",
+      "en": "Panoramic Record"
+    },
+    {
+      "zh": "病程时间轴",
+      "en": "Timeline"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "把这份出院记录和化验单整理成能点开看的全景病历页。",
+      "en": "Turn this discharge summary and lab sheets into a panoramic record page I can open."
+    },
+    {
+      "zh": "把这些影像和病理报告做成病程时间轴，按时间倒序。",
+      "en": "Build a reverse-chronological timeline from these imaging and pathology reports."
+    },
+    {
+      "zh": "整理成 MDT 投屏用的病历页，冲突项并列保留。",
+      "en": "Prepare a record page for MDT projection, keeping conflicting statements side by side."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "临床诊疗"
+}

@@ -1,9 +1,8 @@
 ---
 name: compliance-customize
-description: '引导式自定义合规执业档案——只改一项，无需重跑整个冷启动访谈。'
+description: '引导式自定义合规执业档案——只改一项，。'
 argument_hint: '[章节名称，或描述你想修改的内容]'
 category: 医疗合规
-customizes: medical-compliance
 ---
 
 # 自定义医疗合规配置

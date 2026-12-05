@@ -70,7 +70,9 @@ function SourceRow({
             <span className="shrink-0 rounded-[var(--radius-control)] bg-[var(--c-accent)]/10 px-1.5 py-0.5 text-[length:var(--fs-xs)] font-medium text-[var(--c-accent)]">
               {referenceKindLabel(source.kind)}
             </span>
-            <span className="min-w-0 text-[length:var(--fs-md)] font-semibold leading-snug text-[var(--c-text)]">
+            {/* 标题与消息正文同字号同字重（--fs-md = 14px / medium），
+                不用 semibold 放大视觉；类型标签仍用 --fs-xs 作层级区分。 */}
+            <span className="min-w-0 text-[length:var(--fs-md)] font-medium leading-snug text-[var(--c-text)]">
               {referenceDisplayTitle(source)}
             </span>
           </span>

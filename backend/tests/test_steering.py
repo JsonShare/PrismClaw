@@ -399,6 +399,24 @@ def test_protocol_parse_steer_and_cancel():
     assert "chat.cancel" in _CLIENT_MESSAGE_MAP
 
 
+def test_protocol_parse_chat_send_document_assertion():
+    """V2 §7.1：文档版本断言字段必须穿过 parse_client_message 白名单。"""
+    m = parse_client_message(
+        {
+            "type": "chat.send",
+            "conversation_id": "c1",
+            "content": "删除 1111",
+            "activeDocId": "doc_1",
+            "docHeadRevision": 7,
+            "docHeadHash": "h7",
+        }
+    )
+    assert isinstance(m, ChatSendMessage)
+    assert m.activeDocId == "doc_1"
+    assert m.docHeadRevision == 7
+    assert m.docHeadHash == "h7"
+
+
 def test_websocket_handler_wiring():
     """WS 层接线（源码断言）：dispatch 分支 + handler 注册 + RunRequest 传递。"""
     ws_src = (

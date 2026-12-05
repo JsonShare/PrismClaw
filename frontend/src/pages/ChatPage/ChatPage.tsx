@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { useChatSocket } from '../../hooks/chat/useChatSocket'
+import { useChatSocket, type DocumentEventNotice } from '../../hooks/chat/useChatSocket'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { useSessionLoader } from '../../hooks/chat/useSessionLoader'
 import { useConversationController } from '../../hooks/chat/useConversationController'
@@ -28,11 +28,28 @@ import {
 import { normalizeReferenceUrl, referenceIsRag } from '../../lib/chat/referenceSources'
 import { apiUrl, openExternal } from '../../lib/system-adapter'
 import { SessionSearchModal } from '../../components/modals/SessionSearchModal'
+import { NotificationCenterModal } from '../../components/modals/NotificationCenterModal'
+import { useNotifications } from '../../hooks/useNotifications'
 import { DOMAIN_NAV_MAP } from '../../domains/_lazy_map.generated'
+import { consumeHandoff, subscribeHandoff } from '../../domains/handoff'
+import type { HandoffCompletion, HandoffPayload } from '../../domains/handoff'
+import {
+  consumeConversationOpen,
+  subscribeConversationOpen,
+  type ConversationOpenRequest,
+} from '../../domains/conversation-nav'
+import { EMPTY_EXPERT_STATE } from '../../stores/session'
+import { useToast } from '../../lib/toast'
 import { WorkspaceSelectorModal } from '../../components/modals/WorkspaceSelectorModal'
 import { SettingsPage } from './sections/SettingsPage'
 
 import type { Conversation, ReferenceSource } from '../../types'
+import type { RichInputHandle } from '../../components/chat/RichInput'
+import type { ChipRef } from '../../lib/chat/inputMarkers'
+import { markersToReadable } from '../../lib/chat/inputMarkers'
+import { resolveDocFromHistory } from '../../lib/chat/prismDocState'
+import { PRISMDOC_EXTENSION } from '../../types/document'
+import type { PrismDocSettleRegistration, Settlement } from '../../components/file/docEditor/PrismDocPanel'
 
 import { ChatSidebar } from './ChatSidebar'
 import { ChatRightPanel } from './ChatRightPanel'
@@ -85,6 +102,7 @@ function formatRelativeTime(ts: number): string {
 
 export default function ChatPage() {
   const { token, userId, nickname, logout } = useAuth()
+  const { toast } = useToast()
   const activeWorkspaceId = useUiStore((s) => s.activeWorkspaceId)
   const setActiveWorkspaceId = useUiStore((s) => s.setActiveWorkspaceId)
   const workspaces = useUiStore((s) => s.workspaces)
@@ -100,9 +118,46 @@ export default function ChatPage() {
       : 'default'
   // 重连补差已收敛到 useChatSocket 的 sync（用户级 /conversations/running 只是候选集），
   // 不再需要在这里传工作区参数：刷新瞬间 activeWorkspaceId 尚未恢复，按工作区过滤会漏会话。
+  // 当前右栏打开的 PrismDoc：由服务端方向 document.* 帧填充，随 chat.send 上行。
+  const [activeDocId, setActiveDocId] = useState<string | null>(null)
+  const [lastDocumentNotice, setLastDocumentNotice] = useState<DocumentEventNotice | null>(null)
+  // 文稿自动挂载：filePreview 在下方才声明，用 ref 转发动作；每个 docId 只自动打开一次。
+  const openDocFileRef = useRef<(path: string) => void>(() => {})
+  const openedDocRef = useRef<string | null>(null)
+  // 输入框句柄上提到 ChatPage：右栏段落引用要经它插入 doc chip（§16.4 落点 5）。
+  const editorRef = useRef<RichInputHandle | null>(null)
+  const handleInsertDocChip = useCallback((chip: ChipRef) => {
+    editorRef.current?.insertChip(chip)
+  }, [])
+  // V2 §5.1：右栏注册结算句柄，发送出口只持有带身份与世代的注册对象。
+  const docSettleRef = useRef<PrismDocSettleRegistration | null>(null)
+  const handleDocSettleReady = useCallback((registration: PrismDocSettleRegistration | null) => {
+    docSettleRef.current = registration
+  }, [])
+  const settleDocForSend = useCallback(
+    async (expectedDocId?: string | null): Promise<Settlement> => {
+      const registration = docSettleRef.current
+      if (!registration || (expectedDocId && registration.docId !== expectedDocId)) {
+        return {
+          ok: false,
+          docId: expectedDocId ?? activeDocId ?? '',
+          revision: 0,
+          contentHash: '',
+          reason: 'stale-handle',
+        }
+      }
+      return registration.handle.settleDraft(expectedDocId ?? undefined)
+    },
+    [activeDocId],
+  )
+  const handleDocumentEvent = useCallback((notice: DocumentEventNotice) => {
+    setActiveDocId(notice.docId)
+    setLastDocumentNotice(notice)
+  }, [])
   const { wsState, send, forceReconnect, wsDebug, subscribeNotification } = useChatSocket(
     token,
     () => logout('登录已过期，请重新登录'),
+    handleDocumentEvent,
   )
   // 侧边栏按工作区分组展示任务：拉取全部工作区的会话。
   const allWorkspaceIds = useMemo(
@@ -114,6 +169,8 @@ export default function ChatPage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [settingsPageOpen, setSettingsPageOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [notificationCenterOpen, setNotificationCenterOpen] = useState(false)
+  const notifications = useNotifications(token)
   const [allTasksExpanded, setAllTasksExpanded] = useState(true)
   // 侧边栏工作区分组：标题行折叠的分组 / "查看更多"逐批展开的可见条数
   const [collapsedWsGroups, setCollapsedWsGroups] = useState<Set<string>>(new Set())
@@ -131,19 +188,202 @@ export default function ChatPage() {
   const [historySortOpen, setHistorySortOpen] = useState(false)
   const historySortRef = useRef<HTMLDivElement>(null)
 
-  const [pendingInputPrefill, setPendingInputPrefill] = useState<{ text: string; nonce: number } | null>(null)
-  // 跨页面跳转预填（如自动化页「通过对话创建」）：优先用会话页本地 prefill，
-  // 否则用 UI store 里由其它页面写入的导航预填。
+  // 跨页面/交接预填的唯一来源：UI store。消费即清空（见 handlePrefillConsumed）。
+  // 不能再复制一份到本地 state——那会形成「子组件 effect 先消费清空、父组件 effect
+  // 又填回」的竞态；配合建会话后 ChatSection 换 key 重挂载，prefill 会被重放，
+  // 第二次因「已在流式」落入 outbox，表现为队列里多出一条同样的消息。
   const navigationPrefill = useUiStore((s) => s.pendingComposerPrefill)
   const setPendingComposerPrefill = useUiStore((s) => s.setPendingComposerPrefill)
+  // ── 业务域交接（handoff）消费 ────────────────────────────────────────────
+  // 域只能 submitHandoff，不能写核心 store；落地（写草稿态、切分区、预填）全部在这里，
+  // 核心改 store 形状时只需改这一处，域不受影响。
+  // 交接是「一次性消费队列」，不是 React 状态：用订阅回调直接消费，避免取走时的
+  // 状态变化触发 effect cleanup 把异步过滤取消掉（阶段 0 探针：skillIds 非空时
+  // prefill 必被丢弃、autoSend 不发送）。render 期用 ref 转发最新 token / setter，
+  // 订阅只注册一次（与 ChatArea submitAutoRef 同款项目内既有模式）。
+  //
+  // 落盘顺序（不可调换）：**按目标工作区建会话 → 原子切工作区/会话/prefill → 上传 → 填内容 → 发送**。
+  //   - 异步等待期间不提前切工作区，否则工作区回落 effect 会清掉用户原会话并造成假取消。
+  //   - 建会话必须在上传前：上传要带 session_id 才落进**本会话**的 inbox，否则
+  //     后端自动建临时会话，文件与对话会话不是同一个。
+  //   - 技能必须写在 convId 而非草稿槽：建会话后 activeConvId 变成 convId，
+  //     ChatInputBox 的 chip 真相源是 activeConvId ?? DRAFT_SESSION_KEY
+  //     （ChatInputBox.tsx:200），写在草稿槽会被 effect 反向剥离
+  //     （ChatInputBox.tsx:299-301）。
+  const handoffGenerationRef = useRef(0)
+  const handoffNonceRef = useRef(0)
+  const cancelActiveHandoffRef = useRef<(() => void) | null>(null)
+  const conversationOpenTargetRef = useRef<ConversationOpenRequest | null>(null)
+  const applyHandoffRef = useRef<(req: HandoffPayload) => void>(() => {})
+  applyHandoffRef.current = (req) => {
+    cancelActiveHandoffRef.current?.()
+    const generation = ++handoffGenerationRef.current
+    const initialConvId = useSessionStore.getState().activeConvId
+    const initialWorkspaceId = useUiStore.getState().activeWorkspaceId
+    const targetWorkspace = req.workspaceId?.trim() || backendWorkspaceId
+    let settled = false
 
-  // 其它页面写入的导航预填：复制进会话页本地 prefill（ChatArea 已有消费逻辑），
-  // 并立即清空 store 值，避免切走再切回会话页时陈旧文本被重新填入。
+    const settle = (result: HandoffCompletion) => {
+      if (settled) return
+      settled = true
+      if (generation === handoffGenerationRef.current) cancelActiveHandoffRef.current = null
+      try {
+        req.onComplete?.(result)
+      } catch {
+        // 业务域回调异常不能反向破坏核心交接。
+      }
+    }
+    cancelActiveHandoffRef.current = () => {
+      settle({ status: 'cancelled', reason: 'superseded' })
+    }
+
+    useUiStore.getState().setActiveSection('chat')
+
+    // 异步等待期间不切工作区：目标工作区只写进建会话请求，提交点再原子切换。
+    // 用户切工作区、切会话或离开聊天区都会让本次交接失效。
+    const isCurrent = () => {
+      if (settled || generation !== handoffGenerationRef.current) return false
+      const ui = useUiStore.getState()
+      const session = useSessionStore.getState()
+      const current =
+        ui.activeSection === 'chat' &&
+        ui.activeWorkspaceId === initialWorkspaceId &&
+        session.activeConvId === initialConvId
+      if (!current) settle({ status: 'cancelled', reason: 'context-changed' })
+      return current
+    }
+
+    void (async () => {
+      let validSkillIds = req.skillIds ?? []
+      if (validSkillIds.length > 0) {
+        try {
+          const res = await fetch(apiUrl('/api/skills'), {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const packages = (await res.json()) as Array<{
+            skills: Array<{ id: string }>
+          }>
+          const available = new Set(packages.flatMap((p) => p.skills.map((s) => s.id)))
+          validSkillIds = validSkillIds.filter((id) => available.has(id))
+        } catch {
+          const current = isCurrent()
+          settle({ status: 'failed', reason: 'skill-load-failed' })
+          if (current) toast('技能加载失败，交接已取消。请检查网络后重试。', 'error')
+          return
+        }
+      }
+      if (!isCurrent()) return
+
+      const title = markersToReadable(req.text).trim().slice(0, 200)
+      let convId: string
+      let expertState: typeof EMPTY_EXPERT_STATE | undefined
+      try {
+        const res = await fetch(apiUrl('/api/sessions'), {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            workspace_id: targetWorkspace,
+            title,
+            ...(req.expertId ? { expert_id: req.expertId } : {}),
+          }),
+        })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = (await res.json()) as {
+          session_id: string
+          expert_state?: typeof EMPTY_EXPERT_STATE
+        }
+        if (!data.session_id) throw new Error('missing session_id')
+        convId = data.session_id
+        expertState = data.expert_state
+      } catch {
+        const current = isCurrent()
+        settle({ status: 'failed', reason: 'session-create-failed' })
+        if (current) toast('会话创建失败，未开始审查。请检查网络后重试。', 'error')
+        return
+      }
+
+      if (!isCurrent()) {
+        // 建会话成功后用户才切走：这个会话对本次交接已作废，尝试删除。
+        // 删除失败不能静默吞——否则服务端留下用户不可见的幽灵会话。
+        // 失败时把它加入本地会话列表，让它从「幽灵」变成「可见、可手动删除」。
+        void fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}`), {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          })
+          .catch((err) => {
+            console.warn('清理作废会话失败，已加入会话列表供手动删除', convId, err)
+            useSessionStore.getState().prependConversation({
+              id: convId,
+              title: title || '新对话',
+              updatedAt: Date.now(),
+              active: false,
+              workspaceId: targetWorkspace,
+            })
+            toast('已取消，但清理临时会话失败；该会话已显示在列表中，可手动删除。', 'error')
+          })
+        return
+      }
+
+      const ui = useUiStore.getState()
+      ui.upsertWorkspace({ id: targetWorkspace, name: targetWorkspace })
+      ui.setActiveWorkspaceId(targetWorkspace)
+      useSessionStore.getState().setExpertState(convId, {
+        ...(expertState ?? {
+          ...EMPTY_EXPERT_STATE,
+          expert_id: req.expertId ?? null,
+          source: req.expertId ? 'user' : null,
+        }),
+        selected_skill_ids: validSkillIds,
+      })
+      useSessionStore.getState().setActiveConvId(convId)
+      useSessionStore.getState().prependConversation({
+        id: convId,
+        title: title || '新对话',
+        updatedAt: Date.now(),
+        active: true,
+        workspaceId: targetWorkspace,
+      })
+      useChatStore.getState().setMessages(convId, [])
+
+      setPendingComposerPrefill({
+        text: req.text,
+        nonce: ++handoffNonceRef.current,
+        conversationId: convId,
+        workspaceId: targetWorkspace,
+        files: req.files,
+        skillIds: validSkillIds,
+        autoSend: req.autoSend,
+      })
+      settle({
+        status: 'committed',
+        sessionId: convId,
+        workspaceId: targetWorkspace,
+        title: title || '新对话',
+      })
+    })()
+  }
+
   useEffect(() => {
-    if (!navigationPrefill) return
-    setPendingInputPrefill(navigationPrefill)
-    setPendingComposerPrefill(null)
-  }, [navigationPrefill, setPendingInputPrefill, setPendingComposerPrefill])
+    const drain = () => {
+      const req = consumeHandoff()
+      if (req) applyHandoffRef.current(req)
+    }
+    const unsubscribe = subscribeHandoff(drain)
+    // 覆盖「订阅注册前域已 submit」的边界：注册时主动取一次。
+    drain()
+    return () => {
+      unsubscribe()
+      cancelActiveHandoffRef.current?.()
+    }
+  }, [])
+
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null)
   const handleNewSessionRef = useRef<() => void>(() => {})
   const previousWorkspaceIdRef = useRef<string | null>(null)
@@ -158,8 +398,6 @@ export default function ChatPage() {
   const convStates = useChatStore((s) => s.convStates)
   const unreadConvIds = useChatStore((s) => s.unreadConvIds)
 
-  // 审阅面板（右侧 aside）仅在 xl(≥1280px) 显示
-  const isXl = useMediaQuery('(min-width: 1280px)')
   const clearStreamingState = (convId: string) => useChatStore.getState().clearLive(convId)
 
   const conversations = useSessionStore((s) => s.conversations)
@@ -483,6 +721,8 @@ export default function ChatPage() {
     wsState,
     send,
     loadMessagesFor,
+    activeDocId,
+    settleDoc: settleDocForSend,
   })
 
   // ── URL 跳转接线：工作台「发起咨询」→ ?section=chat&session={id} ────────────
@@ -519,7 +759,13 @@ export default function ChatPage() {
 
     if (!section || !session) {
       // 无 session 跳转：只做域深链校正，参数由域自身读写，不清参
-      if (activeDomain) setActiveSection(`domain:${activeDomain}`)
+      if (activeDomain) {
+        // 深链进的是某个域，侧栏的「切换胶囊 + 域菜单」必须同步过去。
+        // 只 setActiveSection 的话：页面在渲染草稿页，侧栏却还停在「工作台」，
+        // 域菜单一条都不显示（activeDomain 为 null → buildNavGroups 返回空）。
+        useUiStore.getState().setActiveDomain(activeDomain)
+        setActiveSection(`domain:${activeDomain}`)
+      }
       return
     }
     // 清参必须在读取之后、异步操作之前——即使后续 selectConversation 失败，
@@ -536,13 +782,43 @@ export default function ChatPage() {
     void controller.selectConversation(session)
   }, [controller, setActiveSection])
 
+  /**
+   * 预填被 ChatArea 应用后清空本地副本。
+   * 不清的话，`ChatSection` 以 `key={activeConvId ?? 'landing'}` 重挂载时
+   * 会把同一段文本再填一次输入框（实测：切走再切回、发完首条消息都会触发）。
+   */
+  const handlePrefillConsumed = useCallback(() => {
+    setPendingComposerPrefill(null)
+  }, [setPendingComposerPrefill])
+
   const handleSelectSession = useCallback(
-    async (convId: string) => {
+    async (convId: string, workspaceId?: string) => {
       setActiveSection('chat')
-      await controller.selectConversation(convId)
+      const targetWorkspace = workspaceId?.trim()
+      if (targetWorkspace) {
+        conversationOpenTargetRef.current = { sessionId: convId, workspaceId: targetWorkspace }
+        useUiStore.getState().upsertWorkspace({ id: targetWorkspace, name: targetWorkspace })
+        setActiveWorkspaceId(targetWorkspace)
+      }
+      try {
+        await controller.selectConversation(convId)
+      } finally {
+        const current = conversationOpenTargetRef.current
+        if (current?.sessionId === convId) conversationOpenTargetRef.current = null
+      }
     },
-    [controller, setActiveSection],
+    [controller, setActiveSection, setActiveWorkspaceId],
   )
+
+  useEffect(() => {
+    const open = () => {
+      const request = consumeConversationOpen()
+      if (request) void handleSelectSession(request.sessionId, request.workspaceId)
+    }
+    const unsubscribe = subscribeConversationOpen(open)
+    open()
+    return unsubscribe
+  }, [handleSelectSession])
 
   const openConversationFromNotification = useCallback(
     async (convId: string) => {
@@ -789,6 +1065,40 @@ export default function ChatPage() {
   const filePreview = useFilePreviewController({ token, backendWorkspaceId })
   // 解构给下方窗口缩放自折叠 effect 用（读取/回写面板开关）。
   const { taskFilesOpen, setTaskFilesOpen } = filePreview
+
+  // ── §6.3 / C8 / §7.2 第 1、8 步：文稿回放与自动挂载（P2-08 刷新半条）──
+  openDocFileRef.current = (path: string) => filePreview.openFileFromOutputList(path)
+
+  // 切换会话：清空上一会话的文稿身份，避免右栏串台到别的 docId。
+  useEffect(() => {
+    setActiveDocId(null)
+    setLastDocumentNotice(null)
+    openedDocRef.current = null
+  }, [activeConvId])
+
+  // 刷新 / 重进会话：document_ref 经 useSessionLoader 回到 message.metadata，
+  // 这里只还原 docId；审阅批次一律由 PrismDocPanel 的 GET pendingBatchId
+  // 派生，不依赖当轮 WS 帧，也不复用历史 document_ref 里冻结的 batchId。
+  useEffect(() => {
+    if (activeDocId || !activeConvId) return
+    const resolved = resolveDocFromHistory(convStates[activeConvId]?.messages, PRISMDOC_EXTENSION)
+    if (!resolved) return
+    setActiveDocId(resolved.docId)
+    setLastDocumentNotice(null)
+  }, [activeDocId, activeConvId, convStates])
+
+  // 文稿确定后自动把右栏挂到对应 .pdoc 编辑态（C1「非文件卡片」）。
+  // 每个 docId 只自动打开一次：用户之后可自由关闭预览或切到其它文件，
+  // 不会被 effect 反复拉回来。
+  useEffect(() => {
+    if (!activeDocId || !activeConvId) return
+    if (openedDocRef.current === activeDocId) return
+    const resolved = resolveDocFromHistory(convStates[activeConvId]?.messages, PRISMDOC_EXTENSION)
+    if (resolved?.docId === activeDocId && resolved.filePath) {
+      openedDocRef.current = activeDocId
+      openDocFileRef.current(resolved.filePath)
+    }
+  }, [activeDocId, activeConvId, convStates])
   // 右栏自动展开：本会话有交付物/上传时展开；用户手动收起后不再打扰。
   // landing 阶段先上传文件、再发送首条消息时，文件落在后端临时 session 的
   // inbox 里，会话建立后不会迁移。这里从首条用户消息的附件路径反推这些
@@ -1159,6 +1469,11 @@ export default function ChatPage() {
     // historyStatus 已下沉 store 且按会话维度独立，切换工作区无需重置任何加载标记。
     // 若当前选中的会话属于新工作区（跨工作区点击任务），保留选中；否则清空。
     const currentConvId = useSessionStore.getState().activeConvId
+    const pendingOpen = conversationOpenTargetRef.current
+    if (
+      pendingOpen?.sessionId === currentConvId &&
+      pendingOpen.workspaceId === backendWorkspaceId
+    ) return
     const conv = useSessionStore.getState().conversations.find((c) => c.id === currentConvId)
     if (!conv || (conv.workspaceId || 'default') !== backendWorkspaceId) {
       setActiveConvId(null)
@@ -1171,12 +1486,16 @@ export default function ChatPage() {
     if (workspaces.length === 0 || workspacesLoading) return
     const found = workspaces.find((w) => w.id === activeWorkspaceId)
     if (found) return
+    // 工作区列表可能比刚创建的会话旧；活跃会话的工作区是更直接的上下文证据，
+    // 不能因为一次滞后的 GET /api/workspaces 把会话与附件打回 default。
+    const activeConv = conversations.find((c) => c.id === activeConvId)
+    if (activeConv && (activeConv.workspaceId || 'default') === activeWorkspaceId) return
     console.warn(
       '[ChatPage] activeWorkspaceId 不在 workspaces 列表中，强制回落 default。',
       { activeWorkspaceId, available: workspaces.map((w) => w.id) },
     )
     setActiveWorkspaceId('default')
-  }, [activeWorkspaceId, setActiveWorkspaceId, workspaces, workspacesLoading])
+  }, [activeWorkspaceId, activeConvId, conversations, setActiveWorkspaceId, workspaces, workspacesLoading])
 
   return (
     <div className="h-screen bg-[var(--c-canvas)] text-[var(--c-text)] p-3">
@@ -1234,6 +1553,11 @@ export default function ChatPage() {
           setTheme={setTheme}
           logout={logout}
           displayName={nickname || userId}
+          unreadNotificationCount={notifications.unread}
+          onOpenNotifications={() => {
+            setNotificationCenterOpen(true)
+            void notifications.markAllRead()
+          }}
           formatRelativeTime={formatRelativeTime}
         />
 
@@ -1259,13 +1583,14 @@ export default function ChatPage() {
               onUploadServerFiles={handleUploadServerFiles}
               onRemoveServerWorkspace={handleRemoveServerWorkspace}
               isWorkspacesLoading={workspacesLoading}
-              onOpenReviewInPanel={isXl ? filePreview.openReviewInPanel : undefined}
               onOpenSource={handleOpenSource}
               conversationId={activeConvId ?? ''}
               controller={controller}
-              prefillInput={pendingInputPrefill ?? navigationPrefill}
+              prefillInput={navigationPrefill}
+              onPrefillConsumed={handlePrefillConsumed}
               onOpenFilePreview={filePreview.openFileFromOutputList}
               showLandingHome={showLandingHome}
+              editorRef={editorRef}
             />
             {/* 拖拽分隔条：仅在预览栏展开且非落地页时出现 */}
             {taskFilesOpen && !showLandingHome && (
@@ -1299,6 +1624,10 @@ export default function ChatPage() {
               closePreviewModal={filePreview.closePreviewModal}
               retrySelectedFile={filePreview.retrySelectedFile}
               reviewHandlers={filePreview.reviewHandlers}
+              activeDocId={activeDocId}
+              documentNotice={lastDocumentNotice}
+              onInsertDocChip={handleInsertDocChip}
+              onSettleReady={handleDocSettleReady}
             />
           </>
         )}
@@ -1370,6 +1699,17 @@ export default function ChatPage() {
           void handleSelectSession(id)
         }}
         totalCount={sessionSearchBase.length}
+      />
+
+      <NotificationCenterModal
+        open={notificationCenterOpen}
+        onClose={() => setNotificationCenterOpen(false)}
+        items={notifications.items}
+        loading={notifications.loading}
+        loadingMore={notifications.loadingMore}
+        hasMore={notifications.hasMore}
+        error={notifications.error}
+        onLoadMore={notifications.loadMore}
       />
 
       <WorkspaceSelectorModal

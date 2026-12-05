@@ -18,7 +18,16 @@
 - **归因追踪**：注入记账 + use_count 回写 + 用户纠错检测（`attribution_enabled=True` 时）
 - **验证信号影子闭环**：`attribution_enabled=False`（生产默认）时由 `ValidationSignalLedger` 产出 task-outcome 信号 + use_count 回写，curator 毕业不依赖归因开关
 - **检索降级**：超时/异常降级为确定性启发式 fallback（500ms 内超时、去零命中、连续失败熔断）
-- **L1 结构化预览**：`[type|subject|age] tail… (id=<8位短id>)`，短 id 支持模型直接 archive
+- **L1 结构化预览**：`[type|8位短id] tail…`——行头与 `<memory_facts>`/`<memory_procedures>`
+  注入行逐字同一种记法（`schema.memory.format_memory_header` 单点定义），短 id 支持
+  模型直接 archive / search。预览不携带 subject（恒为正文前缀，纯重复）与 age
+  （写入瞬间 `updated_at == now`，每条新记忆会永久显示「刚刚」）；新鲜度由
+  `memory(action="search")` 返回真实日期
+- **L1 相关性排序**：`get_l1_snapshot()` 复用**本轮检索已算的**查询向量给索引条目打分
+  （`search()` 把 `query_embedding` 记在 store 上，retriever 转存），与 `<memory_facts>`
+  同源排序，自身不再向量化；无向量的条目退回时间序排尾，打分失败也只退回时间序
+- **索引去重**：已以正文进入 `<memory_facts>`/`<memory_procedures>` 的条目由
+  `exclude_ids` 从索引中剔除——索引补的是正文没覆盖到的部分
 
 ## 架构总览
 
@@ -197,7 +206,7 @@ attribution_enabled=False（默认）：
 | `MemoryRetriever.retrieve_evidence()` | `memory_retriever.py` | 证据包检索（含降级） |
 | `select_relevant_memories()` | `memory_selector.py` | 记忆选择（8s cap） |
 | `build_evidence_strategy()` | `memory_query_planner.py` | 查询策略（graph 探测） |
-| `format_l1_snapshot()` | `_static_context_types.py` | L1 索引渲染（15 行上限） |
+| `format_l1_snapshot()` | `_static_context_types.py` | L1 索引渲染（行数 + token 上限、省略计数单点裁决） |
 
 ## 依赖关系
 
@@ -210,8 +219,9 @@ attribution_enabled=False（默认）：
 
 | 常量 | 默认值 | 位置 | 说明 |
 |------|--------|------|------|
-| `_L1_PREVIEW_TAIL_TOKENS` / `_PREVIEW_SUBJECT_TOKENS` | 48 / 40 | `composite.py` | L1 结构化预览（含短 id 尾注） |
-| `MAX_L1_SNAPSHOT_LINES` | 15 | `_static_context_types.py` | L1 注入上限（超出附 trailer） |
+| `_PREVIEW_TAIL_TOKENS` | 48 | `composite.py` | L1 预览正文截断（含短 id 尾注） |
+| `MAX_L1_SNAPSHOT_LINES` | 15 | `_static_context_types.py` | L1 注入行数上限（超出附省略提示） |
+| `subcaps.l1_snapshot` | 650 | `schema/config/config.py` | L1 注入 token 上限（按 0.90 tok/char 权威口径计量） |
 | `_FALLBACK_FETCH_TIMEOUT_S` / `_FALLBACK_MAX_RESULTS` | 0.5 / 8 | `memory_retriever.py` | 降级 fallback 短超时与硬顶 |
 | `_RETRIEVAL_CIRCUIT_FAILURES` / `_RETRIEVAL_CIRCUIT_COOLDOWN_S` | 3 / 300 | `memory_retriever.py` | 检索熔断 |
 | `_SELECTOR_LIMIT_S` | 8.0 | `memory_selector.py` | LLM selector 单次预算 |

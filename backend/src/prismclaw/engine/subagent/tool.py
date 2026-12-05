@@ -1,10 +1,5 @@
 """``sub_agent`` tool: the parent-agent-side gate that spawns sub-agents.
 
-Per ``openspec/changes/add-subagent-system/specs/builtin-tools/spec.md`` ADDED
-Requirement "SubAgentTool is a builtin tool with ``tool_class='write'``" and
-``subagent-system/spec.md`` ADDED Requirement "SubAgentTool enforces depth
-limit before invoking executor".
-
 Why ``tool_class = "write"``:
 The parent's classifier cannot reliably know what the sub-agent will do, so we
 pessimistically classify the spawn itself as write-class.
@@ -95,11 +90,6 @@ _AGENT_ITEM_SCHEMA: dict[str, Any] = {
                 "可选：覆盖该子代理使用的模型；省略则用代理清单默认模型，"
                 "并行时可分别为各子代理指定不同模型。"
             ),
-        },
-        "context_mode": {
-            "type": "string",
-            "enum": ["inherit", "isolated"],
-            "description": ("'inherit' 继承父级上下文；'isolated' 不携带上下文（默认）。"),
         },
         "context_snapshot": {
             "description": (
@@ -482,14 +472,11 @@ class SubAgentTool:
                 "tool_result": error_result(call_id, f"context_snapshot 无效：{exc}"),
             }
 
-        # Apply overrides: model, context_mode
+        # Apply overrides: model
         overrides: dict[str, Any] = {}
         model_override = agent_cfg.get("model")
         if model_override:
             overrides["model"] = model_override
-        context_mode = agent_cfg.get("context_mode")
-        if context_mode in ("inherit", "isolated"):
-            overrides["context_mode"] = context_mode
         if overrides:
             manifest = manifest.model_copy(update=overrides)
 
@@ -901,7 +888,13 @@ class SubAgentTool:
             child_session_id=identity("child_session_id"),
             status=status,
             envelope=envelope,
-            error=raw.get("error_message") or (None if status == "success" else status),
+            error=raw.get("error_message")
+            or (
+                None
+                if status == "success"
+                or (status == "budget_exhausted" and envelope is not None)
+                else status
+            ),
         )
 
     def _aggregate_results(
@@ -941,7 +934,13 @@ class SubAgentTool:
             tool_result.metadata = metadata
             return tool_result
 
-        success_count = sum(item.status == "success" for item in items)
+        # budget_exhausted 只有在真的交付了结果（envelope 非空）时才与 success
+        # 同列；空手触顶与单代理路径一样按失败计，避免父级把空结果当答案。
+        success_count = sum(
+            item.status == "success"
+            or (item.status == "budget_exhausted" and item.envelope is not None)
+            for item in items
+        )
         error_count = len(items) - success_count
         readable_parts = [
             f"[{len(items)} sub-agent results: {success_count} succeeded, {error_count} failed]"
@@ -1008,7 +1007,6 @@ class SubAgentTool:
                 "subagent_name": manifest.name,
                 "subagent_source": getattr(manifest, "source", "user"),
                 "execution_mode": execution_mode,
-                "context_mode": manifest.context_mode,
                 "parent_session_id": context.session_id,
                 "subagent_depth": context.subagent_depth + 1,
                 "outcome": outcome,

@@ -18,9 +18,9 @@ def test_no_role_system_message_appended_to_system_blocks():
     assert "'role': 'system'" not in _SOURCE
 
 
-def test_both_injection_sites_go_through_the_single_helper():
-    # 1 处 def + 软着陆 / token 预算两个调用点
-    assert _SOURCE.count("_append_system_directive(") >= 3
+def test_all_directives_go_through_the_single_helper():
+    # 1 处 def + directives.render 的单一调用点（advisory / final_turn 全走它）
+    assert _SOURCE.count("_append_system_directive(") == 2
 
 
 def test_system_is_only_mutated_inside_the_helper():

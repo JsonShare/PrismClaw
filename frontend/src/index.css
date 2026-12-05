@@ -1,3 +1,6 @@
+@import './styles/_variables.scss';
+@import './styles/_keyframe-animations.scss';
+
 @import "tailwindcss";
 
 /* ── 主题 token / 主题专属样式已拆分至 frontend/src/theme/{base,dark,light}.css ──
@@ -275,6 +278,9 @@ code, pre {
      导致列表紧贴上一段/上一张表。直接子级的 0 由 .markdown-message > * 负责。 */
 }
 .markdown-message li { margin: 0; padding-left: 0.15em; }
+/* LLM 常把来源、清单写成「每行一条、行间无空行」的 Markdown。标准解析会把
+   软换行留在文本节点里，normal 却把它折叠成空格；保留换行才能维持作者分行。 */
+.markdown-message :is(p, li) { white-space: pre-line; }
 /* 项间距：多行长条目需要更大的呼吸感 */
 .markdown-message li + li { margin-top: 12px; }
 .markdown-message li > ul,
@@ -947,12 +953,6 @@ code, pre {
 .rich-fullscreen .rich-data-content { min-height: 100%; }
 .rich-fullscreen .rich-table-scroll { max-height: calc(100vh - 140px); border: 0; border-radius: 0; }
 
-/* stream-reveal animation — tail of streaming markdown */
-@keyframes stream-reveal-tail-in {
-  from { opacity: .6; transform: translateY(1px); filter: blur(.6px); }
-  to   { opacity: 1;  transform: translateY(0);    filter: blur(0); }
-}
-
 /* Fullscreen (Mermaid and other rich previews) — frakio 风格 */
 .rich-fullscreen-backdrop {
   position: fixed;
@@ -1196,10 +1196,12 @@ code, pre {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 文稿引用与技能共用同一套系统胶囊：无描边、--c-surface-2 填充、999px 圆角。
+   doc 只放宽最大宽度（摘要 + 字数要完整展示），右侧 24px 留给 ×，避免压字。 */
+.rich-input .input-chip[data-kind='doc'],
 .rich-input .input-chip[data-kind='skill'] {
   padding: 3px 24px 3px 25px;
-  /* 圆角端（999px 的两个半圆）本身在布局盒内，但 3px 外边距会让光标紧贴圆弧，
-     视觉上像被半圆切到；左右各留 6px 给光标与前后文字。 */
+  /* 圆角端在布局盒内，但 3px 外边距会让光标紧贴圆弧；左右各留 6px。 */
   margin: 0 6px;
   border-color: transparent;
   border-radius: 999px;
@@ -1207,17 +1209,24 @@ code, pre {
   color: var(--c-text);
   font-size: 13px;
 }
+.rich-input .input-chip[data-kind='doc'] {
+  max-width: 300px;
+}
+.rich-input .input-chip[data-kind='doc'] > svg,
 .rich-input .input-chip[data-kind='skill'] > svg {
   width: 14px;
   height: 14px;
 }
-/* 技能胶囊静止态保持设计稿的纯净外观，悬停/聚焦时才露出移除按钮 */
-.rich-input .input-chip[data-kind='skill'] .input-chip-remove {
+/* 技能胶囊与文稿引用静止态保持目标稿的纯净外观，悬停/聚焦时才露出移除按钮 */
+.rich-input .input-chip[data-kind='skill'] .input-chip-remove,
+.rich-input .input-chip[data-kind='doc'] .input-chip-remove {
   opacity: 0;
   transition: opacity .15s ease;
 }
 .rich-input .input-chip[data-kind='skill']:hover .input-chip-remove,
-.rich-input .input-chip[data-kind='skill'] .input-chip-remove:focus-visible {
+.rich-input .input-chip[data-kind='skill'] .input-chip-remove:focus-visible,
+.rich-input .input-chip[data-kind='doc']:hover .input-chip-remove,
+.rich-input .input-chip[data-kind='doc'] .input-chip-remove:focus-visible {
   opacity: 1;
 }
 .rich-input .input-chip-remove {
@@ -1243,6 +1252,40 @@ code, pre {
   background: color-mix(in srgb, var(--c-text) 10%, transparent);
   color: var(--c-text);
   outline: none;
+}
+
+/* doc chip 悬浮预览：正文按 quoteId 从服务端只读快照加载，浮层不承载交互，
+   因此不吃鼠标事件；chip 的 marker 仍然只有 quoteId，不残留正文副本。 */
+.doc-chip-preview {
+  position: fixed;
+  z-index: 1000;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-surface);
+  color: var(--c-text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  pointer-events: none;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+.doc-chip-preview-head {
+  margin-bottom: 6px;
+  color: var(--c-text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.doc-chip-preview-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.doc-chip-preview[data-state='loading'] .doc-chip-preview-body {
+  color: var(--c-text-secondary);
+}
+.doc-chip-preview[data-state='error'] .doc-chip-preview-body {
+  color: var(--c-error);
 }
 
 /* 已发送气泡里的内联卡片：比雾蓝气泡略深一档的同源蓝灰底 + 正文墨色 + 无描边，
@@ -1275,10 +1318,12 @@ code, pre {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.msg-chip[data-kind='doc'],
 .msg-chip[data-kind='skill'] {
   border-radius: 999px;
   font-size: 13px;
 }
+.msg-chip[data-kind='doc'] > svg,
 .msg-chip[data-kind='skill'] > svg {
   width: 14px;
   height: 14px;
@@ -1551,4 +1596,3 @@ button.app-card {
 /* ── 文件预览器容器 ──
    @file-viewer/react 使用 Shadow DOM 隔离，
    内部样式通过 ::part() / CSS tokens 定制，外部选择器不穿透。 */
-

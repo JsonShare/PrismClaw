@@ -231,8 +231,8 @@ MCP 配置模型；运行期 `McpSettings` 由 `ConnectorRegistry.settings()` �
 
 容器化的 MCP 服务由 `scripts/gen-mcp-services.py` 扫描 `mcp_servers/*/mcp.service.yaml`
 生成（compose 的 `include` 不支持 glob，也没有服务自动发现能力）：产物是
-`deploy/mcp-servers/compose.generated.yaml`（每个 MCP 一个独立容器，`profile: mcp`）、
-`deploy/mcp-servers/deps.single.yaml`（app 的 `depends_on`）和
+`deploy/mcp/compose.generated.yaml`（每个 MCP 一个独立容器，`profile: mcp`）、
+`deploy/mcp/deps.single.yaml`（app 的 `depends_on`）和
 `deploy/app/configs/mcp.prod.json`（app 侧 streamable-http 连接器注册表）。
 `make mcp-scan` 重生成，`make mcp-check` 做漂移校验。
 

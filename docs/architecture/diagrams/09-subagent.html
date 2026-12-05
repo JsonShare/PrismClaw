@@ -82,10 +82,8 @@
         <rect x="85" y="68" width="200" height="130" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/>
         <text x="185" y="90" fill="white" font-size="11" font-weight="600" text-anchor="middle">AgentManifest</text>
         <text x="185" y="108" fill="#94a3b8" font-size="8" text-anchor="middle">name (kebab-case)</text>
-        <text x="185" y="122" fill="#94a3b8" font-size="8" text-anchor="middle">context_mode: inherit|isolated</text>
-        <text x="185" y="136" fill="#94a3b8" font-size="8" text-anchor="middle">max_inherit_messages (1-100)</text>
-        <text x="185" y="150" fill="#94a3b8" font-size="8" text-anchor="middle">model, max_turns (alias maxTurns)</text>
-        <text x="185" y="164" fill="#94a3b8" font-size="8" text-anchor="middle">timeout_seconds, preload_skills</text>
+        <text x="185" y="136" fill="#94a3b8" font-size="8" text-anchor="middle">model, max_turns (alias maxTurns)</text>
+        <text x="185" y="150" fill="#94a3b8" font-size="8" text-anchor="middle">timeout_seconds, preload_skills</text>
         <text x="185" y="184" fill="#34d399" font-size="7" text-anchor="middle">BaseModel with validators</text>
 
         <!-- Parser -->
@@ -138,7 +136,7 @@
         <text x="360" y="366" fill="#94a3b8" font-size="7" text-anchor="middle">run/cleanup</text>
         <rect x="400" y="330" width="70" height="48" rx="4" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
         <text x="435" y="350" fill="white" font-size="8" font-weight="500" text-anchor="middle">Context</text>
-        <text x="435" y="366" fill="#94a3b8" font-size="7" text-anchor="middle">build/inherit</text>
+        <text x="435" y="366" fill="#94a3b8" font-size="7" text-anchor="middle">build/task</text>
         <rect x="475" y="330" width="70" height="48" rx="4" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
         <text x="510" y="350" fill="white" font-size="8" font-weight="500" text-anchor="middle">Loop</text>
         <text x="510" y="366" fill="#94a3b8" font-size="7" text-anchor="middle">turn/dispatch</text>
@@ -171,11 +169,11 @@
         <!-- ContextMixin detail -->
         <rect x="415" y="410" width="300" height="120" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1" stroke-dasharray="4,4"/>
         <text x="430" y="430" fill="#34d399" font-size="9" font-weight="600">ContextMixin detail</text>
-        <text x="430" y="448" fill="#94a3b8" font-size="8">&#8226; _build_context() &mdash; mode dispatch</text>
-        <text x="430" y="464" fill="#94a3b8" font-size="8">&#8226; _build_isolated_messages() &mdash; zero ctx</text>
-        <text x="430" y="480" fill="#94a3b8" font-size="8">&#8226; _build_inherit_messages() &mdash; parent session</text>
-        <text x="430" y="496" fill="#94a3b8" font-size="8">&#8226; inject_cache_control_breakpoints()</text>
-        <text x="430" y="512" fill="#fbbf24" font-size="7">Prompt Cache &rarr; avoid re-transmission</text>
+        <text x="430" y="448" fill="#94a3b8" font-size="8">&#8226; _build_messages() &mdash; task envelope only</text>
+        <text x="430" y="464" fill="#94a3b8" font-size="8">&#8226; _build_sub_context() &mdash; depth +1</text>
+        <text x="430" y="480" fill="#94a3b8" font-size="8">&#8226; _resolve_model() / _resolve_timeout()</text>
+        <text x="430" y="496" fill="#94a3b8" font-size="8">&#8226; _collect_memory_injection()</text>
+        <text x="430" y="512" fill="#fbbf24" font-size="7">no parent history sharing</text>
 
         <!-- LoopMixin detail -->
         <rect x="745" y="410" width="280" height="120" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1" stroke-dasharray="4,4"/>
@@ -210,9 +208,8 @@
         <rect x="675" y="615" width="345" height="100" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1" stroke-dasharray="4,4"/>
         <text x="690" y="637" fill="#94a3b8" font-size="9" font-weight="600">Hard Ceilings &mdash; core/constants.py</text>
         <text x="690" y="657" fill="#94a3b8" font-size="8">TIMEOUT_HARD_CEILING_S = 1800.0 (30 min)</text>
-        <text x="690" y="673" fill="#94a3b8" font-size="8">MAX_TURNS_CEILING = 50</text>
-        <text x="690" y="689" fill="#94a3b8" font-size="8">MAX_FILES_PER_LAYER = 200</text>
-        <text x="690" y="705" fill="#94a3b8" font-size="8">MAX_FILE_BYTES = 256_000</text>
+        <text x="690" y="673" fill="#94a3b8" font-size="8">MAX_FILES_PER_LAYER = 200</text>
+        <text x="690" y="689" fill="#94a3b8" font-size="8">MAX_FILE_BYTES = 256_000</text>
 
         <!-- ========== Inter-layer arrows ========== -->
         <!-- Definition -> Core -->
@@ -282,8 +279,8 @@
           <h3>Context &amp; Contract</h3>
         </div>
         <ul>
-          <li>&#8226; inherit mode: Prompt Cache breakpoints</li>
-          <li>&#8226; isolated mode: zero-context fresh agent</li>
+          <li>&#8226; zero-context child session (task envelope only)</li>
+          <li>&#8226; no parent history sharing (fork &ne; inherit)</li>
           <li>&#8226; SubagentResultEnvelope: evidence/findings/decisions</li>
           <li>&#8226; FollowUp: parallel attention &gt; follow-up tracking</li>
         </ul>

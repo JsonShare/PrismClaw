@@ -26,7 +26,7 @@ Agent 型（单个 AI 专家），expertType = agent。
 ## 包结构
 
 - `agents/research-med.md`：专家定义
-- `skills/`：28 个技能（`clinical-trial-protocol`、`clinical-trial-workflow`、`literature-review-workflow`、`research-med-playbook`、`research-evidence`、`biomedical-statistics`、`medical-grant-outline`、`medical-manuscript-writing`、`medical-ppt`、`medical-scientific-figures`、`medical-translation`、`nature-reviewer`、`scientific-brainstorming`、`epidemiologist-analyst`、`nature-response`、`nature-data`、`nature-citation`、`nature-shared`、`sino-regression`、`sino-differential`、`sino-power`、`clinical-trial-finder`、`biologist-analyst`、`chemist-analyst`、`precision-immune-assessment`、`sino-interpreter`、`sino-report`、`sino-csr`）
+- `skills/`：27 个技能（`clinical-trial-protocol`、`clinical-trial-workflow`、`literature-review-workflow`、`research-med-playbook`、`research-evidence`、`biomedical-statistics`、`medical-grant-outline`、`medical-manuscript-writing`、`medical-ppt`、`medical-scientific-figures`、`nature-reviewer`、`scientific-brainstorming`、`epidemiologist-analyst`、`nature-response`、`nature-data`、`nature-citation`、`nature-shared`、`sino-regression`、`sino-differential`、`sino-power`、`clinical-trial-finder`、`biologist-analyst`、`chemist-analyst`、`precision-immune-assessment`、`sino-interpreter`、`sino-report`、`sino-csr`）
 - `skills/research-med-playbook/`：执业资料与流程参考
 - `skills/research-med-playbook/references/commands/`：命令流程参考
 - `avatars/expert.png`：专家头像

@@ -1,9 +1,10 @@
-"""Memory tool — persist durable memories and archive outdated ones."""
+"""Memory tool — search, persist, and archive durable memories."""
 
 from __future__ import annotations
 
 import time
 import uuid
+from datetime import datetime
 from typing import Any
 
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
@@ -14,25 +15,40 @@ from prismclaw.schema.memory.memory_types import MemoryEntry
 from prismclaw.schema.session.ids import derive_memory_session_key
 from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
 
-_MEMORY_ACTIONS = ("save", "archive")
+_MEMORY_ACTIONS = ("save", "archive", "search")
+
+# 检索结果单条正文上限：检索是「找回来读」的入口，不是全文倾倒的出口。
+_SEARCH_BODY_CHARS = 160
+_SEARCH_DEFAULT_LIMIT = 10
+_SEARCH_MAX_LIMIT = 20
+
+
+def _short_date(timestamp: object) -> str:
+    """把 updated_at 渲染成日期——索引行已不承载时间（见 L1 预览说明）。"""
+    try:
+        return datetime.fromtimestamp(float(timestamp)).strftime("%Y-%m-%d")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return ""
 
 
 class MemoryTool:
-    """Single entry point for durable memory writes and archives.
+    """Single entry point for durable memory: search, save, archive.
 
-    Merged from the former MemorizeTool (save) and ForgetTool (archive):
-    same resource, forward and inverse verb on ``MemoryEntry``. The shared
-    session guard (loaded tree + at least one non-error tool use) lives here
-    once instead of being duplicated per verb.
+    Merged from the former MemorizeTool (save) / ForgetTool (archive) so the
+    shared session guard lives here once. ``search`` is the read side: it
+    must work without the write guard, otherwise a fresh session cannot look
+    up what it stored, and the index could only point at a tool it cannot use.
     """
 
     name = "memory"
     description = (
-        "为后续会话持久化长期记忆，或归档已过时的记忆。\n"
-        "用户明确要求记住，或出现跨会话仍有用的偏好、环境事实、工作流时写入；"
+        "检索、持久化或归档长期记忆。\n"
+        "用户明确要求记住，或出现跨会话仍有用的偏好、环境事实、工作流时 save；"
         "密钥与凭据永不写入。\n"
-        "save 的 type 决定存储层：procedure 存 L3（工作流），其余存 L2（事实/偏好）；"
-        "archive 需 entry_id（记忆中以 [type|id] 展示）与原因。\n"
+        "save 的 type 决定存储层：procedure 存 L3（工作流），其余存 L2（事实/偏好）；\n"
+        "search 按语义检索已存记忆（只读），返回 `[type|8位id] 正文 (日期)` 行，"
+        "既用于确认既有记忆，也用于取回 archive 所需的 id；\n"
+        "archive 需 entry_id（记忆行中以 `[type|8位id]` 展示）与原因。\n"
         "\n"
         "⚠️ Never Infer 敏感属性约束："
         "健康状态、法律状态、政治/宗教/种族、财务状况、个人身份这些敏感属性，"
@@ -46,7 +62,10 @@ class MemoryTool:
             "action": {
                 "type": "string",
                 "enum": list(_MEMORY_ACTIONS),
-                "description": "save：持久化一条新记忆；archive：归档一条过时记忆。",
+                "description": (
+                    "save：持久化一条新记忆；archive：归档一条过时记忆；"
+                    "search：检索已存记忆（只读）。"
+                ),
             },
             "content": {
                 "type": "string",
@@ -63,7 +82,18 @@ class MemoryTool:
             "entry_id": {
                 "type": "string",
                 "description": (
-                    "要归档的记忆 ID：8 字符短 ID，或 memory_context 中可见的完整 UUID（archive）。"
+                    "要归档的记忆 ID：8 位短 id，即记忆行 `[type|8位id]` 中 `|` 之后那段"
+                    "（archive）。"
+                ),
+            },
+            "query": {
+                "type": "string",
+                "description": "检索要点，用自然语言描述你想找什么（search）。",
+            },
+            "limit": {
+                "type": "integer",
+                "description": (
+                    f"返回条数，默认 {_SEARCH_DEFAULT_LIMIT}，最多 {_SEARCH_MAX_LIMIT}（search）。"
                 ),
             },
             "reason": {
@@ -99,7 +129,12 @@ class MemoryTool:
             allowed = ", ".join(_MEMORY_ACTIONS)
             return error_result(call_id, f"memory：无效的 action '{action}'（允许值：{allowed}）")
 
-        # Shared session guard: both verbs require an active session with at
+        # search 是只读的：不要求活跃会话守卫，否则新会话连自己存过什么都
+        # 查不到，而索引又会指向这个查不到东西的工具。
+        if action == "search":
+            return await self._search(call_id, args, context)
+
+        # Shared session guard: write verbs require an active session with at
         # least one successful tool use (prevents memory writes from bare chat).
         tree, guard_error = await self._load_active_session(context)
         if guard_error is not None:
@@ -108,6 +143,43 @@ class MemoryTool:
         if action == "save":
             return await self._save(call_id, args, context)
         return await self._archive(call_id, args, context)
+
+    # ── search ─────────────────────────────────────────────────────────
+
+    async def _search(
+        self, call_id: str, args: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        query = str(args.get("query") or "").strip()
+        if not query:
+            return error_result(call_id, "memory：search 需要 'query'（检索要点）")
+        raw_limit = args.get("limit")
+        limit = (
+            min(int(raw_limit), _SEARCH_MAX_LIMIT)
+            if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) and raw_limit > 0
+            else _SEARCH_DEFAULT_LIMIT
+        )
+        session_key = derive_memory_session_key(context.session_id)
+        try:
+            entries = await self._memory_store.search(
+                session_key, query, layers=["L2", "L3"], limit=limit
+            )
+        except Exception as exc:
+            return error_result(call_id, f"memory：检索失败：{exc}")
+
+        if not entries:
+            return text_result(call_id, f"未检索到与「{query[:40]}」相关的记忆。")
+
+        lines = [f"检索到 {len(entries)} 条（按相关度排序）："]
+        for entry in entries:
+            entry_id = str(getattr(entry, "id", "") or "")[:8]
+            type_label = getattr(entry, "type", "fact")
+            body = " ".join(str(getattr(entry, "content", "") or "").split())
+            if len(body) > _SEARCH_BODY_CHARS:
+                body = body[:_SEARCH_BODY_CHARS] + "…"
+            head = f"[{type_label}|{entry_id}]" if entry_id else f"[{type_label}]"
+            stamp = _short_date(getattr(entry, "updated_at", None))
+            lines.append(f"- {head} {body}" + (f" ({stamp})" if stamp else ""))
+        return text_result(call_id, "\n".join(lines))
 
     # ── shared guard ───────────────────────────────────────────────────
 

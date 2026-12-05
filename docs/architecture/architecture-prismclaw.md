@@ -33,7 +33,7 @@
 
 单节点部署可省掉 Nginx：Worker 内置 SPA 托管（`SPAStaticFiles`），一个容器就是完整系统。
 
-主侧栏入口收敛为：**新任务**（主工作区）、**能力扩展**、**自动化**、**产出物**（输出文件与预览）、按开通显示的**领域工作台**（当前无启用域：医疗域已移除待重做，法律仅有设计文档）以及**设置**。左侧会话按工作区分组，右侧可直接预览与编辑文档，不需要切到别的系统。
+主侧栏入口收敛为：**新任务**（主工作区）、**能力扩展**、**自动化**、**产出物**（输出文件与预览）、按开通显示的**领域工作台**（当前启用：医疗工作台「医学翻译 / 智能病历」、法律工作台「文书起草 / 合同审查 / 常用工具 / 法律知识库」）以及**设置**。左侧会话按工作区分组，右侧可直接预览与编辑文档，不需要切到别的系统。
 
 ---
 
@@ -143,7 +143,7 @@ docker compose exec postgres pg_dump -U postgres prismclaw > backup.sql     # �
 | 15 | 策展器 | 后台扫描与记忆毕业 | [15](modules/15-curator.md) |
 | 16 | 调度器 | 定时任务调度与执行 | [16](modules/16-scheduler.md) |
 
-业务域规范 → [功能架构](biz_domain/domain-bundle-design.md)、[分包标准范本](biz_domain/domain-package-template.md)。域自身的功能设计文档随各后端子包（`backend/src/subpackages/<域>/docs/`），不进入架构目录。
+业务域规范 → [功能架构](biz_domain/domain-bundle-design.md)、[分包标准范本](biz_domain/domain-package-template.md)。域自身的功能设计文档随对应后端或前端分包存放（`backend/src/subpackages/<域>/docs/` 或 `frontend/subpackages/<域>/docs/`），不进入架构目录。
 
 子代理后台执行（`dispatch_mode=background`、状态机、取消与终态投递）的设计细节见 [09-subagent.md](modules/09-subagent.md) 的「后台执行」一节。
 

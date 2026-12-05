@@ -8,19 +8,6 @@ from pydantic import BaseModel, Field
 # 跨模块共享的语义类型（保留命名契约）。仅单字段使用的 Literal 直接内联在
 # 字段上，不再提升为全局别名——避免本模块膨胀成无消费者的"类型池"。
 ConfirmationDecision = Literal["approve", "deny"]
-TaskComplexity = Literal["simple", "moderate", "complex"]
-
-
-class TurnAssessment(BaseModel):
-    """单轮任务评估结果（纯规则，不引入 LLM 调用）。
-
-    合并了此前 TurnSemantics / TaskContextContract / ComplexityAssessment 三个
-    对象中唯一被消费的信号，用于 ``TurnPlanner`` 决定是否跳过重管道。
-    """
-
-    level: TaskComplexity
-    score: int
-    signals: list[str] = Field(default_factory=list)
 
 
 class ProbeSignal(BaseModel):

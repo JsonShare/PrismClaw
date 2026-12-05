@@ -9,10 +9,7 @@ from prismclaw.schema.agent.bundles import (
     ExtensionManagerProtocol,
     MCPManagerProtocol,
 )
-from prismclaw.schema.agent.task_runtime import (
-    ConfirmationDecision,
-    TaskComplexity,
-)
+from prismclaw.schema.agent.task_runtime import ConfirmationDecision
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.services.env_types import ExecutionEnv
@@ -50,9 +47,6 @@ class RunRequest:
     user_profile: Any = None
     request_id: str | None = None
     task_id: str | None = None
-    # 本轮任务复杂度（由 RunPreparer 基于规则评估写入；仅新任务回合写入，
-    # 确认/恢复回合为 None）。由 TurnPlanner 折叠进 TurnPlan。
-    complexity: TaskComplexity | None = None
     task_spec: TaskSpec | None = None
     recovery_run_id: str | None = None
     recovery_owner_worker_id: str | None = None
@@ -82,6 +76,13 @@ class RunRequest:
     unattended: bool = False
     # 用户显式引用的工作区文件（工作区根相对路径）
     referenced_files: list[str] = field(default_factory=list)
+    # 本轮右栏激活的 PrismDoc（§5.3）：preparer 据此注入结构摘要 ContextBlock。
+    active_doc_id: str | None = None
+    # V2 §7.1：客户端结算后的文稿版本断言；无断言字段的 headless 路径保持原行为。
+    doc_head_revision: int | None = None
+    doc_head_hash: str | None = None
+    # 段落引用（§16）：只带 quoteId；正文由服务端按只读快照注入，不进 user_message。
+    referenced_doc_quotes: list[str] = field(default_factory=list)
     # 落树/回放用的正文（原样，可含内联卡片标记）；user_message 是给模型的
     # 可读文本。None 表示两者相同（非 web 客户端不区分）。
     display_user_message: str | None = None

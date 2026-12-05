@@ -7,6 +7,7 @@ import {
   type ChipKind,
   type ChipRef,
 } from '../../lib/chat/inputMarkers'
+import type { DocumentQuotePreview } from '../../lib/chat/prismDocApi'
 
 // ---------------------------------------------------------------------------
 // RichInput - 可内联原子卡片的输入框
@@ -55,30 +56,140 @@ export interface RichInputProps {
   onPasteFiles: (files: File[]) => void
   /** 技能卡片的鼠标 / 键盘删除统一交给宿主写入会话状态 */
   onChipRemove?: (chip: ChipRef) => void
+  /**
+   * doc chip 悬浮时按 quoteId 读取服务端只读快照。正文不进 chip / marker，
+   * 未提供的宿主（如历史消息回放）不绑定浮层，卡片退化为纯标签。
+   */
+  loadQuotePreview?: (quoteId: string) => Promise<DocumentQuotePreview | null>
 }
 
-function createChipEl(chip: ChipRef): HTMLSpanElement {
+type QuoteLoader = (quoteId: string) => Promise<DocumentQuotePreview | null>
+
+const QUOTE_PREVIEW_CLASS = 'doc-chip-preview'
+let quoteHoverTimer: number | null = null
+let quoteHoverToken = 0
+
+/** chip 上的摘要只由服务端快照派生；marker / DOM 仍只保留 quoteId。 */
+const quoteLabelCache = new Map<string, string>()
+
+function quoteLabelFromPreview(preview: string): string {
+  const text = preview.replace(/\s+/g, ' ').trim()
+  const head = text.slice(0, 10)
+  return `${head}${text.length > 10 ? '...' : ''} (${text.length}字)`
+}
+
+function hideQuotePreview(): void {
+  quoteHoverToken += 1
+  if (quoteHoverTimer !== null) {
+    window.clearTimeout(quoteHoverTimer)
+    quoteHoverTimer = null
+  }
+  document.querySelector(`.${QUOTE_PREVIEW_CLASS}`)?.remove()
+}
+
+function placeQuotePreview(box: HTMLDivElement, rect: DOMRect): void {
+  const width = Math.min(360, window.innerWidth - 24)
+  const openAbove = window.innerHeight - rect.bottom < 200
+  box.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`
+  box.style.width = `${width}px`
+  if (openAbove) {
+    box.style.top = 'auto'
+    box.style.bottom = `${window.innerHeight - rect.top + 8}px`
+  } else {
+    box.style.bottom = 'auto'
+    box.style.top = `${rect.bottom + 8}px`
+  }
+}
+
+function showQuotePreview(chip: HTMLElement, quoteId: string, loader: QuoteLoader): void {
+  if (quoteHoverTimer !== null) window.clearTimeout(quoteHoverTimer)
+  const token = ++quoteHoverToken
+  quoteHoverTimer = window.setTimeout(() => {
+    quoteHoverTimer = null
+    if (!chip.isConnected) return
+    const rect = chip.getBoundingClientRect()
+    document.querySelector(`.${QUOTE_PREVIEW_CLASS}`)?.remove()
+    const box = document.createElement('div')
+    box.className = QUOTE_PREVIEW_CLASS
+    box.setAttribute('role', 'tooltip')
+    box.dataset.state = 'loading'
+    box.innerHTML = '<div class="doc-chip-preview-head"></div><div class="doc-chip-preview-body"></div>'
+    document.body.appendChild(box)
+    placeQuotePreview(box, rect)
+    const head = box.querySelector('.doc-chip-preview-head') as HTMLElement
+    const body = box.querySelector('.doc-chip-preview-body') as HTMLElement
+    head.textContent = '文稿引用'
+    body.textContent = '加载引用内容…'
+    void loader(quoteId).then((data) => {
+      if (token !== quoteHoverToken || !chip.isConnected) return
+      if (!data) {
+        box.dataset.state = 'error'
+        body.textContent = '引用快照已过期，请重新标记段落'
+        return
+      }
+      box.dataset.state = 'ready'
+      head.textContent = data.drift
+        ? `文稿引用 · r${data.baseRevision} → r${data.currentRevision}`
+        : `文稿引用 · r${data.baseRevision}`
+      body.textContent = data.preview || '（空引用）'
+      placeQuotePreview(box, rect)
+    }).catch(() => {
+      if (token !== quoteHoverToken || !chip.isConnected) return
+      box.dataset.state = 'error'
+      body.textContent = '引用内容加载失败'
+    })
+  }, 100)
+}
+
+function createChipEl(chip: ChipRef, getQuoteLoader: () => QuoteLoader | null): HTMLSpanElement {
   const el = document.createElement('span')
   el.className = 'input-chip'
   el.contentEditable = 'false'
   el.dataset.chip = ''
   el.dataset.kind = chip.kind
   el.dataset.value = chip.value
-  el.setAttribute('title', chip.value)
+  // doc chip 的 value 是 quoteId：原生 title 只会暴露无意义的 id，
+  // 且与服务端快照浮层重叠。正文一律走 hover 预览，不写进 DOM 属性。
+  if (chip.kind !== 'doc') el.setAttribute('title', chip.value)
   // 图标不参与 flex 布局（CSS 里绝对定位居中）：inline-flex 的基线取自第一个
   // flex item，若图标参与布局（无基线）浏览器会用它底边合成基线，卡片文字比
   // 正文高约 1.5px。只留标签作为唯一 flex item，卡片基线即文字基线。
   el.innerHTML = '<span class="input-chip-label"></span>' + chipIconHtml(chip)
   const label = el.querySelector('.input-chip-label')
   if (label) label.textContent = chipLabel(chip)
-  if (chip.kind === 'skill') {
+  if (chip.kind !== 'file') {
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'input-chip-remove'
     remove.dataset.chipRemove = ''
-    remove.setAttribute('aria-label', `移除技能 ${chipLabel(chip)}`)
+    // 技能与段落引用是不同实体：沿用「移除技能」的既有可访问名，doc 才叫「移除引用」。
+    remove.setAttribute(
+      'aria-label',
+      chip.kind === 'skill'
+        ? `移除技能 ${chipLabel(chip)}`
+        : `移除引用 ${chipLabel(chip)}`,
+    )
     remove.textContent = '×'
     el.appendChild(remove)
+  }
+  if (chip.kind === 'doc') {
+    const labelEl = el.querySelector('.input-chip-label') as HTMLElement | null
+    const cached = quoteLabelCache.get(chip.value)
+    if (cached && labelEl) labelEl.textContent = cached
+    const loader = getQuoteLoader()
+    if (loader) {
+      void loader(chip.value).then((data) => {
+        if (!data || !labelEl || !el.isConnected) return
+        const label = quoteLabelFromPreview(data.preview)
+        quoteLabelCache.set(chip.value, label)
+        labelEl.textContent = label
+      }).catch(() => { /* 加载失败保持「文稿引用」占位，不阻塞输入 */ })
+    }
+    el.addEventListener('mouseenter', () => {
+      const currentLoader = getQuoteLoader()
+      if (currentLoader) showQuotePreview(el, chip.value, currentLoader)
+    })
+    el.addEventListener('mouseleave', hideQuotePreview)
   }
   return el
 }
@@ -173,7 +284,7 @@ function textLengthBeforePoint(root: HTMLElement, node: Node, offset: number): n
 }
 
 const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput(
-  { value, placeholder, disabled = false, className, onChange, onSubmit, onCaretChange, onKeyDown, onPasteFiles, onChipRemove },
+  { value, placeholder, disabled = false, className, onChange, onSubmit, onCaretChange, onKeyDown, onPasteFiles, onChipRemove, loadQuotePreview },
   ref,
 ) {
   const editorRef = useRef<HTMLDivElement>(null)
@@ -187,12 +298,20 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
   const onKeyDownRef = useRef(onKeyDown)
   const onPasteFilesRef = useRef(onPasteFiles)
   const onChipRemoveRef = useRef(onChipRemove)
+  const loadQuotePreviewRef = useRef(loadQuotePreview)
   onChangeRef.current = onChange
   onSubmitRef.current = onSubmit
   onCaretChangeRef.current = onCaretChange
   onKeyDownRef.current = onKeyDown
   onPasteFilesRef.current = onPasteFiles
   onChipRemoveRef.current = onChipRemove
+  // loader 每次渲染都可能换身份；chip  DOM 是手工构建的，经 ref 读最新版本，
+  // 避免为了换一个回调就重建整个编辑器并丢掉光标。
+  loadQuotePreviewRef.current = loadQuotePreview
+  const getQuoteLoader = useCallback(() => loadQuotePreviewRef.current ?? null, [])
+
+  // 输入框卸载（切换会话 / landing↔normal）时收掉残留浮层与定时器。
+  useEffect(() => () => hideQuotePreview(), [])
 
   const resize = useCallback(() => {
     const el = editorRef.current
@@ -299,7 +418,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     const frag = document.createDocumentFragment()
     for (const seg of splitMarkers(text)) {
       if (seg.type === 'text') appendText(frag, seg.text)
-      else frag.appendChild(createChipEl(seg.chip))
+      else frag.appendChild(createChipEl(seg.chip, getQuoteLoader))
     }
     el.textContent = ''
     el.appendChild(frag)
@@ -309,7 +428,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     lastRangeRef.current = null
     el.dataset.empty = text.trim() ? 'false' : 'true'
     resize()
-  }, [appendText, ensureFiller, resize])
+  }, [appendText, ensureFiller, resize, getQuoteLoader])
 
   const placeCaretAtEnd = useCallback(() => {
     const el = editorRef.current
@@ -410,7 +529,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
       range.collapse(false)
     }
     range.deleteContents()
-    const chipEl = createChipEl(chip)
+    const chipEl = createChipEl(chip, getQuoteLoader)
     range.insertNode(chipEl)
     const space = document.createTextNode(' ')
     chipEl.parentNode?.insertBefore(space, chipEl.nextSibling)
@@ -419,7 +538,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     after.collapse(true)
     applyRange(el, after)
     return emit()
-  }, [applyRange, currentRange, emit])
+  }, [applyRange, currentRange, emit, getQuoteLoader])
 
   const removeChip = useCallback((kind: ChipKind, value: string) => {
     const el = editorRef.current
@@ -594,9 +713,14 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
       onClick={(e) => {
         const remove = (e.target as HTMLElement).closest('[data-chip-remove]')
         const chipEl = remove?.closest('[data-chip]') as HTMLElement | null
-        if (!chipEl || chipEl.dataset.kind !== 'skill') return
+        if (!chipEl || chipEl.dataset.kind === 'file') return
         e.preventDefault()
-        onChipRemoveRef.current?.({ kind: 'skill', value: chipEl.dataset.value ?? '' })
+        if (chipEl.dataset.kind === 'skill') {
+          onChipRemoveRef.current?.({ kind: 'skill', value: chipEl.dataset.value ?? '' })
+        } else {
+          // doc 卡片是本地引用，直接删 DOM，不惊动技能选择状态
+          removeChip('doc', chipEl.dataset.value ?? '')
+        }
       }}
       onKeyDown={handleKeyDown}
       onPaste={handlePaste}

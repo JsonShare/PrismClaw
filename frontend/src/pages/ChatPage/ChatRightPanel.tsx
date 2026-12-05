@@ -30,7 +30,12 @@ import {
   type PanelFile,
 } from '../../lib/file/workspaceFiles'
 import type { FileChange, ReferenceSource } from '../../types'
+import { PRISMDOC_EXTENSION } from '../../types/document'
+import type { ChipRef } from '../../lib/chat/inputMarkers'
+import type { DocumentEventNotice } from '../../hooks/chat/useChatSocket'
+import PrismDocPanel, { type PrismDocSettleRegistration } from '../../components/file/docEditor/PrismDocPanel'
 import type { JSONContent } from '@tiptap/core'
+import { buildUploadTree, sessionDirName, type UploadDirNode } from '../../lib/file/uploadTree'
 
 interface ReviewHandlers {
   onConfirm: () => Promise<void>
@@ -68,15 +73,14 @@ interface ChatRightPanelProps {
   /** 重新拉取当前选中文件（加载失败页的重试） */
   retrySelectedFile: () => void
   reviewHandlers: ReviewHandlers
+  /** 当前右栏打开的 PrismDoc：由 ChatPage 从 document.* 帧 / document_ref 回放得到 */
+  activeDocId?: string | null
+  documentNotice?: DocumentEventNotice | null
+  onInsertDocChip?: (chip: ChipRef) => void
+  onSettleReady?: (registration: PrismDocSettleRegistration | null) => void
 }
 
-interface DirNode {
-  name: string
-  /** 目录 key：交付物用真实路径，上传树用合成路径 */
-  path: string
-  dirs: DirNode[]
-  files: PanelFile[]
-}
+type DirNode = UploadDirNode
 
 type Group = 'output' | 'upload'
 
@@ -148,49 +152,18 @@ function buildTree(rootPath: string, files: PanelFile[], dirs: string[]): DirNod
   return root
 }
 
-/**
- * 多 session inbox 合并成一棵树（landing 上传的临时 session + 当前会话）。
- * 以「相对各自 inbox 的路径」为 key，同名目录合并展示。
- */
-function buildMergedTree(roots: string[], files: PanelFile[], dirs: string[]): DirNode {
-  const root: DirNode = { name: '', path: '__uploads__', dirs: [], files: [] }
-  const map = new Map<string, DirNode>([['', root]])
-
-  const ensureDir = (rel: string): DirNode => {
-    const existing = map.get(rel)
-    if (existing) return existing
-    const idx = rel.lastIndexOf('/')
-    const parentRel = idx >= 0 ? rel.slice(0, idx) : ''
-    const parent = ensureDir(parentRel)
-    const node: DirNode = { name: rel.slice(idx + 1), path: `__uploads__/${rel}`, dirs: [], files: [] }
-    parent.dirs.push(node)
-    map.set(rel, node)
-    return node
-  }
-
-  const relOf = (path: string): string | null => {
-    for (const rootPath of roots) {
-      if (path.startsWith(`${rootPath}/`)) return path.slice(rootPath.length + 1)
-    }
-    return null
-  }
-
-  for (const dirPath of dirs) {
-    const rel = relOf(dirPath)
-    if (rel) ensureDir(rel)
-  }
-  for (const file of files) {
-    const rel = relOf(file.path)
-    if (!rel) continue
-    const idx = rel.lastIndexOf('/')
-    const parent = ensureDir(idx >= 0 ? rel.slice(0, idx) : '')
-    parent.files.push(file)
-  }
-  sortTree(root)
-  return root
-}
-
 export function ChatRightPanel(props: ChatRightPanelProps) {
+  // P2：有 activeDocId 时 .pdoc 交给 PrismDocPanel 的 view=document 单一状态机；
+  // 没有 docId（刷新后尚未回放 / 旧会话）仍走只读 Markdown 预览（C14 中间态），
+  // 不出现编辑框、审阅栏或「引用到咨询框」浮动条。.pdoc 判定不写进
+  // FilePreview / MarkdownPreview 等通用组件，避免污染既有 file viewer。
+  const isPrismDocFile = (props.selectedFile ?? '').toLowerCase().endsWith(PRISMDOC_EXTENSION)
+  // .md 别名只为复用既有 Markdown 渲染管线（isMarkdownFile 只认 md/markdown）；
+  // 仅用于「无 docId 的只读中间态」，编辑态标题由 PrismDocPanel 从 meta 取。
+  const prismDocPreviewName = isPrismDocFile
+    ? (props.selectedFile!.split('/').pop() ?? `document${PRISMDOC_EXTENSION}`)
+        .slice(0, -PRISMDOC_EXTENSION.length) + '.md'
+    : ''
   const { toast } = useToast()
   const [outputs, setOutputs] = useState<PanelFile[]>([])
   const [outputDirs, setOutputDirs] = useState<string[]>([])
@@ -225,11 +198,11 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   const activeConvRef = useRef(props.activeConvId)
   activeConvRef.current = props.activeConvId
 
-  const outboxRoot = props.activeConvId ? `sessions/${props.activeConvId}/outbox` : ''
+  const outboxRoot = props.activeConvId ? `sessions/${sessionDirName(props.activeConvId)}/outbox` : ''
   const uploadRoots = useMemo(() => {
     if (!props.activeConvId) return [] as string[]
     return [props.activeConvId, ...props.extraUploadSessionIds].map(
-      (id) => `sessions/${id}/inbox`,
+      (id) => `sessions/${sessionDirName(id)}/inbox`,
     )
   }, [props.activeConvId, props.extraUploadSessionIds])
 
@@ -595,7 +568,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   if (props.showLandingHome) return null
 
   const tree = buildTree(outboxRoot, outputs, outputDirs)
-  const uploadTree = buildMergedTree(uploadRoots, uploads, uploadDirs)
+  const uploadTree = buildUploadTree(uploadRoots, uploads, uploadDirs)
   const outputsEmpty = outputs.length === 0 && outputDirs.length === 0
 
   const isEditing = (path: string, type: 'file' | 'dir') =>
@@ -796,7 +769,37 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
               className="w-full h-full"
             />
           ) : props.selectedFile ? (
-            props.previewBlob && props.reviewingChange ? (
+            isPrismDocFile ? (
+              props.activeDocId ? (
+                <PrismDocPanel
+                  key={props.activeDocId}
+                  token={props.token}
+                  sessionId={props.activeConvId ?? ''}
+                  docId={props.activeDocId}
+                  notice={props.documentNotice ?? null}
+                  onInsertDocChip={props.onInsertDocChip}
+                  onSettleReady={props.onSettleReady}
+                  onClose={props.closePreviewModal}
+                />
+              ) : (
+                // C14 中间态：没有 docId（刷新后尚未回放 / 旧会话）一律只读预览，
+                // 绝不出现编辑框或「引用到咨询框」浮动条。
+                <FilePreviewWithReview
+                  key={props.selectedFile}
+                  file={props.previewBlob ?? undefined}
+                  fileName={prismDocPreviewName}
+                  filePath={props.selectedFile}
+                  loadState={
+                    props.previewBlob
+                      ? undefined
+                      : { status: props.selectedFileError ? 'error' : 'loading' }
+                  }
+                  onRetry={props.previewBlob ? undefined : props.retrySelectedFile}
+                  onClose={props.closePreviewModal}
+                  className="w-full h-full"
+                />
+              )
+            ) : props.previewBlob && props.reviewingChange ? (
               <FilePreviewWithReview
                 key={props.selectedFile}
                 file={props.previewBlob}
@@ -890,7 +893,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
                       </div>
                     ) : outputsEmpty ? (
                       <div className="mx-1 rounded-[var(--radius-md)] border border-dashed border-[var(--c-border)] px-3 py-6 text-center text-[length:var(--fs-sm)] text-[var(--c-text-tertiary)]">
-                        本次对话暂无交付物
+                        当前目录暂无文件
                       </div>
                     ) : (
                       renderChildren(tree, true)
@@ -941,7 +944,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
                       </div>
                     ) : uploads.length === 0 && uploadDirs.length === 0 ? (
                       <div className="mx-1 rounded-[var(--radius-md)] border border-dashed border-[var(--c-border)] px-3 py-6 text-center text-[length:var(--fs-sm)] text-[var(--c-text-tertiary)]">
-                        暂无上传文件
+                        当前目录暂无文件
                       </div>
                     ) : (
                       renderChildren(uploadTree, false)

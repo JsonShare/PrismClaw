@@ -21,7 +21,7 @@ Put the AI agent back on your own infrastructure
 
 </div>
 
-> **Status:** beta. No domain bundle is currently installed: the medical domain was removed for a rewrite on 2026-12-01, and legal has design documents only. Office and research run as general agent tasks.
+> **Status:** beta. Two domain bundles are installed: **medical** (医学翻译 / 智能病历) and **legal** (文书起草 / 合同审查 / 常用工具 / 法律知识库). Both are frontend-collection + core-session flows; their backend packages carry only the assembly layer. Office and research run as general agent tasks.
 
 ---
 
@@ -43,8 +43,8 @@ The PC workbench exposes four task entries — **medical, legal, office, researc
 
 | Scenario | Current state | Tasks and outputs |
 | --- | --- | --- |
-| **Medical** | Reference implementation, dedicated workbench shipped | Record and course-of-illness drafting, guideline / literature / drug lookup, dosimetry comparison, follow-up plans; evidence is cited, clinical decisions stay with the physician |
-| **Legal** | Navigation and page skeleton in place, dedicated workbench in progress | Contract review and compliance check entries are visible; review deliverables await the dedicated workbench |
+| **Medical** | Dedicated workbench shipped (medical translation / smart record) | Translation: Chinese–English translation, bilingual alignment, terminology unification and proofreading for papers, guidelines, labels, abstracts, patient materials and table/figure captions; numbers, structure and uncertainty preserved. Record: turns discharge notes, lab sheets, imaging and pathology reports into a single panoramic record HTML page; facts traceable, conflicts kept side by side, gaps marked unconfirmed |
+| **Legal** | Dedicated workbench shipped (drafting / contract review / tools / knowledge base) | Drafting and contract review run as page-collection + core-session flows; tools are pure frontend computation; the knowledge base searches 1.23M legal corpus files |
 | **Office** | General agent tasks | Document processing and format conversion, meeting notes and action items, workflow automation; outputs as HTML / Markdown reports, spreadsheets or files |
 | **Research** | General agent tasks | Literature review, material organization, draft writing and data analysis; results depend on the models, tools and data sources you connect |
 
@@ -124,7 +124,8 @@ cd deploy && cp .env.example .env && ${EDITOR:-vim} .env
 docker compose up -d
 ```
 
-- Open `http://<server-ip>:8000` and log in with the admin account from `.env` (created on first boot).
+- Put host nginx in front (config: `deploy/nginx/nginx.conf`) — it is the only public entry: TLS, frontend static files, `/api` reverse proxy. The app port is bound to `127.0.0.1:8000` only. The shipped upstream targets multi-worker ports 8001/8002/8003; switch it to 8000 for the single-node compose (see `deploy/DEPLOY.md` §1.6).
+- Open `https://<your-domain>` and log in with the admin account from `.env` (created on first boot).
 - Stop with `docker compose down`; logs with `docker compose logs -f prismclaw`.
 
 ### Option 2: Local development from source
@@ -276,7 +277,7 @@ backend/src/prismclaw/
 ├── persistence/  Storage: PG memory / Redis sessions / users / audit
 └── infra/        Infrastructure: settings · redis · db · startup checks
 
-backend/src/subpackages/   Domain packages (medical is the reference implementation)
+backend/src/subpackages/   Domain packages (medical · legal)
 frontend/                  PC SPA (Vite + React)
 frontend-app/              Mobile H5 (Taro)
 deploy/                    Container orchestration · nginx · deployment docs
@@ -294,7 +295,7 @@ Module deep dives:
 | Area | Modules |
 | --- | --- |
 | Execution and orchestration | [Execution engine](./docs/architecture/modules/01-execution-engine.md) · [Runtime](./docs/architecture/modules/13-runtime-management.md) · [Scheduler](./docs/architecture/modules/16-scheduler.md) · [Subagents](./docs/architecture/modules/09-subagent.md) |
-| Capabilities and integration | [Skills](./docs/architecture/modules/02-skill-system.md) · [Plugins](./docs/architecture/modules/03-plugin-system.md) · [MCP](./docs/architecture/modules/08-mcp-integration.md) · [Toolkit](./docs/architecture/modules/10-toolkit.md) |
+| Capabilities and integration | [Skills](./docs/architecture/modules/02-skill-system.md) · [Plugins](./docs/architecture/modules/03-expert-system.md) · [MCP](./docs/architecture/modules/08-mcp-integration.md) · [Toolkit](./docs/architecture/modules/10-toolkit.md) |
 | Memory and knowledge | [Memory](./docs/architecture/modules/05-memory-system.md) · [Dreaming](./docs/architecture/modules/06-dream-engine.md) · [Compaction](./docs/architecture/modules/07-context-compression.md) · [Curator](./docs/architecture/modules/15-curator.md) |
 | Security and communication | [Sandbox security](./docs/architecture/modules/04-sandbox-security.md) · [Web layer](./docs/architecture/modules/12-web-layer.md) · [Review](./docs/architecture/modules/14-review-system.md) · [LLM service](./docs/architecture/modules/11-llm-service.md) |
 

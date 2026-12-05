@@ -1,18 +1,15 @@
 # Runtime-Agent（SafetyGate 容器化沙箱）+ 卷权限初始化
 #
-# 片段文件，由 deploy/compose.yaml 与 deploy/compose.multi.yaml 通过 include 引入。
-# 三个服务强耦合（init 必须先跑完，两个 agent 才能起），故同放一个片段。
+# 片段文件，被 compose.yaml / compose.multi.yaml include；三个服务强耦合
+# （init 先跑完，agent 才能起），故同放一个片段。
 #
-# 镜像：deploy/runtime/Dockerfile，构建上下文是**仓库根**（context: ../..），
-# 同一 Dockerfile 用 TEMPLATE_ID 构建出 default-v1 / restricted-v1 两个镜像。
+# 镜像：deploy/runtime/Dockerfile，上下文是仓库根（context: ../..），同一 Dockerfile
+# 用 TEMPLATE_ID 构建出 default-v1 / restricted-v1 两个镜像。
 #
-# SafetyGate：
-#   每个 workspace 对应一个 Runtime-Agent 容器，主应用通过 WorkspaceRuntimeClient
-#   （HMAC）调用。workspace kind 决定 SandboxTier 与资源上限。
-#   关键不变量：agent 的 PRISMCLAW_WORKSPACE_ROOT 必须与 app 侧
-#   workspaces.default（deploy/app/configs/server.yaml → /workspace）逐字节一致，
-#   且两侧挂同一个卷到同一路径 —— 否则 app 传的 workspace_root 在 agent 内
-#   无法通过越界校验（403）。
+# 关键不变量：agent 的 PRISMCLAW_WORKSPACE_ROOT 必须与 app 侧
+# workspaces.default（deploy/app/configs/server.yaml → /workspace）逐字节一致，
+# 且两侧挂同一卷到同一路径 —— 否则 app 传的 workspace_root 过不了 agent 的
+# 越界校验（403）。
 
 services:
   # ── runtime-init: 一次性对齐 runtime 卷权限 ──────────────────────
@@ -77,12 +74,9 @@ services:
     depends_on:
       runtime-init:
         condition: service_completed_successfully
-    # bubblewrap 需要创建 user/mount namespace；Docker 默认 seccomp 会拦下
-    # unshare/pivot_root。普通 Linux 宿主只需放宽 seccomp（不加 SYS_ADMIN）。
-    # NET_ADMIN 是 --unshare-net（STRICT 档断网）建立独立 loopback 所必需，
-    # 缺它时 bwrap 报 "loopback: Failed RTM_NEWADDR"。
-    # 若宿主是 Docker Desktop（LinuxKit），bwrap 仍可能因 mount proc 被拒而
-    # 触发降级（自动改用 --ro-bind /proc），无需额外加 SYS_ADMIN。
+    # bubblewrap 需要新建 user/mount namespace，Docker 默认 seccomp 会拦下
+    # unshare/pivot_root；NET_ADMIN 是 --unshare-net（STRICT 断网）建独立 loopback 所必需，
+    # 缺它时 bwrap 报 "loopback: Failed RTM_NEWADDR"。两者都不需要 SYS_ADMIN。
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
@@ -129,6 +123,7 @@ services:
     depends_on:
       runtime-init:
         condition: service_completed_successfully
+    # 同 default：seccomp/apparmor + NET_ADMIN，原因见上
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined

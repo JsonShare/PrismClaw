@@ -236,7 +236,7 @@ backend/.prismclaw/experts/<pkg>/
 
 禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。
 
-`categoryId` / `categoryName` 取自封闭的 11 类词表：`clinical`（临床诊疗）、`wellness`（健康与心理）、`research`（医疗数据与科研）、`medical-ops`（医疗运营）、`med-compliance`（医疗合规审计）、`med-contracts`（医疗合同审查）、`litigation`（诉讼仲裁）、`commercial`（商事与交易）、`compliance`（法律合规）、`employment`（劳动用工）、`legal-service`（法律援助与实训）。词表由 `backend/tests/engine/experts/test_category_vocabulary.py` 封闭守门；当前内置 23 个专家包（20 独立专家 + 3 专家团）均落在该词表内。
+`categoryId` / `categoryName` 取自封闭的 12 类词表：`clinical`（临床诊疗）、`wellness`（健康与心理）、`research`（医疗数据与科研）、`medical-ops`（医疗运营）、`med-compliance`（医疗合规审计）、`med-contracts`（医疗合同审查）、`med-language`（医学翻译）、`litigation`（诉讼仲裁）、`commercial`（商事与交易）、`compliance`（法律合规）、`employment`（劳动用工）、`legal-service`（法律援助与实训）。词表由 `backend/tests/engine/experts/test_category_vocabulary.py` 封闭守门；当前内置 25 个专家包（22 独立专家 + 3 专家团）均落在该词表内。
 
 ## 关键数据流
 

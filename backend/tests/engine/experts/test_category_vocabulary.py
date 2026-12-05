@@ -1,4 +1,4 @@
-"""Shipped expert packages must carry the v2 category vocabulary (11 classes).
+"""Shipped expert packages must carry the v2 category vocabulary (12 classes).
 
 Guards two invariants from 专家分类体系_重新设计方案_v2.md:
 
@@ -16,7 +16,7 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
 
-# v2 词表（11 类）：categoryId -> categoryName
+# v2 词表（12 类）：categoryId -> categoryName
 VOCABULARY: dict[str, str] = {
     "clinical": "临床诊疗",
     "wellness": "健康与心理",
@@ -24,6 +24,7 @@ VOCABULARY: dict[str, str] = {
     "medical-ops": "医疗运营",
     "med-compliance": "医疗合规审计",
     "med-contracts": "医疗合同审查",
+    "med-language": "医学翻译",
     "litigation": "诉讼仲裁",
     "commercial": "商事与交易",
     "compliance": "法律合规",
@@ -31,7 +32,15 @@ VOCABULARY: dict[str, str] = {
     "legal-service": "法律援助与实训",
 }
 
-MEDICAL_CATEGORIES = {"clinical", "wellness", "research", "medical-ops", "med-compliance", "med-contracts"}
+MEDICAL_CATEGORIES = {
+    "clinical",
+    "wellness",
+    "research",
+    "medical-ops",
+    "med-compliance",
+    "med-contracts",
+    "med-language",
+}
 SINGLETON_CATEGORIES = {"med-compliance": {"compliance-med"}, "med-contracts": {"contracts-med"}}
 
 
@@ -56,10 +65,10 @@ def test_no_category_mixes_medical_and_legal_packages() -> None:
     packages = _load_packages()
     medical_packages = {n for n, d in packages.items() if d["categoryId"] in MEDICAL_CATEGORIES}
     assert medical_packages, "no medical packages found — fixture root wrong?"
-    # 医疗包清单（11 个）就是纯洁性断言本身：任一医疗包落到非医疗类即失败，
+    # 医疗包清单（13 个）就是纯洁性断言本身：任一医疗包落到非医疗类即失败，
     # 由 test_all_packages_use_the_closed_vocabulary 的词表比对共同兜底。
     legal_packages = {n for n, d in packages.items() if d["categoryId"] not in MEDICAL_CATEGORIES}
-    assert len(medical_packages) == 11
+    assert len(medical_packages) == 13
     assert len(legal_packages) == 12
 
 

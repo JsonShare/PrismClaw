@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
+from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
 from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.experts.scope import Scope
@@ -14,6 +15,10 @@ from prismclaw.infra.config.capability_policy import (
     CapabilityPolicySnapshot,
 )
 from prismclaw.schema.services.skills import SkillManifest
+
+BACKEND_ROOT = Path(__file__).resolve().parents[4]
+EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
+BASE_SKILLS_ROOT = BACKEND_ROOT / ".prismclaw" / "skills"
 
 
 def _entry(
@@ -185,3 +190,39 @@ def test_member_scope_view_differs_from_lead() -> None:
     assert child_context.capability_policy is context.capability_policy
     assert set(lead_view.surface.by_name) == {"base", "lead-only"}
     assert set(member_view.surface.by_name) == {"base", "lead-only", "member-available"}
+
+
+async def test_none_scope_exposes_real_global_skill_set() -> None:
+    """真实目录装配：未选专家时可见面恰为全局基础技能全集。
+
+    fixture 化的 ``_entry`` 只能验证过滤逻辑；这里同时喂入全局与包内技能，
+    才能验证「包内技能在未选专家时不可见」，且不写死任何数量。
+    """
+    result = await assemble_expert_load_result(
+        directories=[EXPERTS_ROOT], extra_skill_dirs=[BASE_SKILLS_ROOT]
+    )
+
+    assert result.errors == []
+    assert result.global_skills
+
+    def to_entry(manifest: SkillManifest, owner: str | None) -> SkillCatalogEntry:
+        return SkillCatalogEntry(
+            name=manifest.name,
+            description=manifest.description,
+            location=manifest.file_path,
+            instructions="",
+            manifest=manifest,
+            expert_name=owner,
+        )
+
+    entries = [to_entry(skill, None) for skill in result.global_skills]
+    entries.extend(
+        to_entry(skill, package.name)
+        for package in result.enabled
+        for skill in package.skills
+    )
+    assert len(entries) > len(result.global_skills)
+
+    view = derive_skill_view(Scope(kind="none"), entries, policy=_policy())
+
+    assert set(view.surface.by_name) == {skill.name for skill in result.global_skills}

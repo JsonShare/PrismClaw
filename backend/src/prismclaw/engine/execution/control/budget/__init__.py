@@ -1,0 +1,35 @@
+"""run 资源预算：配置、状态投影、策略与指令。
+
+宿主只通过 :class:`BudgetPolicy` 判定资源，不自行比较步数、工具数与剩余
+时间；消耗量的唯一存储是 checkpoint 里的 ``LoopState``。
+"""
+
+from prismclaw.engine.execution.control.budget.config import BudgetConfig
+from prismclaw.engine.execution.control.budget.decision import (
+    BudgetDecision,
+    BudgetPhase,
+    BudgetSignal,
+    BudgetStopReason,
+)
+from prismclaw.engine.execution.control.budget.directives import (
+    Directive,
+    DirectiveAudience,
+    DirectiveStrength,
+    render,
+)
+from prismclaw.engine.execution.control.budget.policy import BudgetPolicy
+from prismclaw.engine.execution.control.budget.state import BudgetState
+
+__all__ = [
+    "BudgetConfig",
+    "BudgetDecision",
+    "BudgetPhase",
+    "BudgetPolicy",
+    "BudgetSignal",
+    "BudgetState",
+    "BudgetStopReason",
+    "Directive",
+    "DirectiveAudience",
+    "DirectiveStrength",
+    "render",
+]

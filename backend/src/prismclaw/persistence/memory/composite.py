@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import logging
-import re
-import time
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.persistence.memory.notary import MemoryNotary
-from prismclaw.schema.memory.memory_types import ArchiveEntry, L4ArtifactEntry, MemoryEntry
+from prismclaw.schema.memory.memory_types import (
+    ArchiveEntry,
+    L4ArtifactEntry,
+    MemoryEntry,
+    format_memory_header,
+)
 from prismclaw.schema.shared.utils import truncate_by_tokens
 
 if TYPE_CHECKING:
@@ -22,52 +25,26 @@ logger = logging.getLogger(__name__)
 # the consolidation LLM produced semantically incomplete promotions and
 # duplicate writes against L2 (defect D1).
 #
-# SDD D6: preview 由 64 字符硬切断改为结构化预览「[type|subject|age] tail…」——
-# 确定性截断（非 LLM 摘要化），让模型基于可见的类型/主体/时间执行 archive
-# 决策；subject 为句读断句后 ≤ submit 预算的头部。
-_PREVIEW_SUBJECT_TOKENS = 40
+# SDD D6: 结构化预览「[type|8位id] tail…」——确定性截断（非 LLM 摘要化），
+# 让模型凭类型与正文判断相关性，并凭行头里的 8 位 id 回指（archive / search）。
+#
+# 两个曾经的字段已删除，勿再引入：
+# · subject：恒为 tail 的前缀，同一段文字在一行里出现两次，纯 token 浪费；
+# · age：写入时现算 updated_at，而写入瞬间 updated_at == now，于是每条新记忆
+#   永久显示「刚刚」——不是过期，是错。新鲜度需要时由 memory search 返回真实
+#   时间戳，索引行不再承载时间。
 _PREVIEW_TAIL_TOKENS = 48
-
-_SENTENCE_BOUNDARY_RE = re.compile(r"[。．.;；\n]")
 
 
 def _build_l1_preview(entry: MemoryEntry) -> str:
-    """L1 结构化预览（SDD D6 + v1.4）：确定性截断，非 LLM 摘要。
+    """L1 预览：与注入行同一个 `[type|8位id]` 行头 + 正文前 48 token。
 
-    格式：[type|subject|age] tail…(id=<8位短id>)——短 id 尾注让模型能对
-    索引中看到的条目直接发起 archive（memory 工具按 8 位前缀匹配）。
+    id 放行头而不是行尾，是为了让索引行与 <memory_facts> 行同一种记法——
+    两处格式不同时，模型要学两套回指写法。
     """
     content = str(entry.content or "").strip()
-    subject = _subject_of(content) or "—"
-    age = _relative_age(getattr(entry, "updated_at", None))
     tail = truncate_by_tokens(content, _PREVIEW_TAIL_TOKENS)
-    short_id = str(getattr(entry, "id", "") or "")[:8]
-    id_hint = f" (id={short_id})" if short_id else ""
-    return f"[{entry.type}|{subject}|{age}] {tail}{id_hint}"
-
-
-def _subject_of(content: str) -> str:
-    boundary = _SENTENCE_BOUNDARY_RE.search(content)
-    head = content[: boundary.start()] if boundary else content
-    return truncate_by_tokens(head, _PREVIEW_SUBJECT_TOKENS).rstrip("…")
-
-
-def _relative_age(timestamp: float | None) -> str:
-    if not timestamp:
-        return "unknown"
-    seconds = max(0.0, time.time() - float(timestamp))
-    minutes = seconds / 60.0
-    if minutes < 60:
-        return "刚刚"
-    hours = minutes / 60.0
-    if hours < 24:
-        return f"{int(hours)}h"
-    days = hours / 24.0
-    if days < 30:
-        return f"{int(days)}d"
-    if days < 365:
-        return f"{int(days / 30)}mo"
-    return "旧"
+    return f"{format_memory_header(entry.type, entry.id)} {tail}"
 
 
 class CompositeMemoryStore:
@@ -117,6 +94,11 @@ class CompositeMemoryStore:
             per_layer_limits=per_layer_limits,
             domain=domain,
         )
+
+    async def rank_ids_by_query(
+        self, session_key: str, ids: list[str], query_vec: list[float]
+    ) -> dict[str, float]:
+        return await self._l2.rank_ids_by_query(session_key, ids, query_vec)
 
     async def store(self, session_key: str, entry: MemoryEntry) -> None:
         entry = self._notarize(entry)

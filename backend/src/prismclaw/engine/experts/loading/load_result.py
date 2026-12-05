@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-
 if TYPE_CHECKING:
     from prismclaw.engine.experts.manifest import ExpertManifest
     from prismclaw.schema.services.skills import SkillManifest

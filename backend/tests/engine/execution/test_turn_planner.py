@@ -9,13 +9,14 @@
 
 from __future__ import annotations
 
+import inspect
 from types import SimpleNamespace
 
-from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.execution.query import turn_planner as turn_planner_module
 from prismclaw.engine.execution.query.pre_request_pipeline import format_turn_plan_log
 from prismclaw.engine.execution.query.turn_plan import TurnPlan
 from prismclaw.engine.execution.query.turn_planner import TurnPlanner
+from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.state.turn_state import ToolDiscoveryRecord, TurnState
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 
@@ -67,10 +68,6 @@ def _tool_ctx(
     )
 
 
-def _request(complexity: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(complexity=complexity)
-
-
 def test_plan_counts_governance_once(monkeypatch) -> None:
     calls: list[dict] = []
     real = turn_planner_module.resolve_registry_tool_governance
@@ -82,7 +79,6 @@ def test_plan_counts_governance_once(monkeypatch) -> None:
     monkeypatch.setattr(turn_planner_module, "resolve_registry_tool_governance", _spy)
 
     plan = TurnPlanner().plan(
-        request=_request(None),
         deps=_deps(_registry("read", "write", "tool_search")),
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(),
@@ -94,31 +90,6 @@ def test_plan_counts_governance_once(monkeypatch) -> None:
     assert set(plan.toolset.visible_tools_for_llm) == {"read", "write", "tool_search"}
 
 
-def test_simple_complexity_sets_both_switches() -> None:
-    planner = TurnPlanner()
-    simple = planner.plan(
-        request=_request("simple"),
-        deps=_deps(_registry("read")),
-        turn_state=TurnState(),
-        tool_ctx=_tool_ctx(),
-        skill_invocation=None,
-    )
-    assert simple.complexity == "simple"
-    assert simple.skip_history_compaction is True
-    assert simple.include_l1_memory is False
-
-    complex_plan = planner.plan(
-        request=_request("complex"),
-        deps=_deps(_registry("read")),
-        turn_state=TurnState(),
-        tool_ctx=_tool_ctx(),
-        skill_invocation=None,
-    )
-    assert complex_plan.complexity == "complex"
-    assert complex_plan.skip_history_compaction is False
-    assert complex_plan.include_l1_memory is True
-
-
 def test_headless_read_from_tool_context_only() -> None:
     """R3：``headless`` 已在 ToolContext 构造时判定，planner 只读取不重算。
 
@@ -128,7 +99,6 @@ def test_headless_read_from_tool_context_only() -> None:
     planner = TurnPlanner()
 
     interactive = planner.plan(
-        request=_request(),
         deps=_deps(_registry("ask_user_question"), queue=None),
         turn_state=TurnState(),
         tool_ctx=SimpleNamespace(subagent_depth=0, session_scope=None, headless=False),
@@ -137,7 +107,6 @@ def test_headless_read_from_tool_context_only() -> None:
     assert interactive.headless is False
 
     headless = planner.plan(
-        request=_request(),
         deps=_deps(_registry("ask_user_question"), queue=object()),
         turn_state=TurnState(),
         tool_ctx=SimpleNamespace(subagent_depth=0, session_scope=None, headless=True),
@@ -158,7 +127,6 @@ def test_allowed_tool_owners_is_forwarded_to_governance(monkeypatch) -> None:
 
     scope = frozenset({"read", "write"})
     TurnPlanner().plan(
-        request=_request(),
         deps=_deps(_registry("read", "write", "bash")),
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(tool_owners=scope),
@@ -176,7 +144,6 @@ def test_frozen_tools_removed_from_plan_toolset() -> None:
     同一决策就有两个计算点，壳与实发随时可能分叉（D14 同类）。
     """
     plan = TurnPlanner().plan(
-        request=_request(),
         deps=_deps(_registry("read", "write", "bash")),
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(),
@@ -207,7 +174,6 @@ def test_discovered_tools_and_subagent_depth_reach_governance(monkeypatch) -> No
     )
 
     TurnPlanner().plan(
-        request=_request(),
         deps=_deps(_registry("bash")),
         turn_state=turn_state,
         tool_ctx=_tool_ctx(subagent_depth=1),
@@ -222,14 +188,12 @@ def test_same_input_same_plan() -> None:
     planner = TurnPlanner()
     deps = _deps(_registry("read", "tool_search"))
     first = planner.plan(
-        request=_request("moderate"),
         deps=deps,
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(),
         skill_invocation=None,
     )
     second = planner.plan(
-        request=_request("moderate"),
         deps=deps,
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(),
@@ -241,7 +205,6 @@ def test_same_input_same_plan() -> None:
 def test_plan_log_covers_every_decision_field() -> None:
     """T9（G4）：单行日志必须覆盖 plan 的全部字段，否则观测与决策脱节。"""
     plan = TurnPlanner().plan(
-        request=_request("simple"),
         deps=_deps(_registry("read", "tool_search")),
         turn_state=TurnState(),
         tool_ctx=_tool_ctx(),
@@ -252,15 +215,25 @@ def test_plan_log_covers_every_decision_field() -> None:
 
     assert line.startswith("turn_plan ")
     for field in (
-        "complexity=",
         "visible_tools=",
         "searchable=",
-        "skip_compaction=",
-        "l1=",
         "headless=",
     ):
         assert field in line
     # 值与 plan 一致，而非占位符
-    assert "complexity=simple" in line
-    assert "skip_compaction=True" in line
-    assert "l1=False" in line
+    assert f"headless={plan.headless}" in line
+
+
+def test_plan_carries_no_turn_classification_switches() -> None:
+    """复杂度已整块删除：TurnPlan 不得再出现按「本轮问题难度」派生的开关。
+
+    历史教训：``complexity`` 三档里只有 ``simple`` 一档有行为，却同时控制
+    「是否跳过压缩」与「是否加载 L1 索引」——把「本轮问题难不难」当成
+    「上下文该不该压缩 / 记忆相关不相关」的代理变量。压缩的真实依据是
+    token 预算（microcompact 自有阈值），记忆的真实依据是相关性。
+
+    本断言是防回流闸：任何人重新引入这类开关字段，或让 planner 重新依赖
+    ``request``（此前 ``request`` 的唯一用途就是携带 complexity），都会在此失败。
+    """
+    assert set(TurnPlan.__dataclass_fields__) == {"toolset", "headless"}
+    assert "request" not in inspect.signature(TurnPlanner.plan).parameters

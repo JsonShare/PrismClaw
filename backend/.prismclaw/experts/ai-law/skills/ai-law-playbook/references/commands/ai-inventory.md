@@ -17,11 +17,10 @@ category: AI治理
 ## 要做什么
 
 1. **阅读配置。**阅读
-   `执业配置文件（请按当前系统指引创建）`。
    如果它不存在或仍有 `[PLACEHOLDER]` 标记，请引导用户先运行 请先配置相关执业信息后再进行定制审查。
 
 2. **阅读清单。**清单位于
-   `{expert_runtime_dir}/ai-systems.yaml`。
+   `${PRISMCLAW_PLUGIN_DATA}/ai-systems.yaml`。
    如果它不存在，请在第一次运行 `add` 时使用空的 `systems:` 列表创建它。
 
 3. **根据参数分派：**

@@ -1,6 +1,5 @@
-/** 与 PC 端 MarkdownRenderer 保持一致的富内容围栏语言 */
+/** 移动端具备专用渲染器的富内容围栏语言；其余围栏保留为代码块 */
 export const RICH_LANGUAGES = new Set([
-  'json',
   'mermaid',
   'latex',
   'math',

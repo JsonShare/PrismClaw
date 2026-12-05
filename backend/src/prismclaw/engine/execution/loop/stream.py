@@ -11,12 +11,19 @@ import time as _time
 from collections.abc import AsyncIterator
 from typing import Any
 
-from prismclaw.engine.execution.control.kernel import TerminalReason
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.types import RunLoopState
 from prismclaw.schema.session.projection import SessionProjectionEngine
 
 logger = logging.getLogger(__name__)
+
+# 流内 timeout 错误码 → 终态码。只对墙钟类落非 DONE 终态：
+# - budget_timeout：预算墙钟（pipeline 的 cap_s / run 硬截止）
+# - timeout：provider / idle 超时（也是终态，但不是预算耗尽）
+_TIMEOUT_TERMINAL_BY_WIRE_CODE: dict[str, str] = {
+    "budget_timeout": "budget_seconds",
+    "timeout": "timeout",
+}
 
 
 async def stream_llm(
@@ -24,7 +31,14 @@ async def stream_llm(
     state: RunLoopState,
 ) -> AsyncIterator[Any]:
     """LLM 流式调用。保留已有模块 call_llm_stream_with_outcome()。"""
-    from prismclaw.engine.execution.control.kernel import evaluate_loop_control
+    from prismclaw.engine.execution.control.budget import (
+        BudgetPhase,
+        BudgetState,
+        DirectiveAudience,
+    )
+    from prismclaw.engine.execution.control.budget import (
+        render as _render_directives,
+    )
     from prismclaw.engine.execution.dispatch.pipeline import (
         LLMStreamError,
         LLMStreamResult,
@@ -41,15 +55,6 @@ async def stream_llm(
     rt.run_state.loop_state.steps_spent += 1
     _remaining_run = _remaining_run_seconds(rt.run_deadline_s, rt.run_started)
 
-    if _remaining_run is not None and _remaining_run <= 0:
-        rt.terminated_by = TerminalReason.TIMEOUT
-        from prismclaw.engine.execution.loop.terminal import mark_task_blocked
-
-        await mark_task_blocked(rt, "timeout")
-        _timeout_error = ErrorEvent(error_code="timeout", message="run exceeded run_seconds")
-        state.llm_outcome = LLMStreamError(error_event=_timeout_error)
-        return
-
     state.frame.llm_start_monotonic = _time.monotonic()
 
     if state.prepared_turn is None:
@@ -61,66 +66,22 @@ async def stream_llm(
         )
         return
 
-    _now = _time.monotonic()
-    _ctrl = evaluate_loop_control(
-        run_state=rt.run_state,
-        run_budget=rt.run_budget,
-        now=_now,
-        phase="stream",
+    _decision = rt.budget_policy.evaluate(
+        BudgetState.of(rt.run_state.loop_state),
+        phase=BudgetPhase.STREAM,
+        now=_time.monotonic(),
     )
-    _remaining_hard = rt.run_state.loop_state.hard_at - _now
-    if _ctrl.is_last_turn:
-        _cap_s = min(rt.run_budget.cap_s, max(0.0, _remaining_hard))
-    else:
-        _cap_s = min(rt.run_budget.cap_s, max(0.0, _remaining_hard - rt.run_budget.reserve_s))
+    _cap_s = _decision.per_call_cap_s or 0.0
 
-    # ── 软着陆引导：最后一轮时在 system 注入自然收尾指令 ──
-    # 触发条件：is_last_turn=True（剩余时间 <= reserve_s 或只剩 1 次迭代机会）
-    # 去重：rt.time_budget_warned 控制（独立于 iteration_budget_warned / token_budget_warned）
-    # 注意：overflow recovery 会重建 prepared_turn，重试时如仍 is_last_turn
-    # 会再注入一次——这是正确行为（新 request 需要新警告）
-    if _ctrl.is_last_turn and not rt.time_budget_warned:
-        rt.time_budget_warned = _append_system_directive(
-            state,
-            _SOFT_LANDING_PROMPT,
-            reason="soft_landing",
-            remaining_hard_s=f"{max(0.0, _remaining_hard):.1f}",
-        )
-
-    # ── Token/上下文预算警告：ratio ≥ warning_ratio 时注入收敛指令 ──
-    # 与时间/迭代 warn 独立——三个 flag 互不吞警告。
-    # evaluate_soft_budget + render_budget_warning 复用 _soft_budget 已有逻辑，
-    # 不重建阈值/模板解析。
-    if not rt.token_budget_warned:
-        _pt = state.prepared_turn
-        if _pt is not None and _pt.preflight is not None:
-            _tokens = int(_pt.preflight.history_tokens or 0)
-            _budget = int(_pt.history_budget or 0)
-            if _tokens > 0 and _budget > 0:
-                try:
-                    _safety = rt.deps.config.context.compaction.safety
-                    _sb_cfg = _safety.soft_budget
-                    _sb_on = bool(_safety.enable_soft_budget)
-                    if _sb_on and _sb_cfg is not None:
-                        from prismclaw.engine.compression._soft_budget import (
-                            evaluate_soft_budget,
-                            render_budget_warning,
-                        )
-
-                        _verdict = evaluate_soft_budget(
-                            token_usage=_tokens,
-                            effective_window=_budget,
-                            soft_budget=_sb_cfg,
-                        )
-                        if _verdict.should_warn:
-                            rt.token_budget_warned = _append_system_directive(
-                                state,
-                                render_budget_warning(_verdict, soft_budget=_sb_cfg),
-                                reason="token_budget_warning",
-                                ratio=f"{_verdict.ratio:.3f}",
-                            )
-                except Exception as exc:
-                    logger.debug("token_budget_warning.skipped err=%s", exc)
+    # ── 运行时指令：预算信号 + 上下文预算，统一经 directives.render ──
+    # 只进 system、仅本次请求；last_turn 压制其它 advisory（含上下文），
+    # 由 render 保证强度一致。全部状态驱动，不设一次性 flag。
+    for _d in _render_directives(
+        _decision,
+        audience=DirectiveAudience.USER,
+        context_advisory=_context_advisory(rt, state),
+    ):
+        _append_system_directive(state, _d.text, reason=_d.scope)
 
     _pipeline_params = PipelineParams(
         prepared_turn=state.prepared_turn,
@@ -133,12 +94,37 @@ async def stream_llm(
         abort_event=rt.abort_event,
         max_idle_retries=1,
         cap_s=_cap_s,
-        is_last_turn=_ctrl.is_last_turn,
+        is_last_turn=_decision.last_turn,
     )
     holder = _OutcomeHolder()
     async for event in call_llm_stream_with_outcome(rt, _pipeline_params, _outcome=holder):
         yield event
     state.llm_outcome = holder.outcome
+
+    # 流内墙钟超时只产出 ErrorEvent，不经内核裁决，agent_loop 会直接
+    # yield 它并 return。若不在此处补终态副作用，terminated_by 会停在 DONE
+    # （被遥测当成目标达成）、任务也不落 blocked。按错误码精确区分来源：
+    # - budget_timeout：预算墙钟（cap_s / run 硬截止）→ budget_seconds
+    # - timeout：provider / idle 超时 → timeout（非预算，不得记为预算耗尽）
+    if isinstance(holder.outcome, LLMStreamError):
+        from prismclaw.engine.execution.control.kernel import TerminalReason
+
+        _wire_code = holder.outcome.error_event.error_code
+        _budget_code = _TIMEOUT_TERMINAL_BY_WIRE_CODE.get(_wire_code)
+        if _budget_code is not None:
+            from prismclaw.engine.execution.loop import terminal as _terminal
+
+            # budget_timeout 只用于内部分流；对前端的 wire 码统一归为 timeout
+            # （前端已知的软着陆码），避免新码漏判而把软收尾渲染成硬错误。
+            if _wire_code == "budget_timeout":
+                holder.outcome.error_event.error_code = "timeout"
+            await _terminal.terminate(
+                rt,
+                state,
+                _budget_code,
+                message=rt.terminal_messages.get(_budget_code),
+                terminated_by=TerminalReason(_budget_code),
+            )
 
     # ── 上下文溢出恢复：只重试一次 ──
     # provider_resolver.classify_error 把 prompt-too-long 归为 context_overflow。
@@ -269,16 +255,45 @@ async def _try_overflow_recovery(
 
 
 # ---------------------------------------------------------------------------
-# 运行时指令注入（软着陆 / token 预算警告）
+# 运行时指令注入
 # ---------------------------------------------------------------------------
 
-_SOFT_LANDING_PROMPT = """
-<system_directive scope="final_turn">
-本轮是最后一轮，必须给出最终回答，不再调用任何工具。
-汇总已获取的信息与产物，直接回答用户最初的问题；未覆盖的部分如实说明。
-不要提及预算、超时、轮次或工具冻结等内部状态。
-</system_directive>
-"""
+
+def _context_advisory(rt: LoopRuntime, state: RunLoopState) -> str | None:
+    """上下文窗口占用超过警告阈值时，产出 advisory 文本；否则返回 None。
+
+    阈值判定复用 ``_soft_budget.evaluate_soft_budget``，渲染复用
+    ``render_budget_warning``（模板可被运维覆盖）。纯状态驱动：每轮按当前
+    占用率重算，不设一次性 flag——上下文越满越应该提醒，而不是只提醒一次。
+    """
+    _pt = state.prepared_turn
+    if _pt is None or _pt.preflight is None:
+        return None
+    _tokens = int(_pt.preflight.history_tokens or 0)
+    _budget = int(_pt.history_budget or 0)
+    if _tokens <= 0 or _budget <= 0:
+        return None
+    try:
+        _safety = rt.deps.config.context.compaction.safety
+        _sb_cfg = _safety.soft_budget
+        if not _safety.enable_soft_budget or _sb_cfg is None:
+            return None
+        from prismclaw.engine.compression._soft_budget import (
+            evaluate_soft_budget,
+            render_budget_warning,
+        )
+
+        _verdict = evaluate_soft_budget(
+            token_usage=_tokens,
+            effective_window=_budget,
+            soft_budget=_sb_cfg,
+        )
+        if not _verdict.should_warn:
+            return None
+        return render_budget_warning(_verdict, soft_budget=_sb_cfg)
+    except Exception as exc:
+        logger.debug("context_advisory.skipped err=%s", exc)
+        return None
 
 
 def _append_system_directive(

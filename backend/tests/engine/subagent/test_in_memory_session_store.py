@@ -47,17 +47,3 @@ async def test_create_then_commit_messages_rebuilds_paired_conversation() -> Non
     event_count = await store.get_event_count(persistence.child_session_id)
     assert event_count >= 4
     assert (await store.load(persistence.child_session_id)) is not None
-
-
-@pytest.mark.asyncio
-async def test_inherit_mode_requires_parent_tree_in_the_same_store() -> None:
-    store = InMemorySessionStore()
-    with pytest.raises(ValueError, match="parent session"):
-        await SubagentPersistence.create(
-            store,
-            parent_session_id="missing-parent",
-            agent_id="core-agent",
-            workspace_id="ws-1",
-            task="t",
-            context_mode="inherit",
-        )

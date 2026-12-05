@@ -40,12 +40,18 @@ def _target_engine(target: SchemaTarget) -> AsyncEngine:
 
 
 def sql_root() -> Path:
+    """核心表结构 SQL 所在目录。
+
+    路径与仓库布局一致：``deploy/postgres/sql/``（按依赖服务归位，同目录还有
+    postgres 的 compose 片段）。镜像里由 ``deploy/app/Dockerfile`` 原样 COPY 到
+    ``/app/deploy/postgres/sql/``，因此本地与容器用同一条推导，不存在第二套路径。
+    """
     from prismclaw.infra.settings._helpers import _repo_root_from_settings_module
 
     repo_root = _repo_root_from_settings_module()
     if repo_root is None:
         raise RuntimeError("无法确定仓库根目录")
-    return repo_root / "deploy" / "sql"
+    return repo_root / "deploy" / "postgres" / "sql"
 
 
 def split_sql(sql: str) -> list[str]:

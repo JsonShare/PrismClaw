@@ -217,9 +217,11 @@ async def call_llm_stream_with_outcome(
             )
             async for chunk in guarded_iter:
                 if _run_timed_out():
+                    # 预算墙钟耗尽：用专用码与 provider/idle 超时区分，
+                    # 供上层落 budget_seconds 终态而非 DONE。
                     _outcome.outcome = LLMStreamError(
                         error_event=ErrorEvent(
-                            error_code="timeout",
+                            error_code="budget_timeout",
                             message=(
                                 f"run exceeded {params.run_deadline_s}s hard deadline during stream"
                             ),
@@ -384,8 +386,10 @@ async def call_llm_stream_with_outcome(
                 llm_start=_llm_start,
                 first_token_at=_first_token_at_local,
             )
+            # cap_s（预算墙钟）耗尽用专用码；idle 超时仍为 timeout。
+            _code = "budget_timeout" if te.kind == "run" else "timeout"
             _outcome.outcome = LLMStreamError(
-                error_event=ErrorEvent(error_code="timeout", message=str(te)),
+                error_event=ErrorEvent(error_code=_code, message=str(te)),
             )
             return
 

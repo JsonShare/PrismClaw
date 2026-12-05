@@ -3707,10 +3707,6 @@ body,
 .md-paragraph:last-child {
   margin-bottom: 0;
 }
-/* 流式分块：每块是独立 .md，末段间距不能被 :last-child 吃掉，否则块间黏连 */
-.md-chunked .md-paragraph:last-child {
-  margin-bottom: $sp-2;
-}
 .md-heading {
   display: block;
   font-weight: 600;
@@ -3735,8 +3731,25 @@ body,
   font-size: $fs-body;
   line-height: $lh-body;
 }
+.md-h5,
+.md-h6 {
+  font-size: $fs-body;
+  line-height: $lh-body;
+}
 .md-strong {
   font-weight: 600;
+}
+.md-em {
+  font-style: italic;
+}
+.md-delete {
+  text-decoration: line-through;
+}
+.md-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: $sp-2 0;
 }
 /* 行内 code 取正文的 0.8em：随正文缩放，长句里不会把行高顶开 */
 .md-code {

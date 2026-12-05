@@ -6,6 +6,7 @@ circular dependencies between the websocket and chat layers.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable, Coroutine
@@ -205,8 +206,50 @@ async def send_event(
     # state.ws is dead — fanout to the user's other live connections.
     # 每帧都尝试而非冷却限流：用户重连后下一帧立即送达（无投递黑洞）。
     # 无 peer 时的成本是每帧一次 registry 查询（本地 set）+ gateway 路由
-    # （网络调用），由投递正确性优先的取向接受；run 终态帧由调用方的
-    # 退避重试兜底（chat_runner._emit_terminal_done）。
+    # （网络调用），由投递正确性优先的取向接受；不可丢弃的终态帧由
+    # :func:`send_event_reliable` 的退避重试兜底。
     if await _fanout_to_peer_connections(state, envelope):
         return state.seq, True
     return state.seq, False
+
+
+# 终态事件重投递的退避序列（秒）：总窗口 ~31.5s，覆盖大多数 WS 重连时间。
+# 所有不可丢弃事件共用此策略，避免各调用方各写一套导致策略漂移。
+RELIABLE_BACKOFF: tuple[float, ...] = (0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 10.0, 15.0)
+# 已落库、可经重连 sync 补推的事件：短重试后立刻结束 run，不阻塞用户。
+INTERACTIVE_BACKOFF: tuple[float, ...] = (0.5, 1.0, 2.0)
+
+
+async def send_event_reliable(
+    state: ConnectionState,
+    event_type: str,
+    conversation_id: str,
+    data: dict[str, Any],
+    *,
+    backoff: tuple[float, ...] = RELIABLE_BACKOFF,
+) -> tuple[int, bool]:
+    """不可丢弃的终态事件：按退避重试直到送达或穷尽序列。
+
+    与 :func:`send_event` 同签名同返回语义 ``(seq, sent)``，额外保证
+    ``sent=False`` 只在穷尽全部重试后发生，并留下可观测日志。用于 run
+    终态 ``chat.done`` 与交付物 ``event:outbox`` 等丢帧会导致用户可见
+    状态不一致的事件。
+
+    每次重试都重新调用 :func:`send_event`，因此每次都会重新递增 seq 并
+    尝试 peer/gateway 路由——用户重连后的下一次重试会立即送达。
+    """
+    seq = 0
+    for attempt in range(len(backoff) + 1):
+        seq, sent = await send_event(state, event_type, conversation_id, data)
+        if sent:
+            return seq, True
+        if attempt < len(backoff):
+            await asyncio.sleep(backoff[attempt])
+    logger.warning(
+        "event permanently lost after %d attempts (type=%s, conversation_id=%s, seq=%d)",
+        len(backoff) + 1,
+        event_type,
+        conversation_id,
+        seq,
+    )
+    return seq, False

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,7 @@ from prismclaw.engine.execution.request._prompt_types import (
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
 from prismclaw.schema.services.skills import SkillInvocationState, qualified_id
 from prismclaw.schema.session.projection import SessionProjectionEngine
+from prismclaw.token_counting import count_text
 
 logger = logging.getLogger(__name__)
 
@@ -216,31 +218,67 @@ def _shell_cache_key(
 
 
 # SDD D11：L1 注入上限——<memory_index> 是索引面不是全量面，超限部分用
-# trailer 渐进披露（模型可经 memory 工具检索）。
+# trailer 渐进披露。行数是结构上限（条目数），token 上限由调用方按配置注入。
 MAX_L1_SNAPSHOT_LINES = 15
 
+# 省略提示只有一处产出：真实未显示条数 = 活跃条目总数 − 实际渲染条数。
+L1_OMISSION_TEMPLATE = "- …另有 {n} 条未显示（用 memory 工具的 search 检索）"
 
-def format_l1_snapshot(entries: list[Any]) -> str:
-    if not entries:
-        return ""
-    active = []
-    for entry in entries:
-        status = getattr(entry, "status", "active")
-        if isinstance(entry, dict):
-            status = entry.get("status", "active")
-        if status == "active":
-            content = getattr(entry, "content", None)
-            if content is None and isinstance(entry, dict):
-                content = entry.get("content", "")
-            if content:
-                active.append(content)
-    if not active:
-        return ""
-    lines = ["<memory_index>"]
-    hidden = len(active) - MAX_L1_SNAPSHOT_LINES
-    for content in active[:MAX_L1_SNAPSHOT_LINES]:
-        lines.append(f"- {content}")
+
+def _l1_render(shown: list[str], hidden: int) -> str:
+    lines = ["<memory_index>", *(f"- {content}" for content in shown)]
     if hidden > 0:
-        lines.append(f"- …及 {hidden} 条未显示（用 memory 工具检索）")
+        lines.append(L1_OMISSION_TEMPLATE.format(n=hidden))
     lines.append("</memory_index>")
     return "\n".join(lines)
+
+
+def format_l1_snapshot(
+    entries: list[Any],
+    *,
+    token_cap: int | None = None,
+    exclude_ids: Iterable[str] = (),
+) -> str:
+    """渲染 <memory_index>；行数、token 上限与省略计数都在此单点决定。
+
+    ``token_cap`` 由调用方从配置注入（``deps.config.context.budget.subcaps
+    .l1_snapshot``），计量走 ``token_counting`` 的权威口径——预算核算与截断
+    用同一个计数器，调用点不再另立一套换算。
+
+    ``exclude_ids`` 是本轮已经以正文形式进入上下文的条目（``<memory_facts>``
+    / ``<memory_procedures>`` 里已可见的那些）。索引是「还没进正文的条目
+    清单」，重复展示等于用稀缺位置复读。接受 8 位短 id 或完整 id。
+    """
+    if not entries:
+        return ""
+    excluded = {str(item) for item in exclude_ids if item}
+    active: list[str] = []
+    for entry in entries:
+        if getattr(entry, "status", "active") != "active":
+            continue
+        content = getattr(entry, "content", None)
+        if not content:
+            continue
+        entry_id = str(getattr(entry, "id", "") or "")
+        if excluded and entry_id and (entry_id in excluded or entry_id[:8] in excluded):
+            continue
+        active.append(str(content))
+
+    total = len(active)
+    if not total:
+        return ""
+
+    shown: list[str] = []
+    for content in active:
+        if len(shown) >= MAX_L1_SNAPSHOT_LINES:
+            break
+        candidate = [*shown, content]
+        # 多留一条只会让文本变长（省略行最多因位数变化少一个字符，正文行
+        # 至少多 3 个），所以「此刻超限」即「最终超限」，提前 break 不会
+        # 漏掉更优解，也不必两遍扫描。
+        rendered = _l1_render(candidate, total - len(candidate))
+        if token_cap is not None and count_text(rendered) > token_cap:
+            break
+        shown.append(content)
+
+    return _l1_render(shown, total - len(shown))

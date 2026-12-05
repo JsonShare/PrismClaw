@@ -1,9 +1,8 @@
 ---
 name: clinical-customize
-description: '引导式自定义临床执业档案——只改一项，无需重跑整个冷启动访谈。调整执业领域、集成状态、输出格式、审查阈值等。'
+description: '引导式自定义临床执业档案——只改一项，。调整执业领域、集成状态、输出格式、审查阈值等。'
 argument_hint: '[章节名称，或描述你想修改的内容]'
 category: 临床诊疗
-customizes: medical-clinical
 ---
 
 # 自定义临床诊疗配置

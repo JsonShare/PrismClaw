@@ -3,7 +3,6 @@ name: operations-customize
 description: '引导式自定义运营执业档案——只改一项。'
 argument_hint: '[章节名称]'
 category: 医疗运营
-customizes: medical-operations
 ---
 
 # 自定义医疗运营配置

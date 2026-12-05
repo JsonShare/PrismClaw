@@ -8,10 +8,9 @@
 #   docker build -t prismclaw:latest .
 #
 # 私有化部署裁剪（只编译启用的域）：
-#   docker build --build-arg PRISMCLAW_DOMAINS=medical -t prismclaw:medical .
 #   docker build --build-arg PRISMCLAW_DOMAINS=legal -t prismclaw:legal .
 #
-# Run (via docker-compose):
+# Run (via compose):
 #   docker compose -f deploy/compose.multi.yaml up -d
 #
 # 仓库三目录布局（backend/ · frontend/ · mcp_servers/）：容器内镜像此布局，
@@ -23,7 +22,7 @@ ARG PYTHON_VERSION=3.12.7
 
 # ── 域裁剪参数 ──────────────────────────────────────────────────────
 # 空值 = 全量编译（读取 scripts/compile/domains.yaml）;
-# 逗号分隔 = 仅编译指定域，例如 PRISMCLAW_DOMAINS=medical,legal
+# 逗号分隔 = 仅编译指定域，例如 PRISMCLAW_DOMAINS=legal
 ARG PRISMCLAW_DOMAINS=""
 
 # ── Stage 1: Frontend build ───────────────────────────────────────────
@@ -108,8 +107,25 @@ WORKDIR /app
 
 # Runtime system deps: tini for signal forwarding, curl for healthcheck
 # bubblewrap：bash 工具的进程隔离（sandbox.enforce=true 时必需）
-RUN apt-get update && apt-get install -y --no-install-recommends tini curl bubblewrap \
+# libicu72：officecli（.NET 单文件）运行时硬依赖，缺失报 HRESULT 0x8007000E
+# libreoffice-writer：提供 soffice，PrismDoc .docx → .pdf 渲染用
+# fonts-noto-cjk：中文 PDF 缺字体时会输出方块字
+# 合成一层 apt，列表只清理一次。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tini curl bubblewrap \
+    libicu72 \
+    libreoffice-writer \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
+
+# PrismDoc 导出端点在本容器执行（不是 runtime-agent），故 app 镜像同样需要
+# officecli；与 runtime-agent 共用同一份安装脚本，版本/哈希只维护一处。
+ARG OFFICECLI_VERSION=v1.0.163
+ARG TARGETARCH
+COPY deploy/scripts/install-officecli.sh /tmp/install-officecli.sh
+RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" \
+    sh /tmp/install-officecli.sh \
+    && rm -f /tmp/install-officecli.sh
 
 # Python deps from builder (includes domain modules)
 COPY --from=builder /install /usr/local
@@ -123,16 +139,23 @@ COPY backend/src/ ./backend/src/
 # ModuleNotFoundError（启动时域注册与 /api/domains 都会触发）。
 # 放在 source 之后，确保生成物覆盖任何陈旧副本。
 COPY --from=frontend-builder /app/backend/src/subpackages/ ./backend/src/subpackages/
-# 表结构 SQL：应用启动时按域执行 /app/deploy/sql
-COPY deploy/postgres/sql/ ./deploy/sql/
+# 表结构 SQL：应用启动时按域执行，镜像内路径与仓库布局保持一致
+# （deploy/postgres/sql/，sql_root() 按仓库根推导，扁平化会让本地与容器分叉）
+COPY deploy/postgres/sql/ ./deploy/postgres/sql/
 # 静态能力权威源：启动时 sync_prismclaw_home() 读它，同步到 ~/.prismclaw/assets。
 # 不打进镜像 → assets 为空、技能/插件/子代理全部不可用（启动会直接抛错）。
 COPY backend/.prismclaw/ ./backend/.prismclaw/
-# 配置不打包进镜像：真实配置含密钥，由 docker-compose 以只读方式挂载到
+# 配置不打包进镜像：真实配置含密钥，由 compose 以只读方式挂载到
 # /app/backend/configs。镜像内不放 *.yaml，避免密钥随镜像分发。
 
 # Built frontend from Stage 1 — 镜像仓库 frontend/ 布局
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+
+# docx 原生修订桥在 app 容器内由 backend 子进程调用（docx_review_native.py）。
+# frontend-builder 阶段未 COPY frontend/scripts/，故桥脚本直接从构建上下文复制；
+# @eigenpal/docx-editor-agents 依赖取自 frontend-builder 的 pnpm 产物。
+COPY frontend/scripts/ ./frontend/scripts/
+COPY --from=frontend-builder /app/frontend/node_modules/ ./frontend/node_modules/
 
 # Node/npm/npx（glibc 版）— npx 型 stdio MCP 由 app 进程拉起
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node

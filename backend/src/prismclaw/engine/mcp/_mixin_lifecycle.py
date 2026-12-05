@@ -7,6 +7,7 @@ import logging
 
 from prismclaw.engine.mcp._mcp_base import _MCPBackendBase
 from prismclaw.engine.mcp._types import (
+    _CONNECT_RETRY_ATTEMPTS,
     _TOOL_COUNT_WARN_THRESHOLD,
 )
 
@@ -54,10 +55,27 @@ class LifecycleMixin(_MCPBackendBase):
                 except Exception:
                     logger.exception("MCP server %r connect_all raised unexpectedly", name)
             self._log_startup_summary()
+            self._schedule_failed_reconnects()
         except Exception:
             logger.exception("MCP connect_all crashed unexpectedly; marking ready anyway")
         finally:
             self.ready.set()
+
+    def _schedule_failed_reconnects(self) -> None:
+        """启动时连接失败、且失败发生在传输层的连接器，排后台重连。
+
+        配置层错误（缺环境变量、命令不存在、工具重名）不重试——重试也不会变。
+        """
+        for name, status in self._servers.items():
+            if status.status != "failed" or not status.retryable:
+                continue
+            logger.warning(
+                "MCP server %r failed at startup (%s); scheduling %d reconnect attempts",
+                name,
+                status.reason or "unknown",
+                _CONNECT_RETRY_ATTEMPTS,
+            )
+            self._schedule_reconnect(name)
 
     async def _run_supervisor(self) -> None:
         try:
@@ -115,6 +133,10 @@ class LifecycleMixin(_MCPBackendBase):
         await self.ready.wait()
 
     async def shutdown(self) -> None:
+        # 后台重连可能正卡在等待 supervisor 的 future 上，先取消，避免关停被拖住。
+        for retry_task in list(self._retry_tasks):
+            retry_task.cancel()
+        self._retry_tasks.clear()
         for name in list(self._stderr_pumps):
             try:
                 self._stop_stderr_pump(name)

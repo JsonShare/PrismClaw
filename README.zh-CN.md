@@ -41,8 +41,8 @@ PC 工作台提供**医疗、法律、办公、科研**四类任务入口。它�
 
 | 场景 | 当前形态 | 任务与交付 |
 | --- | --- | --- |
-| **医疗** | 参考实现，专属工作台已接入 | 病历与病程整理、指南 / 文献 / 药品检索、剂量学对比、随访与复查计划；循证内容强调出处，诊疗决策仍由医生作出 |
-| **法律** | 导航与页面骨架已接入，专属工作台建设中 | 合同审查、合规检查入口已可见；具体审查与整改交付待专属工作台完成 |
+| **医疗** | 专属工作台已接入（医学翻译 / 智能病历） | 翻译：论文、指南、说明书、摘要、患者材料与表格图注的中英互译、双语对照、术语统一与译文审校；数字、结构与不确定性逐项保留。病历：把出院记录、化验单、影像与病理报告整理成单页全景病历 HTML，事实可溯源、冲突并列、缺失标待确认 |
+| **法律** | 专属工作台已接入（文书起草 / 合同审查 / 常用工具 / 法律知识库） | 文书起草与合同审查走「页面收集 + 核心会话」；常用工具为纯前端计算；知识库检索 123 万份法律语料 |
 | **办公** | 通用 Agent 任务场景 | 文档处理与格式转换、会议纪要与待办拆解、流程自动化，交付 HTML / Markdown 报告、表格或文件 |
 | **科研** | 通用 Agent 任务场景 | 文献调研、资料整理、综述初稿与数据分析；实际结果取决于已接入的模型、工具与数据源 |
 
@@ -159,7 +159,8 @@ cd deploy && cp .env.example .env && ${EDITOR:-vim} .env
 docker compose up -d
 ```
 
-- 访问 `http://<服务器IP>:8000`，用 `.env` 里的管理员账号登录（首次启动时自动创建）。
+- 前置宿主机 nginx 作为唯一对外入口（配置见 `deploy/nginx/nginx.conf`）：TLS、前端静态、`/api` 反代。应用端口只绑 `127.0.0.1:8000`。仓库内 upstream 默认指向多 Worker 的 8001/8002/8003；单节点 compose 需按 `deploy/DEPLOY.md` §1.6 切换为 8000。
+- 访问 `https://<你的域名>`，用 `.env` 里的管理员账号登录（首次启动时自动创建）。
 - 停止用 `docker compose down`，日志用 `docker compose logs -f prismclaw`。
 
 ### 方式二：源码本地开发
@@ -313,7 +314,7 @@ backend/src/prismclaw/
 ├── persistence/  存储实现：PG 记忆 / Redis 会话 / 用户 / 审计
 └── infra/        基础设施：settings · redis · db · 启动校验
 
-backend/src/subpackages/   领域分包（当前无启用域，待重做）
+backend/src/subpackages/   领域分包（medical · legal）
 frontend/                  PC 端 SPA（Vite + React）
 frontend-app/              移动端 H5（Taro）
 deploy/                    容器编排 · nginx · 部署文档
@@ -331,7 +332,7 @@ docs/architecture/         架构文档与交互式图解
 | 分类 | 模块 |
 | --- | --- |
 | 执行与编排 | [执行引擎](./docs/architecture/modules/01-execution-engine.md) · [运行时](./docs/architecture/modules/13-runtime-management.md) · [调度器](./docs/architecture/modules/16-scheduler.md) · [子代理](./docs/architecture/modules/09-subagent.md) |
-| 能力与集成 | [技能](./docs/architecture/modules/02-skill-system.md) · [插件](./docs/architecture/modules/03-plugin-system.md) · [MCP](./docs/architecture/modules/08-mcp-integration.md) · [工具集](./docs/architecture/modules/10-toolkit.md) |
+| 能力与集成 | [技能](./docs/architecture/modules/02-skill-system.md) · [插件](./docs/architecture/modules/03-expert-system.md) · [MCP](./docs/architecture/modules/08-mcp-integration.md) · [工具集](./docs/architecture/modules/10-toolkit.md) |
 | 记忆与知识 | [记忆](./docs/architecture/modules/05-memory-system.md) · [Dreaming](./docs/architecture/modules/06-dream-engine.md) · [上下文压缩](./docs/architecture/modules/07-context-compression.md) · [策展器](./docs/architecture/modules/15-curator.md) |
 | 安全与通信 | [沙箱安全](./docs/architecture/modules/04-sandbox-security.md) · [Web 层](./docs/architecture/modules/12-web-layer.md) · [审查](./docs/architecture/modules/14-review-system.md) · [LLM 服务](./docs/architecture/modules/11-llm-service.md) |
 

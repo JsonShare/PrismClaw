@@ -7,9 +7,8 @@ category: 争议诉讼
 
 # /portfolio-status
 
-1. 加载 `执业配置文件（请按当前系统指引创建）` → 风险校准（定义如何读取 `risk:` 字段）。
 2. 遵循以下工作流和参考。
-3. 解析 `{expert_runtime_dir}/matters/_log.yaml`。默认过滤关闭的事项（使用 `--all` 包含）。
+3. 解析 `${PRISMCLAW_PLUGIN_DATA}/matters/_log.yaml`。默认过滤关闭的事项（使用 `--all` 包含）。
 4. 生成汇总：风险分布、14/30/60 天内的截止日期、超过 30 天无更新的事项、重大性汇总、阶段分布。
 5. 标记异常——所有标记为关键的、逾期的 next_deadline、没有分配外部律师但风险为中或高的事项。
 
@@ -23,8 +22,7 @@ category: 争议诉讼
 
 ## 加载上下文
 
-- `{expert_runtime_dir}/matters/_log.yaml` — 事实来源
-- `执业配置文件（请按当前系统指引创建）` — 风险校准（正确解读 risk/materiality 字段）
+- `${PRISMCLAW_PLUGIN_DATA}/matters/_log.yaml` — 事实来源
 
 ## 标志和过滤器
 

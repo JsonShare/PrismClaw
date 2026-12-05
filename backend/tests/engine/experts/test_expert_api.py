@@ -269,28 +269,35 @@ def test_expert_list_and_read_only_detail_include_display_fields(
 
 @pytest.mark.asyncio
 async def test_shipped_packages_expose_expected_ability_categories() -> None:
-    """真实目录装配验证分类口径，不用 API fixture 臆造 shipped package 结论。"""
+    """真实目录装配验证分类口径：守计算规则，不守某一时刻的数量。
+
+    期望值在测试内独立重算（不调用被测的 ``_ability_categories``），
+    这样实现若改动口径会被抓到；而内容增长导致的分类数变化不会误报。
+    末尾的 ai-law 断言是领域语义锚点（守分类映射不被污染），不是数量快照。
+    """
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
 
     assert result.errors == []
-    packages = {package.name: package for package in result.enabled}
-    expected_counts = {
-        "legal-team": 9,
-        "psych-counseling": 1,
-        "tcm-classics": 1,
-        "wellness-med": 1,
-    }
-    for name, expected_count in expected_counts.items():
-        package = packages[name]
+    assert result.enabled
+
+    for package in result.enabled:
         summary = experts_router._summary(
             package, experts_router._expert_manifest(package)
         )
-        assert len(summary.ability_categories) == expected_count
+        expected = list(
+            dict.fromkeys(
+                category
+                for skill in package.skills
+                if not skill.name.endswith("-playbook")
+                if (category := (skill.category or "").strip())
+            )
+        )
+        assert summary.ability_categories == expected
         assert len(summary.ability_categories) == len(set(summary.ability_categories))
         assert isinstance(summary.category_id, str)
         assert isinstance(summary.category_name, str)
 
-    ai_law = packages["ai-law"]
+    ai_law = next(package for package in result.enabled if package.name == "ai-law")
     ai_law_summary = experts_router._summary(
         ai_law, experts_router._expert_manifest(ai_law)
     )
@@ -509,14 +516,12 @@ async def test_skill_list_base_group_contains_all_shipped_global_skills(
 
     assert response.status_code == 200
     base = next(group for group in response.json() if group["expert_name"] == "base")
-    assert len(base["skills"]) == 14
     assert {skill["id"] for skill in base["skills"]} == {
         skill.name for skill in result.global_skills
     }
 
     listed = client.get("/api/skills/list")
     assert listed.status_code == 200
-    assert len(listed.json()) == 14
     assert {skill["id"] for skill in listed.json()} == {
         skill.name for skill in result.global_skills
     }

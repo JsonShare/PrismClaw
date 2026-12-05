@@ -26,7 +26,8 @@ _EVICT_RANK_FALLBACK = 99
 # 注意：动态区的 ``priority`` 同时服务预清理与归档特殊处理等多处语义，
 # 与静态段的 evict_rank 不是同一机制，故保持名单式排序不变。
 DYNAMIC_TRUNCATION_PRIORITY = [
-    # l1_snapshot 随长期记忆单调增长、内容可按需重读磁盘，动态区里先撤。
+    # l1_snapshot 是索引面（已在渲染时按行数与 token 上限截断），条目正文随时
+    # 可用 memory search 取回；动态区吃紧时先撤它，代价最低。
     "l1_snapshot",
     "hooks_prepend",
     "hooks_append",

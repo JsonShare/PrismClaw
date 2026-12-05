@@ -50,8 +50,6 @@ mcp_servers/web-search-mcp/.env
 
 # 含凭据的域配置
 backend/src/subpackages/science/configs/science.json
-frontend/.vite/deps/_metadata.json
-frontend/.vite/deps/package.json
 .tmp/
 
 # 真实医疗报告与解析结果（含患者隐私，禁止提交）
@@ -92,3 +90,4 @@ frontend/test-results/
 *.log
 .bash_state
 .extracted/
+/.tmp-pytest/

@@ -101,7 +101,7 @@ function buildTree(items: FileLibraryItem[]): TreeNode {
 }
 
 /**
- * 从文件库选择引用文件（只读选择，不提供重命名/删除等编辑能力）。
+ * 从「我的文件」选择引用文件（只读选择，不提供重命名/删除等编辑能力）。
  *
  * 数据源（均为已有接口，不新增职责）：
  * - `GET /api/uploads?workspace_id=` —— 不传 session_id 时后端聚合当前工作区
@@ -414,7 +414,7 @@ export default function FileLibraryModal({
     <ModalShell
       open={open}
       onClose={onClose}
-      title="从文件库选择"
+      title="从我的文件选择"
       maxWidth="max-w-[720px]"
       panelClassName="modal-opaque"
     >

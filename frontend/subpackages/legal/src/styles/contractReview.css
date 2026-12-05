@@ -1,0 +1,621 @@
+/* ============================================================
+   合同审查页（legal 域第 4 页）
+   ------------------------------------------------------------
+   令牌真源：src/styles/legal.css（.legal-page 与暗色派生）。
+   本页根节点同时带 `.legal-page .cr-page`：所有 --legal-* 由前者提供，
+   本文件只补分段控件阴影这一个局部角色，不引入第二套色板，不并入全局 --c-*。
+   ============================================================ */
+
+/* 原型自带 `*{box-sizing:border-box}`，产品里由全局 preflight 提供。
+   这里显式兜一层：即便宿主样式缺失，58px 的配置行也不会被 padding 撑成 78px。 */
+.cr-page,
+.cr-page *,
+.cr-page *::before,
+.cr-page *::after {
+  box-sizing: border-box;
+}
+
+.cr-page {
+  --cr-seg-shadow: 0 1px 3px rgba(22, 41, 74, 0.1);
+  /* 控件宽度：分段 / 下拉 / 输入统一 350px，四行右边缘对齐。 */
+  --cr-seg-width: 350px;
+  --cr-field-width: 350px;
+  color-scheme: light;
+  color: var(--legal-text);
+  font-size: 14px;
+}
+
+[data-theme='dark'] .cr-page {
+  --cr-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+.cr-page .cr-hidden {
+  display: none;
+}
+
+.cr-page .cr-block {
+  margin-bottom: 22px;
+}
+
+.cr-page .cr-block-label {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cr-page .cr-block-label b {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--legal-title);
+}
+
+/* ── 提示条 ───────────────────────────────────────────── */
+.cr-page .cr-notice {
+  margin: 0 0 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.cr-page .cr-notice.is-warn {
+  background: var(--legal-warn-bg);
+  border: 1px solid var(--legal-warn-border);
+  color: var(--legal-warn-text);
+}
+
+.cr-page .cr-notice.is-err {
+  background: var(--legal-danger-bg);
+  border: 1px solid var(--legal-danger-border);
+  color: var(--legal-danger);
+}
+
+/* ── 区域 1：输入方式 ─────────────────────────────────────
+   tab 走三页共用的 .legal-seg（定义在 legal.css），与文书起草顶部一致；
+   本页只负责 tab 与输入区之间的间距。 */
+.cr-page .cr-input-body {
+  margin-top: 24px;
+}
+
+.cr-page .cr-source-text-wrap {
+  border: 1px solid var(--legal-line);
+  border-radius: 12px;
+  background: var(--legal-surface);
+  overflow: hidden;
+}
+
+.cr-page .cr-source-text {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--legal-text);
+  padding: 14px 16px;
+}
+
+.cr-page .cr-source-text::placeholder {
+  color: var(--legal-text-ph);
+}
+
+.cr-page .cr-source-text:focus {
+  outline: none;
+}
+
+.cr-page .cr-source-text-wrap:focus-within {
+  border-color: var(--legal-accent);
+  box-shadow: 0 0 0 3px var(--legal-accent-halo);
+}
+
+.cr-page .cr-source-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--legal-line-3);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-source-meta span:last-child {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 已选文件与上传区 ─────────────────────────────────── */
+.cr-page .cr-upload {
+  position: relative;
+  min-height: 200px;
+  border: 1.5px solid var(--legal-line-2);
+  border-radius: 16px;
+  background: var(--legal-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 24px;
+  text-align: center;
+  transition: border-color 0.16s, background-color 0.16s;
+}
+
+/* 卡片 hover 只换边框色，不铺背景色块（legal.css .legal-card:hover 同款）。
+   .is-drag 是明确的拖放激活态，才允许淡色底。 */
+.cr-page .cr-upload:hover {
+  border-color: var(--legal-accent-border);
+}
+
+.cr-page .cr-upload.is-drag {
+  border-color: var(--legal-accent);
+  background: var(--legal-accent-soft);
+}
+
+.cr-page .cr-upload:focus-visible {
+  outline: 2px solid var(--legal-accent-border);
+  outline-offset: 2px;
+}
+
+.cr-page .cr-upload-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--legal-accent-soft);
+  color: var(--legal-accent);
+}
+
+.cr-page .cr-upload-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.cr-page .cr-upload-title {
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--legal-title);
+}
+
+.cr-page .cr-upload-desc {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-formats {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.cr-page .cr-fmt {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--legal-line-2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-file-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 152px;
+  padding: 28px 24px;
+  border: 1.5px solid var(--legal-accent);
+  border-radius: 16px;
+  background: var(--legal-accent-soft);
+}
+
+.cr-page .cr-file-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.cr-page .cr-file-badge {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 10px;
+  background: var(--legal-accent);
+  color: #fff;
+}
+
+.cr-page .cr-file-badge svg {
+  width: 22px;
+  height: 22px;
+}
+
+.cr-page .cr-file-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cr-page .cr-file-name {
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--legal-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-page .cr-file-meta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-file-btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-accent);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.cr-page .cr-file-btn:hover {
+  color: var(--legal-accent-2);
+  text-decoration: underline;
+}
+
+.cr-page .cr-file-btn:focus-visible {
+  outline: 2px solid var(--legal-accent-border);
+  outline-offset: 2px;
+}
+
+/* ── 区域 2：配置，一行一项 ───────────────────────────── */
+.cr-page .cr-cfg {
+  border: 1px solid var(--legal-line);
+  border-radius: 12px;
+  background: var(--legal-surface);
+  overflow: hidden;
+}
+
+.cr-page .cr-cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--legal-line-3);
+}
+
+.cr-page .cr-cfg-row:first-child {
+  border-top: 0;
+}
+
+.cr-page .cr-cfg-k {
+  flex: 0 0 104px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-title);
+  font-weight: 500;
+}
+
+.cr-page .cr-cfg-v {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cr-page .cr-cfg-tip {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+  white-space: nowrap;
+}
+
+.cr-page .cr-seg {
+  width: var(--cr-seg-width);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--legal-line);
+  border-radius: 6px;
+  background: var(--legal-surface-2);
+}
+
+.cr-page .cr-seg button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+  padding: 5px 12px;
+  border-radius: 4px;
+}
+
+.cr-page .cr-seg button.is-active {
+  background: var(--legal-surface);
+  color: var(--legal-title);
+  font-weight: 500;
+  box-shadow: var(--cr-seg-shadow);
+}
+
+.cr-page .cr-seg button:focus-visible,
+.cr-page .cr-btn-ghost:focus-visible,
+.cr-page .cr-start:focus-visible {
+  outline: 2px solid var(--legal-accent-border);
+  outline-offset: 2px;
+}
+
+.cr-page .cr-sel,
+.cr-page .cr-inp {
+  width: var(--cr-field-width);
+  border: 1px solid var(--legal-line);
+  border-radius: 6px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--legal-text);
+  padding: 7px 10px;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.cr-page .cr-sel {
+  cursor: pointer;
+}
+
+.cr-page .cr-inp::placeholder {
+  color: var(--legal-text-ph);
+}
+
+/* 焦点 / 选中：只让控件自身边框变色 + 外侧柔光，不叠加第二圈硬边框。 */
+.cr-page .cr-sel:focus,
+.cr-page .cr-inp:focus {
+  outline: none;
+  border-color: var(--legal-accent);
+  box-shadow: 0 0 0 3px var(--legal-accent-halo);
+}
+
+/* ── 区域 3：提交 ─────────────────────────────────────── */
+.cr-page .cr-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 26px 0 34px;
+}
+
+.cr-page .cr-start {
+  min-width: 220px;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: #fff;
+  padding: 13px 28px;
+  background: var(--legal-send-on);
+  box-shadow: var(--legal-shadow);
+}
+
+.cr-page .cr-start:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.cr-page .cr-start:disabled {
+  cursor: not-allowed;
+  background: var(--legal-send-idle);
+  box-shadow: none;
+  color: var(--legal-text-meta);
+}
+
+/* ── 区域 4：本地提交记录 ─────────────────────────────── */
+.cr-page .cr-history {
+  margin-top: 34px;
+  border-top: 1px dashed var(--legal-line-2);
+  padding-top: 18px;
+}
+
+.cr-page .cr-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cr-page .cr-history-title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--legal-title);
+}
+
+.cr-page .cr-history-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cr-page .cr-history-count {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-btn-ghost {
+  border: 1px solid var(--legal-line);
+  background: var(--legal-surface);
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+  padding: 4px 10px;
+}
+
+.cr-page .cr-btn-ghost:hover {
+  border-color: var(--legal-accent-border);
+  color: var(--legal-accent);
+}
+
+.cr-page .cr-history-list {
+  border: 1px solid var(--legal-line);
+  border-radius: 16px;
+  background: var(--legal-surface);
+  box-shadow: var(--legal-shadow);
+  overflow: hidden;
+}
+
+.cr-page .cr-hr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--legal-line-3);
+}
+
+.cr-page .cr-hr:first-child {
+  border-top: 0;
+}
+
+/* 列表行 hover 用中性面，不用淡蓝块：暗色下不会浮出一片蓝。 */
+.cr-page .cr-hr:hover {
+  background: var(--legal-surface-2);
+}
+
+.cr-page .cr-hr-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cr-page .cr-hr-open:focus-visible {
+  outline: 2px solid var(--legal-accent-border);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.cr-page .cr-hr-badge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 9px;
+  background: var(--legal-accent-soft);
+  color: var(--legal-accent);
+}
+
+.cr-page .cr-hr-badge.is-pdf {
+  background: var(--legal-danger-bg);
+  color: var(--legal-danger);
+}
+
+.cr-page .cr-hr-badge svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cr-page .cr-hr-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cr-page .cr-hr-name {
+  display: block;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--legal-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-page .cr-hr-meta {
+  display: block;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--legal-text-meta);
+}
+
+.cr-page .cr-chip {
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 4px;
+  padding: 0 8px;
+  background: var(--legal-surface-2);
+  color: var(--legal-text-meta);
+  flex: 0 0 auto;
+}
+
+.cr-page .cr-hr-arrow {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  stroke: var(--legal-text-3);
+}
+
+.cr-page .cr-history-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--legal-text-meta);
+}
+
+@media (max-width: 560px) {
+  .cr-page .cr-cfg-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cr-page .cr-cfg-k,
+  .cr-page .cr-cfg-tip {
+    flex: 0 0 100%;
+  }
+
+  .cr-page .cr-sel,
+  .cr-page .cr-inp,
+  .cr-page .cr-seg {
+    width: 100%;
+  }
+}

@@ -8,7 +8,8 @@
     "build:h5": "taro build --type h5",
     "dev:weapp": "npm run build:weapp -- --watch",
     "dev:h5": "npm run build:h5 -- --watch",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:markdown-ast": "node --test tests/markdown-ast/*.test.mjs"
   },
   "browserslist": [
     "iOS >= 15",
@@ -30,8 +31,13 @@
     "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
     "mermaid": "^12.3.0",
+    "micromark": "4.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
@@ -40,9 +46,11 @@
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.11",
     "@tarojs/cli": "4.3.2",
     "@tarojs/webpack5-runner": "4.3.2",
+    "@types/mdast": "4.0.4",
     "@types/react": "^18.3.3",
     "@types/webpack-env": "^1.18.5",
     "babel-preset-taro": "4.3.2",
+    "esbuild": "0.21.5",
     "react-refresh": "^0.14.0",
     "sass": "^1.77.8",
     "typescript": "^5.4.5",

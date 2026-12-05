@@ -112,9 +112,9 @@ prepare_next_turn
 
 | 循环阶段 | 回调注入点 | 说明 |
 |---------|-----------|------|
-| 上下文准备 | `prepare_next_turn` | PreRequestPipeline 9 步管道 + 压缩重启；`state.pending_messages`（预算警告、工具循环指导等）在此合并进 override 的 appended_messages |
-| LLM 流式 | `stream_llm` | 流式调用 LLM，收集 usage |
-| 预检 | `should_continue` (pre) | 预算 / abort / max_iterations 检查 |
+| 上下文准备 | `prepare_next_turn` | PreRequestPipeline 9 步管道 + 压缩重启；预算/上下文指令在 `stream_llm` 内以 `directives.render` 追加进 system，`state.pending_messages`（工具循环指导等）在此合并进 override 的 appended_messages |
+| LLM 流式 | `stream_llm` | 流式调用 LLM，收集 usage；入口自增 `steps_spent`，按 STREAM 相位评估预算并注入 system 指令 |
+| 预检 | `should_continue` (pre) | abort / 工具循环（预算经 `CompletionKernel` 内的 `BudgetPolicy` 统一裁决）检查 |
 | 工具执行前 | `before_tool_call` | 冻结工具签名 + pre-tool hooks 拦截（PRE_TOOL hooks 在 dispatch 层逐调用派发） |
 | 工具执行 | `execute_tools` | 工具执行 + Skill dispatch |
 | 工具执行后 | `after_tool_call` | 完成契约机械核验；无缺口时注入一次收尾提示（POST_TOOL hooks 在 dispatch 层逐调用派发） |
@@ -235,7 +235,7 @@ execute_tool_calls_for_turn()
 
 **`RunState`** 核心运行状态模型（`models.py`）：
 - `session_id`, `run_id`, `iteration`
-- `retry_state`, `recovery_state`, `budget_state`
+- `retry_state`, `recovery_state`, `loop_state`（run 墙钟起点与步数/工具消耗、工具收尾轮）
 - `InvokedSkillState`, `ResumeBoundary`
 - `RequestAssemblySnapshot`, `SystemPromptSectionState`
 
@@ -296,7 +296,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 | 顺序 | 条件 | 裁决 |
 |------|------|------|
-| 1 预算硬上限 | `BudgetGuard`：迭代数 / 运行时长 / 美元成本超限 | `TERMINATE` |
+| 1 预算硬上限 | `BudgetPolicy`：步数 / 工具调用 / 墙钟耗尽（DECIDE 相位；工具耗尽让位给 prepare 安排的收尾轮） | `TERMINATE` |
 | 2 非模型停止 | preflight / post 正常推进；`all_blocked` 且恢复额度未尽 | `PROCEED` / `RESTART` |
 | 3 全拒熔断 | `all_blocked` 且恢复链耗尽 | `TERMINATE`（全拒不可自愈） |
 | 4 无完成契约 | `contract is None` | `COMPLETE`（交付物是文本，机械侧无产物可核） |

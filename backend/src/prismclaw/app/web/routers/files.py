@@ -6,8 +6,6 @@ import asyncio
 import hashlib
 import io
 import shutil
-import subprocess
-import tempfile
 import zipfile
 from collections.abc import Iterator
 from datetime import datetime
@@ -30,6 +28,7 @@ from prismclaw.app.web._routes_helpers import (
     _resolve_workspace_root,
 )
 from prismclaw.app.web.deps import get_web_deps
+from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME
 
 # ---------------------------------------------------------------------------
 # Pydantic models
@@ -155,6 +154,24 @@ def _get_user_from_request(request: Request) -> str:
 
 files_router = APIRouter(prefix="/files", tags=["files"])
 
+# 目录项层级隐藏：沿用既有语义（只隐藏该目录项，不改变其内部可见性）。
+_HIDDEN_DIR_NAMES = frozenset(
+    {".git", ".DS_Store", ".work", ".refs", DOCUMENTS_DIR_NAME}
+)
+
+
+def _is_document_store_path(path: Path, root: Path) -> bool:
+    """PrismDoc 事件存储的整个子树不暴露给文件树。
+
+    /files/list 用 iterdir、/files/search 用 rglob；只按 name 过滤会让
+    深层遍历把 documents/<docId>/meta.json 等内部文件列出来。
+    """
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return False
+    return DOCUMENTS_DIR_NAME in rel.parts
+
 
 @files_router.get("/list", response_model=ListFilesResponse)
 async def list_files(
@@ -191,7 +208,7 @@ async def list_files(
     try:
         for p in target.iterdir():
             name = p.name
-            if name in (".git", ".DS_Store", ".work", ".refs"):
+            if name in _HIDDEN_DIR_NAMES or _is_document_store_path(p, workspace_root):
                 continue
             if q and q not in name.lower():
                 continue
@@ -370,13 +387,8 @@ async def get_office_preview_pdf(
     if st.st_size > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="File too large to preview")
 
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
-    if not soffice:
-        raise HTTPException(
-            status_code=501, detail="LibreOffice is not installed (soffice not found)"
-        )
-
     from prismclaw.infra.workspace_paths import work_dir
+    from prismclaw.lib.office.convert import ConvertError, convert
 
     preview_dir = work_dir(workspace_root, "cache", "previews")
     preview_dir.mkdir(parents=True, exist_ok=True)
@@ -385,42 +397,17 @@ async def get_office_preview_pdf(
     out_pdf = preview_dir / f"{key}.pdf"
 
     if not out_pdf.exists():
-        with tempfile.TemporaryDirectory(prefix="office_preview_", dir=str(preview_dir)) as tmp:
-            tmp_dir = Path(tmp)
-            cmd = [
-                soffice,
-                "--headless",
-                "--nologo",
-                "--nofirststartwizard",
-                "--convert-to",
-                "pdf",
-                "--outdir",
-                str(tmp_dir),
-                str(target),
-            ]
-            try:
-                # soffice 是外部进程，最长可跑 60s：放进线程池，别阻塞事件循环。
-                proc = await asyncio.to_thread(
-                    subprocess.run, cmd, capture_output=True, text=True, timeout=60, check=False
-                )
-            except subprocess.TimeoutExpired:
-                raise HTTPException(status_code=504, detail="Office preview timed out") from None
-            if proc.returncode != 0:
-                err = (proc.stderr or proc.stdout or "").strip()
-                raise HTTPException(
-                    status_code=500, detail=err or "Office preview conversion failed"
-                )
-
-            generated = tmp_dir / f"{target.stem}.pdf"
-            if not await asyncio.to_thread(generated.exists):
-                alt = await asyncio.to_thread(lambda: next(tmp_dir.glob("*.pdf"), None))
-                if alt is None:
-                    raise HTTPException(status_code=500, detail="Office preview output not found")
-                generated = alt
-            try:
-                await asyncio.to_thread(shutil.move, str(generated), str(out_pdf))
-            except OSError:
-                raise HTTPException(status_code=500, detail="Failed to store preview") from None
+        # soffice 调用、60s 超时、临时目录清理统一收敛到 lib/office/convert.py，
+        # 预览与 PrismDoc 导出共用，不保留第二份实现。
+        try:
+            pdf_bytes = await asyncio.to_thread(convert, target, "pdf")
+        except ConvertError as e:
+            status = {"missing": 501, "timeout": 504}.get(e.kind, 500)
+            raise HTTPException(status_code=status, detail=str(e)) from None
+        try:
+            await asyncio.to_thread(out_pdf.write_bytes, pdf_bytes)
+        except OSError:
+            raise HTTPException(status_code=500, detail="Failed to store preview") from None
 
     return FileResponse(
         path=str(out_pdf),
@@ -762,7 +749,7 @@ async def search_files(
                 truncated = True
                 break
             name = p.name
-            if name in (".git", ".DS_Store", ".work", ".refs"):
+            if name in _HIDDEN_DIR_NAMES or _is_document_store_path(p, root):
                 continue
             if ql not in name.lower():
                 continue

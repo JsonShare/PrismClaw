@@ -4,7 +4,27 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from prismclaw.engine.execution.loop.stream import _SOFT_LANDING_PROMPT, _append_system_directive
+from prismclaw.engine.execution.checkpoint.models import LoopState
+from prismclaw.engine.execution.control.budget import (
+    BudgetConfig,
+    BudgetPhase,
+    BudgetPolicy,
+    BudgetState,
+    DirectiveAudience,
+    render,
+)
+from prismclaw.engine.execution.loop.stream import _append_system_directive
+
+
+def _final_turn_text() -> str:
+    policy = BudgetPolicy(BudgetConfig(max_steps=1))
+    decision = policy.evaluate(
+        BudgetState.of(LoopState(steps_spent=0)),
+        phase=BudgetPhase.STREAM,
+        now=0.0,
+    )
+    (directive,) = render(decision, audience=DirectiveAudience.USER)
+    return directive.text
 
 
 def _state(system):
@@ -32,22 +52,13 @@ def test_list_system_appends_text_block_not_message():
     assert all("role" not in block for block in blocks)
 
 
-def test_soft_landing_prompt_is_appended_verbatim():
+def test_final_turn_directive_is_appended_verbatim():
     state = _state("base")
+    text = _final_turn_text()
 
-    assert (
-        _append_system_directive(
-            state,
-            _SOFT_LANDING_PROMPT,
-            reason="soft_landing",
-            remaining_hard_s="12.0",
-        )
-        is True
-    )
+    assert _append_system_directive(state, text, reason="final_turn") is True
 
-    assert state.prepared_turn.preflight.packed_request.system.endswith(
-        _SOFT_LANDING_PROMPT.strip()
-    )
+    assert state.prepared_turn.preflight.packed_request.system.endswith(text.strip())
 
 
 def test_missing_system_returns_false_so_flag_stays_unset():

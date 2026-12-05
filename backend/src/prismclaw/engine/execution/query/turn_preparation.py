@@ -74,7 +74,6 @@ async def _prepare_query_turn_from_prompt_inputs(
     prompt_inputs: PromptInputs,
     frozen_result: SystemPromptResult,
     history_budget: int,
-    include_l1_memory: bool,
     prior_replacement_state: ReplacementDecisionState | None = None,
     attachment_guidance: str | None,
     message_set: ProjectionMessageSet,
@@ -88,7 +87,6 @@ async def _prepare_query_turn_from_prompt_inputs(
         prompt_inputs=prompt_inputs,
         frozen_result=frozen_result,
         history_budget=history_budget,
-        include_l1_memory=include_l1_memory,
         prior_replacement_state=prior_replacement_state,
         attachment_guidance=attachment_guidance,
         message_set=message_set,
@@ -103,7 +101,6 @@ async def prepare_query_turn_from_static_context(
     request: RunRequest,
     deps: AgentRunnerDeps,
     static_result: StaticContextResult,
-    include_l1_memory: bool,
     attachment_guidance: str | None,
     message_set: ProjectionMessageSet,
     model: str,
@@ -115,7 +112,6 @@ async def prepare_query_turn_from_static_context(
         prompt_inputs=static_result.prompt_inputs,
         frozen_result=static_result.frozen_result,
         history_budget=static_result.history_budget,
-        include_l1_memory=include_l1_memory,
         prior_replacement_state=static_result.prior_replacement_state,
         attachment_guidance=attachment_guidance,
         message_set=message_set,
@@ -141,7 +137,6 @@ class QueryTurnPreparator:
         prompt_inputs: PromptInputs,
         frozen_result: SystemPromptResult,
         history_budget: int,
-        include_l1_memory: bool,
         prior_replacement_state: ReplacementDecisionState | None = None,
         attachment_guidance: str | None,
         message_set: ProjectionMessageSet,
@@ -229,19 +224,34 @@ class QueryTurnPreparator:
             ),
         )
         # L1 记忆索引（SDD D3 方案 A）：per-turn 加载，走动态区——静态 shell
-        # cache 命中时也反映最新记忆。是否加载由 plan.include_l1_memory 决定。
+        # cache 命中时也反映最新记忆。行数与 token 上限由 format_l1_snapshot
+        # 单点裁决：上限从配置注入，计量走预算同一套 token 口径。
         l1_snapshot_text: str | None = None
-        if include_l1_memory:
-            try:
-                from prismclaw.engine.execution.query._static_context_types import (
-                    format_l1_snapshot,
-                )
+        try:
+            from prismclaw.engine.compression.memory_formatter import injected_memory_ids
+            from prismclaw.engine.execution.query._static_context_types import (
+                format_l1_snapshot,
+            )
 
-                l1_entries = await deps.context_memory_provider.get_l1_snapshot(request.session_id)
-                l1_snapshot_text = format_l1_snapshot(l1_entries) if l1_entries else None
-            except Exception:
-                logger.warning("per-turn l1 snapshot load failed", exc_info=True)
-                l1_snapshot_text = None
+            # 不做二次向量化：检索已经算过本轮的查询向量，索引排序复用它。
+            l1_entries = await deps.context_memory_provider.get_l1_snapshot(
+                request.session_id
+            )
+            l1_snapshot_text = (
+                format_l1_snapshot(
+                    l1_entries,
+                    token_cap=int(deps.config.context.budget.subcaps.l1_snapshot),
+                    # 已以正文进入 <memory_facts>/<memory_procedures> 的条目不再
+                    # 进索引：索引补的是「正文没覆盖到的部分」，重复展示只会
+                    # 用稀缺位置复读。
+                    exclude_ids=injected_memory_ids(assembled_plan.all_blocks()),
+                )
+                if l1_entries
+                else None
+            )
+        except Exception:
+            logger.warning("per-turn l1 snapshot load failed", exc_info=True)
+            l1_snapshot_text = None
         per_turn_result = await build_per_turn_suffix(
             per_turn_inputs,
             hooks=deps.hooks,
@@ -411,7 +421,6 @@ class QueryTurnPreparator:
         prompt_inputs: PromptInputs,
         frozen_result: SystemPromptResult,
         history_budget: int,
-        include_l1_memory: bool,
         prior_replacement_state: ReplacementDecisionState | None = None,
         attachment_guidance: str | None,
         message_set: ProjectionMessageSet,
@@ -425,7 +434,6 @@ class QueryTurnPreparator:
             prompt_inputs=prompt_inputs,
             frozen_result=frozen_result,
             history_budget=history_budget,
-            include_l1_memory=include_l1_memory,
             attachment_guidance=attachment_guidance,
             message_set=message_set,
             turn_state=turn_state,

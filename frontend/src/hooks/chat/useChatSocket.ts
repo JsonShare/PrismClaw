@@ -17,6 +17,7 @@ import type {
   WSServerMessage,
   WSState,
 } from '../../types'
+import type { DocEvent, NodePatch } from '../../types/document'
 
 /**
  * 需要向用户推送桌面通知的运行事件。
@@ -29,6 +30,26 @@ export type NotificationEvent =
   | { kind: 'error'; convId: string; message: string }
 
 export type NotificationListener = (event: NotificationEvent) => void
+
+/** 服务端方向 document.* 帧的窄通知（P2 右栏 reducer 消费，组 B 接入）。 */
+export interface DocumentEventNotice {
+  type: string
+  conversationId: string | null
+  docId: string
+  revision: number
+  messageId: string
+  batchId: string | null
+  /** P2-04：本轮变更明细，供右栏派生 diff(parent, HEAD) 审阅视图。 */
+  actor: string | null
+  kind: string | null
+  patches: NodePatch[]
+  /** document.review 帧的结算结果（confirmed / rejected / reverted）。 */
+  status: string | null
+  /** document.conflict 帧的漏帧事件，供锚点可达性校验。 */
+  missedEvents: DocEvent[]
+  raw: WSServerMessage
+}
+export type DocumentEventListener = (notice: DocumentEventNotice) => void
 
 /** GET /api/conversations/{id}/sync 的 wire 契约（只声明 Web 端消费的字段）。 */
 interface SyncResponse {
@@ -52,9 +73,14 @@ interface UseChatSocketResult {
 export function useChatSocket(
   token: string | null,
   onAuthFailure?: () => void,
+  onDocumentEvent?: DocumentEventListener,
 ): UseChatSocketResult {
   const { wsState, send, drainMessages, queueTick, conversations, setConversations, lastDisconnect, lastError } =
     useWebSocket(token, onAuthFailure)
+  // 用 ref 持有回调：dispatchServerMessage 的依赖数组不必随之重建，
+  // 也不会因 ChatPage 重渲染而漏掉帧。
+  const documentEventRef = useRef(onDocumentEvent)
+  documentEventRef.current = onDocumentEvent
 
   const setConvList = useSessionStore((s) => s.setConversations)
   const failedReconnectsRef = useRef(0)
@@ -480,10 +506,68 @@ export function useChatSocket(
 
       case 'ready':
         if (Array.isArray(msg.data.conversations) && msg.data.conversations.length > 0) {
-          session.setConversations(msg.data.conversations)
-          setConversations(msg.data.conversations)
+          const incoming = msg.data.conversations
+          const incomingIds = new Set(incoming.map((item) => item.id))
+          const merged = [
+            ...session.conversations.filter((item) => !incomingIds.has(item.id)),
+            ...incoming,
+          ].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+          session.setConversations(merged)
+          setConversations(merged)
         }
         break
+
+      // document.* 帧：业务数据在 data 内（后端 broadcast_to_user 统一信封）。
+      // conversationId 也从 data 取 —— 广播帧顶层 conversation_id 为 null。
+      // created 帧登记 document_ref 历史回放元数据；四类帧一律转成
+      // DocumentEventNotice 交给右栏 view=document 状态机（P2）。
+      // WS 层不持有编辑态。
+      case 'event:document.created':
+      case 'document.committed':
+      case 'document.review':
+      case 'document.conflict': {
+        const envelope = msg.data?.envelope
+        const docConvId = msg.data?.conversationId ?? convId
+        if (!envelope || typeof envelope.docId !== 'string') break
+        const frame: Record<string, unknown> = (msg.data ?? {}) as Record<string, unknown>
+        // 首轮 create 提交的 envelope 无 batchId，批次由产出侧单独带在帧上；
+        // 后续 AI patch 的 envelope 才有 batchId。两条路径收敛成一个值。
+        const effectiveBatchId =
+          typeof envelope.batchId === 'string'
+            ? envelope.batchId
+            : (typeof frame.batchId === 'string' ? frame.batchId : null)
+        // 历史回放元数据只由 created 帧登记一次：docId 在后续轮次不变，
+        // review / conflict / committed 帧不改写 documentRefs。审阅批次由
+        // GET pendingBatchId 派生，故不把 batchId 写进历史元数据（否则刷新后
+        // 右栏会复活过期的「接受/拒绝」按钮）。
+        if (msg.type === 'event:document.created' && docConvId && envelope.messageId) {
+          mergeOrBufferMetadata(docConvId, String(envelope.messageId), {
+            documentRefs: [{
+              docId: envelope.docId,
+              revision: envelope.revision,
+              messageId: String(envelope.messageId),
+            }],
+          })
+        }
+        // 右栏通知与元数据回放解耦：review / conflict 帧的 envelope 不带
+        // 聊天消息 id（结算在 REST 侧），旧实现用 targetId 守卫把它们整帧吞掉，
+        // 导致多标签页 Confirm/Reject 不闭环、P2-08 冲突分支不可达。
+        documentEventRef.current?.({
+          type: msg.type,
+          conversationId: docConvId,
+          docId: envelope.docId,
+          revision: Number(envelope.revision ?? 0),
+          messageId: String(envelope.messageId ?? ''),
+          batchId: effectiveBatchId,
+          actor: typeof frame.actor === 'string' ? frame.actor : null,
+          kind: typeof frame.kind === 'string' ? frame.kind : null,
+          patches: Array.isArray(frame.patches) ? (frame.patches as NodePatch[]) : [],
+          status: typeof frame.status === 'string' ? frame.status : null,
+          missedEvents: Array.isArray(frame.missedEvents) ? (frame.missedEvents as DocEvent[]) : [],
+          raw: msg,
+        })
+        break
+      }
 
       case 'run.keepalive':
         // executing 期心跳：仅刷新 lastFrameAtRef（本函数入口对任何带

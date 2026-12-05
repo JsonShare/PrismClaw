@@ -305,7 +305,7 @@ export default function OutboxPage({ token, onSelectSession: _onSelectSession }:
       {/* 页面标题 */}
       <div className="px-8 pt-7 pb-5 shrink-0">
         <div className="max-w-[1200px] mx-auto w-full">
-          <h1 className="text-[length:var(--fs-xl)] font-semibold text-[var(--c-text)] tracking-tight">文件库</h1>
+          <h1 className="text-[length:var(--fs-xl)] font-semibold text-[var(--c-text)] tracking-tight">我的文件</h1>
           <p className="text-[length:var(--fs-md)] text-[var(--c-text-secondary)] mt-1.5">
             快捷查看、管理你的文件产出物。
           </p>

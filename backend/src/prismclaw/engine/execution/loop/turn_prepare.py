@@ -8,7 +8,6 @@ from __future__ import annotations
 import logging
 import time as _time
 
-from prismclaw.engine.execution.control.kernel import evaluate_loop_control
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.types import RunLoopState, TurnUpdate
 
@@ -51,33 +50,37 @@ async def prepare_next_turn(
 
     rt.run_projector.attach(getattr(rt.deps, "context_assembler", None))
 
-    _ctrl = evaluate_loop_control(
-        run_state=rt.run_state,
-        run_budget=rt.run_budget,
+    from prismclaw.engine.execution.control.budget import BudgetPhase, BudgetState
+
+    _decision = rt.budget_policy.evaluate(
+        BudgetState.of(rt.run_state.loop_state),
+        phase=BudgetPhase.PREPARE,
         now=_time.monotonic(),
-        phase="prepare",
     )
-    if _ctrl.should_stop:
+    if _decision.wrapup_step_to_set is not None:
+        rt.run_state.loop_state.tool_wrapup_step = _decision.wrapup_step_to_set
+    if _decision.should_stop:
         # 停止条件：步数/墙钟用尽，或工具预算耗尽且收尾轮已经跑完。此时不能再
         # 调 LLM——设 terminal_error 让 agent_loop 直接 yield + return。
-        from prismclaw.engine.execution.control.kernel import TerminalReason
+        from prismclaw.engine.execution.control.kernel import budget_terminal_reason
         from prismclaw.engine.execution.loop import terminal as _terminal
 
+        _reason = budget_terminal_reason(_decision.stop_reason)
         await _terminal.terminate(
             rt,
             state,
-            "budget_iterations",
-            message=rt.terminal_messages.get("budget_iterations"),
-            terminated_by=TerminalReason.BUDGET_ITERATIONS,
+            _reason.value,
+            message=rt.terminal_messages.get(_reason.value),
+            terminated_by=_reason,
         )
         return None
 
-    if _ctrl.freeze_tools and rt.tool_loop_state is not None:
+    if _decision.freeze_tools and rt.tool_loop_state is not None:
         _run_loop_cfg = getattr(rt.deps.config, "run_loop", None)
-        if _ctrl.is_last_turn:
-            # 最后一轮：冻结所有工具，强制模型做综合回答。
-            # 软着陆 prompt 已注入「不要调用工具」，此处用强制执行兜底——
-            # 哪怕模型忽略 prompt 也调不起来工具，保证这一轮产出的是纯文本答案。
+        if _decision.last_turn:
+            # 最后一轮：冻结所有工具，强制模型做综合回答。与 stream 注入的
+            # final_turn imperative 指令配套——文案要求停止调用工具，这里用
+            # 强制执行兜底，保证这一轮产出的是纯文本答案。
             for _tname in rt.deps.tools.names():
                 rt.tool_loop_state.frozen_tools.add(_tname)
         else:

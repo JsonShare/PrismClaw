@@ -1,0 +1,62 @@
+{
+  "generator": "scripts/compile/legal_templates.py",
+  "package": "employment-law",
+  "groups": [
+    "劳动用工"
+  ],
+  "template_count": 5,
+  "legacy_count": 0,
+  "files": [
+    {
+      "path": "劳动用工/劳动争议起诉状（要素式）.md",
+      "source": "劳动用工/劳动争议起诉状（要素式）.md",
+      "sha256": "181ce4696b8f6d322599b50bda5527bf7002ee728b7933f95163cbb414aa0681",
+      "source_sha256": "181ce4696b8f6d322599b50bda5527bf7002ee728b7933f95163cbb414aa0681",
+      "category": "劳动用工",
+      "title": "劳动争议起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "劳动用工/劳动仲裁申请书.md",
+      "source": "劳动用工/劳动仲裁申请书.md",
+      "sha256": "ec34059c789f07f7bb83134c7ca506873d5480635f68139c9dd6f7f814556c12",
+      "source_sha256": "ec34059c789f07f7bb83134c7ca506873d5480635f68139c9dd6f7f814556c12",
+      "category": "劳动用工",
+      "title": "劳动仲裁申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "劳动用工/竞业限制协议.md",
+      "source": "劳动用工/竞业限制协议.md",
+      "sha256": "d654a74ff2bba2336e065e8ec33777d958df9e464c047e19dbc1c15c0a869bc2",
+      "source_sha256": "d654a74ff2bba2336e065e8ec33777d958df9e464c047e19dbc1c15c0a869bc2",
+      "category": "劳动用工",
+      "title": "竞业限制协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "劳动用工/经济补偿金计算说明.md",
+      "source": "劳动用工/经济补偿金计算说明.md",
+      "sha256": "dd5d0bf8b980b78301ce5cc111360fbecc26fef8afb0a09a042d3729cb88dcab",
+      "source_sha256": "dd5d0bf8b980b78301ce5cc111360fbecc26fef8afb0a09a042d3729cb88dcab",
+      "category": "劳动用工",
+      "title": "经济补偿金计算说明",
+      "doc_type": "劳动用工",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "劳动用工/解除劳动关系通知书.md",
+      "source": "劳动用工/解除劳动关系通知书.md",
+      "sha256": "7e84c93076547c9b2582bef9e509ebc8e1c93b3280c92980fa78b013e5bc5b0b",
+      "source_sha256": "7e84c93076547c9b2582bef9e509ebc8e1c93b3280c92980fa78b013e5bc5b0b",
+      "category": "劳动用工",
+      "title": "解除劳动关系通知书",
+      "doc_type": "通知函",
+      "source_corpus": "legal-docs-cn-master"
+    }
+  ],
+  "legacy_templates": []
+}

@@ -15,7 +15,6 @@ category: 知识产权
 
 ## 说明
 
-1. 读取 `执业配置文件（请按当前系统指引创建）`。如果包含 `[PLACEHOLDER]`，停止并指向 请先配置相关执业信息后再进行定制审查。
 2. 遵循以下工作流。
 3. 询问涉及哪项权利——商标/版权/专利/商业秘密/混合。如果混合，分别运行每项；不要合并。
 4. 运行通用 intake（当事方立场——先用权利方或被指控方、司法管辖区、时间、证据）。
@@ -64,8 +63,6 @@ category: 知识产权
 ---
 
 ## 首先加载执业档案
-
-在运行分流之前，读取 `执业配置文件（请按当前系统指引创建）`。提取：
 
 - **角色**，来自 `## 谁在使用这个`。
 - **执法立场**，来自 `## 执法立场` — 分流输出应以与声明立场（激进/稳健/保守）和相关函件类型的指定审批人一致的路由建议结束。
@@ -305,8 +302,6 @@ category: 知识产权
 
 ## 输出格式（所有模式）
 
-在前面附上 `执业配置文件（请按当前系统指引创建）` `## 输出` 中的工作产品标题。
-
 ```markdown
 [工作产品标题]
 
@@ -347,7 +342,6 @@ category: 知识产权
 - [来自律师的正式意见/按执业档案路由给 IP 外部律师]
 - [证据保全和保留——如果诉讼时效时钟在走]
 - [做出决定前需要发展的事实——例如，访问日志、申请历史、市场调查、调查证据]
-- [按照 `执业配置文件（请按当前系统指引创建）` `## 执法立场` 路由，如果立场是主张]
 
 ## 引用验证
 
@@ -374,7 +368,7 @@ category: 知识产权
 
 ## 输出位置
 
-如果事项工作区已启用且事项处于活跃状态，写入 `{expert_runtime_dir}/matters/<matter-slug>/outbox/infringe-<mode>-<subject-slug>-YYYY-MM-DD.md`。否则写入 `{expert_runtime_dir}/outbox/infringe-<mode>-<subject-slug>-YYYY-MM-DD.md` 并显示路径。
+如果事项工作区已启用且事项处于活跃状态，写入 `${PRISMCLAW_PLUGIN_DATA}/matters/<matter-slug>/outbox/infringe-<mode>-<subject-slug>-YYYY-MM-DD.md`。否则写入 `${PRISMCLAW_PLUGIN_DATA}/outbox/infringe-<mode>-<subject-slug>-YYYY-MM-DD.md` 并显示路径。
 
 如果事项处于活跃状态，向事项的 `history.md` 追加一行。
 

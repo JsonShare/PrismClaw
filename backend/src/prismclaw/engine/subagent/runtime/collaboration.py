@@ -167,11 +167,9 @@ class SubagentCollaborationService:
                     agent_id=agent_id,
                     workspace_id=launch.parent_ctx.workspace_id,
                     task=task,
-                    context_mode=launch.manifest.context_mode,
                     context_snapshot=launch.context_snapshot,
                     request_id=request_id,
                     run_id=initial_run_id,
-                    max_inherit_messages=launch.manifest.max_inherit_messages,
                     title=f"Subagent {launch.manifest.name}",
                 )
                 snapshot = build_definition_snapshot(launch)
@@ -733,7 +731,7 @@ class SubagentCollaborationService:
                 "interrupted" if requested_boundary == "interrupt_requested" else "cancelled"
             )
             agent_status = "closed" if agent.lifecycle == "one_shot" else "interrupted"
-        elif resolved_outcome == "success":
+        elif resolved_outcome in {"success", "budget_exhausted"}:
             run_status = "succeeded"
             agent_status = "closed" if agent.lifecycle == "one_shot" else "idle"
         else:

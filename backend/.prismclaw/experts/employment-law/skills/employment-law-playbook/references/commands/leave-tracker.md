@@ -15,7 +15,7 @@ category: 劳动用工
 
 1. 加载 `leave-tracker` 代理并运行完整工作流。
 
-2. 如果未连接 HRIS 且不存在 `{expert_runtime_dir}/leave-register.yaml`，提示律师上传休假电子表格或使用 `skills/employment-law-playbook/references/commands/log-leave.md` 添加条目。
+2. 如果未连接 HRIS 且不存在 `${PRISMCLAW_PLUGIN_DATA}/leave-register.yaml`，提示律师上传休假电子表格或使用 `skills/employment-law-playbook/references/commands/log-leave.md` 添加条目。
 
 3. 仅对需要行动的休假发出警报。无需处理的休假每行汇总一条。
 

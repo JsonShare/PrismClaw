@@ -100,19 +100,18 @@ def _deps(*, bootstrap: str | None) -> SimpleNamespace:
     )
 
 
-def _request(complexity: str | None):
+def _request():
     return SimpleNamespace(
         session_id="sess-1",
         workspace_id="ws-1",
         agent_id="agent-1",
-        complexity=complexity,
     )
 
 
-def _build(deps, *, complexity, visible=_VISIBLE):
+def _build(deps, *, visible=_VISIBLE):
     return asyncio.run(
         StaticContextBuilder().build(
-            request=_request(complexity),
+            request=_request(),
             deps=deps,
             tree=None,
             tool_workspace_path="/tmp/ws",
@@ -145,30 +144,23 @@ def _patch_catalog():
     )
 
 
-def test_catalogs_identical_across_complexity() -> None:
-    """T1：simple 与 complex 的静态壳字节相同（bootstrap 关闭以隔离变量）。"""
-    skills, agents, require = _patch_catalog()
-    with skills, agents, require:
-        deps = _deps(bootstrap=None)
-        simple = _build(deps, complexity="simple")
-        complex_ = _build(deps, complexity="complex")
+def test_bootstrap_always_loaded() -> None:
+    """T1（bootstrap 维度）：项目约定恒定进入静态壳（D2）。
 
-    assert simple.frozen_result.text == complex_.frozen_result.text
-    assert "<skills>" in simple.frozen_result.text
-    assert "`code_review`" in simple.frozen_result.text
-    assert "`executor`" in simple.frozen_result.text
-
-
-def test_bootstrap_loaded_regardless_of_complexity() -> None:
-    """T1（bootstrap 维度）：simple 轮次同样加载项目约定（D2）。"""
+    bootstrap（AGENTS.md 等项目约定）与 catalogs 同属 semi_stable，不按
+    轮次筛选，故断言其无条件出现在壳内。
+    """
     skills, agents, require = _patch_catalog()
     with skills, agents, require:
         deps = _deps(bootstrap=BOOTSTRAP_TEXT)
-        simple = _build(deps, complexity="simple")
-        complex_ = _build(deps, complexity="complex")
+        built = _build(deps)
 
-    assert BOOTSTRAP_TEXT.strip() in simple.frozen_result.text
-    assert simple.frozen_result.text == complex_.frozen_result.text
+    assert BOOTSTRAP_TEXT.strip() in built.frozen_result.text
+    # 目录内容断言：<skills>/<subagents> 段必须真的按 catalog 渲染，不能只是
+    # 空壳标签——只查标签存在性会漏掉渲染器退化的情形。
+    assert "<skills>" in built.frozen_result.text
+    assert "`code_review`" in built.frozen_result.text
+    assert "`executor`" in built.frozen_result.text
 
 
 def test_shell_reused_for_same_facts() -> None:
@@ -176,8 +168,8 @@ def test_shell_reused_for_same_facts() -> None:
     skills, agents, require = _patch_catalog()
     with skills, agents, require:
         deps = _deps(bootstrap=BOOTSTRAP_TEXT)
-        first = _build(deps, complexity="complex")
-        second = _build(deps, complexity="complex")
+        first = _build(deps)
+        second = _build(deps)
 
     assert first.frozen_result.text == second.frozen_result.text
     assert len(deps.static_shell_cache.entries) == 1
@@ -200,10 +192,9 @@ def test_shell_rebuilt_when_visible_tools_change() -> None:
     skills, agents, require = _patch_catalog()
     with visible_entries, skills, agents, require:
         deps = _deps(bootstrap=BOOTSTRAP_TEXT)
-        with_skill_search = _build(deps, complexity="complex", visible=_VISIBLE)
+        with_skill_search = _build(deps, visible=_VISIBLE)
         without = _build(
             deps,
-            complexity="complex",
             visible=_VISIBLE - {"skill_search"},
         )
 

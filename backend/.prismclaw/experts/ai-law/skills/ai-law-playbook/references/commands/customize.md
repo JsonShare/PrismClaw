@@ -1,26 +1,21 @@
 ---
 name: aig-customize
-description: '引导式定制你的 AI 治理执业档案——在不重新运行完整冷启动访谈的情况下更改某一项。调整风险立场、升级联系人、用例登记册条目、供应商 AI
+description: '引导式定制你的 AI 治理执业档案——更改某一项调整风险立场、升级联系人、用例登记册条目、供应商 AI
   立场、AI 政策承诺、影响评估内部风格或输出路径。当用户说"change my [thing]"、"update my profile"、"edit my
   config"、"tune my playbook"或"customize"时使用。
 
   '
 argument_hint: '[section name, or describe what you want to change]'
 category: AI治理
-customizes: ai-governance-legal
 ---
 
 # 自定义 AI 治理配置
-
-## 读取当前配置
-
-读取 `执业配置文件（请按当前系统指引创建）`（以及上一级的 `{expert_runtime_dir}/company-profile.md`），获取当前自定义配置。如果插件配置不存在或仍包含 `[PLACEHOLDER]` 值，提示用户先运行冷启动访谈。
 
 ## 显示可自定义项
 
 列出所有可自定义项及其当前值：
 
-- **公司/你是谁** — 名称、行业、司法管辖区、阶段、执业设置 *（在所有 12 个 plugin 间共享——更改通过 `company-profile.md` 流转）*
+- **公司/你是谁** — 名称、行业、司法管辖区、阶段、执业设置
 - **监管足迹** — 欧盟 AI 法案、州 AI 法律、范围内的行业监管机构
 - **风险立场** — 保守/中等/激进，每种对分类和 AIA 输出意味着什么
 - **人员** — 治理团队、AI 风险负责人、升级链、审批人
@@ -40,8 +35,6 @@ customizes: ai-governance-legal
 - *风险立场从中等 → 保守：* "我会将更多用例标记为有条件而非已批准，浮现更多 AIA 后续，并建议更保守的供应商 AI 红线。"
 - *添加升级联系人：* "每个路由升级的 skill（`/aig-use-case-triage`、`/vendor-ai-review`、`/aig-reg-gap-analysis`）现在会在相关风险层级上包含此联系人。"
 - *新用例登记册条目：* "`/aig-use-case-triage` 下次运行时将与此条目匹配。现有 AIA 不会重写——如果你想让新立场反映出来，重新运行它们。"
-
-对于共享档案更改（公司名称、行业、司法管辖区、执业设置、阶段）：写入 `{expert_runtime_dir}/company-profile.md` 并注明影响范围。修改后保存。
 
 ## 关闭
 

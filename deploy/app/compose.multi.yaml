@@ -1,15 +1,10 @@
 # PrismClaw 应用 Worker（多 Worker 生产形态）
 #
-# 由 deploy/compose.multi.yaml include；服务名与单实例形态（compose.yaml 的
-# prismclaw）不同，无法互相复用 YAML 锚点，故单实例定义与 worker 定义分开维护。
+# 被 deploy/compose.multi.yaml include。服务名与单实例（app/compose.yaml 的 prismclaw）
+# 不同，YAML 锚点无法跨文件复用，故两套定义分开维护。
 #
-# 与单实例的差异（除服务名/端口外）：
-#   - 走 backend 网络（不加入默认网络），PG/Redis 不对外暴露
-#   - 打开 session/lock/affinity 的 Redis 后端与模块发布版本对齐（多副本必需）
-#   - json-file 日志轮转（按容器名打 tag）
-#
-# Worker 端口 8001/8002/8003 仅绑 127.0.0.1，由宿主机 nginx 反代
-# （参考 deploy/nginx/nginx.conf）。扩缩容见 DEPLOY.md §3.2。
+# 与单实例的差异：backend 网络（PG/Redis 不对外）、Redis 后端与模块版本对齐（多副本必需）、
+# json-file 日志轮转。Worker 端口只绑 127.0.0.1，由宿主机 nginx 反代；扩缩容见 DEPLOY.md §3.2。
 
 x-worker-env: &worker-env
   # ── PostgreSQL ───────────────────────────────────────────────────

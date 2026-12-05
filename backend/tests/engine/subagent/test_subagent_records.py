@@ -239,10 +239,10 @@ async def test_agent_and_run_records_fold_by_fence_then_event_seq() -> None:
 
 
 @pytest.mark.asyncio
-async def test_child_current_history_isolation_and_inherit_only_once() -> None:
+async def test_child_session_history_isolation() -> None:
     store = _store()
     old_parent = await store.create_new_session("parent", "ws", "main")
-    old_entry = await _append_message(
+    await _append_message(
         store,
         old_parent.header.id,
         MessageEntry(id="old-user", parent_id=None, role="user", content="old parent"),
@@ -257,14 +257,14 @@ async def test_child_current_history_isolation_and_inherit_only_once() -> None:
     child = await SubagentPersistence.create(
         store,
         parent_session_id=old_parent.header.id,
-        agent_id="ag:inherit",
+        agent_id="ag:isolated",
         workspace_id="ws",
         task="child task",
-        context_mode="inherit",
+        context_snapshot={"task_goal": "structured goal", "constraints": ["keep isolated"]},
         request_id="req:spawn",
         run_id="ar:spawn",
     )
-    child_key = f"subagent:{old_parent.header.id}:ag:inherit"
+    child_key = f"subagent:{old_parent.header.id}:ag:isolated"
     assert await store.get_current_session_id("parent") == current_parent.header.id
     assert await store.get_current_session_id(child_key) == child.child_session_id
     assert child.tree.header.parent_session == old_parent.header.id
@@ -275,16 +275,13 @@ async def test_child_current_history_isolation_and_inherit_only_once() -> None:
     }
     assert child.child_session_id not in {item.session_id for item in parent_history}
 
+    # 子会话只有任务消息，不含父会话任何内容
     contents = [str(message["content"]) for message in child.rebuild_model_messages()]
-    assert "old parent" in contents
+    assert len(contents) == 1
+    assert "structured goal" in contents[0]
+    assert "child task" in contents[0]
+    assert all("old parent" not in content for content in contents)
     assert all("new parent" not in content for content in contents)
-    inherited = [
-        entry
-        for entry in child.tree.get_branch()
-        if isinstance(entry, MessageEntry) and (entry.metadata or {}).get("kind") == "inherited"
-    ]
-    assert len(inherited) == 1
-    assert inherited[0].metadata == {"kind": "inherited", "source_entry_id": old_entry.id}
 
     await _append_message(
         store,
@@ -294,23 +291,8 @@ async def test_child_current_history_isolation_and_inherit_only_once() -> None:
     cold = await SubagentPersistence.load(store, child.child_session_id)
     assert cold is not None
     cold_contents = [str(message["content"]) for message in cold.rebuild_model_messages()]
-    assert all("late parent" not in content for content in cold_contents)
-    assert len(cold_contents) == len(contents)
+    assert cold_contents == contents
     assert len(cold.get_unacked_user_messages()) == 1
-
-    isolated = await SubagentPersistence.create(
-        store,
-        parent_session_id=current_parent.header.id,
-        agent_id="ag:isolated",
-        workspace_id="ws",
-        task="isolated task",
-        context_mode="isolated",
-        context_snapshot={"task_goal": "structured goal", "constraints": ["keep isolated"]},
-    )
-    isolated_contents = [str(message["content"]) for message in isolated.rebuild_model_messages()]
-    assert len(isolated_contents) == 1
-    assert "structured goal" in isolated_contents[0]
-    assert all("new parent" not in content for content in isolated_contents)
 
 
 @pytest.mark.asyncio
@@ -430,47 +412,3 @@ async def test_custom_subagent_payloads_accept_generic_dicts() -> None:
         {"run_id": "ar:one"},
         {"state": "committed"},
     ]
-
-
-@pytest.mark.asyncio
-async def test_inherited_context_drops_parent_tool_calls() -> None:
-    """继承父会话上下文时不能保留孤立的 tool_calls。"""
-    store = _store()
-    parent = await store.create_new_session("parent-inherit", "ws", "main")
-    await _append_message(
-        store,
-        parent.header.id,
-        MessageEntry(
-            id="parent-assistant",
-            parent_id=None,
-            role="assistant",
-            content="parent did work",
-            tool_calls=[
-                {
-                    "id": "call:p",
-                    "type": "function",
-                    "function": {"name": "read", "arguments": "{}"},
-                }
-            ],
-            metadata={"agent_id": "ag:parent", "run_id": "ar:parent"},
-        ),
-    )
-
-    child = await SubagentPersistence.create(
-        store,
-        parent_session_id=parent.header.id,
-        agent_id="ag:inherit",
-        workspace_id="ws",
-        task="inherit",
-        context_mode="inherit",
-    )
-
-    inherited = [
-        entry
-        for entry in child.tree.get_branch()
-        if isinstance(entry, MessageEntry) and (entry.metadata or {}).get("kind") == "inherited"
-    ]
-    assert len(inherited) == 1
-    assert inherited[0].content == "parent did work"
-    assert inherited[0].tool_calls is None
-    assert inherited[0].tool_call_id is None

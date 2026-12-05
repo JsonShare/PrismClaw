@@ -1,7 +1,7 @@
 # 业务域分包标准范本（demo）
 
 > 适用：`backend/src/subpackages/<domain>` 与 `frontend/subpackages/<domain>`。
-> 本文以 `demo` 为占位域名，给出目录结构、分层契约与实现规范；新增业务域时整体复制本范本，只替换域名与业务内容。当前仓库内**没有**可对照的落地实现：医疗域（`medical`）已于 2026-12-01 移除待重做，法律域（`legal`）只有设计文档。范本本身是唯一依据。
+> 本文以 `demo` 为占位域名，给出目录结构、分层契约与实现规范；新增业务域时整体复制本范本，只替换域名与业务内容。现有落地实现只覆盖前端分包与后端装配层，`api/ services/ persistence/ domain/ deploy/sql/` 五层仍为空——涉及后端分层的部分以本范本为唯一依据。
 >
 > 上位规范：[业务域功能架构规范](./domain-bundle-design.md)。范本只解决“怎么组织代码”，不改变“业务域不含独立 Agent / 专家 / 技能 / 插件”的定位。
 
@@ -309,14 +309,15 @@ export default WorkbenchPage
 ```
 
 - 文件必须保持在分包根目录，不可移入 `src/`。
-- **文件名与导出名固定为 `WorkbenchPage`**，所有域一致，不加域名前缀。分包目录（`subpackages/demo/`）本身已表达域身份；写成 `DemoWorkbenchPage` / `MedicalWorkbenchPage` / `LegalWorkbenchPage` 会让每个域的入口名各不相同，阅读与跨域对比都要多一层翻译。
+- **文件名与导出名固定为 `WorkbenchPage`**，所有域一致，不加域名前缀。分包目录（`subpackages/demo/`）本身已表达域身份；写成 `DemoWorkbenchPage` 会让每个域的入口名各不相同，阅读与跨域对比都要多一层翻译。
 - 该路径与导出名由编译器**按约定推导**，不需要也不允许在 `domains.yaml` 里用 `lazy_import` / `lazy_export` 重复声明。编译器会校验 `<分包>/WorkbenchPage.tsx` 存在，缺失即中断构建并给出明确错误，因此显式声明原本提供的「路径写错就报错」保障并未丢失。
 - 样式只在入口导入一次，避免重复注入。
-- **props 类型必须直接复用核心的 `WorkbenchPageProps`**（来自 `@/domains/registry`），域内不得另起同名副本（旧写法如 `MedicalWorkbenchPageProps`）。宿主只按这一份契约下发 `page` / `pageNonce`，域内复制一份只会两边漂移，且核心新增字段时各域收不到。
+- **props 类型必须直接复用核心的 `WorkbenchPageProps`**（来自 `@/domains/registry`），域内不得另起同名副本（旧写法如 `DemoWorkbenchPageProps`）。宿主只按这一份契约下发 `page` / `pageNonce`，域内复制一份只会两边漂移，且核心新增字段时各域收不到。
 
 ### 5.2 页切换与 URL
 
 - 侧栏下发的 `page` 是唯一上行意图；`pageNonce` 自增表示“重复点击同一项”。
+- **两个 props 都必须逐层透传**：`WorkbenchPage` → `DemoWorkbenchApp` → 页面组件。`pageNonce` 是「重置当前页」的唯一信号，只监听 `page` 会让重复点击被静默丢弃。入口层少解构一个字段，下游逻辑再完整也永不触发（编译期不报错，因为两个字段都是可选的）。
 - 域内切页后调用 `reportDomainPage('demo', key)` 回报，供侧栏高亮。
 - URL 统一写 `?domain=demo&page=<key>`，刷新与深链不丢当前页。
 - 切换域时清理其他域的详情参数，避免被误读为有效详情 ID。
@@ -338,22 +339,22 @@ export default WorkbenchPage
 
 | 档 | 允许 import | 说明 |
 |---|---|---|
-| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*` | 这些就是域与核心的契约面，放心用 |
+| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `apiUrl` / `getAuthToken` | 这些就是域与核心的契约面，放心用 |
 | ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
 | ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth.v1` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
 
-核心存储键同样算契约外的东西。现存 `medical/src/features/consultation/useConsultationChat.ts:103` 与 `medical/src/api/client.ts:32` 都在直读 `localStorage['prismclaw.auth.v1']`，而核心自己也有三处硬编码（`App.tsx:47`、`context/AuthContext.tsx:12`、`stores/tasks.ts:17`）。这是同一类债：应该由核心提供 `getAuthToken()` 门面，双方都改用它。
+核心存储键同样算契约外的东西。核心自己有三处硬编码（`App.tsx:47`、`context/AuthContext.tsx:12`、`stores/tasks.ts:17`），域侧一律改走核心提供的 `getAuthToken()` 门面（`lib/system-adapter.ts`，已实现），不再维护自己的 `api/client.ts`。
 
-**为什么 ❌ 这一档是硬的**：`useUiStore.pendingComposerPrefill` 当前是 `{ text, nonce }`（`stores/ui.ts:204`）。域一旦直接写它，核心把字段改名、搬去别的 store、或加一个必填字段，域侧**不报错、只是不生效**——点了按钮没反应，也没有日志。类型系统只挡得住显式写入，`getState()` 松散赋值和 `as any` 都挡不住。
+**为什么 ❌ 这一档是硬的**：`useUiStore.pendingComposerPrefill` 是核心内部结构，含目标会话、工作区、文件与自动发送等字段。域一旦直接写它，核心把字段改名、搬去别的 store、或加一个必填字段，域侧**不报错、只是不生效**——点了按钮没反应，也没有日志。类型系统只挡得住显式写入，`getState()` 松散赋值和 `as any` 都挡不住。
 
 **⚠️ 这一档指的是什么**：`@/components/chat/ChatInputBox` 看起来是个输入框，其实内部 `ChatInputBox.tsx:196-199` **无条件**订阅核心 store（`activeConvId` / `expertStates[sessionKey]`），并把 `DRAFT_SESSION_KEY` 写死在 `:436/440/468`。域复用它，就隐式依赖了核心 store 的读接口和两个导出常量（`DRAFT_SESSION_KEY`、`EMPTY_EXPERT_STATE`）。
 
 传 `abilitiesEnabled={false}` 只能关掉技能/专家入口（`:634`）和两个目录拉取 effect（`:206/225`），**写路径**确实不可达；但订阅还在——核心换会话会让域里的输入框跟着重渲染，核心改常量名会让域编译失败。
 
-> 2026-12-01 之前 `medical` 域就是这样的用法，该域已移除待重做。现在没有域在用它，这条暂时只是"别人问起时怎么回答"。
+> 曾有域这样用，且因此付出过代价（域被移除后重开，才改为自写受控输入框），不再引入 `ChatInputBox`。
 
-- **当前无域在用**（medical 已移除），先视为待拆项，不急着动；
+- **当前无域在用**，先视为待拆项，不急着动；
 - **新增域不得再引入 `ChatInputBox`**。需要输入框就自己写一个受控组件，或等核心把它拆成"纯受控 InputBox + 外层容器"两半之后再复用；
 - 任何域如果确实要复用一个非叶子组件，必须在域 README 里写明"它内部依赖了什么"，别让下一个人以为是纯展示件。
 
@@ -361,42 +362,75 @@ export default WorkbenchPage
 
 ### 5.6 域 → 核心：交接通道（handoff）
 
-**什么时候用**：域页面收集完内容，需要交给核心的会话/任务页继续执行。典型场景：文书起草页填完 → 去新建任务页生成。
+**什么时候用**：域页面收集完内容，需要交给核心的会话/任务页继续执行。典型场景：页面填完表单 → 去新建任务页生成。
 
 **怎么用**：只调 `@/domains/handoff`。
 
 ```ts
 // frontend/src/domains/handoff.ts —— 核心拥有，与 nav-bus 同构（模块级状态 + 订阅）
-import type { AttachmentBlock } from '../types/chat'
+export type HandoffCompletion =
+  | { status: 'committed'; sessionId: string; workspaceId: string; title: string }
+  | { status: 'failed'; reason: 'skill-load-failed' | 'session-create-failed' }
+  | { status: 'cancelled'; reason: 'superseded' | 'context-changed' }
 
 export interface HandoffPayload {
   domainKey: string                 // 域名，用于日志与排错
   text: string                      // 已组装好的纯文本，核心不改写
-  title?: string                    // 缺省由核心从 text 截断 200
-  attachments?: AttachmentBlock[]   // 只放"上传已完成"的 FileBlock
-  expertId?: string | null          // 核心只校验存在性，不解释语义
-  skillIds?: string[]
-  workspaceId?: string              // 缺省 'default'（不是 'ws_default'）
-  autoSend?: boolean                // 默认 false
+  files?: File[]                    // 域已选好、尚未落盘的文件；核心负责上传
+  workspaceId?: string              // 目标任务工作区；缺省 = 当前工作区
+  expertId?: string | null          // 目标专家
+  skillIds?: string[]               // 预选技能 id
+  autoSend?: boolean                // 为真时落地后直接发送；缺省 false（仅预填）
+  onComplete?: (result: HandoffCompletion) => void // 可选终态回调
 }
 
 /** 域调用：同步返回是否受理，不抛异常 */
-export function submitHandoff(p: HandoffPayload): { accepted: boolean; reason?: string }
+export function submitHandoff(payload: HandoffPayload): HandoffResult  // { accepted, reason? }
 /** 核心调用：一次性取走，取完即清 */
 export function consumeHandoff(): HandoffPayload | null
+/** 域调用：请求核心切到指定工作区并打开会话 */
+export function requestConversationOpen(request: { sessionId: string; workspaceId?: string }): boolean
 ```
 
-**三条硬规则**
+`accepted` 只表示交接已进入队列，不表示会话已创建。核心在建会话并完成提交后调用 `onComplete({ status:'committed', sessionId, workspaceId, title })`；失败或取消时也回调一次。业务域按需保存 `sessionId / workspaceId`，不需要时省略 `onComplete`。
+
+#### 5.6.1 落盘归属：域不落盘（R4 / R5）
+
+| # | 规则 | 违反后果 |
+|---|---|---|
+| R4 | **域不落盘**：域不得调用 `POST /api/files/upload`，也不得自己拼 `FileBlock.path`。文件由核心上传到「会话绑定的工作区」 | 文件落在错误工作区 → 后端按会话工作区解析后读不到 → 模型报 `file not found` |
+| R5 | **域不预先传会话 id**：`HandoffPayload` 不放会话 id；核心建会话成功后通过 `onComplete` 回传 | 域无法预知核心会话 id，硬传必然与实际会话错配 |
+
+**域侧改为「只选择」**：选完文件做本地校验（后缀 / 大小 / 空文件），把 `File` 放进 `files` 交给核心。域内不再有「上传中 / 上传失败 / 重试」三态——上传状态由核心侧呈现。
+
+**核心侧落地时序**（顺序不可调换）：进入 chat → 校验技能 → 按目标工作区建会话 → 原子切工作区/会话/prefill → 上传 → 填内容 → 发送。
+
+- 异步等待期间不提前切工作区，避免工作区回落 effect 清掉旧会话导致假取消；
+- 建会话必须在上传前：上传要带 `session_id` 才能落进**本会话**的 inbox，否则落到后端自动创建的临时会话；
+- 提交点在同一同步调用栈内切工作区、写会话和 prefill，之后才允许上传；
+- 上传与 `chat.send` 的工作区必须与会话绑定的相同，否则后端直接拒绝本轮。
+
+**交接事务必须可取消**：等待技能/建会话接口期间，用户切工作区、切会话、离开 chat 或发起新交接，旧交接立即失效。核心内部 prefill 绑定目标 `conversationId + workspaceId`，防止滞留载荷误发到无关会话。
+
+**`autoSend` 已实现。** 域可传 `autoSend: true` 要求落地后直接发送；缺省为 `false`（仅预填）。核心 `ChatArea` 复用普通附件入口 `addFiles`，并通过发送按钮同一个 `submit` 发送。WS 未就绪时自动发送预填不消费，就绪后再应用。
+
+**五条硬规则**
 
 | # | 规则 | 违反后果 |
 |---|---|---|
 | R1 | 域只调 `submitHandoff`，不 import 任何 store/context | 核心重构即静默失效 |
-| R2 | `consumeHandoff` 一次性；消费方（`ChatPage`）的本地副本也必须清 | 二次预填：`ChatPage.tsx:134` 的本地副本只 set 不清，`ChatSection` 以 `key={activeConvId ?? 'landing'}`（`:1243`）重挂载后 `ChatArea:716-720` 会再 `setInput` 一次 |
-| R3 | `autoSend` 前校验连接就绪（`wsState === 'ready'`），否则降级为预填并提示 | `useConversationController.ts:169-188` 未就绪时直接 `return`，消息不发、只有 toast，用户看到"跳走了却什么都没发生" |
+| R2 | `consumeHandoff` 一次性；落地载荷只能有一份，应用后清空 | 二次预填或滞留误投 |
+| R3 | `autoSend` 必须走普通发送链路；WS 未就绪时不得伪造“已发送” | 本地假消息、真实任务未执行 |
+| R4 | **域不落盘**：不得上传文件或拼 `FileBlock.path` | 工作区错配 → `file not found` |
+| R5 | **域不预先传会话 id**；需要时从 `onComplete` 获取 | 域硬传会话 id 必然错配 |
 
-**不放进去的东西**：模板结构、槽位元数据、文书类型枚举、模型与提示词、富文本样式、附件二进制、会话 ID。核心只吃纯文本 + 文件引用，其余都是域的编辑期概念。
+**不放进去的东西**：模板结构、槽位元数据、业务类型枚举、模型与提示词、富文本样式、附件**二进制**、预先猜测的会话 ID。核心只吃纯文本 + `File` 引用，其余都是域的编辑期概念；会话 ID 只由核心在建会话成功后回传。
 
-**什么时候升级成带版本的正式协议**：出现第二个消费域、或核心需要独立发版时。届时把 `HandoffPayload` 升级为带 `apiVersion` / `kind` 坐标 + 协商报告的协议，改的是同一个文件，不是推倒重来。**在此之前不要提前造协商层**——只有一个实现方时，版本号和协商表都是空转。
+> `files` 是浏览器内存对象，不经网络、不入库、不落盘；二进制由域→核心→后端单向上传。handoff / prefill 不再保留 `attachments` 字段。消息协议中的 `AttachmentBlock[]` 与「我的文件引用」的 `kind:'ref'` 是其它链路，不属于 handoff。
+
+**什么时候升级成带版本的正式协议**：出现第二个消费域、或核心需要独立发版时。届时把 `HandoffPayload` 升级为带 `apiVersion` / `kind` 坐标 + 协商报告的协议。**在此之前不要提前造协商层。**
+
+> 时序依据与验收标准见上位规范 [业务域功能架构规范](./domain-bundle-design.md) §5.2。
 
 ### 5.7 域内交互归属
 
@@ -411,7 +445,7 @@ export function consumeHandoff(): HandoffPayload | null
 
 | 对象 | 规则 | 示例 |
 |---|---|---|
-| 域名 | 小写单词，无连字符 | `demo`、`medical`、`legal` |
+| 域名 | 小写单词，无连字符 | `demo`、`shop` |
 | Python 类 | `<Domain><Role>` | `DemoBundle`、`DemoStore`、`DemoItemService` |
 | 路由前缀 | `/api/<domain>/<resource>` | `/api/demo/items` |
 | 数据表 | `pc_<domain>_<entity>` | `pc_demo_items` |
@@ -469,8 +503,9 @@ export function consumeHandoff(): HandoffPayload | null
 - [ ] 前端入口仍在分包根目录，样式只导入一次。
 - [ ] 页切换同时更新 URL 并调用 `reportDomainPage`。
 - [ ] 域分包内无 `@/stores`、`@/context` 的 import；若复用了内部依赖 store 的组件（如 `ChatInputBox`），已在 README 写明。
+- [ ] 取 token 只经 `getAuthToken()`，全文无 `localStorage['prismclaw.*']`。
 - [ ] 需要交给核心页面执行的内容走 `submitHandoff`，未直接写核心 store。
-- [ ] `autoSend` 分支校验了连接就绪，未就绪时降级为预填。
+- [ ] 若接 `autoSend`：走发送按钮同一链路，不在预填层另判连接状态（见 §5.6 R3）。
 - [ ] 无第八节禁止清单中的任何目录或接口。
 - [ ] `enabled: false` 时构建不报错，`enabled: true` 时菜单与页面正常出现。
 

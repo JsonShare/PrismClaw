@@ -17,7 +17,6 @@ category: 监管合规
 
 # /regulatory-incoming-letter
 
-1. 读 `执业配置文件（请按当前系统指引创建）` → 公司画像、escalation_path、归口部门联系人
 2. 用下面的 7 阶段工作流
 3. 录入（OCR + 字段抽取）→ 自动归类（6 分法）→ 按类处置 → 任务派发 → 进度跟踪 → 上报材料汇总 → 闭环
 4. 关键截止日自动锁到监管要求回复期前的内部缓冲日期（默认 5 个工作日）
@@ -86,7 +85,7 @@ reg-feed-watcher 可能会捕获到"金管总局自查工作函"等普遍性通�
 
 ### 1.3 抽取结果保存
 
-抽取后落地为结构化 YAML 文件到 `{expert_runtime_dir}/incoming-letters/<letter-id>/letter.yaml`，附原始扫描件 / 文本副本到同目录。
+抽取后落地为结构化 YAML 文件到 `${PRISMCLAW_PLUGIN_DATA}/incoming-letters/<letter-id>/letter.yaml`，附原始扫描件 / 文本副本到同目录。
 
 `letter-id` 命名建议：`YYYY-MM-DD-<监管缩写>-<文号尾号>`，例如 `2026-05-25-金管沪-XX`。
 
@@ -201,7 +200,7 @@ reg-feed-watcher 可能会捕获到"金管总局自查工作函"等普遍性通�
 
 ## 第 4 步：任务派发（拆解为 inspection-task）
 
-将函件要求事项拆解为 N 条 `inspection-task` 类型的整改事项，写入 `{expert_runtime_dir}/gap-tracker.yaml`：
+将函件要求事项拆解为 N 条 `inspection-task` 类型的整改事项，写入 `${PRISMCLAW_PLUGIN_DATA}/gap-tracker.yaml`：
 
 ```yaml
 gaps:
@@ -437,7 +436,7 @@ gaps:
 | 配置项缺失 | 行为 |
 |---|---|
 | `escalation_path` 未配置 | 重大动作确认环节降级为通用提示，不路由到具体角色 |
-| 政策库索引未填写归口部门 | `inspection-task` 派不到 `task_owner`，标"未跟进"，由冷启动访谈流程引导用户填 |
+| 政策库索引未填写归口部门 | `inspection-task` 派不到 `task_owner`，标"未跟进" |
 | 关键截止日未识别（监管函件中文表述含糊） | **停下来问用户**，不擅自补 |
 
 ---

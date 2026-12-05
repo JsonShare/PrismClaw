@@ -42,14 +42,6 @@ def context_snapshot_json_schema() -> dict[str, Any]:
                 "type": "array",
                 "items": {"type": "string"},
             },
-            "system_prompt_section_names": {
-                "type": "array",
-                "items": {"type": "string"},
-            },
-            "system_prompt_cache_break_sections": {
-                "type": "array",
-                "items": {"type": "string"},
-            },
             "active_skill_name": {"type": "string"},
             "invoked_skill_names": {
                 "type": "array",
@@ -141,8 +133,6 @@ def build_context_snapshot(
             *(_runtime_refs(parent_ctx)),
         ]
     )
-    system_prompt_section_names = _system_prompt_section_names(parent_ctx)
-    system_prompt_cache_break_sections = _system_prompt_cache_break_sections(parent_ctx)
     active_skill_name = _active_skill_name(parent_ctx)
     invoked_skill_names = _invoked_skill_names(parent_ctx)
     prior_evidence = _collect_prior_evidence(session_state)
@@ -155,8 +145,6 @@ def build_context_snapshot(
         constraints=constraints,
         open_questions=open_questions,
         artifact_refs=artifact_refs,
-        system_prompt_section_names=system_prompt_section_names,
-        system_prompt_cache_break_sections=system_prompt_cache_break_sections,
         active_skill_name=active_skill_name,
         invoked_skill_names=invoked_skill_names,
     )
@@ -183,15 +171,6 @@ def render_context_snapshot(snapshot: SubagentContextSnapshot) -> str:
             for key, value in ev.domain_extensions.items():
                 lines.append(f"  {key}: {value}")
         lines.append("</prior_evidence>")
-    lines.extend(
-        _render_section("system_prompt_section_names", snapshot.system_prompt_section_names)
-    )
-    lines.extend(
-        _render_section(
-            "system_prompt_cache_break_sections",
-            snapshot.system_prompt_cache_break_sections,
-        )
-    )
     if snapshot.active_skill_name:
         lines.extend(_render_section("active_skill_name", [snapshot.active_skill_name]))
     lines.extend(_render_section("invoked_skill_names", snapshot.invoked_skill_names))
@@ -366,34 +345,6 @@ def _runtime_refs(ctx: ToolContext) -> list[str]:
         if isinstance(raw, str) and raw:
             refs.append(f"ledger:{raw}")
     return refs
-
-
-def _system_prompt_section_names(ctx: ToolContext) -> list[str]:
-    raw = ctx.system_prompt_sections
-    if not isinstance(raw, dict):
-        return []
-    names: list[str] = []
-    for key in ("static_sections", "dynamic_sections"):
-        values = raw.get(key)
-        if not isinstance(values, list):
-            continue
-        for item in values:
-            if not isinstance(item, dict):
-                continue
-            name = item.get("name")
-            if isinstance(name, str) and name.strip():
-                names.append(name.strip())
-    return _dedupe(names)
-
-
-def _system_prompt_cache_break_sections(ctx: ToolContext) -> list[str]:
-    raw = ctx.system_prompt_sections
-    if not isinstance(raw, dict):
-        return []
-    sections = raw.get("cache_break_sections")
-    if not isinstance(sections, list):
-        return []
-    return _dedupe([item for item in sections if isinstance(item, str)])
 
 
 def _active_skill_name(ctx: ToolContext) -> str | None:

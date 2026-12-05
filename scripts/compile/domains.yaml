@@ -1,7 +1,7 @@
 # PrismClaw 业务域注册表 —— 唯一真实来源
 #
 # 编译：node scripts/compile/domains-registry.mjs
-#   产出前端侧栏 / 懒加载映射、各域 _manifest_generated.py、能力开关表与部署 env。
+#   产出前端侧栏 / 懒加载映射、各域 _manifest_generated.py 与部署 env。
 # 裁剪：把 enabled 改为 false，或构建时传 PRISMCLAW_DOMAINS=<域>。
 # 新增：在 domains 下加条目，并在 backend/src/subpackages/<域> 与 frontend/subpackages/<域> 建分包。
 #
@@ -12,6 +12,52 @@
 # 可选文件（按约定自动识别，存在即加载）：
 #   <前端分包>/suggestions.json   空态「试一试」案例；不存在时该域回落默认池
 
-# 当前无启用域。医疗域（medical）已于 2026-12-01 移除、待重做，
-# 原条目与前端分包见备份：/Users/json/Desktop/100/未命名文件夹 2
-domains: {}
+domains:
+  medical:
+    enabled: true
+    label: 医疗工作台
+    backend_path: backend/src/subpackages/medical
+    frontend_path: subpackages/medical
+    menus:
+      - key: translate
+        label: 医学翻译
+        group: 临床业务
+        icon: languages
+        icon_asset: assets/icons/translate.svg
+      - key: record
+        label: 智能病历
+        group: 临床业务
+        icon: file-heart
+        icon_asset: assets/icons/record.svg
+
+  legal:
+    enabled: true
+    label: 法律工作台
+    backend_path: backend/src/subpackages/legal
+    frontend_path: subpackages/legal
+    # 菜单平铺到系统左侧栏（SidebarNav 按 group 分组渲染，单菜单域同样渲染菜单行）。
+    # icon       ：逻辑图标名，只写入后端 manifest（协议字段，其他端可能用）。
+    # icon_asset ：前端侧栏图片，路径相对本域前端分包（frontend/subpackages/<域>/），
+    #              24×24 单色透明底 SVG/PNG；构建期以 ?url 引入并哈希，侧栏用 CSS mask
+    #              渲染，跟随文字颜色（普通/悬停/选中自动变色）。
+    menus:
+      - key: draft
+        label: 文书起草
+        group: 法律业务
+        icon: file-text
+        icon_asset: assets/icons/draft.svg
+      - key: contract_review
+        label: 合同审查
+        group: 法律业务
+        icon: file-search
+        icon_asset: assets/icons/contract-review.svg
+      - key: tools
+        label: 常用工具
+        group: 法律业务
+        icon: calculator
+        icon_asset: assets/icons/tools.svg
+      - key: knowledge
+        label: 法律知识库
+        group: 法律业务
+        icon: book-open
+        icon_asset: assets/icons/knowledge.svg

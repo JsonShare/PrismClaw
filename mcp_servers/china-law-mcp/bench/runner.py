@@ -16,7 +16,6 @@ import os
 import queue
 import statistics
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -230,7 +229,6 @@ def main() -> None:
                                                   "clientInfo": {"name": "bench", "version": "1"}})
         dt_list, r_list = c.call("tools/list")
         dt_first, r_first = c.call("tools/call", {"name": "list_jurisdictions", "arguments": {}})
-        ok = r_init is not None and not is_err(r_first)
         cold_connect.append(dt_init + dt_list)
         cold_first_tool.append(dt_first)
         print(f"  cold[{i}] connect={dt_init+dt_list:.2f}s list_jurisdictions={dt_first:.2f}s err={is_err(r_first)}", flush=True)
@@ -298,8 +296,8 @@ def write_report(out: dict) -> None:
     lines = []
     lines.append("# china-law-mcp 检索效率与准确度测试报告\n")
     lines.append(f"- 生成时间: {out['meta']['ts']}")
-    lines.append(f"- 被测对象: `python -m china_law_mcp`（conda env `pyclaw`，stdio JSON-RPC，vendored global-law server）")
-    lines.append(f"- 语料: `~/.prismclaw/database/global-law` + `china-law`（独立克隆，symlink 到 `china/national/acts`）")
+    lines.append("- 被测对象: `python -m china_law_mcp`（conda env `pyclaw`，stdio JSON-RPC，vendored global-law server）")
+    lines.append("- 语料: `~/.prismclaw/database/global-law` + `china-law`（独立克隆，symlink 到 `china/national/acts`）")
     lines.append(f"- 管辖范围: `{out['meta'].get('jurisdiction')}`（GLOBAL_LAW_JURISDICTIONS=china）")
     lines.append(f"- 单调用超时阈值: {out['meta']['per_call_timeout_s']}s（服务端内部 GIT_TIMEOUT=120s；backend mcp.json call_timeout=100s）")
     lines.append("")
@@ -312,7 +310,7 @@ def write_report(out: dict) -> None:
     lines.append(f"- 准确度: **{acc_sum['passed']}/{acc_sum['total']} 通过（{acc_sum['pass_rate']*100:.0f}%）**")
     slow = [(k, v["timings"]["max_s"]) for k, v in lat.items() if v["timings"]["max_s"] and v["timings"]["max_s"] > 100]
     if slow:
-        lines.append(f"- ⚠️ 超过 backend 100s 调用超时的工具: " + ", ".join(f"`{k}`(max {m}s)" for k, m in slow))
+        lines.append("- ⚠️ 超过 backend 100s 调用超时的工具: " + ", ".join(f"`{k}`(max {m}s)" for k, m in slow))
     lines.append("")
 
     lines.append("## 2. 检索效率（延迟）\n")
@@ -381,7 +379,7 @@ def write_report(out: dict) -> None:
     lines.append(f"cd {PROJECT}")
     lines.append("conda run --no-capture-output -n pyclaw python mcp_servers/china-law-mcp/bench/runner.py")
     lines.append("```")
-    lines.append(f"- 原始数据: `mcp_servers/china-law-mcp/bench/results/bench_results.json`")
+    lines.append("- 原始数据: `mcp_servers/china-law-mcp/bench/results/bench_results.json`")
     lines.append("")
 
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")

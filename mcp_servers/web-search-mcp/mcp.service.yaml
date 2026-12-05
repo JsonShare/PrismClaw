@@ -1,8 +1,8 @@
 # Web 检索 MCP 服务的容器自描述。
 #
 # scripts/gen-mcp-services.py 扫描 mcp_servers/*/mcp.service.yaml，生成本文件对应的
-# 三份产物：deploy/mcp-servers/compose.generated.yaml（容器定义）、
-# deploy/mcp-servers/deps.single.yaml（app 的 depends_on）、
+# 三份产物：deploy/mcp/compose.generated.yaml（容器定义）、
+# deploy/mcp/deps.single.yaml（app 的 depends_on）、
 # deploy/app/configs/mcp.prod.json（生产连接器注册表）。
 # 新增 MCP 只需三步：建目录、写 Dockerfile、写这个文件，然后 `make mcp-scan`。
 

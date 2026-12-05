@@ -96,7 +96,6 @@ class SubagentResultItem(BaseModel):
 
 class SubagentEnvelopeArtifact(BaseModel):
     execution_mode: str | None = None
-    context_mode: str | None = None
     fork_status: str | None = None
     agent_name: str | None = None
     agent_source: str | None = None

@@ -21,7 +21,7 @@ category: 公司法务
    - `--report`：模式 3 — 生成状态报告
    - `--update`：模式 4 — 手动更新或解析上传的状态文件
    - `--export`：模式 5 — CSV 或表格导出
-5. 读/写 `{expert_runtime_dir}/deals/[code]/integration-tracker.yaml`。
+5. 读/写 `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/integration-tracker.yaml`。
 6. 任何写入后：显示变更摘要并浮现任何新标志。
 
 ---
@@ -38,7 +38,7 @@ category: 公司法务
 
 ## 跟踪器文件
 
-位于 `{expert_runtime_dir}/deals/[code]/integration-tracker.yaml`。读取 `deal-context.md` 获取交易代码、目标名称、关闭日期和交易主管。如果 `closing-checklist.yaml` 存在，从中继承任何交易后项目。
+位于 `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/integration-tracker.yaml`。读取 `deal-context.md` 获取交易代码、目标名称、关闭日期和交易主管。如果 `closing-checklist.yaml` 存在，从中继承任何交易后项目。
 
 ```yaml
 # integration-tracker.yaml
@@ -147,9 +147,9 @@ contracts:
 
 ### 步骤 1：加载交易上下文
 
-读取 `{expert_runtime_dir}/deals/[code]/deal-context.md`。如果未找到：询问交易代码名、目标公司、关闭日期、交易主管和外部律师。如果 deal-context.md 不存在则写入它。
+读取 `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/deal-context.md`。如果未找到：询问交易代码名、目标公司、关闭日期、交易主管和外部律师。如果 deal-context.md 不存在则写入它。
 
-读取 `{expert_runtime_dir}/deals/[code]/closing-checklist.yaml`（如果存在）。任何标记为交易后的项目都成为第 1 天或第 30 天的工作计划项目（从 closing-checklist 继承状态）。
+读取 `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/closing-checklist.yaml`（如果存在）。任何标记为交易后的项目都成为第 1 天或第 30 天的工作计划项目（从 closing-checklist 继承状态）。
 
 ### 步骤 2：读取交易输入
 
@@ -163,7 +163,7 @@ contracts:
 > - 交易摘要或条款清单（给我关键经济条款和时间表）
 > - 来自外部律师的整合待办事项或交易后检查清单
 > - 现有工作计划或整合跟踪器（我将导入并从中继续）
-> - 关闭检查清单——如果由 M&A 冷启动 skill 生成，我将从 `{expert_runtime_dir}/deals/[code]/closing-checklist.yaml` 自动继承它
+> - 关闭检查清单——如果由 M&A 冷启动 skill 生成，我将从 `${PRISMCLAW_PLUGIN_DATA}/deals/[code]/closing-checklist.yaml` 自动继承它
 > - 仅必要同意列表（如果购买协议由外部律师持有）
 >
 > **如果你没有任何书面内容：** 用简单语言告诉我交易——谁被收购、何时关闭、主要开放项目是什么——我将从标准的第 1/30/90/180 天工作计划构建一个入门跟踪器，供你编辑。

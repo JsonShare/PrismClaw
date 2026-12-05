@@ -1,0 +1,57 @@
+{
+  "name": "translation-med",
+  "version": "1.0.0",
+  "description": "Translates and proofreads medical materials between Chinese and English, keeping numbers, structure and uncertainty intact.",
+  "agents": [
+    "./agents/translation-med.md"
+  ],
+  "skills": [
+    "./skills/medical-translation"
+  ],
+  "expertType": "agent",
+  "agentName": "translation-med",
+  "displayName": {
+    "en": "Medical Translation Expert",
+    "zh": "医学翻译专家"
+  },
+  "profession": {
+    "zh": "医学翻译与术语管理",
+    "en": "Medical Translation & Terminology"
+  },
+  "displayDescription": {
+    "zh": "医学资料的中英互译、术语统一与译文审校，覆盖论文、指南、药品说明书、器械说明书与患者材料。",
+    "en": "Translates and proofreads medical materials between Chinese and English, unifying terminology across papers, guidelines, labels and patient materials."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "med-language",
+  "tags": [
+    {
+      "zh": "医学翻译",
+      "en": "Medical Translation"
+    },
+    {
+      "zh": "术语统一",
+      "en": "Terminology"
+    },
+    {
+      "zh": "译文审校",
+      "en": "Proofreading"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "把这份说明书翻成英文，剂型统一用 tablet，商品名不译。",
+      "en": "Translate this label into English; use 'tablet' for dosage form and leave brand names untranslated."
+    },
+    {
+      "zh": "校对这段译文的术语与数字，逐条给出原文片段与修订建议。",
+      "en": "Proofread the terminology and numbers in this translation, citing the source fragment for each fix."
+    },
+    {
+      "zh": "把这篇论文摘要翻成中文，保留统计量与原单位。",
+      "en": "Translate this paper abstract into Chinese, keeping statistics and original units."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "医学翻译"
+}

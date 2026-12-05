@@ -170,7 +170,7 @@ async def _init_user_store(
             app.state.web_deps.user_repository = repo
     except Exception:
         logger.exception(
-            "user store init failed (DB unreachable); falling back to config-based "
+            "user store init failed; falling back to config-based "
             "users (auth uses backend/configs/server.yaml and will not persist changes)."
         )
         store = _build_default_store(
@@ -672,6 +672,24 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # ── Web user store (DB-backed, replaces config users[]) ─────────────
         await _init_user_store(app, settings, redis_client, session_factory)
 
+        # ── 消息中心（公告 + 已读状态，PostgreSQL）──────────────────────────
+        # web_deps 由 assembly 在更早阶段构建，此处补挂 store；失败不阻断启动，
+        # 消息中心是辅助入口，接口会返回 503 而不是让整个 web 渠道起不来。
+        try:
+            from prismclaw.persistence.notification.factory import create_notification_store
+            from prismclaw.persistence.notification.store import init_schema as _notif_init
+
+            await _notif_init(app.state.db_engine)
+            notification_store = create_notification_store(session_factory)
+            app.state.notification_store = notification_store
+            _wd_notif = getattr(app.state, "web_deps", None)
+            if _wd_notif is not None:
+                _wd_notif.notification_store = notification_store
+            logger.info("Notification store initialised (backend=postgresql).")
+        except Exception:
+            logger.exception("Notification store init failed — /api/notifications will 503")
+            app.state.notification_store = None
+
         # ── Trajectory audit tables (PostgreSQL) ───────────────────────────
         try:
             from prismclaw.persistence.trajectory.pg_persistence import PgTrajectoryPersistence
@@ -707,7 +725,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 pass
         except Exception:
             logger.exception(
-                "trajectory audit table init failed (DB unreachable); "
+                "trajectory audit table init failed; "
                 "trajectory will operate in degraded mode."
             )
             app.state.trajectory_persistence = None

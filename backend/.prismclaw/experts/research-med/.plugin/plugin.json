@@ -1,7 +1,7 @@
 {
   "name": "research-med",
   "version": "1.0.0",
-  "description": "Builds search strategies and review outlines, designs study protocols and statistics plans, runs statistics and figures, drafts manuscripts and grant outlines, translates medical text, and lists ethics tasks.",
+  "description": "Builds search strategies and review outlines, designs study protocols and statistics plans, runs statistics and figures, drafts manuscripts and grant outlines, and lists ethics tasks.",
   "agents": [
     "./agents/research-med.md"
   ],
@@ -16,7 +16,6 @@
     "./skills/medical-manuscript-writing",
     "./skills/medical-ppt",
     "./skills/medical-scientific-figures",
-    "./skills/medical-translation",
     "./skills/nature-reviewer",
     "./skills/scientific-brainstorming",
     "./skills/epidemiologist-analyst",

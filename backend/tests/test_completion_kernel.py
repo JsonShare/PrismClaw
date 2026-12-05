@@ -1,4 +1,4 @@
-"""CompletionKernel / BudgetGuard / RecoveryPolicy 决策表。
+"""CompletionKernel / BudgetPolicy / RecoveryPolicy 决策表。
 
 只断言新路径：预算 → 恢复 → 契约 → 准则 → 修复额度。
 准则评估用真实 ``ArtifactScanner``（临时目录），不桩化文件系统。
@@ -11,15 +11,21 @@ from pathlib import Path
 
 import pytest
 
+from prismclaw.engine.execution.checkpoint.models import LoopState
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner
+from prismclaw.engine.execution.control.budget import (
+    BudgetConfig,
+    BudgetPhase,
+    BudgetPolicy,
+    BudgetSignal,
+    BudgetState,
+)
 from prismclaw.engine.execution.control.completion import (
     CompletionContract,
     CompletionReviewer,
     Criterion,
 )
 from prismclaw.engine.execution.control.kernel import (
-    Budget,
-    BudgetGuard,
     CompletionKernel,
     CompletionState,
     Decision,
@@ -33,20 +39,16 @@ def _kernel(
     root: Path,
     *,
     contract: CompletionContract | None,
-    max_iterations: int = 0,
+    max_steps: int | None = None,
+    steps_spent: int = 0,
     limit: int = 3,
     chain: tuple[str, ...] = (),
 ) -> CompletionKernel:
     return CompletionKernel(
         state=CompletionState(contract=contract),
         reviewer=CompletionReviewer(ArtifactScanner(root)),
-        budget=BudgetGuard(
-            Budget(
-                max_iterations=max_iterations,
-                run_deadline_s=0.0,
-                run_started=0.0,
-            )
-        ),
+        budget=BudgetPolicy(BudgetConfig(max_steps=max_steps)),
+        loop_state=LoopState(steps_spent=steps_spent),
         recovery=RecoveryPolicy(limit=limit, chain=chain),
     )
 
@@ -76,25 +78,23 @@ def _evidence(path: str) -> list[EvidenceRecord]:
 
 
 def test_budget_iterations_terminates_before_completion(tmp_path: Path) -> None:
-    kernel = _kernel(tmp_path, contract=None, max_iterations=5)
+    kernel = _kernel(tmp_path, contract=None, max_steps=5, steps_spent=5)
     decision = kernel.decide(LoopEvent(site="preflight", iteration=5))
     assert (decision.verdict, decision.code) == ("TERMINATE", "budget_iterations")
 
 
-def test_budget_warning_threshold_not_terminating() -> None:
-    guard = BudgetGuard(
-        Budget(
-            max_iterations=5,
-            run_deadline_s=0.0,
-            run_started=0.0,
-        )
-    )
-    assert guard.warn(iteration=4) is None
-    assert guard.warn(iteration=5) == "budget_iterations"
+def test_budget_near_limit_is_signal_not_termination() -> None:
+    """90% 只发信号，不改变裁决——终止只看剩余量为 0。"""
+    policy = BudgetPolicy(BudgetConfig(max_steps=20))
+    # 18/20 = 90% 已到预警线，但 turns_left=2 尚未进入最后一轮。
+    state = BudgetState.of(LoopState(steps_spent=18))
+    decision = policy.evaluate(state, phase=BudgetPhase.DECIDE, now=0.0)
+    assert decision.should_stop is False
+    assert decision.signals == (BudgetSignal.RUN_BUDGET_NEAR_LIMIT,)
 
 
-def test_budget_zero_iterations_never_fires(tmp_path: Path) -> None:
-    kernel = _kernel(tmp_path, contract=None, max_iterations=0)
+def test_budget_unlimited_never_fires(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None, max_steps=None, steps_spent=999)
     for iteration in (0, 10, 999):
         assert kernel.decide(LoopEvent(site="post", iteration=iteration)).verdict == "PROCEED"
 
@@ -173,7 +173,7 @@ def test_verdict_metric_labels_use_wire_code(tmp_path: Path) -> None:
     """``TerminalReason`` 是 str 枚举：指标标签不得带 ``TerminalReason.`` 前缀。"""
     from prismclaw.engine.foundation.metrics import snapshot
 
-    kernel = _kernel(tmp_path, contract=None, max_iterations=1)
+    kernel = _kernel(tmp_path, contract=None, max_steps=1, steps_spent=1)
     kernel.decide(LoopEvent(site="preflight", iteration=1))
 
     keys = [key for key in snapshot()["counters"] if key.startswith("completion.verdict_total")]

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     )
     from prismclaw.schema.config.config import SubAgentConfig
     from prismclaw.schema.llm.types import LLMClient
-    from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
+    from prismclaw.schema.storage.storage_types import MemoryStore
 
 
 class _InstanceBase:
@@ -42,7 +42,6 @@ class _InstanceBase:
     _llm: LLMClient
     _settings: SubAgentConfig
     _memory_store: MemoryStore | None
-    _session_store: SessionStore | None
     _audit: logging.Logger
     _default_model: str | None
     _channel: str
@@ -50,7 +49,6 @@ class _InstanceBase:
     _is_fork: bool
     _tool_timeout_s: float
     _run_context: SubagentRunContext | None
-    _status: str
     _mcp_servers: list[Any]
     _registered_hooks: list[Any]
     _task: str | None
@@ -63,7 +61,7 @@ class _InstanceBase:
     _model_used: str | None
 
     # Defined in ContextMixin — declared here for cross-mixin type resolution
-    async def _build_context(
+    def _build_messages(
         self,
         task: str,
         context_snapshot: SubagentContextSnapshot | dict[str, Any] | None,
@@ -84,7 +82,6 @@ class _InstanceBase:
         *,
         parent_ctx: ToolContext,
         task: str,
-        manifest: AgentManifest,
     ) -> str:
         raise NotImplementedError
 

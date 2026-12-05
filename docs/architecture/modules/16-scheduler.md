@@ -223,7 +223,7 @@ await _run_chat(state, msg, app.state.web_deps.web_settings)
 - 摘除工具只保证模型「**不能**」提问；「**不想**」提问由 `runtime_strategy_notes` 注入的行为契约承担（不提问 / 不等待确认 / 信息缺失按最优推荐先执行 / 结果里单列「本次采用的假设」与「需要你确认或补充的项」）
 - 任务状态在 bootstrap 后恒为 `executing`：风险确认门已随 `baseline_risk` 一起删除，无人值守与有人值守在「是否会停下等人」上没有分叉；`awaiting_confirmation` 仍由恢复探针单独产生
 - 定时任务不设专用工具策略（`CronToolPolicy` / `max_tool_calls_per_run` / 轮次上限 / 交付物兜底落盘），统一由核心引擎的通用机制约束
-- 调度层仍不设执行超时，理由变得更强而非更弱：不进入 HITL 之后 `hard_at`（run budget 600s）不再被 `_deduct_wait_time_from_budget` 推后，run 必然在有限时间内落终态，无需第二套 deadline
+- 调度层仍不设执行超时，理由变得更强而非更弱：不进入 HITL 之后 run 时钟（`loop_state.started_at`，`agent.budget` 的硬上限）不再被 `_deduct_wait_time_from_budget` 推后，run 必然在有限时间内落终态，无需第二套 deadline
 
 ## 关键数据流
 

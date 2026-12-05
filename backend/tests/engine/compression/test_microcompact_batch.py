@@ -187,7 +187,6 @@ async def test_prepare_turn_compaction_branch_calls_boundary_hook(monkeypatch):
         deps=deps,
         tree=SimpleNamespace(),
         static_result=static_result,
-        include_l1_memory=True,
         attachment_guidance=None,
         query_loop_state=qls,
         compression_runtime=runtime,

@@ -24,6 +24,7 @@ from prismclaw.engine.toolkit.builtin.task_tools import (
     AskUserQuestionTool,
     DeclareBlockedTool,
 )
+from prismclaw.engine.toolkit.document.document_patch import DocumentPatchTool
 from prismclaw.engine.toolkit.file.present_files import PresentFilesTool
 from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.memory.goal_tools import GoalTool
@@ -49,6 +50,7 @@ def register_builtin_tools(
     registry.register(AskUserQuestionTool())
     registry.register(DeclareBlockedTool())
     registry.register(PresentFilesTool(resolver))
+    registry.register(DocumentPatchTool())
     registry.register(TodoWriteTool())
     registry.register(GoalTool())
     if expert_registry is not None and capability_catalog is not None:

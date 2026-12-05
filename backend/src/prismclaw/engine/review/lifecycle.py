@@ -1,5 +1,8 @@
 """Blob lifecycle (garbage collection) for the file-review subsystem.
 
+Also sweeps PrismDoc ``documents/<docId>/`` directories by ``meta.state``
+(see :func:`gc_documents`); both passes share the same ``dry_run`` contract.
+
 Both review ledgers write content-addressed blobs under
 ``<workspace>/.work/audit/edits/blobs``:
 
@@ -25,11 +28,15 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import time
+from datetime import datetime, timezone
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -197,13 +204,92 @@ def gc_blobs(
     return report
 
 
+def _doc_age_seconds(meta: dict[str, Any]) -> float | None:
+    """PrismDoc.meta.updatedAt → 秒龄；无法解析返回 None（保留，不误删）。"""
+    raw = meta.get("updatedAt")
+    if not isinstance(raw, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return time.time() - dt.timestamp()
+
+
+def gc_documents(
+    workspace_base: Path,
+    *,
+    dry_run: bool = True,
+    older_than_days: int = 30,
+) -> GcReport:
+    """按 ``PrismDoc.state`` 回收 ``documents/<docId>/`` 目录。
+
+    布局为 ``<base>/web_<user>/<ws>/sessions/<sid>/documents/<docId>/meta.json``
+    （方案 §3.6）。只回收 ``state == "deleted"`` 且 ``updatedAt`` 已越过
+    保留窗口的文档；``active`` / ``archived``、缺 meta、meta 损坏、时间戳
+    不可解析一律保留 —— fail-safe 是 C13「不误删 active」的硬要求。
+
+    ``documents/<docId>/meta.json`` 由 :class:`DocumentStore` 落地，本分支按
+    state 实际回收。生产 sweep 沿用既有 dry_run 语义，不改变
+    ``_lifespan.py`` 的调用方式（不擅自引入删除行为变更）。
+
+    复用 :class:`GcReport` 的计数槽位：本函数内 ``total_blobs`` 指扫描到
+    的文档目录数，``kept_referenced`` 指因 state/解析问题保留的文档数。
+    """
+    report = GcReport(workspace=str(workspace_base), dry_run=dry_run)
+    if not workspace_base.is_dir():
+        return report
+
+    cutoff_seconds = older_than_days * 86400
+    for meta_path in sorted(
+        workspace_base.glob(
+            f"web_*/*/sessions/*/{DOCUMENTS_DIR_NAME}/*/meta.json"
+        )
+    ):
+        report.total_blobs += 1
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            report.kept_referenced += 1
+            continue
+        if not isinstance(meta, dict) or meta.get("state") != "deleted":
+            report.kept_referenced += 1
+            continue
+
+        age = _doc_age_seconds(meta)
+        if age is None or age <= cutoff_seconds:
+            report.kept_young += 1
+            continue
+
+        doc_dir = meta_path.parent
+        report.planned_removals += 1
+        if dry_run:
+            continue
+        try:
+            size = sum(f.stat().st_size for f in doc_dir.rglob("*") if f.is_file())
+            shutil.rmtree(doc_dir)
+        except OSError:
+            logger.warning(
+                "lifecycle.gc_documents_remove_failed",
+                extra={"path": str(doc_dir)},
+                exc_info=True,
+            )
+            continue
+        report.removed += 1
+        report.freed_bytes += size
+    return report
+
+
 def sweep_workspace_base(
     workspace_base: Path,
     *,
     dry_run: bool = True,
     older_than_days: int = 30,
 ) -> GcReport:
-    """对 ``workspace_base`` 下所有用户工作区各跑一次 :func:`gc_blobs` 并汇总。
+    """对 ``workspace_base`` 下所有工作区各跑一次 :func:`gc_blobs`，并额外按
+    ``PrismDoc.state`` 扫一遍 ``documents/``（:func:`gc_documents`），汇总为一份报告。
 
     工作区布局为 ``<base>/web_<user_id>/<workspace_id>/.work/audit/edits``。
     单个工作区失败只记日志，不中断整轮清理——一个损坏的目录不该让其它工作区
@@ -238,5 +324,15 @@ def sweep_workspace_base(
         aggregate.planned_removals += part.planned_removals
         aggregate.removed += part.removed
         aggregate.freed_bytes += part.freed_bytes
+
+    doc_part = gc_documents(
+        workspace_base, dry_run=dry_run, older_than_days=older_than_days
+    )
+    aggregate.total_blobs += doc_part.total_blobs
+    aggregate.kept_referenced += doc_part.kept_referenced
+    aggregate.kept_young += doc_part.kept_young
+    aggregate.planned_removals += doc_part.planned_removals
+    aggregate.removed += doc_part.removed
+    aggregate.freed_bytes += doc_part.freed_bytes
 
     return aggregate

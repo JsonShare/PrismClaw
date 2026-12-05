@@ -36,7 +36,9 @@ agent:
       # 子额度（sub-caps）：上下文分区细粒度预算
       subcaps:
         runtime_status: 500
-        l1_snapshot: 500
+        # L1 索引 token 上限，按 0.90 tok/char 权威口径计量；650 ≈ 修正前
+        # 用 0.667 口径记的 500 条实际可见量。
+        l1_snapshot: 650
         doc_inline_min_chars: 2500
         doc_inline_max_chars: 7500
         max_constraints: 4

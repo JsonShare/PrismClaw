@@ -25,7 +25,6 @@ The purchase agreement has a rep: "Schedule 3.X lists all Material Contracts." T
 ## Load context
 
 - Purchase agreement draft — for the definition of "Material Contract" and the schedule format
-- `执业配置文件（请按当前系统指引创建）` → materiality thresholds (may differ from the agreement definition — use the agreement's)
 - Diligence findings from diligence-issue-extraction — contract-level data
 
 ## Workflow

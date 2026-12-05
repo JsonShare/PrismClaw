@@ -314,7 +314,6 @@ def _make_subagent_tool(
         settings=settings,
         llm_client=llm,
         memory_store=None,
-        session_store=None,
         default_model=llm.default_model,
     )
 
@@ -747,7 +746,7 @@ async def test_integration_researcher_timeout():
     file_contents = {"/data/drug_labels/metformin.txt": DRUG_LABEL_METFORMIN}
 
     # LLM 会调用 read 但不会返回最终回答（模拟超时）
-    # 我们用 max_turns=1 来触发 max_turns_exceeded
+    # 我们用 max_turns=1 来触发 budget_exhausted
     llm = MockLLM(
         responses=[
             MockLLMResponse(
@@ -764,7 +763,7 @@ async def test_integration_researcher_timeout():
                     }
                 ]
             ),
-            # 第 2 轮仍调用工具，但 max_turns=1 已到，会触发 max_turns_exceeded
+            # 第 2 轮仍调用工具，但 max_turns=1 已到，会触发 budget_exhausted
             MockLLMResponse(
                 tool_calls=[
                     {
@@ -804,14 +803,14 @@ async def test_integration_researcher_timeout():
 
     # ---- 验证 ----
     # 单 subagent 时直接返回其 ToolResult（不经过 _aggregate_results）
-    # max_turns_exceeded 但有工具内容交付 → is_error = False（P1 修复）
-    assert not result.is_error, "max_turns_exceeded with tool results should NOT be marked as error"
+    # budget_exhausted 但有工具内容交付 → is_error = False（P1 修复）
+    assert not result.is_error, "budget_exhausted with tool results should NOT be marked as error"
 
     envelope = result.subagent_envelope
     assert envelope is not None
 
-    # outcome 非 success（max_turns_exceeded）
-    assert envelope.outcome != "success"
+    # outcome 非 success（触顶 = budget_exhausted）
+    assert envelope.outcome == "budget_exhausted"
 
     result_envelope = envelope.result_envelope
     assert result_envelope is not None

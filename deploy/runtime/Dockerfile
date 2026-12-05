@@ -24,6 +24,21 @@ RUN pip install --no-cache-dir --prefix=/install .
 # ── Stage 2: Node 运行时（npx 型 stdio MCP 需要）─────────────────────
 FROM node:20-bookworm-slim AS node-src
 
+# ── Stage 2b: docx 修订桥的 Node 依赖 ─────────────────────────────────
+# bash 工具在本容器执行（bash.py 统一走 runtime.bash，无本地 subprocess
+# 分支），技能 CLI 会经 build_docx_review_artifact() 用 node 跑
+# frontend/scripts/docx-review-bridge.mjs。该脚本是 ESM，
+# import '@eigenpal/docx-editor-agents' 不认 NODE_PATH，依赖必须落在
+# frontend/node_modules/ 下，与 app 容器布局一致。
+FROM node:20-alpine AS docx-bridge-deps
+ARG NPM_REGISTRY=https://registry.npmjs.org
+ARG PNPM_VERSION=10.34.4
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN npm config set registry "${NPM_REGISTRY}" \
+    && npm install -g "pnpm@${PNPM_VERSION}" \
+    && pnpm install --frozen-lockfile
+
 # ── Stage 3: Runtime ────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim
 
@@ -37,32 +52,22 @@ LABEL prismclaw.template_id=${TEMPLATE_ID}
 LABEL prismclaw.component=runtime-agent
 
 # tini 负责信号转发；bubblewrap 是 bash 工具的进程隔离（agent 默认 enforce）。
+# libicu72 是 officecli（.NET 单文件）运行时硬依赖：缺失时报错
+# `Failed to create CoreCLR, HRESULT: 0x8007000E`，看似内存不足、实为缺 ICU。
+# 合成一层 apt，列表只清理一次。
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tini \
     bubblewrap \
+    libicu72 \
     && rm -rf /var/lib/apt/lists/*
 
-# officecli 是 .NET 单文件二进制，libicu 是其运行时硬依赖。
-# 缺失时的报错是 `Failed to create CoreCLR, HRESULT: 0x8007000E`，
-# 看起来像内存不足，实际是缺 ICU —— 不要被错误信息误导。
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libicu72 \
-    && rm -rf /var/lib/apt/lists/*
-
-# 必须装在 runtime-agent（bash 工具在此容器执行），不是 app 容器。
-# 用镜像自带 python 下载而非 curl：与镜像既有约定一致（HEALTHCHECK 注释），
-# 也避免为一次构建引入额外的下载工具。
-RUN set -eux; \
-    case "${TARGETARCH}" in \
-      amd64) asset=x64;   sha=ba4d75d293aefee222659793074d569a3f94a34a28e2894bfe6d018015cffa95 ;; \
-      arm64) asset=arm64; sha=94dd4e1e5db095d2eec691a74c6fd508bf4b651432aade07d41a217cf997ff83 ;; \
-      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/iOfficeAI/OfficeCLI/releases/download/${OFFICECLI_VERSION}/officecli-linux-${asset}', '/tmp/officecli')"; \
-    echo "${sha}  /tmp/officecli" | sha256sum -c -; \
-    install -m 0755 /tmp/officecli /usr/local/bin/officecli; \
-    rm -f /tmp/officecli; \
-    officecli --version
+# app 容器的导出端点与 runtime-agent 的 bash 工具都需要 officecli；
+# 两者构建上下文同为仓库根，共用一份脚本，版本/架构哈希只维护一处。
+# 脚本内用镜像自带 python 下载，不引入 curl 依赖。
+COPY deploy/scripts/install-officecli.sh /tmp/install-officecli.sh
+RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" \
+    sh /tmp/install-officecli.sh \
+    && rm -f /tmp/install-officecli.sh
 
 # Node / npm / npx（现网 11 个 stdio MCP 全部是 `npx -y <pkg>`）
 COPY --from=node-src /usr/local/bin/node /usr/local/bin/node
@@ -76,6 +81,11 @@ COPY --from=builder /install /usr/local
 # 应用源码 — 镜像仓库 backend/ 布局，使 resolve_project_root() markers 一致
 WORKDIR /app
 COPY backend/src/ ./backend/src/
+
+# docx 原生修订桥：脚本 + ESM 依赖（见 Stage 2b）。
+# 技能 CLI 在本容器执行，_repo_root() 从 /app/backend/src 向上找到 /app/frontend/scripts/。
+COPY frontend/scripts/ ./frontend/scripts/
+COPY --from=docx-bridge-deps /app/frontend/node_modules/ ./frontend/node_modules/
 
 # 非 root（UID 10001，与 app 容器一致）
 # 两个容器共用 /workspace 卷（prismclaw-workspaces）与 /app/home 卷，

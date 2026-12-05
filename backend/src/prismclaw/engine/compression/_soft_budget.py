@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,14 @@ from prismclaw.engine.foundation.metrics import emit
 
 if TYPE_CHECKING:
     from prismclaw.schema.config.config import SoftBudgetConfig
+
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+
+
+def _strip_comments(template: str) -> str:
+    """剥离模板中的 HTML 注释——注释是给运维看的，不能随模板注入模型。"""
+    return _HTML_COMMENT_RE.sub("", template).strip()
+
 
 # ──────────────────────────── Soft Budget ────────────────────────────
 
@@ -115,21 +124,20 @@ def render_budget_warning(
             template = default_path.read_text(encoding="utf-8")
         except OSError:
             template = (
-                '<budget_warning ratio="{ratio:.0%}">\n'
-                "你已使用有效上下文窗口的 {ratio:.0%}。"
-                "请完成当前步骤，返回结果后停止。"
-                "不要开始新的探索；除非绝对必要，不要调用更多工具。\n"
-                "</budget_warning>"
+                '<system_directive scope="context_advisory">\n'
+                "上下文窗口已使用 {ratio:.0%}。"
+                "优先收敛：不要开启新的探索方向，先交付已有证据支持的结论。\n"
+                "</system_directive>"
             )
     try:
-        return template.format(ratio=verdict.ratio)
+        return _strip_comments(template).format(ratio=verdict.ratio)
     except Exception:
         # Fall back to a minimal but well-formed warning if the
         # operator-provided template is broken.
         return (
-            f'<budget_warning ratio="{verdict.ratio:.0%}">\n'
-            f"上下文使用率已达到 {verdict.ratio:.0%}；请完成当前步骤后停止。\n"
-            f"</budget_warning>"
+            '<system_directive scope="context_advisory">\n'
+            f"上下文窗口已使用 {verdict.ratio:.0%}；请优先收敛已有结论。\n"
+            "</system_directive>"
         )
 
 

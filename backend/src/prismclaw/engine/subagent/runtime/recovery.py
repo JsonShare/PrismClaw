@@ -55,10 +55,6 @@ async def assess_and_repair_recovery(
     for entry in branch:
         if isinstance(entry, MessageEntry) and entry.role == "assistant":
             metadata = entry.metadata or {}
-            # 继承自父会话的消息只提供上下文，其 tool_calls 不属于本子代理，
-            # 不能当成未完成调用去补写中断结果。
-            if metadata.get("kind") == "inherited":
-                continue
             for raw_call in entry.tool_calls or []:
                 call_id = str(raw_call.get("id") or "")
                 if not call_id:

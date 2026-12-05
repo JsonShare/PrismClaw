@@ -1,0 +1,281 @@
+import { expect, test } from '@playwright/test'
+
+const SESSION_ID = 'sess-autosend-e2e'
+const AUTH_KEY = 'prismclaw.auth.v1'
+const AUTH = JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' })
+
+const emptyExpertState = {
+  expert_id: null,
+  source: null,
+  selected_skill_ids: [],
+  unavailable_reason: null,
+}
+
+const frame = (type: string, data: Record<string, unknown> = {}) =>
+  JSON.stringify({ type, conversation_id: SESSION_ID, seq: 0, ts: Date.now(), data })
+
+async function stubApis(
+  page: import('@playwright/test').Page,
+  options: { availableSkills?: string[] } = {},
+) {
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const json = (body: unknown) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    if (path === '/api/workspaces') return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
+    // POST 必须先判：同一路径下面还有 GET 列表，顺序反了会把建会话吞成空列表。
+    if (path === '/api/sessions' && route.request().method() === 'POST') {
+      return json({
+        session_id: SESSION_ID,
+        id: SESSION_ID,
+        title: '预填测试会话',
+        expert_state: emptyExpertState,
+      })
+    }
+    if (path === '/api/sessions') return json({ items: [], has_more: false })
+    if (path === '/api/experts') return json([])
+    if (path === '/api/skills') {
+      return json([
+        {
+          expert_name: 'litigation-law',
+          skills: (options.availableSkills ?? []).map((id) => ({ id, name: id, description: '' })),
+        },
+      ])
+    }
+    if (path === '/api/skills/list') return json([])
+    return json({})
+  })
+}
+
+/**
+ * 只 stub 连接握手，不 stub 用户动作。
+ * ready=false 时故意不回 ready 帧，模拟「连接未就绪」，用于 R3 降级路径。
+ */
+async function stubWs(
+  page: import('@playwright/test').Page,
+  options: { ready: boolean; onChatSend?: (text: string) => void },
+) {
+  let readySent = false
+  await page.routeWebSocket('**/api/ws', (ws) => {
+    setTimeout(() => ws.send(frame('hello')), 30)
+    ws.onMessage((message) => {
+      const raw = String(message)
+      if (raw.includes('"identify"')) {
+        if (options.ready) {
+          ws.send(frame('ready', { conversations: [], protocol_version: 1 }))
+          readySent = true
+        }
+        return
+      }
+      if (!options.ready) return
+      const data = JSON.parse(raw) as { type?: string; content?: string }
+      if (data.type === 'chat.send') options.onChatSend?.(data.content ?? '')
+    })
+  })
+  return () => readySent
+}
+
+async function openDraftPage(page: import('@playwright/test').Page) {
+  // 域深链只在 navigate 时生效（reload 会被 ChatPage 主动清参），page.goto 正是 navigate。
+  await page.goto('/?domain=legal&page=draft')
+  await expect(page.getByLabel('文书内容')).toBeVisible()
+}
+
+test.describe('autoSend 跨页交接', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(
+      ({ authKey, auth }) => localStorage.setItem(authKey, auth),
+      { authKey: AUTH_KEY, auth: AUTH },
+    )
+    // 默认提供文书起草会用到的技能；「不存在的技能忽略」用例会覆盖此默认值。
+    await stubApis(page, {
+      availableSkills: [
+        'litigation-law:litigation-drafting',
+        'litigation-law:litigation-demand-workflow',
+      ],
+    })
+  })
+
+  test('文书起草点发送 + 连接就绪：自动发出 chat.send，输入框清空', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    // 必须等 WS 真的 ready 再点发送：否则命中 R3 降级分支（只预填），
+    // 那是符合规范的行为，但会让本用例测不到自动发送主路径。
+    await expect.poll(isReady).toBe(true)
+
+    await page.getByLabel('文书内容').fill('自动发送的起草内容')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    expect(chatContents[0]).toContain('自动发送的起草内容')
+    await expect(page.getByRole('textbox', { name: /发消息/ })).toHaveText('')
+    // 自动发送只应派发一次：若 prefill 被重放，第二次会因「已在流式」落入 outbox，
+    // 表现为底部多出一条「队列任务」。stub 的 WS 不发完成帧，isStreaming 会持续为真，
+    // 因此任何二次 sendMessage 都会稳定暴露成队列项。
+    await expect(page.getByText('队列任务', { exact: true })).toHaveCount(0)
+  })
+
+  test('定时任务「通过对话创建」预填：缺省不自动发', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await page.goto('/')
+    await expect.poll(isReady).toBe(true)
+
+    // 真实 UI 路径：侧栏「定时任务」→「新建任务」→「通过对话创建」。
+    // 该来源只 setPendingComposerPrefill({text, nonce})，不带 autoSend，应为默认 false。
+    await page.getByRole('button', { name: '定时任务' }).click()
+    await page.getByRole('button', { name: /新建任务/ }).click()
+    await page.getByRole('button', { name: '通过对话创建' }).click()
+
+    await expect(page.getByRole('textbox', { name: /发消息/ })).toContainText(
+      '我想创建一个自动化任务',
+    )
+    expect(chatContents).toEqual([])
+  })
+
+  test('文书起草交接：技能已选进咨询框并随正文发送，且新建会话', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await expect.poll(isReady).toBe(true)
+
+    // 必须真实产生非空 skillIds：切要素式并点案由子标签。
+    // 只 fill 文书内容时 docType=null → skillIdsFor 返回 []，既测不到技能交接，
+    // 也测不到 handoff 的异步过滤分支（阶段 0 探针 P1–P5 实证）。
+    await page.getByRole('tab', { name: '要素式文书' }).click()
+    await expect(page.getByLabel('案件情况')).toBeVisible()
+    await page.locator('.legal-card__chip').first().click()
+    await page.getByLabel('案件情况').fill('起草一份起诉状')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    // 技能以 qualified id 编码成卡片标记随正文发送；encodeChip 对 ':' 做 percent-encode。
+    expect(chatContents[0]).toContain('<|skill|litigation-law%3Alitigation-drafting|>')
+    expect(chatContents[0]).toContain('起草一份起诉状')
+  })
+
+  test('文书起草点发送 + 连接未就绪：交接等待就绪，不发 chat.send', async ({ page }) => {
+    const chatContents: string[] = []
+    await stubWs(page, { ready: false, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await page.getByLabel('文书内容').fill('未就绪时发送的内容')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    // autoSend 预填在 WS ready 前不消费；不会走 sendMessage 的未就绪错误分支，
+    // 也不会发出 chat.send。连接恢复后由 prefill 状态机继续同一次交接。
+    await expect(page.getByText('连接未就绪，消息未发送。请等待连接恢复后重试。')).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: /发消息/ })).toHaveText('')
+    expect(chatContents).toEqual([])
+  })
+
+  test('交接技能不在 /api/skills 清单：忽略该技能，正文仍发送', async ({ page }) => {
+    // 覆盖 beforeEach 的默认清单：给一个不含目标技能的空清单。
+    await stubApis(page, { availableSkills: [] })
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await expect.poll(isReady).toBe(true)
+    await page.getByRole('tab', { name: '要素式文书' }).click()
+    await expect(page.getByLabel('案件情况')).toBeVisible()
+    await page.locator('.legal-card__chip').first().click()
+    await page.getByLabel('案件情况').fill('不存在的技能也要能发')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    expect(chatContents[0]).toContain('不存在的技能也要能发')
+    expect(chatContents[0]).not.toContain('<|skill|')
+  })
+
+  test('传统文书保持自然语言补全，关键要素缺失时不能绕过', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await expect.poll(isReady).toBe(true)
+    await page.getByRole('tab', { name: '保全文书' }).click()
+    await page.getByRole('button', { name: /诉前财产保全申请书/ }).click()
+
+    const prose = page.locator('.legal-sheet__prose')
+    await expect(prose).toHaveCSS('white-space', 'pre-wrap')
+    await expect(prose).toHaveCSS('line-height', '22px')
+    const visible = (await prose.textContent()) ?? ''
+    expect(visible).toContain('我是申请人')
+    expect(visible).toContain('\n')
+    expect(visible).not.toContain('\n\n')
+    for (const token of ['姓名或名称', '身份信息', '保全金额', '担保方式', '受诉法院全称', '日期']) {
+      await expect(page.getByPlaceholder(token, { exact: true }).first()).toBeVisible()
+    }
+    for (const forbidden of ['.md', '不得保留', '模板占位符', '<drafting-contract>', '{{']) {
+      expect(visible).not.toContain(forbidden)
+    }
+
+    await page.getByRole('button', { name: '发送' }).click()
+    await expect(page.getByText(/还有 \d+ 处信息未填写/)).toBeVisible()
+    await expect(page.getByRole('button', { name: '仍然发送' })).toHaveCount(0)
+    expect(chatContents).toEqual([])
+  })
+
+  test('24 类传统文书的补全标签短且不含模板原文', async ({ page }) => {
+    const docTypes = [
+      '民事起诉状', '民事答辩状（一审）', '民事代理词（一审）', '民事反诉状',
+      '行政起诉状', '行政复议申请书', '刑事自诉状', '管辖权异议申请书',
+      '延期举证申请书', '证据清单', '民事答辩状（二审）', '民事上诉状',
+      '民事代理词（二审）', '行政上诉状', '民事再审申请书', '执行申请书',
+      '强制执行异议申请书', '律师函', '法律意见书（民事）', '法律意见书（非诉）',
+      '诉前财产保全申请书', '诉前证据保全申请书', '诉中财产保全申请书', '诉中证据保全申请书',
+    ]
+    await stubWs(page, { ready: true })
+    await openDraftPage(page)
+    for (const docType of docTypes) {
+      await page.locator('.legal-card', { hasText: docType }).click()
+      const prose = page.locator('.legal-sheet__prose')
+      const visible = (await prose.textContent()) ?? ''
+      expect(visible).toContain('\n')
+      expect(visible).not.toContain('\n\n')
+      for (const forbidden of ['.md', '不得保留', '模板占位符', '<drafting-contract>', '{{', '{{字段名}}']) {
+        expect(visible).not.toContain(forbidden)
+      }
+      const labels = await page.locator('[data-legal-slot]').evaluateAll((nodes) =>
+        nodes.map((node) => (node as HTMLInputElement | HTMLTextAreaElement).placeholder),
+      )
+      expect(labels.length).toBeGreaterThan(3)
+      for (const label of labels) {
+        expect(label.length).toBeLessThanOrEqual(16)
+      }
+    }
+  })
+
+  test('补全后发送自然语言正文，不带模板路径或额外话术', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await expect.poll(isReady).toBe(true)
+    await page.getByRole('tab', { name: '保全文书' }).click()
+    await page.getByRole('button', { name: /诉前财产保全申请书/ }).click()
+
+    const slots = page.locator('[data-legal-slot]')
+    const count = await slots.count()
+    expect(count).toBeGreaterThan(8)
+    for (let i = 0; i < count; i += 1) {
+      await slots.nth(i).fill(`字段${i + 1}`)
+    }
+
+    await page.getByRole('button', { name: '发送' }).click()
+    await expect.poll(() => chatContents.length).toBe(1)
+    const sent = chatContents[0]
+    expect(sent).toContain('我是申请人')
+    expect(sent).toContain('请据此起草一份诉前财产保全申请书。')
+    expect(sent).toContain('\n')
+    expect(sent).not.toContain('\n\n')
+    for (const forbidden of ['<drafting-contract', '.md', '不得保留', '模板占位符', '{{']) {
+      expect(sent).not.toContain(forbidden)
+    }
+  })
+})

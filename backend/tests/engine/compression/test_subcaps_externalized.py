@@ -15,7 +15,9 @@ def test_subcaps_defaults():
     settings = load_settings(force_reload=True)
     caps = settings.agent.context.budget.subcaps
     assert caps.runtime_status == 500
-    assert caps.l1_snapshot == 500
+    # 650 而非 500：口径统一到 0.90 tok/char 后，650 才等价于旧口径下
+    # 名义 500 的实际可见量（详见 schema/config/config.py 的字段说明）。
+    assert caps.l1_snapshot == 650
     assert caps.doc_inline_min_chars == 2500
     assert caps.doc_inline_max_chars == 7500
     assert caps.max_constraints == 4

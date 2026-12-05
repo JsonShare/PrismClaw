@@ -63,7 +63,12 @@ export default function PreviewBlock({ kind, code }: PreviewBlockProps) {
           className='rich-file-row'
           key={`${item.url}-${index}`}
           onClick={() => {
-            if (process.env.TARO_ENV === 'h5') window.open(item.url, '_blank')
+            if (process.env.TARO_ENV === 'h5') {
+              window.open(item.url, '_blank', 'noopener,noreferrer')
+              return
+            }
+            void Taro.setClipboardData({ data: item.url })
+            void Taro.showToast({ title: '链接已复制', icon: 'none' })
           }}
         >
           <View className='rich-file-icon'>
@@ -73,7 +78,7 @@ export default function PreviewBlock({ kind, code }: PreviewBlockProps) {
             <Text className='rich-file-name'>{item.title || item.label || KIND_LABEL[kind]}</Text>
             <Text className='rich-file-sub'>{KIND_LABEL[kind]}</Text>
           </View>
-          <Text className='rich-file-action'>打开</Text>
+          <Text className='rich-file-action'>{process.env.TARO_ENV === 'h5' ? '打开' : '复制链接'}</Text>
         </View>
       ))}
     </View>

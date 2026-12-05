@@ -15,7 +15,9 @@
       "product-counsel",
       "regulatory-counsel",
       "ai-counsel",
-      "ip-counsel"
+      "ip-counsel",
+      "legal-reasoning-counsel",
+      "legal-drafting-counsel"
     ]
   },
   "agents": [
@@ -27,13 +29,19 @@
     "./agents/product-counsel.md",
     "./agents/regulatory-counsel.md",
     "./agents/ai-counsel.md",
-    "./agents/ip-counsel.md"
+    "./agents/ip-counsel.md",
+    "./agents/legal-reasoning-counsel.md",
+    "./agents/legal-drafting-counsel.md"
   ],
   "skills": [
     "./skills/ai-law-playbook",
     "./skills/ai-tool-handoff",
     "./skills/aig-ai-governance-workflow",
     "./skills/board-minutes",
+    "./skills/cn-argument-strength",
+    "./skills/cn-conflict-resolution",
+    "./skills/cn-legal-consequence",
+    "./skills/cn-syllogism-check",
     "./skills/commercial-renewal-workflow",
     "./skills/commercial-review-workflow",
     "./skills/contract-law-playbook",
@@ -56,6 +64,7 @@
     "./skills/ip-patent-workflow",
     "./skills/ip-portfolio-workflow",
     "./skills/ip-trademark-workflow",
+    "./skills/legal-document-drafting",
     "./skills/legal-workflows",
     "./skills/nda-review",
     "./skills/privacy-compliance-workflow",
@@ -265,6 +274,40 @@
       "displayName": {
         "en": "Patent & Trademark Expert",
         "zh": "专利商标专家"
+      }
+    },
+    {
+      "id": "legal-reasoning-counsel",
+      "name": {
+        "en": "Legal Reasoning Expert",
+        "zh": "法律推理专家"
+      },
+      "profession": {
+        "zh": "法律推理与论证审查",
+        "en": "Legal Reasoning & Argument Audit"
+      },
+      "avatar": "avatars/regulatory-counsel.png",
+      "role": "member",
+      "displayName": {
+        "en": "Legal Reasoning Expert",
+        "zh": "法律推理专家"
+      }
+    },
+    {
+      "id": "legal-drafting-counsel",
+      "name": {
+        "en": "Legal Drafting Expert",
+        "zh": "法律文书起草专家"
+      },
+      "profession": {
+        "zh": "法律与商业文书起草",
+        "en": "Legal & Commercial Document Drafting"
+      },
+      "avatar": "avatars/regulatory-counsel.png",
+      "role": "member",
+      "displayName": {
+        "en": "Legal Drafting Expert",
+        "zh": "法律文书起草专家"
       }
     }
   ],

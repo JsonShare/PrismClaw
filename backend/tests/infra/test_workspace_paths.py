@@ -50,15 +50,6 @@ def test_biz_domain_rejects_unsafe_domain(ws_base):
         resolve_biz_domain_dir("alice", "../etc")
 
 
-def test_medical_upload_lands_in_biz_domain_inbox(ws_base):
-    from subpackages.medical.persistence.storage import resolve_upload_dir
-
-    target = resolve_upload_dir("alice", "rpt-001")
-    assert target == (
-        resolve_workspace_dir("alice").parent / "biz_domain" / "medical" / "inbox" / "rpt-001"
-    )
-
-
 def test_session_inbox_stay_under_sessions(ws_base):
     target = resolve_session_inbox_dir("alice", "default", "sid-1")
     assert target == (resolve_workspace_dir("alice") / "sessions" / "sid-1" / "inbox")

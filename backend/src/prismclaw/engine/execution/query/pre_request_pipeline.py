@@ -133,11 +133,8 @@ def format_turn_plan_log(plan: TurnPlan) -> str:
     新增字段必须同步进来，否则观测会与真实决策脱节。
     """
     return (
-        f"turn_plan complexity={plan.complexity} "
-        f"visible_tools={len(plan.toolset.visible_tools_for_llm)} "
+        f"turn_plan visible_tools={len(plan.toolset.visible_tools_for_llm)} "
         f"searchable={len(plan.toolset.searchable_tools)} "
-        f"skip_compaction={plan.skip_history_compaction} "
-        f"l1={plan.include_l1_memory} "
         f"headless={plan.headless}"
     )
 
@@ -189,12 +186,11 @@ class PreRequestPipeline:
             logger.debug("pre_request_deepcopy %.1fms", _deepcopy_ms)
         audit_trail: list[dict[str, Any]] = []
 
-        # ① 唯一决策点：governance / 熔断剔除 / simple 开关 / 无头 都在这里
+        # ① 唯一决策点：governance / 熔断剔除 / 无头 都在这里
         # 算一次，后续静态壳与工具面共同消费，不再各自收窄（R3）。
         _tls = query_loop_state.tracking.tool_loop_state
         _frozen_tools = frozenset(_tls.frozen_tools) if _tls is not None else frozenset()
         plan = TurnPlanner().plan(
-            request=request,
             deps=deps,
             turn_state=turn_state,
             tool_ctx=tool_ctx,
@@ -202,7 +198,6 @@ class PreRequestPipeline:
             frozen_tools=_frozen_tools,
         )
         logger.info(format_turn_plan_log(plan))
-        skip_history_compaction = plan.skip_history_compaction
         subagent_depth = tool_ctx.subagent_depth if tool_ctx else 0
 
         # ② 工具面与静态壳共用 plan 的同一份终集（已含熔断剔除）。
@@ -224,10 +219,6 @@ class PreRequestPipeline:
             visible_tool_names=visible_tool_names,
             session_scope=tool_ctx.session_scope,
         )
-
-        # 减法：simple 路径仅跳过重管道（microcompact / reinjection），
-        # 不裁剪工具集——关键词打分不足以判断任务是否真的不需要写工具，
-        # 误判会让模型拿不到 write/edit 而无法完成任务。
 
         # 工具数组顺序收口（批 4b-2）：append_only 保护前缀缓存——核心可见工具
         # 沿用 registry 稳定排序，本轮已发现工具只追加到末尾，绝不重排/中间插入。
@@ -309,14 +300,7 @@ class PreRequestPipeline:
 
         _mc_mode = resolve_microcompact_mode()
         microcompact_result = None
-        # 减法：simple 路径且无工具结果时，microcompact 无事可做，直接跳过。
-        _has_tool_results = any(
-            isinstance(m, dict) and m.get("role") == "tool" for m in source_message_set.messages
-        )
-        _skip_microcompact = skip_history_compaction and not _has_tool_results
-        if _skip_microcompact:
-            pass
-        elif _mc_mode == "batch":
+        if _mc_mode == "batch":
             # batch：不每轮滚动改写；只累加 R 区字符，超预算才批量清理一次。
             _mc_threshold = 0
             try:
@@ -359,13 +343,12 @@ class PreRequestPipeline:
 
         # Layer 6: file re-injection — only after a compaction has occurred;
         # ephemeral (query-time rebuild, never persisted into the tree).
-        # 减法：simple 路径跳过（无压缩发生，没有需要重注入的文件内容）。
-        reinjected: list[Any] = []
-        if not skip_history_compaction:
-            reinjected = build_file_reinjection_messages(
-                tree=tree,
-                estimate_tokens=estimate_tokens,
-            )
+        # 是否注入由函数内部按「本分支是否发生过 CompactionEntry」判断，
+        # 与本轮问题难度无关，故此处无条件调用。
+        reinjected: list[Any] = build_file_reinjection_messages(
+            tree=tree,
+            estimate_tokens=estimate_tokens,
+        )
         if reinjected:
             effective_message_set = effective_message_set.replace_messages(
                 [*effective_message_set.messages, *reinjected]
@@ -376,7 +359,6 @@ class PreRequestPipeline:
             deps=deps,
             tree=tree,
             static_result=static_plan,
-            include_l1_memory=plan.include_l1_memory,
             attachment_guidance=attachment_guidance,
             query_loop_state=rebuild_query_loop_state(
                 query_loop_state,

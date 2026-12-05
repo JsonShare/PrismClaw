@@ -5,7 +5,7 @@ import { useChatStore } from '../../stores/chat'
 import { apiUrl } from '../../lib/system-adapter'
 import { isKnownTimelineNode } from '../../lib/chat/timelineSync'
 import { normalizeReferenceSource } from '../../lib/chat/referenceSources'
-import type { ContentBlock, Conversation, FileChange, Message, ReferenceSource, TimelineNode, ToolCallInfo, WSState } from '../../types'
+import type { ContentBlock, Conversation, DocumentRef, FileChange, Message, ReferenceSource, TimelineNode, ToolCallInfo, WSState } from '../../types'
 
 interface SessionListResponse {
   id: string
@@ -33,6 +33,8 @@ export interface MessageHistoryEntry {
   timeline?: TimelineNode[]
   /** 结构化参考来源（后端 CustomEntry: reference_sources 回放） */
   reference_sources?: ReferenceSource[]
+  /** 后端 CustomEntry: document_ref 回放（顶层键 snake_case，元素 camelCase） */
+  document_refs?: DocumentRef[]
   /** 后端 _build_display_messages 回填的 metadata（durationMs 等） */
   metadata?: Record<string, unknown>
   tool_calls?: Array<{
@@ -164,6 +166,9 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
         .map(normalizeReferenceSource)
         .filter((s): s is ReferenceSource => s !== null)
       if (referenceSources.length > 0) metadata = { ...(metadata ?? {}), referenceSources }
+      const documentRefs = (Array.isArray(e.document_refs) ? e.document_refs : [])
+        .filter((r): r is DocumentRef => !!r && typeof (r as DocumentRef).docId === 'string')
+      if (documentRefs.length > 0) metadata = { ...(metadata ?? {}), documentRefs }
       // 执行过程持久化：后端把 timeline 终态落库（CustomEntry: execution_timeline），
       // GET messages / sync 时附着到 item.timeline。这里恢复到 message.timeline，
       // 供 MessageBubble 的 ExecutionTimeline 历史回放——刷新页面后仍能看到完整执行过程。
@@ -195,7 +200,8 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
       (m) =>
         hasVisibleContent(m.content) ||
         (m.timeline != null && m.timeline.length > 0) ||
-        (m.metadata?.referenceSources?.length ?? 0) > 0,
+        (m.metadata?.referenceSources?.length ?? 0) > 0 ||
+        (m.metadata?.documentRefs?.length ?? 0) > 0,
     )
 }
 
@@ -258,12 +264,16 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
       try {
         const results = await Promise.all(ids.map((wsId) => fetchPage(wsId, 0)))
         if (stopped) return
-        const merged: Conversation[] = []
+        const serverItems = results.flatMap((r) => r.items)
+        const serverIds = new Set(serverItems.map((item) => item.id))
+        const merged = [
+          ...useSessionStore.getState().conversations.filter((item) => !serverIds.has(item.id)),
+          ...serverItems,
+        ]
         const offsets: Record<string, number> = {}
         const moreMap: Record<string, boolean> = {}
         results.forEach((r, i) => {
           const wsId = ids[i]
-          merged.push(...r.items)
           offsets[wsId] = r.items.length
           moreMap[wsId] = r.more
         })

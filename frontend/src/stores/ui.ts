@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Theme, Workspace } from '../types'
+import type { ComposerPrefill } from '../types/chat'
 
 const THEME_KEY = 'prismclaw-theme'
 const WORKSPACES_LIST_KEY = 'prismclaw-workspaces-list'
@@ -200,8 +201,8 @@ interface UiState {
   workspaces: Workspace[]
   /** 侧栏顶部选中的工作台（域 key）；null = 未选择，胶囊显示「工作台」 */
   activeDomain: WorkbenchDomain
-  /** 由其它页面（如自动化页「通过对话创建」）写入，用于跳转会话页后预填输入框。 */
-  pendingComposerPrefill: { text: string; nonce: number } | null
+  /** 由其它页面（自动化页、业务域交接）写入，用于跳转会话页后预填输入框；消费方一次性取用。 */
+  pendingComposerPrefill: ComposerPrefill | null
 }
 
 interface UiActions {
@@ -216,7 +217,7 @@ interface UiActions {
   setWorkspaces: (list: Workspace[]) => void
   upsertWorkspace: (workspace: Workspace) => void
   removeWorkspace: (id: string) => void
-  setPendingComposerPrefill: (value: { text: string; nonce: number } | null) => void
+  setPendingComposerPrefill: (value: ComposerPrefill | null) => void
 }
 
 type UiStore = UiState & UiActions
@@ -302,7 +303,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
       return { workspaces: normalized, activeWorkspaceId: active }
     })
   },
-  setPendingComposerPrefill: (value: { text: string; nonce: number } | null) => set({ pendingComposerPrefill: value }),
+  setPendingComposerPrefill: (value: ComposerPrefill | null) => set({ pendingComposerPrefill: value }),
 }))
 
 // 当用户选择"跟随系统"时，监听系统主题变化并自动切换 data-theme

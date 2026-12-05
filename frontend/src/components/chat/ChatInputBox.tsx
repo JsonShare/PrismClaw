@@ -23,6 +23,7 @@ import RichInput from './RichInput'
 import type { RichInputHandle } from './RichInput'
 import { collectChips, hasPlainText } from '../../lib/chat/inputMarkers'
 import type { ChipRef } from '../../lib/chat/inputMarkers'
+import type { DocumentQuotePreview } from '../../lib/chat/prismDocApi'
 import { parseTrigger } from '../../lib/chat/inputTrigger'
 import { apiUrl, authedUrl } from '../../lib/system-adapter'
 import { formatBytes } from '../../lib/file/outputFiles'
@@ -152,7 +153,9 @@ export interface ChatInputBoxProps {
   onRemoveAttachment: (index: number) => void
   /** 点击已选附件：已上传则打开右侧预览，未完成时由宿主提示 */
   onPreviewAttachment: (att: PendingAttachment) => void
-  /** 文件库多选结果 → 待定区引用卡片（abilitiesEnabled=false 的宿主可不提供） */
+  /** doc chip 悬浮预览：按 quoteId 取服务端只读快照；不提供则不绑定浮层 */
+  loadQuotePreview?: (quoteId: string) => Promise<DocumentQuotePreview | null>
+  /** 我的文件多选结果 → 待定区引用卡片（abilitiesEnabled=false 的宿主可不提供） */
   onAddRefs?: (refs: { path: string; name: string; sizeBytes?: number }[]) => void
   /** 单条消息附件上限，用于限制引用文件弹框的勾选数量 */
   maxRefFiles?: number
@@ -175,7 +178,7 @@ export default function ChatInputBox({
   isClarifying, isDragging, pendingAttachments,
   editorRef, fileInputRef, onInputChange, onSubmit, onFilePicked, onPasteFiles,
   onDragEnter, onDragLeave, onDragOver, onDrop, onOptimizePrompt, onToggleVoice,
-  onAbort, onRemoveAttachment, onPreviewAttachment, onAddRefs, maxRefFiles, variant, placeholder,
+  onAbort, onRemoveAttachment, onPreviewAttachment, loadQuotePreview, onAddRefs, maxRefFiles, variant, placeholder,
   conversationMessages, workspaceId, token,
   abilitiesEnabled = true, children,
 }: ChatInputBoxProps) {
@@ -280,6 +283,9 @@ export default function ChatInputBox({
 
   const chips = collectChips(input)
   const fileChips = chips.filter((c) => c.kind === 'file')
+  // 段落引用 doc chip 与 file chip 共用 MAX_CONTEXT_REFS 限额（§16.1），
+  // 但 doc 不参与 ContextPicker 的 selectedPaths（它不由 @ 面板产生）。
+  const refChips = chips.filter((c) => c.kind === 'file' || c.kind === 'doc')
 
   // 会话选择状态是技能 chip 的唯一真相源。
   // 已勾选的技能可以属于当前专家之外的包（后端把其所属包并入 tool_owners），
@@ -504,9 +510,9 @@ export default function ChatInputBox({
       editor.removeChip('file', ref.path)
       return
     }
-    if (fileChips.length >= MAX_CONTEXT_REFS) return
+    if (refChips.length >= MAX_CONTEXT_REFS) return
     editor.insertChip({ kind: 'file', value: ref.path })
-  }, [fileChips, editorRef])
+  }, [fileChips, refChips, editorRef])
 
   const handleContextPick = useCallback((ref: ContextRef) => {
     // 必须先吃掉 `@query` 再插卡片：反序会让 deleteBeforeCaret 的删除区间
@@ -624,6 +630,7 @@ export default function ChatInputBox({
             onKeyDown={handleKeyDown}
             onPasteFiles={onPasteFiles}
             onChipRemove={(chip) => { void handleChipRemove(chip) }}
+            loadQuotePreview={loadQuotePreview}
             placeholder={placeholder}
             className={`block w-full ${editorPadding} bg-transparent text-[var(--c-text)] text-[length:var(--fs-md)] resize-none outline-none ${textareaFocusClass} leading-relaxed`}
           />

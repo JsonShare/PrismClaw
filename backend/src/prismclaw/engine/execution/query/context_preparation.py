@@ -179,6 +179,7 @@ class StaticContextBuilder:
                         request=request,
                         deps=deps,
                         capability_catalog=capability_catalog,
+                        skill_view=skill_view,
                         tool_workspace_path=tool_workspace_path,
                         effective_model=effective_model,
                         subagent_depth=subagent_depth,
@@ -287,11 +288,10 @@ class StaticContextBuilder:
             capability_catalog=capability_catalog,
             tool_summaries=tool_summaries,
         )
-        # bootstrap 是项目约定（AGENTS.md 等），简单轮次问的恰是「这个项目
-        # 怎么做事」，跳过它在语义上是错的（SDD D2 / DD-2）。恒定加载后，
-        # 它与 catalogs 同属 semi_stable 随壳缓存命中：首轮付费，后续由
-        # 前缀缓存覆盖。不做字符上限——超预算时 evict_rank=0 先撤，
-        # 由 _apply_budget_blocks 持久化到磁盘再 drop，不会撑爆 system zone。
+        # bootstrap 是项目约定（AGENTS.md 等），恒定加载，与 catalogs 同属
+        # semi_stable 随壳缓存命中：首轮付费，后续由前缀缓存覆盖。不做字符
+        # 上限——超预算时 evict_rank=0 先撤，由 _apply_budget_blocks 持久化
+        # 到磁盘再 drop，不会撑爆 system zone。
         bootstrap_text = await StaticContextBuilder._load_bootstrap_text(
             bootstrap_provider=deps.context_bootstrap_provider,
             session_id=request.session_id,

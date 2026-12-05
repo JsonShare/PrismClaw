@@ -75,7 +75,6 @@ def _manifest(name: str = "researcher") -> SimpleNamespace:
         name=name,
         source="user",
         execution_mode="sync",
-        context_mode="isolated",
         model="test-model",
         max_turns=1,
         timeout_seconds=1.0,

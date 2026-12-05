@@ -155,7 +155,7 @@ function ExpertIconTile({ name, Icon, size = 36 }: { name: string; Icon: LucideI
   )
 }
 
-/** 专家包分组的展示顺序：与 plugin.json 的 categoryName 对应，固定 chips 排列（v2 词表 11 类）。 */
+/** 专家包分组的展示顺序：与 plugin.json 的 categoryName 对应，固定 chips 排列（v2 词表 12 类）。 */
 const EXPERT_DOMAIN_ORDER = [
   '临床诊疗',
   '健康与心理',
@@ -163,6 +163,7 @@ const EXPERT_DOMAIN_ORDER = [
   '医疗运营',
   '医疗合规审计',
   '医疗合同审查',
+  '医学翻译',
   '诉讼仲裁',
   '商事与交易',
   '法律合规',

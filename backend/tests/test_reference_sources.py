@@ -250,6 +250,15 @@ async def test_url_fallback_is_persisted_before_done_and_reused_for_push(
             calls.append(("done", data))
         return 1, True
 
+    async def fake_send_event_reliable(
+        state: object,
+        event_type: str,
+        conversation_id: str,
+        data: dict[str, Any],
+        **_kwargs: object,
+    ) -> tuple[int, bool]:
+        return await fake_send_event(state, event_type, conversation_id, data)
+
     def fake_spawn_background(
         coro: Coroutine[Any, Any, Any],
         *,
@@ -271,6 +280,7 @@ async def test_url_fallback_is_persisted_before_done_and_reused_for_push(
     monkeypatch.setattr(chat_runner, "_persist_reference_sources_metadata", fake_persist)
     monkeypatch.setattr(chat_runner, "_push_reference_event", fake_push)
     monkeypatch.setattr(chat_runner, "send_event", fake_send_event)
+    monkeypatch.setattr(chat_runner, "send_event_reliable", fake_send_event_reliable)
     monkeypatch.setattr(chat_runner, "_spawn_background", fake_spawn_background)
 
     await chat_runner._run_chat(state, msg)
