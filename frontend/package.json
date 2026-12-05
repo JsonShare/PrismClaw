@@ -4,16 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run gen:domains && vite",
     "gen:domains": "node ../scripts/compile/domains-registry.mjs",
     "build": "npm run gen:domains && tsc -b && vite build",
+    "postinstall": "file-viewer-assets-drawing",
     "preview": "vite preview",
     "test:e2e": "playwright test --config tests/playwright.config.ts",
     "test:markdown-ast": "node --test tests/markdown-ast/*.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@eigenpal/docx-editor-agents": "^1.9.0",
     "@eigenpal/docx-editor-core": "^1.9.0",
     "@eigenpal/docx-editor-react": "^1.9.0",
     "@file-viewer/assets-drawing": "^3.3.4",

@@ -1,11 +1,15 @@
-# PrismClaw 容器部署配置（production）
+# PrismClaw 容器部署配置模板（production）
 #
-# 挂载到 /app/backend/configs/server.yaml（覆盖宿主版），
+# 由 deploy/scripts/init-configs.sh 复制到 deploy/configs/server.yaml；
+# deploy/configs 整目录只读挂载到容器 /app/backend/configs，
 # 与同目录的 infra.yaml / models.yaml 等模块文件自动深度合并。
+# 已存在的 deploy/configs/server.yaml 不会被覆盖。
 #
 # 与宿主版的两点差异：
 #   1. 路径改容器内绝对路径 —— app 与 runtime-agent 必须一致；
 #   2. 连接地址改 compose 服务名（见 infra.yaml），密钥用 {env:} 占位符注入。
+#      SMTP 的 enabled/host/port/username/from_addr 由运维直接写进生成物，
+#      密码只写 deploy/.env 的 PRISMCLAW_SMTP_PASSWORD，经 compose 透传。
 #
 # 注意：Settings 通过 model_validate(yaml) 构造，不会触发子模型的 env 读取，
 # 因此嵌套字段只能用 yaml 里的 {env:VAR} 整值占位符，不能靠 PRISMCLAW_* 环境变量。

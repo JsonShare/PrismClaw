@@ -17,6 +17,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/app/Dockerfile
+      args:
+        PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
     image: prismclaw:latest
     # 只绑 127.0.0.1：对外入口只有宿主机 nginx（本地开发由 scripts/dev/static-server.mjs 模拟）
     ports:
@@ -25,8 +27,10 @@ services:
       # Postgres 连接串：infra.yaml 用 {env:PRISMCLAW_STORAGE_POSTGRES_DSN} 整值引用。
       # {env:} 占位符只能整值替换，无法嵌入密码，故整条 DSN 在这里插值。
       PRISMCLAW_STORAGE_POSTGRES_DSN: "postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/prismclaw"
-      # Redis 密码：app/configs/infra.yaml 用 {env:REDIS_PASSWORD} 引用
+      # Redis 密码：deploy/configs/infra.yaml 用 {env:REDIS_PASSWORD} 引用
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # SMTP 密码（密钥走环境变量；其余 smtp 字段写在 deploy/configs/server.yaml）
+      PRISMCLAW_SMTP_PASSWORD: ${PRISMCLAW_SMTP_PASSWORD:-}
       # 首次启动管理员（users 表为空时写入一次；留空则不创建）
       PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID:-}
       PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD:-}
@@ -51,16 +55,17 @@ services:
       # 容器内不落盘文件，日志统一走 stdout 由 docker logs / 采集端收集
       PRISMCLAW_LOG_DIR: "off"
     volumes:
-      - ../../backend/configs:/app/backend/configs:ro
-      # 容器路径配置：覆盖 server.yaml 的 runtime/workspaces 为容器内绝对路径，
-      # 覆盖 infra.yaml 的 redis/postgres 为 compose 服务名。
-      # redis/storage 的归属文件是 infra.yaml，写在 server.yaml 里会被覆盖。
-      - ./configs/server.yaml:/app/backend/configs/server.yaml:ro
-      - ./configs/infra.yaml:/app/backend/configs/infra.yaml:ro
-      # 生产 MCP 连接器注册表覆盖仓库默认（backend/configs/mcp.json）
-      - ./configs/mcp.prod.json:/app/backend/configs/mcp.json:ro
+      # 配置整目录只读挂载：deploy/configs 由 init-configs.sh 从模板生成。
+      # create_host_path: false —— bind 源缺失时不要让 Docker 建成 root 空目录
+      # （那样应用启动即失败）；redis/storage 归 infra.yaml，不写在 server.yaml 里。
+      - type: bind
+        source: ../configs
+        target: /app/backend/configs
+        read_only: true
+        bind:
+          create_host_path: false
       # 工作区根：与 runtime-agent 挂**同一个卷、同一个容器路径**（C 批定为
-      # /workspace，见 deploy/app/configs/server.yaml 的 workspaces.default）。
+      # /workspace，见 deploy/templates/server.yaml 的 workspaces.default）。
       - prismclaw-workspaces:/workspace
       # 技能依赖共享卷（与 runtime-agent 共用）
       - prismclaw-runtime:/runtime

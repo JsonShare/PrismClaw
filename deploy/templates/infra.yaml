@@ -1,5 +1,6 @@
-# 容器部署版 infra 配置：外部依赖指向 compose 服务名。
-# 挂载到 /app/backend/configs/infra.yaml（覆盖宿主版）。
+# 容器部署版 infra 配置模板：外部依赖指向 compose 服务名。
+# 由 deploy/scripts/init-configs.sh 复制到 deploy/configs/infra.yaml；
+# deploy/configs 整目录只读挂载到容器 /app/backend/configs，已存在文件不覆盖。
 # 归属顶层键：redis / storage
 
 redis:

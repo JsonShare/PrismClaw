@@ -641,27 +641,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 )
                 domain_registry.apply_lifecycle(domain_bundles, lifecycle_ctx)
                 # 挂载域路由到 FastAPI
-                # 必须插入到 SPA catch-all mount 之前，
-                # 否则 SPAStaticFiles 会先匹配所有路径并返回 404，
-                # 导致域 API 路由永远不可达。
-                from starlette.routing import Mount
-
-                from prismclaw.app.web.spa import SPAStaticFiles
-
-                spa_mount_idx = None
-                for i, route in enumerate(app.routes):
-                    if isinstance(route, Mount) and isinstance(route.app, SPAStaticFiles):
-                        spa_mount_idx = i
-                        break
-                route_count_before = len(app.routes)
                 for router, prefix in lifecycle_ctx.domain_routers:
                     app.include_router(router, prefix=prefix)
-                if spa_mount_idx is not None:
-                    # include_router 追加到末尾；将域路由移到 SPA mount 之前
-                    n_new = len(app.routes) - route_count_before
-                    domain_routes = app.routes[-n_new:]
-                    app.routes[-n_new:] = []
-                    app.routes[spa_mount_idx:spa_mount_idx] = domain_routes
                 # 保存域注册表到 app.state（供 API 查询）
                 app.state.domain_registry = domain_registry
                 app.state.domain_bundles = domain_bundles

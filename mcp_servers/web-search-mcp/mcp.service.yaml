@@ -3,7 +3,7 @@
 # scripts/gen-mcp-services.py 扫描 mcp_servers/*/mcp.service.yaml，生成本文件对应的
 # 三份产物：deploy/mcp/compose.generated.yaml（容器定义）、
 # deploy/mcp/deps.single.yaml（app 的 depends_on）、
-# deploy/app/configs/mcp.prod.json（生产连接器注册表）。
+# deploy/configs/mcp.json（生产连接器注册表）。
 # 新增 MCP 只需三步：建目录、写 Dockerfile、写这个文件，然后 `make mcp-scan`。
 
 port: 9002
@@ -20,7 +20,7 @@ resources:
   cpus: "1.0"
   memory: 512m
 
-# app 侧连接器参数（原样写进 mcp.prod.json，url 默认 http://<服务名>:<port>/mcp）
+# app 侧连接器参数（原样写进 deploy/configs/mcp.json，url 默认 http://<服务名>:<port>/mcp）
 connector:
   headers:
     X-WSM-Token: "{env:WEB_SEARCH_MCP_TOKEN}"

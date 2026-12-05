@@ -22,8 +22,11 @@ REQUIRED_EXTENSIONS = ("vchord", "pg_tokenizer", "vchord_bm25", "vector")
 
 SchemaTarget = AsyncEngine | async_sessionmaker[AsyncSession]
 
-#: 域自建 SQL 脚本目录（相对域包根），启动时自动扫描并按文件名升序执行。
-DOMAIN_SQL_SUBDIR = Path("deploy") / "sql"
+#: 包内 SQL 脚本目录（相对包根），启动时自动扫描并按文件名升序执行。
+PACKAGE_SQL_SUBDIR = Path("deploy") / "sql"
+
+#: 核心表结构 SQL 所在目录：核心包自带，按自身模块路径定位。
+CORE_SQL_DIR = Path(__file__).resolve().parents[1] / PACKAGE_SQL_SUBDIR
 
 _DOLLAR_TAG = re.compile(r"\$[A-Za-z0-9_]*\$")
 _APPLIED: set[tuple[str, str]] = set()
@@ -37,21 +40,6 @@ def _target_engine(target: SchemaTarget) -> AsyncEngine:
     if not isinstance(engine, AsyncEngine):
         raise TypeError("schema session factory 必须绑定 AsyncEngine")
     return engine
-
-
-def sql_root() -> Path:
-    """核心表结构 SQL 所在目录。
-
-    路径与仓库布局一致：``deploy/postgres/sql/``（按依赖服务归位，同目录还有
-    postgres 的 compose 片段）。镜像里由 ``deploy/app/Dockerfile`` 原样 COPY 到
-    ``/app/deploy/postgres/sql/``，因此本地与容器用同一条推导，不存在第二套路径。
-    """
-    from prismclaw.infra.settings._helpers import _repo_root_from_settings_module
-
-    repo_root = _repo_root_from_settings_module()
-    if repo_root is None:
-        raise RuntimeError("无法确定仓库根目录")
-    return repo_root / "deploy" / "postgres" / "sql"
 
 
 def split_sql(sql: str) -> list[str]:
@@ -157,30 +145,37 @@ async def _connection(target: SchemaTarget) -> AsyncIterator[AsyncConnection | A
 async def _execute(
     target: SchemaTarget,
     statements: list[str],
-    name: str,
+    lock_name: str,
     *,
     check_extensions: bool,
 ) -> None:
     async with _connection(target) as executor:
         await executor.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-            {"key": f"prismclaw:schema:{name}"},
+            {"key": f"prismclaw:schema:{lock_name}"},
         )
         if check_extensions:
             await _ensure_extensions(executor)
+            # 扩展只由 initdb 的 extensions.sql 创建。先扫全量再执行，
+            # 保证命中 CREATE EXTENSION 时一条语句都不会落库。
+            for statement in statements:
+                if re.match(r"(?is)^create\s+extension\b", statement):
+                    raise RuntimeError(
+                        f"{lock_name} 含 CREATE EXTENSION；"
+                        "扩展由 initdb 的 extensions.sql 创建，应用侧不接受该语句"
+                    )
         for index, statement in enumerate(statements, start=1):
-            if re.match(r"(?is)^create\s+extension\b", statement):
-                continue
             try:
                 await executor.execute(text(statement))
             except Exception as exc:
-                raise RuntimeError(f"{name} 第 {index} 条语句执行失败：{exc}") from exc
+                raise RuntimeError(f"{lock_name} 第 {index} 条语句执行失败：{exc}") from exc
 
 
 async def _apply_file(
     target: SchemaTarget,
     path: Path,
     *,
+    lock_name: str,
     required: bool,
     check_extensions: bool = False,
 ) -> None:
@@ -202,17 +197,57 @@ async def _apply_file(
         await _execute(
             target,
             statements,
-            path.name,
+            lock_name,
             check_extensions=check_extensions,
         )
         _APPLIED.add(cache_key)
         logger.info("已应用 schema %s（%d 条语句）", path, len(statements))
 
 
+def _list_sql_files(sql_dir: Path) -> list[Path]:
+    """同步扫描包内 SQL 文件；由调用方放到线程里执行。"""
+    if not sql_dir.is_dir():
+        return []
+    return sorted(path for path in sql_dir.glob("*.sql") if path.is_file())
+
+
+async def apply_package_sql(
+    target: SchemaTarget,
+    sql_dir: Path,
+    *,
+    scope: str,
+    required: bool,
+    check_extensions: bool = False,
+) -> int:
+    """扫描 ``sql_dir`` 下的 ``*.sql``，按文件名升序执行，返回执行的文件数。
+
+    目录缺失或没有 ``*.sql`` 时，``required=True`` 抛 ``FileNotFoundError``，
+    否则返回 0。每个文件独立持有 advisory lock，键为
+    ``prismclaw:schema:{scope}:{文件名}``。
+    """
+    files = await asyncio.to_thread(_list_sql_files, sql_dir)
+    if not files:
+        if required:
+            raise FileNotFoundError(f"缺少 schema 目录或 SQL 文件：{sql_dir}")
+        logger.debug("scope %s 未提供 SQL 文件：%s，跳过", scope, sql_dir)
+        return 0
+
+    for path in files:
+        await _apply_file(
+            target,
+            path,
+            lock_name=f"{scope}:{path.name}",
+            required=required,
+            check_extensions=check_extensions,
+        )
+    return len(files)
+
+
 async def apply_core_schema(target: SchemaTarget) -> None:
-    await _apply_file(
+    await apply_package_sql(
         target,
-        sql_root() / "init_postgres.sql",
+        CORE_SQL_DIR,
+        scope="core",
         required=True,
         check_extensions=True,
     )
@@ -232,7 +267,7 @@ def domain_sql_dir(bundle: object) -> Path | None:
 
     current = Path(module_file).resolve().parent
     for _ in range(4):
-        candidate = current / DOMAIN_SQL_SUBDIR
+        candidate = current / PACKAGE_SQL_SUBDIR
         if candidate.is_dir():
             return candidate
         if current == current.parent:
@@ -251,11 +286,11 @@ async def apply_domain_sql(target: SchemaTarget, bundle: object) -> int:
     name = getattr(bundle, "name", "unknown")
     sql_dir = domain_sql_dir(bundle)
     if sql_dir is None:
-        logger.debug("域 %s 未提供 %s，跳过 SQL 扫描", name, DOMAIN_SQL_SUBDIR)
+        logger.debug("域 %s 未提供 %s，跳过 SQL 扫描", name, PACKAGE_SQL_SUBDIR)
         return 0
 
-    files = sorted(path for path in sql_dir.glob("*.sql") if path.is_file())
-    for path in files:
-        await _apply_file(target, path, required=False)
-    logger.info("域 %s SQL 扫描完成：%s（%d 个文件）", name, sql_dir, len(files))
-    return len(files)
+    count = await apply_package_sql(
+        target, sql_dir, scope=f"domain:{name}", required=False
+    )
+    logger.info("域 %s SQL 扫描完成：%s（%d 个文件）", name, sql_dir, count)
+    return count

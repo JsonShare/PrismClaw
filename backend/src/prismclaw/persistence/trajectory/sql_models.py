@@ -1,6 +1,6 @@
 """Trajectory audit PostgreSQL SQL 常量。
 
-表结构见 ``deploy/postgres/sql/init_postgres.sql``；本模块只保留查询语句。
+表结构见 ``prismclaw/deploy/sql/001_core.sql``；本模块只保留查询语句。
 
 Tables:
   pc_trajectory_session  → One row per session, holds aggregate metadata

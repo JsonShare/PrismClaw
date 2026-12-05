@@ -10,7 +10,7 @@
 
     deploy/mcp/compose.generated.yaml   # 每个 MCP 一个 compose service
     deploy/mcp/deps.single.yaml         # app(prismclaw) 的 depends_on
-    deploy/app/configs/mcp.prod.json            # app 侧连接器注册表
+    deploy/configs/mcp.json                     # app 侧连接器注册表（生产生成物）
 
 用法：
 
@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MCP_ROOT = ROOT / "mcp_servers"
 OUT_COMPOSE = ROOT / "deploy/mcp/compose.generated.yaml"
 OUT_DEPS = ROOT / "deploy/mcp/deps.single.yaml"
-OUT_REGISTRY = ROOT / "deploy/app/configs/mcp.prod.json"
+OUT_REGISTRY = ROOT / "deploy/configs/mcp.json"
 
 GEN_NOTE = "# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；改 mcp_servers/*/mcp.service.yaml 后重跑。\n"
 

@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -369,9 +371,33 @@ def test_audit_job_directories_isolated(tmp_path):
     assert json.loads(report_path(second).read_text())["items"][0]["id"] == "F2"
 
 
-def test_docx_bridge_repo_root_locates_repo():
-    """回归：_repo_root() 不得再因 parents 层级硬编码而落到 backend/。"""
+def test_docx_bridge_dir_locates_runtime_assets():
+    """回归：桥资源随后端包定位，不再依赖仓库根与邻居目录名。"""
     from prismclaw.engine.toolkit.office import docx_review_native as native
 
-    root = native._repo_root()
-    assert (root / "frontend" / "scripts" / "docx-review-bridge.mjs").is_file()
+    bridge_dir = native._BRIDGE_DIR
+    assert (bridge_dir / "docx-review-bridge.mjs").is_file()
+    assert (bridge_dir / "package.json").is_file()
+    assert (bridge_dir / "package-lock.json").is_file()
+    assert native._bridge_path() == bridge_dir / "docx-review-bridge.mjs"
+    assert native._bridge_cwd() == bridge_dir
+
+
+def test_docx_bridge_dependencies_importable():
+    """桥目录的 ESM 依赖可由 node 从该目录直接解析。"""
+    from prismclaw.engine.toolkit.office import docx_review_native as native
+
+    bridge_dir = native._BRIDGE_DIR
+    node = shutil.which("node")
+    assert node, "node executable not found; install Node.js to run docx bridge tests"
+    result = subprocess.run(
+        [node, "--input-type=module", "-e", "import('@eigenpal/docx-editor-agents')"],
+        cwd=str(bridge_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"docx 桥依赖不可导入；请在 {bridge_dir} 下执行 npm ci。"
+        f" stderr: {result.stderr.strip()}"
+    )

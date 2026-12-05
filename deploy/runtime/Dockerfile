@@ -24,20 +24,12 @@ RUN pip install --no-cache-dir --prefix=/install .
 # ── Stage 2: Node 运行时（npx 型 stdio MCP 需要）─────────────────────
 FROM node:20-bookworm-slim AS node-src
 
-# ── Stage 2b: docx 修订桥的 Node 依赖 ─────────────────────────────────
-# bash 工具在本容器执行（bash.py 统一走 runtime.bash，无本地 subprocess
-# 分支），技能 CLI 会经 build_docx_review_artifact() 用 node 跑
-# frontend/scripts/docx-review-bridge.mjs。该脚本是 ESM，
-# import '@eigenpal/docx-editor-agents' 不认 NODE_PATH，依赖必须落在
-# frontend/node_modules/ 下，与 app 容器布局一致。
-FROM node:20-alpine AS docx-bridge-deps
+# docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
 ARG NPM_REGISTRY=https://registry.npmjs.org
-ARG PNPM_VERSION=10.34.4
-WORKDIR /app/frontend
-COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+COPY backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package.json \
+     backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package-lock.json /bridge/
 RUN npm config set registry "${NPM_REGISTRY}" \
-    && npm install -g "pnpm@${PNPM_VERSION}" \
-    && pnpm install --frozen-lockfile
+    && npm ci --omit=dev --prefix /bridge
 
 # ── Stage 3: Runtime ────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim
@@ -82,10 +74,9 @@ COPY --from=builder /install /usr/local
 WORKDIR /app
 COPY backend/src/ ./backend/src/
 
-# docx 原生修订桥：脚本 + ESM 依赖（见 Stage 2b）。
-# 技能 CLI 在本容器执行，_repo_root() 从 /app/backend/src 向上找到 /app/frontend/scripts/。
-COPY frontend/scripts/ ./frontend/scripts/
-COPY --from=docx-bridge-deps /app/frontend/node_modules/ ./frontend/node_modules/
+# docx 桥依赖：脚本已在 COPY backend/src/ 中，这里补入 node-src 阶段装好的 ESM 依赖。
+COPY --from=node-src /bridge/node_modules \
+    ./backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/node_modules
 
 # 非 root（UID 10001，与 app 容器一致）
 # 两个容器共用 /workspace 卷（prismclaw-workspaces）与 /app/home 卷，

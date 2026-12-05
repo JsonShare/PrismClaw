@@ -27,7 +27,7 @@
 > uvicorn prismclaw.app:create_app --factory --reload --port 8000
 > ```
 >
-> 生产端口以 `backend/configs/server.yaml` 的 `server.port`（当前 `8017`）为准；前端开发代理默认指向 `8000`，两者不一致时以实际启动端口为准。
+> 生产容器端口以 `deploy/configs/server.yaml` 的 `server.port`（容器模板为 `8000`）为准；容器只绑 `127.0.0.1`，前端开发代理默认也指向 `8000`。
 
 ---
 
@@ -81,6 +81,8 @@ TARO_APP_WS_BASE=wss://prismclaw.example.com
 
 ### 3.2 H5 开发代理（`config/index.ts`）
 
+下面是结构示意，具体取值以仓库里的 `config/index.ts` 为准（实际 `designWidth` 是 390，`devServer` 未指定端口）。
+
 ```ts
 import type { UserConfigExport } from '@tarojs/cli'
 
@@ -105,9 +107,11 @@ export default {
     }
   },
   h5: {
-    publicPath: '/',
+    // 本地默认 '/'，镜像内以 TARO_PUBLIC_PATH=/m/ 构建交付到子路径
+    publicPath: process.env.TARO_PUBLIC_PATH || '/',
     staticDirectory: 'static',
-    router: { mode: 'browser' },
+    // 本项目不设 router.mode，走 Taro 默认的 hash 路由（见下）
+    // router: { mode: 'browser', basename: '/m' },
     devServer: {
       port: 5174,
       proxy: {
@@ -307,45 +311,35 @@ keytool -genkeypair -v \
 
 ### 7.5 H5 部署
 
-1. `pnpm build:h5`，产物在 `dist/h5`；
-2. 上传到 Nginx 静态目录（可与 PC 端同域，如 `https://prismclaw.example.com/m/`）；
-3. Nginx 配置（仓库已有 `deploy/nginx/nginx.conf` 的 `/api/`、`/api/ws` 转发，可直接复用）：
+生产由仓库的 web 镜像统一提供静态页：PC 在 `/`，H5 在 `/m/`。
+
+H5 未配置 `h5.router.mode`，Taro 按默认 **hash 路由** 运行（`@tarojs/router` 的 `mode` 缺省即 `'hash'`）：入口是 `https://<host>/m/`，内页形如 `/m/#/pages/home/index`，刷新不会 404。若要改成 history（`browser`）模式，必须同时设 `router.basename: '/m'` 并对齐 Nginx 的 `try_files` 回退，否则子路径下的路由解析会错位。
+
+1. 构建时设置 `TARO_PUBLIC_PATH=/m/`：`TARO_PUBLIC_PATH=/m/ pnpm build:h5`，产物在 `dist/h5`，其中 `index.html` 引用的资源全部以 `/m/` 开头；本地开发不设该变量时仍为 `/`；
+2. `deploy/web/Dockerfile` 的 H5 阶段以该变量构建，运行阶段把产物放到 `/usr/share/nginx/html/m`；
+3. `deploy/web/nginx.conf` 已含 `/m/` 配置，`deploy/nginx/nginx.conf` 把 `/m/` 反代到 `web:8080`，无需另外手工拷贝产物。若自行托管，H5 产物必须位于 `root` 之下、用 `root` 不用 `alias`：
 
 ```nginx
-# 移动端 H5（history 路由）
+location = /m { return 301 /m/; }
+
+# 移动端 H5（默认 hash 路由；try_files 兼作 history 模式的刷新兜底）
 location /m/ {
-    alias /usr/share/nginx/html/mobile/;
+    root /usr/share/nginx/html;
     try_files $uri $uri/ /m/index.html;
-    add_header Cache-Control "no-cache";
 }
 
-# 静态资源长缓存（Taro H5 的 staticDirectory 产物）
-location /m/static/ {
-    alias /usr/share/nginx/html/mobile/static/;
-    expires 30d;
-    add_header Cache-Control "public, immutable";
-}
-
-# API 与 WebSocket（若与 PC 不同域，需在移动端站点下同样配置）
-location /api/ws {
-    proxy_pass http://prismclaw;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_read_timeout 3600s;
-}
-
-location /api/ {
-    proxy_pass http://prismclaw;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+# 文件名带 8 位 hash 的 js/css 才做长缓存
+location ~ ^/m/(js|css)/ {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "public, immutable, max-age=31536000" always;
+    try_files $uri =404;
 }
 ```
 
+`deploy/nginx/nginx.conf` 已有 `/api/`、`/api/ws` 转发；若移动端 H5 与 API 不同域，仍需在 H5 站点下同样配置 API 与 WebSocket 转发。
+
 4. 配置 HTTPS（证书 + 强制跳转），并确保 `TARO_APP_WS_BASE` 为 `wss://`；
-5. 若移动端 H5 与 API 不同域，需在 FastAPI 的 CORS 白名单中加入移动端域名（`backend/configs/server.yaml` 的 `cors_origins`）。
+5. 若移动端 H5 与 API 不同域，需在 FastAPI 的 CORS 白名单中加入移动端域名（`deploy/configs/server.yaml` 的 `cors_origins`）。
 
 ---
 
@@ -425,7 +419,7 @@ jobs:
 | 收到 `close(4003)` | JWT 过期或无效，需重新登录（无 refresh token） |
 | `chat.delta` 不显示 | `segmentId` 变化时未重置当前段缓冲；或未按 `conversation_id` 路由事件 |
 | 下载文件打不开 | 小程序需 `Taro.downloadFile` + `Taro.openDocument`，且格式受支持；大文件改 H5/PC |
-| H5 刷新 404 | Nginx 未配置 `try_files ... /index.html`（history 路由） |
+| H5 刷新 404 | 仅 history（`router.mode: 'browser'`）模式才会遇到：Nginx 需 `try_files ... /m/index.html` 且 `router.basename` 对齐子路径；当前默认 hash 模式不会 404 |
 | CORS 报错 | 后端 `cors_origins` 未加入移动端 H5 域名 |
 | 主包超 2 MB | 未分包；富文本/高亮库全量引入；图片未走 CDN |
 | iOS 审核被拒 | 缺少隐私清单、权限用途说明，或使用了未声明的能力 |

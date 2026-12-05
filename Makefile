@@ -13,7 +13,7 @@ help:
 	@echo ""
 	@echo "  ================ 云端 Web 服务部署 (B/S) ================"
 	@echo "    make dev-cloud         本地开发: 启动 Vite 和 Uvicorn"
-	@echo "    make build-cloud       构建前端静态资源到 frontend/dist (同 scripts/build-frontend.sh)"
+	@echo "    make build-cloud       构建前端静态资源到 frontend/dist (pnpm，同 scripts/build-frontend.sh；生产由 web 镜像构建)"
 	@echo "    make run-cloud         启动后端 API (同 scripts/start.sh)"
 	@echo "    make stop-cloud        停止后端 API (同 scripts/stop.sh)"
 	@echo "    make docker-build      构建 Docker 镜像 (project=prismclaw)"
@@ -35,7 +35,8 @@ help:
 	@echo "  ================ 测试 ================"
 	@echo "    make test              全量单测"
 	@echo ""
-	@echo "  Nginx 由宿主机独立部署，参考配置见 deploy/nginx/nginx.conf"
+	@echo "  静态页由 web 镜像提供（PC /、H5 /m/）；宿主机 nginx 反代 / 与 /m/ 到 :8080，/api 直连 worker"
+	@echo "  参考配置见 deploy/nginx/nginx.conf（整份主配置，不能放进 sites-available）"
 
 # ---------- 测试 ----------
 

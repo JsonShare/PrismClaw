@@ -6,7 +6,7 @@
 
 公告内容与已读状态都存 PostgreSQL（``pc_notifications`` /
 ``pc_notification_reads``），多实例部署下任意 worker 读到的未读数一致。
-初始公告由 ``init_postgres.sql`` 的 seed 语句写入，之后数据库是唯一事实源。
+初始公告由 ``001_core.sql`` 的 seed 语句写入，之后数据库是唯一事实源。
 """
 
 from __future__ import annotations

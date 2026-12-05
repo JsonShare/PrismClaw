@@ -7,7 +7,7 @@
 # 用 TEMPLATE_ID 构建出 default-v1 / restricted-v1 两个镜像。
 #
 # 关键不变量：agent 的 PRISMCLAW_WORKSPACE_ROOT 必须与 app 侧
-# workspaces.default（deploy/app/configs/server.yaml → /workspace）逐字节一致，
+# workspaces.default（deploy/templates/server.yaml → /workspace）逐字节一致，
 # 且两侧挂同一卷到同一路径 —— 否则 app 传的 workspace_root 过不了 agent 的
 # 越界校验（403）。
 

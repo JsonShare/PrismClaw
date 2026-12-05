@@ -10,10 +10,10 @@ frontend-app/node_modules/
 frontend-app/dist/
 backend/tests/
 deploy/*
-# 应用镜像需要表结构 SQL（deploy/app/Dockerfile 的 COPY 源）。父目录必须先
-# 放开，否则子路径的 `!` 例外无法生效。
-!deploy/postgres
-!deploy/postgres/sql/
+# 放行的是各镜像的 COPY 源：app/runtime 的 install-officecli.sh 与 web 镜像的 nginx 配置。
+# 父目录必须先放开，否则子路径的 `!` 例外无法生效。
+!deploy/scripts
+!deploy/web
 docs/
 mcp_servers/
 .pytest_cache/
@@ -34,6 +34,12 @@ backend/.prismclaw/**/.work/
 backend/.prismclaw/**/.bash_state/
 backend/.prismclaw/**/.assets-migrated-v1
 
-# 真实配置含密钥，禁止进入构建上下文（deploy/ 除 sql/ 外整目录排除）
+# 真实配置含密钥，禁止进入构建上下文（deploy/ 仅放行 scripts 与 web）
 backend/configs/*.yaml
 !backend/configs/*.example.yaml
+
+# docx 桥依赖由镜像内的 Node 阶段安装，本地 npm ci 产物不进入构建上下文。
+backend/src/prismclaw/**/node_modules/
+
+# 域注册表是构建产物：镜像内由生成器写入；本地残留不能覆盖它。
+frontend/src/domains/_lazy_map.generated.ts

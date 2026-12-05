@@ -314,7 +314,9 @@ frontend/subpackages/<domain>/
 
 ### 9.4 SQL 自建脚本
 
-业务域的建表 DDL 是域自有资产，随域包存放；仓库根 `deploy/postgres/sql/` 只保留核心 `init_postgres.sql`。
+业务域的建表 DDL 是域自有资产，随域包存放；核心表结构随核心包内置于
+`backend/src/prismclaw/deploy/sql/001_core.sql`（应用启动时执行），仓库根下已无 SQL 目录；
+四条 `CREATE EXTENSION` 由 `deploy/postgres/extensions.sql` 在 initdb 时空卷执行。
 
 | 项目 | 规范 |
 |---|---|

@@ -1,6 +1,7 @@
 # PrismClaw 部署手册
 
-PrismClaw 采用 B/S 架构：Nginx（前端 + 反向代理 + TLS 终结）→ 多个 Python Worker → PostgreSQL + Redis。
+PrismClaw 采用 B/S 架构：宿主机 Nginx（TLS 终结 + 限流 + 反向代理）→ web 容器（PC 静态页 `/`、H5 静态页 `/m/`，自带 `/api` 反代兜底）→ 多个 Python Worker → PostgreSQL + Redis。
+应用后端不再托管静态页；宿主机 nginx 把 `/` 与 `/m/` 反代到 web 容器的 `127.0.0.1:8080`，`/api` 仍直连 worker。
 沙箱执行采用双轨：进程级 `bwrap`（多 Worker 部署）与容器化 `Runtime-Agent`（单节点全栈部署）。
 
 ---
@@ -12,8 +13,10 @@ PrismClaw 提供两种服务器部署形态，沙箱执行路径随形态切换�
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  形态 A: 单节点全栈（compose.yaml）                                      │
-│    客户端 → Nginx → prismclaw:8000                                       │
+│    客户端 → Nginx → web:8080 (静态页 / 与 /m/)                           │
+│                   → prismclaw:8000 (/api，Nginx 直连)                    │
 │      Docker backend 网络                                                 │
+│      ├── web (PC 静态页 + H5 静态页，自带 /api 反代兜底)                 │
 │      ├── prismclaw (主应用)                                              │
 │      ├── postgres (VectorChord Suite PG17)                               │
 │      ├── redis (Redis 7)                                                 │
@@ -29,13 +32,15 @@ PrismClaw 提供两种服务器部署形态，沙箱执行路径随形态切换�
 │      │                                                                   │
 │      ▼                                                                   │
 │    Nginx (:443 TLS)                                                      │
-│      ├── /           → frontend/dist/ (SPA，nginx 直接服务)              │
+│      ├── /           → web:8080 (PC 静态页，web 镜像提供)                │
+│      ├── /m/         → web:8080 (H5 静态页，web 镜像提供)                │
 │      ├── /api/ws     → Worker1:8001 / Worker2:8002 / Worker3:8003 (WS)   │
 │      ├── /api/v1/    → Workers (OpenAI-compat SSE)                       │
 │      └── /api/       → Workers (REST API)                                │
 │          │                                                               │
 │          ▼                                                               │
 │    Docker backend 网络                                                   │
+│      ├── web (静态页；/api 段在多 Worker 形态下不被使用)                 │
 │      ├── worker1/2/3 (prismclaw:8000，3 active-active)                   │
 │      ├── postgres (VectorChord Suite PG17)                               │
 │      └── redis (Redis 7)                                                 │
@@ -61,7 +66,7 @@ deploy/
 ├── compose.dev.yaml        # 入口：本地开发（只跑 PG + Redis）
 ├── postgres/
 │   ├── compose.yaml        # PG + 按需 backup（profile: backup）
-│   └── sql/init_postgres.sql
+│   └── extensions.sql      # 仅 initdb 执行；表结构在核心包 deploy/sql/001_core.sql
 ├── redis/
 │   └── compose.yaml
 ├── runtime/
@@ -73,9 +78,20 @@ deploy/
 ├── app/
 │   ├── Dockerfile
 │   ├── compose.yaml        # 单实例 prismclaw
-│   ├── compose.multi.yaml  # worker1/2/3
-│   └── configs/            # 容器视角配置（server/infra/mcp.prod）
-├── nginx/nginx.conf        # 宿主机 nginx 配置（两种形态共用；不是容器，不进 compose）
+│   └── compose.multi.yaml  # worker1/2/3
+├── web/                    # web 镜像：PC 静态页 /、H5 静态页 /m/、/api 反代
+│   ├── Dockerfile
+│   ├── nginx.conf          # http 上下文片段 → /etc/nginx/conf.d/default.conf
+│   ├── security-headers.conf
+│   └── compose.yaml        # 127.0.0.1:8080:80，被两个入口 include
+├── templates/              # 容器视角模板（入库，无密钥）：server.yaml、infra.yaml
+├── configs/                # 运行期整目录挂载到 /app/backend/configs
+│   ├── mcp.json            # 生成物，入库
+│   └── *.yaml              # 运维配置，不入库（init-configs.sh 生成）
+├── scripts/
+│   ├── init-configs.sh     # 从模板生成 deploy/configs/*.yaml，不覆盖已有文件
+│   └── install-officecli.sh
+├── nginx/nginx.conf        # 宿主机主配置（整份配置；两种形态共用；不是容器，不进 compose）
 ```
 
 > **改 compose 的硬约束**：入口文件通过 `include` 引入片段，而 compose **不支持
@@ -109,7 +125,7 @@ make mcp-check    # 校验产物是否最新（CI / 提交前）
 |------|------|
 | `deploy/mcp/compose.generated.yaml` | 每个 MCP 的 compose service（profile: mcp） |
 | `deploy/mcp/deps.single.yaml` | `prismclaw.depends_on` 汇总（`service_healthy` + `required: false`） |
-| `deploy/app/configs/mcp.prod.json` | app 侧连接器注册表（streamable-http） |
+| `deploy/configs/mcp.json` | app 侧连接器注册表（streamable-http） |
 
 容器化规范（两个 MCP 都遵守，新服务照抄）：
 
@@ -169,7 +185,8 @@ cd backend && python3 -m pytest tests/engine/document/test_document_style_contra
 
 `compose.yaml` 提供**整套应用栈**：PostgreSQL + Redis + PrismClaw 主应用 + 2 个 Runtime-Agent 容器（STANDARD / STRICT 双 tier），以及 `profile: mcp` 下的 MCP 容器。
 
-**对外入口只有宿主机 nginx**（TLS 终结 + 前端静态 + `/api` 反代），两种部署形态一致。
+**默认对外入口是宿主机 nginx**（TLS 终结 + 限流；`/`、`/m/` 反代到 web 容器的 `8080`，`/api` 直连 worker），两种部署形态一致。
+不装宿主机 nginx 时，入口是 web 容器的 `http://<主机>:8080`（web 自带 `/api` 反代，但没有 TLS 与限流；发布端口默认只绑 `127.0.0.1`）。
 应用与数据库端口一律只绑 `127.0.0.1`，不落公网；远程连库走 ssh 隧道。
 本地开发不装 nginx，用 `scripts/dev/static-server.mjs` 模拟同一层代理（见 [§1.6](#16-配置-nginx单节点) 末尾）。
 
@@ -202,34 +219,36 @@ cp deploy/.env.example deploy/.env
 
 ### 1.3 配置应用
 
-仓库只提交脱敏模板，真实配置不入库（已被 `.gitignore` 忽略）。首次部署时从模板生成：
+容器读到的配置是 `deploy/configs/` **整目录只读挂载**到 `/app/backend/configs`；没有逐文件覆盖。
+仓库只提交脱敏模板，真实配置不入库（`deploy/configs/*.yaml` 已被 `.gitignore` 忽略）。首次部署先生成：
 
 ```bash
-cd backend/configs
-for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done
-cd -
+bash deploy/scripts/init-configs.sh
 ```
+
+脚本从 `deploy/templates/{server,infra}.yaml`（容器视角模板）与 `backend/configs/*.example.yaml`
+（本地开发的宿主视角模板）共生成 7 份配置到 `deploy/configs/`，**已存在的文件不覆盖**；
+结束时只报告「模板里有、现有文件里没有的键名」（不输出任何值），升级时按提示人工合并。
 
 至少需要修改：
 
-- `backend/configs/models.yaml`：LLM / Embedding / Vision / ASR 端点与 API Key
-- `backend/configs/server.yaml`：`channels.web.jwt_secret`、SMTP（注册/找回密码）
-- `backend/configs/infra.yaml`：Redis 与 PostgreSQL 连接串
+- `deploy/configs/models.yaml`：LLM / Embedding / Vision / ASR 端点与 API Key
+- `deploy/configs/server.yaml`：`channels.web.jwt_secret`，以及 SMTP 的 `enabled`、`host`、`port`、`username`、`from_addr`
+- `deploy/configs/infra.yaml`：Redis 与 PostgreSQL 连接串（路径为 `/workspace`、`/runtime`，连接地址为 compose 服务名）
 
-**容器视角配置已随仓库提交**（compose 会 bind mount 三个文件，缺任何一个都会被挂载成空目录）：
+SMTP 密码是唯一的密钥通道：写进 `deploy/.env` 的 `PRISMCLAW_SMTP_PASSWORD`，由 compose 透传给应用，
+容器配置中保留 `{env:PRISMCLAW_SMTP_PASSWORD}` 占位符。其余 SMTP 字段不要改成环境变量
+（未设置时返回空串，会让 `enabled` 这类 bool 字段校验失败）。
 
-```bash
-ls deploy/app/configs/
-# infra.yaml  mcp.prod.json  server.yaml
-```
-
-这三份是容器内视角的配置（路径为 `/workspace`、`/runtime`，连接地址为 compose 服务名），
-与 `backend/configs/` 的宿主视角配置职责不同，**不要混用**。它们本身不含密钥，
-密钥通过 `.env` + `{env:VAR}` 占位符注入。
+`deploy/configs/mcp.json` 是生成物，由 `make mcp-scan` / `scripts/gen-mcp-services.py` 维护（入库），
+不要手改；`assets.yaml` 没有模板也不生成，缺失时用默认值。
 
 ### 1.4 构建镜像
 
 ```bash
+# web 镜像（PC 静态页 + H5 静态页 + /api 反代）
+docker compose -f deploy/compose.yaml --env-file deploy/.env build web
+
 # 主应用镜像
 docker compose -f deploy/compose.yaml --env-file deploy/.env build prismclaw
 
@@ -244,7 +263,9 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env build runtime-agent
 docker compose -f deploy/compose.yaml --env-file deploy/.env build
 ```
 
-> 私有化裁剪详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
+私有化裁剪在 `deploy/.env` 设置 `PRISMCLAW_DOMAINS`（逗号分隔，空值 = 全量），
+compose 的 `build.args` 会把同一个值传给 web 与 app 两个镜像，不需要分别传 `--build-arg`。
+详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
 
 ### 1.5 启动服务
 
@@ -258,8 +279,8 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
 docker compose -f deploy/compose.yaml --env-file deploy/.env ps
 ```
 
-应看到 6 个服务（prismclaw + postgres + redis + 2 个 runtime-agent + backup profile）。
-关键服务（prismclaw / postgres / redis / runtime-agent-*）应均为 `healthy`。
+应看到 7 个服务（web + prismclaw + postgres + redis + 2 个 runtime-agent + backup profile）。
+关键服务（web / prismclaw / postgres / redis / runtime-agent-*）应均为 `healthy`。
 
 主应用通过环境变量自动配置 Runtime-Agent 路由：
 
@@ -278,7 +299,9 @@ Tool → WorkspaceRuntimeClient.bash("ls", tier=STANDARD)
 
 ### 1.6 配置 Nginx（单节点 upstream 切换）
 
-`deploy/nginx/nginx.conf` 默认 upstream 指向多 Worker 端口 8001/8002/8003。**单节点部署必须切换**为 8000：
+`deploy/nginx/nginx.conf` 的 `/`、`/m/` 已反代到 web 容器的 `127.0.0.1:8080`，
+`/api` 仍走 `upstream prismclaw`。该 upstream 默认指向多 Worker 端口 8001/8002/8003，
+**单节点部署必须切换**为 8000：
 
 ```nginx
 upstream prismclaw {
@@ -289,7 +312,9 @@ upstream prismclaw {
 }
 ```
 
-详细 Nginx 配置流程见 [§2.6 配置 Nginx](#26-配置-nginx)。
+`deploy/nginx/nginx.conf` 是**整份主配置**（含 `worker_processes`、`events{}`、`http{}`），
+安装方式见 [§2.6 配置 Nginx](#26-配置-nginx)：替换主配置，或把 `http` 块并入现有主配置，
+不能整份放进 `sites-available/`。
 
 > **本地开发不需要装 nginx**：`scripts/dev/start-local.sh` 会用
 > `scripts/dev/static-server.mjs` 模拟同一层代理（`/api`、`/api/ws`、`/api/v1` 转发到
@@ -353,21 +378,23 @@ cp deploy/.env.example deploy/.env
 
 ### 2.3 配置应用
 
-```bash
-cd backend/configs
-for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done
-cd -
-```
-
-编辑 `backend/configs/models.yaml`（模型端点与 API Key）、`server.yaml`（JWT / SMTP）、`infra.yaml`（Redis / PostgreSQL）。
+同 [§1.3](#13-配置应用)：先 `bash deploy/scripts/init-configs.sh` 生成 `deploy/configs/*.yaml`，
+再编辑 `deploy/configs/models.yaml`（模型端点与 API Key）、`server.yaml`（JWT / SMTP 非密钥字段）、
+`infra.yaml`（Redis / PostgreSQL）。SMTP 密码写进 `deploy/.env` 的 `PRISMCLAW_SMTP_PASSWORD`。
+两个 Worker 形态挂同一份 `deploy/configs/`。
 
 ### 2.4 构建镜像
 
 ```bash
-docker build -t prismclaw:latest -f deploy/app/Dockerfile .
+# web 镜像（PC + H5 静态页；/api 段在多 Worker 形态下不被使用）
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env build web
+
+# 应用镜像（worker1/2/3 共用）
+docker compose -f deploy/compose.multi.yaml --env-file deploy/.env build prismclaw
 ```
 
-> 私有化裁剪详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
+私有化裁剪在 `deploy/.env` 设 `PRISMCLAW_DOMAINS`，compose 会把同一个值传给 web 与 app。
+详见 [§五 私有化部署裁剪](#五私有化部署裁剪)。
 
 ### 2.5 启动服务
 
@@ -381,29 +408,38 @@ docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d
 docker compose -f deploy/compose.multi.yaml --env-file deploy/.env ps
 ```
 
-应看到 5 个服务（worker1/2/3 + postgres + redis）均为 `healthy`。
+应看到 6 个服务（web + worker1/2/3 + postgres + redis）均为 `healthy`。
 
 ### 2.6 配置 Nginx
 
+静态页由 **web 镜像**提供，不再拷贝 `frontend/dist`：宿主机 nginx 的 `/` 与 `/m/`
+都反代到 `127.0.0.1:8080`（web 容器），缓存策略与安全响应头也由 web 容器提供。
+
+`deploy/nginx/nginx.conf` 是**整份主配置**（含 `worker_processes`、`events{}`、`http{}`），
+不是 `sites-available` 片段——那几指令不能出现在 `http` 上下文内。两种安装方式选其一：
+
+**方式 A：替换主配置**
+
 ```bash
-# 拷贝前端静态文件
-sudo mkdir -p /var/www/prismclaw
-sudo cp -r frontend/dist/* /var/www/prismclaw/
-
-# 拷贝 Nginx 配置
-sudo cp deploy/nginx/nginx.conf /etc/nginx/sites-available/prismclaw
-sudo ln -sf /etc/nginx/sites-available/prismclaw /etc/nginx/sites-enabled/
-
-# 测试配置
-sudo nginx -t
-
-# 启动/重载
-sudo systemctl restart nginx
+sudo cp deploy/nginx/nginx.conf /etc/nginx/nginx.conf
+# 证书放到配置引用的位置（见 §2.7），pid 目录要存在：
+sudo mkdir -p /etc/nginx/ssl /var/run/nginx
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-**upstream 选择**（`/etc/nginx/sites-available/prismclaw`）：
+**方式 B：把 `http` 块内容并入现有主配置**
+
+只把 `worker_processes`、`events{}` 与 `http{}` 各自合并进现有主配置的对应层级，
+不要把整份文件塞进 `sites-available/`。合并后同样 `nginx -t` 再 reload。
+若用容器临时校验这份配置（`nginx -t`），容器里也要先 `mkdir -p /var/run/nginx`——
+配置里的 `pid /var/run/nginx/prismclaw.pid` 所在目录默认不存在。
+
+**upstream 选择**（同一份主配置内）：
 - 多 Worker：保留默认 `server 127.0.0.1:8001/8002/8003` 三行 + `ip_hash`
 - 单节点：注释三行 + `ip_hash`，启用 `server 127.0.0.1:8000;`
+
+**不装宿主机 nginx 时**：入口是 web 容器的 `http://<主机>:8080`（默认只绑 `127.0.0.1:8080:80`，
+需要对外由运维改发布端口）。此时 web 自带 `/api` 反代，但没有 TLS 与限流。
 
 ### 2.7 配置 TLS 证书
 
@@ -455,7 +491,8 @@ sudo tail -f /var/log/nginx/prismclaw-error.log
 
 ### 3.2 扩缩容（仅多 Worker）
 
-修改 `app/compose.multi.yaml`，增减 worker 数量，同步更新 `deploy/nginx/nginx.conf` 的 upstream 块：
+修改 `deploy/app/compose.multi.yaml`，增减 worker 数量，同步更新 `deploy/nginx/nginx.conf`
+的 upstream 块；web 容器只提供静态页，不参与 worker 扩缩容：
 
 ```bash
 # 扩展到 5 个 Worker（在 deploy/app/compose.multi.yaml 中添加 worker4/5）
@@ -481,17 +518,23 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-deps pri
 
 ### 3.4 更新前端
 
+前端（PC 与 H5）随 **web 镜像**发布，不再手工拷贝静态文件：
+
 ```bash
-cd frontend && npm run build
-sudo cp -r frontend/dist/* /var/www/prismclaw/
-# 无需重启 nginx（静态文件即时生效）
+# 在仓库根目录，确认 deploy/.env 的 PRISMCLAW_DOMAINS 与上次构建一致
+docker compose -f deploy/compose.yaml --env-file deploy/.env build web
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-deps web
 ```
+
+宿主机 nginx 反代的是 web 容器端口，无需改动，也不重载 nginx。
+源码本地构建 PC 端用 `pnpm install --frozen-lockfile && pnpm run build`（H5 构建须用 glibc 节点并设置
+`TARO_PUBLIC_PATH=/m/`），仅用于本地验证，不用于生产发布。
 
 ### 3.5 数据库备份
 
 **方式 A：Docker compose 备份 profile（推荐，仅单节点全栈）**
 
-`deploy/postgres/compose.yaml`（由 `compose.yaml` 经 include 引入）已内置 backup profile，基于 `scripts/pg_backup.sh`：
+`deploy/postgres/compose.yaml`（由 `compose.yaml` 经 include 引入）已内置 backup profile，基于 `deploy/postgres/pg_backup.sh`：
 
 ```bash
 # 触发一次性备份容器（写入 pg-backups 卷，可选 S3 上传）
@@ -757,20 +800,23 @@ domains:
 
 ### 5.2 构建期裁剪
 
-通过 Docker build-arg `PRISMCLAW_DOMAINS` 覆盖 `domains.yaml`（逗号分隔，空值 = 全量编译）：
+在 `deploy/.env` 设置 `PRISMCLAW_DOMAINS`（逗号分隔，空值 = 全量编译），
+compose 的 `build.args` 会把同一个值传给 **web 与 app 两个镜像**，不要只手工 `docker build` 其中一个：
 
 ```bash
-# 仅法律域
-docker build --build-arg PRISMCLAW_DOMAINS=legal -t prismclaw:legal -f deploy/app/Dockerfile .
+# deploy/.env
+PRISMCLAW_DOMAINS=legal
 
-# 全量（默认）
-docker build -t prismclaw:latest -f deploy/app/Dockerfile .
+# 之后正常用 compose 构建
+docker compose -f deploy/compose.yaml --env-file deploy/.env build web prismclaw
 ```
 
-`Dockerfile` 在 Stage 1（frontend-builder）和 Stage 2（builder）都会读取 `PRISMCLAW_DOMAINS`：
+- **app 镜像** Stage 1（`domain-registry`）：执行生成器产出 manifest 与 `scripts/compile/out/.domains.env`，
+  运行阶段据此只 `pip install` 启用域的子包
+- **web 镜像** PC 阶段：执行同一个生成器产出 `_lazy_map.generated.ts`，`pnpm run build` 只打包启用域的 chunk；
+  H5 阶段不消费域产物
 
-- **Stage 1**：执行 `node scripts/compile/domains-registry.mjs` 生成 `_lazy_map.generated.ts`，前端只打包启用域的 chunk
-- **Stage 2**：从 `scripts/compile/out/.domains.env` 读取 `PRISMCLAW_BACKEND_PATHS`，只 `pip install` 启用域的子包
+若手动分别构建两个镜像而参数不一致，后端多出的域会在前端被跳过，只降级不崩溃。
 
 ### 5.3 沙箱模板镜像构建
 
@@ -813,6 +859,39 @@ docker build -t prismclaw:latest -f deploy/app/Dockerfile .
 | Redis 连接失败 | `docker exec prismclaw-redis-1 redis-cli -a "${REDIS_PASSWORD}" ping`（多 Worker）；单节点若启用密码同样使用 `-a`，未启用则 `redis-cli ping` |
 | Nginx 502 | 检查 Worker 是否 healthy；检查 upstream 端口与 Worker 端口映射一致（单节点 8000 / 多 Worker 8001-8003） |
 | WebSocket 断连 | 检查 Nginx `proxy_read_timeout`（默认 600s）；检查 `proxy_set_header Upgrade` |
-| 前端白屏 | 检查 `/var/www/prismclaw/index.html` 是否存在；检查 Nginx `root` 路径 |
+| 前端白屏 | 检查 `web` 容器是否 healthy、`docker compose logs web`；确认宿主机 nginx 的 `/` 与 `/m/` 反代到 `127.0.0.1:8080`（不再是 nginx `root` 指向静态目录） |
+| H5 资源 404 | 确认访问的是 `/m/`（裸 `/m` 会 301）；H5 产物在 web 镜像的 `/usr/share/nginx/html/m`，资源路径以 `/m/` 开头 |
 | Runtime-Agent 不响应 | `docker compose -f deploy/compose.yaml logs runtime-agent-default`；检查 HMAC_SECRET 一致性 |
 | bwrap 报 user namespace 错误 | Worker 容器添加 `security_opt: - seccomp=unconfined`，或切换到单节点全栈方案 |
+
+---
+
+## 九、已有部署升级（从旧目录边界迁移）
+
+迁移原则：**已有部署的现网配置原样搬入，不用模板重新生成。** 旧形态是容器挂载宿主机的整个
+`backend/configs/`，那一份就是现网生效值；`server.yaml` 与 `infra.yaml` 例外，必须用容器视角模板。
+
+本机盘点（只比键路径，未读取值）：
+
+| 文件 | 现网文件 vs 模板 | 结论 |
+|---|---|---|
+| `models.yaml` | 现网有 4 个真实 provider 与 API Key；模板只有占位 provider | 必须搬 |
+| `agent.yaml` | 7 个字段值不同（`budget.*` 4 个、`context.compaction.*` 3 个） | 必须搬 |
+| `memory.yaml` | 1 个字段值不同（`evolution.extraction_model`） | 必须搬 |
+| `capability_policy.yaml`、`security.yaml` | 与模板逐字段相同 | 搬与不搬结果一样 |
+| `assets.yaml` | 含 3 个宿主机路径的目录项 | 现网就是这样跑的，原样搬；是否改用默认值另案 |
+| `server.yaml`、`infra.yaml` | 必须用容器视角（`/workspace`、服务名、`{env:}`） | 来自 `deploy/templates/`，**不能**用宿主机版 |
+
+步骤：
+
+1. 拉取代码，构建 web 与 app 镜像（见 §1.4 / §2.4）。
+2. `cp backend/configs/{agent,capability_policy,memory,models,security,assets}.yaml deploy/configs/`
+   （只拷这些；仓库默认连接器注册表不要拷，`server.yaml`、`infra.yaml` 也不要拷——下一步从容器视角模板生成）。
+3. `bash deploy/scripts/init-configs.sh`：只补 `server.yaml`、`infra.yaml` 两份容器视角文件，
+   其余已存在则跳过；按脚本输出的缺失键名提示人工合并。
+4. 在 `deploy/configs/server.yaml` 填 SMTP 的 `enabled`、`host`、`port`、`username`、`from_addr`；
+   密码写进 `deploy/.env` 的 `PRISMCLAW_SMTP_PASSWORD`。
+5. 更新宿主机 nginx 主配置（`/`、`/m/` 反代到 `127.0.0.1:8080`），`nginx -t` 后重载。
+   注意它是整份主配置，不要放进 `sites-available/`。
+6. `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`。数据库无需操作：
+   表与扩展已存在，应用启动时幂等重跑（扩展只在空数据卷上由 initdb 创建）。

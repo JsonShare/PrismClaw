@@ -145,7 +145,7 @@ domains.yaml
        ├─ backend/src/subpackages/demo/_manifest_generated.py
        └─ scripts/compile/out/.domains.env              # PRISMCLAW_BACKEND_PATHS
   └─ pip install -e backend/src/subpackages/demo        # 仅启用的域
-  └─ npm run build（frontend）
+  └─ pnpm run build（frontend，包管理器为 pnpm）
 ```
 
 被裁剪（`enabled: false`）的域不生成前端映射；若后端仍返回该域 manifest，前端会跳过注册，不报错也不白屏。
@@ -277,7 +277,9 @@ api（校验业务对象与参数）
 
 ### 4.6 SQL 自建脚本
 
-业务表 DDL 属于域自有资产，随域包存放，不进入仓库根 `deploy/postgres/sql/`（那里只保留核心 `init_postgres.sql`）。
+业务表 DDL 属于域自有资产，随域包存放；仓库根下已无 SQL 目录，核心表结构随核心包内置于
+`backend/src/prismclaw/deploy/sql/001_core.sql`（应用启动时执行），扩展由 `deploy/postgres/extensions.sql`
+在 initdb 时空卷创建。
 
 | 项目 | 规范 |
 |---|---|

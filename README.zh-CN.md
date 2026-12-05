@@ -41,7 +41,7 @@ PC 工作台提供**医疗、法律、办公、科研**四类任务入口。它�
 
 | 场景 | 当前形态 | 任务与交付 |
 | --- | --- | --- |
-| **医疗** | 专属工作台已接入（医学翻译 / 智能病历） | 翻译：论文、指南、说明书、摘要、患者材料与表格图注的中英互译、双语对照、术语统一与译文审校；数字、结构与不确定性逐项保留。病历：把出院记录、化验单、影像与病理报告整理成单页全景病历 HTML，事实可溯源、冲突并列、缺失标待确认 |
+| **医疗** | 专属工作台已接入（智能病历 / 医学翻译） | 病历：把出院记录、化验单、影像与病理报告整理成单页全景病历 HTML，事实可溯源、冲突并列、缺失标待确认。翻译：论文、指南、说明书、摘要、患者材料与表格图注的中英互译、双语对照、术语统一与译文审校；数字、结构与不确定性逐项保留 |
 | **法律** | 专属工作台已接入（文书起草 / 合同审查 / 常用工具 / 法律知识库） | 文书起草与合同审查走「页面收集 + 核心会话」；常用工具为纯前端计算；知识库检索 123 万份法律语料 |
 | **办公** | 通用 Agent 任务场景 | 文档处理与格式转换、会议纪要与待办拆解、流程自动化，交付 HTML / Markdown 报告、表格或文件 |
 | **科研** | 通用 Agent 任务场景 | 文献调研、资料整理、综述初稿与数据分析；实际结果取决于已接入的模型、工具与数据源 |
@@ -147,19 +147,19 @@ PC 工作台与移动端 H5 保持一致的信息层级与操作逻辑，亮色 
 ### 方式一：Docker（推荐，单机起全套）
 
 ```bash
-# 1. 生成本地配置
-cd backend/configs && for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done && cd ../..
-# 如需额外 MCP 连接器，编辑 deploy/app/configs/mcp.prod.json
-# 只需改 models.yaml 的模型端点与 API Key（可填内网 OpenAI 兼容服务）
+# 1. 生成容器配置（已存在的文件不会被覆盖）
+bash deploy/scripts/init-configs.sh
+# 只需改 deploy/configs/models.yaml 的模型端点与 API Key（可填内网 OpenAI 兼容服务）
+# 额外 MCP 连接器在 deploy/configs/mcp.json（由 `make mcp-scan` 生成）
 
-# 2. 填写部署密钥与管理员密码
+# 2. 填写部署密钥与管理员密码（SMTP 密码、PRISMCLAW_DOMAINS 也在这里）
 cd deploy && cp .env.example .env && ${EDITOR:-vim} .env
 
-# 3. 启动（首次会构建镜像）
+# 3. 启动（首次会构建 web、app 与 runtime 镜像）
 docker compose up -d
 ```
 
-- 前置宿主机 nginx 作为唯一对外入口（配置见 `deploy/nginx/nginx.conf`）：TLS、前端静态、`/api` 反代。应用端口只绑 `127.0.0.1:8000`。仓库内 upstream 默认指向多 Worker 的 8001/8002/8003；单节点 compose 需按 `deploy/DEPLOY.md` §1.6 切换为 8000。
+- 前置宿主机 nginx 作为默认对外入口（配置见 `deploy/nginx/nginx.conf`）：TLS、限流，`/` 与 `/m/` 反代到 web 容器的 `127.0.0.1:8080`，`/api` 直连 worker。web 镜像同时提供 PC（`/`）与 H5（`/m/`）静态页，应用后端不再托管 SPA。该文件是**整份主配置**，应替换 `/etc/nginx/nginx.conf` 或把 `http` 块并入现有主配置，不能整份放进 `sites-available/`。仓库内 upstream 默认指向多 Worker 的 8001/8002/8003；单节点 compose 需按 `deploy/DEPLOY.md` §1.6 切换为 8000。不装宿主机 nginx 时，入口是 web 容器的 `:8080`（没有 TLS 与限流）。
 - 访问 `https://<你的域名>`，用 `.env` 里的管理员账号登录（首次启动时自动创建）。
 - 停止用 `docker compose down`，日志用 `docker compose logs -f prismclaw`。
 
@@ -284,8 +284,8 @@ graph TB
 | --- | --- | --- |
 | 单机 Docker（推荐） | [`deploy/compose.yaml`](./deploy/compose.yaml) | 一个组织、一台服务器，含 PG + Redis + Runtime-Agent |
 | 多 Worker 集群 | [`deploy/compose.multi.yaml`](./deploy/compose.multi.yaml) | Nginx + 3 Worker，active-active |
-| 源码生产 | `./scripts/start.sh`（停止 `./scripts/stop.sh`） | 只跑后端，前端由已有 nginx 托管 |
-| 本地开发 | `cd frontend && npm run dev` | 前端热更新 |
+| 源码生产 | `./scripts/start.sh`（停止 `./scripts/stop.sh`） | 只跑后端 API；静态页由 web 镜像提供，不由应用托管 |
+| 本地开发 | `cd frontend && npm run dev` | 前端热更新（pnpm） |
 
 完整部署手册（端口、证书、备份、环境变量清单）见 [deploy/DEPLOY.md](./deploy/DEPLOY.md)。
 
@@ -317,7 +317,7 @@ backend/src/prismclaw/
 backend/src/subpackages/   领域分包（medical · legal）
 frontend/                  PC 端 SPA（Vite + React）
 frontend-app/              移动端 H5（Taro）
-deploy/                    容器编排 · nginx · 部署文档
+deploy/                    容器编排 · web 镜像 · nginx · 配置模板 · 部署文档
 scripts/                   构建 / 本地开发 / 生产启停
 docs/architecture/         架构文档与交互式图解
 ```

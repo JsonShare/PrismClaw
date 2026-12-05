@@ -55,19 +55,15 @@ _SUPPORTED_DOCX_NATIVE_OPS = frozenset({"suggest_change"})
 _sha256hex = sha256hex
 
 
-def _repo_root() -> Path:
-    for candidate in Path(__file__).resolve().parents:
-        if (candidate / "frontend" / "scripts" / "docx-review-bridge.mjs").is_file():
-            return candidate
-    raise DocxReviewEngineGapError("找不到 docx-review-bridge.mjs，无法定位审阅引擎")
+_BRIDGE_DIR = Path(__file__).resolve().parent / "docx_review_bridge"
 
 
 def _bridge_path() -> Path:
-    return _repo_root() / "frontend" / "scripts" / "docx-review-bridge.mjs"
+    return _BRIDGE_DIR / "docx-review-bridge.mjs"
 
 
 def _bridge_cwd() -> Path:
-    return _repo_root() / "frontend"
+    return _BRIDGE_DIR
 
 
 def _parse_read_document_lines(text: str) -> list[tuple[str, str]]:

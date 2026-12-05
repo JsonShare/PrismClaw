@@ -6,13 +6,9 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$PROJECT_ROOT/frontend"
 
-# 确保依赖安装完整（新增/变更包时自动补装）
-if [ ! -d "node_modules" ]; then
-  echo "📦 Installing frontend dependencies..."
-  npm install
-else
-  npm install --prefer-offline 2>/dev/null || npm install
-fi
+# 确保依赖安装完整（与 CI/build 一致用 frozen-lockfile；锁文件变更需先更新 lock）
+echo "📦 Installing frontend dependencies..."
+pnpm install --frozen-lockfile
 
 echo "🌐 Starting Vite dev server on http://localhost:5173"
 echo "   (proxies API requests to http://localhost:8000)"

@@ -6,8 +6,8 @@
 # (keep last 7 days), and optionally uploads to S3 when S3_BUCKET is set.
 #
 # Usage:
-#   bash scripts/pg_backup.sh            # real run
-#   bash scripts/pg_backup.sh --dry-run  # print commands, do nothing
+#   bash deploy/postgres/pg_backup.sh            # real run
+#   bash deploy/postgres/pg_backup.sh --dry-run  # print commands, do nothing
 #
 # Environment (reads from env or .env-style exports):
 #   PGHOST (default: localhost)

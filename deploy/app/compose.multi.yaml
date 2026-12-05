@@ -17,9 +17,11 @@ x-worker-env: &worker-env
   # 模块发布版本 / 包 hash 对齐；current 缺失或不符时健康检查 fail-closed。
   PRISMCLAW_MODULE_RELEASE_COORDINATED: "true"
   PRISMCLAW_MODULE_RELEASE_KEY_PREFIX: ${PRISMCLAW_MODULE_RELEASE_KEY_PREFIX:-prismclaw:modules}
-  # Redis 密码：app/configs/infra.yaml 的 redis.password 用 {env:} 引用
+  # Redis 密码：deploy/configs/infra.yaml 的 redis.password 用 {env:} 引用
   REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
   # ── Web channel auth ─────────────────────────────────────────────
+  # SMTP 密码（密钥走环境变量；其余 smtp 字段写在 deploy/configs/server.yaml）
+  PRISMCLAW_SMTP_PASSWORD: ${PRISMCLAW_SMTP_PASSWORD:-}
   PRISMCLAW_WEB_JWT_SECRET: ${PRISMCLAW_WEB_JWT_SECRET:?set in deploy/.env}
   # 首轮 seed 后忽略
   PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID: ${PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID:-admin}
@@ -36,16 +38,21 @@ services:
     build:
       context: ../..
       dockerfile: deploy/app/Dockerfile
+      args:
+        PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
     image: prismclaw:latest
     ports:
       - "127.0.0.1:8001:8000"
     environment: *worker-env
     volumes:
-      - ../../backend/configs:/app/backend/configs:ro
-      # 容器视角覆盖：runtime/workspaces 改 /runtime、/workspace，
-      # redis/postgres 改 compose 服务名（与单实例形态一致）。
-      - ./configs/server.yaml:/app/backend/configs/server.yaml:ro
-      - ./configs/infra.yaml:/app/backend/configs/infra.yaml:ro
+      # 配置整目录只读挂载（同单实例形态）：deploy/configs 由 init-configs.sh 生成，
+      # 关闭自动建目录，避免 bind 源缺失时 Docker 建成 root 空目录。
+      - type: bind
+        source: ../configs
+        target: /app/backend/configs
+        read_only: true
+        bind:
+          create_host_path: false
       # ★ 与 runtime-agent 同卷同路径（对称于 app/compose.yaml）
       - prismclaw-workspaces:/workspace
       - prismclaw-runtime:/runtime

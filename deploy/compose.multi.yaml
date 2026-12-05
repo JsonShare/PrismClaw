@@ -3,8 +3,9 @@
 #   docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d
 #
 # 拓扑：
-#   宿主机 nginx（TLS 终结 + 前端静态 + 反代）
-#     ├── /           → frontend/dist/（nginx 直接托管 SPA）
+#   宿主机 nginx（TLS 终结 + 反代）
+#     ├── /           → web:8080（PC 静态页，web 容器提供）
+#     ├── /m/         → web:8080（H5 静态页，web 容器提供）
 #     ├── /api/ws     → worker1/2/3:8001-8003（WebSocket）
 #     ├── /api/v1/    → workers（OpenAI 兼容 SSE）
 #     └── /api/       → workers（REST）
@@ -21,6 +22,8 @@
 #   - Runtime-Agent：default 档也断网（生产不允许工作区直连外网）
 #   - web-search-mcp：不部署（形态 B）或用对端地址；见 DEPLOY.md §2.2
 #
+# 运行期配置与单节点共用 deploy/configs/ 整目录挂载（模板在 deploy/templates/，
+# 由 deploy/scripts/init-configs.sh 生成），不再逐文件覆盖。
 # 宿主机 nginx 参考配置：deploy/nginx/nginx.conf
 
 name: prismclaw
@@ -30,6 +33,7 @@ include:
   - path: redis/compose.yaml
   - path: runtime/compose.yaml
   - path: app/compose.multi.yaml
+  - path: web/compose.yaml
 
 services:
   # ── PostgreSQL ─────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./sql/init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql:ro
+      - ./extensions.sql:/docker-entrypoint-initdb.d/extensions.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "prismclaw"]
       interval: 10s
@@ -46,7 +46,7 @@ services:
       S3_BUCKET: ${BACKUP_S3_BUCKET:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
     volumes:
-      - ../../scripts/pg_backup.sh:/pg_backup.sh:ro
+      - ./pg_backup.sh:/pg_backup.sh:ro
       - pg-backups:/backups
     command: ["sh", "-c", "apk add --no-cache aws-cli 2>/dev/null; sh /pg_backup.sh"]
     depends_on:

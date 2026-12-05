@@ -2,7 +2,7 @@
 
 SQLAlchemy Core (``Table`` + ``MetaData``) is used so that ``update_run``'s
 dynamic ``**fields`` are validated against the table metadata structurally.
-表结构见 ``deploy/postgres/sql/init_postgres.sql``。
+表结构见 ``prismclaw/deploy/sql/001_core.sql``。
 
 Timestamps are ``DOUBLE PRECISION`` (Unix epoch seconds), matching the
 ``float`` fields of ``prismclaw.schema.scheduler``.

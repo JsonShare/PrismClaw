@@ -1,0 +1,37 @@
+# PrismClaw web（静态页 + /api 反代）
+#
+# 片段文件，被 deploy/compose.yaml 与 deploy/compose.multi.yaml include。
+# 构建上下文是**仓库根**（context: ../..）：片段文件的相对路径按本文件目录解析。
+#
+# 发布端口只绑 127.0.0.1:8080：生产入口是宿主机 nginx（反代到 8080）；
+# 无宿主机 nginx 的单节点形态由运维按需改这一行对外发布。
+# 不设 depends_on：应用重启期间静态页仍可访问，/api 暂返回 502。
+
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/web/Dockerfile
+      args:
+        PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
+    image: prismclaw/web:latest
+    ports:
+      - "127.0.0.1:8080:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+        tag: "prismclaw-{{.Name}}"
+    restart: unless-stopped

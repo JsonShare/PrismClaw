@@ -1,12 +1,8 @@
--- PrismClaw PostgreSQL bootstrap DDL.
+-- PrismClaw 核心表结构 DDL（应用启动时执行，每次启动幂等重跑）。
 --
--- 容器首次初始化与应用启动都会执行本文件；所有语句幂等。
--- 应用侧会跳过 CREATE EXTENSION（扩展由容器初始化或 DBA 预装）。
-
-CREATE EXTENSION IF NOT EXISTS vchord       CASCADE;
-CREATE EXTENSION IF NOT EXISTS pg_tokenizer CASCADE;
-CREATE EXTENSION IF NOT EXISTS vchord_bm25  CASCADE;
-CREATE EXTENSION IF NOT EXISTS vector       CASCADE;
+-- 扩展（vchord / pg_tokenizer / vchord_bm25 / vector）由 postgres 容器 initdb
+-- 执行 extensions.sql 创建；本文件只含表、索引、函数、
+-- DO $$ 块与种子数据，不含 CREATE EXTENSION。
 
 -- ── 用户 ────────────────────────────────────────────────────────────
 

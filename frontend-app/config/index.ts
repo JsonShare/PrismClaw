@@ -33,8 +33,12 @@ export default defineConfig<'webpack5'>(async (merge) => {
       }
     },
     h5: {
-      publicPath: '/',
+      publicPath: process.env.TARO_PUBLIC_PATH || '/',
       staticDirectory: 'static',
+      // 显式声明 hash 路由（与 Taro 缺省值一致）：H5 由 App WebView / 扫码入口访问，
+      // 不需要可读 URL，hash 可免掉「刷新 404」与反代改写路径的整类问题。
+      // 若改 'browser'（history），必须同时给 basename: '/m'，否则 /m/ 子路径下解析错位。
+      router: { mode: 'hash' },
       // 本地联调：H5 与后端同源部署时无需代理；开发服务器把 /api
       // （含 /api/ws WebSocket 升级）转发到本机后端，避免跨域。
       devServer: {

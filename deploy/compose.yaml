@@ -4,6 +4,8 @@
 #
 # 本文件只做两件事：include 汇总各容器片段；声明单节点特有的差异。
 # 目录结构、部署流程、MCP 生成规则见 deploy/DEPLOY.md。
+# 运行期配置从 deploy/configs/ 整目录只读挂载（模板在 deploy/templates/，
+# 由 deploy/scripts/init-configs.sh 生成），与应用片段共用同一份目录。
 #
 # 对外入口与多 Worker 形态一致：生产由宿主机 nginx 做唯一入口（TLS + 前端静态 + /api），
 # 应用/数据库端口只绑 127.0.0.1。本地开发用 scripts/dev/static-server.mjs 模拟同一层。
@@ -20,6 +22,7 @@ include:
   # MCP 服务由 scripts/gen-mcp-services.py 生成（compose 的 include 不支持 glob）
   - path: mcp/compose.generated.yaml
   - path: app/compose.yaml
+  - path: web/compose.yaml
 
 services:
   postgres:

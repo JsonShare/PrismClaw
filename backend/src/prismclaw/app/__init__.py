@@ -18,7 +18,6 @@ from prismclaw.app._middleware import (
     _install_tracing,
 )
 from prismclaw.infra.logging_setup import install_logging
-from prismclaw.infra.paths import resolve_project_root
 from prismclaw.infra.settings import load_settings
 from prismclaw.schema.storage.storage_types import SessionStore
 
@@ -59,8 +58,7 @@ def create_app() -> FastAPI:
         from prismclaw.app.web.routes import web_router
         from prismclaw.app.web.websocket.websocket import ws_router
 
-        # Expose Prometheus /metrics BEFORE the SPA catch-all mount so the exact
-        # path is not shadowed by the SPA fallback to index.html.
+        # Expose Prometheus /metrics on its exact path.
         _install_metrics(app)
 
         allow_origins = list(settings.channels.web.cors_origins or [])
@@ -81,12 +79,6 @@ def create_app() -> FastAPI:
         app.include_router(ws_router)
         app.include_router(openai_router)
         app.include_router(scheduler_router)
-
-        spa_dir = resolve_project_root() / "frontend" / "dist"
-        if spa_dir.is_dir():
-            from prismclaw.app.web.spa import SPAStaticFiles
-
-            app.mount("/", SPAStaticFiles(directory=str(spa_dir), html=True), name="spa")
 
     return app
 

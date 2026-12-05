@@ -1,20 +1,21 @@
-# PrismClaw — multi-stage production Dockerfile.
+# PrismClaw — multi-stage production Dockerfile (backend only).
 #
-# Stage 1: Build frontend (Node.js)
-# Stage 2: Install Python deps into /install prefix
-# Stage 3: Runtime (non-root, minimal)
+# Stage 1:   Domain registry (Node.js) — generator only: manifest + .domains.env
+# Stage 1b:  Node runtime (glibc) — docx bridge dependencies
+# Stage 2:   Install Python deps into /install prefix
+# Stage 3:   Runtime (non-root, minimal)
 #
 # Build:
-#   docker build -t prismclaw:latest .
+#   docker build -f deploy/app/Dockerfile -t prismclaw:latest .
 #
 # 私有化部署裁剪（只编译启用的域）：
-#   docker build --build-arg PRISMCLAW_DOMAINS=legal -t prismclaw:legal .
+#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/app/Dockerfile -t prismclaw:legal .
 #
 # Run (via compose):
 #   docker compose -f deploy/compose.multi.yaml up -d
 #
-# 仓库三目录布局（backend/ · frontend/ · mcp_servers/）：容器内镜像此布局，
-# 使 resolve_project_root() 的 backend/ 前缀 markers 在 dev 与容器中行为一致。
+# 容器内镜像 backend/ 布局，使 resolve_project_root() 的 backend/ 前缀 markers
+# 在 dev 与容器中行为一致。静态页不再进本镜像，由 deploy/web/Dockerfile 交付。
 
 # Pin Python patch version to avoid :slim (mutable) tag drift between builds.
 # Bump deliberately after scanning with `docker scout cves`.
@@ -25,8 +26,8 @@ ARG PYTHON_VERSION=3.12.7
 # 逗号分隔 = 仅编译指定域，例如 PRISMCLAW_DOMAINS=legal
 ARG PRISMCLAW_DOMAINS=""
 
-# ── Stage 1: Frontend build ───────────────────────────────────────────
-FROM node:20-alpine AS frontend-builder
+# ── Stage 1: Domain registry (generator only) ─────────────────────────
+FROM node:20-alpine AS domain-registry
 ARG PRISMCLAW_DOMAINS
 WORKDIR /app
 
@@ -39,34 +40,16 @@ COPY frontend/subpackages/ ./frontend/subpackages/
 COPY backend/src/subpackages/ ./backend/src/subpackages/
 RUN PRISMCLAW_DOMAINS=${PRISMCLAW_DOMAINS} node scripts/compile/domains-registry.mjs
 
-# 安装前端依赖并构建（_lazy_map.generated.ts 已在 frontend/src/domains/ 下）
-#
-# 包管理器是 pnpm（仓库有 frontend/pnpm-lock.yaml，且 ba100dc 已删除
-# package-lock.json）。此前这里用 npm ci + COPY package-lock.json，本地有
-# 未跟踪的残留 lock 文件时能过，干净检出必定报
-# "/frontend/package-lock.json: not found"。
-# NPM_REGISTRY 仅用于覆盖 registry（pnpm 也读 npm config）。
-ARG NPM_REGISTRY=https://registry.npmjs.org
-# 锁文件是 lockfileVersion '9.0'（pnpm 9+ 的格式），与 pnpm 10 兼容。
-# 但 pnpm-workspace.yaml 只写了 allowBuilds 占位、没有 packages 字段，
-# pnpm 9 会直接报 "packages field missing or empty" 而无法启动；pnpm 10
-# 允许空 workspace。故这里钉 pnpm 10，与仓库本地开发版本保持一致。
-ARG PNPM_VERSION=10.34.4
-WORKDIR /app/frontend
-COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-RUN npm config set registry "${NPM_REGISTRY}" \
-    && npm config set fetch-retries 5 \
-    && npm config set fetch-retry-maxtimeout 120000 \
-    && npm install -g "pnpm@${PNPM_VERSION}" \
-    && pnpm install --frozen-lockfile
-COPY frontend/src/ ./src/
-COPY frontend/public/ ./public/
-COPY frontend/index.html frontend/vite.config.ts frontend/tsconfig.json frontend/tsconfig.app.json frontend/tsconfig.node.json ./
-RUN npm run build
-
 # ── Stage 1b: Node 运行时（glibc 版，供 app 容器内的 npx 型 MCP 使用）──
-# 不能复用 frontend-builder（alpine/musl），运行阶段是 debian/glibc。
+# 不能复用 domain-registry（alpine/musl），运行阶段是 debian/glibc。
 FROM node:20-bookworm-slim AS node-runtime
+
+# docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
+ARG NPM_REGISTRY=https://registry.npmjs.org
+COPY backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package.json \
+     backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package-lock.json /bridge/
+RUN npm config set registry "${NPM_REGISTRY}" \
+    && npm ci --omit=dev --prefix /bridge
 
 # ── Stage 2: Python dependency build (main + domain modules) ─────────
 FROM python:${PYTHON_VERSION}-slim AS builder
@@ -74,7 +57,7 @@ ARG PRISMCLAW_DOMAINS
 WORKDIR /build
 
 # 从 Stage 1 复制域裁剪变量（Stage 1 有 Node.js 已执行生成脚本）
-COPY --from=frontend-builder /app/scripts/compile/out/.domains.env ./scripts/compile/out/.domains.env
+COPY --from=domain-registry /app/scripts/compile/out/.domains.env ./scripts/compile/out/.domains.env
 
 # 安装主包（核心，域包依赖此）。源码稍后复制以利用 Docker 层缓存分离依赖与代码。
 # 加 pip 重试：默认只重试 5 次且超时 15s，跨海缆下载大 wheel 时偶发
@@ -138,30 +121,24 @@ COPY backend/src/ ./backend/src/
 # 里的 `from .._manifest_generated import MANIFEST` 会在运行期抛
 # ModuleNotFoundError（启动时域注册与 /api/domains 都会触发）。
 # 放在 source 之后，确保生成物覆盖任何陈旧副本。
-COPY --from=frontend-builder /app/backend/src/subpackages/ ./backend/src/subpackages/
-# 表结构 SQL：应用启动时按域执行，镜像内路径与仓库布局保持一致
-# （deploy/postgres/sql/，sql_root() 按仓库根推导，扁平化会让本地与容器分叉）
-COPY deploy/postgres/sql/ ./deploy/postgres/sql/
+COPY --from=domain-registry /app/backend/src/subpackages/ ./backend/src/subpackages/
+# 核心表结构 SQL 随核心包进入镜像（backend/src/prismclaw/deploy/sql/），
+# 由上面的 COPY backend/src/ 带入；扩展 SQL 只由 postgres initdb 执行。
 # 静态能力权威源：启动时 sync_prismclaw_home() 读它，同步到 ~/.prismclaw/assets。
 # 不打进镜像 → assets 为空、技能/插件/子代理全部不可用（启动会直接抛错）。
 COPY backend/.prismclaw/ ./backend/.prismclaw/
 # 配置不打包进镜像：真实配置含密钥，由 compose 以只读方式挂载到
 # /app/backend/configs。镜像内不放 *.yaml，避免密钥随镜像分发。
 
-# Built frontend from Stage 1 — 镜像仓库 frontend/ 布局
-COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
-
-# docx 原生修订桥在 app 容器内由 backend 子进程调用（docx_review_native.py）。
-# frontend-builder 阶段未 COPY frontend/scripts/，故桥脚本直接从构建上下文复制；
-# @eigenpal/docx-editor-agents 依赖取自 frontend-builder 的 pnpm 产物。
-COPY frontend/scripts/ ./frontend/scripts/
-COPY --from=frontend-builder /app/frontend/node_modules/ ./frontend/node_modules/
-
 # Node/npm/npx（glibc 版）— npx 型 stdio MCP 由 app 进程拉起
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# docx 桥依赖：脚本已在 COPY backend/src/ 中，这里补入 node-runtime 阶段装好的 ESM 依赖。
+COPY --from=node-runtime /bridge/node_modules \
+    ./backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/node_modules
 
 # Non-root runtime user (UID 10001 to avoid clashing with host users)
 # /workspace 必须在此创建并 chown：Docker 命名卷首次挂载到空目录时，

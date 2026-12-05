@@ -1,7 +1,7 @@
 """消息中心持久化 — PostgreSQL 实现。
 
 SQLAlchemy Core（``Table`` + ``MetaData``）与 ``persistence/scheduler/store.py``
-保持同一写法；表结构见 ``deploy/postgres/sql/init_postgres.sql``。
+保持同一写法；表结构见 ``prismclaw/deploy/sql/001_core.sql``。
 
 时间字段用 ``TIMESTAMPTZ``，读出后统一转成 ISO 8601 字符串交给前端，
 避免前后端各自处理时区。

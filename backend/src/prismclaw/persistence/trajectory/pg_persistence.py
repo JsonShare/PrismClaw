@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 
 async def init_pg_schema(session_factory: async_sessionmaker[AsyncSession]) -> None:
-    """创建轨迹表；DDL 见 deploy/postgres/sql/init_postgres.sql。"""
+    """创建轨迹表；DDL 见 prismclaw/deploy/sql/001_core.sql。"""
     await apply_core_schema(session_factory)
 
 

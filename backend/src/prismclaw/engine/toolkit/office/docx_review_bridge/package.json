@@ -1,0 +1,12 @@
+{
+  "name": "prismclaw-docx-review-bridge",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@eigenpal/docx-editor-agents": "1.9.0",
+    "docxtemplater": "3.69.3",
+    "jszip": "3.10.2",
+    "pizzip": "3.2.0",
+    "xml-js": "1.6.11"
+  }
+}
