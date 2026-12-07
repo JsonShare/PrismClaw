@@ -439,7 +439,10 @@ def workspace_section(inputs: PromptInputs) -> str | None:
         "### 虚拟路径前缀契约（所有文件工具共用）",
         "- `project/<rel>` — 用户项目文件，直达原件（读写）。"
         "禁止写入 `sessions/`、`biz_domain/` 和 `.work/` 子树。",
-        "- `outbox/<rel>` — **当前会话交付物目录**（最终交付物必须落在这里）。",
+        "- `outbox/<rel>` — **当前会话交付物目录**（最终交付物必须落在这里）。"
+        "只放最终交付物：草稿、中间 JSON、校对稿等中间产物一律写 `tool_results/`，"
+        "写进 outbox 会被交付面板当作交付物展示（下文 `outbox/<标题>.pdoc` / "
+        "`.pdoc.export` 是交付物本身，不属中间产物）。",
         "- `outbox/<标题>.pdoc` — **首轮产出留档**：正文为 Markdown，系统首次出现时登记为可编辑 PrismDoc；"
         "登记后此文件冻结，不随右栏手改或 AI 修改回写，绝不代表当前正文。用户明确要 Word / PDF 时也仍写这一份，由系统导出。",
         "- 文稿排版契约：`#` 只用于唯一主标题（系统居中放大），`##` 分节、`###` 小节；"
@@ -457,10 +460,20 @@ def workspace_section(inputs: PromptInputs) -> str | None:
         "- `outbox/<标题>.pdoc.export` — **导出格式声明**：仅当用户明确要 Word / PDF 时写，"
         "内容只含 `docx` 或 `pdf` 一行；系统据此自动导出同名 .docx / .pdf，"
         "不产生第二种可编辑源。",
-        "- `inbox/<rel>`、`context_blocks/<rel>`、`tool_results/<rel>` — "
-        "当前会话私有临时区（读写）。",
+        "- `tool_results/<rel>` — **工作稿与中间产物目录**（读写）：草稿、中间 JSON、"
+        "校对稿、临时数据一律写这里，不会被当成交付物展示。",
+        "- `inbox/<rel>`、`context_blocks/<rel>` — 当前会话私有输入与上下文区（读写）。",
+        "- 历史材料查找：用户提到此前上传的文件时，用 "
+        "`glob(path=\"sessions\", pattern=\"**/*<文件名关键词>*\")` 一次搜索当前工作区"
+        "所有会话的上传与引用目录（含 `inbox/.refs/`），必要时再搜 `project/`；"
+        "只有已知产物可能在 `outbox/` 或 `tool_results/` 时才搜这些目录。"
+        "`glob` 的 `paths` 与 `grep` 的 `path` 均可直接传给 `read`；"
+        "零匹配的 `found=false` 是正常结果，只能说明本次检索范围未命中，"
+        "不能断言用户从未上传，也不要反复执行等价搜索。"
+        "检索报错与零匹配不同：前者需要报告故障，不得说成文件不存在。"
+        "默认不跨工作区搜索；其他工作区的材料需用户切换工作区或显式指定。",
         "- 无前缀 — 读：按当前会话交付物目录解析（等价 `outbox/`）；"
-        "写：禁止（必须明确 `project/` 或 `outbox/`）。",
+        "写：禁止（必须明确 `outbox/`、`tool_results/` 或 `project/`）。",
     ]
     lines.extend(vocab)
 

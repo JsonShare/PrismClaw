@@ -3,9 +3,10 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.skills.scope_activation import (
     entry_for_manifest,
-    resolve_in_scope,
+    resolve_designated_in_scope,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
@@ -92,10 +93,23 @@ class ActivateSkillTool:
         raw_task = args.get("task_context", "")
         task_context = raw_task.strip() if isinstance(raw_task, str) else ""
         view = context.skill_view()
-        manifest, error_code = resolve_in_scope(view, skill_name)
+        manifest, error_code = resolve_designated_in_scope(
+            view, context.capability_catalog, skill_name
+        )
         if manifest is None:
-            return error_result(call_id, error_code)
+            return error_result(
+                call_id,
+                _activation_failure_message(
+                    skill_name,
+                    error_code,
+                    view=view,
+                    active_state=_coerce_active_skill_state(context),
+                ),
+            )
         resolved_entry = entry_for_manifest(context.capability_catalog, manifest)
+        # 合格 ID 只用于唯一定位；后续幂等判断与 invocation 必须使用 manifest
+        # 的裸技能名，不能把 owner:name 当成另一个技能。
+        skill_name = manifest.name
 
         # Idempotency: re-activating the skill that is already active must not
         # re-inject the full SKILL.md (context bloat) — the model often retries
@@ -183,6 +197,40 @@ class ActivateSkillTool:
             message = f"技能“{plan.skill_name}”正以“{plan.execution_mode}”执行模式分发。"
 
         return text_result(call_id, message, runtime_control=runtime_control)
+
+
+def _activation_failure_message(
+    requested: str,
+    error_code: str,
+    *,
+    view: SkillView,
+    active_state: SkillInvocationState | None,
+) -> str:
+    """把“包名/歧义/越权”翻译成模型可执行的下一步，不改变授权判定。"""
+    lines = [error_code]
+    owner = requested.split(":", 1)[0] if ":" in requested else requested
+    names = view.surface.by_owner.get(owner, ())
+    if names:
+        lines.extend(
+            [
+                f"{owner} 是专家包，不是技能名；不会替你猜测默认工作流。",
+                "该专家当前可见的技能（跨包同名时用完整限定名）：",
+                *[f"- {owner}:{name}" for name in names],
+            ]
+        )
+    elif ":" in requested and requested.split(":", 1)[1] in view.surface.by_name:
+        bare = requested.split(":", 1)[1]
+        lines.append(
+            f"当前作用域没有 {requested}；可见的同名技能为 `{bare}`，"
+            "但只有它确实属于当前专家时才能使用。"
+        )
+    if active_state is not None:
+        lines.append(
+            f"当前已激活技能：{active_state.skill_name}"
+            + (f"（专家 {active_state.expert_name}）" if active_state.expert_name else "")
+            + "。若它已包含所需工作流，直接遵循已注入指令，不要重复激活。"
+        )
+    return "\n".join(lines)
 
 
 def _coerce_active_skill_state(

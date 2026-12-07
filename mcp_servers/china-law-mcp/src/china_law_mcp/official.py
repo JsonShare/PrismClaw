@@ -98,6 +98,9 @@ def launch(root: Path, jurisdictions: str = "china", acts_root: Path | None = No
 
     import mcp_server  # noqa: PLC0415 - imported once GLOBAL_LAW_ROOT is in the environment
 
+    from .citation_router import install as install_citation_router  # noqa: PLC0415
+
+    install_citation_router(mcp_server)
     _mount_search_index(mcp_server, acts_root)
     _mount_tree_cache(acts_root)
     mcp_server.main()

@@ -26,7 +26,10 @@ def test_generated_theme_matches_document_style_contract():
     assert LIGHT.title_align == headings['h1']['align']
     assert LIGHT.heading_align == headings['h2']['align']
     assert LIGHT.first_line_indent == f"{body['first_line_indent_pt']:g}pt"
+    assert LIGHT.first_line_chars == body['first_line_chars']
     assert LIGHT.heading_first_line_indent == f"{headings['first_line_indent_pt']:g}pt"
+    assert LIGHT.title_first_line_indent == f"{headings['title_first_line_indent_pt']:g}pt"
+    assert LIGHT.heading_bold == ('true' if headings['bold'] else 'false')
     assert LIGHT.heading_keep_next == ('true' if headings['keep_next'] else 'false')
     assert LIGHT.page_width == f"{style['page']['width_mm'] / 10:g}cm"
     assert LIGHT.page_height == f"{style['page']['height_mm'] / 10:g}cm"
@@ -53,6 +56,8 @@ def test_frontend_tokens_cover_page_body_headings_and_table():
         '--pdoc-content-width: 601.7008px',
         '--pdoc-body-size: 18.6667px',
         '--pdoc-first-line-indent: 37.3333px',
+        '--pdoc-title-first-line-indent: 0px',
+        '--pdoc-heading-font-weight: 400',
         '--pdoc-h1-size: 21.3333px',
         '--pdoc-h2-size: 20px',
         '--pdoc-h3-size: 18.6667px',

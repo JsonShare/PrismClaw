@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PrismClaw — 企业级私有化 AI Agent 平台</title>
-<meta name="description" content="PrismClaw 把 AI Agent 放回企业自己的基础设施上：医疗参考实现、法律导航与页面骨架，以及办公、科研通用 Agent 任务场景；敏感操作审批放行，数据、密钥与审计日志全程不出内网。">
+<title>PrismClaw — 企业私有化部署 AI Agent 平台</title>
+<meta name="description" content="企业私有化部署 AI Agent 平台，B/S 架构。部署在机构自己的服务器上，员工打开浏览器即用，任务以文件收尾，数据全程不出域。医疗工作台、法律工作台开箱即用，星辰大海支持按业务场景搭建专属工作台。">
 <meta name="theme-color" content="#FDF2D8">
 <meta property="og:type" content="website">
-<meta property="og:title" content="PrismClaw — 企业级私有化 AI Agent 平台">
-<meta property="og:description" content="多用户 · 多 Agent · 私有化部署，数据与审计不出内网">
+<meta property="og:title" content="PrismClaw — 企业私有化部署 AI Agent 平台">
+<meta property="og:description" content="B/S 架构，部署在机构自己的服务器上。员工打开浏览器即用，任务以文件收尾，数据全程不出域。">
 <meta property="og:url" content="https://jsonshare.github.io/PrismClaw/">
-<meta property="og:image" content="https://jsonshare.github.io/PrismClaw/assets/readme/pc-light.png">
+<meta property="og:image" content="https://jsonshare.github.io/PrismClaw/assets/screenshots/核心系统-新任务-交付结果.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./assets/readme/logo.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,21 +26,22 @@
   <div class="nav__inner container">
     <a class="brand" href="#top" aria-label="PrismClaw 首页">
       <span class="brand__mark"><img src="./assets/readme/logo.png" width="46" height="46" alt=""></span>
-      <span class="brand__text">PrismClaw<span class="brand__sub">PRIVATE AGENT OS</span></span>
+      <span class="brand__text">PrismClaw<span class="brand__sub">私有化 AI AGENT 平台</span></span>
     </a>
 
     <nav class="nav__links" id="nav-menu" aria-label="主导航">
-      <a href="#scenarios">场景</a>
-      <a href="#workflow">工作流</a>
-      <a href="#choices">取舍</a>
-      <a href="#capabilities">能力</a>
-      <a href="#experience">双端</a>
+      <a href="#core">核心系统</a>
+      <a href="#medical">医疗工作台</a>
+      <a href="#legal">法律工作台</a>
+      <a href="#custom">星辰大海</a>
+      <a href="#mobile">移动端</a>
+      <a href="#safety">安全</a>
       <a href="#architecture">架构</a>
-      <a href="#start">快速开始</a>
+      <a href="#deploy">部署</a>
       <a class="nav__gh" href="https://github.com/JsonShare/PrismClaw" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
 
-    <a class="btn btn--sm btn--pink nav__cta" href="#start">立刻部署</a>
+    <a class="btn btn--sm btn--pink nav__cta" href="#deploy">立刻部署</a>
 
     <button class="nav__toggle" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="nav-menu">
       <span></span><span></span><span></span>
@@ -53,41 +54,41 @@
   <!-- HERO -->
   <section class="hero container" aria-labelledby="hero-title">
     <div class="hero__copy">
-      <span class="badge"><span class="badge__dot" aria-hidden="true"></span>企业级 · 私有化 · 多用户</span>
+      <span class="badge"><span class="badge__dot" aria-hidden="true"></span>beta · 私有化部署 · B/S 架构</span>
 
-      <h1 id="hero-title">让 <span class="hl">AI 能力</span><br>留在企业边界之内。</h1>
+      <h1 id="hero-title">企业私有化部署<br><span class="hl">AI Agent 平台。</span></h1>
 
-      <p class="lede">PrismClaw 把 AI Agent 放回企业自己的基础设施上。员工打开浏览器就能开工：对话、调工具，最后交出的不是一段回答，而是一份能直接交付的文件。医疗、法律、办公、科研四类任务入口共享同一套基座，建设状态清晰标注。多人、多 Agent 并行推进，敏感操作停在审批关口等人放行，数据、密钥与审计日志<strong>全程不出内网</strong>。</p>
+      <p class="lede">PrismClaw 部署在机构自己的服务器上，员工打开浏览器即用，无需安装任何客户端。任务做完，交付的是可以签字、盖章、归档的文件，而不是一段聊天记录；数据从头到尾<strong>不出机构的大门</strong>。医疗、法律工作台开箱即用，星辰大海支持按业务场景搭建专属工作台。</p>
 
       <div class="hero__ctas">
-        <a class="btn btn--yellow" href="#start">一条命令跑起来 <span aria-hidden="true">→</span></a>
-        <a class="btn btn--ghost" href="#architecture">看看架构</a>
+        <a class="btn btn--yellow" href="#core">看看它能干什么 <span aria-hidden="true">→</span></a>
+        <a class="btn btn--ghost" href="https://github.com/JsonShare/PrismClaw/blob/main/deploy/DEPLOY.md">部署指南 <span aria-hidden="true">↗</span></a>
       </div>
 
       <ul class="hero__meta">
-        <li>多用户 · 多 Agent</li>
-        <li>零客户端</li>
-        <li>数据不出内网</li>
+        <li>数据不出域</li>
+        <li>打开浏览器就能用</li>
+        <li>交付文件，不是回答</li>
       </ul>
     </div>
 
-    <div class="hero__art reveal" aria-label="PrismClaw PC 端与移动端界面预览">
+    <div class="hero__art reveal" aria-label="PrismClaw 真实运行界面：新任务交付结果">
       <span class="dots dots--hero" aria-hidden="true"></span>
 
       <figure class="window window--main">
         <div class="window__bar" aria-hidden="true">
           <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <span class="window__url">prismclaw.local:8000</span>
+          <span class="window__url">prismclaw.local — 新任务 · 交付结果</span>
         </div>
-        <img src="./assets/readme/pc-light.png" width="1440" height="900" alt="PrismClaw PC 端登录页：品牌介绍、四领域能力与登录表单" fetchpriority="high" decoding="async">
+        <img src="./assets/screenshots/核心系统-新任务-交付结果.png" width="1488" height="1005" alt="PrismClaw 新任务交付结果：左侧 AI 完成回复，右侧 Word 文档实时预览" fetchpriority="high" decoding="async">
       </figure>
 
       <figure class="phone phone--hero">
-        <img src="./assets/readme/mobile-light.png" width="390" height="844" alt="PrismClaw 移动端 H5 首页" loading="lazy" decoding="async">
+        <img src="./assets/readme/mobile-light.png" width="390" height="844" alt="PrismClaw 移动网页版首页" loading="lazy" decoding="async">
       </figure>
 
-      <div class="sticker sticker--pink" aria-hidden="true">越用越懂你</div>
-      <div class="sticker sticker--green" aria-hidden="true">7×24<span>在线干活</span></div>
+      <div class="sticker sticker--pink" aria-hidden="true">对话只是过程</div>
+      <div class="sticker sticker--green" aria-hidden="true">交付物<span>才是终点</span></div>
     </div>
   </section>
 
@@ -96,23 +97,23 @@
     <div class="stats reveal">
       <div class="stat">
         <span class="stat__k" style="--c:var(--blue)" aria-hidden="true"></span>
-        <div class="stat__value">4<em>类任务入口</em></div>
-        <div class="stat__label">医疗 / 法律 / 办公 / 科研</div>
+        <div class="stat__value">25<em>个专家包</em></div>
+        <div class="stat__label">医疗 13 · 法律 12（含 3 支专家团）</div>
       </div>
       <div class="stat">
         <span class="stat__k" style="--c:var(--green)" aria-hidden="true"></span>
-        <div class="stat__value">5<em>层单向架构</em></div>
-        <div class="stat__label">SCHEMA → APP</div>
+        <div class="stat__value">13<em>项内置技能</em></div>
+        <div class="stat__label">全部围绕文件生产</div>
       </div>
       <div class="stat">
         <span class="stat__k" style="--c:var(--pink)" aria-hidden="true"></span>
-        <div class="stat__value">4<em>层记忆体系</em></div>
-        <div class="stat__label">+ DREAMING 策展</div>
+        <div class="stat__value">123<em>万法律语料</em></div>
+        <div class="stat__label">1,231,353 文件 · 17 类目录</div>
       </div>
       <div class="stat">
         <span class="stat__k" style="--c:var(--yellow)" aria-hidden="true"></span>
-        <div class="stat__value">1<em>条命令启动</em></div>
-        <div class="stat__label">DOCKER COMPOSE</div>
+        <div class="stat__value">8<em>个本机计算器</em></div>
+        <div class="stat__label">案件数字不出电脑</div>
       </div>
     </div>
   </section>
@@ -121,339 +122,595 @@
   <div class="ticker-wrap" aria-hidden="true">
     <div class="ticker">
       <div class="ticker__group">
-        <span class="ticker__item">私有化部署</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">多用户</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">多 Agent</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">开箱即用</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">四层记忆</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">安全治理</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">MCP</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">水平扩展</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">数据不出域</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">打开浏览器就能用</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">交付文件</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">医疗工作台</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">法律工作台</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">星辰大海</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">宁可拒绝，不出事故</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">按机构裁剪</span><span class="ticker__star">✱</span>
       </div>
       <div class="ticker__group">
-        <span class="ticker__item">私有化部署</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">多用户</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">多 Agent</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">开箱即用</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">四层记忆</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">安全治理</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">MCP</span><span class="ticker__star">✱</span>
-        <span class="ticker__item">水平扩展</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">数据不出域</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">打开浏览器就能用</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">交付文件</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">医疗工作台</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">法律工作台</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">星辰大海</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">宁可拒绝，不出事故</span><span class="ticker__star">✱</span>
+        <span class="ticker__item">按机构裁剪</span><span class="ticker__star">✱</span>
       </div>
     </div>
   </div>
 
-  <!-- SCENARIOS -->
-  <section class="section container" id="scenarios" aria-labelledby="scenarios-title">
+  <!-- WHY / 三支柱 -->
+  <section class="section container" id="why" aria-labelledby="why-title">
     <div class="section-head">
       <div>
-        <p class="eyebrow">01 / Scenarios & Delivery</p>
-        <h2 id="scenarios-title">四类任务入口，<span class="hl">边界清楚。</span></h2>
+        <p class="eyebrow">01 / Why PrismClaw</p>
+        <h2 id="why-title">三条底线，<span class="hl">一条都不让。</span></h2>
       </div>
-      <p>医疗、法律、办公、科研共享同一套 Agent 基座；专属工作台与通用任务场景的建设状态分别标明。</p>
+      <p>大多数 AI 工具默认：网络随便连、用户会配置、聊完就算完成。在企业里，这三条一条都不成立——所以我们把它们反过来做。</p>
     </div>
 
     <div class="scenario-grid">
       <article class="scenario scenario--blue reveal">
         <div class="scenario__top">
           <span class="scenario__icon" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-              <path d="M3 12h4l2.5-6 4 12L16 12h5"/>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>
             </svg>
           </span>
           <span class="scenario__index">01</span>
         </div>
-        <h3>医疗场景</h3>
-        <p>参考实现已接入智能病历、患者管理与医学知识库，面向病历整理、指南 / 文献 / 药品检索等任务；循证内容强调出处，诊疗决策仍由医生作出。</p>
-        <p class="scenario__foot"><span>MEDICAL</span><span>参考实现</span><span>专属工作台</span></p>
+        <h3>数据不出域</h3>
+        <p>系统完全运行在机构内网，AI 干活可设为完全断网模式；内容送出前经过敏感信息检查，隐私数据自动拦截。</p>
+        <p class="scenario__foot"><span>DATA STAYS HOME</span><span>内网运行</span><span>断网模式</span></p>
       </article>
 
       <article class="scenario scenario--pink reveal" style="--d:.06s">
         <div class="scenario__top">
           <span class="scenario__icon" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v18M5 7h14M5 7 2 14h6L5 7Zm14 0-3 7h6l-3-7Z"/>
-              <path d="M8 20h8"/>
+              <rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/>
             </svg>
           </span>
           <span class="scenario__index">02</span>
         </div>
-        <h3>法律场景</h3>
-        <p>合同审查与合规检查已接入左侧导航和页面骨架，支持子页深链与刷新恢复；专属法律工作台仍在建设中。</p>
-        <p class="scenario__foot"><span>LEGAL</span><span>导航与骨架</span><span>建设中</span></p>
+        <h3>打开浏览器就能用</h3>
+        <p>不装客户端，电脑手机同一套账号；开放哪些功能由管理员统一决定，员工零配置、零学习成本。</p>
+        <p class="scenario__foot"><span>ZERO INSTALL</span><span>零安装</span><span>零配置</span></p>
       </article>
 
       <article class="scenario scenario--yellow reveal">
         <div class="scenario__top">
           <span class="scenario__icon" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>
+              <path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>
             </svg>
           </span>
           <span class="scenario__index">03</span>
         </div>
-        <h3>办公场景</h3>
-        <p>通过通用 Agent 处理文档与格式转换、会议纪要、待办拆解和流程自动化，按任务交付 HTML / Markdown 报告、表格或文件。</p>
-        <p class="scenario__foot"><span>OFFICE</span><span>通用 Agent</span><span>任务场景</span></p>
+        <h3>交付文件，不是回答</h3>
+        <p>内置文档编辑与十余项办公技能，产物可签署、可归档；所有文件改动可审查、可恢复。</p>
+        <p class="scenario__foot"><span>FILE DELIVERY</span><span>可签字归档</span><span>随时恢复</span></p>
       </article>
 
-      <article class="scenario scenario--green reveal" style="--d:.06s">
-        <div class="scenario__top">
-          <span class="scenario__icon" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8"/>
-            </svg>
-          </span>
-          <span class="scenario__index">04</span>
-        </div>
-        <h3>科研场景</h3>
-        <p>通过通用 Agent 完成文献调研、资料整理、综述初稿与数据分析；实际结果取决于企业已接入的模型、工具与数据源。</p>
-        <p class="scenario__foot"><span>RESEARCH</span><span>通用 Agent</span><span>任务场景</span></p>
-      </article>
-
-      <p class="scenario-note reveal"><strong>扩展方式不变：</strong>新领域沿用同一套分层与分包机制，由 IT 统一验收后开放；终端用户不需要安装插件或配置模型。</p>
+      <p class="scenario-note reveal"><strong>扩展方式不变：</strong>新领域沿用同一套机制接入，由管理员统一验收后开放；终端用户不需要安装插件，也不需要配置任何东西。</p>
     </div>
   </section>
 
-  <!-- WORKFLOW -->
-  <section class="section section--rule container" id="workflow" aria-labelledby="workflow-title">
+  <!-- CORE / 核心系统 -->
+  <section class="section section--rule container" id="core" aria-labelledby="core-title">
     <div class="section-head">
       <div>
-        <p class="eyebrow">02 / Workflow</p>
-        <h2 id="workflow-title">说一句话，<span class="hl">换一份可交付文件。</span></h2>
+        <p class="eyebrow">02 / Core</p>
+        <h2 id="core-title">一个任务，<span class="hl">从一句话到一份文件。</span></h2>
       </div>
-      <p>输入目标，Agent 规划步骤、调用技能与工具；产物在会话右侧实时预览，确认后下载。以下均来自真实本地运行页面。</p>
+      <p>说清楚要什么，AI 接活—干活—交活。复杂任务自动拆解、必要时多个 AI 助手并行处理；干活过程逐条可见，产物在右侧实时预览、确认后下载。以下均为真实系统运行截图。</p>
     </div>
 
     <div class="shots">
       <figure class="shot shot--lead reveal">
-        <a class="window shot__link" href="./assets/readme/pc-index.png" target="_blank" rel="noopener" aria-label="查看 PC 工作台原始截图">
+        <a class="window shot__link" href="./assets/screenshots/核心系统-新任务-首页.png" target="_blank" rel="noopener" aria-label="查看新任务首页原始截图">
           <div class="window__bar" aria-hidden="true">
             <span class="dot"></span><span class="dot"></span><span class="dot"></span>
             <span class="window__url">prismclaw.local — 新任务</span>
           </div>
-          <img src="./assets/readme/pc-index.png" width="1440" height="900" alt="PrismClaw PC 工作台：对话输入框、工作区选择，以及医疗、法律、办公、科研四个场景入口" loading="lazy" decoding="async">
+          <img src="./assets/screenshots/核心系统-新任务-首页.png" width="1488" height="1005" alt="PrismClaw 新任务首页：对话输入框与示例任务卡片" loading="lazy" decoding="async">
         </a>
-        <figcaption><b>01 / 工作台</b> · 四类场景示例一键填入，工作区随手切换</figcaption>
+        <figcaption><b>01 / 新任务</b> · 说清要什么，AI 接活开工</figcaption>
       </figure>
 
       <div class="shots__pair">
         <figure class="shot reveal">
-          <a class="window shot__link" href="./assets/readme/pc-index2.png" target="_blank" rel="noopener" aria-label="查看会话与交付预览原始截图">
+          <a class="window shot__link" href="./assets/screenshots/核心系统-新任务-执行中.png" target="_blank" rel="noopener" aria-label="查看任务执行中原始截图">
             <div class="window__bar" aria-hidden="true">
               <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-              <span class="window__url">prismclaw.local — 会话 · 交付预览</span>
+              <span class="window__url">prismclaw.local — 执行中</span>
             </div>
-            <img src="./assets/readme/pc-index2.png" width="2552" height="1213" alt="PrismClaw 会话页：左侧任务流与追问建议，右侧实时预览生成的 HTML 交付物" loading="lazy" decoding="async">
+            <img src="./assets/screenshots/核心系统-新任务-执行中.png" width="1488" height="1005" alt="PrismClaw 任务执行中：左侧干活过程逐条可见，AI 正在生成文档" loading="lazy" decoding="async">
           </a>
-          <figcaption><b>02 / 会话</b> · 左侧任务流，右侧实时预览并下载交付物</figcaption>
+          <figcaption><b>02 / 执行中</b> · 干活过程逐条可见，技能自动激活</figcaption>
         </figure>
 
         <figure class="shot reveal" style="--d:.06s">
-          <a class="window shot__link" href="./assets/readme/pc-knowledge.png" target="_blank" rel="noopener" aria-label="查看医学知识库原始截图">
+          <a class="window shot__link" href="./assets/screenshots/核心系统-新任务-交付结果.png" target="_blank" rel="noopener" aria-label="查看交付结果原始截图">
             <div class="window__bar" aria-hidden="true">
               <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-              <span class="window__url">prismclaw.local — 医学知识库</span>
+              <span class="window__url">prismclaw.local — 交付结果</span>
             </div>
-            <img src="./assets/readme/pc-knowledge.png" width="1440" height="900" alt="PrismClaw 医学知识库：文献、指南、药品检索入口，当前环境暂无文献数据" loading="lazy" decoding="async">
+            <img src="./assets/screenshots/核心系统-新任务-交付结果.png" width="1488" height="1005" alt="PrismClaw 交付结果：右侧 Word 文档实时预览，可下载归档" loading="lazy" decoding="async">
           </a>
-          <figcaption><b>03 / 医学知识库</b> · 检索入口与结果区域；当前截图环境暂无文献数据</figcaption>
+          <figcaption><b>03 / 交付结果</b> · 右侧文档可预览、可下载，改动留痕可恢复</figcaption>
         </figure>
       </div>
 
-      <p class="shots__note">REAL SCREENSHOTS / 点击截图可查看原图；界面数据来自截图时的本地环境。</p>
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/核心系统-专家技能.png" target="_blank" rel="noopener" aria-label="查看专家技能页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 专家·技能</span>
+            </div>
+            <img src="./assets/screenshots/核心系统-专家技能.png" width="1488" height="1005" alt="PrismClaw 专家·技能页：25 个 AI 专家包与 13 项内置技能网格" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>04 / 专家体系</b> · 25 个专家包、13 项技能，一目了然</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/核心系统-定时任务.png" target="_blank" rel="noopener" aria-label="查看定时任务页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 定时任务</span>
+            </div>
+            <img src="./assets/screenshots/核心系统-定时任务.png" width="1488" height="1005" alt="PrismClaw 定时任务页：周期性任务安排与推荐卡片" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>05 / 定时任务</b> · "每周一早上把汇总发给我"，交给系统</figcaption>
+        </figure>
+      </div>
+
+      <figure class="shot shot--lead reveal">
+        <a class="window shot__link" href="./assets/screenshots/核心系统-我的文件.png" target="_blank" rel="noopener" aria-label="查看我的文件页原始截图">
+          <div class="window__bar" aria-hidden="true">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="window__url">prismclaw.local — 我的文件</span>
+          </div>
+          <img src="./assets/screenshots/核心系统-我的文件.png" width="1488" height="1005" alt="PrismClaw 我的文件页：员工独立文件区，历史交付物统一归档" loading="lazy" decoding="async">
+        </a>
+        <figcaption><b>06 / 我的文件</b> · 每位员工独立的文件区，交付物统一归档</figcaption>
+      </figure>
+
+      <p class="shots__note">REAL SCREENSHOTS / 点击截图可查看原图；界面与交付物均来自真实本地运行环境。</p>
     </div>
   </section>
 
-  <!-- CHOICES -->
-  <section class="section section--rule container" id="choices" aria-labelledby="choices-title">
+  <!-- MEDICAL / 医疗工作台 -->
+  <section class="section section--rule container" id="medical" aria-labelledby="medical-title">
     <div class="section-head">
       <div>
-        <p class="eyebrow">03 / Choices</p>
-        <h2 id="choices-title">这些事，<span class="hl">我们故意不做。</span></h2>
+        <p class="eyebrow">03 / Medical</p>
+        <h2 id="medical-title">医疗工作台 — <span class="hl">给临床文书一个可靠的 AI 助手。</span></h2>
       </div>
-      <p>加法谁都会做，难的是知道什么不该做。下面三件事，是我们在企业现场反复权衡后决定放弃的。</p>
+      <p>侧栏"临床业务"分组，两个专项页面开箱即用；11 位医疗专家与质量、研究两支专家团随会话就位。</p>
+    </div>
+
+    <div class="bento">
+      <article class="cap cap--wide reveal">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--blue)">01</span>
+          <span class="cap__tag">TRANSLATION</span>
+        </div>
+        <h3>医学翻译</h3>
+        <p>中英四方向、图片 / PDF / Word / Excel 多格式上传、场景模板一键套用；交付中英对照文档 + 术语表。</p>
+        <div class="cap__chips"><span>中文 ↔ English</span><span>多格式上传</span><span>场景模板</span></div>
+      </article>
+
+      <article class="cap cap--wide reveal" style="--d:.05s">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--pink)">02</span>
+          <span class="cap__tag">SMART RECORDS</span>
+        </div>
+        <h3>智能病历</h3>
+        <p>出院记录 / 化验单 / 影像 / 病理一键整理，生成单页全景病历与病程时间轴，事实可溯源、冲突并列、缺失标待确认。</p>
+        <div class="cap__chips"><span>全景病历</span><span>病程时间轴</span><span>多学科会诊投屏页</span></div>
+      </article>
+
+      <article class="cap cap--wide reveal">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--green)">03</span>
+          <span class="cap__tag">EXPERTS + QA</span>
+        </div>
+        <h3>专家与质检</h3>
+        <p>11 位医疗专家 + 质量、研究两支专家团；基准评测贯穿真实使用流程，持续回归专家输出质量。</p>
+        <div class="cap__chips"><span>11 位专家</span><span>两支专家团</span><span>基准评测</span></div>
+      </article>
+    </div>
+
+    <div class="shots">
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-医学翻译.png" target="_blank" rel="noopener" aria-label="查看医学翻译页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 医学翻译</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-医学翻译.png" width="1488" height="1005" alt="PrismClaw 医学翻译页：语言方向、多格式上传与场景模板卡片" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>医学翻译</b> · 语言方向 + 多格式上传 + 场景模板一键套用</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-医学翻译-交付结果.png" target="_blank" rel="noopener" aria-label="查看医学翻译交付结果原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 翻译交付结果</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-医学翻译-交付结果.png" width="1488" height="1005" alt="PrismClaw 医学翻译交付结果：中英对照 PDF 在会话中归档" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>交付结果</b> · 中英对照 PDF 在会话中生成并归档</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-医学翻译-PDF成品.png" target="_blank" rel="noopener" aria-label="查看中英对照 PDF 成品原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 对照 PDF 预览</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-医学翻译-PDF成品.png" width="1488" height="1005" alt="PrismClaw 中英对照 PDF 预览：复诊提示单逐段对照" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>PDF 成品</b> · 复诊提示单逐段中英对照</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-智能病历.png" target="_blank" rel="noopener" aria-label="查看智能病历页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 智能病历</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-智能病历.png" width="1488" height="1005" alt="PrismClaw 智能病历页：上传病历资料或粘贴报告文本" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>智能病历</b> · 上传资料或粘贴报告即可开始整理</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-智能病历-交付结果.png" target="_blank" rel="noopener" aria-label="查看智能病历交付结果原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 病历交付结果</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-智能病历-交付结果.png" width="1488" height="1005" alt="PrismClaw 智能病历交付结果：病历整理总结逐项呈现，右侧全景病历网页归档" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>交付结果</b> · 病历整理总结逐项呈现</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/医疗工作台-智能病历-全景病历成品.png" target="_blank" rel="noopener" aria-label="查看全景病历成品原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 全景病历预览</span>
+            </div>
+            <img src="./assets/screenshots/医疗工作台-智能病历-全景病历成品.png" width="1488" height="1005" alt="PrismClaw 全景病历网页成品预览：单页全景病历，事实可溯源" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>全景病历成品</b> · 单页网页，事实可溯源</figcaption>
+        </figure>
+      </div>
+
+      <p class="scenario-note reveal"><strong>边界声明：</strong>不替代医院信息系统，不输出诊断结论；产出内容需专业人员审核后使用。</p>
+    </div>
+  </section>
+
+  <!-- LEGAL / 法律工作台 -->
+  <section class="section section--rule container" id="legal" aria-labelledby="legal-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">04 / Legal</p>
+        <h2 id="legal-title">法律工作台 — <span class="hl">从文书起草到 123 万语料检索。</span></h2>
+      </div>
+      <p>侧栏"法律业务"分组，四个专项页面：文书起草、合同审查、常用工具、法律知识库。11 位法律专家与法律专家团随会话就位。</p>
     </div>
 
     <div class="bento">
       <article class="cap reveal">
         <div class="cap__top">
           <span class="cap__num" style="--c:var(--blue)">01</span>
-          <span class="cap__tag">NO USER PLUGINS</span>
+          <span class="cap__tag">DRAFTING</span>
         </div>
-        <h3>不开放扩展</h3>
-        <p>把技能、插件、MCP 交给用户自己装，看似自由，实则把版本、依赖、密钥的坑一起交了出去。内置能力逐个适配、回归验证；领域能力以分包接入，由 IT 统一验收。</p>
-        <div class="cap__chips"><span>逐个适配</span><span>统一验收</span><span>开箱即用</span></div>
+        <h3>文书起草</h3>
+        <p>25 种预置文书 × 传统 / 要素式双模式，填空引导 + 缺失提示；交付 Word 文书 + 配套证据清单。</p>
+        <div class="cap__chips"><span>25 种文书</span><span>双模式</span><span>缺失提示</span></div>
       </article>
 
       <article class="cap reveal" style="--d:.05s">
         <div class="cap__top">
           <span class="cap__num" style="--c:var(--pink)">02</span>
-          <span class="cap__tag">NO NATIVE CLIENT</span>
+          <span class="cap__tag">CONTRACT REVIEW</span>
         </div>
-        <h3>不做本地客户端</h3>
-        <p>本地客户端更快、更贴近系统，但每台机器都是一个维护点。浏览器即用：一处部署、全组织可用，升级只发生在服务器上。</p>
-        <div class="cap__chips"><span>浏览器即用</span><span>零安装</span><span>一处升级</span></div>
-      </article>
-
-      <article class="cap reveal" style="--d:.1s">
-        <div class="cap__top">
-          <span class="cap__num" style="--c:var(--green)">03</span>
-          <span class="cap__tag">FEWER DECISIONS</span>
-        </div>
-        <h3>不留多余的按钮</h3>
-        <p>每个开关都是在向用户要一次判断。模型怎么选、上下文怎么拼、技能怎么调，全部留在后台。用户只做两件事：说出你要什么，拿走你要的东西。</p>
-        <div class="cap__chips"><span>一个输入框</span><span>一个预览区</span><span>零配置</span></div>
-      </article>
-    </div>
-  </section>
-
-  <!-- CAPABILITIES -->
-  <section class="section section--rule container" id="capabilities" aria-labelledby="capabilities-title">
-    <div class="section-head">
-      <div>
-        <p class="eyebrow">04 / Capabilities</p>
-        <h2 id="capabilities-title">平台该有的，<span class="hl">全部开箱即用。</span></h2>
-      </div>
-      <p>从部署、记忆到安全治理，不需要再东拼西凑一堆开源件，也不用为每家企业重写一遍底座。</p>
-    </div>
-
-    <div class="bento">
-      <article class="cap cap--wide reveal">
-        <div class="cap__top">
-          <span class="cap__num" style="--c:var(--blue)">01</span>
-          <span class="cap__tag">DATA STAYS HOME</span>
-        </div>
-        <h3>私有化部署</h3>
-        <p>数据、记忆与审计全部留在企业自有基础设施。模型通过 OpenAI 兼容端点接入，可指向内网自建推理服务，无需外网。</p>
-        <div class="cap__chips"><span>数据不出内网</span><span>内网推理</span><span>自有 PostgreSQL / Redis</span></div>
-      </article>
-
-      <article class="cap reveal" style="--d:.05s">
-        <div class="cap__top">
-          <span class="cap__num" style="--c:var(--yellow)">02</span>
-          <span class="cap__tag">ZERO INSTALL</span>
-        </div>
-        <h3>开箱即用</h3>
-        <p>8 份 YAML 配置 + 一条 <code>docker compose up -d</code>。浏览器登录即用，PC 与移动 H5 双端，用户零安装。</p>
-        <div class="cap__chips"><span>8 份 YAML</span><span>单机起全套</span></div>
+        <h3>合同审查</h3>
+        <p>Word / PDF / 粘贴三通道，按立场、口径、合同类型审查，自动产出意见书与修订 / 批注版。</p>
+        <div class="cap__chips"><span>三通道输入</span><span>按立场口径</span><span>修订版交付</span></div>
       </article>
 
       <article class="cap reveal">
         <div class="cap__top">
           <span class="cap__num" style="--c:var(--green)">03</span>
-          <span class="cap__tag">ONE-WAY DEPS</span>
+          <span class="cap__tag">KNOWLEDGE BASE</span>
         </div>
-        <h3>五层单向架构</h3>
-        <p><code>schema → engine → runtime → assembly → app</code>，依赖严格单向；<code>app</code> 只能经 <code>runtime.facade</code> 访问引擎，改一处不牵一片。</p>
-        <div class="cap__chips"><span>单向依赖</span><span>边界清晰</span></div>
-      </article>
-
-      <article class="cap cap--wide reveal" style="--d:.05s">
-        <div class="cap__top">
-          <span class="cap__num" style="--c:var(--pink)">04</span>
-          <span class="cap__tag">MEMORY + DREAMING</span>
-        </div>
-        <h3>四层记忆 + Dreaming</h3>
-        <p>L1 工作索引 / L2 事实 / L3 过程（VectorChord 检索）/ L4 归档。空闲窗口执行 Light → Deep → REM 三阶段整理，把经验沉淀成可复用的团队记忆。</p>
-        <div class="cap__chips"><span>VectorChord Suite</span><span>三阶段策展</span><span>越用越懂你</span></div>
-      </article>
-
-      <article class="cap cap--wide reveal">
-        <div class="cap__top">
-          <span class="cap__num" style="--c:var(--orange)">05</span>
-          <span class="cap__tag">SERVER-SIDE ENFORCED</span>
-        </div>
-        <h3>安全治理</h3>
-        <p>RuleGate 静态规则、bwrap 内核级沙箱、DLP 与 ConsentGate 全部在服务端强制执行；敏感操作走任务级确认，审计日志结构化留存。</p>
-        <div class="cap__chips"><span>任务级确认</span><span>结构化审计</span><span>bwrap 沙箱</span></div>
+        <h3>法律知识库</h3>
+        <p>1,231,353 个语料文件、17 类目录，法规 / 案例 / 立法资料三大检索范围，常用检索秒级返回。</p>
+        <div class="cap__chips"><span>123 万文件</span><span>17 类目录</span><span>秒级返回</span></div>
       </article>
 
       <article class="cap reveal" style="--d:.05s">
         <div class="cap__top">
-          <span class="cap__num" style="--c:var(--blue)">06</span>
-          <span class="cap__tag">SCALE OUT</span>
+          <span class="cap__num" style="--c:var(--yellow)">04</span>
+          <span class="cap__tag">LOCAL TOOLS</span>
         </div>
-        <h3>可水平扩展</h3>
-        <p>Worker 无状态，Redis 维护 <code>session_key → worker_id</code> 亲和；宕机经 TTL 过期自动接管。领域能力以分包接入、由 IT 统一验收，终端用户无需配置。</p>
-        <div class="cap__chips"><span>active-active</span><span>领域分包</span></div>
+        <h3>常用工具</h3>
+        <p>8 个纯本机计算器——不联网、不上传，案件数字不出电脑；每个结果附逐步算式，宁缺毋错。</p>
+        <div class="cap__chips"><span>本机运行</span><span>逐步算式</span><span>宁缺毋错</span></div>
       </article>
+    </div>
+
+    <div class="shots">
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-文书起草.png" target="_blank" rel="noopener" aria-label="查看文书起草页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 文书起草</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-文书起草.png" width="1488" height="1005" alt="PrismClaw 文书起草页：传统与要素式模式页签，25 种文书卡片" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>文书起草</b> · 传统 / 要素式双模式，25 种文书卡片</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-文书起草-交付结果.png" target="_blank" rel="noopener" aria-label="查看民事起诉状交付结果原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 起诉状文稿</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-文书起草-交付结果.png" width="1488" height="1005" alt="PrismClaw 文书起草交付结果：民事起诉状在文稿编辑器中定稿，版本留痕，可导出 Word" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>交付结果</b> · 民事起诉状定稿，版本留痕、可导出 Word</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-合同审查.png" target="_blank" rel="noopener" aria-label="查看合同审查页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 合同审查</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-合同审查.png" width="1488" height="1005" alt="PrismClaw 合同审查页：三通道输入与立场、口径、合同类型设定" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>合同审查</b> · 立场 / 口径 / 合同类型三步设定</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-合同审查-交付结果.png" target="_blank" rel="noopener" aria-label="查看合同审查交付结果原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 审查发现</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-合同审查-交付结果.png" width="1488" height="1005" alt="PrismClaw 合同审查交付结果：逐条审查发现与修订建议，按风险分级" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>交付结果</b> · 逐条审查发现与修订建议，按风险分级</figcaption>
+        </figure>
+      </div>
+
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-常用工具.png" target="_blank" rel="noopener" aria-label="查看常用工具页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 常用工具</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-常用工具.png" width="1488" height="1005" alt="PrismClaw 常用工具页：8 个本机计算器入口" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>常用工具</b> · 8 个本机计算器，宁缺毋错</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-常用工具-补偿金计算.png" target="_blank" rel="noopener" aria-label="查看经济补偿金计算结果原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 补偿金计算</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-常用工具-补偿金计算.png" width="1488" height="1005" alt="PrismClaw 经济补偿金计算结果：N+1 金额与逐步算式，含封顶判定" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>计算结果</b> · N+1 补偿金，逐步算式供人工复核</figcaption>
+        </figure>
+      </div>
+
+      <figure class="shot shot--lead reveal">
+        <a class="window shot__link" href="./assets/screenshots/法律工作台-法律知识库-检索结果.png" target="_blank" rel="noopener" aria-label="查看知识库检索结果原始截图">
+          <div class="window__bar" aria-hidden="true">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="window__url">prismclaw.local — 法律知识库 · 检索结果</span>
+          </div>
+          <img src="./assets/screenshots/法律工作台-法律知识库-检索结果.png" width="1488" height="1005" alt="PrismClaw 法律知识库检索结果：关键词高亮摘要，命中行数与耗时统计" loading="lazy" decoding="async">
+        </a>
+        <figcaption><b>法律知识库</b> · 关键词高亮摘要，常用检索秒级返回</figcaption>
+      </figure>
+
+      <div class="shots__pair">
+        <figure class="shot reveal">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-法律知识库.png" target="_blank" rel="noopener" aria-label="查看法律知识库页原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 法律知识库</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-法律知识库.png" width="1488" height="1005" alt="PrismClaw 法律知识库页：法规、案例、立法资料三大检索范围" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>检索入口</b> · 法规 / 案例 / 立法资料三大范围</figcaption>
+        </figure>
+
+        <figure class="shot reveal" style="--d:.06s">
+          <a class="window shot__link" href="./assets/screenshots/法律工作台-法律知识库-原文阅读器.png" target="_blank" rel="noopener" aria-label="查看原文阅读器原始截图">
+            <div class="window__bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="window__url">prismclaw.local — 条文原文</span>
+            </div>
+            <img src="./assets/screenshots/法律工作台-法律知识库-原文阅读器.png" width="1488" height="1005" alt="PrismClaw 法律条文原文阅读器：条文原文、规范引用与版本信息，关键词高亮" loading="lazy" decoding="async">
+          </a>
+          <figcaption><b>原文阅读器</b> · 条文原文、规范引用与版本信息</figcaption>
+        </figure>
+      </div>
+
+      <p class="shots__note">REAL SCREENSHOTS / 点击截图可查看原图；检索规模与耗时来自真实本地运行环境。</p>
     </div>
   </section>
 
-  <!-- EXPERIENCE -->
-  <section class="experience" id="experience" aria-labelledby="experience-title">
-    <div class="container exp-grid">
-      <div class="exp__copy reveal">
-        <p class="eyebrow">05 / Experience</p>
-        <h2 id="experience-title">一套设计语言，<span class="hl">两端无缝接力。</span></h2>
-        <p class="exp__lede">PC 工作台与移动端 H5 共享同一套主题令牌与信息层级：亮色近白冷灰，暗色靛蓝黑。登录、对话、任务、文件、自动化，在两端都在熟悉的位置。</p>
-        <ul class="exp__list">
-          <li>浏览器登录即用，不装任何客户端</li>
-          <li>亮色 / 暗色随系统自动切换</li>
-          <li>PC <code>:5173</code> · H5 <code>:10086</code> 本地预览</li>
-        </ul>
-        <div class="exp__chips"><span>PC 端</span><span>移动端 H5</span><span>同一套主题令牌</span></div>
+  <!-- CUSTOM / 星辰大海 -->
+  <section class="section section--rule container" id="custom" aria-labelledby="custom-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">05 / Custom Workbenches</p>
+        <h2 id="custom-title">星辰大海 — <span class="hl">把你的业务场景，搭成下一个工作台。</span></h2>
+      </div>
+      <p>医疗和法律工作台是平台精心打磨的样板；而真实机构里的业务场景远不止这两个——护理质控、科研随访、采购合规、客服工单……星辰大海让机构不写代码，就能把这些场景搭成自己的工作台。</p>
+    </div>
+
+    <div class="start-grid">
+      <div class="reveal">
+        <ol class="start-steps" aria-label="搭建步骤">
+          <li><span>01</span>定表单 — 像做问卷一样定义入口页</li>
+          <li><span>02</span>选专家 — 指定负责的 AI 专家与技能流程</li>
+          <li><span>03</span>定交付 — 写清楚做完要交什么</li>
+          <li><span>04</span>发菜单 — 一键发布，员工侧栏即开即用</li>
+        </ol>
+        <p class="side-note">医疗与法律工作台，就是用同一套机制搭出来的样板。</p>
       </div>
 
-      <div class="exp__art reveal" aria-label="PrismClaw 暗色模式界面预览">
+      <aside class="start-side reveal" style="--d:.08s">
+        <div class="side-card side-card--yellow">
+          <h3>平台替你管好的事</h3>
+          <ul class="req">
+            <li><strong>权限</strong> — 谁能用、谁能管，发布时一并设置</li>
+            <li><strong>隔离</strong> — 文件区、会话、记忆自动独立</li>
+            <li><strong>版本</strong> — 改表单、换流程都有记录，随时回退</li>
+            <li><strong>裁剪</strong> — 不需要的工作台随时下架</li>
+          </ul>
+        </div>
+        <div class="side-card side-card--paper">
+          <h3>边界声明</h3>
+          <p class="side-note">自定义工作台为平台扩展方向，随版本逐步开放。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MOBILE / 移动端（粉色横幅） -->
+  <section class="experience experience--pink" id="mobile" aria-labelledby="mobile-title">
+    <div class="container exp-grid">
+      <div class="exp__copy reveal">
+        <p class="eyebrow">06 / 电脑端 + 移动端</p>
+        <h2 id="mobile-title">一套设计语言，<span class="hl">两端无缝接力。</span></h2>
+        <p class="exp__lede">电脑工作台与移动网页版保持一致的信息层级与操作逻辑：登录、对话、任务、文件，在两端都在熟悉的位置。电脑上开个头，手机上接着看。</p>
+        <ul class="exp__list">
+          <li>浏览器登录即用，电脑手机同一套账号，无需安装任何客户端</li>
+          <li>移动网页版与电脑端信息层级、操作逻辑一致，不用重新学</li>
+          <li>亮色 / 暗色随系统自动切换</li>
+          <li>断网、刷新后对话与任务内容不丢，随时接着聊</li>
+        </ul>
+        <div class="exp__chips"><span>电脑端</span><span>移动网页版</span><span>同一套账号</span><span>零安装</span></div>
+      </div>
+
+      <div class="exp__art phones reveal" aria-label="PrismClaw 移动端亮色与暗色模式预览">
+        <span class="dots dots--exp" aria-hidden="true"></span>
+        <figure class="phone">
+          <img src="./assets/readme/mobile-light.png" width="390" height="844" alt="PrismClaw 移动网页版首页（亮色）" loading="lazy" decoding="async">
+        </figure>
+        <figure class="phone">
+          <img src="./assets/readme/mobile-dark.png" width="390" height="844" alt="PrismClaw 移动网页版首页（暗色）" loading="lazy" decoding="async">
+        </figure>
+        <div class="sticker sticker--yellow" aria-hidden="true">亮暗双主题</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAFETY / 安全（深蓝横幅） -->
+  <section class="experience" id="safety" aria-labelledby="safety-title">
+    <div class="container exp-grid">
+      <div class="exp__copy reveal">
+        <p class="eyebrow">07 / Safety</p>
+        <h2 id="safety-title">宁可拒绝，<span class="hl">不出事故。</span></h2>
+        <p class="exp__lede">安全条件不满足时，系统选择停下而不是带病运行；紧急情况有一键熔断。</p>
+        <ul class="exp__list">
+          <li>干活环境可从"受控联网"到"完全断网"分级隔离，只允许访问指定的文件区域</li>
+          <li>内容送出前自动检查，患者隐私类信息按规则拦截；涉及个人敏感信息需本人明确同意</li>
+          <li>每位员工只能访问自己的文件区，越权访问直接拒绝</li>
+          <li>外部工具只能访问被允许的地址，超出即拒绝</li>
+          <li>每个文件改动前先存底稿，改错了随时恢复</li>
+          <li>统一登录 + 自动限流，防止滥用</li>
+        </ul>
+        <div class="exp__chips"><span>分级隔离</span><span>敏感信息检查</span><span>一键熔断</span></div>
+      </div>
+
+      <div class="exp__art reveal" aria-label="PrismClaw 每人独立文件区界面预览">
         <span class="dots dots--exp" aria-hidden="true"></span>
         <figure class="window window--exp">
           <div class="window__bar" aria-hidden="true">
             <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-            <span class="window__url">prismclaw.local — dark</span>
+            <span class="window__url">prismclaw.local — 我的文件</span>
           </div>
-          <img src="./assets/readme/pc-dark.png" width="1440" height="900" alt="PrismClaw PC 端暗色模式登录页" loading="lazy" decoding="async">
+          <img src="./assets/screenshots/核心系统-我的文件.png" width="1488" height="1005" alt="PrismClaw 我的文件页：每位员工独立文件区，交付物统一归档" loading="lazy" decoding="async">
         </figure>
         <figure class="phone phone--exp">
-          <img src="./assets/readme/mobile-dark.png" width="390" height="844" alt="PrismClaw 移动端 H5 暗色模式首页" loading="lazy" decoding="async">
+          <img src="./assets/readme/mobile-dark.png" width="390" height="844" alt="PrismClaw 移动网页版暗色模式首页" loading="lazy" decoding="async">
         </figure>
-        <div class="sticker sticker--yellow" aria-hidden="true">暗色模式</div>
+        <div class="sticker sticker--yellow" aria-hidden="true">一键熔断</div>
       </div>
     </div>
   </section>
 
   <!-- ARCHITECTURE -->
-  <section class="section container" id="architecture" aria-labelledby="architecture-title">
+  <section class="section section--rule container" id="architecture" aria-labelledby="architecture-title">
     <div class="section-head">
       <div>
-        <p class="eyebrow">06 / Architecture</p>
-        <h2 id="architecture-title">五层单向，<span class="hl">改一处不牵一片。</span></h2>
+        <p class="eyebrow">08 / Architecture</p>
+        <h2 id="architecture-title">为私有化交付，<span class="hl">而设计的架构。</span></h2>
       </div>
-      <p>依赖严格单向：L4 → L3 → L2 → L1 → L0。L1 承载全部业务逻辑且无状态，存储独立于 Worker——这是水平扩展的支点。</p>
+      <p>分层清晰、对话可还原、服务互备可扩展、记忆有治理、按机构裁剪。完整技术细节见架构文档与 16 篇模块设计。</p>
     </div>
 
     <div class="arch-grid">
       <a class="arch-figure reveal" href="./architecture/diagrams/system-architecture.html" aria-label="打开交互式系统架构图解">
-        <img src="./assets/readme/architecture.png" width="1531" height="1600" alt="PrismClaw 五层单向架构与数据流图解：Schema、Engine、Runtime、Assembly、App" loading="lazy" decoding="async">
+        <img src="./assets/readme/architecture.png" width="1531" height="1600" alt="PrismClaw 五层单向架构与数据流图解" loading="lazy" decoding="async">
         <span class="arch-figure__badge">交互式图解 ↗</span>
       </a>
 
       <div class="arch-side">
         <ol class="layers reveal">
           <li class="layer" style="--c:var(--orange)">
-            <span class="layer__tag">L4</span>
-            <div><h3>app <span>通信层</span></h3><p>WebSocket · Auth · Gateway · HTTP Routes</p></div>
+            <span class="layer__tag">分层</span>
+            <div><h3>界面 → 编排 → 运行 → 引擎 → 数据</h3><p>每层只做自己的事、只向下调用，改任何一层不牵连其他层</p></div>
           </li>
           <li class="layer" style="--c:var(--blue)">
-            <span class="layer__tag">L3</span>
-            <div><h3>assembly <span>编配层</span></h3><p>Bundle 组装：Infrastructure → Runtime → Lifecycle</p></div>
+            <span class="layer__tag">还原</span>
+            <div><h3>对话可还原</h3><p>每一步完整留痕，断线、刷新、换设备后原样恢复现场</p></div>
           </li>
           <li class="layer" style="--c:var(--pink)">
-            <span class="layer__tag">L2</span>
-            <div><h3>runtime <span>运行时层</span></h3><p>engine facade · 记忆编排 · 能力刷新 · ChatService</p></div>
+            <span class="layer__tag">扩展</span>
+            <div><h3>服务互备可扩展</h3><p>服务本体不保存状态，多份互为备份，用户无感知切换</p></div>
           </li>
           <li class="layer" style="--c:var(--green)">
-            <span class="layer__tag">L1</span>
-            <div><h3>engine <span>引擎层 · 无状态</span></h3><p>执行 · 沙箱 · 技能 · 专家 · 记忆 · Dreaming · MCP</p></div>
+            <span class="layer__tag">治理</span>
+            <div><h3>记忆有治理</h3><p>写入要过审、过时要整理、更新前先验证，防止记忆越用越脏</p></div>
           </li>
           <li class="layer" style="--c:var(--yellow)">
-            <span class="layer__tag">L0</span>
-            <div><h3>schema <span>契约层 · 零依赖</span></h3><p>Protocol + 类型 + 配置</p></div>
+            <span class="layer__tag">裁剪</span>
+            <div><h3>按机构裁剪</h3><p>打包时即可裁掉不用的业务模块，只交付需要的那部分</p></div>
           </li>
         </ol>
-
-        <p class="arch-note">任意数量 Worker 可共享同一套 Redis / PostgreSQL；会话、记忆、向量、审计全部落在企业自有存储，备份与迁移只需管这两处。</p>
 
         <div class="arch-actions">
           <a class="btn btn--sm btn--blue" href="./architecture/diagrams/system-architecture.html">打开交互式图解 <span aria-hidden="true">↗</span></a>
@@ -463,77 +720,54 @@
     </div>
   </section>
 
-  <!-- QUICKSTART -->
-  <section class="section section--rule container" id="start" aria-labelledby="start-title">
+  <!-- DEPLOY / 部署 -->
+  <section class="section section--rule container" id="deploy" aria-labelledby="deploy-title">
     <div class="section-head">
       <div>
-        <p class="eyebrow">07 / Quickstart</p>
-        <h2 id="start-title">一条命令，<span class="hl">把平台跑起来。</span></h2>
+        <p class="eyebrow">09 / Deploy</p>
+        <h2 id="deploy-title">部署在自己机房，<span class="hl">员工打开浏览器即用。</span></h2>
       </div>
-      <p>Docker 单机起全套：PostgreSQL + Redis + 应用 + Runtime-Agent，首次启动会构建镜像。</p>
+      <p>具体部署命令、配置说明与检查清单，见部署手册。数据备份内置：定时备份数据库，保留最近 7 天，可选上传到机构自己的存储。</p>
     </div>
 
-    <div class="start-grid">
-      <div class="reveal">
-        <ol class="start-steps" aria-label="启动步骤">
-          <li><span>01</span>生成配置</li>
-          <li><span>02</span>填写密钥</li>
-          <li><span>03</span>一键启动</li>
-        </ol>
-
-        <div class="terminal">
-          <div class="terminal__bar">
-            <span class="dot dot--pink" aria-hidden="true"></span>
-            <span class="dot dot--yellow" aria-hidden="true"></span>
-            <span class="dot dot--green" aria-hidden="true"></span>
-            <span class="terminal__title">bash — prismclaw</span>
-            <button class="copy" type="button" data-copy="docker-cmd" aria-label="复制启动命令">复制</button>
-          </div>
-          <pre><code id="docker-cmd"><span class="t-c"># 1 · 生成配置（仓库只提交脱敏模板）</span>
-cd backend/configs
-for f in *.example.yaml; do cp "$f" "${f%.example.yaml}.yaml"; done
-cd ../..
-cp deploy/configs/mcp.prod.example.yaml deploy/configs/mcp.prod.yaml
-
-<span class="t-c"># 2 · 填写部署密钥（PG 密码 / HMAC / MCP token / JWT）</span>
-cd deploy && cp .env.example .env && vim .env
-
-<span class="t-c"># 3 · 一键启动</span>
-docker compose up -d
-
-<span class="t-g"># → 打开 http://&lt;服务器IP&gt;:8000 登录</span></code></pre>
+    <div class="bento">
+      <article class="cap reveal">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--blue)">01</span>
+          <span class="cap__tag">SINGLE NODE</span>
         </div>
+        <h3>单机部署</h3>
+        <p>一条部署流程拉起全部服务：网页、服务端、数据库、缓存、AI 执行环境、外部工具服务。</p>
+        <div class="cap__chips"><span>一条流程</span><span>全套服务</span></div>
+      </article>
 
-        <div class="start-actions">
-          <a class="btn btn--sm btn--yellow" href="https://github.com/JsonShare/PrismClaw/blob/main/deploy/DEPLOY.md">部署手册 <span aria-hidden="true">↗</span></a>
-          <a class="btn btn--sm btn--ghost" href="https://github.com/JsonShare/PrismClaw">查看源码 <span aria-hidden="true">↗</span></a>
+      <article class="cap reveal" style="--d:.05s">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--green)">02</span>
+          <span class="cap__tag">ACTIVE-ACTIVE</span>
         </div>
-      </div>
+        <h3>多机 / 多服务部署</h3>
+        <p>可同时运行多份服务互为备份，支持不停机升级，用户无感知。</p>
+        <div class="cap__chips"><span>互为备份</span><span>不停机升级</span></div>
+      </article>
 
-      <aside class="start-side reveal" style="--d:.08s">
-        <div class="side-card side-card--yellow">
-          <h3>环境要求</h3>
-          <ul class="req">
-            <li><strong>Docker 24+</strong>（推荐，单机起全套）</li>
-            <li>或源码：Python 3.12+ / uv / Node 18+</li>
-            <li>Redis 7 · PostgreSQL 17（VectorChord Suite）</li>
-            <li>首次启动构建镜像，需可访问镜像源</li>
-          </ul>
+      <article class="cap reveal" style="--d:.1s">
+        <div class="cap__top">
+          <span class="cap__num" style="--c:var(--yellow)">03</span>
+          <span class="cap__tag">TAILOR-MADE</span>
         </div>
-
-        <div class="side-card side-card--paper">
-          <h3>本地入口</h3>
-          <table class="entries">
-            <tbody>
-              <tr><td>PC 端</td><td><code>localhost:5173</code></td></tr>
-              <tr><td>移动端 H5</td><td><code>localhost:10086</code></td></tr>
-              <tr><td>后端 API</td><td><code>localhost:8000</code></td></tr>
-            </tbody>
-          </table>
-          <p class="side-note">管理员账号由 <code>.env</code> 中的 bootstrap 变量初始化，仅在 users 表为空时写入一次。</p>
-        </div>
-      </aside>
+        <h3>按需裁剪</h3>
+        <p>打包时只保留机构需要的业务模块，不用的随时下架。</p>
+        <div class="cap__chips"><span>按模块裁剪</span><span>随时下架</span></div>
+      </article>
     </div>
+
+    <div class="start-actions">
+      <a class="btn btn--yellow" href="https://github.com/JsonShare/PrismClaw/blob/main/deploy/DEPLOY.md">部署手册 <span aria-hidden="true">↗</span></a>
+      <a class="btn btn--ghost" href="https://github.com/JsonShare/PrismClaw">查看源码 <span aria-hidden="true">↗</span></a>
+    </div>
+
+    <p class="shots__note">当前状态：beta · 干活环境隔离目前依赖 Linux · 未配置邮件服务时注册与找回密码暂不可用 · 办公、科研场景为通用 AI 助手能力，尚无专项工作台。</p>
   </section>
 
 </main>
@@ -546,31 +780,31 @@ docker compose up -d
           <img src="./assets/readme/logo.png" width="44" height="44" alt="">
           <strong>PrismClaw</strong>
         </div>
-        <p>企业级 · 私有化 · 多用户 · 多 Agent。AI Agent 长在企业自己的基础设施上，数据、记忆与审计不出内网。</p>
+        <p>企业私有化部署 AI Agent 平台，B/S 架构。对话只是过程，交付物才是终点；数据从头到尾不出机构的大门。</p>
       </div>
 
       <nav class="footer__links" aria-label="页脚导航">
         <div class="footer__col">
-          <h4>产品</h4>
-          <a href="#scenarios">应用场景</a>
-          <a href="#workflow">任务流程</a>
-          <a href="#capabilities">平台能力</a>
-          <a href="#architecture">系统架构</a>
-          <a href="#start">快速开始</a>
+          <h4>工作台</h4>
+          <a href="#core">核心系统</a>
+          <a href="#medical">医疗工作台</a>
+          <a href="#legal">法律工作台</a>
+          <a href="#custom">星辰大海</a>
+          <a href="#mobile">移动端</a>
         </div>
         <div class="footer__col">
-          <h4>资源</h4>
-          <a href="https://github.com/JsonShare/PrismClaw/blob/main/deploy/DEPLOY.md">部署手册 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/JsonShare/PrismClaw/blob/main/docs/architecture/architecture-prismclaw.md">架构文档 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/JsonShare/PrismClaw/blob/main/README.md">README <span aria-hidden="true">↗</span></a>
+          <h4>平台</h4>
+          <a href="#safety">安全</a>
+          <a href="#architecture">架构</a>
+          <a href="#deploy">部署</a>
           <a href="./architecture/diagrams/system-architecture.html">交互式图解</a>
         </div>
         <div class="footer__col">
           <h4>项目</h4>
           <a href="https://github.com/JsonShare/PrismClaw" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/JsonShare/PrismClaw/issues" target="_blank" rel="noopener">Issues <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/JsonShare/PrismClaw/blob/main/deploy/DEPLOY.md">部署手册 <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/JsonShare/PrismClaw/blob/main/docs/architecture/architecture-prismclaw.md">架构文档 <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/JsonShare/PrismClaw/blob/main/LICENSE" target="_blank" rel="noopener">MIT License <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/JsonShare/PrismClaw/blob/main/SECURITY.md" target="_blank" rel="noopener">安全策略 <span aria-hidden="true">↗</span></a>
         </div>
       </nav>
     </div>
@@ -578,8 +812,8 @@ docker compose up -d
     <div class="footer__word" aria-hidden="true">PRISMCLAW</div>
 
     <div class="footer__bottom">
-      <span>MIT License · © 2026 PrismClaw</span>
-      <span>粗黑描边 · 实心硬阴影 · 无模糊</span>
+      <span>开源协议 MIT · beta 阶段</span>
+      <span>办公/科研场景为通用能力 · 不替代专业系统，不输出专业结论</span>
       <a class="footer__top" href="#top">回到顶部 ↑</a>
     </div>
   </div>

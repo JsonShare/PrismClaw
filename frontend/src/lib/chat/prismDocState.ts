@@ -29,9 +29,25 @@ export interface DocumentViewState {
   save: SaveState
   review: ReviewState
   export: ExportState
+  exportDegraded: string[]
   batchId: string | null
   quote: QuoteSelection | null
   error: string | null
+}
+
+const EXPORT_DEGRADED_LABELS: Record<string, string> = {
+  image: '图片已替换为文字占位',
+  table_layout: '合并单元格/列宽未保留，表格文字已保留',
+}
+
+export function exportStatusText(status: ExportState, degraded: string[]): string | null {
+  if (status === 'running') return '导出中…'
+  if (status === 'done') {
+    return degraded.length
+      ? `已导出；${degraded.map((code) => EXPORT_DEGRADED_LABELS[code] ?? code).join('；')}`
+      : '已导出'
+  }
+  return null
 }
 
 export type RightPanelState = { view: 'none' } | DocumentViewState
@@ -50,7 +66,7 @@ export type DocAction =
   | { type: 'review'; status: ReviewState }
   | { type: 'reviewDiff'; docId: string; content: JSONNode; revision: number; batchId: string | null }
   | { type: 'reviewSettled'; docId: string; revision: number; status: 'confirmed' | 'reverted' }
-  | { type: 'export'; status: ExportState; message?: string }
+  | { type: 'export'; status: ExportState; message?: string; degraded?: string[] }
   | { type: 'quoteSelection'; nodeIds: string[] }
   | { type: 'quotePending'; pending: boolean }
   | { type: 'quoteClear' }
@@ -69,7 +85,7 @@ export function documentReducer(state: RightPanelState & WithToken, action: DocA
       return {
         view: 'document', docId: action.docId, revision: 0, content: null,
         reviewContent: null, title: '', load: 'loading', save: 'idle',
-        review: 'none', export: 'idle',
+        review: 'none', export: 'idle', exportDegraded: [],
         batchId: null, quote: null, error: null,
         token: (state.token ?? 0) + 1,
       }
@@ -107,6 +123,7 @@ export function documentReducer(state: RightPanelState & WithToken, action: DocA
         ? {
           ...state,
           export: action.status,
+          exportDegraded: action.degraded ?? (action.status === 'running' ? [] : state.exportDegraded),
           error: action.message ?? (action.status === 'running' || action.status === 'done' ? null : state.error),
         }
         : state

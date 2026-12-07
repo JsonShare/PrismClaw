@@ -364,7 +364,7 @@ All body blocks share one token system — colors and fonts come from `tokens.js
 
 - Preferred formats: PNG, JPEG.
 - Either `path` or `src` is accepted (the renderer reads `path` first, then falls back to `src`).
-- Paths may be **absolute** or **relative to the project root** (`<project_path>`); the renderer auto-snapshots the source file into `<project_path>/assets/images/` and rewrites the Typst reference — do not manage `assets/images/` manually.
+- Paths may be **absolute** or **relative to the project directory**; the renderer auto-snapshots the source file into its `assets/images/` and rewrites the Typst reference — do not manage `assets/images/` manually.
 - Image width is fixed at 100% of the column; aspect ratio is preserved. Shrink at source if the original is huge — never enlarge.
 - `figure` blocks are auto-numbered (`Figure N: <caption>`); `image` blocks are not. Use `figure` for anything that needs cross-referencing.
 - Missing file at render time renders a muted `[Image not found: <path>]` placeholder; if staging fails, you'll see `[Image not staged: <path>]`.

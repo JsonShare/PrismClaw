@@ -6,6 +6,7 @@ PDF 仍走 soffice；转换失败由调用方记录并 fail-open 到手动导出
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -18,13 +19,14 @@ if TYPE_CHECKING:
     from prismclaw.engine.document.store import DocumentStore
 
 __all__ = ["export_prismdoc"]
+logger = logging.getLogger(__name__)
 
 
 def export_prismdoc(
     *,
     session_root: Path,
     outbox_rel: str,
-    store: "DocumentStore",
+    store: DocumentStore,
     fmt: Literal["docx", "pdf"],
 ) -> str | None:
     """返回交付物相对键 ``sessions/<sid>/outbox/<标题>.<fmt>``。
@@ -37,7 +39,12 @@ def export_prismdoc(
         return None
     target_rel = rel.with_suffix(f".{fmt}")
 
-    docx_bytes, _degraded = to_docx(store.read_content(), theme="light")
+    docx_bytes, degraded = to_docx(store.read_content(), theme="light")
+    if degraded:
+        logger.warning(
+            "PrismDoc auto-export degraded session=%s source=%s format=%s codes=%s",
+            session_root.name, outbox_rel, fmt, ",".join(degraded),
+        )
     if fmt == "pdf":
         payload = convert_bytes(docx_bytes, target_rel.with_suffix(".docx").name, "pdf")
     else:

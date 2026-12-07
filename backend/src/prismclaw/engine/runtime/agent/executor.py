@@ -206,7 +206,7 @@ class RuntimeExecutor:
                     return resolved, None
                 except ValueError:
                     continue
-        return None, f"path_outside_workspace: {path} outside {root}"
+        return None, "path_outside_workspace: 路径越出工作区边界 <workspace_root>"
 
     # ── bash ──────────────────────────────────────────────────────────
 
@@ -749,13 +749,18 @@ class RuntimeExecutor:
         base, err = self._authorize(path, root=root, write=False)
         if base is None:
             return {"entries": [], "error": err or "path not authorized"}
+        try:
+            if not base.is_dir():
+                return {"entries": [], "error": f"directory not found: {path}"}
+        except OSError as exc:
+            return {"entries": [], "error": str(exc)}
         entries: list[dict[str, Any]] = []
         for p in sorted(
             base.glob(pattern),
             key=lambda x: x.stat().st_mtime if x.exists() else 0,
             reverse=True,
         ):
-            if not p.exists():
+            if not p.is_file():
                 continue
             st = p.stat()
             entries.append(
@@ -787,6 +792,11 @@ class RuntimeExecutor:
         base, err = self._authorize(path, root=root, write=False)
         if base is None:
             return {"matches": [], "error": err or "path not authorized"}
+        try:
+            if not base.is_dir():
+                return {"matches": [], "error": f"directory not found: {path}"}
+        except OSError as exc:
+            return {"matches": [], "error": str(exc)}
         flags = _re.IGNORECASE if case_insensitive else 0
         matches: list[dict[str, Any]] = []
         for p in base.rglob(include):

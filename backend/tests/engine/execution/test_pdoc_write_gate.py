@@ -54,3 +54,35 @@ def test_edit_and_other_paths(tmp_path):
     # 裸文件名写入会被文件工具本身拒绝（缺虚拟前缀），门不必误拦。
     assert _registered_pdoc_write_reason(rt, "write", {"file_path": "报告.pdoc"}) is None
     assert _registered_pdoc_write_reason(rt, "write", {"file_path": "outbox/../报告.pdoc"}) is None
+
+
+def test_physical_session_dir_name_is_recognized(tmp_path):
+    """语义 session_id 落盘会折叠 ``:`` → ``-``；present_files 回显的正是物理名。
+
+    门若拿语义 id 比较目录段，模型照抄回显路径即可绕过（本用例钉住该回归）。
+    """
+    workspace = tmp_path / "ws"
+    semantic_id = "web:admin:default:s:abc123"
+    session_root = ensure_session_layout(workspace, semantic_id)
+    content, _ = markdown_to_nodes("# 标题\n\n正文")
+    create_document(
+        session_root / DOCUMENTS_DIR_NAME,
+        session_id=semantic_id,
+        owner_user_id="u1",
+        workspace_id="w1",
+        title="报告",
+        message_id="m1",
+        content=content,
+        source_path="报告.pdoc",
+    )
+    rt = SimpleNamespace(
+        request=SimpleNamespace(session_id=semantic_id, user_id="u1"),
+        tool_workspace_path=workspace,
+    )
+    assert session_root.name != semantic_id
+    assert (
+        _registered_pdoc_write_reason(
+            rt, "write", {"file_path": f"sessions/{session_root.name}/outbox/报告.pdoc"}
+        )
+        is not None
+    )

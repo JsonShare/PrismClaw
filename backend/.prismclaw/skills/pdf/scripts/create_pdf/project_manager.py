@@ -13,9 +13,9 @@ Subcommands:
 
 Usage:
     python3 project_manager.py init <project_name> --type report
-    python3 project_manager.py import-sources <project_path> <source_files...>
-    python3 project_manager.py validate <project_path>
-    python3 project_manager.py info <project_path>
+    python3 project_manager.py import-sources <project_dir> <source_files...>
+    python3 project_manager.py validate <project_dir>
+    python3 project_manager.py info <project_dir>
 
 Exit codes: 0 success, 1 bad args, 2 dep missing, 3 runtime error
 """
@@ -55,11 +55,11 @@ SUPPORTED_SUFFIXES = PDF_SUFFIXES | PPT_SUFFIXES | DOC_SUFFIXES | TEXT_SUFFIXES 
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-# 引擎层在 bash tool 统一注入的路径 env。
-# 技能只读这些 env，零自解析；最后 fallback 到相对路径（脚本被手动直接执行时）。
+# 引擎层在 bash tool 统一注入的路径 env。技能只读这些 env，零自解析；
+# env 缺失时 fail-fast，不静默在当前目录建 .work/ 影子项目目录。
 import os as _os
 
-DEFAULT_BASE_DIR = _os.getenv("PRISMCLAW_SKILL_CACHE", ".work")
+DEFAULT_BASE_DIR = _os.environ.get("PRISMCLAW_SKILL_CACHE")
 
 PROJECT_SUBDIRS = ["sources", "exports", "assets/images", "build"]
 
@@ -74,17 +74,22 @@ class ProjectManager:
 
     # ── init ──────────────────────────────────────────────────────────────────
 
-    def init_project(self, name, doc_type, base_dir=DEFAULT_BASE_DIR):
+    def init_project(self, name, doc_type, base_dir=None):
         """
         Create a new PDF project directory with standard structure.
 
         Only creates the workspace — does NOT generate design tokens.
         Call palette.py separately to generate tokens.json.
         """
+        base = base_dir or DEFAULT_BASE_DIR
+        if not base:
+            raise RuntimeError(
+                "PRISMCLAW_SKILL_CACHE 未注入：PDF 技能脚本必须由 bash 工具执行"
+            )
         uid = uuid.uuid4().hex[:8]
         date_str = datetime.now().strftime("%Y%m%d")
         project_id = f"pdf-{name}-{date_str}-{uid}"
-        project_dir = os.path.join(base_dir, project_id)
+        project_dir = os.path.join(base, project_id)
         os.makedirs(project_dir, exist_ok=True)
 
         # Create subdirectories
@@ -483,7 +488,11 @@ def main():
     p_init = sub.add_parser("init", help="Create a new PDF project")
     p_init.add_argument("name", help="Project name (used in directory naming)")
     p_init.add_argument("--type", required=True, choices=DOC_TYPES, help="Document type")
-    p_init.add_argument("--dir", default=DEFAULT_BASE_DIR, help="Base directory for projects")
+    p_init.add_argument(
+        "--dir",
+        default=DEFAULT_BASE_DIR,
+        help="Base directory for projects (defaults to $PRISMCLAW_SKILL_CACHE)",
+    )
 
     # import-sources
     p_import = sub.add_parser("import-sources", help="Import source documents")

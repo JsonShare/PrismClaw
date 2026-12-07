@@ -47,6 +47,8 @@ import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
 import { usePhaseClock } from '../../hooks/chat/usePhaseClock'
+import { useExpertSelection } from '../../hooks/chat/useExpertSelection'
+import { useExpertsCatalog } from '../../hooks/chat/useExpertsCatalog'
 import type { ConversationController } from '../../hooks/chat/useConversationController'
 import { CHAT_WIDTH_DEFAULT, useUiStore } from '../../stores/ui'
 import landingLogo from '../../images/logo/logo_512x512.png'
@@ -105,6 +107,8 @@ export default function ChatArea({
   editorRef,
 }: Props) {
   const { toast } = useToast()
+  const { selectExpert } = useExpertSelection(token)
+  const { isExpertAvailable } = useExpertsCatalog(token)
   const [input, setInput] = useState('')
   const attachmentId = useCallback((file: File): string => {
     return `${file?.name || ''}:${file?.size || 0}:${file?.lastModified || 0}`
@@ -712,11 +716,26 @@ export default function ChatArea({
   }, [])
 
   const handlePickSuggestion = useCallback(
-    (prompt: string) => {
+    async (prompt: string, expertId?: string) => {
+      // 推荐项可带可选 expertId，但该字段由域子包自维护：可能不传，也可能指向
+      // 未部署 / 已禁用 / 拼错的专家。兼容策略——
+      //   1) 未传 expertId：不选中，标准模式；
+      //   2) 传了但不在可用专家目录：静默不选中，标准模式，不报错打断用户；
+      //   3) 传了且可用：选中该专家。未选专家时作用域为 `none`、`tool_owners`
+      //      为空，专家包技能全部不可见（skill_search 检索不到），模型只能用
+      //      通用工具硬做，技能等于白给，故可用时必须同时选中。
+      // 可用目录取自 GET /api/experts（服务端已过滤禁用专家），由 useExpertsCatalog
+      // 模块级缓存；列表未加载完时判为不可用，安全降级到标准模式。
+      //
+      // 必须先 await 再填正文：空态也可能出现在「已建但无消息」的会话里，
+      // 此时 selectExpert 走异步服务端写入。若先填正文，用户立刻点发送会读到
+      // 尚未更新的专家态，消息按无专家发出（技能不可见）。await 期间输入框
+      // 仍为空，用户无从发送，竞态窗口被消除。
+      if (expertId && isExpertAvailable(expertId)) await selectExpert(expertId)
       setInput(prompt)
       focusInputAtEnd()
     },
-    [focusInputAtEnd],
+    [focusInputAtEnd, selectExpert, isExpertAvailable],
   )
 
   // 跨页预填：文本进输入框，附件进待发区。

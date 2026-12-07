@@ -28,6 +28,8 @@ fi
 PC_DIST="$PROJECT_ROOT/frontend/dist"
 MOBILE_DIST="$PROJECT_ROOT/frontend-app/dist/h5"
 LAW_MCP_DIR="$PROJECT_ROOT/mcp_servers/china-law-mcp"
+WEB_SEARCH_MCP_DIR="$PROJECT_ROOT/mcp_servers/web-search-mcp"
+LIGHTRAG_MCP_DIR="$PROJECT_ROOT/mcp_servers/lightrag-mcp"
 
 missing=0
 if [ ! -f "$PC_DIST/index.html" ]; then
@@ -54,7 +56,9 @@ MOBILE_LOG="$RUN_DIR/frontend-app.log"
 # （客户端侧由 install_mcp_client_logging 写 logs/mcp_client_<name>/）
 # log.log / error.log 由 mcp_logkit 写入（含日期+大小滚动）。
 LAW_MCP_LOG_DIR="$PROJECT_ROOT/logs/mcp_server_china-law-mcp"
-mkdir -p "$LAW_MCP_LOG_DIR"
+WEB_SEARCH_MCP_LOG_DIR="$PROJECT_ROOT/logs/mcp_server_web-search-mcp"
+LIGHTRAG_MCP_LOG_DIR="$PROJECT_ROOT/logs/mcp_server_lightrag-mcp"
+mkdir -p "$LAW_MCP_LOG_DIR" "$WEB_SEARCH_MCP_LOG_DIR" "$LIGHTRAG_MCP_LOG_DIR"
 # 超时提示指向 log.log（启动后的日志都在这里）
 LAW_MCP_LOG="$LAW_MCP_LOG_DIR/log.log"
 # 后端日志由 logging_setup 落盘（log.log / error.log），关掉控制台副本避免重复行；
@@ -110,6 +114,34 @@ law_pid="$(cd "$LAW_MCP_DIR" && \
   "$PYTHON_BIN" -m china_law_mcp --transport http --host 127.0.0.1 --port "$LAW_MCP_PORT")"
 echo "$law_pid" >"$RUN_DIR/law-mcp.pid"
 
+# Web 检索 MCP：本地也走 streamable-http（与生产同形态）。backend/configs/mcp.json
+# 的 header 用 {env:WEB_SEARCH_MCP_TOKEN}，故这里把同一 token 注入两个进程：
+#   - MCP 进程读 WSM_TOKEN（HTTP 分支空 token 直接 503 fail-closed）；
+#   - 后端进程从 WEB_SEARCH_MCP_TOKEN 展开 header 占位符（common.sh 已 export）。
+echo "🔍 启动 Web 检索 MCP (:${WEB_SEARCH_MCP_PORT})..."
+web_search_pid="$(cd "$WEB_SEARCH_MCP_DIR" && \
+  WSM_TOKEN="$WEB_SEARCH_MCP_TOKEN" \
+  PYTHONPATH="$WEB_SEARCH_MCP_DIR/src${PYTHONPATH:+:$PYTHONPATH}" \
+  PRISMCLAW_MCP_SERVER_LOG_DIR="$WEB_SEARCH_MCP_LOG_DIR" \
+  PRISMCLAW_INFRA_PATH="$PROJECT_ROOT/backend/src/prismclaw/infra" \
+  spawn_detached "$WEB_SEARCH_MCP_LOG_DIR/boot.log" \
+  "$PYTHON_BIN" -m web_search_mcp --transport http --host 127.0.0.1 --port "$WEB_SEARCH_MCP_PORT")"
+echo "$web_search_pid" >"$RUN_DIR/web-search-mcp.pid"
+
+# LightRAG MCP：同样走 streamable-http。后端把 {env:LIGHTRAG_MCP_TOKEN} 展开进
+# X-MCP-Token，MCP 进程读 LIGHTRAG_TOKEN，两者必须同值（common.sh 已 export）。
+# 上游 LightRAG 是用户自部署的宿主机实例，不在本脚本内启动；本地固定 127.0.0.1:9621。
+echo "📚 启动 LightRAG MCP (:${LIGHTRAG_MCP_PORT})..."
+lightrag_pid="$(cd "$LIGHTRAG_MCP_DIR" && \
+  LIGHTRAG_TOKEN="$LIGHTRAG_MCP_TOKEN" \
+  LIGHTRAG_UPSTREAM_BASE_URL="http://127.0.0.1:9621" \
+  PYTHONPATH="$LIGHTRAG_MCP_DIR/src${PYTHONPATH:+:$PYTHONPATH}" \
+  PRISMCLAW_MCP_SERVER_LOG_DIR="$LIGHTRAG_MCP_LOG_DIR" \
+  PRISMCLAW_INFRA_PATH="$PROJECT_ROOT/backend/src/prismclaw/infra" \
+  spawn_detached "$LIGHTRAG_MCP_LOG_DIR/boot.log" \
+  "$PYTHON_BIN" -m lightrag_mcp --transport http --host 127.0.0.1 --port "$LIGHTRAG_MCP_PORT")"
+echo "$lightrag_pid" >"$RUN_DIR/lightrag-mcp.pid"
+
 echo "🚀 启动后端 (uvicorn :${BACKEND_PORT})..."
 backend_pid="$(spawn_detached "$BACKEND_LOG" \
   "$PYTHON_BIN" -m uvicorn prismclaw.app:create_app --factory \
@@ -132,6 +164,8 @@ start_static mobile "$MOBILE_DIST" "$MOBILE_PORT" "$MOBILE_LOG"
 echo ""
 # set -e 会让任一 wait_port 返回 1 时立即中止，不再往下打印「已启动」
 wait_port "$LAW_MCP_PORT" "法律知识库 MCP" "$LAW_MCP_LOG"
+wait_port "$WEB_SEARCH_MCP_PORT" "Web 检索 MCP" "$WEB_SEARCH_MCP_LOG_DIR/boot.log"
+wait_port "$LIGHTRAG_MCP_PORT" "LightRAG MCP" "$LIGHTRAG_MCP_LOG_DIR/log.log"
 wait_port "$BACKEND_PORT" "后端 API" "$BACKEND_LOG"
 wait_port "$PC_PORT" "PC 端" "$PC_LOG"
 wait_port "$MOBILE_PORT" "移动端" "$MOBILE_LOG"
@@ -148,8 +182,12 @@ echo "  移动端      http://localhost:${MOBILE_PORT}"
 [ -n "$LAN_IP" ] && echo "              http://${LAN_IP}:${MOBILE_PORT}"
 echo "  API    http://localhost:${BACKEND_PORT}"
 echo "  法律 MCP    http://127.0.0.1:${LAW_MCP_PORT}/mcp"
+echo "  Web MCP     http://127.0.0.1:${WEB_SEARCH_MCP_PORT}/mcp"
+echo "  LightRAG    http://127.0.0.1:${LIGHTRAG_MCP_PORT}/mcp"
 echo ""
 echo "  日志        logs/app/{log,error,frontend,frontend-app}.log"
 echo "  法律 MCP    logs/mcp_server_china-law-mcp/{log,error,boot,index}.log"
+echo "  Web MCP     logs/mcp_server_web-search-mcp/{log,error,boot}.log"
+echo "  LightRAG    logs/mcp_server_lightrag-mcp/{log,error,boot}.log"
 echo "  停止        ./scripts/dev/stop-local.sh"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

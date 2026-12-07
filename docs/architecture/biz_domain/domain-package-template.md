@@ -96,7 +96,7 @@ frontend/subpackages/demo/
 
 | 文件 | 作用 |
 |---|---|
-| `frontend/subpackages/<domain>/suggestions.json` | 首页空态「试一试」的域内案例，结构 `{ "groups": [{ "title", "items": [{ "title", "prompt" }] }] }`。编译期由 `domains-registry.mjs` 注入 `DOMAIN_SUGGESTIONS_MAP`；缺失时该域回落核心默认池 `frontend/src/data/defaultSuggestions.json`。 |
+| `frontend/subpackages/<domain>/recommended-queries.json` | 首页空态「试一试」的域内案例，结构 `{ "groups": [{ "title", "items": [{ "title", "prompt", "expertId?" }] }] }`。`items` 可带可选 `expertId`（值为专家包名，如 `record-med`、`clinical-med`）：用户点击该条时核心会经 `useExpertSelection` 自动选中对应专家（无会话写草稿态、有会话串行写服务端），未选专家时作用域为 `none`、专家包技能对模型不可见。编译期由 `domains-registry.mjs` 注入 `DOMAIN_SUGGESTIONS_MAP`；缺失时该域回落核心默认池 `frontend/src/data/defaultSuggestions.json`。 |
 
 前端不放 `node_modules` 之外的构建配置、不放独立路由库、不放全局主题覆盖。
 
@@ -427,6 +427,8 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 | R5 | **域不预先传会话 id**；需要时从 `onComplete` 获取 | 域硬传会话 id 必然错配 |
 
 **不放进去的东西**：模板结构、槽位元数据、业务类型枚举、模型与提示词、富文本样式、附件**二进制**、预先猜测的会话 ID。核心只吃纯文本 + `File` 引用，其余都是域的编辑期概念；会话 ID 只由核心在建会话成功后回传。
+
+任务描述里「本次要什么产物」属于用户语义，不算模型提示词；域不得写工具名、调用步骤、脚本禁令与模型输出格式等执行编排，避免与技能契约形成双真源。
 
 > `files` 是浏览器内存对象，不经网络、不入库、不落盘；二进制由域→核心→后端单向上传。handoff / prefill 不再保留 `attachments` 字段。消息协议中的 `AttachmentBlock[]` 与「我的文件引用」的 `kind:'ref'` 是其它链路，不属于 handoff。
 

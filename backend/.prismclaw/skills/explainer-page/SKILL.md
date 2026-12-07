@@ -54,22 +54,27 @@ If the context contains the `[explainer-page always-on]` reminder (or the legacy
 The CLI is bundled in this skill's directory: `scripts/am.mjs`, a single file with no dependencies to install; it needs only Node.js 20+. If `node` is not found or is older than v20, tell the user, show them the exact command to install the Node.js LTS (macOS `brew install node`, Windows `winget install OpenJS.NodeJS.LTS`, otherwise nvm, which adds lines to the shell profile), and run it only after they agree, then check `node --version` again. If they say no or it still fails, stop and tell them. Below, `am` always means:
 
 ```bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.explainer-page}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs
 ```
 
-The Bash tool exports `PRISMCLAW_OUTBOX_DIR`, this session's outbox directory, and the file tools can reach the same place. Keep the prefix: the default `~/.answer-me-with-html` is outside the session workspace, so the `edit` tool can report `文件不存在` for a draft the CLI just saved. `$PWD` is only a fallback; in PrismClaw it may be the backend working directory, so do not rely on it when `PRISMCLAW_OUTBOX_DIR` is set.
+The Bash tool exports `PRISMCLAW_OUTBOX_DIR`, this session's outbox directory, so `AM_HOME` points at `<session outbox>/.explainer-page`. Bash and the file tools spell that folder differently, and a path valid in one is wrong in the other:
+
+- Bash: `$PRISMCLAW_OUTBOX_DIR/.explainer-page/...` — from the session root, which is the bash working directory, the same file is `outbox/.explainer-page/...`.
+- File tools (`read` / `write` / `edit`): only `outbox/.explainer-page/...` works. A bare `.explainer-page/...` is rejected by `write` with `缺少虚拟前缀`, and in bash that same bare form lands in the session root, not in the outbox. `read` / `edit` do accept the bare form and silently map it into `outbox/`, so a path that works there still fails in `write`: always write the prefixed form.
+
+Do not rely on the CLI's built-in default `~/.answer-me-with-html`: it is outside the session workspace, so the `edit` tool can report `文件不存在` for a draft the CLI just saved. `$PWD` is only a fallback; in PrismClaw it may be the backend working directory, so do not rely on it when `PRISMCLAW_OUTBOX_DIR` is set.
 
 In Claude Code, `${CLAUDE_SKILL_DIR}` is replaced with this skill's directory. On this host that token is not defined: the skill runs from `~/.prismclaw/assets/skills/explainer-page`, and every command and reference path in this file already uses that path. Run them as written, and check it once with `test -f ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs`. Do not put the directory in a shell variable and reuse it in a later call: the Bash tool keeps no variable between calls, so a `SKILL_DIR` set in one call is empty in the next.
 
-Keep the `AM_HOME` prefix above and add no output flag: it keeps `drafts/` and `pages/` under `<workspace>/.answer-me-with-html`, where the file tools can read and edit them. Do not fall back to the home-directory default on this host. If the CLI still cannot write there, it saves the page in a private folder in the system temporary folder and says so on a `!` line; the system may clear that folder. Add `-o "<absolute-workspace-path>/.tmp/answers/topic.html"` to `render -` before the heredoc only when the user wants the page in a specific workspace folder or the render fails with `Cannot write the page`. `-o` names an HTML file, not a folder; the CLI creates missing parent directories.
+Keep the `AM_HOME` prefix above and add no output flag: it keeps `drafts/` and `pages/` under `<session outbox>/.explainer-page/`, where the file tools reach them as `outbox/.explainer-page/`. Do not fall back to the home-directory default on this host. If the CLI still cannot write there, it saves the page in a private folder in the system temporary folder and says so on a `!` line; the system may clear that folder. Add `-o "<absolute-workspace-path>/.tmp/answers/topic.html"` to `render -` before the heredoc only when the user wants the page in a specific workspace folder or the render fails with `Cannot write the page`. `-o` names an HTML file, not a folder; the CLI creates missing parent directories.
 
 1. First list 3–8 panels in your head. Each panel answers one sub-question only.
    The draft language follows the language of the user's question: an English question gets an English draft, a Chinese question a Chinese draft, a Japanese question a Japanese draft. The page button labels, `<html lang>` and the STE check rules switch automatically by the draft language (a draft containing kana counts as Japanese); STE applies the English or Chinese rules to each sentence by its language (Japanese sentences get only the sentence-length and paragraph-length checks, with the same character limits as Chinese; any other language gets only those two checks, counted in words). To set the language yourself, write `lang:` in the frontmatter: `en`, `zh` (Simplified Chinese), `zh-Hant` or `zh-TW` (Traditional Chinese), `ja`, or any other language tag such as `fr` or `ko`. Detection reads Chinese (Simplified, or Traditional when the text has characters written in only one form), Japanese, Korean, and Cyrillic, Arabic, Hebrew, Thai and Greek text, and reads all Latin-script text as English. Declare the language when the user writes a Latin-script language other than English, when a Chinese text is too short or too plain to show Traditional characters, or when an exact tag matters (Arabic script also writes Persian, Cyrillic also Ukrainian). A language without its own labels still gets the right `<html lang>`, with English page labels.
 2. Choose components by the shape of the information (see section 4).
-3. Render in one go with a heredoc:
+3. Render in one go with a heredoc. The draft exists only inside the command; do not create it as a file first (no `write` into `.explainer-page/`):
 
 ````bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs render - <<'AM_EOF'
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.explainer-page}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs render - <<'AM_EOF'
 ---
 title: Title
 ---
@@ -98,7 +103,7 @@ AM_EOF
 When a page already exists and only one panel needs to change, do not rewrite the whole page. Take the source draft from the HTML's `#am-source`, replace only the matching `##` section, and overwrite the page in place:
 
 ````bash
-AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.answer-me-with-html}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs patch page.html --panel "Panel title" <<'AM_EOF'
+AM_HOME="${AM_HOME:-${PRISMCLAW_OUTBOX_DIR:-$PWD}/.explainer-page}" node ~/.prismclaw/assets/skills/explainer-page/scripts/am.mjs patch "<absolute path from the ✓ line>" --panel "Panel title" <<'AM_EOF'
 ## A Panel title
 New content
 AM_EOF

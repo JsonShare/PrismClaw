@@ -97,7 +97,7 @@ Draft the abstract last. Keep terminology aligned with the principal claim.
 Use the same main figure as the abstract figure and specification figure.
 
 Output: separate Chinese DOCX files, SVG/PNG figures, structured JSON, and
-audit reports under `outputs/`.
+audit reports under `outbox/`.
 
 Gate: `scripts/validate_patent_draft.py` and
 `scripts/build_patent_package.py` complete without errors.

@@ -10,7 +10,7 @@ export const MAX_SIZE = 50 * 1024 * 1024
 /** 用户可选文件白名单；粘贴文本物化的 粘贴合同.md 由页面构造，不经过此校验。 */
 export const ALLOWED_EXT: readonly string[] = ['docx', 'pdf']
 export const MAX_TEXT_CHARS = 200000
-/** 粘贴文本物化后的原件名：业务域、技能、CLI 三处共用的来源名称。 */
+/** 粘贴文本物化后的原件名：业务域与提交工具共用的来源名称。 */
 export const TEXT_SOURCE_NAME = '粘贴合同.md'
 
 export type SourceKind = 'file' | 'text'
@@ -42,13 +42,21 @@ const INPUT_LABEL: Record<SourceKind, string> = {
  *
  * 契约见 `docs/architecture/biz_domain/domain-package-template.md` §5.6（交接通道）
  * 与 §5.6.1（域不落盘）：核心不改写 `text`，交接载荷不放模板元数据、提示词、会话 ID。
- * 四项配置与输入方式只能写进这段纯文本；交付物规则归技能契约，域不代写。
+ * 四项配置、输入方式与用户可见的交付期望只能写进这段纯文本；工具编排、
+ * 调用方式与模型输出格式归技能契约，域不代写，避免形成第二套执行契约。
  */
 export function buildReviewText(form: ReviewForm, source: { kind: SourceKind; name: string }): string {
   const reviewer = form.reviewer.trim() || '未署名审阅'
   const type = form.contractType || '未指定，请按合同标题判断'
+  // 交付期望按真实输入能力派生：粘贴文本没有原件副本，不能承诺修订版/批注版。
+  const deliverable =
+    source.kind === 'text'
+      ? '审查意见书（粘贴文本无原件副本，不生成修订版或批注版）'
+      : extOf(source.name) === 'pdf'
+        ? '审查意见书 + PDF 审阅批注版（有可落痕意见时）'
+        : '审查意见书 + Word 审阅修订版（有可落痕修改时）'
   return [
-    '请审查以下内容中的合同，输出供律师复核的工作底稿。',
+    '请审查以下合同。',
     '',
     `我方立场：${STANCE_LABEL[form.stance]}`,
     `审查口径：${STRICTNESS_LABEL[form.strictness]}`,
@@ -57,12 +65,8 @@ export function buildReviewText(form: ReviewForm, source: { kind: SourceKind; na
     `输入方式：${INPUT_LABEL[source.kind]}`,
     `来源名称：${source.name}`,
     '',
-    '要求：',
-    '1. 先按合同标题与结构判断协议类型，再按对应审查剧本逐条审查；合同类型已明确时直接采用，无需再次确认路由。',
-    '2. 输出绿 / 黄 / 红分级与理由、条款定位、修订建议、业务影响摘要、待审批事项。',
-    '3. 每条结论附来源标注 [序号] 来源名称:条款号 | 原文片段；法条、案例、期限等未经核实的标 [待核验]，不得编造条号或案号。',
-    `4. 文末落款「审阅人：${reviewer}」+ 日期；不给「可直接签署」结论。`,
-    '5. 用简体中文输出，末尾附「本结果由 AI 生成，仅供执业参考，采用前需自行复核」。',
+    `本次交付：${deliverable}`,
+    '审查结论以交付文件为准；没有交付文件的回复视为未完成。',
   ].join('\n')
 }
 

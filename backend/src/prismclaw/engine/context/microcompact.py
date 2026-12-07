@@ -10,6 +10,7 @@ from prismclaw.engine.execution.staging.tool_result_persistence import (
     is_persisted_content,
 )
 from prismclaw.engine.toolkit.registry.tool_classification import is_network_read_tool
+from prismclaw.schema.shared.model_path import to_model_path
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,7 @@ def _describe_content(tool_name: str, text: str, tool_args: str) -> str:
 
     if tool_name == "read":
         path = _extract_arg(tool_args, "file_path") or _extract_arg(tool_args, "path") or "file"
-        return f"内容：读取文件 {path}（{line_count} 行）"
+        return f"内容：读取文件 {to_model_path(path)}（{line_count} 行）"
     elif tool_name == "grep":
         match_count = sum(1 for ln in lines if ln and not ln.startswith(" ") and ":" in ln)
         return f"内容：grep 搜索结果（{match_count} 处匹配）"

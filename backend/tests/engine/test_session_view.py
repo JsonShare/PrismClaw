@@ -406,11 +406,11 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     )
     no_expert_view = build_session_scope(_header("plain"), _catalog(builtin, states))
 
-    assert len(agent_view.tool_surface.active) == 13
-    assert len(agent_view.tool_surface.deferred) == 13
-    assert len(agent_view.tool_surface.member) == 13
-    assert len(team_view.tool_surface.active) == 15
-    assert len(team_view.tool_surface.deferred) == 17
+    assert len(agent_view.tool_surface.active) == 14
+    assert len(agent_view.tool_surface.deferred) == 14
+    assert len(agent_view.tool_surface.member) == 14
+    assert len(team_view.tool_surface.active) == 16
+    assert len(team_view.tool_surface.deferred) == 18
     assert {"sub_agent", "subagent_control"} <= team_view.tool_surface.active
     assert not {"team_create", "team_delete"} & team_view.tool_surface.active
     assert {"team_create", "team_delete"} <= team_view.tool_surface.deferred

@@ -29,7 +29,11 @@ class TokenAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.url.path in _EXEMPT_PATHS:
             return await call_next(request)
-        provided = request.headers.get("x-wsm-token", "")
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:]
+        else:
+            provided = auth
         if not self._token:
             logger.error("WSM_TOKEN is empty; rejecting HTTP MCP request (fail-closed)")
             return JSONResponse({"error": "server token not configured"}, status_code=503)

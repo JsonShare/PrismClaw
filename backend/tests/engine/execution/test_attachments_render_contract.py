@@ -59,12 +59,14 @@ def _route(
     message: str,
     raw: list[object],
     budget: object = None,
+    session_id: str = "",
 ) -> attachments_mod.AttachmentRoutingDecision:
     return attachments_mod.route_attachments_for_turn(
         user_message=message,
         raw_attachments=raw,
         workspace_path=workspace,
         context_budget=budget,
+        session_id=session_id,
     )
 
 
@@ -243,6 +245,45 @@ def test_document_without_text_falls_back_to_file_reference() -> None:
     assert [unit.kind for unit in projection.entries] == ["file"]
     llm = _flat(attachments_mod._render_llm(projection, inlined=True, char_budget=10**9))
     assert "uploads/deck.pptx" in llm and "read 工具" in llm
+
+
+def test_file_refs_include_ref_id_and_optional_refs_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    refs = workspace / "sessions" / "s1" / "inbox" / ".refs"
+    refs.mkdir(parents=True)
+    (refs / "合同.docx").write_bytes(b"docx")
+    raw = [{
+        "type": "file",
+        "path": "sessions/s1/inbox/.refs/合同.docx",
+        "name": "合同.docx",
+    }]
+
+    decision = _route(workspace, "审查", raw)
+
+    assert len(decision.references) == 1
+    ref = decision.references[0]
+    assert ref.ref_id.startswith("att_")
+    assert ref.kind == "reference"
+    assert ref.model_path == "inbox/.refs/合同.docx"
+    assert ref.name == "合同.docx"
+    assert ref.ref_id in (decision.attachment_guidance or "")
+    assert "不要主动 `ls inbox/.refs`" in (decision.attachment_guidance or "")
+
+
+def test_cross_session_ref_keeps_physical_session_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    other = workspace / "sessions" / "s2" / "inbox"
+    other.mkdir(parents=True)
+    (other / "合同.docx").write_bytes(b"docx")
+    raw = [{
+        "type": "file",
+        "path": "sessions/s2/inbox/合同.docx",
+        "name": "合同.docx",
+    }]
+
+    decision = _route(workspace, "审查", raw, session_id="s1")
+
+    assert decision.references[0].model_path == "sessions/s2/inbox/合同.docx"
 
 
 def test_workspace_escaping_paths_are_dropped(tmp_path: Path) -> None:

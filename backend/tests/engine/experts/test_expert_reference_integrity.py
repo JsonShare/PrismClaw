@@ -39,3 +39,25 @@ def test_local_script_references_exist() -> None:
             if not (skill_md.parent / ref).exists():
                 offenders.append(f"{skill_md.relative_to(EXPERTS_ROOT)}: missing {ref}")
     assert not offenders, "dangling script references:\n" + "\n".join(offenders)
+
+
+def test_contract_review_skills_do_not_reference_unconfigured_yuandian_tools() -> None:
+    """合同审查技能不得把未部署的元典 MCP 工具写成可调用能力。
+
+    legal-team 是跨领域包； ai-law / corporate-law 的历史命令是否仍有对应
+    外部连接器需单独治理，不在合同审查范围内批量改写。
+    """
+    offenders: list[str] = []
+    skill_names = {
+        "vendor-agreement-review",
+        "nda-review",
+        "saas-msa-review",
+        "commercial-review-workflow",
+    }
+    for pkg in ("contract-law", "legal-team"):
+        for skill_md in sorted((EXPERTS_ROOT / pkg).rglob("*.md")):
+            if not any(name in skill_md.parts for name in skill_names):
+                continue
+            if "mcp__chineselaw__" in skill_md.read_text(encoding="utf-8"):
+                offenders.append(str(skill_md.relative_to(EXPERTS_ROOT)))
+    assert not offenders, "stale Yuandian tool references:\n" + "\n".join(offenders)

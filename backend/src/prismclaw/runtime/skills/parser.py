@@ -233,6 +233,18 @@ def _build_manifest_from_frontmatter(
     _raw_editable = frontmatter.get(FM.EDITABLE)
     editable = _raw_editable if isinstance(_raw_editable, bool) else False
 
+    # 交付契约名在此只做「非空字符串」形态校验；名字是否已注册由
+    # RunPreparer 在 run 启动时用契约注册表裁决，runtime 层不反向依赖 engine。
+    _raw_contract = frontmatter.get(FM.DELIVERY_CONTRACT)
+    delivery_contract: str | None = None
+    if _raw_contract is not None:
+        if not isinstance(_raw_contract, str) or not _raw_contract.strip():
+            raise SkillParseError(
+                "delivery_contract must be a non-empty string",
+                file_path=file_path_str,
+            )
+        delivery_contract = _raw_contract.strip()
+
     if declared_invoke_sequence is None:
         declared_invoke_sequence = _extract_declared_invoke_sequence(body or "")
 
@@ -274,6 +286,7 @@ def _build_manifest_from_frontmatter(
         "homepage",
         "keywords",
         "license",
+        "delivery_contract",
     }
     _unknown = set(frontmatter.keys()) - _known_fm_keys
     if _unknown:
@@ -297,6 +310,7 @@ def _build_manifest_from_frontmatter(
         emoji=emoji,
         paths=paths,
         category=frontmatter.get(FM.CATEGORY),
+        delivery_contract=delivery_contract,
         declared_invoke_sequence=declared_invoke_sequence,
         editable=editable,
     )

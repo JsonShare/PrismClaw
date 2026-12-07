@@ -19,7 +19,12 @@ services:
       dockerfile: deploy/app/Dockerfile
       args:
         PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
-    image: prismclaw:latest
+        # 构建依赖源默认清华镜像：官方 PyPI/npm 跨洋弱网下载仅 10–20 KB/s（实测）。
+        # 网络良好或需官方源时设 PIP_INDEX_URL=/NPM_REGISTRY= 覆盖。
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/app:1.0.0.0
     # 只绑 127.0.0.1：对外入口只有宿主机 nginx（本地开发由 scripts/dev/static-server.mjs 模拟）
     ports:
       - "127.0.0.1:8000:8000"
@@ -41,7 +46,7 @@ services:
       # 与启动校验全部失效（静默退回进程内执行）。
       PRISMCLAW_DEPLOYMENT_ENV: production
       # SafetyGate + Runtime-Agent 连接（template_id → agent URL 路由表）
-      PRISMCLAW_RUNTIME_AGENT_URLS: '{"default-v1":"http://runtime-agent-default:9001","restricted-v1":"http://runtime-agent-restricted:9001"}'
+      PRISMCLAW_RUNTIME_AGENT_URLS: '{"standard-v1":"http://agent-standard:9001","restricted-v1":"http://agent-restricted:9001"}'
       PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
       # web-search-mcp (streamable-http, token authenticated)
       # 形态 A 不设该变量 → 落到 compose 内服务名；形态 B 在 .env 指向对端；
@@ -50,27 +55,47 @@ services:
       # 气隙形态就会在不知不觉中仍然指向本地服务。
       WEB_SEARCH_MCP_URL: ${WEB_SEARCH_MCP_URL-http://web-search-mcp:9002/mcp}
       WEB_SEARCH_MCP_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
+      # lightrag-mcp (streamable-http, token authenticated)
+      # mcp.json 的连接器 header 用 {env:LIGHTRAG_MCP_TOKEN}，未注入会让 connector failed。
+      LIGHTRAG_MCP_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
       # P10-OBS-01: structured JSON logs in production containers
       PRISMCLAW_LOG_FORMAT: json
       # 容器内不落盘文件，日志统一走 stdout 由 docker logs / 采集端收集
       PRISMCLAW_LOG_DIR: "off"
     volumes:
-      # 配置整目录只读挂载：deploy/configs 由 init-configs.sh 从模板生成。
-      # create_host_path: false —— bind 源缺失时不要让 Docker 建成 root 空目录
-      # （那样应用启动即失败）；redis/storage 归 infra.yaml，不写在 server.yaml 里。
+      # 共享配置唯一来源：直接挂载 backend/configs，模型/Agent/记忆/安全等不再复制到 deploy。
       - type: bind
-        source: ../configs
+        source: ../../backend/configs
         target: /app/backend/configs
         read_only: true
         bind:
           create_host_path: false
+      # 容器视角覆盖：server/infra 不能使用宿主机版；mcp.json 是部署生成物。
+      - type: bind
+        source: ../configs/server.yaml
+        target: /app/backend/configs/server.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../configs/infra.yaml
+        target: /app/backend/configs/infra.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../configs/mcp.json
+        target: /app/backend/configs/mcp.json
+        read_only: true
+        bind:
+          create_host_path: false
       # 工作区根：与 runtime-agent 挂**同一个卷、同一个容器路径**（C 批定为
-      # /workspace，见 deploy/templates/server.yaml 的 workspaces.default）。
-      - prismclaw-workspaces:/workspace
+      # /workspace，见 deploy/configs/server.example.yaml 的 workspaces.default）。
+      - workspaces:/workspace
       # 技能依赖共享卷（与 runtime-agent 共用）
-      - prismclaw-runtime:/runtime
+      - runtime:/runtime
       # Non-root home (UID 10001, HOME=/app/home)：~/.prismclaw/assets 在此
-      - prismclaw-home:/app/home
+      - home:/app/home
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,7 +103,7 @@ services:
         condition: service_healthy
       runtime-init:
         condition: service_completed_successfully
-      runtime-agent-default:
+      agent-standard:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)"]

@@ -148,6 +148,7 @@ class FM(StrEnum):
     EXECUTION_MODE = "execution_mode"
     EDITABLE = "editable"
     ALLOWED_TOOLS = "allowed_tools"
+    DELIVERY_CONTRACT = "delivery_contract"
     AGENT = "agent"
     SUBAGENT = "subagent"
     A__NAME = "name"

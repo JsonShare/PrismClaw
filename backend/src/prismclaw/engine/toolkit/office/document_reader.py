@@ -36,6 +36,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeGuard
 
 import pypdfium2 as pdfium
 
+from prismclaw.schema.shared.model_path import to_model_path
+
 if TYPE_CHECKING:
     from docx.document import Document as DocxDocument
     from docx.text.paragraph import Paragraph
@@ -190,9 +192,6 @@ IMAGE_MIME_BY_EXT: dict[str, str] = {
     ".tiff": "image/tiff",
 }
 
-_SESSION_VISIBLE_DIRS = frozenset({"inbox", "outbox", "context_blocks", "tool_results"})
-
-
 # ---------------------------------------------------------------------------
 # 块模型
 # ---------------------------------------------------------------------------
@@ -244,20 +243,6 @@ def _block_from_dict(data: dict[str, Any]) -> Block:
 # ---------------------------------------------------------------------------
 # 路径映射
 # ---------------------------------------------------------------------------
-def to_model_path(rel_path: str) -> str:
-    """物理工作区相对路径 → 模型可解析的虚拟前缀。
-
-    ``sessions/<sid>/{inbox,outbox,context_blocks,tool_results}/...`` 折叠为
-    虚拟前缀；``.work/...`` 系统区挂在 ``project/`` 下（只读可解析）。
-    """
-    parts = Path(rel_path).parts
-    if len(parts) >= 4 and parts[0] == "sessions" and parts[2] in _SESSION_VISIBLE_DIRS:
-        return Path(*parts[2:]).as_posix()
-    if parts and parts[0] == ".work":
-        return Path("project", *parts).as_posix()
-    return rel_path
-
-
 def _session_root_of(workspace_path: Path, source_rel_path: str) -> Path | None:
     parts = Path(source_rel_path).parts
     if len(parts) >= 3 and parts[0] == "sessions":
@@ -1941,7 +1926,7 @@ def render_page_header(
     else:
         source = ""
     span = f"当前 p{page}" if page_end in (None, page) else f"本次 p{page}–p{page_end}"
-    header = f"[read: {path} — 共 {total_pages} 页，{span}（tier={tier}{source}）]"
+    header = f"[read: {to_model_path(path)} — 共 {total_pages} 页，{span}（tier={tier}{source}）]"
     # 只列已探测到的扫描页：不假装知道全貌（惰性探测）。
     if tier == "text" and scanned_pages:
         listed = "、".join(f"p{p}" for p in scanned_pages[:10])

@@ -97,15 +97,12 @@ async def should_continue(
             response=response,
             event=_stop_event,
             kernel=kernel,
-            retry_counts=rt.retry_counts,
             response_policy=rt.response_policy,
-            state_machine=rt.state_machine,
             prepared_turn=prepared_turn,
             total_input_tokens=state.ledger.total_input_tokens,
             total_output_tokens=state.ledger.total_output_tokens,
             total_cache_creation_tokens=state.ledger.total_cache_creation_tokens,
             total_cache_read_tokens=state.ledger.total_cache_read_tokens,
-            run_state=rt.run_state,
         )
         if gov.appended_messages_override:
             state.pending_messages = list(gov.appended_messages_override)

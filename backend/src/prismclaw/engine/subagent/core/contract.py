@@ -15,6 +15,7 @@ from prismclaw.schema.content.subagent import (
     SubagentContextSnapshot,
     SubagentResultEnvelope,
 )
+from prismclaw.schema.shared.model_path import to_model_path
 
 
 def context_snapshot_json_schema() -> dict[str, Any]:
@@ -161,7 +162,7 @@ def render_context_snapshot(snapshot: SubagentContextSnapshot) -> str:
     if snapshot.prior_evidence:
         lines.append("<prior_evidence>")
         for ev in snapshot.prior_evidence:
-            lines.append(f"- [{ev.confidence}] {ev.source_type}: {ev.source_path}")
+            lines.append(f"- [{ev.confidence}] {ev.source_type}: {to_model_path(ev.source_path)}")
             if ev.source_location:
                 lines.append(f"  location: {ev.source_location}")
             if ev.quoted_text:
@@ -246,7 +247,7 @@ def render_result_envelope_handover(envelope: SubagentResultEnvelope) -> str:
     if envelope.evidence:
         lines.append("evidence:")
         for ev in envelope.evidence:
-            ev_line = f"- [{ev.confidence}] {ev.source_type}: {ev.source_path}"
+            ev_line = f"- [{ev.confidence}] {ev.source_type}: {to_model_path(ev.source_path)}"
             if ev.source_location:
                 ev_line += f" ({ev.source_location})"
             # 领域扩展（泛化渲染，保留域名前缀避免歧义）

@@ -7,6 +7,9 @@ services:
       china-law-mcp:
         condition: service_healthy
         required: false
+      lightrag-mcp:
+        condition: service_healthy
+        required: false
       web-search-mcp:
         condition: service_healthy
         required: false

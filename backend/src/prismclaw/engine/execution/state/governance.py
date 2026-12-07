@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from prismclaw.engine.compression.fact_sheet import load_fact_sheet
 from prismclaw.engine.execution.control.completion import (
     CompletionContract,
     build_review_record,
@@ -36,9 +38,10 @@ from prismclaw.engine.execution.state.task_persistence import (
     _set_resume_boundary,
 )
 from prismclaw.schema.agent.session import ProjectionInputMessage, SystemReminderProjection
+from prismclaw.schema.shared.model_path import to_model_path
+from prismclaw.schema.shared.sanitize_injection import sanitize_before_context_injection
 
 if TYPE_CHECKING:
-    from prismclaw.engine.execution.checkpoint import RunState, RunStateMachine
     from prismclaw.engine.execution.control.completion import ReviewResult
     from prismclaw.engine.execution.control.kernel import LoopEvent
     from prismclaw.engine.execution.query.pre_request_pipeline import PreparedTurn
@@ -46,6 +49,7 @@ if TYPE_CHECKING:
     from prismclaw.schema.agent.task_runtime import EvidenceRecord, TaskRuntimeState
     from prismclaw.schema.content.streaming import Done
     from prismclaw.schema.llm.types import LLMResponse
+    from prismclaw.schema.session import SessionTree
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +75,67 @@ class NoToolGovernanceResult:
     terminal_code: str | None = None
     terminal_message: str | None = None
     terminated_by: TerminalReason | None = None
+
+
+# ---------------------------------------------------------------------------
+# Partial answer — 预算耗尽时的阶段性答复
+# ---------------------------------------------------------------------------
+
+
+def build_partial_answer(
+    *,
+    tree: SessionTree,
+    evidence_ledger: list[EvidenceRecord],
+    task_id: str,
+) -> str:
+    """构造工具预算耗尽时的阶段性答复（纯函数：不调 LLM、不读模型答复）。
+
+    只消费两类机械事实：Fact Sheet 的已确认事实与本任务的证据台账。
+    用户可见路径经 ``to_model_path`` 折叠，事实值经 L3 脱敏；输入为空时
+    仍返回确定性的非空文本。
+    """
+    facts = load_fact_sheet(tree)
+    evidence = [ev for ev in evidence_ledger if ev.task_id == task_id]
+
+    def _display_path(path: str) -> str:
+        folded = to_model_path(path)
+        # to_model_path 对未知前缀原样返回；仍为绝对路径时只留文件名，
+        # 避免把宿主目录结构暴露给最终用户。
+        return Path(folded).name if Path(folded).is_absolute() else folded
+
+    lines = [
+        "阶段性结论：工具调用预算已耗尽，任务尚未完成，以下为当前已取得的阶段性结果。",
+        "已完成动作：",
+    ]
+    if evidence:
+        for ev in evidence:
+            outcome = "成功" if ev.status == "ok" else "失败"
+            line = f"- {ev.tool_name}（{outcome}）"
+            paths = [_display_path(p) for p in ev.wrote_paths]
+            if paths:
+                line += "，产出：" + "、".join(paths)
+            lines.append(line)
+    else:
+        lines.append("- 本任务尚无已记录的工具调用。")
+
+    fact_lines: list[str] = []
+    for key in sorted(facts):
+        value = facts[key]
+        if value == "VOID":
+            continue
+        sanitized, _ = sanitize_before_context_injection(
+            str(value), layer="L3", source="fact_sheet"
+        )
+        fact_lines.append(f"- {key}：{sanitized}")
+    lines.append("已确认事实：")
+    lines.extend(fact_lines or ["- 暂无已确认事实。"])
+
+    failed = [ev.tool_name for ev in evidence if ev.status == "error"]
+    lines.append("未覆盖项：工具调用预算耗尽，无法继续取证，尚不能确认全部完成要求已满足。")
+    if failed:
+        lines.append(f"- 未成功的工具调用：{'、'.join(failed)}。")
+    lines.append("下一步：请核对上述阶段结果；可在新会话中继续未覆盖部分，或缩小范围后重试。")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -126,15 +191,12 @@ async def evaluate_no_tool_governance(
     response: LLMResponse,
     event: LoopEvent,
     kernel: CompletionKernel,
-    retry_counts: dict[str, int],
     response_policy: TaskResponsePolicy,
-    state_machine: RunStateMachine,
     prepared_turn: PreparedTurn,
     total_input_tokens: int,
     total_output_tokens: int,
     total_cache_creation_tokens: int,
     total_cache_read_tokens: int,
-    run_state: RunState,
 ) -> NoToolGovernanceResult:
     """对无工具回合执行一次裁决。
 
@@ -151,6 +213,7 @@ async def evaluate_no_tool_governance(
     )
     from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
     from prismclaw.engine.execution.loop.tree_writer import _append
+    from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 
     deps = rt.deps
     request = rt.request
@@ -158,11 +221,36 @@ async def evaluate_no_tool_governance(
     task_runtime = rt.task_runtime
     evidence_ledger = rt.evidence_ledger  # 引用语义：append 直接修改 rt 上的同一个 list
 
+    # 工具可用性来自本轮实发工具面减去已冻结工具，不用 final_turn 布尔替代。
+    visible_names = {
+        name
+        for tool in (prepared_turn.tools_for_llm or ())
+        if isinstance(tool, dict)
+        and (name := (tool.get("function") or {}).get("name"))
+    }
+    frozen_names = {
+        ToolRegistry.to_llm_name(name)
+        for name in (getattr(rt.tool_loop_state, "frozen_tools", ()) or ())
+    }
+    tools_available = bool(visible_names - frozen_names)
+    retry_counts = rt.state_machine.retry_counts_view()
+
     decision_no_tool = decide_no_tool_turn(
         response=response,
         config=deps.config,
         retry_counts=retry_counts,
+        tools_available=tools_available,
         response_policy=response_policy,
+    )
+    logger.info(
+        "no_tool_decision task_id=%s classification=%s action=%s tools_available=%s "
+        "retry_counts=%s finalization_hint=%s",
+        task_runtime.task_id,
+        decision_no_tool.classification,
+        decision_no_tool.action,
+        decision_no_tool.tools_available,
+        retry_counts,
+        decision_no_tool.finalization_hint,
     )
 
     async def _persist_turn_response() -> None:
@@ -184,7 +272,7 @@ async def evaluate_no_tool_governance(
 
     # ── 1. 空答复 / 纯推理 / 文本化工具调用的响应质量重试（不属于完成判定） ──
     if decision_no_tool.action == "retry":
-        state_machine.record_retry(decision_no_tool.classification)
+        rt.state_machine.record_retry(decision_no_tool.classification)
         await _persist_turn_response()
         drive_prompt = _build_goal_drive_prompt(
             contract=kernel.state.contract,
@@ -201,8 +289,12 @@ async def evaluate_no_tool_governance(
             ),
         )
 
-    # ── 2. 重试已用尽仍无可见答复：硬边界终态 ──
-    if decision_no_tool.classification in {"empty", "reasoning", "tool_markup"}:
+    # ── 2. 工具可用且重试已用尽仍无可见答复：硬边界终态 ──
+    # 工具被冻结时 finalization_hint 非空，不走这个硬终态，交内核裁决。
+    if (
+        decision_no_tool.finalization_hint is None
+        and decision_no_tool.classification in {"empty", "reasoning", "tool_markup"}
+    ):
         logger.info(
             "no_tool_exhausted: classification=%s task_id=%s",
             decision_no_tool.classification,
@@ -226,7 +318,9 @@ async def evaluate_no_tool_governance(
     block_intent = getattr(tool_ctx, "goal_block_intent", None)
     if block_intent is not None:
         tool_ctx.goal_block_intent = None
-    decision = kernel.decide(event)
+    decision = kernel.decide(
+        replace(event, finalization_hint=decision_no_tool.finalization_hint)
+    )
     review = kernel.last_review
 
     # ── 4. 审查留痕（受理与不受理都写，保证自评/留痕同源） ──
@@ -244,6 +338,30 @@ async def evaluate_no_tool_governance(
         logger.info("gov_persist_timing phase=review total=%.0fms", _review_persist_ms)
 
     if decision.verdict == "TERMINATE":
+        # 工具冻结 + 预算耗尽：模型此时往往只剩空答复或推理草稿，不能用
+        # _persist_turn_response 落树。用机械事实拼出非空阶段正文显式落一条
+        # assistant，再走统一终态副作用；不落 Done、不做完成 mutation。
+        if (
+            decision.code == TerminalReason.BUDGET_TOOL_CALLS
+            and decision_no_tool.finalization_hint == "budget_exhausted"
+        ):
+            partial_answer = build_partial_answer(
+                tree=tree,
+                evidence_ledger=evidence_ledger,
+                task_id=task_runtime.task_id,
+            )
+            await append_assistant_response(
+                deps=deps,
+                tree=tree,
+                append_entry=_append,
+                text=partial_answer,
+            )
+            return NoToolGovernanceResult(
+                decision=decision,
+                terminal_code=decision.code,
+                terminal_message=partial_answer,
+                terminated_by=TerminalReason.BUDGET_TOOL_CALLS,
+            )
         await _persist_turn_response()
         if decision.code == TerminalReason.BLOCKED_DECLARED:
             code = block_intent.code if block_intent is not None else "blocked"

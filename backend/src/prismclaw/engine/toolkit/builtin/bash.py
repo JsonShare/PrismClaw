@@ -109,10 +109,6 @@ class BashTool:
     is_concurrency_safe = False
     timeout_seconds = 120.0
 
-    # Global state to maintain persistent PTY sessions per workspace
-    # Format: {workspace_id: {"process": Popen, "queue": Queue}}
-    _sessions: dict[str, Any] = {}
-
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
         command = args.get("command")
@@ -129,11 +125,6 @@ class BashTool:
 
         # Total time before process is actually killed
         hard_timeout = float(args.get("timeout_seconds") or BASH_DEFAULT_TIMEOUT_SECONDS)
-
-        # REPL Implementation (Simulated for this refactor)
-        # To truly support a persistent PTY we would use `pexpect` or a custom daemon.
-        # Since we are evolving the architecture, we'll wrap the execution in a way
-        # that allows for state retention if implemented, but falls back to stateful wrappers.
 
         # 通过 shell 动态注入工作区路径，跟随 $PWD 而非进程 cwd。
         # 交付物写入 <workspace>/sessions/<sid>/outbox/；无前缀路径由引擎的

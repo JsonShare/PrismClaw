@@ -47,6 +47,8 @@ _UNIVERSAL_TOOLS = frozenset(
         # 委派是平台级能力：任何技能都可能需要拆解并行任务，
         # 被 skill 的 allowed_tools 白名单屏蔽会让任务无法完成。
         "sub_agent",
+        # 交付型技能的结论提交入口：不应被技能 allowed_tools 白名单屏蔽。
+        "submit_review_findings",
     }
 )
 
@@ -73,6 +75,7 @@ _CORE_VISIBLE_TOOLS = frozenset(
         # 委派同属核心能力：core_visible_only 时若被视作 deferred，
         # 模型首屏看不到委派入口（D6 的第二条触发路径）。
         "sub_agent",
+        "submit_review_findings",
     }
 )
 

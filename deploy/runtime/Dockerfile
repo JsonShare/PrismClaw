@@ -4,26 +4,31 @@
 # 都带 `backend/` 前缀。
 #
 # 构建：
-#   docker build -f deploy/runtime/Dockerfile --build-arg TEMPLATE_ID=default-v1 \
-#     -t prismclaw/runtime-agent:default-v1 .
+#   docker build -f deploy/runtime/Dockerfile --build-arg TEMPLATE_ID=standard-v1 \
+#     -t prismclaw/agent-standard:1.0.0.0 .
 #
 # 该镜像由 deploy/runtime/compose.yaml 静态声明为固定服务
-# （runtime-agent-default / -restricted），不再有动态容器创建路径。
+# （agent-standard / -restricted），不再有动态容器创建路径。
 
-# Pin Python patch version to avoid :slim (mutable) tag drift between builds.
-ARG PYTHON_VERSION=3.12.7
+# 统一基础环境：Ubuntu 24.04 LTS + 精确 Python 3.12.7 / Node 20.20.2。
+# 先执行 bash deploy/scripts/build-base-images.sh 构建基础镜像。
 
 # ── Stage 1: 构建 Python 依赖 ────────────────────────────────────────
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS builder
+ARG PIP_INDEX_URL=
 
 WORKDIR /build
 COPY backend/pyproject.toml ./
 COPY backend/src/ ./src/
 ENV PIP_RETRIES=10 PIP_TIMEOUT=120
-RUN pip install --no-cache-dir --prefix=/install .
+RUN if [ -n "${PIP_INDEX_URL}" ]; then \
+        export PIP_INDEX_URL="${PIP_INDEX_URL}"; \
+        pip config set global.index-url "${PIP_INDEX_URL}"; \
+    fi \
+    && pip install --no-cache-dir --prefix=/install .
 
 # ── Stage 2: Node 运行时（npx 型 stdio MCP 需要）─────────────────────
-FROM node:20-bookworm-slim AS node-src
+FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS node-src
 
 # docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -33,26 +38,31 @@ RUN npm config set registry "${NPM_REGISTRY}" \
     && npm ci --omit=dev --prefix /bridge
 
 # ── Stage 3: Runtime ────────────────────────────────────────────────
-FROM python:${PYTHON_VERSION}-slim
+FROM prismclaw/base-python:3.12.7-ubuntu24.04
 
-ARG TEMPLATE_ID=default-v1
+ARG TEMPLATE_ID=standard-v1
 # officecli 版本与目标架构：TARGETARCH 由 BuildKit 自动注入（amd64/arm64），
 # 但它的取值与 officecli 资产名不同，必须显式映射。
 ARG OFFICECLI_VERSION=v1.0.163
 ARG TARGETARCH
 ARG OFFICECLI_URL=
+ARG APT_MIRROR=
 
 LABEL prismclaw.template_id=${TEMPLATE_ID}
 LABEL prismclaw.component=runtime-agent
 
 # tini 负责信号转发；bubblewrap 是 bash 工具的进程隔离（agent 默认 enforce）。
-# libicu72 是 officecli（.NET 单文件）运行时硬依赖：缺失时报错
+# libicu74 是 officecli（.NET 单文件）运行时硬依赖：缺失时报错
 # `Failed to create CoreCLR, HRESULT: 0x8007000E`，看似内存不足、实为缺 ICU。
+# Ubuntu 24.04 的 ICU 包名是 libicu74（Debian 12 是 libicu72）。
 # 合成一层 apt，列表只清理一次。
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if [ -n "${APT_MIRROR}" ]; then \
+        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends \
     tini \
     bubblewrap \
-    libicu72 \
+    libicu74 \
     && rm -rf /var/lib/apt/lists/*
 
 # app 容器的导出端点与 runtime-agent 的 bash 工具都需要 officecli；
@@ -64,8 +74,9 @@ RUN OFFICECLI_VERSION="${OFFICECLI_VERSION}" TARGETARCH="${TARGETARCH}" OFFICECL
     && rm -f /tmp/install-officecli.sh
 
 # Node / npm / npx（现网 11 个 stdio MCP 全部是 `npx -y <pkg>`）
-COPY --from=node-src /usr/local/bin/node /usr/local/bin/node
-COPY --from=node-src /usr/local/lib/node_modules /usr/local/lib/node_modules
+# Ubuntu NodeSource 路径：/usr/bin/node + /usr/lib/node_modules。
+COPY --from=node-src /usr/bin/node /usr/local/bin/node
+COPY --from=node-src /usr/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
@@ -81,7 +92,7 @@ COPY --from=node-src /bridge/node_modules \
     ./backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/node_modules
 
 # 非 root（UID 10001，与 app 容器一致）
-# 两个容器共用 /workspace 卷（prismclaw-workspaces）与 /app/home 卷，
+# 两个容器共用 /workspace 卷（workspaces）与 /app/home 卷，
 # UID 必须相同，否则 app 写的文件 agent 读不了、反之亦然。
 # /workspace 必须在此创建并 chown：命名卷首次挂载到空目录时继承镜像内
 # 该目录的属主；否则卷为 root:root 0755，非 root 进程无法建子目录。

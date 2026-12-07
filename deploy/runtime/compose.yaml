@@ -4,21 +4,21 @@
 # （init 先跑完，agent 才能起），故同放一个片段。
 #
 # 镜像：deploy/runtime/Dockerfile，上下文是仓库根（context: ../..），同一 Dockerfile
-# 用 TEMPLATE_ID 构建出 default-v1 / restricted-v1 两个镜像。
+# 用 TEMPLATE_ID 构建出 standard-v1 / restricted-v1 两个镜像。
 #
 # 关键不变量：agent 的 PRISMCLAW_WORKSPACE_ROOT 必须与 app 侧
-# workspaces.default（deploy/templates/server.yaml → /workspace）逐字节一致，
+# workspaces.default（deploy/configs/server.example.yaml → /workspace）逐字节一致，
 # 且两侧挂同一卷到同一路径 —— 否则 app 传的 workspace_root 过不了 agent 的
 # 越界校验（403）。
 
 services:
   # ── runtime-init: 一次性对齐 runtime 卷权限 ──────────────────────
-  # app（UID 10001）与两个 runtime-agent（UID 10002）共用 prismclaw-runtime
+  # app（UID 10001）与两个 runtime-agent（UID 10002）共用 runtime
   # 卷。任一方先写就会创建 0755 目录，另一个 UID 随后写入直接 EPERM —— 表现
   # 为技能安装、依赖写入随机失败且难以定位。这里在业务容器启动前统一建目录并
   # 放开组/其他写权限；该卷只在容器之间共享，不含主机敏感数据。
   #
-  # 同时预建 prismclaw-home 卷的 .prismclaw/assets 子目录：两个 runtime-agent
+  # 同时预建 home 卷的 .prismclaw/assets 子目录：两个 runtime-agent
   # 用 volume.subpath 只挂该子目录，而 subpath 要求目标路径**在挂载前已存在**，
   # 否则 daemon 直接报 "cannot access path ... no such file or directory"。
   # 该目录原本由 app 启动时 sync_prismclaw_home() 创建，但 agent 依赖
@@ -40,18 +40,22 @@ services:
         chown -R 10001:10001 /home/.prismclaw
         chmod -R a+rX /home/.prismclaw
     volumes:
-      - prismclaw-runtime:/runtime
-      - prismclaw-home:/home
+      - runtime:/runtime
+      - home:/home
     restart: "no"
 
-  # ── Runtime-Agent: default workspace (SafetyGate STANDARD tier) ───
-  runtime-agent-default:
+  # ── Runtime-Agent: SafetyGate STANDARD/TIGHT 档（standard-v1 模板） ──
+  agent-standard:
     build:
       context: ../..
       dockerfile: deploy/runtime/Dockerfile
       args:
-        TEMPLATE_ID: default-v1
-    image: prismclaw/runtime-agent:default-v1
+        TEMPLATE_ID: standard-v1
+        # 构建依赖源默认清华镜像（说明见 app/compose.yaml 同名注释）
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/agent-standard:1.0.0.0
     environment:
       PRISMCLAW_WORKSPACE_ROOT: /workspace
       PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
@@ -59,14 +63,14 @@ services:
       PRISMCLAW_ALLOW_NET: "true"
     volumes:
       # 工作区根（与 app 同一卷、同一路径、读写）
-      - prismclaw-workspaces:/workspace
+      - workspaces:/workspace
       # 技能依赖共享卷（与 app 共用）
-      - prismclaw-runtime:/runtime
+      - runtime:/runtime
       # 只挂 assets 子目录：整个 ~/.prismclaw 里还有 plugins-data/ 等
       # app 专属数据，挂整根会让 agent 进程可读（SDD §8.1 的安全不变量）。
       # volume.subpath 需要 Docker Compose >= 2.26（Engine >= 25）。
       - type: volume
-        source: prismclaw-home
+        source: home
         target: /app/home/.prismclaw/assets
         read_only: true
         volume:
@@ -94,28 +98,32 @@ services:
           memory: 1g
     restart: unless-stopped
 
-  # ── Runtime-Agent: restricted workspace (SafetyGate STRICT tier) ──
-  # 与 default 同一存储根，仅策略不同：STRICT 档断网（bwrap --unshare-net），
+  # ── Runtime-Agent: SafetyGate STRICT 档（restricted-v1 模板） ──────
+  # 与 standard 同一存储根，仅策略不同：STRICT 档断网（bwrap --unshare-net），
   # 命令本身照常执行（officecli / python 等本地命令不受影响）。
   # 注意不要据此认为「禁 PID 命名空间」—— --unshare-pid 始终开启。
-  runtime-agent-restricted:
+  agent-restricted:
     build:
       context: ../..
       dockerfile: deploy/runtime/Dockerfile
       args:
         TEMPLATE_ID: restricted-v1
-    image: prismclaw/runtime-agent:restricted-v1
+        # 同 standard：构建依赖源默认清华镜像
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/agent-restricted:1.0.0.0
     environment:
       PRISMCLAW_WORKSPACE_ROOT: /workspace
       PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
       PRISMCLAW_RUNTIME_HMAC_KEY_VERSION: "1"
       PRISMCLAW_ALLOW_NET: "false"
     volumes:
-      - prismclaw-workspaces:/workspace
-      - prismclaw-runtime:/runtime
-      # 只挂 assets 子目录（同 default 服务的 subpath 说明）
+      - workspaces:/workspace
+      - runtime:/runtime
+      # 只挂 assets 子目录（同 standard 服务的 subpath 说明）
       - type: volume
-        source: prismclaw-home
+        source: home
         target: /app/home/.prismclaw/assets
         read_only: true
         volume:
@@ -123,7 +131,7 @@ services:
     depends_on:
       runtime-init:
         condition: service_completed_successfully
-    # 同 default：seccomp/apparmor + NET_ADMIN，原因见上
+    # 同 standard：seccomp/apparmor + NET_ADMIN，原因见上
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
@@ -143,8 +151,8 @@ services:
 
 volumes:
   # 工作区数据（app 与 runtime-agent 共用，挂载路径一致）
-  prismclaw-workspaces:
+  workspaces:
   # /app/home：assets/ 静态能力 + 会话元数据（两个容器共用，agent 只读）
-  prismclaw-home:
+  home:
   # 技能依赖（site-packages / node_modules），两个容器共用
-  prismclaw-runtime:
+  runtime:

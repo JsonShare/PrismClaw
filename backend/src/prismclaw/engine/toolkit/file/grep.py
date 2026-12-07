@@ -1,24 +1,21 @@
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from typing import Any
 
 from prismclaw.engine.toolkit.builtin.file_helpers import session_root
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import require_runtime, ws_kind, ws_root
-from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+from prismclaw.engine.toolkit.file.workspace import (
+    WorkspaceBoundaryError,
+    WorkspaceResolver,
+    to_tool_path,
+)
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import ToolResult
 
-logger = logging.getLogger(__name__)
-
 _TRUNCATION_MARKER = "[truncated: max_results reached]"
 _MAX_MATCHES = 250
-
-_require_runtime = require_runtime
-_ws_kind = ws_kind
-_ws_root = ws_root
 
 
 class GrepTool:
@@ -26,6 +23,7 @@ class GrepTool:
     description = (
         "在工作区文件中搜索匹配正则表达式的行。"
         "以 JSON 返回结构化匹配结果：由 {path, line_number, line} 组成的列表。"
+        "path 可直接传给 read；零匹配返回 found=false，属于正常结果。"
         "工具严格遵守工作区边界，并跳过二进制文件。"
     )
     parameters: dict[str, Any] = {
@@ -113,7 +111,7 @@ class GrepTool:
                 context=context,
             )
 
-        runtime = _require_runtime(context)
+        runtime = require_runtime(context)
         try:
             resp = await runtime.fs_grep(
                 pattern=pattern,
@@ -121,20 +119,40 @@ class GrepTool:
                 include=include,
                 case_insensitive=not case_sensitive,
                 max_matches=max_matches,
-                template_id=_ws_kind(context),
+                template_id=ws_kind(context),
                 workspace_id=context.workspace_id,
-                workspace_root=_ws_root(context),
+                workspace_root=ws_root(context),
             )
         except Exception as exc:
             return error_result(call_id, f"grep：运行时执行失败：{exc}")
 
-        matches: list[dict[str, Any]] = resp.get("matches", []) if isinstance(resp, dict) else []
+        if isinstance(resp, dict) and resp.get("error"):
+            return error_result(call_id, f"grep：{resp['error']}")
+
+        raw_matches: list[dict[str, Any]] = resp.get("matches", []) if isinstance(resp, dict) else []
         truncated = bool(resp.get("truncated", False)) if isinstance(resp, dict) else False
 
         if context.abort.is_set():
             return error_result(call_id, "grep：扫描过程中已中止")
 
-        payload: dict[str, Any] = {"matches": matches, "count": len(matches)}
+        session_path = session_root(context)
+        matches: list[dict[str, Any]] = []
+        for match in raw_matches:
+            if not isinstance(match, dict):
+                continue
+            raw_path = match.get("path", "")
+            if not isinstance(raw_path, str) or not raw_path:
+                continue
+            tool_path = to_tool_path(full_path / raw_path, context.workspace_path, session_path)
+            if tool_path is None:
+                continue
+            matches.append({**match, "path": tool_path})
+
+        payload: dict[str, Any] = {
+            "found": bool(matches),
+            "matches": matches,
+            "count": len(matches),
+        }
         if truncated:
             payload["truncated"] = True
             payload["truncated_reason"] = _TRUNCATION_MARKER
@@ -180,6 +198,9 @@ def _search_document(
         source_rel = full_path.relative_to(workspace_path).as_posix()
     except ValueError:
         source_rel = full_path.name
+    display = to_tool_path(full_path, workspace_path, session_root(context))
+    if display is None:
+        return error_result(call_id, "grep：目标路径无法转换为工作区工具路径")
 
     target = cache_dir(workspace_path, raw, source_rel)
     hash8 = content_hash8(raw)
@@ -196,7 +217,6 @@ def _search_document(
     except ValueError as exc:
         return error_result(call_id, f"grep：{exc}")
 
-    display = source_rel
     for item in matches:
         item["path"] = display
 
@@ -212,6 +232,7 @@ def _search_document(
         note += "命中含 OCR 页，文字可能有识别错误。"
 
     payload: dict[str, Any] = {
+        "found": bool(matches),
         "matches": matches,
         "count": len(matches),
         "coverage": {

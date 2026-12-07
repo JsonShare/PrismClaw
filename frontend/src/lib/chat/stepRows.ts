@@ -43,13 +43,16 @@ export interface StepRow {
   answer?: string
 }
 
-/** 时间线汇总（折叠头「思考执行，读取了N个文件」） */
+/** 时间线汇总（折叠头「执行过程，读取了N个文件」） */
 export interface TimelineSummary {
   readCount: number
   editCount: number
   otherOpCount: number
   reasoningCount: number
-  /** 折叠头摘要文本，如「思考执行，读取了5个文件，编辑了3个文件」 */
+  webSearchCount: number
+  memoryCount: number
+  skillCount: number
+  /** 折叠头摘要文本，如「执行过程，读取了5个文件，编辑了3个文件」 */
   label: string
 }
 
@@ -192,28 +195,62 @@ export function buildStepRows(nodes: TimelineNode[]): StepRow[] {
   return rows
 }
 
+/** 操作行的汇总分类：读取/编辑/联网按图标判定；记忆检索与技能激活共用
+ *  search / execute 图标，只能按动词（classifyOp 产出的 label）区分。 */
+function summaryGroupOf(row: StepRow): 'read' | 'edit' | 'web' | 'memory' | 'skill' | 'other' {
+  if (row.iconType === 'file_read') return 'read'
+  if (row.iconType === 'file_edit') return 'edit'
+  if (row.iconType === 'web_search') return 'web'
+  if (row.label === '检索记忆') return 'memory'
+  if (row.label === '激活技能' || row.label === '调用技能') return 'skill'
+  return 'other'
+}
+
 /** 折叠头汇总：纯联网检索 → 「搜索了网络」（设计图标准）；
- *  其余组合 → 「执行过程，读取了N个文件（，编辑了M个文件）（，执行了K个操作）」 */
+ *  其余组合 → 「执行过程」+ 各类计数，逐类分开统计，不把思考/记忆/技能
+ *  混进「执行了N个操作」（否则展开后的行数与数字对不上）。 */
 export function buildTimelineSummary(rows: StepRow[]): TimelineSummary {
   let readCount = 0
   let editCount = 0
   let otherOpCount = 0
   let reasoningCount = 0
   let webSearchCount = 0
+  let memoryCount = 0
+  let skillCount = 0
   for (const r of rows) {
     if (r.kind === 'reasoning') { reasoningCount++; continue }
-    if (r.iconType === 'file_read') readCount++
-    else if (r.iconType === 'file_edit') editCount++
-    else if (r.iconType === 'web_search') webSearchCount++
-    else otherOpCount++
+    switch (summaryGroupOf(r)) {
+      case 'read': readCount++; break
+      case 'edit': editCount++; break
+      case 'web': webSearchCount++; break
+      case 'memory': memoryCount++; break
+      case 'skill': skillCount++; break
+      default: otherOpCount++
+    }
   }
   let label = '执行过程'
-  if (readCount === 0 && editCount === 0 && otherOpCount === 0 && webSearchCount > 0) {
+  const pureWebSearch = webSearchCount > 0
+    && readCount === 0 && editCount === 0 && otherOpCount === 0
+    && memoryCount === 0 && skillCount === 0 && reasoningCount === 0
+  if (pureWebSearch) {
     label = '搜索了网络'
   } else {
     if (readCount > 0) label += `，读取了${readCount}个文件`
     if (editCount > 0) label += `，编辑了${editCount}个文件`
     if (otherOpCount > 0) label += `，执行了${otherOpCount}个操作`
+    if (webSearchCount > 0) label += `，搜索了网络${webSearchCount}次`
+    if (memoryCount > 0) label += `，检索记忆${memoryCount}次`
+    if (skillCount > 0) label += `，激活技能${skillCount}次`
+    if (reasoningCount > 0) label += `，思考了${reasoningCount}次`
   }
-  return { readCount, editCount, otherOpCount, reasoningCount, label }
+  return {
+    readCount,
+    editCount,
+    otherOpCount,
+    reasoningCount,
+    webSearchCount,
+    memoryCount,
+    skillCount,
+    label,
+  }
 }

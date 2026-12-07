@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -189,6 +190,7 @@ class ReadTool:
         "offset 对 PDF/ODP/EPUB 表示页号。旧式二进制 .doc/.ppt 请先另存为 .docx/.pptx。"
         "扫描页在 tier='text' 下返回 unsupported，"
         "可传 tier='vision' 渲染整页识别（会调用视觉模型并外发页面图像）。"
+        "路径不存在时返回 found=false，属于正常的未找到结果，不是工具异常。"
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -255,6 +257,25 @@ class ReadTool:
             if _alt is not None:
                 full_path = _alt
                 raw_path = str(_alt)
+
+        if not full_path.exists():
+            try:
+                full_path.stat()
+            except FileNotFoundError:
+                return text_result(
+                    call_id,
+                    json.dumps(
+                        {
+                            "found": False,
+                            "path": raw_path,
+                            "message": "未找到该文件；请确认路径，或在当前工作区的历史上传与项目文件中按文件名搜索。",
+                        },
+                        ensure_ascii=False,
+                    ),
+                    metadata={"found": False, "path": raw_path},
+                )
+            except OSError as exc:
+                return error_result(call_id, f"read：{exc}")
 
         # Image files — dispatched to the vision branch (former read_image
         # tool, merged into read). Function-level import keeps the builtin ↔

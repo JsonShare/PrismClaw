@@ -6,7 +6,11 @@ services:
     build:
       context: ../../mcp_servers/china-law-mcp
       dockerfile: Dockerfile
-    image: prismclaw/china-law-mcp:latest
+      args:
+        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-china-law:1.0.0.0
     environment:
       CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
       CLM_ACTS_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law
@@ -15,6 +19,7 @@ services:
     volumes:
     - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:ro
     - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:ro
+    - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:ro
     expose:
     - '9003'
     deploy:
@@ -34,13 +39,58 @@ services:
       retries: 3
       start_period: 20s
     restart: unless-stopped
+  lightrag-mcp:
+    profiles:
+    - mcp
+    build:
+      context: ../../mcp_servers/lightrag-mcp
+      dockerfile: Dockerfile
+      args:
+        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-lightrag:1.0.0.0
+    environment:
+      LIGHTRAG_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
+      LIGHTRAG_UPSTREAM_BASE_URL: ${LIGHTRAG_UPSTREAM_BASE_URL:?set LIGHTRAG_UPSTREAM_BASE_URL
+        to your LightRAG instance}
+      LIGHTRAG_VERIFY_SSL: ${LIGHTRAG_VERIFY_SSL:-true}
+      LIGHTRAG_CONNECT_TIMEOUT_S: ${LIGHTRAG_CONNECT_TIMEOUT_S:-20}
+      LIGHTRAG_CALL_TIMEOUT_S: ${LIGHTRAG_CALL_TIMEOUT_S:-180}
+      LIGHTRAG_READINESS_TIMEOUT_S: ${LIGHTRAG_READINESS_TIMEOUT_S:-5}
+      LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag}
+      LIGHTRAG_ENABLED_TOOLS: ${LIGHTRAG_ENABLED_TOOLS:-query,query_data,get_documents_paginated,get_graph_labels,get_popular_labels,search_labels,check_entity_exists,get_pipeline_status,get_document_status_counts,get_health}
+      LIGHTRAG_LOG_LEVEL: ${LIGHTRAG_MCP_LOG_LEVEL:-INFO}
+    expose:
+    - '9004'
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512m
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9004/health',
+        timeout=3).status==200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
   web-search-mcp:
     profiles:
     - mcp
     build:
       context: ../../mcp_servers/web-search-mcp
       dockerfile: Dockerfile
-    image: prismclaw/web-search-mcp:latest
+      args:
+        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-web-search:1.0.0.0
     environment:
       WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
       WSM_TAVILY_API_KEYS: ${TAVILY_API_KEYS:-}

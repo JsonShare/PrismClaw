@@ -18,6 +18,7 @@ import pytest
 from prismclaw.engine.compression.compaction import (
     build_compaction,
     estimate_message_tokens,
+    extract_identifiers,
     find_cut_point,
 )
 from prismclaw.engine.compression.hardening import (
@@ -28,6 +29,22 @@ from prismclaw.engine.compression.history_compaction import (
 )
 from prismclaw.schema.content.compaction import CompactResult
 from prismclaw.schema.session.cache_types import CompressionRuntimeState
+
+def test_extract_identifiers_does_not_preserve_host_absolute_paths():
+    """压缩摘要不得把宿主绝对路径及其 uid/session 哈希重新写回。"""
+    long_path = (
+        "/Users/json/.prismclaw/workspaces/web_b4464060b8654a4b8df9caadbb99b8ee/"
+        "default/sessions/web-b4464060b8654a4b8df9caadbb99b8ee-default-s-a8017054b5a41a57/"
+        "context_blocks/images/74fe67c501ae52b6/2025年9月22日陈小朋友（袁）-补充_img_085.jpg"
+    )
+    ids = extract_identifiers(f"读取 {long_path} 得到结果 abcdef123456")
+
+    assert any(ident.startswith("context_blocks/images/") for ident in ids)
+    assert not any(ident.startswith("/") for ident in ids)
+    assert "b4464060b8654a4b8df9caadbb99b8ee" not in ids
+    assert "a8017054b5a41a57" not in ids
+    assert "abcdef123456" in ids
+
 
 # ─────────────────────────────────── 1. CompactResult 字段契约 ────────────────────────────────────
 

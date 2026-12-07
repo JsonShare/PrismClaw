@@ -10,7 +10,7 @@ import {
   exportDocument, getDocument, listEvents, revertDocument,
 } from '../../../lib/chat/prismDocApi'
 import { checkEventContinuity, rebasePatches } from '../../../lib/chat/prismDocRebase'
-import { documentReducer, initialDocumentState } from '../../../lib/chat/prismDocState'
+import { documentReducer, exportStatusText, initialDocumentState } from '../../../lib/chat/prismDocState'
 import type { DocEvent, JSONNode, NodePatch } from '../../../types/document'
 import PrismDocEditor from './PrismDocEditor'
 import PrismDocToolbar, { type PrismDocTypography } from './PrismDocToolbar'
@@ -494,10 +494,10 @@ export default function PrismDocPanel(props: PrismDocPanelProps) {
         return
       }
 
-      const blob = await exportDocument(props.token, props.sessionId, props.docId, format)
+      const result = await exportDocument(props.token, props.sessionId, props.docId, format)
       if (generation.current !== gen || stateRef.current.view !== 'document') return
-      downloadBlob(blob, `${stateRef.current.title}.${format}`)
-      dispatch({ type: 'export', status: 'done' })
+      downloadBlob(result.blob, `${stateRef.current.title}.${format}`)
+      dispatch({ type: 'export', status: 'done', degraded: result.degraded })
     } catch (e) {
       dispatch({
         type: 'export', status: 'error',
@@ -640,19 +640,17 @@ export default function PrismDocPanel(props: PrismDocPanelProps) {
         <span className="text-[var(--c-text-secondary)]">{charCount} 字符</span>
         <span className="flex-1" />
         <span className={s.save === 'conflict' || s.export === 'error' ? 'text-[var(--c-error)]' : 'text-[var(--c-success)]'}>
-          {s.export === 'running'
-            ? '导出中…'
-            : s.export === 'error'
+          {exportStatusText(s.export, s.exportDegraded) ?? (
+            s.export === 'error'
               ? (s.error ?? '导出失败')
-              : s.export === 'done'
-                ? '已导出'
-                : s.save === 'pending'
-                  ? '保存中…'
-                  : s.save === 'saved'
-                    ? '已保存'
-                    : s.save === 'conflict'
-                      ? (s.error ?? '版本冲突')
-                      : ''}
+              : s.save === 'pending'
+                ? '保存中…'
+                : s.save === 'saved'
+                  ? '已保存'
+                  : s.save === 'conflict'
+                    ? (s.error ?? '版本冲突')
+                    : ''
+          )}
         </span>
         {s.batchId && s.review !== 'none' && (
           <div className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1 rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)] p-1 shadow-lg">

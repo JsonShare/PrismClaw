@@ -35,7 +35,7 @@
 │  └──────────────────────────────────────────────┘                       │
 │                                                                          │
 │  ┌──────────────────────────────────────────────────────────────────┐   │
-│  │      compose: runtime-agent-default / -restricted（固定服务）      │   │
+│  │      compose: agent-standard / -restricted（固定服务）      │   │
 │  │         PRISMCLAW_RUNTIME_AGENT_URLS 按 template_id 路由            │   │
 │  └──────────────────────────────────────────────────────────────────┘   │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -112,8 +112,8 @@ HTTP 通信层，工具与 Runtime-Agent 之间的桥梁：
 - 生产环境禁用：`PRISMCLAW_DEPLOYMENT_ENV=production` 时 `_assert_non_production()` 抛错
 - 归档操作为 no-op（进程内模式不支持 Docker）
 
-> **部署形态**：生产环境由 compose 静态声明 `runtime-agent-default` /
-> `runtime-agent-restricted` 两个服务，经 `PRISMCLAW_RUNTIME_AGENT_URLS` 路由；
+> **部署形态**：生产环境由 compose 静态声明 `agent-standard` /
+> `agent-restricted` 两个服务，经 `PRISMCLAW_RUNTIME_AGENT_URLS` 路由；
 > 不按工作区动态创建容器。
 
 ### Runtime Mode (`mode.py`)
@@ -161,7 +161,7 @@ WorkspaceRuntimeClient.write_stream(path, content, chunk_size=512KB)
 ```
 docker compose up
   → runtime-init（root，一次性）建 /runtime 目录树并 chmod -R a+rwX
-  → runtime-agent-default / runtime-agent-restricted（固定服务，长生命周期）
+  → agent-standard / agent-restricted（固定服务，长生命周期）
   → app 按 template_id → PRISMCLAW_RUNTIME_AGENT_URLS 路由到对应 agent
 ```
 

@@ -10,12 +10,17 @@
 #   编译器会校验该文件存在，缺失即报错 —— 与显式写出 lazy_import 时的保障一致。
 #
 # 可选文件（按约定自动识别，存在即加载）：
-#   <前端分包>/suggestions.json   空态「试一试」案例；不存在时该域回落默认池
+#   <前端分包>/recommended-queries.json   空态「试一试」案例；不存在时该域回落默认池
+#
+# 工作台头像域色 —— 可选，缺省时编译期自动派生，新增域零前端改动：
+#   tone：头像实色（#RRGGBB，叠白首字，需保证足够深）
+#   首字直接取 label 的第一个字符，不需要图标资源。
 
 domains:
   medical:
     enabled: true
     label: 医疗工作台
+    tone: '#1F6F6A'
     backend_path: backend/src/subpackages/medical
     frontend_path: subpackages/medical
     menus:
@@ -33,6 +38,7 @@ domains:
   legal:
     enabled: true
     label: 法律工作台
+    tone: '#3F4FA3'
     backend_path: backend/src/subpackages/legal
     frontend_path: subpackages/legal
     # 菜单平铺到系统左侧栏（SidebarNav 按 group 分组渲染，单菜单域同样渲染菜单行）。

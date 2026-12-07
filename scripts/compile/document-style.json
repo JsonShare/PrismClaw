@@ -21,17 +21,20 @@
     ],
     "size_pt": 14,
     "line_spacing": {
-      "word": "1.75x",
-      "multiple": 1.75
+      "word": "1.5x",
+      "multiple": 1.5
     },
-    "space_after_pt": 6,
+    "space_after_pt": 0,
     "first_line_indent_pt": 28,
+    "first_line_chars": 200,
     "align": "justify"
   },
   "headings": {
-    "space_before_pt": 10,
-    "space_after_pt": 6,
+    "space_before_pt": 0,
+    "space_after_pt": 0,
     "first_line_indent_pt": 28,
+    "title_first_line_indent_pt": 0,
+    "bold": false,
     "keep_next": true,
     "h1": {
       "word_latin": "Times New Roman",
@@ -78,7 +81,9 @@
     }
   },
   "lists": {
-    "ordered_marker": "chinese_legal"
+    "ordered_marker": "chinese_legal",
+    "indent_pt": 28,
+    "hanging_pt": 18
   },
   "table": {
     "style": "none",

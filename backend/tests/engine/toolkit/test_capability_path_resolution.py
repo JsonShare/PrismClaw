@@ -108,3 +108,48 @@ def test_resolve_within_rejects_remote_url(prismclaw_home: Path) -> None:
         WorkspaceResolver(None).resolve_within(
             workspace, "https://www.mdpi.com/2072-6694/17/13/2191"
         )
+
+
+def test_resolve_within_treats_container_home_assets_as_absolute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``HOME=/app/home`` 的容器绝对路径不得被拼进 session outbox。"""
+    container_home = Path("/app/home")
+    assets_root = container_home / ".prismclaw" / "assets"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: container_home))
+    monkeypatch.setattr(
+        "prismclaw.engine.security.sandbox.roots.runtime_readonly_roots",
+        lambda: (assets_root,),
+    )
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    session_root = workspace / "sessions" / "s1"
+    session_root.mkdir(parents=True)
+    resolver = WorkspaceResolver(None)
+
+    target = (
+        assets_root
+        / "experts"
+        / "record-med"
+        / "skills"
+        / "panoramic-record-html"
+        / "references"
+        / "content-map.md"
+    )
+    assert resolver.resolve_within(workspace, str(target), session_root=session_root) == target
+
+    # 普通前导斜杠路径仍按工作区虚拟路径处理。
+    expected = session_root / "outbox" / "documents" / "report.md"
+    actual = resolver.resolve_within(
+        workspace, "/documents/report.md", session_root=session_root
+    )
+    assert actual == expected
+
+    # HOME 下的非 assets 路径被视为绝对路径，但仍被工作区边界拒绝。
+    with pytest.raises(WorkspaceBoundaryError, match="越出工作区边界"):
+        resolver.resolve_within(
+            workspace,
+            str(container_home / "secret.txt"),
+            session_root=session_root,
+        )

@@ -10,12 +10,25 @@
       "connect_timeout_seconds": 60.0,
       "call_timeout_seconds": 100.0
     },
+    "lightrag-mcp": {
+      "enabled": true,
+      "transport": "streamable-http",
+      "url": "http://lightrag-mcp:9004/mcp",
+      "headers": {
+        "Authorization": "{env:LIGHTRAG_MCP_TOKEN}"
+      },
+      "trust_annotations": true,
+      "server_read_only": true,
+      "deferred": false,
+      "connect_timeout_seconds": 20.0,
+      "call_timeout_seconds": 180.0
+    },
     "web-search-mcp": {
       "enabled": true,
       "transport": "streamable-http",
       "url": "http://web-search-mcp:9002/mcp",
       "headers": {
-        "X-WSM-Token": "{env:WEB_SEARCH_MCP_TOKEN}"
+        "Authorization": "{env:WEB_SEARCH_MCP_TOKEN}"
       },
       "trust_annotations": true,
       "forced_tool_class": "read",

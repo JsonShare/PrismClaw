@@ -4,8 +4,8 @@
 #
 # 本文件只做两件事：include 汇总各容器片段；声明单节点特有的差异。
 # 目录结构、部署流程、MCP 生成规则见 deploy/DEPLOY.md。
-# 运行期配置从 deploy/configs/ 整目录只读挂载（模板在 deploy/templates/，
-# 由 deploy/scripts/init-configs.sh 生成），与应用片段共用同一份目录。
+# 共享配置直接挂载 backend/configs；deploy/configs 只覆盖 server/infra 与 mcp.json。
+# 容器视角覆盖由 deploy/scripts/init-configs.sh 从同目录 *.example.yaml 生成。
 #
 # 对外入口与多 Worker 形态一致：生产由宿主机 nginx 做唯一入口（TLS + 前端静态 + /api），
 # 应用/数据库端口只绑 127.0.0.1。本地开发用 scripts/dev/static-server.mjs 模拟同一层。
@@ -25,12 +25,44 @@ include:
   - path: web/compose.yaml
 
 services:
+  # ── 单节点容器名 ────────────────────────────────────────────────
+  # 单节点 10 个服务全是单例，显式 container_name 去掉 compose 默认的 -1 副本号。
+  # 集群（compose.multi.yaml）与开发（compose.dev.yaml）入口不设 container_name，
+  # 保留默认副本号以支持扩缩容。差异只写在入口顶层，不污染共享片段。
+  # 注意：service 名是 compose 网络内的 DNS 名，被环境变量与 nginx upstream
+  # 引用，故保持不变；此处只统一容器的显示名。
+  prismclaw:
+    container_name: prismclaw-app
+
+  web:
+    container_name: prismclaw-web
+
+  runtime-init:
+    container_name: prismclaw-runtime-init
+
+  agent-standard:
+    container_name: prismclaw-agent-standard
+
+  agent-restricted:
+    container_name: prismclaw-agent-restricted
+
+  china-law-mcp:
+    container_name: prismclaw-china-law-mcp
+
+  web-search-mcp:
+    container_name: prismclaw-web-search-mcp
+
+  lightrag-mcp:
+    container_name: prismclaw-lightrag-mcp
+
   postgres:
+    container_name: prismclaw-postgres
     # 单节点把 PG 暴露给宿主上的运维工具与备份脚本，但只绑 127.0.0.1：
     # 对外入口只有 nginx，数据库端口不能落公网。远程连库走 ssh 隧道。
     ports:
       - "127.0.0.1:5432:5432"
 
   redis:
+    container_name: prismclaw-redis
     ports:
       - "127.0.0.1:6379:6379"

@@ -35,7 +35,11 @@ Parse an existing document into `content.json`, then run the CREATE render pipel
 python3 scripts/create_pdf/project_manager.py init <project_name> --type <type>
 ```
 
-> Project folders are created under the workspace skill cache (`PRISMCLAW_SKILL_CACHE`, defaulting to `.work/`) with the naming convention `pdf-{project_name}-{YYYYMMDD}-{uuid8}`.
+> The project folder is `"$PRISMCLAW_SKILL_CACHE/<project_id>"`, named
+> `pdf-{project_name}-{YYYYMMDD}-{uuid8}`; `<project_id>` is the `project_id` printed by
+> `init`. **Every `bash` call starts a fresh shell** — state does not persist, so each
+> later command must spell out `"$PRISMCLAW_SKILL_CACHE/<project_id>"` again. Never pass
+> a project-directory absolute path to the file tool (see the path rule in SKILL.md).
 
 **Checkpoint — Project workspace created. Proceed to Step 2.**
 
@@ -46,10 +50,10 @@ python3 scripts/create_pdf/project_manager.py init <project_name> --type <type>
 **GATE**: Step 1 complete; source file available.
 
 ```bash
-python3 scripts/create_pdf/project_manager.py import-sources <project_path> <source_file>
+python3 scripts/create_pdf/project_manager.py import-sources "$PRISMCLAW_SKILL_CACHE/<project_id>" "<source_file>"
 ```
 
-This writes `<project_path>/source_document.md`, snapshots extracted/copied images into `<project_path>/assets/images/`, and records provenance in `<project_path>/source_manifest.json`.
+This writes `$PRISMCLAW_SKILL_CACHE/<project_id>/source_document.md`, snapshots extracted/copied images into `$PRISMCLAW_SKILL_CACHE/<project_id>/assets/images/`, and records provenance in `$PRISMCLAW_SKILL_CACHE/<project_id>/source_manifest.json`.
 
 **Checkpoint — Source Document generated. Proceed to Step 3.**
 
@@ -62,7 +66,7 @@ This writes `<project_path>/source_document.md`, snapshots extracted/copied imag
 ```bash
 python3 scripts/create_pdf/palette.py \
   --title <title> --type <type> \
-  --out <project_path>/tokens.json
+  --out "$PRISMCLAW_SKILL_CACHE/<project_id>/tokens.json"
 ```
 
 | Parameter | Values | Default | Description |
@@ -90,7 +94,7 @@ python3 scripts/create_pdf/palette.py \
 **GATE**: Step 3 complete; `source_document.md` exists.
 
 ```bash
-python3 scripts/create_pdf/reformat_parse.py --project <project_path> --out <project_path>/content.json
+python3 scripts/create_pdf/reformat_parse.py --project "$PRISMCLAW_SKILL_CACHE/<project_id>" --out "$PRISMCLAW_SKILL_CACHE/<project_id>/content.json"
 ```
 
 **Parser behavior:**
@@ -126,7 +130,7 @@ Review the generated `content.json` for accuracy:
 **GATE**: Step 5 complete; content.json has been reviewed.
 
 ```bash
-python3 scripts/create_pdf/project_manager.py validate <project_path>
+python3 scripts/create_pdf/project_manager.py validate "$PRISMCLAW_SKILL_CACHE/<project_id>"
 ```
 
 **Checkpoint — Validation passed. Proceed to Step 7.**
@@ -139,8 +143,8 @@ python3 scripts/create_pdf/project_manager.py validate <project_path>
 
 ```bash
 python3 scripts/create_pdf/render_body_typst_native.py \
-  --tokens "<project_path>/tokens.json" \
-  --content "<project_path>/content.json" \
+  --tokens "$PRISMCLAW_SKILL_CACHE/<project_id>/tokens.json" \
+  --content "$PRISMCLAW_SKILL_CACHE/<project_id>/content.json" \
   --out output.pdf
 ```
 

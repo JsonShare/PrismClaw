@@ -62,9 +62,10 @@ async def kb_health(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
     只回 `available`：页面只据此显示「服务未就绪」，不展示地址与底层异常。
     排查所需的 url / 异常留在后端日志里。
     """
-    url = mcp_url()
-    health_url = url.replace("/mcp", "/health") if url.endswith("/mcp") else url
+    health_url = ""
     try:
+        url = mcp_url()
+        health_url = url.replace("/mcp", "/health") if url.endswith("/mcp") else url
         async with httpx.AsyncClient(timeout=3.0) as client:
             resp = await client.get(health_url)
         return {"available": resp.status_code == 200}
@@ -83,9 +84,10 @@ async def kb_stats(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
     为什么不让前端直接连 MCP：前端只认本域的 `/api/legal/kb/*`，
     不暴露 MCP 地址与端口（与 `/health` 同一约定）。
     """
-    url = mcp_url()
-    stats_url = url.replace("/mcp", "/stats") if url.endswith("/mcp") else url
+    stats_url = ""
     try:
+        url = mcp_url()
+        stats_url = url.replace("/mcp", "/stats") if url.endswith("/mcp") else url
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.get(stats_url)
         if resp.status_code != 200:

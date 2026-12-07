@@ -53,6 +53,7 @@ from prismclaw.engine.document.apply import NODE_ID_ATTR
 from prismclaw.engine.document.store import DOC_ID_RE
 from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
 from prismclaw.engine.document.export import to_docx
+from prismclaw.engine.document.export.model import UnsupportedContentError
 from prismclaw.schema.document import (
     DOCUMENT_SCHEMA_VERSION,
     DocEventActor,
@@ -523,7 +524,13 @@ async def export_document(
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
     content = await _call(store.read_content)
-    docx_bytes, degraded = await _call(to_docx, content, theme=body.theme)
+    try:
+        docx_bytes, degraded = await _call(to_docx, content, theme=body.theme)
+    except UnsupportedContentError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "EXPORT_UNSUPPORTED_CONTENT", "message": str(exc)},
+        ) from None
 
     if body.format == "pdf":
         try:

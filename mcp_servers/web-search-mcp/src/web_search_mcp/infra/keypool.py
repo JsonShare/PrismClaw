@@ -14,8 +14,6 @@ Design for Tavily's free-tier monthly limit (1000 calls/month per key):
       and be skipped by ``acquire()`` for long stretches.
     - 5xx: base 20s, capped at 5min (transient server errors).
     - other: base 10s, capped at 5min.
-- **Usage counting**: each successful call increments ``success_count``,
-  enabling observability of per-key consumption without persistent state.
 """
 
 from __future__ import annotations
@@ -37,7 +35,6 @@ class _KeyState:
     key: str
     fail_count: int = 0
     cooldown_until_ts: float = 0.0
-    success_count: int = 0
 
 
 class TavilyKeyPool:
@@ -84,7 +81,6 @@ class TavilyKeyPool:
             if st.key == key:
                 st.fail_count = 0
                 st.cooldown_until_ts = 0.0
-                st.success_count += 1
                 return
 
     def report_failure(self, key: str, *, status_code: int | None = None) -> None:
@@ -105,15 +101,3 @@ class TavilyKeyPool:
             jitter = random.uniform(0.0, 0.25 * backoff)
             st.cooldown_until_ts = time.time() + backoff + jitter
             return
-
-    def stats(self) -> list[dict[str, object]]:
-        """Return per-key usage statistics for observability."""
-        return [
-            {
-                "key": st.key[:12] + "...",
-                "success_count": st.success_count,
-                "fail_count": st.fail_count,
-                "cooldown_remaining_s": max(0.0, st.cooldown_until_ts - time.time()),
-            }
-            for st in self._states
-        ]

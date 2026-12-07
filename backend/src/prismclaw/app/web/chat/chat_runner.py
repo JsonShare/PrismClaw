@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -73,7 +74,12 @@ from prismclaw.engine.document import (
     read_export_request,
     split_prismdoc_keys,
 )
-from prismclaw.engine.execution.control.artifacts import ArtifactScanner, Scope
+from prismclaw.engine.execution.control.artifacts import (
+    ArtifactScanner,
+    ArtifactSignature,
+    Scope,
+)
+from prismclaw.engine.execution.delivery.contracts import unmet_contracts
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.trajectory import (
     HeartbeatPayload,
@@ -107,6 +113,51 @@ from prismclaw.schema.shared.reference_block import (
 from prismclaw.schema.shared.tool_markup import MarkupStreamFilter
 
 logger = logging.getLogger(__name__)
+
+
+async def _assert_delivery_contract(
+    *,
+    state: ConnectionState,
+    conversation_id: str,
+    contract_names: tuple[str, ...],
+    session_root: Path,
+    scope: Scope,
+    baseline: dict[str, ArtifactSignature],
+) -> bool:
+    """结果导向交付门禁：只认本轮 outbox 增量，不认工具调用记录。
+
+    返回 False 表示本次 run 不得按成功定稿；错误帧在此发出，调用方据此
+    把 chat.done 的正文置空并标 aborted。异常终态路径不调用本函数。
+    """
+    if not contract_names:
+        return True
+    current = ArtifactScanner(session_root).scan(scope)
+    delta = [
+        path for path, signature in current.items()
+        if baseline.get(path) != signature
+    ]
+    missing = unmet_contracts(contract_names, delta)
+    if not missing:
+        return True
+    await send_event_reliable(
+        state,
+        SERVER_ERROR,
+        conversation_id,
+        {
+            "message": (
+                "本次审查未生成交付物，未收到审查结论；"
+                "请调用 submit_review_findings 提交结论后重试。"
+            ),
+            "code": "delivery_missing",
+        },
+        backoff=INTERACTIVE_BACKOFF,
+    )
+    logger.warning(
+        "web.chat.delivery_missing contracts=%s conversation_id=%s",
+        ",".join(missing),
+        conversation_id,
+    )
+    return False
 
 
 async def _last_assistant_message_id(deps: AgentDeps, session_id: str) -> str | None:
@@ -1183,38 +1234,48 @@ async def _run_chat(
                             message_id=assistant_message_id,
                             projector=projector,
                         )
-                await _finalize_artifacts(
-                    assistant_message_id,
-                    reference_sources=reference_sources,
+                delivery_ok = await _assert_delivery_contract(
+                    state=state,
+                    conversation_id=msg.conversation_id,
+                    contract_names=request.delivery_contracts,
+                    session_root=session_root,
+                    scope=_outbox_scope,
+                    baseline=outbox_baseline,
                 )
+                if delivery_ok:
+                    await _finalize_artifacts(
+                        assistant_message_id,
+                        reference_sources=reference_sources,
+                    )
                 await _emit_terminal_done(
-                    final_message=event.final_message,
+                    final_message=event.final_message if delivery_ok else "",
                     usage=event.usage,
-                    aborted=False,
+                    aborted=not delivery_ok,
                     message_id=assistant_message_id,
                 )
-                _spawn_background(
-                    _push_reference_event(
-                        state,
-                        conversation_id=msg.conversation_id,
-                        assistant_message_id=assistant_message_id,
-                        sources=reference_sources,
-                    ),
-                    label="reference",
-                    session_queue=session_queue,
-                )
-                if base_questions_task is not None or refined_questions_task is not None:
+                if delivery_ok:
                     _spawn_background(
-                        _await_questions_and_push(
+                        _push_reference_event(
                             state,
                             conversation_id=msg.conversation_id,
                             assistant_message_id=assistant_message_id,
-                            base_questions_task=base_questions_task,
-                            refined_questions_task=refined_questions_task,
+                            sources=reference_sources,
                         ),
-                        label="questions",
+                        label="reference",
                         session_queue=session_queue,
                     )
+                    if base_questions_task is not None or refined_questions_task is not None:
+                        _spawn_background(
+                            _await_questions_and_push(
+                                state,
+                                conversation_id=msg.conversation_id,
+                                assistant_message_id=assistant_message_id,
+                                base_questions_task=base_questions_task,
+                                refined_questions_task=refined_questions_task,
+                            ),
+                            label="questions",
+                            session_queue=session_queue,
+                        )
                 await _push_task_runtime_event(
                     state,
                     deps=deps,

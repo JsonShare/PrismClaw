@@ -187,6 +187,12 @@ class GlobTool:
     # 工作区边界强制
 ```
 
+`glob` 只返回文件，结果为 `{found, paths, count, truncated}`。`paths` 统一为可直接传给 `read` 的虚拟路径：当前会话使用 `inbox/`、`outbox/`、`context_blocks/`、`tool_results/` 短前缀，其他会话使用 `sessions/<sid>/...`，项目文件使用 `project/...`。`grep` 的 `matches[].path` 使用同一规范。零匹配时 `found=false`、`count=0`，属于正常结果；搜索根不存在、越界或运行时失败仍返回工具错误，不能解释为“没有文件”。
+
+用户提到此前上传的材料时，通过 `glob(path="sessions", pattern="**/*关键词*")` 搜索当前工作区所有会话的上传与引用目录（含 `inbox/.refs/`），必要时搜索 `project/`；只有已知产物可能在 `outbox/`、`tool_results/` 时才搜索这些目录。默认不跨工作区。
+
+`read` 对确实不存在的路径返回 `found=false` 的正常结果；越界、权限和运行时错误仍为工具错误。未找到材料只表示当前工作区没有可读取目标，不表示用户从未上传，也不应中断可基于已有事实继续的任务。
+
 ### GrepTool
 
 ```python

@@ -35,9 +35,9 @@ from prismclaw.engine.toolkit.office.document_reader import (
     page_count,
     parse_page,
     structured_office_images,
-    to_model_path,
 )
 from prismclaw.schema.agent.data_types import FileBlock, ImageBlock, TextBlock
+from prismclaw.schema.shared.model_path import to_model_path
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.office.document_reader import DocLike
@@ -102,6 +102,22 @@ def _compute_attachment_char_budget(context_budget: ContextBudgetConfig | None =
         return _ATTACHMENT_CHAR_BUDGET_FALLBACK
 
 
+@dataclass(frozen=True, slots=True)
+class AttachmentRef:
+    """本轮已通过工作区边界校验的文件引用。
+
+    ``ref_id`` 只在当前 run 的工具上下文中使用；``path`` 是工作区相对路径，
+    ``model_path`` 是模型可直接传给 read 的会话虚拟路径。二者都不包含机密或
+    宿主机绝对路径。跨会话引用只允许读，不改变源文件归属。
+    """
+
+    ref_id: str
+    path: str
+    model_path: str
+    name: str
+    kind: Literal["upload", "reference", "legacy"] = "upload"
+
+
 @dataclass
 class AttachmentRoutingDecision:
     """Resolved attachment plan for one user turn.
@@ -115,6 +131,7 @@ class AttachmentRoutingDecision:
     llm_content: Any
     attachment_guidance: str | None
     downgraded_image_count: int = 0
+    references: tuple[AttachmentRef, ...] = ()
 
 
 @dataclass
@@ -229,11 +246,55 @@ def _message_mentions_uploaded_files(user_message: str) -> bool:
     return _WORKSPACE_FILE_PATH_RE.search(text) is not None
 
 
+def _attachment_model_path(path: str, *, session_id: str = "") -> str:
+    """当前会话路径可折叠为 inbox/...；跨会话路径必须保留 sessions/<sid>。"""
+    if session_id and path.startswith("sessions/"):
+        from prismclaw.infra.workspace_paths import session_dir_name
+
+        parts = path.split("/", 2)
+        if len(parts) == 3 and parts[1] != session_dir_name(session_id):
+            return path
+    return to_model_path(path)
+
+
+def _attachment_references(
+    files: Sequence[FileBlock], *, referenced_paths: set[str], session_id: str = ""
+) -> tuple[AttachmentRef, ...]:
+    """从已校验的文件块生成稳定的本轮引用目录。"""
+    import hashlib
+
+    refs: list[AttachmentRef] = []
+    seen: set[str] = set()
+    for index, block in enumerate(files, start=1):
+        if block.path in seen:
+            continue
+        seen.add(block.path)
+        model_path = _attachment_model_path(block.path, session_id=session_id)
+        digest = hashlib.sha256(block.path.encode("utf-8")).hexdigest()[:12]
+        kind = (
+            "reference"
+            if "/.refs/" in f"/{block.path}" or block.path.startswith(".refs/")
+            else "legacy"
+            if block.path in referenced_paths
+            else "upload"
+        )
+        ref = AttachmentRef(
+            ref_id=f"att_{index}_{digest}",
+            path=block.path,
+            model_path=model_path,
+            name=block.name or Path(block.path).name,
+            kind=kind,
+        )
+        refs.append(ref)
+    return tuple(refs)
+
+
 def _attachment_policy(
     *,
     has_image_attachments: bool,
     has_file_attachments: bool,
     user_message: str,
+    references: Sequence[AttachmentRef] = (),
 ) -> str | None:
     """系统通道：附件相关约束（工具路由已在 system_prompt 的静态段，不重复）。
 
@@ -253,9 +314,21 @@ def _attachment_policy(
             "只有当意图确实含糊时才用 ask_user_question 提问（选项即可能的理解，"
             "推荐项放首位），不要在正文里罗列选项。",
             "- 附件一律以本轮引用行给出的相对路径为准，用文件工具直接读取。"
-            "本会话新上传的文件在 `inbox/` 下（bash 用 `$PRISMCLAW_UPLOADS_DIR/<文件名>`）；"
-            "跨会话引用的副本在 `.refs/`（有会话时为 `inbox/.refs/`）。不要写裸文件名"
+            "普通上传位于 `inbox/`（bash 用 `$PRISMCLAW_UPLOADS_DIR/<文件名>`）；"
+            "只有下方附件清单明确列出 `inbox/.refs/...` 时才存在跨会话引用副本，"
+            "不要主动 `ls inbox/.refs` 探测。不要写裸文件名"
             "（bash 的 cwd 是会话根，不是 inbox）。",
+            *(
+                [
+                    "本轮可用文件引用（需要 source_ref 的工具必须逐字使用）：",
+                    *[
+                        f"- `{ref.ref_id}` → `{ref.model_path}`（{ref.name}，{ref.kind}）"
+                        for ref in references
+                    ],
+                ]
+                if references
+                else []
+            ),
         ]
     )
 
@@ -771,6 +844,8 @@ def route_attachments_for_turn(
     workspace_path: Path,
     context_budget: ContextBudgetConfig | None = None,
     display_user_message: str | None = None,
+    referenced_files: Sequence[str] = (),
+    session_id: str = "",
 ) -> AttachmentRoutingDecision:
     """Resolve the backend attachment route for a single turn.
 
@@ -811,6 +886,10 @@ def route_attachments_for_turn(
 
     # 5. 投影：状态只算一次（附件为单元，display/content 同时产出）
     projection = project_blocks(ordered_attachments, extracted_map)
+    referenced_paths = set(referenced_files or [])
+    references = _attachment_references(
+        normalized.files, referenced_paths=referenced_paths, session_id=session_id
+    )
 
     # 6. 预算：渲染前一次性决定 llm 通道模式（不做渲染后重建）
     char_budget = _compute_attachment_char_budget(context_budget)
@@ -839,7 +918,9 @@ def route_attachments_for_turn(
             has_image_attachments=projection.image_total > 0,
             has_file_attachments=has_file_attachments,
             user_message=user_message,
+            references=references,
         ),
+        references=references,
         # 本轮以引用形式交给 read_image 的图片数（内联模式下已带 OCR 的不计）
         downgraded_image_count=projection.image_total
         - (projection.ocr_image_count if inlined else 0),

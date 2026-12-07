@@ -18,6 +18,19 @@ category: 文档处理
 | `$PRISMCLAW_WORKSPACE` | Current workspace root |
 | `$PRISMCLAW_TMP_DIR` | Temp directory (workspace-scoped) |
 | `$PRISMCLAW_OUTBOX_DIR` | Output directory (workspace-scoped) |
+| `$PRISMCLAW_SKILL_CACHE` | Skill project cache (workspace-scoped, under `.work/`) |
+
+**Skill project directories must be accessed through `bash` only.**
+`PRISMCLAW_SKILL_CACHE` points to `$PRISMCLAW_WORKSPACE/.work/cache/projects/<skill>/`.
+It is a **system cache area**, not a user project path: the file tool's `write`/`read`
+reject it — writes require an `outbox/` or `project/` virtual prefix,
+`project/.work/` is explicitly forbidden, and any write into a `.work/` subtree is
+blocked. Create and edit everything under the project directory
+(`content.json`, `tokens.json`, `source_document.md`, ...) with `bash`, using the
+runtime-injected env var. Never pass a project-directory absolute path to the file
+tool. Every `bash` call is a fresh shell, so spell the path out again in each
+command; do not rely on an `export` from an earlier step. These paths are
+runtime-injected, not hardcoded, so this does not conflict with the rule below.
 
 **Never use `/tmp/` or hardcoded absolute paths** — they escape the workspace and cause write errors.
 

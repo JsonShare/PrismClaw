@@ -92,6 +92,7 @@ class LoopEvent:
     iteration: int = 0
     is_stop: bool = False
     declares_blocked: bool = False
+    finalization_hint: Literal["budget_exhausted"] | None = None
 
 
 @dataclass(frozen=True)
@@ -278,6 +279,13 @@ class CompletionKernel:
         # 每次裁决只暴露本次的评估结果——预算早退不留下上一次的
         # last_review，否则治理层会为未评估的裁决写下陈旧留痕。
         self.last_review = None
+
+        # 1a. 工具面冻结后的收尾裁决：治理层确认工具已全数冻结且答复质量
+        #     可收尾，此时再跑一轮仍是空转。复用既有 BUDGET_TOOL_CALLS
+        #     终态码，不新增 wire 成员；finalization_hint 是 LoopEvent 的
+        #     内部字段，不进 Decision/终态协议。
+        if event.finalization_hint == "budget_exhausted":
+            return Decision("TERMINATE", TerminalReason.BUDGET_TOOL_CALLS)
 
         # 1. 硬边界：预算 / 恢复链熔断。独立于契约评估——预算耗尽或
         #    恢复额度用尽时没有"继续跑"的可能。预算判定唯一来自策略，

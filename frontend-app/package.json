@@ -2,6 +2,7 @@
   "name": "prismclaw-taro",
   "version": "0.9.2",
   "private": true,
+  "license": "MIT",
   "description": "PrismClaw Mobile · Taro 4 + React 18 + TypeScript 跨端原型",
   "scripts": {
     "build:weapp": "taro build --type weapp",

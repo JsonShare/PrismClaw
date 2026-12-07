@@ -4,8 +4,8 @@ The whole "agent" is collapsed behind the single ``search`` MCP tool. Given a
 natural-language input, it:
 
 1. splits the input into query variants (original + keyword form);
-2. fans each variant through Tavily concurrently and merges hits with URL
-   canonicalization and per-host caps;
+2. fans each variant through the configured providers (Tavily and/or AnySearch)
+   concurrently and merges hits with URL canonicalization and per-host caps;
 3. reflects on coverage — when too few sources survived round 1, derives
    follow-up queries from the top result titles and runs a second round;
 4. concurrently extracts the top pages (SSRF-guarded, AnySearch extract API);

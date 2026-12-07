@@ -3,7 +3,7 @@
 
 .PHONY: help \
         dev-cloud build-cloud run-cloud stop-cloud \
-        docker-build docker-run docker-stop docker-logs \
+        docker-build docker-update docker-build-amd64 docker-save-images docker-run docker-stop docker-logs \
         mcp-dev mcp-test mcp-http \
         mcp-law-http mcp-law-test mcp-law-corpus mcp-law-index \
         test
@@ -17,13 +17,16 @@ help:
 	@echo "    make run-cloud         启动后端 API (同 scripts/start.sh)"
 	@echo "    make stop-cloud        停止后端 API (同 scripts/stop.sh)"
 	@echo "    make docker-build      构建 Docker 镜像 (project=prismclaw)"
+	@echo "    make docker-build-amd64 交叉构建 amd64 镜像 (Intel 服务器部署)"
+	@echo "    make docker-save-images  导出镜像 tar 包到 dist/ (docker load 用)"
+	@echo "    make docker-update     一键更新: 构建→滚动更新→健康校验→镜像指纹"
 	@echo "    make docker-run        启动全栈容器 (postgres + redis + app)"
 	@echo "    make docker-stop       停止并移除容器"
 	@echo "    make docker-logs       跟踪应用日志"
 	@echo ""
 	@echo "  ================ web-search-mcp ================"
 	@echo "    make mcp-test          运行 web-search-mcp 单测"
-	@echo "    make mcp-dev           以 stdio 模式启动 (引擎默认接入方式)"
+	@echo "    make mcp-dev           以 stdio 模式手工冒烟（JSON-RPC 经 stdin/stdout）"
 	@echo "    make mcp-http          以 streamable-http 模式本地启动 (:9002)"
 	@echo ""
 	@echo "  ================ china-law-mcp (conda pyclaw) ================"
@@ -53,7 +56,7 @@ MCP_PY := conda run -n pyclaw python
 mcp-test:
 	cd $(MCP_DIR) && $(MCP_PY) -m pytest -q
 
-# stdio 模式由引擎通过 backend/configs/mcp.json 自动拉起；此 target 仅用于
+# 引擎通过 backend/configs/mcp.json 走 streamable-http；此 target 仅用于
 # 手工冒烟（JSON-RPC 经 stdin/stdout）。
 mcp-dev:
 	cd $(MCP_DIR) && $(MCP_PY) -m web_search_mcp --transport stdio
@@ -128,12 +131,55 @@ stop-cloud:
 	@./scripts/stop.sh
 
 docker-build: mcp-scan
+	@echo "→ 正在构建统一 Ubuntu 24.04 基础镜像..."
+	bash deploy/scripts/build-base-images.sh
 	@echo "→ 正在构建 Docker 镜像 (project=prismclaw)..."
 	docker compose -f deploy/compose.yaml build
 
 docker-run: mcp-scan
 	@echo "→ 正在启动 Docker 容器 (project=prismclaw, 端口 8000)..."
 	docker compose -f deploy/compose.yaml up -d
+
+# 一键更新：构建（层缓存跳过未变更）→ 滚动更新 → 健康校验 → 镜像指纹
+docker-update:
+	bash deploy/scripts/update-stack.sh
+
+# 双架构构建（Intel/AMD 服务器交付 + 本机 arm64 运行）：底座 + 6 个业务镜像
+# 一次构建同时产出 amd64/arm64 的 manifest list，不能分两次覆盖同一 tag。
+# QEMU 模拟较慢属正常；依赖源默认清华/npmmirror，可用环境变量覆盖。
+UV_INDEX_URL ?= https://pypi.tuna.tsinghua.edu.cn/simple
+# app/runtime 的 pip 与 app 的 npm 也必须显式走国内源；只配 UV_INDEX_URL
+# 会让 Python 业务镜像继续直连官方 PyPI，跨洋下载降至 10–20 KB/s。
+PIP_INDEX_URL ?= https://pypi.tuna.tsinghua.edu.cn/simple
+NPM_REGISTRY ?= https://registry.npmmirror.com
+# 裸 ubuntu 无 ca-certificates，APT 镜像源必须用 HTTP 而非 HTTPS
+APT_MIRROR ?= http://mirrors.tuna.tsinghua.edu.cn
+# macOS 上 ~/.docker/buildx/activity 的 rename 会报 EPERM（与残留文件无关），
+# 用独立 BUILDX_CONFIG 把 buildx 状态目录挪到可写位置绕开（详见 DEPLOY.md §3）
+export BUILDX_CONFIG ?= /tmp/prismclaw-buildx-cfg
+docker-build-amd64: mcp-scan
+	@echo "→ [1/2] 构建双架构底座镜像（python/node/nginx）..."
+	PLATFORM=linux/amd64,linux/arm64 bash deploy/scripts/build-base-images.sh
+	@echo "→ [2/2] 一次构建双架构业务镜像（amd64 + arm64）..."
+	docker compose -f deploy/compose.yaml -f deploy/compose.multiarch.yaml build \
+		--build-arg UV_INDEX_URL=$(UV_INDEX_URL) \
+		--build-arg PIP_INDEX_URL=$(PIP_INDEX_URL) \
+		--build-arg NPM_REGISTRY=$(NPM_REGISTRY) \
+		--build-arg APT_MIRROR=$(APT_MIRROR)
+
+# 导出镜像 tar 包（含多架构 manifest），拷到服务器后 docker load
+docker-save-images:
+	@mkdir -p dist
+	docker save prismclaw/app:1.0.0.0 prismclaw/agent-standard:1.0.0.0 \
+		prismclaw/agent-restricted:1.0.0.0 prismclaw/web:1.0.0.0 \
+		prismclaw/mcp-china-law:1.0.0.0 prismclaw/mcp-web-search:1.0.0.0 \
+		prismclaw/mcp-lightrag:1.0.0.0 \
+		| gzip > dist/prismclaw-images-$(shell date +%Y%m%d).tar.gz
+	@echo "→ 已导出 dist/prismclaw-images-$(shell date +%Y%m%d).tar.gz"
+
+# 只滚动更新 + 校验，不重建镜像（配合 docker cp 场景慎用）
+docker-update-nobuild:
+	bash deploy/scripts/update-stack.sh --no-build
 
 # 扫描 mcp_servers/*/mcp.service.yaml，重生成 compose 片段与生产连接器注册表
 mcp-scan:

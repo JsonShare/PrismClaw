@@ -48,7 +48,7 @@ class WorkspaceTag:
     require_consent: bool = True
     restrict_chat_sensitive_data: bool = True
     sandbox_tier: SandboxTier = SandboxTier.STANDARD
-    template_id: str = "default-v1"
+    template_id: str = "standard-v1"
 
 
 class WorkspaceTagValidator:

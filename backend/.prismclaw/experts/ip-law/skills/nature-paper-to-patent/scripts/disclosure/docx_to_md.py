@@ -5,7 +5,7 @@
 依赖 mammoth（见仓库根目录 requirements.txt）。
 
 用法:
-  python docx_to_md.py --input design.docx --output outputs/case/design.md
+  python docx_to_md.py --input design.docx --output outbox/case/design.md
   python docx_to_md.py -i a.docx -o b/out.md --media-dir b/my_images
 
 默认图片目录：与输出 .md 同级的「{md 文件名}_media/」，Markdown 中为相对路径引用。

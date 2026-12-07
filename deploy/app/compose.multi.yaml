@@ -30,8 +30,10 @@ x-worker-env: &worker-env
   PRISMCLAW_LOG_LEVEL: ${PRISMCLAW_LOG_LEVEL:-INFO}
   PRISMCLAW_DEPLOYMENT_ENV: production
   # ── Runtime-Agent 路由（生产强制要求，缺失则 fail-fast）───────────
-  PRISMCLAW_RUNTIME_AGENT_URLS: '{"default-v1":"http://runtime-agent-default:9001","restricted-v1":"http://runtime-agent-restricted:9001"}'
+  PRISMCLAW_RUNTIME_AGENT_URLS: '{"standard-v1":"http://agent-standard:9001","restricted-v1":"http://agent-restricted:9001"}'
   PRISMCLAW_RUNTIME_HMAC_SECRET: ${HMAC_SECRET:?set HMAC_SECRET in deploy/.env}
+  # lightrag-mcp connector header 用 {env:LIGHTRAG_MCP_TOKEN}，未注入会让 connector failed
+  LIGHTRAG_MCP_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
 
 services:
   worker1: &worker
@@ -40,23 +42,41 @@ services:
       dockerfile: deploy/app/Dockerfile
       args:
         PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
-    image: prismclaw:latest
+    image: prismclaw/app:1.0.0.0
     ports:
       - "127.0.0.1:8001:8000"
     environment: *worker-env
     volumes:
-      # 配置整目录只读挂载（同单实例形态）：deploy/configs 由 init-configs.sh 生成，
-      # 关闭自动建目录，避免 bind 源缺失时 Docker 建成 root 空目录。
+      # 共享配置唯一来源（同单实例形态）：backend/configs 整目录只读挂载。
       - type: bind
-        source: ../configs
+        source: ../../backend/configs
         target: /app/backend/configs
         read_only: true
         bind:
           create_host_path: false
+      # 仅覆盖容器视角 server/infra 与部署生成物 mcp.json。
+      - type: bind
+        source: ../configs/server.yaml
+        target: /app/backend/configs/server.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../configs/infra.yaml
+        target: /app/backend/configs/infra.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../configs/mcp.json
+        target: /app/backend/configs/mcp.json
+        read_only: true
+        bind:
+          create_host_path: false
       # ★ 与 runtime-agent 同卷同路径（对称于 app/compose.yaml）
-      - prismclaw-workspaces:/workspace
-      - prismclaw-runtime:/runtime
-      - prismclaw-home:/app/home
+      - workspaces:/workspace
+      - runtime:/runtime
+      - home:/app/home
     networks:
       - backend
     depends_on:
@@ -66,7 +86,7 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-      runtime-agent-default:
+      agent-standard:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else 1)"]

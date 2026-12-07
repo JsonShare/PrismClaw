@@ -1,8 +1,9 @@
 /**
  * 域 Bundle 注册表 — 后端驱动的域发现 + React.lazy 按需加载
  *
- * 数据分工（三者互不重复）：
+ * 数据分工（四者互不重复）：
  *   - 侧栏导航项（顺序 / 分组 / 标签）：构建期由 domains.yaml 生成 DOMAIN_NAV_MAP
+ *   - 工作台头像域色：构建期由 domains.yaml 生成 DOMAIN_TONE_MAP
  *   - 启用域集合与域身份（key / label）：运行时 GET /api/domains/manifests
  *   - 页面组件：React.lazy 按需加载，Vite 自动代码分割
  */
@@ -10,7 +11,12 @@
 import { lazy, type ComponentType } from 'react'
 
 import { apiUrl } from '../lib/system-adapter'
-import { DOMAIN_LAZY_MAP, DOMAIN_LABEL_MAP, DOMAIN_NAV_MAP } from './_lazy_map.generated'
+import {
+  DOMAIN_LAZY_MAP,
+  DOMAIN_LABEL_MAP,
+  DOMAIN_NAV_MAP,
+  DOMAIN_TONE_MAP,
+} from './_lazy_map.generated'
 
 /* ─── 类型定义 ─── */
 
@@ -94,6 +100,16 @@ export function getDomainEntry(key: string): DomainEntry | undefined {
 /** 取某域的侧栏导航项（构建期生成；域未在 domains.yaml 声明时为空） */
 export function getDomainNavItems(domainKey: string): DomainNavItem[] {
   return DOMAIN_NAV_MAP[domainKey] ?? []
+}
+
+/**
+ * 取某域的工作台头像域色。
+ * 数据来自 domains.yaml 编译期生成的 DOMAIN_TONE_MAP，未声明 tone 的域由编译器
+ * 按 key/label 稳定哈希派生，因此每个启用域都必有条目，运行时不做兜底分支。
+ * getDomainOrder() 的 key 与生成表同源，不会传入表中不存在的 key。
+ */
+export function getDomainTone(domainKey: string): string {
+  return DOMAIN_TONE_MAP[domainKey]
 }
 
 /**

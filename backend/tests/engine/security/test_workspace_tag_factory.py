@@ -40,17 +40,17 @@ def test_strict_maps_to_restricted_container() -> None:
     assert tag.template_id == "restricted-v1"
 
 
-def test_standard_and_tight_share_default_container() -> None:
+def test_standard_and_tight_share_standard_container() -> None:
     for raw in ("standard", "tight"):
         tag = build_workspace_tag(workspace_id="w", owner_id="u", meta={"sandbox_tier": raw})
-        assert tag.template_id == "default-v1"
+        assert tag.template_id == "standard-v1"
     assert TIER_TO_TEMPLATE[SandboxTier.STANDARD] == TIER_TO_TEMPLATE[SandboxTier.TIGHT]
 
 
 def test_defaults_are_fail_safe() -> None:
     tag = build_workspace_tag(workspace_id="w", owner_id="u", meta=None)
     assert tag.sandbox_tier is SandboxTier.STANDARD
-    assert tag.template_id == "default-v1"
+    assert tag.template_id == "standard-v1"
     assert tag.allow_external_write is False
     assert tag.require_consent is True
 
@@ -60,7 +60,7 @@ def test_invalid_tier_falls_back_to_standard() -> None:
         workspace_id="w", owner_id="u", meta={"sandbox_tier": "military-grade"}
     )
     assert tag.sandbox_tier is SandboxTier.STANDARD
-    assert tag.template_id == "default-v1"
+    assert tag.template_id == "standard-v1"
 
 
 def test_string_booleans_are_parsed() -> None:

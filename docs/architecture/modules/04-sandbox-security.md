@@ -95,7 +95,7 @@
 
 断网由 `_build_bwrap_args()` 的 `--unshare-net` 在内核层强制；`check_network_access()` 只用于拒绝 `http_get` 这类真正的联网入口，**不得**在 bash 入口拦截。
 
-> 历史缺陷：`RuntimeExecutor.bash()` 曾在执行前调用 `check_network_access(tier)`，把「禁止联网」误实现成「禁止一切命令」，导致 `runtime-agent-restricted` 容器连 `officecli`、python 脚本这类纯本地命令都返回 `strict_deny_network`。officecli 实测不需要网络，一刀切拒绝让该档位的绝大部分能力失效。
+> 历史缺陷：`RuntimeExecutor.bash()` 曾在执行前调用 `check_network_access(tier)`，把「禁止联网」误实现成「禁止一切命令」，导致 `agent-restricted` 容器连 `officecli`、python 脚本这类纯本地命令都返回 `strict_deny_network`。officecli 实测不需要网络，一刀切拒绝让该档位的绝大部分能力失效。
 
 **已验证（Docker，`--network none` + `SYS_ADMIN`/`NET_ADMIN`/`apparmor=unconfined`）**：
 
@@ -128,7 +128,7 @@ workspaces.json（持久化：sandbox_tier 等）
 
 | 环节 | 文件 | 缺省行为 |
 |---|---|---|
-| 构造 | `build_workspace_tag` | 缺字段 → `standard` / `default-v1` / `allow_external_write=false` |
+| 构造 | `build_workspace_tag` | 缺字段 → `standard` / `standard-v1` / `allow_external_write=false` |
 | 序列化 | `serialize_workspace_tag` | 只传 RuleGate 与路由真正读的字段 |
 | 反序列化 | `deserialize_workspace_tag` | 非 dict → None（RuleGate 跳过 Rule 4） |
 | 归一 | `_resolve_request_sandbox_tier` | 只读 `workspace_tag.sandbox_tier`；无 tag → `STANDARD` |
@@ -138,7 +138,7 @@ workspaces.json（持久化：sandbox_tier 等）
 `sandbox_tier` 字段——两份来源必然漂移，且 tag 优先时副本永远失效。
 
 **`template_id` 由 `sandbox_tier` 推导**（`TIER_TO_TEMPLATE`），不独立配置——避免
-「tier=strict 却路由到联网容器」的错配。TIGHT 与 STANDARD 共用 `default-v1` 容器。
+「tier=strict 却路由到联网容器」的错配。TIGHT 与 STANDARD 共用 `standard-v1` 容器。
 
 **RuleGate Rule 4 灰度**：`PRISMCLAW_WORKSPACE_TAG_ENFORCE`，默认 `false`（只记
 `[observe-only]` warn）。原因见下节「已知缺口」。

@@ -159,7 +159,7 @@ python3 scripts/disclosure/md_to_docx.py --input path/to/交底书.md --output p
 图片 `![](相对路径.png)`：默认相对 **Markdown 文件所在目录**；也可指定根目录：
 
 ```bash
-python3 scripts/disclosure/md_to_docx.py -i ./outputs/case/disclosure.md -o ./outputs/case/disclosure.docx --base-dir ./outputs/case
+python3 scripts/disclosure/md_to_docx.py -i ./outbox/case/disclosure.md -o ./outbox/case/disclosure.docx --base-dir ./outbox/case
 ```
 
 **插图**：对 PNG/GIF/JPEG 会读取像素尺寸，在默认 **最大宽 5.5" × 最大高 8.2"** 内**等比缩放**并同时指定 `width`/`height`，避免竖长流程图仅按宽度放大后**高度超出版心**、打印或阅读时像被裁切。可按纸张边距调整，例如：
@@ -201,7 +201,7 @@ python3 scripts/disclosure/md_to_docx.py -i a.md -o a.docx --image-max-width-inc
 **依赖**：仅标准库。
 
 ```bash
-python3 scripts/disclosure/iteration_dialog_log.py --case-dir outputs/某案件 --kind merge \
+python3 scripts/disclosure/iteration_dialog_log.py --case-dir outbox/某案件 --kind merge \
   --user "补充了调度装置资料，合并进第三章" \
   --summary "已扩写 3.4，并更新实施例；未改保护点表述。" \
   --artifacts "一种XXX方法及系统_20260408143025.md,一种XXX方法及系统_20260408143025.docx"
@@ -228,10 +228,10 @@ pip install -r requirements.txt
 ### 用法
 
 ```bash
-python3 scripts/disclosure/docx_to_md.py --input path/to/设计说明.docx --output outputs/case/design.md
+python3 scripts/disclosure/docx_to_md.py --input path/to/设计说明.docx --output outbox/case/design.md
 ```
 
-- 默认图片目录：`outputs/case/design_media/`，Markdown 内为相对路径 `![](design_media/img_0001.png)`。
+- 默认图片目录：`outbox/case/design_media/`，Markdown 内为相对路径 `![](design_media/img_0001.png)`。
 - 自定义图片目录：
 
 ```bash
@@ -265,10 +265,10 @@ pip install -r requirements.txt
 ### 用法
 
 ```bash
-python3 scripts/disclosure/pptx_to_md.py --input path/to/评审材料.pptx --output outputs/case/review.md
+python3 scripts/disclosure/pptx_to_md.py --input path/to/评审材料.pptx --output outbox/case/review.md
 ```
 
-- 默认图片目录：`outputs/case/review_media/`，文件名形如 `slide03_img0001.png`。
+- 默认图片目录：`outbox/case/review_media/`，文件名形如 `slide03_img0001.png`。
 - 自定义图片目录：
 
 ```bash

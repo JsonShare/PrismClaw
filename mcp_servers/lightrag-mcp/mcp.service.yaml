@@ -1,0 +1,43 @@
+# lightrag-mcp 服务的容器自描述（生成规则见 web-search-mcp/mcp.service.yaml）。
+#
+# 上游是本地 / 内网部署的 LightRAG 实例（用户自管理语料），不进镜像。
+# 数据不出域守卫：readiness 探上游 /health 的 LLM/embedding 绑定主机，
+# 不在 LIGHTRAG_ALLOWED_BINDING_HOSTS 白名单内则 /ready 503（V2 §7.1）。
+#
+# 工具开关完全在 MCP 端（LIGHTRAG_ENABLED_TOOLS 白名单，默认 10 个查询类），
+# 核心系统零改动；connector 侧的 trust_annotations/server_read_only 只作
+# 既有配置的纵深防御，不作为安全边界。
+
+port: 9004
+health_path: /health
+profile: mcp
+image: prismclaw/mcp-lightrag:1.0.0.0
+
+env:
+  LIGHTRAG_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
+  # 上游 LightRAG 由用户自部署，不在本 compose 内。必须显式设置地址，
+  # 否则用 :? 直接 fail-fast，避免"服务 healthy 但工具全挂"的误判。
+  # macOS/Windows Docker Desktop 访问宿主机实例用 http://host.docker.internal:9621；
+  # Linux 需加 extra_hosts: host-gateway 或填上游容器/宿主机的可达地址。
+  LIGHTRAG_UPSTREAM_BASE_URL: ${LIGHTRAG_UPSTREAM_BASE_URL:?set LIGHTRAG_UPSTREAM_BASE_URL to your LightRAG instance}
+  LIGHTRAG_VERIFY_SSL: ${LIGHTRAG_VERIFY_SSL:-true}
+  LIGHTRAG_CONNECT_TIMEOUT_S: ${LIGHTRAG_CONNECT_TIMEOUT_S:-20}
+  # V2 §5.1：上游 llm_timeout 240s，调用超时给到 180s
+  LIGHTRAG_CALL_TIMEOUT_S: ${LIGHTRAG_CALL_TIMEOUT_S:-180}
+  LIGHTRAG_READINESS_TIMEOUT_S: ${LIGHTRAG_READINESS_TIMEOUT_S:-5}
+  LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag}
+  # 工具开关的唯一入口：默认 10 个查询类；需要写工具时在 deploy/.env 里加名字重启。
+  LIGHTRAG_ENABLED_TOOLS: ${LIGHTRAG_ENABLED_TOOLS:-query,query_data,get_documents_paginated,get_graph_labels,get_popular_labels,search_labels,check_entity_exists,get_pipeline_status,get_document_status_counts,get_health}
+  LIGHTRAG_LOG_LEVEL: ${LIGHTRAG_MCP_LOG_LEVEL:-INFO}
+
+resources:
+  cpus: "1.0"
+  memory: 512m
+
+connector:
+  headers:
+    Authorization: "{env:LIGHTRAG_MCP_TOKEN}"
+  trust_annotations: true
+  server_read_only: true
+  connect_timeout_seconds: 20.0
+  call_timeout_seconds: 180.0

@@ -210,9 +210,9 @@
 
 首页空态「试一试」的示例案例**按当前工作台（业务域）加载**，不再维护全局混合案例。
 
-- 域案例文件固定为 `frontend/subpackages/<域>/suggestions.json`，是域分包的标准组成，**不在 domains.yaml 声明**（有就加载，没有就没有）。
-- 结构为 `{ "groups": [{ "title": string, "items": [{ "title": string, "prompt": string }] }] }`。
-- 编译期由 `domains-registry.mjs` 生成 `DOMAIN_SUGGESTIONS_MAP`（位于 `frontend/src/domains/_lazy_map.generated.ts`）：只有配置了 `suggestions.json` 的**启用域**才生成 import，禁用域不进入构建产物。
+- 域案例文件固定为 `frontend/subpackages/<域>/recommended-queries.json`，是域分包的标准组成，**不在 domains.yaml 声明**（有就加载，没有就没有）。
+- 结构为 `{ "groups": [{ "title": string, "items": [{ "title": string, "prompt": string, "expertId"?: string }] }] }`；`items` 可带可选 `expertId`（专家包名），点击该条时核心自动选中对应专家（未选专家时专家包技能对模型不可见，详见 `domain-package-template.md`）。
+- 编译期由 `domains-registry.mjs` 生成 `DOMAIN_SUGGESTIONS_MAP`（位于 `frontend/src/domains/_lazy_map.generated.ts`）：只有配置了 `recommended-queries.json` 的**启用域**才生成 import，禁用域不进入构建产物。
 - 运行时优先级：**当前域案例 → 默认池**。未选工作台、该域无案例、案例为空、localStorage 残留已裁剪域 key，四种情况统一回落核心默认池 `frontend/src/data/defaultSuggestions.json`。
 - 前端不再渲染一级「场景」tab（医疗/法律/办公/科研），只渲染当前来源的分组 tab + 最多 3 条案例 + 换一换。
 

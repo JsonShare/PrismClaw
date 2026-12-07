@@ -177,8 +177,9 @@ class WorkspaceResolver:
           sessions/<sid>/<...>      → 物理格式归一：本会话 → 剥前缀按上面规则；
                                        跨会话 → workspace 根直达，只读、禁写
           <无前缀>                  → 读：session_root/outbox/；(有 session_root)
-                                       写：必须显式前缀（outbox/ 或 project/）；
-                                       无 session_root → workspace_root/
+                                       写：必须显式前缀（outbox/、tool_results/
+                                       或 project/）；无 session_root →
+                                       workspace_root/
 
         session_root 由调用方通过 workspace_paths.resolve_session_dir 算好传入——
         本函数不依赖任何业务参数（user_id / workspace_id / session_id），只做
@@ -228,7 +229,8 @@ class WorkspaceResolver:
                 if not for_write and _within(candidate, _assets_root()):
                     return candidate
                 raise WorkspaceBoundaryError(
-                    f"路径 {relative!r} 越出工作区边界 {Path(workspace_path).resolve()}"
+                    f"路径 {relative!r} 越出工作区边界 <workspace_root>；"
+                    "请使用 inbox/ / context_blocks/ / project/ 等虚拟前缀"
                 )
 
         cleaned = clean_rel_path(relative)
@@ -309,7 +311,8 @@ class WorkspaceResolver:
                     if for_write:
                         raise WorkspaceBoundaryError(
                             f"写入路径 {relative!r} 缺少虚拟前缀；"
-                            "请用 `outbox/<rel>`（本会话交付物）"
+                            "请用 `outbox/<rel>`（本会话交付物）、"
+                            "`tool_results/<rel>`（工作稿与中间产物）"
                             "或 `project/<rel>`（用户项目文件）。"
                         )
                     # 读路径：模型可读会话内任意相对路径，但不含系统区。
@@ -341,6 +344,47 @@ class WorkspaceResolver:
         if for_write and _in_system_work(resolved, workspace_abs, session_root):
             raise WorkspaceBoundaryError(f"路径 {relative!r} 落在系统缓存区，禁止写入。")
         return resolved
+
+
+def to_tool_path(
+    target: Path,
+    workspace_path: Path,
+    session_root: Path | None = None,
+) -> str | None:
+    """把物理路径转换成可直接传给文件工具的虚拟路径。
+
+    当前会话的 inbox/outbox/context_blocks/tool_results 使用短前缀；其他会话
+    使用 ``sessions/<sid>/...``；工作区根下的项目文件使用 ``project/...``。
+    工作区与静态能力根之外的路径返回 None，由调用方丢弃。
+    """
+    resolved = target.resolve()
+    workspace_abs = workspace_path.resolve()
+    if session_root is not None:
+        try:
+            session_rel = resolved.relative_to(session_root.resolve())
+        except ValueError:
+            pass
+        else:
+            if session_rel.parts and session_rel.parts[0] in WorkspaceResolver._SESSION_PREFIXES:
+                return session_rel.as_posix()
+            # 当前会话根下的其他文件（.work、.bash_state 等）没有可逆的
+            # 虚拟前缀；返回 sessions/<sid>/... 会被 resolver 再次剥前缀。
+            return None
+
+    try:
+        rel = resolved.relative_to(workspace_abs)
+    except ValueError:
+        if _within(resolved, _assets_root()):
+            return resolved.as_posix()
+        return None
+
+    if ".work" in rel.parts:
+        return None
+    if rel.parts and rel.parts[0] == "sessions":
+        return rel.as_posix()
+    if session_root is None:
+        return rel.as_posix() if rel.parts else None
+    return (Path("project") / rel).as_posix() if rel.parts else None
 
 
 def _in_system_work(target: Path, workspace_abs: Path, session_root: Path | None) -> bool:
@@ -461,21 +505,32 @@ def _looks_like_fs_root_path(path: str) -> bool:
     """Heuristic: does a leading-``/`` path look like it belongs on the
     filesystem root rather than under the workspace?
 
-    ``/documents/report`` (first segment "documents" — not in the set)
-    → workspace-scoped, False.
+    ``/documents/report`` (first segment "documents" — not in the set and
+    outside ``Path.home()``) → workspace-scoped, False.
 
     ``/Users/foo/bar`` (first segment "Users" — in the set)
     → filesystem-absolute, True.
 
-    Single-purpose: keeps the old "leading-slash means workspace root"
-    convention for normal workspace paths while correctly routing real
-    filesystem-absolute inputs.
+    ``/app/home/.prismclaw/assets/...`` is also True in Docker: the app and
+    runtime-agent images set ``HOME=/app/home``, which is not covered by
+    ``_FS_ROOT_SEGMENTS``. Without the home check it is stripped to a relative
+    path and resolved to ``sessions/<sid>/outbox/app/home/...``. Treat paths
+    under the runtime HOME as filesystem-absolute; ``resolve_within`` still
+    rejects anything outside the workspace or the read-only assets root.
     """
     # path guaranteed to start with '/' and have no double-slashes (cleaned
     # above already collapses them; we check on raw but that's close enough).
     rest = path[1:]
     first = rest.split("/", 1)[0]
-    return first in _FS_ROOT_SEGMENTS
+    if first in _FS_ROOT_SEGMENTS:
+        return True
+    candidate = _lexical_resolve(Path(path))
+    home = _lexical_resolve(Path.home())
+    try:
+        candidate.relative_to(home)
+    except ValueError:
+        return False
+    return True
 
 
 def _lexical_resolve(path: Path) -> Path:

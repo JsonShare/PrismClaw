@@ -257,16 +257,18 @@ function ToolIcon({ iconType, status }: { iconType: IconType; status: string }) 
 
 /* ─── 行视图 ─── */
 
-function StepRowView({ row, autoOpen }: {
+function StepRowView({ row, autoOpen, readOnly }: {
   row: StepRow
   /** 是否为当前实时行（流式中的最后一行）——驱动自动展开/折叠 */
   autoOpen: boolean
+  /** 只读（执行进行中）：不渲染行级箭头、行不可点、不展开详情 */
+  readOnly: boolean
 }) {
   // 展开状态 = 用户手动干预优先，否则跟随 autoOpen：
   // 新行出现 → 上一行 autoOpen 变 false 自动折叠；流式结束全部自动折叠；
   // 用户点开的行保持展开，不被自动收起
   const [userOverride, setUserOverride] = useState<boolean | null>(null)
-  const open = userOverride ?? autoOpen
+  const open = !readOnly && (userOverride ?? autoOpen)
   const op = row.ops[0]
   const hasError = op?.status === 'error'
   const isWebSearch = row.iconType === 'web_search'
@@ -291,11 +293,11 @@ function StepRowView({ row, autoOpen }: {
           <button
             type="button"
             onClick={() => {
-              if (!hasDetails) return
+              if (readOnly || !hasDetails) return
               setUserOverride(!(userOverride ?? autoOpen))
             }}
-            className={`flex w-full items-center gap-2 text-left ${hasDetails ? 'cursor-pointer hover:bg-[var(--c-exec-block)]/20' : 'cursor-default'}`}
-            aria-expanded={hasDetails ? open : undefined}
+            className={`flex w-full items-center gap-2 text-left ${hasDetails && !readOnly ? 'cursor-pointer hover:bg-[var(--c-exec-block)]/20' : 'cursor-default'}`}
+            aria-expanded={hasDetails && !readOnly ? open : undefined}
           >
             <span
               className="block min-w-0 truncate text-[length:var(--fs-sm)] leading-[22px] font-normal"
@@ -310,7 +312,7 @@ function StepRowView({ row, autoOpen }: {
               </span>
             </span>
 
-            {hasDetails && (
+            {hasDetails && !readOnly && (
               <ChevronDown
                 size={14}
                 strokeWidth={2}
@@ -362,6 +364,8 @@ export function StepDetailList({ nodes, className, isStreaming = false }: Props)
             row={row}
             // 仅流式中的最后一行（当前实时行）自动展开；历史会话全部折叠
             autoOpen={isStreaming && i === rows.length - 1}
+            // 执行进行中：只显示步骤标题，行级展开禁用
+            readOnly={isStreaming}
           />
         </div>
       ))}

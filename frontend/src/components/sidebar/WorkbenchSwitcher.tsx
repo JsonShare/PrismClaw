@@ -6,11 +6,13 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import {
   getDomainEntry,
+  getDomainTone,
   getDomainNavItems,
   getDomainOrder,
   getRegistryVersion,
@@ -24,9 +26,10 @@ import iconClose from '../../images/other_icon/close.png'
 /**
  * 侧栏顶部的工作台切换器。
  * 切换的只是「业务域」上下文，不增删侧栏菜单；选择结果只缓存到本机（localStorage）。
+ * 头像用域标签首字 + 域注册表下发的域色，本组件不认识任何具体业务域。
  */
 
-/** 下拉里的一条：域 key / 域名 / 首字 / 菜单概览 */
+/** 下拉里的一条：域 key / 域名 / 菜单概览 */
 interface WorkbenchOption {
   key: string
   label: string
@@ -35,20 +38,17 @@ interface WorkbenchOption {
 }
 
 /**
- * 首字配色板：域名第一个字的码点取模，同一个字永远同一色。
- * 新增业务域不用改代码，颜色自动固定下来；底色用同一色的 14% 透明，
- * 这样明暗主题都成立，不需要为两套主题各维护一组底色。
+ * 头像材质（方案 4-5）：正圆 + 域色实面 + 白首字，未选中也始终「在场」。
+ * 选中态不改底色，只加一圈与行底色分离的同色细环，避免头像被选中行底吞掉。
  */
-const TONES = ['#4C5BD4', '#1F8A70', '#B4761A', '#B4476B', '#7A4FBF', '#2F6FBF']
-
-function toneOf(text: string): string {
-  const codePoint = text.codePointAt(0) ?? 0
-  return TONES[codePoint % TONES.length]
-}
-
-/** 首字徽标的样式：色字 + 同色淡底 */
-function toneStyle(tone: string): CSSProperties {
-  return { color: tone, background: `color-mix(in srgb, ${tone} 14%, transparent)` }
+function badgeStyle(tone: string, selected: boolean): CSSProperties {
+  const ring = selected ? `, 0 0 0 2px var(--c-select-bg), 0 0 0 3px ${tone}` : ''
+  return {
+    background: tone,
+    borderColor: tone,
+    color: '#FFFFFF',
+    boxShadow: `inset 0 1px 0 rgba(255, 255, 255, 0.20)${ring}`,
+  }
 }
 
 /** 单色 png 用 mask 渲染，颜色跟随 currentColor（明暗主题通用） */
@@ -65,9 +65,15 @@ function maskStyle(url: string): CSSProperties {
   }
 }
 
-/** 菜单概览：直接拼该域的菜单名称，改 domains.yaml 重建即变 */
+/**
+ * 菜单概览：超过两项时收成「前两项 + 等 N 项」，避免菜单多的域被 truncate 成
+ * 「常用工具 ·…」这种半截省略号。
+ */
 function describeDomain(items: DomainNavItem[]): string {
-  return items.map((i) => i.label).join(' · ')
+  const labels = items.map((i) => i.label)
+  if (labels.length === 0) return ''
+  if (labels.length <= 2) return labels.join(' · ')
+  return `${labels.slice(0, 2).join(' · ')} 等 ${labels.length} 项`
 }
 
 export function WorkbenchSwitcher() {
@@ -131,6 +137,24 @@ export function WorkbenchSwitcher() {
     }
   }, [open])
 
+  /** listbox 的 ↑↓ / Home / End 焦点漫游；按钮本身仍可用 Enter / Space 选中 */
+  function onListKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const key = event.key
+    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return
+    const rows = Array.from(popupRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])
+    if (rows.length === 0) return
+    const idx = rows.indexOf(document.activeElement as HTMLButtonElement)
+    // 焦点尚未进入列表时：↓ 落在第一项，↑ 落在最后一项
+    const base = idx < 0 ? (key === 'ArrowDown' ? -1 : 0) : idx
+    event.preventDefault()
+    const next =
+      key === 'Home' ? 0
+      : key === 'End' ? rows.length - 1
+      : key === 'ArrowDown' ? (base + 1) % rows.length
+      : (base - 1 + rows.length) % rows.length
+    rows[next]?.focus()
+  }
+
   // 顺序与侧栏一致（取构建期生成表键序），只保留后端已启用且前端已编译的域
   const options: WorkbenchOption[] = []
   for (const key of getDomainOrder()) {
@@ -140,7 +164,8 @@ export function WorkbenchSwitcher() {
     options.push({
       key,
       label: entry.manifest.label,
-      initial: entry.manifest.label.trim().slice(0, 1),
+      // Array.from 按码点取字符，域名以非 BMP 字符开头也不会截成半个代理对
+      initial: Array.from(entry.manifest.label.trim())[0] ?? '',
       desc: describeDomain(items),
     })
   }
@@ -214,12 +239,23 @@ export function WorkbenchSwitcher() {
             ref={popupRef}
             role="listbox"
             aria-label="切换工作台"
+            onKeyDown={onListKeyDown}
             style={{ left: pos.left, top: pos.top }}
-            className="overlay-panel fixed z-[60] w-[272px] rounded-[var(--radius-card)] p-1.5"
+            className="overlay-panel animate-in fixed z-[60] w-[292px] rounded-[var(--radius-card)] p-1.5"
           >
-            <div className="px-2 pt-1 pb-1 text-[length:var(--fs-xs)] text-[var(--c-text-tertiary)]">切换工作台</div>
+            <div className="flex items-center justify-between px-2.5 pt-1.5 pb-2">
+              <span className="text-[length:var(--fs-xs)] font-medium tracking-[0.06em] text-[var(--c-text-tertiary)]">
+                切换工作台
+              </span>
+              <span className="text-[length:var(--fs-xs)] tabular-nums text-[var(--c-text-tertiary)] opacity-70">
+                {options.length} 个
+              </span>
+            </div>
+            <div aria-hidden="true" className="mx-1 mb-1 h-px bg-[var(--c-divider)]" />
+
             {options.map((option) => {
               const selected = option.key === activeDomain
+              const tone = getDomainTone(option.key)
               return (
                 <button
                   key={option.key}
@@ -230,32 +266,40 @@ export function WorkbenchSwitcher() {
                     setActiveDomain(option.key)
                     setOpen(false)
                   }}
-                  className={`w-full flex items-center gap-2.5 rounded-[var(--radius-control)] px-2 py-2 text-left transition-colors duration-150 cursor-pointer ${
+                  className={`w-full flex items-center gap-3 rounded-[var(--radius-md)] px-2.5 py-2.5 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--c-ring)] ${
                     selected ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)]'
                   }`}
                 >
                   <span
-                    className="w-[30px] h-[30px] rounded-full grid place-items-center shrink-0 text-[length:var(--fs-md)] font-semibold leading-none"
-                    style={toneStyle(toneOf(option.initial))}
+                    className="w-[34px] h-[34px] rounded-full border grid place-items-center shrink-0 text-[15px] font-semibold leading-none"
+                    style={badgeStyle(tone, selected)}
                     aria-hidden="true"
                   >
                     {option.initial}
                   </span>
+
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[length:var(--fs-sm)] font-medium text-[var(--c-text)]">
+                    <span className="block truncate text-[length:var(--fs-md)] font-semibold tracking-[-0.01em] leading-tight text-[var(--c-text)]">
                       {option.label}
                     </span>
                     {option.desc && (
-                      <span className="block truncate mt-px text-[length:var(--fs-xs)] text-[var(--c-text-tertiary)]">
+                      <span className="block truncate mt-[3px] text-[length:var(--fs-xs)] leading-tight text-[var(--c-text-tertiary)]">
                         {option.desc}
                       </span>
                     )}
                   </span>
-                  <Check
-                    size={16}
-                    aria-hidden="true"
-                    className={`shrink-0 text-[var(--c-accent)] ${selected ? '' : 'opacity-0'}`}
-                  />
+
+                  {selected ? (
+                    <span
+                      className="w-[18px] h-[18px] rounded-full grid place-items-center shrink-0 text-white"
+                      style={{ background: tone }}
+                      aria-hidden="true"
+                    >
+                      <Check size={11} strokeWidth={2.8} />
+                    </span>
+                  ) : (
+                    <span className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                  )}
                 </button>
               )
             })}

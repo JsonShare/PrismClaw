@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS builder
+ARG UV_INDEX_URL=
+ARG PIP_INDEX_URL=
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_RETRIES=10 \
+    PIP_TIMEOUT=120 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_HTTP_TIMEOUT=120
+RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; fi \
+    && pip install --no-cache-dir uv==0.5.9
+WORKDIR /build
+COPY pyproject.toml ./
+COPY src ./src
+RUN if [ -n "${UV_INDEX_URL}" ]; then export UV_INDEX_URL="${UV_INDEX_URL}"; fi \
+    && uv pip install --system --python /usr/local/bin/python .
+
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS runtime
+ARG APT_MIRROR=
+ENV PYTHONUNBUFFERED=1 \
+    LIGHTRAG_LOG_LEVEL=INFO
+RUN if [ -n "${APT_MIRROR}" ]; then \
+        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends tini ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10002 agentuser \
+    && useradd -u 10002 -g agentuser -m -s /usr/sbin/nologin agentuser
+COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+USER agentuser
+EXPOSE 9004
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9004/health', timeout=3).status==200 else 1)"
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "-m", "lightrag_mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "9004"]

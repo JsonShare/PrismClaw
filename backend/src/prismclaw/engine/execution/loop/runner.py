@@ -70,8 +70,8 @@ async def run_agent_stream(
 
     try:
         async with rt.traj_scope:
-            # ── 先原地装配 rt（build_runtime 填充 tool_loop_state / retry_counts /
-            #    pipeline 等），再据此构建 RunLoopState —— 顺序不能反，否则
+            # ── 先原地装配 rt（build_runtime 填充 tool_loop_state / pipeline
+            #    等），再据此构建 RunLoopState —— 顺序不能反，否则
             #    RunLoopState 会拿到未装配的 None 字段。──
             _loop_config = build_loop_config(rt)
 

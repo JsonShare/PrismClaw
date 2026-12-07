@@ -1,8 +1,8 @@
 """把 `Store` 包装成 vendor 要求的 `search_index` 对象。
 
-契约见 vendor `mcp_server.py:153-204`。这里只实现 P0 的 `counts` 与 `paths`；
-其余方法（`lines` / `ranked` / `candidates` / `paths_many` / `top_files`）
-不定义，vendor 用 `getattr(hook, 'lines', None)` 探测，缺失即自动降级。
+契约见 vendor `mcp_server.py:153-204`。这里实现 `counts` / `paths` / `lines`；
+vendor 对未定义的方法（`ranked` / `candidates` / `paths_many` / `top_files`）
+用 getattr 探测，缺失即自动降级。
 
 **任何异常都必须吞掉并返回 None**：vendor 的 `index_counts` / `index_paths`
 虽然也包了 try/except，但索引层自己兜底更安全——索引坏了绝不能让检索挂掉，
@@ -56,8 +56,7 @@ class LawIndex:
     """vendor `search_index` 钩子的实现。"""
 
     def __init__(self, db_path: Path) -> None:
-        self._store = Store(db_path)
-        self.db_path = db_path
+        self._store = Store(db_path, read_only=True)
         # 当前检索的子目录前缀（corpus 内相对路径，如 `地方/`）。
         # None 表示整个 corpus。由业务层在检索前设置。
         self.scope: str | None = None
@@ -128,17 +127,4 @@ class LawIndex:
             return self._store.lines(query, names, most)
         except Exception:  # noqa: BLE001
             logger.warning("law index lines failed query=%r", query, exc_info=True)
-            return None
-
-    def dir_counts(self) -> dict[str, int] | None:
-        """各顶层目录的条文文件数，供「收录范围」展示规模。
-
-        不是 vendor 契约的一部分（vendor 不认识这个方法），由
-        `official.py` 注册的 `kb_corpus_stats` 工具调用。索引不可用时返回
-        None，调用方据此说明「规模未知」而不是编造数字。
-        """
-        try:
-            return self._store.cached_dir_counts()
-        except Exception:  # noqa: BLE001
-            logger.warning("law index dir_counts failed", exc_info=True)
             return None

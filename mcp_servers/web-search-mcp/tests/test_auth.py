@@ -24,7 +24,7 @@ async def test_mcp_requires_token(_token_env) -> None:
     transport = httpx.ASGITransport(app=build_http_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         missing = await client.post("/mcp")
-        wrong = await client.post("/mcp", headers={"X-WSM-Token": "nope"})
+        wrong = await client.post("/mcp", headers={"X-MCP-Token": "nope"})
     assert missing.status_code == 401
     assert wrong.status_code == 401
 

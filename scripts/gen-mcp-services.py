@@ -77,9 +77,13 @@ def _load_specs() -> list[dict[str, Any]]:
         port = raw.get("port")
         if not isinstance(port, int) or not 1 <= port <= 65535:
             raise SpecError(f"{spec_path}: port 必须是 1-65535 的整数")
+        image = raw.get("image")
+        if not isinstance(image, str) or not image:
+            raise SpecError(f"{spec_path}: image 必须是非空字符串（完整镜像名）")
         specs.append(
             {
                 "name": raw.get("name") or service_dir.name,
+                "image": image,
                 "dir": service_dir.name,
                 "port": port,
                 "health_path": raw.get("health_path", "/health"),
@@ -108,8 +112,15 @@ def _compose_service(spec: dict[str, Any]) -> dict[str, Any]:
         "build": {
             "context": f"../../mcp_servers/{spec['dir']}",
             "dockerfile": "Dockerfile",
+            # 构建依赖源默认清华镜像（与 app/runtime/web compose 片段保持一致）；
+            # 环境变量可覆盖为官方源或其他镜像源。
+            "args": {
+                "UV_INDEX_URL": "${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}",
+                "PIP_INDEX_URL": "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}",
+                "APT_MIRROR": "${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}",
+            },
         },
-        "image": f"prismclaw/{spec['name']}:latest",
+        "image": spec["image"],
     }
     if spec["env"]:
         service["environment"] = spec["env"]

@@ -10,22 +10,34 @@
 # python3.12/，vendor 就找不到了。故运行时用 PYTHONPATH=/app/src 让源码副本生效，
 # wheel 只负责把依赖装进 site-packages。
 
-FROM python:3.12.7-slim AS builder
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS builder
+ARG UV_INDEX_URL=
+ARG PIP_INDEX_URL=
 ENV PIP_NO_CACHE_DIR=1 \
+    PIP_RETRIES=10 \
+    PIP_TIMEOUT=120 \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
     UV_HTTP_TIMEOUT=120
-COPY --from=ghcr.io/astral-sh/uv:0.5.9 /uv /usr/local/bin/uv
+# uv 从 PyPI 安装而非 COPY ghcr.io 镜像：后者在弱网下经常 pull 截断，
+# 且只是为了一个静态二进制；pip 源已由 UV_INDEX_URL / PIP_INDEX_URL 统一控制。
+RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; fi \
+    && pip install --no-cache-dir uv==0.5.9
 WORKDIR /build
 COPY pyproject.toml ./
 COPY src ./src
-RUN uv pip install --system --python /usr/local/bin/python .
+RUN if [ -n "${UV_INDEX_URL}" ]; then export UV_INDEX_URL="${UV_INDEX_URL}"; fi \
+    && uv pip install --system --python /usr/local/bin/python .
 
-FROM python:3.12.7-slim AS runtime
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS runtime
+ARG APT_MIRROR=
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 # git 是运行期必需：上游 server 在语料仓库里跑 git 读历史/按日期取条文。
-RUN apt-get update \
+RUN if [ -n "${APT_MIRROR}" ]; then \
+        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get update \
     && apt-get install -y --no-install-recommends tini ca-certificates git \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10002 agentuser \

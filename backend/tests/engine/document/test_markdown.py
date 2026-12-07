@@ -1,8 +1,5 @@
-"""Markdown ⇄ JSONContent 白名单映射的回归（P1-04 / §5）。
+"""Markdown ⇄ JSONContent 白名单映射；仅供上下文/引用/生产派生使用。"""
 
-覆盖工具栏新增能力：行内高亮、任务列表（含与无序列表混排）、对齐降级记账。
-"""
-from prismclaw.engine.document.export.ooxml import _detect_degraded, _strip_unsupported_inline
 from prismclaw.engine.document.markdown import doc_to_markdown, markdown_to_nodes
 
 
@@ -44,24 +41,6 @@ def test_ordered_list_exports_as_chinese_legal_numbering():
     assert "1. 第一项" not in out
 
 
-def test_text_align_is_reported_as_degraded():
-    centered = {
-        "type": "doc",
-        "content": [{
-            "type": "paragraph",
-            "attrs": {"textAlign": "center"},
-            "content": [{"type": "text", "text": "居中"}],
-        }],
-    }
-    assert "textAlign" in _detect_degraded(centered)
-    left = {
-        "type": "doc",
-        "content": [{"type": "paragraph", "attrs": {"textAlign": "left"}, "content": []}],
-    }
-    assert "textAlign" not in _detect_degraded(left)
-
-
-
 def test_strike_roundtrip():
     doc, degraded = markdown_to_nodes("前 ~~删除线~~ 后")
     assert degraded == []
@@ -81,25 +60,3 @@ def test_strike_wraps_inside_bold_for_officecli():
         }],
     }
     assert doc_to_markdown(doc).strip() == "**~~粗删~~**"
-
-
-def test_highlight_and_underline_are_reported_as_degraded():
-    doc = {
-        "type": "doc",
-        "content": [{
-            "type": "paragraph",
-            "content": [
-                {"type": "text", "text": "高亮", "marks": [{"type": "highlight"}]},
-                {"type": "text", "text": "下划线", "marks": [{"type": "underline"}]},
-            ],
-        }],
-    }
-    assert set(_detect_degraded(doc)) == {"highlight", "underline"}
-
-
-def test_unsupported_inline_is_stripped_for_export_only():
-    md = "A ==高亮== B"
-    assert _strip_unsupported_inline(md) == "A 高亮 B"
-    # doc_to_markdown 保留语义标记供 <document-context> 使用，只导出链降级。
-    doc, _ = markdown_to_nodes(md)
-    assert "==高亮==" in doc_to_markdown(doc)

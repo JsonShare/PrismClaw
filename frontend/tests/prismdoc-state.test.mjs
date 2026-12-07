@@ -48,3 +48,18 @@ test('documentReducer 拒绝过期世代的 loadError', async () => {
   })
   assert.equal(previousDoc, switched)
 })
+
+test('导出降级只在完成后展示，重新导出时清除', async () => {
+  const { documentReducer } = await loadReducer()
+  const opened = documentReducer({ view: 'none' }, { type: 'open', docId: 'doc-a' })
+  const done = documentReducer(opened, {
+    type: 'export', status: 'done', degraded: ['image'],
+  })
+  assert.deepEqual(done.exportDegraded, ['image'])
+
+  const rerunning = documentReducer(done, { type: 'export', status: 'running' })
+  assert.deepEqual(rerunning.exportDegraded, [])
+
+  const clean = documentReducer(opened, { type: 'export', status: 'done', degraded: [] })
+  assert.deepEqual(clean.exportDegraded, [])
+})

@@ -4,7 +4,8 @@
   1. 字面 shell 变量（``$PRISMCLAW_OUTBOX_DIR/x``）进文件工具必须报错，不能
      生成名为 ``$...`` 的目录；
   2. 容器挂载点前缀泄漏（``/workspace/...``）按设计剥离；
-  3. 裸路径写必须显式前缀（``outbox/`` / ``project/``），无兜底猜测。
+  3. 裸路径写必须显式前缀（``outbox/`` / ``tool_results/`` / ``project/``），
+     无兜底猜测。
 """
 
 from __future__ import annotations

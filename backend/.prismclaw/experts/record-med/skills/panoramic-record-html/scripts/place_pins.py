@@ -105,16 +105,39 @@ def parse_pin_arg(raw: str) -> tuple[str, str]:
     return key.strip(), label.strip()
 
 
+def assert_bodymap_intact(html: str) -> None:
+    """打点写回前确认四张底图完整：缺图会让图卡塌陷、气泡漂出卡片。"""
+    need = {("male", "light"), ("male", "dark"), ("female", "light"), ("female", "dark")}
+    combo = set()
+    for tag in re.findall(r"<img\b[^>]*>", html):
+        cls = re.search(r'class="([^"]*)"', tag)
+        if not cls or "bmap" not in cls.group(1).split():
+            continue
+        classes = cls.group(1).split()
+        s = "male" if "bmap--male" in classes else ("female" if "bmap--female" in classes else None)
+        t = "light" if "bmap--light" in classes else ("dark" if "bmap--dark" in classes else None)
+        if s and t:
+            combo.add((s, t))
+    missing = need - combo
+    if missing:
+        sys.exit(
+            "人体底图不完整（缺 " + "、".join(f"{s}-{t}" for s, t in sorted(missing))
+            + "），写回后图卡会塌陷；先恢复模板里的四张内联图再打点。"
+        )
+
+
 def replace_on_page(path: Path, sex: str, pins_html: str, count: int) -> None:
     html = path.read_text(encoding="utf-8")
-    fig = re.search(r'<figure class="figure-card"[^>]*>', html)
+    # 属性顺序可能被其他工具重排，不能用 `<figure class="figure-card"` 硬匹配
+    fig = re.search(r'<figure[^>]*class="figure-card"[^>]*>', html)
     if not fig:
         sys.exit("页面里没有 .figure-card 人体图块，先复制模板再打点。")
     html = html[: fig.start()] + re.sub(r'data-sex="[a-z]+"', f'data-sex="{sex}"', fig.group(0)) + html[fig.end():]
 
-    start = html.find('<div class="bodymap">')
-    if start < 0:
+    start_m = re.search(r'<div[^>]*class="bodymap"[^>]*>', html)
+    if not start_m:
         sys.exit("人体图块里没有 .bodymap 容器。")
+    start = start_m.start()
     end = html.find("</div>", start)
     block = html[start:end]
     block = re.sub(r'<span class="pin-lb">.*?</span>', "", block, flags=re.S)
@@ -132,6 +155,7 @@ def replace_on_page(path: Path, sex: str, pins_html: str, count: int) -> None:
     html = re.sub(r'\s*<figcaption[^>]*>.*?</figcaption>', "", html, flags=re.S)
 
     html = re.sub(r"共\s*\d+\s*处", f"共 {count} 处", html, count=1)
+    assert_bodymap_intact(html)
     path.write_text(html, encoding="utf-8")
     print(f"已写入 {path.name}：data-sex={sex}，{count} 个针点，{path.stat().st_size/1024:.1f} KB")
 

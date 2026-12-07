@@ -9,8 +9,9 @@ They are referenced by ``source_path`` only — base64 is no longer extracted
 
 Session-scoped placement matters for three reasons: the cache is derived from a
 session's private upload, it must not be readable from another session, and
-deleting the session should reclaim it. ``to_model_path`` converts the physical
-path into the virtual prefix the agent sees (``context_blocks/...``).
+deleting the session should reclaim it. ``schema.shared.model_path.to_model_path``
+converts the physical path into the virtual prefix the agent sees
+(``context_blocks/...``).
 
 The single public entry point is :func:`extract_document_blocks`.
 Returns list[TextBlock | ImageBlock] — no intermediate type, no path markers.
@@ -66,28 +67,12 @@ def _guess_mime_type(ext: str) -> str:
     return _IMAGE_EXT_MIME.get(ext.lower(), "image/png")
 
 
-_SESSION_VISIBLE_DIRS = frozenset({"inbox", "outputs", "context_blocks", "tool_results"})
-
-
 def _session_root_of(workspace_path: Path, rel_source: Path) -> Path | None:
     """源文件在 ``sessions/<sid>/...`` 下时返回会话根目录。"""
     parts = rel_source.parts
     if len(parts) >= 3 and parts[0] == "sessions":
         return workspace_path / "sessions" / parts[1]
     return None
-
-
-def to_model_path(rel_path: str) -> str:
-    """把 ``sessions/<sid>/{inbox,outputs,context_blocks,tool_results}/...``
-    折叠成模型可见的虚拟前缀。
-
-    模型只认识虚拟前缀（见 ``WorkspaceResolver.resolve_within``）；
-    直接把物理路径写进提示会让它照抄后解析失败。
-    """
-    parts = Path(rel_path).parts
-    if len(parts) >= 4 and parts[0] == "sessions" and parts[2] in _SESSION_VISIBLE_DIRS:
-        return Path(*parts[2:]).as_posix()
-    return rel_path
 
 
 def _save_image_block(
@@ -106,7 +91,7 @@ def _save_image_block(
     比对跳过重写）。
 
     返回值是**工作区相对物理路径**（供 ``workspace_path / rel`` 直接读）；
-    渲染给模型前必须过 :func:`to_model_path`。
+    渲染给模型前必须过 ``prismclaw.schema.shared.model_path.to_model_path``。
     """
     src = Path(source_rel_path)
     abs_src = (workspace_path / src).resolve(strict=False)

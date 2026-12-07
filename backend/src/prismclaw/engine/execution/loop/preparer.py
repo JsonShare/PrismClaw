@@ -33,6 +33,10 @@ from prismclaw.engine.execution.checkpoint import (
     recovery_probe_required,
 )
 from prismclaw.engine.execution.control.kernel import RecoveryPolicy, TerminalReason
+from prismclaw.engine.execution.delivery.contracts import (
+    UnknownDeliveryContractError,
+    collect_contracts,
+)
 from prismclaw.engine.execution.dispatch.response_handling import (
     complete_no_tool_turn,
 )
@@ -70,6 +74,7 @@ from prismclaw.engine.execution.loop.tree_writer import (
 from prismclaw.engine.execution.request.attachments import route_attachments_for_turn
 from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
+    contracts_for_auto_activation,
     entry_for_manifest,
     resolve_designated_in_scope,
 )
@@ -196,7 +201,7 @@ class RunPreparer:
 
     6 条启动路径：
     1. 新任务：_bootstrap_entry_runtime() 构建运行时
-    2. 恢复模式：recovery_mode=True → 加载快照 → 校验 run_id → 替换 request
+    2. 恢复模式：recovery_mode=True → 加载快照 → 校验 run_id → 原地补写 request 字段
     3. 确认继续：existing_task_runtime.state == "awaiting_confirmation" + confirmation_decision
     4. 确认拒绝：同上但 decision=deny
     5. Hook 阻断：HookDecision.BLOCK → mark_task_blocked() → complete_no_tool_turn() → EarlyExit
@@ -358,6 +363,8 @@ class RunPreparer:
             raw_attachments=request.attachments,
             workspace_path=resolved_ws_path,
             context_budget=deps.config.context.budget,
+            referenced_files=request.referenced_files,
+            session_id=request.session_id,
         )
         if attachment_decision.downgraded_image_count > 0:
             logger.info(
@@ -583,6 +590,9 @@ class RunPreparer:
             run_state.loop_state.steps_spent = 0
             run_state.loop_state.tool_calls_spent = 0
             run_state.loop_state.tool_wrapup_step = -1
+            # 重试计数同属本轮预算状态：新用户轮次整体归零，避免上一轮的
+            # 空答复/文本化工具调用额度影响本轮判定。
+            run_state.reset_retry_state()
             # run 时钟由 build_runtime 在装配时以新鲜单调时钟重置，此处不必置位。
         snapshot.worker_id = getattr(deps, "worker_id", None)
         run_state.current_phase = "prepare"
@@ -981,6 +991,7 @@ class RunPreparer:
             request_id=request_id,
             task_id=initial_task_spec.task_id,
             task_spec=initial_task_spec,
+            attachment_refs=attachment_decision.references,
             task_runtime=ParallelTaskExtras(
                 parallel_task_store=deps.parallel_task_store,
             ),
@@ -1157,6 +1168,29 @@ class RunPreparer:
                     task_context=request.user_message,
                     source="user",
                 )
+                # 手势（source="user"）就是用户显式指定技能，交付契约与
+                # designated_skills 同等对待——否则 `/review` 这类入口技能
+                # 激活了却拿不到契约，终态门禁与 outbox 独占写整条失效。
+                # 先算后挂：契约名拼错必须启动即失败（放在下面的 best-effort
+                # 兜底之外），但**挂到 request 必须在激活成功之后**——解析失败
+                # 时本轮没有技能在跑，挂上契约只会让终态门禁等一个没人产出的
+                # 交付物。
+                try:
+                    _auto_contracts = contracts_for_auto_activation(
+                        _auto_skill_view, _auto_activation
+                    )
+                except UnknownDeliveryContractError as exc:
+                    rt.active_skill_invocation = active_skill_invocation
+                    rt.initial_task_spec = initial_task_spec
+                    return EarlyExit(
+                        events=_single_event_iter(
+                            ErrorEvent(
+                                error_code=f"unknown_delivery_contract:{exc}",
+                                message=str(exc),
+                            )
+                        ),
+                        runtime=rt,
+                    )
                 try:
                     _skill_rt = getattr(deps, "skill_runtime", None)
                     if _skill_rt is not None:
@@ -1174,6 +1208,8 @@ class RunPreparer:
                                 skill_invocation=_auto_strategy.invocation_state,
                             )
                             active_skill_invocation = _auto_strategy.invocation_state
+                            # 契约与激活状态同点挂载：两者要么一起成立，要么都没有。
+                            request.delivery_contracts = _auto_contracts
                         if _auto_strategy.append_messages:
                             for _am in _auto_strategy.append_messages:
                                 _am_content = _am.get("content", "")
@@ -1376,6 +1412,18 @@ class RunPreparer:
                 )
                 raise SkillActivationError(error_code)
             resolved_by_name[manifest.name] = manifest
+
+        # 交付契约在整批技能解析完成后统一收集并校验：任何未知契约名都在
+        # run 启动阶段显式失败，绝不落到技能激活的静默容错分支里。
+        try:
+            request.delivery_contracts = collect_contracts(
+                manifest.delivery_contract
+                for manifest in resolved_by_name.values()
+            )
+        except UnknownDeliveryContractError as exc:
+            raise SkillActivationError(
+                f"unknown_delivery_contract:{exc}"
+            ) from exc
 
         # 先完成整批解析，避免后续冲突时已注入前一个技能的提示或状态。
         for skill_name, manifest in resolved_by_name.items():

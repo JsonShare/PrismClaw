@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from prismclaw import token_counting as _token_counting
+from prismclaw.schema.shared.model_path import to_model_path
 from prismclaw.token_counting import count_text as _count_text
 
 # 历史常量名保留为可导入的再导出（测试与外部调用方依赖）。
@@ -110,7 +111,7 @@ def file_reference_text(
     mime_type: str | None = None,
 ) -> str:
     display_name = (name or "").strip() or Path(path).name or "file"
-    parts = [f"{FILE_PLACEHOLDER} {display_name}", f"({path})"]
+    parts = [f"{FILE_PLACEHOLDER} {display_name}", f"({to_model_path(path)})"]
     if mime_type:
         parts.append(f"[{mime_type}]")
     return " ".join(parts)

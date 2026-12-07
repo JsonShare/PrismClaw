@@ -2,6 +2,7 @@
   "name": "prismclaw-web",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "npm run gen:domains && vite",

@@ -9,6 +9,7 @@
 port: 9002
 health_path: /health
 profile: mcp
+image: prismclaw/mcp-web-search:1.0.0.0
 
 env:
   WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
@@ -23,7 +24,7 @@ resources:
 # app 侧连接器参数（原样写进 deploy/configs/mcp.json，url 默认 http://<服务名>:<port>/mcp）
 connector:
   headers:
-    X-WSM-Token: "{env:WEB_SEARCH_MCP_TOKEN}"
+    Authorization: "{env:WEB_SEARCH_MCP_TOKEN}"
   trust_annotations: true
   forced_tool_class: read
   connect_timeout_seconds: 15.0

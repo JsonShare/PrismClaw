@@ -122,11 +122,6 @@ def _proc_mount_mode() -> str:
     return PROC_MODE_NONE
 
 
-def _proc_mount_supported() -> bool:
-    """沙箱内是否存在可用的 /proc（mount 或 bind 形态任一）。"""
-    return _proc_mount_mode() != PROC_MODE_NONE
-
-
 def _proc_bwrap_args() -> list[str]:
     """按探测结果生成 /proc 相关参数；none 形态不传任何参数。"""
     mode = _proc_mount_mode()
@@ -314,23 +309,16 @@ class BwrapPolicy:
     # ── 核心：per-user bwrap 参数生成 ─────────────────────────────────
 
     def _build_bwrap_args(self, workspace_root: str, tier: SandboxTier) -> list[str]:
-        # 安全断言：workspace_root 不得落在敏感路径内
-        try:
-            resolved_ws = Path(workspace_root).resolve()
-            for deny in _HARDCODED_DENY_BIND:
-                try:
-                    resolved_ws.relative_to(Path(deny).resolve())
-                    raise ValueError(
-                        f"workspace_root={workspace_root} falls inside denied path {deny}"
-                    )
-                except ValueError:
-                    if "falls inside denied" in str(ValueError):
-                        raise
-                    # 不在 deny 路径内，继续检查
-        except ValueError:
-            raise
-        except Exception:
-            pass  # 路径解析失败时不阻塞，由 bwrap 自身报错
+        # 安全断言：workspace_root 不得落在敏感路径内。用路径判定，不用异常消息
+        # 字符串匹配：旧实现靠检查异常消息区分「在 deny 内」与「不在」，该判断
+        # 恒为假，主动 raise 会被内层 except 吞掉，整条断言静默失效。
+        resolved_ws = Path(workspace_root).resolve()
+        for deny in _HARDCODED_DENY_BIND:
+            deny_root = Path(deny).resolve()
+            if resolved_ws == deny_root or deny_root in resolved_ws.parents:
+                raise ValueError(
+                    f"workspace_root={workspace_root} falls inside denied path {deny}"
+                )
 
         # 运行时卷与静态能力的只读挂载点。二者都不在 /usr 体系内：
         # 技能安装的包在 runtime 卷，skills/experts/agents 在 assets 下。
@@ -383,9 +371,16 @@ class BwrapPolicy:
             "/etc/ld.so.cache",
         ]
 
-        # lib64（部分 Linux 发行版需要）
-        if os.path.isdir("/lib64"):
-            args.extend(["--ro-bind", "/lib64", "/lib64"])
+        # 按需挂载的系统目录：源路径不存在时 bwrap 会直接拒绝启动，
+        # 所以逐个检查而非无条件 --ro-bind。
+        #   /lib64             — 部分发行版的动态链接器目录
+        #   /etc/alternatives  — Debian/Ubuntu alternatives 的符号链接目录。
+        #     /usr/bin/awk -> /etc/alternatives/awk -> /usr/bin/mawk 依赖它；
+        #     缺挂时 symlink 悬空，沙箱内报 "awk: not found" (exit 127)。
+        #     validate_path 虽放行 /etc 前缀读取，但挂载层不挂就等于读不到。
+        for optional_dir in ("/lib64", "/etc/alternatives"):
+            if os.path.isdir(optional_dir):
+                args.extend(["--ro-bind", optional_dir, optional_dir])
 
         args.extend(
             [

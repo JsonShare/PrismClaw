@@ -1,6 +1,6 @@
-# PrismClaw 容器部署配置模板（production）
+# PrismClaw 容器部署配置示例（production）
 #
-# 由 deploy/scripts/init-configs.sh 复制到 deploy/configs/server.yaml；
+# 由 deploy/scripts/init-configs.sh 复制为同目录的 server.yaml；
 # deploy/configs 整目录只读挂载到容器 /app/backend/configs，
 # 与同目录的 infra.yaml / models.yaml 等模块文件自动深度合并。
 # 已存在的 deploy/configs/server.yaml 不会被覆盖。
@@ -24,7 +24,7 @@ affinity:
   enabled: false
 
 runtime:
-  # 与 runtime-agent 共享 prismclaw-runtime 卷
+  # 与 runtime-agent 共享 runtime 卷
   default: "/runtime"
 
 workspaces:

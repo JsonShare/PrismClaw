@@ -9,7 +9,8 @@
  *    - DOMAIN_LABEL_MAP: key → 降级标签
  *    - DOMAIN_NAV_MAP: key → 侧栏导航项（标签 / 分组 / 顺序）
  *    - DOMAIN_SUGGESTIONS_MAP: key → 空态「试一试」案例（仅含存在
- *      <分包>/suggestions.json 的启用域）
+ *      <分包>/recommended-queries.json 的启用域）
+ *    - DOMAIN_TONE_MAP: key → 工作台头像域色
  *
  * 2. 后端 manifest 片段：各域 _manifest_generated.py
  *    - 每个域一个文件，bundle.py 的 get_manifest() 直接返回
@@ -172,6 +173,25 @@ function generateLazyMapTs(enabledDomains) {
   const OBJ_DEFAULT = '{ default:'
   const OBJ_DEFAULT_CT = '{ default: ComponentType }'
 
+  // ── 工作台头像域色 ───────────────────────────────────
+  // 头像用域标签首字，域色来自 domains.yaml 的域级 tone（唯一真实来源）。
+  // 未声明 tone 的域在编译期按 key/label 稳定哈希取一档，新增域零前端改动，
+  // 且同一域每次构建颜色不变；首字直接取 label，不需要图标资源。
+  const AVATAR_TONES = ['#1F6F6A', '#3F4FA3', '#8A5A16', '#9A3B63', '#4A5D8F', '#5C4AA8']
+
+  function derivedTone(d) {
+    const seed = Array.from(`${d.key}:${d.label || ''}`)
+      .reduce((hash, ch) => (Math.imul(hash, 31) + ch.codePointAt(0)) >>> 0, 0)
+    return AVATAR_TONES[seed % AVATAR_TONES.length]
+  }
+
+  const toneEntries = enabledDomains.map((d) => {
+    const tone = typeof d.tone === 'string' && /^#[0-9A-Fa-f]{6}$/.test(d.tone.trim())
+      ? d.tone.trim()
+      : derivedTone(d)
+    return `  ${d.key}: '${tone}',`
+  })
+
   // 域菜单图标：资源归属业务域（subpackages/<域>/...），构建期以 ?url 引入并哈希。
   // 只读 icon_asset（前端资源），icon 是写入后端 manifest 的逻辑名，两者互不替代。
   // 不放 core/public —— 那是核心目录，按域名组织会形成核心对业务域的反向依赖。
@@ -186,16 +206,16 @@ function generateLazyMapTs(enabledDomains) {
     })
   })
 
-  // 空态「试一试」案例：<前端分包>/suggestions.json 是域分包的标准组成，
+  // 空态「试一试」案例：<前端分包>/recommended-queries.json 是域分包的标准组成，
   // 存在即加载、不存在即跳过（运行时回落默认池），不需要在 domains.yaml 声明。
   // 只有生成 import 的域才会被打进产物，禁用域或无案例域不会留下任何体积。
   const suggestionImports = []
   const suggestionVar = new Map()
   enabledDomains.forEach((d) => {
     const fePath = frontendPackageDir(d)
-    if (!existsSync(resolve(fePath, 'suggestions.json'))) return
+    if (!existsSync(resolve(fePath, 'recommended-queries.json'))) return
     const name = `_suggestions_${d.key}`
-    suggestionImports.push(`import ${name} from '${frontendAlias(d, 'suggestions.json')}'`)
+    suggestionImports.push(`import ${name} from '${frontendAlias(d, 'recommended-queries.json')}'`)
     suggestionVar.set(d.key, name)
   })
 
@@ -231,6 +251,13 @@ function generateLazyMapTs(enabledDomains) {
   lines.push('}')
   lines.push('')
 
+  // 工作台头像域色 —— 每个启用域必有条目（缺省值在编译期补齐），前端不做运行时兜底
+  lines.push('// 工作台头像域色 — 来自 domains.yaml，未声明的域由编译器派生')
+  lines.push('export const DOMAIN_TONE_MAP: Record<string, string> = {')
+  lines.push(...toneEntries)
+  lines.push('}')
+  lines.push('')
+
   // 域左侧栏导航项 —— 分组标签 + 顺序 + 图标均来自 domains.yaml，核心侧栏据此平铺渲染
   lines.push('// 域左侧栏导航项 — 顺序 / 分组 / 图标来自 domains.yaml（核心侧栏平铺渲染）')
   lines.push('export const DOMAIN_NAV_MAP: Record<string, { key: string; label: string; group: string; icon: string }[]> = {')
@@ -245,13 +272,13 @@ function generateLazyMapTs(enabledDomains) {
   lines.push('}')
   lines.push('')
 
-  // 空态「试一试」案例 —— 仅包含存在 suggestions.json 的启用域。
+  // 空态「试一试」案例 —— 仅包含存在 recommended-queries.json 的启用域。
   // 类型写在这里而不是反向 import src/：生成产物不应依赖业务代码。
   lines.push('// 空态「试一试」案例结构')
-  lines.push('export interface DomainSuggestionItem { title?: string; prompt: string }')
+  lines.push('export interface DomainSuggestionItem { title?: string; prompt: string; expertId?: string }')
   lines.push('export interface DomainSuggestionGroup { title: string; items: DomainSuggestionItem[] }')
   lines.push('')
-  lines.push('// 空态「试一试」案例 — 仅含配置了 suggestions.json 的启用域；查不到即回落默认池')
+  lines.push('// 空态「试一试」案例 — 仅含配置了 recommended-queries.json 的启用域；查不到即回落默认池')
   lines.push('export const DOMAIN_SUGGESTIONS_MAP: Record<string, DomainSuggestionGroup[]> = {')
   for (const d of enabledDomains) {
     const name = suggestionVar.get(d.key)

@@ -1,4 +1,4 @@
-"""MCPServer (mcp>=2) exposing the single ``search`` tool and the ASGI HTTP app."""
+"""MCPServer (mcp>=2) exposing ``search`` / ``fetch`` tools and the ASGI HTTP app."""
 
 from __future__ import annotations
 
@@ -20,8 +20,6 @@ from ..fetch.fetcher import fetch_page
 from ..infra.runtime import close_state, init_state
 from ..infra.security import check_url_safety
 from .auth import TokenAuthMiddleware
-
-logger = logging.getLogger(__name__)
 
 settings = Settings()
 
@@ -76,7 +74,6 @@ mcp = MCPServer(
         destructive_hint=False,
         open_world_hint=True,
     ),
-    structured_output=False,
 )
 async def search_tool(
     query: str,
@@ -127,7 +124,6 @@ async def search_tool(
         destructive_hint=False,
         open_world_hint=True,
     ),
-    structured_output=False,
 )
 async def fetch_tool(url: str) -> CallToolResult:
     """Fetch and extract a single known URL."""
@@ -177,7 +173,7 @@ def build_http_app():
     # 服务名（web-search-mcp:9002）被访问，Host 不在 127.0.0.1 白名单内 →
     # 所有 POST /mcp 返回 421 Misdirected Request，MCP 连接直接 failed。
     # 该保护针对的是浏览器侧的 DNS rebinding，本服务不面向浏览器（仅内网
-    # 服务名 + X-WSM-Token 鉴权），故显式关闭。
+    # 服务名 + X-MCP-Token 鉴权），故显式关闭。
     app = mcp.streamable_http_app(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)
     )

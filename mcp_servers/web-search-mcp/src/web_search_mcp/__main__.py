@@ -1,7 +1,8 @@
 """Entry point.
 
-stdio (default, dev):   python -m web_search_mcp
-http (prod container):  python -m web_search_mcp --transport http --port 9002
+本地测试（scripts/dev/start-local.sh）与生产容器（Dockerfile）统一显式
+--transport http；stdio 是 argparse 默认值，仅作 MCP 标准入口保留，
+不用于本项目的任何部署。
 """
 
 from __future__ import annotations

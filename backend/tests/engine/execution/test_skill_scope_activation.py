@@ -21,6 +21,7 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
 )
 from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
 from prismclaw.engine.execution.checkpoint import RunSnapshot
+from prismclaw.engine.execution.delivery.contracts import UnknownDeliveryContractError
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
 from prismclaw.engine.execution.loop.preparer import RunPreparer
 from prismclaw.engine.execution.query import turn_preparation as turn_preparation_module
@@ -31,7 +32,10 @@ from prismclaw.engine.execution.query._turn_helpers import (
 from prismclaw.engine.execution.query.turn_preparation import QueryTurnPreparator
 from prismclaw.engine.execution.request._prompt_types import PromptInputs, SystemPromptResult
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
-from prismclaw.engine.execution.skills.scope_activation import SkillActivationError
+from prismclaw.engine.execution.skills.scope_activation import (
+    SkillActivationError,
+    contracts_for_auto_activation,
+)
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
@@ -53,6 +57,7 @@ def _entry(
     owner: str | None = None,
     *,
     source: SkillSource = SkillSource.BUNDLED,
+    delivery_contract: str | None = None,
 ) -> SkillCatalogEntry:
     return SkillCatalogEntry(
         name=name,
@@ -63,6 +68,7 @@ def _entry(
             name=name,
             body="SKILL BODY",
             source=source,
+            delivery_contract=delivery_contract,
         ),
         expert_name=owner,
     )
@@ -458,3 +464,73 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
     assert second.projection.appended_messages == []
     assert request.auto_activation is None
     assert search_calls == 0
+
+
+# ── 交付契约随激活路径收集（v2 §3.3）────────────────────────────────
+# 手势 = 用户显式指定技能，契约必须与 designated_skills 同等收集；搜索命中
+# 是模糊匹配，不把交付承诺强加给一次关键词命中。曾经两条 auto 路径都不收集，
+# 导致 `/review` 这类入口技能激活了却拿不到契约，终态门禁与 outbox 独占写失效。
+
+
+def test_gesture_activation_collects_delivery_contract() -> None:
+    entry = _entry("commercial-review-workflow", delivery_contract="contract-review")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+
+    gesture = _try_auto_activate_skill(
+        user_message="/commercial-review-workflow 审查这份合同",
+        capability_catalog=catalog,
+        view=context.skill_view(),
+        workspace_path=None,
+    )
+    assert gesture is not None
+    assert contracts_for_auto_activation(context.skill_view(), gesture) == ("contract-review",)
+
+
+def test_gesture_activation_without_contract_collects_nothing() -> None:
+    entry = _entry("manual")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+
+    gesture = _try_auto_activate_skill(
+        user_message="/manual finish the task",
+        capability_catalog=catalog,
+        view=context.skill_view(),
+        workspace_path=None,
+    )
+    assert gesture is not None
+    assert contracts_for_auto_activation(context.skill_view(), gesture) == ()
+
+
+def test_search_matched_activation_does_not_impose_contract() -> None:
+    entry = _entry("commercial-review-workflow", delivery_contract="contract-review")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    view = _context(catalog).skill_view()
+
+    # 搜索命中路径以 source="system" 标记：同一技能、同一 manifest，不产生契约。
+    activation = SimpleNamespace(
+        artifact=SimpleNamespace(
+            skill_invocation=ToolSkillInvocation(
+                skill_name="commercial-review-workflow",
+                task_context="帮我看看合同",
+                source="system",
+            )
+        )
+    )
+    assert contracts_for_auto_activation(view, activation) == ()
+
+
+def test_unknown_contract_from_activation_fails_loudly() -> None:
+    entry = _entry("broken", delivery_contract="not-registered")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+
+    gesture = _try_auto_activate_skill(
+        user_message="/broken do it",
+        capability_catalog=catalog,
+        view=context.skill_view(),
+        workspace_path=None,
+    )
+    assert gesture is not None
+    with pytest.raises(UnknownDeliveryContractError):
+        contracts_for_auto_activation(context.skill_view(), gesture)

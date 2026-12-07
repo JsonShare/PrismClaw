@@ -124,11 +124,20 @@ export function getDocumentQuote(
   )
 }
 
-/** 同步返回字节流；调用方负责 objectURL 释放。 */
+export interface DocumentExportResult {
+  blob: Blob
+  degraded: string[]
+}
+
+export function parseExportDegraded(header: string | null): string[] {
+  return (header ?? '').split(',').map((code) => code.trim()).filter(Boolean)
+}
+
+/** 同步返回字节流与显式降级代码；调用方负责 objectURL 释放。 */
 export async function exportDocument(
   token: string | null, sessionId: string, docId: string,
   format: 'docx' | 'pdf', theme: 'light' | 'dark' = 'light',
-): Promise<Blob> {
+): Promise<DocumentExportResult> {
   const res = await fetch(`${docBase(sessionId)}/${encodeURIComponent(docId)}/export`, {
     method: 'POST', headers: authHeaders(token),
     body: JSON.stringify({ format, theme }),
@@ -140,5 +149,6 @@ export async function exportDocument(
     const obj = typeof d?.detail === 'object' ? d?.detail : null
     throw new DocumentApiError(res.status, obj?.code ?? `HTTP_${res.status}`, obj?.message ?? res.statusText)
   }
-  return res.blob()
+  const degraded = parseExportDegraded(res.headers.get('X-PrismDoc-Export-Degraded'))
+  return { blob: await res.blob(), degraded }
 }

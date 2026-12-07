@@ -41,6 +41,21 @@ def test_to_model_path_folds_session_prefixes() -> None:
     assert to_model_path("project/readme.md") == "project/readme.md"
 
 
+def test_to_model_path_folds_absolute_workspace_paths() -> None:
+    """宿主绝对路径必须折叠，否则 60+ 字符路径会原样进入提示词。"""
+    abs_path = (
+        "/Users/json/.prismclaw/workspaces/web_b4464060b8654a4b8df9caadbb99b8ee/"
+        "default/sessions/web-b4464060b8654a4b8df9caadbb99b8ee-default-s-a8017054b5a41a57/"
+        "context_blocks/images/74fe67c501ae52b6/report_img_001.jpg"
+    )
+    assert to_model_path(abs_path) == (
+        "context_blocks/images/74fe67c501ae52b6/report_img_001.jpg"
+    )
+    assert to_model_path("/Users/json/.prismclaw/workspaces/u/default/.work/cache/a.png") == (
+        "project/.work/cache/a.png"
+    )
+
+
 def test_reextract_preserves_ocr_cache(tmp_path: Path) -> None:
     """内容未变时重抽取不重写图片——stat 指纹保持，OCR 缓存命中。"""
     rel = _save_image(tmp_path, "sessions/s1/inbox/a.docx", 1, ".png", b"png-v1")

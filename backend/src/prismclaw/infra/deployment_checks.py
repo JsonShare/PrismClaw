@@ -224,5 +224,5 @@ def validate_officecli(
                 f"（退出码 {probe_proc.returncode}，产出 {created} 不存在或为空）。"
                 f"命令：{command}\n沙箱输出：{tail}\n"
                 "若报 CoreCLR 0x8007000E，先查沙箱是否缺 /proc"
-                "（bwrap 的 _proc_mount_supported 探测参数必须与实际 wrap 一致）。"
+                "（bwrap 的 /proc 探测参数必须与实际 wrap 一致）。"
             )

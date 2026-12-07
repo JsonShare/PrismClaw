@@ -72,6 +72,7 @@ def create_app() -> FastAPI:
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type"],
+            expose_headers=["X-PrismDoc-Export-Degraded"],
         )
 
         app.include_router(auth_router)

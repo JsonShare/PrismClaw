@@ -40,72 +40,30 @@ category: 商事合同
 
    当阅读标题后结构真正模糊时（例如，标题为"协议"且未列出附件的文档），阅读正文的前两页以解决它——然后停止并路由。
 
-4. **运行 skill。** 完全遵循每个 skill 的工作流。如果适用多个 skills，按顺序运行它们并将输出集成到单个备忘录中——不要生成单独的备忘录。
+4. **运行 skill。** 完全遵循每个 skill 的工作流。如果适用多个 skills，按顺序运行它们，把结论合并成**一份** findings 数组，不要生成多份结论。
 
-5. **默认产出可落痕交付物。** 一次审查建立一个 audit job，按以下 job 化四步契约执行，避免同会话内二次审查互相覆盖。
+5. **提交结论并生成交付物。** 结论只能经 `submit_review_findings` 工具提交；
+   不要执行 bash、不要拼路径、不要手写 `findings.json`、不要调用 `present_files`。
+   起草过程中的工作稿与中间 JSON 一律写 `tool_results/`，不写 `outbox/`
+   （交付型运行中 outbox 由本工具独占，write/edit 直写会被拒）。
 
-   运行时由 bash 工具注入环境变量（CWD 恒为 session root）：`$PRISMCLAW_UPLOADS_DIR` = `inbox/`、`$PRISMCLAW_OUTBOX_DIR` = `outbox/`、`$PRISMCLAW_TOOL_RESULTS_DIR` = `tool_results/`。bash 工具每次调用是独立进程，shell 变量不跨调用保留；`audit_id` 必须由一次调用生成并回显，后续调用把它作为**字面量**替换进路径，禁止重新生成、禁止模型自行编造时间戳或路径。
+   工具参数：
 
-   `<来源名称>` 从任务文本读取，两种输入方式：
+   - `source_name`：任务文本的「来源名称」，含扩展名（文件模式为真实原件名，粘贴文本为 `粘贴合同.md`）。
+   - `findings`：第 4 步合并后的结论数组，字段契约、`anchor.quote` 唯一命中要求与四条硬规则以 `commercial-review-workflow` 的执行契约为准。
+   - `review`：立场 / 审查口径 / 合同类型 / 审阅人等留档参数。
 
-   - 文件模式：任务文本含 `输入方式：合同文件（Word / PDF）` 与 `来源名称：<文件名>`，`<来源名称>` 取真实文件名。
-   - 粘贴文本模式：任务文本含 `输入方式：粘贴文本` 与 `来源名称：粘贴合同.md`，`<来源名称>` 固定为 `粘贴合同.md`（粘贴文本已物化为 `inbox/粘贴合同.md`，走同一上传通道）。
+   工具内部生成 `audit_id`、校验 findings、写 `tool_results/<audit_id>/findings.json` 与
+   `apply_report.json`，并在 `outbox/<audit_id>/` 生成交付物，返回索引表。产物写入
+   `outbox/` 后自动进入右侧交付物面板，无需任何声明。
 
-   `<来源名称>` 含扩展名，用于 `--source`；`<产物stem>` 是它去掉最后一个扩展名（CLI 用 `Path(source).stem`），用于拼产物名与 present_files 路径。例：`采购合同.docx` → 产物 `采购合同_审阅修订版.docx`、`采购合同_审查意见书.md`，不带 `.docx` 在 stem 里。
+   交付物语义：Word 原件出原生审阅修订版（可接受/拒绝），PDF 原件出高亮 + 批注
+   卡片版（**非原生修订，无接受/拒绝**，须向用户说清），粘贴文本没有原件副本、
+   只出审查意见书。审查意见书始终产出；全部 finding 无法落痕时只出意见书。
 
-   **第 1 步：建立 audit job（一次 bash 调用）**
-
-   ```bash
-   AUDIT_ID="audit_$(date -u +%Y%m%dT%H%M%S)_$$" && mkdir -p "$PRISMCLAW_TOOL_RESULTS_DIR/$AUDIT_ID" "$PRISMCLAW_OUTBOX_DIR/$AUDIT_ID" && echo "$AUDIT_ID"
-   ```
-
-   `&&` 串联：任一步失败则整条命令非零退出、不回显 audit_id，此时不得继续。回显的 audit_id 必须原样用于后续所有路径。
-
-   **第 2 步：findings 唯一事实源**
-
-   审查结论写入 `$PRISMCLAW_TOOL_RESULTS_DIR/<AUDIT_ID>/findings.json`（`<AUDIT_ID>` 替换为回显值）。字段契约、`anchor.quote` 的唯一命中要求与四条硬规则，以 `commercial-review-workflow` 的输出契约 A 为准。
-
-   **第 3 步：生成交付物（一次 bash 调用）**
-
-   ```bash
-   python -m prismclaw.engine.toolkit.office.review_delivery \
-     --source   "$PRISMCLAW_UPLOADS_DIR/<来源名称>" \
-     --findings "$PRISMCLAW_TOOL_RESULTS_DIR/<AUDIT_ID>/findings.json" \
-     --outbox   "$PRISMCLAW_OUTBOX_DIR/<AUDIT_ID>" \
-     --report   "$PRISMCLAW_TOOL_RESULTS_DIR/<AUDIT_ID>/apply_report.json" \
-     --author   "PrismClaw 合同审查" \
-     && ls -1 "$PRISMCLAW_OUTBOX_DIR/<AUDIT_ID>"
-   ```
-
-   `&&` 串联是**必须的**：CLI 失败时 `ls` 不执行、整条命令非零退出，bash 工具据此返回错误；模型必须读取该错误并修正，不得进入第 4 步。绝不要用换行分隔——那会让 `ls` 的成功掩盖 CLI 的失败。
-
-   CLI 参数不变；`--outbox` 传 job 子目录；`apply_report.json` 写入 `--report` 指定路径；产物写入 `outbox/<AUDIT_ID>/`，中间报告写入 `tool_results/<AUDIT_ID>/`，原件只读。
-
-   **第 4 步：present_files（工具参数，不是 shell 命令）**
-
-   先用第 3 步的 `ls -1` 确认实际生成的文件，再调用 `present_files` **工具**（不是 shell 命令）。路径必须带 audit 子目录，`files` 只列真实存在的文件，不得声明不存在的路径：
-
-   文件 + docx + 有落痕：
-
-   ```
-   {"files":["outbox/<AUDIT_ID>/<产物stem>_审阅修订版.docx","outbox/<AUDIT_ID>/<产物stem>_审查意见书.md"]}
-   ```
-
-   文件 + pdf + 有落痕：
-
-   ```
-   {"files":["outbox/<AUDIT_ID>/<产物stem>_审阅批注版.pdf","outbox/<AUDIT_ID>/<产物stem>_审查意见书.md"]}
-   ```
-
-   全部无法落痕 / 粘贴文本：
-
-   ```
-   {"files":["outbox/<AUDIT_ID>/<产物stem>_审查意见书.md"]}
-   ```
-
-   其中审查意见书必然存在；修订版 / 批注版仅在文件模式且有 finding 成功落痕时才存在。文件模式产出可落痕交付物 + 意见书；粘贴文本模式没有原件副本，不生成修订版或批注版，只产出审查意见书，意见书逐条列建议与 `anchor.quote` 核对结果。
-
-   PDF 仅为批注版（高亮与便签），非原生修订（无接受/拒绝），必须向用户说清。Word 修订桥不生成批注，`comment` 类意见统一列于审查意见书。锚点无法定位的 finding 须跳过，并在审查意见书与对话索引中披露 skipped 数量及跳过项；全部 finding 均无法落痕时，只产出审查意见书。
+   工具返回错误时，按错误原因修正 findings 并**重新调用本工具**，不要改用其它方式
+   生成文件，也不要推测「缺少依赖」。对话只贴工具返回的索引表与跳过数量，
+   不复述长篇分析、不编造链接。
 
 6. **提供后续选项：**
    - 给业务负责人的利益相关者摘要

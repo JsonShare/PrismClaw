@@ -11,6 +11,7 @@ from prismclaw.schema.config import (
     DEFAULT_KEEP_RECENT_TOKENS,
     DEFAULT_THRESHOLD,
 )
+from prismclaw.schema.shared.model_path import to_model_path
 
 
 def _image_token_estimate() -> int:
@@ -145,19 +146,24 @@ def build_compaction(
 
 
 def extract_identifiers(text: str) -> set[str]:
-    """Extract physical identifiers (paths, UUIDs/Hashes) from text for immune preservation."""
-    identifiers = set()
-    # Match absolute paths
-    path_matches = re.finditer(r"(/(?:[\w.-]+/)*[\w.-]+\.\w+)", text)
-    for m in path_matches:
-        identifiers.add(m.group(1))
+    """Extract reusable identifiers from text for immune preservation.
 
-    # Match UUIDs/Hashes (8 to 64 hex chars bounded by word boundaries)
-    hash_matches = re.finditer(r"\b[0-9a-fA-F]{8,64}\b", text)
-    for m in hash_matches:
-        # filter out simple numbers
-        if not m.group(0).isdigit():
-            identifiers.add(m.group(0))
+    宿主绝对路径不再原样保留：先折叠成模型可解析的虚拟路径，无法折叠的
+    绝对路径直接丢弃。否则 60+ 字符的 workspace/session 路径（及其中的
+    uid、session 后缀哈希）会在每次压缩时被重新写回摘要，持续浪费 token。
+    """
+    identifiers: set[str] = set()
+    abs_path_re = re.compile(r"(/[^\s]+?\.[A-Za-z0-9]+)")
+    text_without_paths = abs_path_re.sub(" ", text)
+
+    for match in abs_path_re.finditer(text):
+        folded = to_model_path(match.group(1))
+        if not folded.startswith("/"):
+            identifiers.add(folded)
+
+    for match in re.finditer(r"\b[0-9a-fA-F]{8,64}\b", text_without_paths):
+        if not match.group(0).isdigit():
+            identifiers.add(match.group(0))
 
     return identifiers
 

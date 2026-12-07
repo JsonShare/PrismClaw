@@ -233,12 +233,19 @@ MCP 配置模型；运行期 `McpSettings` 由 `ConnectorRegistry.settings()` �
 生成（compose 的 `include` 不支持 glob，也没有服务自动发现能力）：产物是
 `deploy/mcp/compose.generated.yaml`（每个 MCP 一个独立容器，`profile: mcp`）、
 `deploy/mcp/deps.single.yaml`（app 的 `depends_on`）和
-`deploy/configs/mcp.json`（app 侧 streamable-http 连接器注册表，随整目录挂载进容器）。
+`deploy/configs/mcp.json`（app 侧 streamable-http 连接器注册表，作为文件覆盖挂载到 `/app/backend/configs/mcp.json`）。
 `make mcp-scan` 重生成，`make mcp-check` 做漂移校验。
 
 容器化规范：`python -m <pkg> --transport http --port <port>` + `GET /health` + `/mcp` 端点。
 stdio-only 的上游（`china-law-mcp` 的 vendor server）由 `china_law_mcp/bridge.py` 用
-mcp SDK 的 lowlevel `Server` 代理成 streamable-http，tools 列表与调用结果原样透传。
+mcp SDK 的 lowlevel `Server` 代理成 streamable-http。上游 import 后由自有
+`citation_router.install()` 包装工具，不修改 `vendor/`：中文数字条号与法律名
+先经 `citations.py` 做确定性解析，唯一命中真实文件后才改写 `read_law` 等工具的
+`path` 或将 `find_provision` 结果置顶；歧义和未收录返回候选/原因，不猜测路径。
+另注册 `resolve_citation` 供 Agent 显式解析引用；法律知识域当前经 `read_law`
+间接复用路径解析，尚未单独调用 `resolve_citation` 或结构化消费其失败状态，
+该错误映射属于后续验收项。普通检索、合法 canonical path 与其他法域请求应保持
+上游原行为（分页与错误契约仍需按 SDD 复核）。
 
 `web-search-mcp` 归属 compose 的 `mcp` profile，由两个变量组合出三种部署形态：
 

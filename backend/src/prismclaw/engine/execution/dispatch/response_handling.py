@@ -17,13 +17,15 @@ if TYPE_CHECKING:
     from prismclaw.schema.config.config import AgentRunConfig
     from prismclaw.schema.llm.types import LLMResponse
 
-NoToolAction = Literal["retry", "complete"]
+NoToolAction = Literal["retry", "finalize"]
 
 
-@dataclass
+@dataclass(frozen=True)
 class NoToolTurnDecision:
     action: NoToolAction
     classification: str
+    tools_available: bool
+    finalization_hint: Literal["budget_exhausted"] | None = None
 
 
 class _ResponseHandlingDeps(Protocol):
@@ -62,6 +64,7 @@ def decide_no_tool_turn(
     response: LLMResponse,
     config: AgentRunConfig,
     retry_counts: dict[str, int],
+    tools_available: bool,
     response_policy: TaskResponsePolicy | None = None,
 ) -> NoToolTurnDecision:
     classification = classify_turn(
@@ -69,14 +72,20 @@ def decide_no_tool_turn(
         tool_calls=response.tool_calls,
     )
     retry_limit = retry_limit_for(classification, config, response_policy)
+    retryable = classification in {"reasoning", "empty", "tool_markup"}
     should_retry = (
-        classification in {"reasoning", "empty", "tool_markup"}
+        retryable
+        and tools_available
         and retry_limit > 0
         and retry_counts.get(classification, 0) < retry_limit
     )
     return NoToolTurnDecision(
-        action="retry" if should_retry else "complete",
+        action="retry" if should_retry else "finalize",
         classification=classification,
+        tools_available=tools_available,
+        finalization_hint=(
+            "budget_exhausted" if not tools_available and retryable else None
+        ),
     )
 
 

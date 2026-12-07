@@ -37,6 +37,7 @@ _BASE_TOOL_NAMES = frozenset(
         "skill_search",
         "tool_search",
         "memory",
+        "submit_review_findings",
     }
 )
 
@@ -86,7 +87,6 @@ def _resolve(
 
 def test_four_tool_surface_sets_match_the_spec_exactly() -> None:
     assert EXPERT_MODE_TOOLS == _BASE_TOOL_NAMES
-    assert len(EXPERT_MODE_TOOLS) == 13
     assert frozenset({"sub_agent", "subagent_control"}) == TEAM_LEAD_TOOLS
     assert frozenset({"team_create", "team_delete"}) == DEFERRED_TEAM_TOOLS
 
@@ -153,9 +153,7 @@ def test_team_lead_deferred_unlock_and_member_surfaces() -> None:
     lead = _resolve(catalog, surface=_surface(team=True))
     assert set(lead.visible_tools_for_llm) == team_active
     assert set(lead.callable_tools) == team_active
-    assert len(lead.callable_tools) == 15
     assert set(lead.searchable_tools) == team_deferred
-    assert len(lead.searchable_tools) == 17
 
     unlocked = _resolve(
         catalog,
@@ -164,7 +162,6 @@ def test_team_lead_deferred_unlock_and_member_surfaces() -> None:
     )
     assert set(unlocked.visible_tools_for_llm) == team_deferred
     assert set(unlocked.callable_tools) == team_deferred
-    assert len(unlocked.callable_tools) == 17
 
     member = _resolve(catalog, surface=_surface(team=True), actor_identity="subagent")
     # memory 在白名单里但 visibility_scope="main_only"：子代理拿不到它。
@@ -172,7 +169,6 @@ def test_team_lead_deferred_unlock_and_member_surfaces() -> None:
     assert set(member.visible_tools_for_llm) == member_surface
     assert set(member.callable_tools) == member_surface
     assert set(member.searchable_tools) == member_surface
-    assert len(member.callable_tools) == 12
 
 
 def test_empty_whitelist_intersection_is_rejected_fail_closed() -> None:

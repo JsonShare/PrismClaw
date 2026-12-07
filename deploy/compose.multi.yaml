@@ -22,8 +22,8 @@
 #   - Runtime-Agent：default 档也断网（生产不允许工作区直连外网）
 #   - web-search-mcp：不部署（形态 B）或用对端地址；见 DEPLOY.md §2.2
 #
-# 运行期配置与单节点共用 deploy/configs/ 整目录挂载（模板在 deploy/templates/，
-# 由 deploy/scripts/init-configs.sh 生成），不再逐文件覆盖。
+# 运行期共享配置直接挂载 backend/configs；deploy/configs 只覆盖 server/infra 与 mcp.json。
+# 容器视角覆盖由 deploy/scripts/init-configs.sh 从同目录 *.example.yaml 生成。
 # 宿主机 nginx 参考配置：deploy/nginx/nginx.conf
 
 name: prismclaw
@@ -104,15 +104,15 @@ services:
     networks:
       - backend
 
-  runtime-agent-default:
-    # 生产形态：default 档同样断网（单节点形态允许联网便于本地联调）。
+  agent-standard:
+    # 生产形态：standard 档同样断网（单节点形态允许联网便于本地联调）。
     environment:
       PRISMCLAW_ALLOW_NET: "false"
     networks:
       - backend
     logging: *json-logging
 
-  runtime-agent-restricted:
+  agent-restricted:
     networks:
       - backend
     logging: *json-logging

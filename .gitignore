@@ -43,11 +43,13 @@ Thumbs.db
 # 首次部署：cp backend/configs/*.example.yaml 到同名 *.yaml 后填写实际值
 backend/configs/*.yaml
 !backend/configs/*.example.yaml
-# 运行期容器配置由 deploy/scripts/init-configs.sh 从模板生成，含真实值，不入库。
+# deploy/configs 只保存容器视角覆盖（server/infra）与生成物 mcp.json；
+# 共享配置直接使用 backend/configs，不再复制。正式覆盖文件含真实值，不入库。
 # bind 源缺失时 Docker 会建成 root 空目录、app 启动即失败，
 # 故两个 app compose 文件都用 create_host_path: false 关闭自动建目录。
-# deploy/configs/mcp.json 是生成器产物（不含密钥），仍入库。
+# deploy/configs/*.example.yaml 与 mcp.json 是脱敏示例/生成物，仍入库。
 deploy/configs/*.yaml
+!deploy/configs/*.example.yaml
 deploy/.env
 mcp_servers/web-search-mcp/.env
 
@@ -94,3 +96,5 @@ frontend/test-results/
 .bash_state
 .extracted/
 /.tmp-pytest/
+
+deploy/dist/

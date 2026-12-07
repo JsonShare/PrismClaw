@@ -165,22 +165,34 @@ class Store:
     读写可并发）。
     """
 
-    def __init__(self, db_path: Path, repo: Path | None = None) -> None:
+    def __init__(
+        self, db_path: Path, repo: Path | None = None, *, read_only: bool = False
+    ) -> None:
         self.db_path = db_path
         # 语料仓库路径：`lines()` 需要读原文。默认由 db 路径推导
         # （`<语料根>/../law-fts/law-fts.db` → `<语料根>`）。
         self._repo = repo or (db_path.parent.parent / "china-law")
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.con = sqlite3.connect(db_path, check_same_thread=False)
-        self.con.execute("PRAGMA journal_mode=WAL")
-        self.con.execute("PRAGMA synchronous=NORMAL")
-        self.con.executescript(SCHEMA)
-        self._ensure_schema()
+        if read_only:
+            # 只读 bind mount 下 SQLite 无法创建 -shm/-wal：实测没有这两个文件时
+            # 默认连接与 mode=ro 都报 "unable to open database file"，只有
+            # immutable=1 能按静态快照直接读主库。代价是忽略未 checkpoint 的
+            # WAL——索引是离线构建完成的静态产物，语义上正是快照。
+            self.con = sqlite3.connect(
+                f"file:{db_path}?immutable=1", uri=True, check_same_thread=False
+            )
+            self._ensure_schema(read_only=True)
+        else:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            self.con = sqlite3.connect(db_path, check_same_thread=False)
+            self.con.execute("PRAGMA journal_mode=WAL")
+            self.con.execute("PRAGMA synchronous=NORMAL")
+            self.con.executescript(SCHEMA)
+            self._ensure_schema()
         # 含分隔符查询的验证结果缓存，见 `_match_phrase`。
         # OrderedDict 用于 LRU（vendor 一次查询连调三次，命中即省 2.7s × 2）。
         self._phrase_cache: OrderedDict[tuple[str, str | None], list[str]] = OrderedDict()
 
-    def _ensure_schema(self) -> None:
+    def _ensure_schema(self, *, read_only: bool = False) -> None:
         """校验列布局版本，拒绝在旧索引上继续读写。
 
         旧索引（schema 1，只有 `bg` 列）的 `fts` 是虚拟表，SQLite 不支持
@@ -193,12 +205,18 @@ class Store:
             # 全新库，或旧库没有版本标记：看 fts 实际有没有 uni 列
             cols = {r[1] for r in self.con.execute("PRAGMA table_info(fts)")}
             if "uni" in cols:
-                self.set_state("schema", SCHEMA_VERSION)
+                if not read_only:
+                    self.set_state("schema", SCHEMA_VERSION)
                 return
             if self.file_count() > 0:
                 raise RuntimeError(
                     f"索引是旧版本（缺少 uni 列），无法原地升级：{self.db_path}\n"
                     "  请重新构建：python -m china_law_mcp.index.build --rebuild"
+                )
+            if read_only:
+                raise RuntimeError(
+                    f"索引未初始化，只读模式下无法建表：{self.db_path}\n"
+                    "  请先在宿主机构建索引"
                 )
             # 空库但表已按新 schema 建好（上面的 executescript 不会重建已存在的表）
             self.con.execute("DROP TABLE IF EXISTS fts")

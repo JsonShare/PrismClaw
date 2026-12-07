@@ -128,6 +128,31 @@ def test_unknown_skill_is_not_in_scope() -> None:
     assert "skill_not_in_scope:unknown" in res.content[0].text
 
 
+def test_expert_package_name_returns_visible_skill_candidates() -> None:
+    res = _activate(
+        "contract-law",
+        frozenset({"contract-law"}),
+        name="commercial-review-workflow",
+        request_name="contract-law",
+    )
+    text = res.content[0].text
+    assert res.is_error
+    assert "skill_not_in_scope:contract-law" in text
+    assert "contract-law 是专家包，不是技能名" in text
+    assert "contract-law:commercial-review-workflow" in text
+
+
+def test_model_can_activate_with_qualified_id() -> None:
+    res = _activate(
+        "contract-law",
+        frozenset({"contract-law"}),
+        name="commercial-review-workflow",
+        request_name="contract-law:commercial-review-workflow",
+    )
+    assert not res.is_error, res.content[0].text
+    assert "commercial-review-workflow" in res.content[0].text
+
+
 def test_deploy_disabled_skill_is_not_model_activatable() -> None:
     res = _activate(None, frozenset(), disabled=True)
     assert res.is_error

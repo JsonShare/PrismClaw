@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import logging
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.schema.llm.types import LLMClient
+from prismclaw.schema.shared.utils import file_reference_text as _file_reference_text
 from prismclaw.schema.storage.storage_types import SessionStore
 
 if TYPE_CHECKING:
@@ -26,20 +26,6 @@ logger = logging.getLogger(__name__)
 # ══════════════════════════════════════════════════════════════════
 
 _IMAGE_PLACEHOLDER = "[图片]"
-_FILE_PLACEHOLDER = "[附件]"
-
-
-def _file_reference_text(
-    path: str,
-    *,
-    name: str | None = None,
-    mime_type: str | None = None,
-) -> str:
-    display_name = (name or "").strip() or Path(path).name or "file"
-    parts = [f"{_FILE_PLACEHOLDER} {display_name}", f"({path})"]
-    if mime_type:
-        parts.append(f"[{mime_type}]")
-    return " ".join(parts)
 
 
 def _extract_text_from_content(content: object) -> str:

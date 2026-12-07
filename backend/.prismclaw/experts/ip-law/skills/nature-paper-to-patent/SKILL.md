@@ -100,7 +100,7 @@ For formal application packages, populate the structured draft described in
 
 ```bash
 python scripts/validate_patent_draft.py draft.json
-python scripts/build_patent_package.py draft.json --output-dir outputs --prefix patent
+python scripts/build_patent_package.py draft.json --output-dir outbox --prefix patent
 ```
 
 Resolve all validation `ERROR` findings. Review every `WARNING` against the

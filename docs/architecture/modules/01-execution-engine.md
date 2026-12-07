@@ -242,7 +242,6 @@ execute_tool_calls_for_turn()
 **`RunStateMachine`**（`state_machine.py`）封装 RunState 操作：
 - `retry_counts_view()` — 重试计数视图
 - `record_retry()` — 记录重试
-- `reset_retry_state()` — 重置重试状态
 - `load_tool_loop_state()` — 加载工具循环状态
 - `update_tool_loop_state()` — 写回工具循环状态
 
@@ -363,6 +362,8 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | `$PRISMCLAW_WORKSPACE` / `$PRISMCLAW_OUTBOX_DIR` / `$PRISMCLAW_UPLOADS_DIR` | 不是引擎替换，而是写给模型看的 bash 环境变量契约 | 仅在 `workspace_path` 与 `session_id` 同时存在时输出 |
 
 结论：没有 Jinja / `{{ }}` 模板；系统提示正文不做占位符替换，所有变量由 Python 函数拼接；`${...}` 只处理 4 个路径变量（`PRISMCLAW_PLUGIN_ROOT` / `PRISMCLAW_PLUGIN_DATA` / `PRISMCLAW_USER_HOME` / `SKILL_DIR`）。
+
+**本轮附件引用目录**：`route_attachments_for_turn()` 对已通过工作区边界校验的文件生成 `AttachmentRef`（`ref_id`、工作区相对 `path`、模型可读 `model_path`、文件名、来源类型），经 `RunPreparer` 注入 `ToolContext.attachment_refs`。当前会话路径折叠为 `inbox/...`；跨会话路径保留 `sessions/<sid>/...`，读取仍由 `WorkspaceResolver` 授权。`inbox/.refs/` 只在文件复制接口实际执行后存在，不是会话标准子目录；提示只列出本轮真实引用，不让模型主动探测。需要精确选择原件的工具（如 `submit_review_findings`）优先消费 `source_ref`，文件名仅在唯一匹配时可用，同名多候选必须返回歧义。
 
 **失败与降级**
 

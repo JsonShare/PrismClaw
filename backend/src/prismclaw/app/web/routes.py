@@ -26,7 +26,6 @@ from prismclaw.app.web.routers.experts import (
     ExpertStateResponse,
     experts_router,
     get_expert_registries,
-    raise_expert_http_error,
 )
 from prismclaw.app.web.routers.files import files_router
 from prismclaw.app.web.routers.notifications import notifications_router
@@ -723,7 +722,24 @@ async def create_session(
                 capability_policy_registry=states,
             )
         except ExpertError as exc:
-            raise_expert_http_error(exc)
+            # 推荐项 recommended-queries.json 的 expertId 由域子包自维护，可能指向
+            # 未部署 / 已禁用 / 拼错的专家。建会话时若直接抛错会导致首条消息发不出；
+            # 此处降级为标准模式（不选中专家），与前端「传错则不选」的兜底一致。
+            # 审计/事件已在 select_session_expert 内部落账（UNAVAILABLE 分支）。
+            logger.info(
+                "create_session_expert_fallback_standard_mode",
+                extra={
+                    "session_id": session_id,
+                    "requested_expert_id": body.expert_id,
+                    "code": str(exc.code),
+                },
+            )
+            state = await get_session_expert_state(
+                session_id,
+                session_store=store,
+                expert_registry=builtin,
+                capability_policy_registry=states,
+            )
     return CreateSessionResponse(
         session_id=session_id,
         expert_state=ExpertStateResponse.model_validate(state),

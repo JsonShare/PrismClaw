@@ -244,7 +244,7 @@ a{color:inherit;text-decoration:none}
 /* 人体图 · 全身示意 + 病灶标注（男女两套 × 亮暗两套，同一时刻只显示一张） */
 .figure-card{--map-w:220px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
   padding:var(--s5) var(--s5)}
-.bodymap{position:relative;width:var(--map-w);margin:0 auto}
+.bodymap{position:relative;width:var(--map-w);min-height:500px;margin:0 auto}
 .bodymap .bmap{display:none;width:100%;height:auto}
 .figure-card[data-sex="male"] .bmap--male.bmap--light{display:block}
 .figure-card[data-sex="female"] .bmap--female.bmap--light{display:block}

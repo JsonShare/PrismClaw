@@ -5,7 +5,7 @@
 依赖 python-pptx（见仓库根目录 requirements.txt）。
 
 用法:
-  python pptx_to_md.py --input review.pptx --output outputs/case/review.md
+  python pptx_to_md.py --input review.pptx --output outbox/case/review.md
   python pptx_to_md.py -i a.pptx -o b/out.md --media-dir b/slide_images
 
 默认图片目录：与输出 .md 同级的「{md 文件名}_media/」。

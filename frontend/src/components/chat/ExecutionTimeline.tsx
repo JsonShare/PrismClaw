@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, ChevronDown, Snowflake, Sparkles } from 'lucide-react'
 import { StepDetailList } from './StepDetailList'
 import { useCompletingTransition } from '../../hooks/chat/useCompletingTransition'
@@ -64,6 +64,25 @@ function DoneEntry() {
   )
 }
 
+/* ─── 运行中定高窗口 ───────────────────────────────────────────────────
+ * 默认露出 3 行半（行高 22px + 行距 mt-4 = 1rem，与 StepDetailList 的行几何一致），
+ * 超出部分在窗口内滚动：长执行过程不再把正文顶出视口。
+ * 3.5 行 = 22 * 3.5 + 1rem * 3（三段行距：r1-r2 / r2-r3 / r3-r4）
+ * 行距用 rem 而非写死 px，跟随根字号（本项目 14px）自动对齐 mt-4。
+ * ────────────────────────────────────────────────────────────────────── */
+const STEPS_WINDOW_MAX_H = 'calc(22px * 3.5 + 1rem * 3)'
+
+/** 向上找最近的可滚动祖先（聊天页即虚拟列表滚动容器） */
+function findScrollParent(el: HTMLElement | null): HTMLElement | null {
+  let p = el?.parentElement ?? null
+  while (p) {
+    const style = getComputedStyle(p).overflowY
+    if ((style === 'auto' || style === 'scroll') && p.scrollHeight > p.clientHeight) return p
+    p = p.parentElement
+  }
+  return null
+}
+
 export default function ExecutionTimeline({
   nodes,
   weight,
@@ -84,15 +103,41 @@ export default function ExecutionTimeline({
   const [userOpen, setUserOpen] = useState(!!isExecuting)
   const prevExecutingRef = useRef(false)
 
+  // 运行中定高窗口：新步骤追加时贴底跟随，用户手动上滚查看历史则暂停跟随
+  // （滚回底部自动恢复）。
+  const stepsWindowRef = useRef<HTMLDivElement | null>(null)
+  const stepsFollowRef = useRef(true)
+  const handleStepsScroll = () => {
+    const el = stepsWindowRef.current
+    if (!el) return
+    stepsFollowRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+  }
+
+  // 执行完成整体折叠时补偿滚动：折叠前记录时间线底部在滚动容器视口中的位置，
+  // 折叠提交后按位移反补，保证折叠区下方正文首段不跳。
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const collapseAnchorRef = useRef<{ scroller: HTMLElement; bottom: number } | null>(null)
+
   useEffect(() => {
     const prev = prevExecutingRef.current
     const exec = !!isExecuting
     if (exec && !prev) {
-      // 新一轮开始：重置为展开（展示执行过程）
+      // 新一轮开始：重置为展开（展示执行过程），窗口恢复贴底跟随
       wasOpenRef.current = false
+      stepsFollowRef.current = true
       setUserOpen(true)
     } else if (!exec && prev) {
-      // 执行完成：自动折叠（收起整个思考执行区域）
+      // 执行完成：自动折叠（收起整个思考执行区域）。仅当折叠前确实展开时
+      // 才记录锚点——若用户在运行中已手动收起，本次 setUserOpen 不会引起
+      // 重排，锚点会滞留到下次手动展开时才被消费，造成误滚动。
+      const openBeforeCollapse = wasOpenRef.current ? userOpen : true
+      if (openBeforeCollapse) {
+        const root = rootRef.current
+        const scroller = findScrollParent(root)
+        if (root && scroller) {
+          collapseAnchorRef.current = { scroller, bottom: root.getBoundingClientRect().bottom }
+        }
+      }
       wasOpenRef.current = true
       setUserOpen(false)
     }
@@ -100,6 +145,20 @@ export default function ExecutionTimeline({
   }, [isExecuting])
 
   const effectiveOpen = wasOpenRef.current ? userOpen : true
+
+  // 折叠提交后（浏览器绘制前）按位移反补滚动：折叠区下方内容留在原位。
+  useLayoutEffect(() => {
+    const anchor = collapseAnchorRef.current
+    if (!anchor) return
+    collapseAnchorRef.current = null
+    const root = rootRef.current
+    if (!root) return
+    const rect = root.getBoundingClientRect()
+    const delta = rect.bottom - anchor.bottom
+    // 时间线已整体滚出视口上方时不补偿，避免把无关内容拽回视野
+    if (Math.abs(delta) < 1 || rect.bottom < 0) return
+    anchor.scroller.scrollTop += delta
+  }, [effectiveOpen])
 
   // 把 orphan_operations 的 iterations 并入其前置 step，消除「未归组操作」卡片。
   // 用浅拷贝替换而非原地 mutate —— nodes 来自 store，直接改写共享对象会在
@@ -134,6 +193,15 @@ export default function ExecutionTimeline({
   // rows/summary 在 L1 和 L2 都需要，提前计算
   const rows = useMemo(() => buildStepRows(displayNodes), [displayNodes])
   const summary = useMemo(() => buildTimelineSummary(rows), [rows])
+
+  // 新步骤追加 / L1 重新挂载 → 定高窗口贴底（用户已手动上滚时不打扰，等其滚回底部恢复跟随）。
+  // 挂载贴底由 ref 回调负责：L1↔L2 切换是不同 DOM 分支，节点重建时 scrollTop 归零，
+  // 只靠 rows.length 依赖无法在「上一轮手动展开过」的情况下触发。
+  useEffect(() => {
+    const el = stepsWindowRef.current
+    if (!el || !stepsFollowRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [rows.length])
 
   const toggleOpen = () => {
     wasOpenRef.current = true
@@ -172,17 +240,29 @@ export default function ExecutionTimeline({
     if (rows.length === 0) return null
     const completed = transition === 'completing'
     return (
-      <div className={`px-1 ${light ? 'mb-3' : (className ?? '')} animate-in fade-in slide-in-from-top-1 duration-300`}>
+      <div ref={rootRef} className={`px-1 ${light ? 'mb-3' : (className ?? '')} animate-in fade-in slide-in-from-top-1 duration-300`}>
         {/* 标题与展开内容共享左边界（与 L2 分支一致，不可加左内边距）。
             若此处加 pl-1：header 图标列相对 StepDetailList 的行图标列右移 4px，
             且 L1→L2 切换时标题会横向跳动——正是「图标没对齐」的成因。 */}
         <div>{renderHeader()}</div>
         {effectiveOpen && (
           <div className="mt-0.5 animate-in fade-in duration-200">
-            <StepDetailList
-              nodes={displayNodes}
-              isStreaming={isExecuting}
-            />
+            {/* 运行中定高窗口：默认露出 3 行半，超出窗口内滚动（状态行常驻窗口下方） */}
+            <div
+              ref={(el) => {
+                stepsWindowRef.current = el
+                // 窗口（重新）挂载即贴底：新一轮执行时从头滚起没有意义
+                if (el && stepsFollowRef.current) el.scrollTop = el.scrollHeight
+              }}
+              onScroll={handleStepsScroll}
+              className="overflow-y-auto overscroll-contain no-scrollbar"
+              style={{ maxHeight: STEPS_WINDOW_MAX_H }}
+            >
+              <StepDetailList
+                nodes={displayNodes}
+                isStreaming={isExecuting}
+              />
+            </div>
             {/* 底部常驻状态行：执行中显示秒表；完成时灰色勾 + 「执行完成」（设计图标准，无耗时） */}
             <div className="flex items-start gap-4 mt-4 animate-in fade-in duration-300">
               <div className="relative shrink-0 w-4">
@@ -235,7 +315,7 @@ export default function ExecutionTimeline({
   // animate-in，执行过程区域会从 opacity 0 起播、约 180ms 淡回——即用户看到
   // 的「执行完闪一下」。入场动画只属于 L1（执行过程真正出现的那一刻）。
   return (
-    <div className={`px-1 ${light ? 'mb-3' : (className ?? '')}`}>
+    <div ref={rootRef} className={`px-1 ${light ? 'mb-3' : (className ?? '')}`}>
       {/* 标题与展开内容共享左边界（StepDetailList 无内部 pl-1） */}
       <div>
         {renderHeader()}

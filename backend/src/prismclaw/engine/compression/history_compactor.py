@@ -167,7 +167,7 @@ class HistoryCompactor:
         base_summary = summary
         if identifiers:
             summary += "\n\n==== 已保留的技术标识符 ====\n"
-            summary += "（请直接使用这些精确路径与哈希继续工作，不要再重复检索）\n"
+            summary += "（请直接使用这些虚拟路径与哈希继续工作，不要再重复检索）\n"
             for ident in sorted(identifiers):
                 summary += f"- {ident}\n"
 

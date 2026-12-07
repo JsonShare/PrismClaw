@@ -123,7 +123,7 @@ docker compose exec postgres pg_dump -U postgres prismclaw > backup.sql     # �
 
 - 首次启动自动建表、自动创建管理员（bootstrap 环境变量）；扩展只在空数据卷上由 initdb 创建
 - 前端静态资源由 web 镜像提供（PC `/`、H5 `/m/`），应用后端不再托管 SPA
-- 容器配置收敛在 `deploy/configs/`（整目录只读挂载）+ `deploy/.env`（密钥），复制一套即可交付新客户；本地开发仍用 `backend/configs/*.example.yaml`
+- 共享配置以 `backend/configs/` 为唯一来源并直接只读挂载；`deploy/configs/` 只保存容器视角的 `server/infra` 覆盖与 `mcp.json`，`deploy/.env` 保存部署密钥
 - 领域通过 `deploy/.env` 的 `PRISMCLAW_DOMAINS` 裁剪，web 与 app 镜像拿到同一个值
 
 完整步骤见 [DEPLOY.md](../../deploy/DEPLOY.md)。

@@ -170,3 +170,7 @@ class RunState(BaseModel):
     compression_state: CompressionState = Field(default_factory=CompressionState)
     active_tool_call_id: str | None = None
     approval_pending: bool = False
+
+    def reset_retry_state(self) -> None:
+        """新用户轮次起点：用全新的 RetryState 替换旧计数，不留任何残留。"""
+        self.retry_state = RetryState()

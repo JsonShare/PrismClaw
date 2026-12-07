@@ -37,7 +37,6 @@ class LoopRuntime:
     tool_loop_state: Any = None
     run_state: Any = None
     initial_task_spec: Any = None
-    retry_counts: Any = None
     response_policy: Any = None
     pipeline: Any = None
     tool_ctx: Any = None
@@ -151,8 +150,6 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
         rt.pipeline = PreRequestPipeline()
     if rt.tool_loop_state is None:
         rt.tool_loop_state = rt.state_machine.load_tool_loop_state()
-    if rt.retry_counts is None:
-        rt.retry_counts = rt.state_machine.retry_counts_view()
 
     rt.completion_config = rt.deps.config.control
     rt.completion_state = CompletionState(contract=None, contract_resolved=False)

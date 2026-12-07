@@ -16,6 +16,7 @@ from typing import Any
 
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.session.types import CompactionEntry, SessionTree
+from prismclaw.schema.shared.model_path import to_model_path
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ def build_file_reinjection_messages(
         content = _read_file(file_path)
         if content is None:
             continue
+        display_path = to_model_path(file_path)
         file_lines = content.count("\n") + 1
         tokens = estimate_tokens(content)
         if tokens > file_tokens:
@@ -80,7 +82,7 @@ def build_file_reinjection_messages(
             tail = content[-tail_chars:] if len(content) > tail_chars else ""
 
             parts = [
-                f"[压缩后重新注入文件：{file_path}]",
+                f"[压缩后重新注入文件：{display_path}]",
                 f"[完整文件：{len(content)} 字符，磁盘上共 {file_lines} 行]",
                 f"[预览：头部 {len(head)} 字符，尾部 {len(tail)} 字符]",
                 "",
@@ -102,13 +104,13 @@ def build_file_reinjection_messages(
                     "",
                     f"[如需读取特定片段：请用 read 工具并传入 offset/limit 参数，"
                     f"或用 grep 检索模式。"
-                    f'示例：read(file_path="{file_path}", offset=100, limit=50)]',
+                    f'示例：read(file_path="{display_path}", offset=100, limit=50)]',
                 ]
             )
             body = "\n".join(parts)
             tokens = file_tokens
         else:
-            body = f"[压缩后重新注入文件：{file_path}]\n\n{content}"
+            body = f"[压缩后重新注入文件：{display_path}]\n\n{content}"
         if used + tokens > global_tokens:
             break
         messages.append({"role": "user", "content": body})

@@ -187,6 +187,7 @@ def test_read_image_formats_dispatch_to_vision_branch(tmp_path, monkeypatch):
         return text_result(call_id, "vision text")
 
     monkeypatch.setattr(read_image_mod, "read_image_branch", _fake_branch)
+    (tmp_path / "pic.png").write_bytes(b"png")
 
     result = _run_read(
         _make_read_tool(),
@@ -205,6 +206,7 @@ def test_read_legacy_office_formats_blocked(tmp_path):
     .xls 不在其中：旧式 xls 表格可由 xlrd 直读，走文档分支。
     """
     for ext in (".doc", ".ppt"):
+        (tmp_path / f"old{ext}").write_bytes(b"legacy office")
         result = _run_read(_make_read_tool(), {"file_path": f"old{ext}"}, _make_read_ctx(tmp_path))
         assert result.is_error, ext
         assert "旧式二进制 Office 格式" in _text_of(result), ext

@@ -126,20 +126,67 @@ def test_classify_marks_markup_only_turn_as_tool_markup():
     assert classify_turn(text=REAL_DSML, tool_calls=[{"id": "c1"}]) == "ok"
 
 
-def test_markup_turn_is_retried_then_exhausted():
+def test_markup_turn_retries_then_finalizes_when_tools_available() -> None:
+    """工具仍可用：先重试纠偏，额度用尽后 finalize 且不带阶段终态提示。"""
     response = SimpleNamespace(text=REAL_DSML, tool_calls=[])
     config = SimpleNamespace(retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1))
 
-    first = decide_no_tool_turn(response=response, config=config, retry_counts={"tool_markup": 0})
+    first = decide_no_tool_turn(
+        response=response,
+        config=config,
+        retry_counts={"tool_markup": 0},
+        tools_available=True,
+    )
     assert first.classification == "tool_markup"
     assert first.action == "retry"
+    assert first.finalization_hint is None
 
-    second = decide_no_tool_turn(response=response, config=config, retry_counts={"tool_markup": 1})
-    assert second.action == "complete"
+    second = decide_no_tool_turn(
+        response=response,
+        config=config,
+        retry_counts={"tool_markup": 1},
+        tools_available=True,
+    )
+    assert second.action == "finalize"
+    assert second.finalization_hint is None
+
+
+def test_markup_turn_finalizes_immediately_when_tools_frozen() -> None:
+    """工具面已冻结：没有重试价值，直接 finalize 并交内核走预算终态。"""
+    response = SimpleNamespace(text=REAL_DSML, tool_calls=[])
+    config = SimpleNamespace(retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1))
+
+    decision = decide_no_tool_turn(
+        response=response,
+        config=config,
+        retry_counts={"tool_markup": 0},
+        tools_available=False,
+    )
+    assert decision.classification == "tool_markup"
+    assert decision.tools_available is False
+    assert decision.action == "finalize"
+    assert decision.finalization_hint == "budget_exhausted"
+
+
+def test_ok_classification_produces_no_finalization_hint() -> None:
+    """有实质正文的回合不是可重试分类，即使工具冻结也不产出阶段终态提示。"""
+    response = SimpleNamespace(text="已生成页面，这是给用户的实质答复。", tool_calls=[])
+    config = SimpleNamespace(retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1))
+
+    decision = decide_no_tool_turn(
+        response=response,
+        config=config,
+        retry_counts={},
+        tools_available=False,
+    )
+    assert decision.classification == "ok"
+    assert decision.action == "finalize"
+    assert decision.finalization_hint is None
 
 
 def test_retry_limit_defaults_to_empty_limit():
     config = SimpleNamespace(retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1))
+    # 无 task_profile 时文本化工具调用与空答复同族，共享空答复额度。
     assert retry_limit_for("tool_markup", config, None) == 1
 
 

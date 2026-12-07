@@ -53,6 +53,9 @@ class RunRequest:
     recovery_reason: str | None = None
     # 用户指定技能（可多个，首轮前逐个激活）
     designated_skills: list[str] = field(default_factory=list)
+    # 本 run 的交付契约名：RunPreparer 从已解析的技能 manifest 收集并校验。
+    # 空元组 = 普通问答，终态门禁完全不触发。
+    delivery_contracts: tuple[str, ...] = ()
     # §4.10 动态层：任务级技能路由结果（top-3 候选，仅提示不激活）。
     # 仅 TaskSpec 新建回合（非确认回合）由 _apply_fresh_governance_fields 写入；
     # RunRequest 是 run 级生命周期，确认回合/延续轮不触发路由，天然无残留。

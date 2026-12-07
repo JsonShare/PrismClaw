@@ -9,6 +9,13 @@ BACKEND_PORT="${PRISMCLAW_PORT:-8000}"
 PC_PORT="${PC_PORT:-5173}"
 MOBILE_PORT="${MOBILE_PORT:-10086}"
 LAW_MCP_PORT="${LAW_MCP_PORT:-9003}"
+WEB_SEARCH_MCP_PORT="${WEB_SEARCH_MCP_PORT:-9002}"
+LIGHTRAG_MCP_PORT="${LIGHTRAG_MCP_PORT:-9004}"
+# 本地 dev 的 HTTP MCP 走 streamable-http（与生产一致），HTTP 分支 token
+# fail-closed：token 为空时服务返 503。本地给固定开发值，生产用 deploy/.env 强随机值。
+WEB_SEARCH_MCP_TOKEN="${WEB_SEARCH_MCP_TOKEN:-local-dev-web-search-token}"
+LIGHTRAG_MCP_TOKEN="${LIGHTRAG_MCP_TOKEN:-local-dev-lightrag-token}"
+export WEB_SEARCH_MCP_TOKEN LIGHTRAG_MCP_TOKEN
 
 RUN_DIR="$PROJECT_ROOT/logs/app"
 mkdir -p "$RUN_DIR"

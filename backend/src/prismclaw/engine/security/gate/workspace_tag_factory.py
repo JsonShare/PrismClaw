@@ -6,7 +6,7 @@
 避免同一份配置在不同地方各读一遍、各自漂移。
 
 **为什么 template_id 由 sandbox_tier 推导，而不是独立配置**：
-两者独立配置必然出现 ``tier=strict`` 但 ``template=default-v1`` 这类错配——
+两者独立配置必然出现 ``tier=strict`` 但 ``template=standard-v1`` 这类错配——
 工作区声称断网，请求却被路由到允许联网的容器。推导关系集中在
 :data:`TIER_TO_TEMPLATE`，要改只改一处。
 """
@@ -27,11 +27,11 @@ __all__ = [
     "serialize_workspace_tag",
 ]
 
-# 档位 → 容器模板。TIGHT 与 STANDARD 共用 default 容器：两者的差异体现在
+# 档位 → 容器模板。TIGHT 与 STANDARD 共用 standard 容器：两者的差异体现在
 # bwrap 参数与 RuleGate 规则上，不需要独立镜像。
 TIER_TO_TEMPLATE: dict[SandboxTier, str] = {
-    SandboxTier.STANDARD: "default-v1",
-    SandboxTier.TIGHT: "default-v1",
+    SandboxTier.STANDARD: "standard-v1",
+    SandboxTier.TIGHT: "standard-v1",
     SandboxTier.STRICT: "restricted-v1",
 }
 

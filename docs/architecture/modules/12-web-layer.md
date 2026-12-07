@@ -522,25 +522,39 @@ POST /files/upload
 
 ### 合同审查最终交付物的落点与边界
 
-确定性产物生成不属于业务域，也不属于本层 HTTP/WS 路由：它位于 `engine/toolkit/office/review_delivery.py`，由会话内技能通过 `bash` 调用 CLI 执行，产物写入会话 `outbox/<audit_id>/`。
+交付型技能在 SKILL.md frontmatter 声明 `delivery_contract`；引擎在 run 启动时解析契约名写入 `RunRequest.delivery_contracts`，终态由本层做结果导向门禁。业务域、HTTP/WS 路由与技能正文都不参与产物生成。
 
 ```text
-上传原件（inbox/，只读）
-  → 一次审查一个 audit job；粘贴文本只出意见书
-  → 技能审查，输出 tool_results/<audit_id>/findings.json
-  → CLI 解析锚点并在原件副本上落痕
-  → outbox/<audit_id>/<原件名>_审阅修订版.docx / _审阅批注版.pdf / _审查意见书.md
-  → present_files 声明 → event:outbox → 右侧交付物面板
+技能声明 delivery_contract
+  → RunPreparer 收集契约名 → RunRequest.delivery_contracts
+  → 模型调用 submit_review_findings（唯一结论入口）
+  → 工具内部生成 audit_id / 校验 findings / 生成 outbox/<audit_id>/ 产物
+  → ArtifactScanner 增量扫描 → event:outbox → 右侧交付物面板
+  → chat.done 之前校验必需产物；不满足则 SERVER_ERROR(code=delivery_missing)
 ```
 
 边界：
 
-1. **域不产产物**：`frontend/subpackages/legal/` 只做内容收集、参数组装与 handoff，不生成 Word/PDF、不建结果页、不轮询、不导出。
-2. **原件只读**：CLI 以字节读入原件，产出后校验 SHA-256 未变；产物写 `outbox/<audit_id>/`，中间报告写 `tool_results/<audit_id>/`。
-3. **不声明半成品**：`present_files` 的 `files` 只列出 `outbox/<audit_id>/` 中已存在的文件；全部 finding 无法落痕时只产出审查意见书。本层对不存在路径按 `is_file()` 过滤。
-4. **不进 PrismDoc 实体链**：产物为 `.docx`/`.pdf`/`.md`，不写 `.pdoc`，不触发 `materialize_prismdoc`。
-5. **Word 与 PDF 语义不等价**：`.docx` 是原生修订（`w:ins`/`w:del`，可接受/拒绝）；`.pdf` 仅为高亮 + 便签批注，无原生修订语义，必须向用户说明。
-6. **输入形式不写死**：文件模式落痕，粘贴文本模式只出意见书；audit_id 由 shell 真实环境生成并回显，不由模型编造时间戳。
+1. **域不产产物**：`frontend/subpackages/legal/` 只做内容收集、参数组装与 handoff，不生成 Word/PDF、不建结果页、不轮询、不导出；任务文本带参数、来源名称与用户可见的交付期望（按输入方式派生，意见书为必需项），不代写工具编排与模型输出格式。
+2. **判断与执行分离**：LLM 只提交结构化 findings；`engine/toolkit/office/` 的 `submit_review_findings` 与 `review_delivery.deliver()` 负责锚点解析与落痕，原件以字节只读读入，产出后校验 SHA-256 未变。
+3. **结果导向门禁**：门禁只认本轮 `outbox/` 增量是否满足 `DeliveryContract.required_artifacts`（审查意见书为必需项），不认「是否调用过某工具」、不认模型声明；上一轮已存在的产物不计入本轮增量。
+4. **失败显式化**：无交付型技能的普通问答门禁完全不触发；契约未满足时发 `SERVER_ERROR(code=delivery_missing)`、`chat.done.aborted=true`，不发 `event:outbox`。`final_message` 置空仅影响 WS 帧（前端不消费，定稿正文来自 `sync` 的会话树投影），**不能撤回已落库的终态轮文本**；失败提示为本地消息，刷新后不持久。异常终止路径不触发门禁；持久化失败态属待裁决项，见方案文档 §12-9。
+5. **不进 PrismDoc 实体链**：产物为 `.docx`/`.pdf`/`.md`，不写 `.pdoc`，不触发 `materialize_prismdoc`。
+6. **Word 与 PDF 语义不等价**：`.docx` 是原生修订（`w:ins`/`w:del`，可接受/拒绝）；`.pdf` 为高亮 + 批注卡片（`/Highlight` + 配对 `/Popup`），无原生修订语义，必须向用户说明。
+7. **输入形式不写死**：文件模式落痕，粘贴文本（物化为 `粘贴合同.md`）只出审查意见书；`audit_id` 由工具内部生成，模型不可指定（工具结果会回显）。文件模式优先传本轮 `source_ref`；没有附件清单时（粘贴文本物化件）改传会话 inbox 下的 `source_name`，该路径被强制限制在本会话 inbox 内；`.refs` 与跨会话路径由附件目录解析，不允许模型自行拼物理路径。当前 `source_ref` 尚未覆盖恢复/确认继续与 `@文件` 引用，完整契约以 `.trae/specs/agent-reference-resolution/spec.md` 为准。
+8. **锚点与编辑范围分离**：`anchor.quote` 是唯一定位真源；`replace/delete` 的 `original_text` 可省略并默认等于整个 quote，`insert` 必须显式提供局部插入锚点。显式 `original_text` 与 quote 不一致时该条记为 `invalid_original_text`，quote 未命中/多命中分别记 `not_found/ambiguous`，均进入逐条 skipped 清单，不拒绝整批其他合法意见。当前 DOCX 的逐段计数、NFKC 映射和整段 operation 仍有已知缺陷，全文唯一性、精确 edit span、组合字符与 PDF 规范化尚未达到最终 SDD 验收要求。PDF 只落高亮、不消费 `original_text`，但同样必须保证全文唯一定位和正确页码/QuadPoints。
+
+### PrismDoc Word 导出排版契约
+
+PrismDoc 屏幕 tokens 与 Word 打印主题共用唯一事实源 `scripts/compile/document-style.json`，由 `scripts/compile/document_style.py` 生成 `prismdoc-tokens.generated.css`、`export/theme.py` 和 `document/numbering.py`，禁止手改生成物。该契约只服务 PrismDoc 导出，不是 Agent 自由生成 Word 的全局运行时规范。
+
+当前导出中式版式：A4、四边 72pt；主标题方正小标宋简体 + Times New Roman 16pt 居中且无首行缩进；一级章节 SimHei 15pt、二级章节 SimHei 14pt；正文仿宋_GB2312 14pt、1.5 倍行距、段前后 0、两端对齐、首行缩进 28pt；标题统一墨色且不加粗。首行缩进同时写 `firstLineChars=200` 与 `firstLine=560`，兼容 Word 与 LibreOffice；自动列表不叠加正文首行缩进。
+
+PrismDoc 导出不经过 Markdown 中转：`export/model.py` 将 JSONContent 解析为最小内容 IR，`export/compile.py` 直接生成段落、run、hyperlink、原生 numbering、checkbox SDT 和表格命令，`export/office.py` 按固定 200 条/批调用 OfficeCLI 并负责失败关闭与临时目录清理。保存后先执行 `officecli validate`，再由 `export/verify.py` 直接读取 `word/document.xml`、编号和超链接关系，逐块核对文本、段内换行、段落/表格结构、列表 start/level 和复选框状态；不一致即导出失败，不返回部分文件。
+
+表格单元格使用独立的紧凑段落格式，不套用正文首行缩进与 1.5 倍行距；只有显式 `tableHeader` 所在行设置重复标题。有序/无序/任务列表保留真实结构，任务复选框不是 `[ ]` 文本。图片因当前内容模型只有 `src/alt`、导出链不读取二进制，块级或行内图片均保留 `[图片：alt]` 可见占位并返回 `image`；`colspan/rowspan/colwidth` 无法保真几何结构，但单元格文字和段落保留，返回 `table_layout`。其余已支持格式不再误报降级，未知节点/mark、参差表格和超过 63 列等无法保持内容/结构的情况返回 `EXPORT_UNSUPPORTED_CONTENT`。手动导出通过 `X-PrismDoc-Export-Degraded` 暴露降级代码，前端在导出状态行显示；自动导出记录相同代码。
+
+**边界**：Agent 经 bash/officecli、领域脚本等自由生成的 Word 属于另一条链路，不由 PrismDoc 导出模块扫描或改写，也不经过 chat/run 生命周期的隐式后处理。两者可以采用相近的版式参数，但实现与发布节奏独立，禁止技能反向 import `prismclaw.engine.document.export`。
 
 ### 应用启动编排流
 

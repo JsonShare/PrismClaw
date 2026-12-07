@@ -29,6 +29,9 @@ from prismclaw.engine.toolkit.file.present_files import PresentFilesTool
 from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.memory.goal_tools import GoalTool
 from prismclaw.engine.toolkit.misc.todo_write import TodoWriteTool
+from prismclaw.engine.toolkit.office.submit_review_findings import (
+    SubmitReviewFindingsTool,
+)
 from prismclaw.engine.toolkit.registry.discovery import SkillSearchTool, ToolSearchTool
 
 logger = logging.getLogger(__name__)
@@ -53,6 +56,7 @@ def register_builtin_tools(
     registry.register(DocumentPatchTool())
     registry.register(TodoWriteTool())
     registry.register(GoalTool())
+    registry.register(SubmitReviewFindingsTool())
     if expert_registry is not None and capability_catalog is not None:
         registry.register(
             TeamCreateTool(

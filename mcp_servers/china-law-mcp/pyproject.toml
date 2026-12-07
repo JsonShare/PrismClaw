@@ -2,7 +2,7 @@
 name = "china-law-mcp"
 version = "0.2.0"
 description = "MCP server over Lexifina's global-law record of Chinese law: read a provision as in force on a date, follow its history, search the text."
-license = "AGPL-3.0-or-later"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic-settings>=2.5.0",

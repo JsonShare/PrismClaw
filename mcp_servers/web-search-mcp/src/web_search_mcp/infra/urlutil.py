@@ -46,10 +46,3 @@ def canonicalize_url(raw: str) -> str:
     new_query = urlencode(q, doseq=True)
     cleaned = parsed._replace(fragment="", query=new_query)
     return urlunparse(cleaned)
-
-
-def host_of(raw_url: str) -> str:
-    try:
-        return (urlparse(raw_url).hostname or "").lower()
-    except ValueError:
-        return ""

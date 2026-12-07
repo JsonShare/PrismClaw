@@ -11,9 +11,8 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-#: 服务自身的 .env（mcp_servers/web-search-mcp/.env）。引擎从仓库根目录以
-#: ``python -m web_search_mcp`` 拉起进程，cwd 不是包目录，所以这里给绝对路径；
-#: 进程 cwd 下的 .env 仍然生效并优先。
+#: 服务自身的 .env（mcp_servers/web-search-mcp/.env）。进程 cwd 不固定
+#: （容器/本地脚本各异），所以这里给绝对路径；cwd 下的 .env 仍生效并优先。
 _PACKAGE_ENV = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -33,7 +32,7 @@ class Settings(BaseSettings):
     # ── Auth (HTTP transport only; stdio ignores it) ──────────────────
     token: str = Field(
         default="",
-        description="Shared static token required in X-WSM-Token for HTTP requests.",
+        description="Shared static token required in Authorization header for HTTP requests.",
     )
 
     # ── Search providers ──────────────────────────────────────────────
@@ -57,7 +56,6 @@ class Settings(BaseSettings):
     )
 
     # ── Budgets / timeouts ────────────────────────────────────────────
-    default_num_results: int = 6
     max_num_results: int = 20
     max_per_host: int = 2
     max_fetch_pages: int = 3

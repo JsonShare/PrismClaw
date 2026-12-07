@@ -2,21 +2,21 @@
 #
 # Build context: repo root (context: ../.. in deploy/web/compose.yaml).
 #
-#   docker build -f deploy/web/Dockerfile -t prismclaw/web:latest .
-#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/web/Dockerfile -t prismclaw/web:legal .
+#   docker build -f deploy/web/Dockerfile -t prismclaw/web:1.0.0.0 .
+#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/web/Dockerfile -t prismclaw/web-legal:1.0.0.0 .
 #
-# Stages:
-#   Stage 1: PC frontend build (node:20-alpine) → html root
-#   Stage 2: H5 frontend build (node:20-bookworm-slim) → html root /m/
-#   Stage 3: nginx runtime — static pages + /api reverse proxy. "Single node
-#            without host nginx" entry; with host nginx, only / and /m/ are
-#            proxied to this container's :8080 — /api goes to workers directly.
+# Stages (统一 Ubuntu 24.04 LTS 基础环境；先跑 deploy/scripts/build-base-images.sh):
+#   Stage 1: PC frontend build (base-node 20.20.2) → html root
+#   Stage 2: H5 frontend build (base-node 20.20.2) → html root /m/
+#   Stage 3: nginx runtime (base-nginx 1.31.10) — static pages + /api reverse
+#            proxy. "Single node without host nginx" entry; with host nginx,
+#            only / and /m/ are proxied here — /api goes to workers directly.
 #
-# H5 needs glibc: @tarojs/binding@4.3.2 has no musl build, so its stage cannot
-# use node:20-alpine like the PC stage.
+# 两个前端阶段共用 Node 20.20.2：@tarojs/binding@4.3.2 需要 glibc，
+# Ubuntu 24.04 同时满足 PC 与 H5，不再需要 alpine / bookworm 两套节点。
 
 # ── Stage 1: PC frontend build ────────────────────────────────────────
-FROM node:20-alpine AS pc-builder
+FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS pc-builder
 ARG PRISMCLAW_DOMAINS
 WORKDIR /app
 
@@ -49,7 +49,7 @@ RUN npm run build
 # ── Stage 2: H5 frontend build ────────────────────────────────────────
 # bookworm-slim (glibc), NOT alpine: @tarojs/binding@4.3.2 ships only
 # darwin and linux-x64/arm64-gnu optional binaries, no musl build.
-FROM node:20-bookworm-slim AS h5-builder
+FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS h5-builder
 ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /app/frontend-app
 
@@ -66,11 +66,9 @@ COPY frontend-app/ ./
 RUN TARO_PUBLIC_PATH=/m/ npm run build:h5
 
 # ── Stage 3: nginx runtime ────────────────────────────────────────────
-FROM nginx:1.31-alpine
-# 钉小版本：`:alpine` 会随上游漂移，而 1.29+ 对 `listen ... http2` 等语义有调整，
-# 浮动 tag 可能让线上配置在某次重建后突然不兼容。1.31.10 是实测版本
-# （`docker run --rm nginx:1.31-alpine nginx -v`），与 `:alpine` 同一 digest。
-# 升级方式：改这一行的次版本号，重跑 compose config + nginx -t 再合并。
+FROM prismclaw/base-nginx:1.31.10-ubuntu24.04
+# 基础镜像已钉 nginx 1.31.10（nginx.org mainline apt 源），升级时改
+# deploy/base/Dockerfile 的 NGINX_VERSION 并重建基础镜像，再重跑 compose config + nginx -t。
 # nginx.conf 是 http 上下文内的片段，覆盖官方镜像自动加载的 default.conf。
 COPY deploy/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/web/security-headers.conf /etc/nginx/security-headers.conf
@@ -78,3 +76,4 @@ COPY --from=pc-builder /app/frontend/dist/ /usr/share/nginx/html/
 # H5 lands in its own subdirectory so PC's /index.html is never overwritten.
 COPY --from=h5-builder /app/frontend-app/dist/h5/ /usr/share/nginx/html/m/
 EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

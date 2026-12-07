@@ -62,14 +62,18 @@ stop_pid_file backend
 stop_pid_file pc
 stop_pid_file mobile
 stop_pid_file law-mcp
+stop_pid_file web-search-mcp
+stop_pid_file lightrag-mcp
 
-# 默认端口：后端 / PC 端 / 移动端 / 法律 MCP / 旧版后端(9000)
+# 默认端口：后端 / PC 端 / 移动端 / 法律 MCP / Web 检索 MCP / LightRAG MCP / 旧版后端(9000)
 if [ ${#PORTS[@]} -eq 0 ]; then
   PORTS=(
     "${PRISMCLAW_PORT:-8000}"
     "${PC_PORT:-5173}"
     "${MOBILE_PORT:-10086}"
     "${LAW_MCP_PORT:-9003}"
+    "${WEB_SEARCH_MCP_PORT:-9002}"
+    "${LIGHTRAG_MCP_PORT:-9004}"
     9000
   )
 fi
@@ -80,7 +84,7 @@ done
 
 log "全部停止完成"
 
-# ── 清理残留 MCP 进程（stdio 子进程随 backend 退出，此处清理孤儿） ──
+# ── 清理残留 MCP 进程（HTTP 服务按 PID/端口停；此处兜底清理孤儿） ──
 cleanup_mcp_servers() {
   local mcp_root="$PROJECT_ROOT/mcp_servers"
   [ -d "$mcp_root" ] || return 0

@@ -14,7 +14,12 @@ Generate a PDF from scratch: the agent writes `content.json`, and the renderer c
 python3 scripts/create_pdf/project_manager.py init <project_name> --type <type>
 ```
 
-> The project folder is created under the workspace skill cache (`PRISMCLAW_SKILL_CACHE`, defaulting to `.work/`), named `pdf-{project_name}-{YYYYMMDD}-{uuid8}`, with a standard structure containing `sources/`, `assets/images/`, `build/`, and `exports/`.
+> The project folder is `"$PRISMCLAW_SKILL_CACHE/<project_id>"`, named
+> `pdf-{project_name}-{YYYYMMDD}-{uuid8}`; `<project_id>` is the `project_id` printed by
+> `init`. It contains `sources/`, `assets/images/`, `build/`, and `exports/`.
+> **Every `bash` call starts a fresh shell** — state does not persist, so each later
+> command must spell out `"$PRISMCLAW_SKILL_CACHE/<project_id>"` again. Never pass a
+> project-directory absolute path to the file tool (see the path rule in SKILL.md).
 
 **Checkpoint — Project workspace created. Proceed to Step 2.**
 
@@ -25,7 +30,7 @@ python3 scripts/create_pdf/project_manager.py init <project_name> --type <type>
 **GATE**: Step 1 complete; the user provided reference documents, source PDFs, notes, images, or data files.
 
 ```bash
-python3 scripts/create_pdf/project_manager.py import-sources <project_path> source.pdf notes.md image.png
+python3 scripts/create_pdf/project_manager.py import-sources "$PRISMCLAW_SKILL_CACHE/<project_id>" source.pdf notes.md image.png
 ```
 
 | Format | Handling |
@@ -37,7 +42,7 @@ python3 scripts/create_pdf/project_manager.py import-sources <project_path> sour
 | images | Copied into `assets/images/`, represented as Markdown image references |
 | `.json` | Copied into `sources/`, represented as a fenced JSON section |
 
-> Skip this step only when the user provided no materials. After running it, read `<project_path>/source_document.md` before writing `content.json`, and use `<project_path>/source_manifest.json` to check provenance and warnings.
+> Skip this step only when the user provided no materials. After running it, read `$PRISMCLAW_SKILL_CACHE/<project_id>/source_document.md` with `cat` in `bash` before writing `content.json`, and check `$PRISMCLAW_SKILL_CACHE/<project_id>/source_manifest.json` the same way for provenance and warnings. The project dir is under `$PRISMCLAW_SKILL_CACHE` (a `.work/` system cache) — the file tool can neither read nor write it; use `bash` only (see the path rule in SKILL.md).
 
 **Checkpoint — Source Document generated. Proceed to Step 3.**
 
@@ -63,7 +68,7 @@ Read through [design.md](design.md) — it is the basis for all subsequent autho
 ```bash
 python3 scripts/create_pdf/palette.py \
   --title <title> --type <type> \
-  --out <project_path>/tokens.json
+  --out "$PRISMCLAW_SKILL_CACHE/<project_id>/tokens.json"
 ```
 
 | Parameter | Values | Default | Description |
@@ -90,12 +95,33 @@ python3 scripts/create_pdf/palette.py \
 
 **GATE**: Step 4 complete (and Step 2 too if there were materials); the project structure is ready.
 
-Write `<project_path>/content.json` — a JSON array of content blocks. If Step 2 produced `source_document.md`, treat it as the authoritative source context, and keep referenced images as `image`/`figure` blocks pointing to project-local paths.
+**Write through `bash` only — never with the file tool's `write`.** The project
+directory is `"$PRISMCLAW_SKILL_CACHE/<project_id>"`, under
+`$PRISMCLAW_WORKSPACE/.work/cache/projects/<skill>/`.
+`.work/` is a system cache area: the file tool requires an `outbox/` or `project/`
+virtual prefix for writes, `project/.work/` is explicitly forbidden, and any write
+into a `.work/` subtree is rejected. The `bash` channel operates on the filesystem
+directly and is the only supported way to create or edit files in the project dir.
+
+```bash
+cat > "$PRISMCLAW_SKILL_CACHE/<project_id>/content.json" <<'JSON'
+[
+  {"type": "h1", "text": "一、章节标题"}
+]
+JSON
+```
+
+`<project_id>` is the `project_id` printed by Step 1's `init`. Replace the array
+above with the full set of content blocks defined in [design.md](design.md).
+If Step 2 produced `source_document.md`, read it first with
+`cat "$PRISMCLAW_SKILL_CACHE/<project_id>/source_document.md"` and treat it as the
+authoritative source context; keep referenced images as `image`/`figure` blocks
+pointing to project-local paths.
 
 **Full block types, fields, inline markup, formula/chart/flowchart rules, heading numbering, and the Chinese-quote prohibition are all in [design.md](design.md).** You must follow every rule in that document while writing.
 
 **Rendering notes:**
-- Images are staged automatically — `image`/`figure` may use an absolute path or a path relative to `<project_path>`; the renderer snapshots the file into `<project_path>/assets/images/` and writes a project-relative path into `build/body.typ`.
+- Images are staged automatically — `image`/`figure` may use an absolute path or a path relative to `$PRISMCLAW_SKILL_CACHE/<project_id>`; the renderer snapshots the file into `$PRISMCLAW_SKILL_CACHE/<project_id>/assets/images/` and writes a project-relative path into `build/body.typ`.
 - **Never** insert a `pagebreak` before or after `h1`/`h2` headings — the renderer automatically adds `section_gap` for headings. Use `pagebreak` only when the user explicitly requests a forced page break, or when a standalone cover/appendix page is genuinely needed.
 
 **Checkpoint — content.json written. Proceed to Step 6.**
@@ -104,10 +130,10 @@ Write `<project_path>/content.json` — a JSON array of content blocks. If Step 
 
 ### Step 6: Validate
 
-**GATE**: Step 5 complete; content.json exists in `<project_path>`.
+**GATE**: Step 5 complete; content.json exists in `$PRISMCLAW_SKILL_CACHE/<project_id>`.
 
 ```bash
-python3 scripts/create_pdf/project_manager.py validate <project_path>
+python3 scripts/create_pdf/project_manager.py validate "$PRISMCLAW_SKILL_CACHE/<project_id>"
 ```
 
 Validates: legal JSON structure (array of objects), known block types, no Chinese quotes, and that each block has its required fields.
@@ -124,12 +150,12 @@ Validates: legal JSON structure (array of objects), known block types, no Chines
 
 ```bash
 python3 scripts/create_pdf/render_body_typst_native.py \
-  --tokens "<project_path>/tokens.json" \
-  --content "<project_path>/content.json" \
+  --tokens "$PRISMCLAW_SKILL_CACHE/<project_id>/tokens.json" \
+  --content "$PRISMCLAW_SKILL_CACHE/<project_id>/content.json" \
   --out output.pdf
 ```
 
-Output path: use the user-specified location, or the current working directory with a descriptive filename. If the output path is outside `<project_path>`, the renderer first compiles inside `<project_path>/exports/` (to satisfy Typst's project-root rule), then copies the final PDF to the target location. The renderer writes the generated Typst source to `<project_path>/build/body.typ` and compiles with `<project_path>` as the Typst root. Do not move images manually during rendering — let the renderer stage them.
+Output path: use the user-specified location, or the current working directory with a descriptive filename. If the output path is outside `$PRISMCLAW_SKILL_CACHE/<project_id>`, the renderer first compiles inside `$PRISMCLAW_SKILL_CACHE/<project_id>/exports/` (to satisfy Typst's project-root rule), then copies the final PDF to the target location. The renderer writes the generated Typst source to `$PRISMCLAW_SKILL_CACHE/<project_id>/build/body.typ` and compiles with `$PRISMCLAW_SKILL_CACHE/<project_id>` as the Typst root. Do not move images manually during rendering — let the renderer stage them.
 
 **Checkpoint — PDF rendered. Pipeline complete.**
 

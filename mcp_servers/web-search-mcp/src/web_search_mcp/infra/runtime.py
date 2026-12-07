@@ -42,12 +42,6 @@ def init_state(settings: Settings | None = None) -> ServiceState:
     return _state
 
 
-def get_state() -> ServiceState:
-    if _state is None:
-        return init_state()
-    return _state
-
-
 async def close_state() -> None:
     global _state
     if _state is not None:

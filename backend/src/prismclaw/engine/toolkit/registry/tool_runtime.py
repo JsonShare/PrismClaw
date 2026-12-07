@@ -102,6 +102,8 @@ class ToolContext:
     turn_state: Any = None
     active_skill_name: str | None = None
     invoked_skill_names: list[str] = field(default_factory=list)
+    # 本轮已校验的附件引用（AttachmentRef）。仅当前 run 有效，可安全 deepcopy。
+    attachment_refs: tuple[Any, ...] = ()
     decision_ledger_tail: list[Any] = field(default_factory=list)
     headless: bool = False
     parent_session_id: str | None = None

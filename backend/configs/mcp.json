@@ -2,24 +2,16 @@
   "connectors": {
     "web-search-mcp": {
       "enabled": true,
-      "transport": "stdio",
-      "command": "conda",
-      "args": [
-        "run",
-        "--no-capture-output",
-        "-n",
-        "pyclaw",
-        "python",
-        "-m",
-        "web_search_mcp"
-      ],
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:9002/mcp",
+      "headers": {
+        "Authorization": "{env:WEB_SEARCH_MCP_TOKEN}"
+      },
       "trust_annotations": true,
+      "forced_tool_class": "read",
       "deferred": false,
-      "connect_timeout_seconds": 30.0,
-      "call_timeout_seconds": 60.0,
-      "sandbox": {
-        "enabled": false
-      }
+      "connect_timeout_seconds": 15.0,
+      "call_timeout_seconds": 90.0
     },
     "china-law-mcp": {
       "enabled": true,
@@ -30,6 +22,19 @@
       "deferred": false,
       "connect_timeout_seconds": 60.0,
       "call_timeout_seconds": 100.0
+    },
+    "lightrag-mcp": {
+      "enabled": true,
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:9004/mcp",
+      "headers": {
+        "Authorization": "{env:LIGHTRAG_MCP_TOKEN}"
+      },
+      "trust_annotations": true,
+      "server_read_only": true,
+      "deferred": false,
+      "connect_timeout_seconds": 20.0,
+      "call_timeout_seconds": 180.0
     }
   }
 }

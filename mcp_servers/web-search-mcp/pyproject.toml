@@ -2,7 +2,7 @@
 name = "web-search-mcp"
 version = "0.1.0"
 description = "Standalone MCP server: single search tool with built-in retrieval, fetch and extraction."
-license = "AGPL-3.0-or-later"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "mcp>=2.0,<3.0",

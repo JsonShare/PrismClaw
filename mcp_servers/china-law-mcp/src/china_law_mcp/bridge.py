@@ -40,7 +40,7 @@ from starlette.routing import Route
 
 logger = logging.getLogger("china_law_mcp.bridge")
 
-TOKEN_HEADER = "x-clm-token"
+TOKEN_HEADER = "Authorization"
 """共享 token 的请求头。仅在配置了 CLM_TOKEN 时校验（该服务只读、且只在内网）。"""
 
 _EXEMPT_PATHS = {"/health", "/", "/stats"}
@@ -139,7 +139,7 @@ async def _stats(_request: Request) -> JSONResponse:
     try:
         from .index.store import Store  # noqa: PLC0415
 
-        store = Store(db)
+        store = Store(db, read_only=True)
         try:
             counts = store.cached_dir_counts()
             total = store.file_count()
@@ -169,7 +169,11 @@ class _TokenAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.url.path in _EXEMPT_PATHS:
             return await call_next(request)
-        provided = request.headers.get(TOKEN_HEADER, "")
+        auth = request.headers.get(TOKEN_HEADER, "")
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:]
+        else:
+            provided = auth
         if not hmac.compare_digest(provided, self._token):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         return await call_next(request)

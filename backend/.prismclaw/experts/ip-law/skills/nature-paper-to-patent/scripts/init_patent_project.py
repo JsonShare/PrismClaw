@@ -13,7 +13,7 @@ DIRECTORIES = (
     "source-figures",
     "existing-patent",
     "work",
-    "outputs",
+    "outbox",
 )
 SKILL_FILES = ("SKILL.md", "manifest.yaml", "requirements.txt")
 SKILL_DIRECTORIES = ("static", "references", "scripts")

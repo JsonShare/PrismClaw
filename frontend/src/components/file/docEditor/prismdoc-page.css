@@ -29,7 +29,8 @@
   margin: 0 0 var(--pdoc-heading-before);
   font-family: var(--pdoc-font-title);
   font-size: var(--pdoc-h1-size);
-  font-weight: 600;
+  font-weight: var(--pdoc-heading-font-weight);
+  text-indent: var(--pdoc-title-first-line-indent);
   text-align: center;
   color: var(--pdoc-heading-ink);
 }
@@ -38,7 +39,7 @@
 .prismdoc-editor > h3 {
   margin: var(--pdoc-heading-before) 0 var(--pdoc-heading-after);
   font-family: var(--pdoc-font-heading);
-  font-weight: 600;
+  font-weight: var(--pdoc-heading-font-weight);
   text-align: justify;
   text-indent: var(--pdoc-first-line-indent);
   color: var(--pdoc-heading-ink);

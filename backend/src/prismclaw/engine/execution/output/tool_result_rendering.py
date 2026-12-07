@@ -9,6 +9,7 @@ from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.content.compaction import CompactionArtifact
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.subagent import SubagentResultEnvelope
+from prismclaw.schema.shared.model_path import to_model_path
 
 # Structural keys that identify a legacy subagent envelope serialized as plain
 # tool-result text. Every envelope field is optional, so validating arbitrary
@@ -168,7 +169,7 @@ def _render_subagent_result_handover(envelope: SubagentResultEnvelope) -> str:
     if envelope.evidence:
         lines.append("evidence:")
         for ev in envelope.evidence:
-            ev_line = f"- [{ev.confidence}] {ev.source_type}: {ev.source_path}"
+            ev_line = f"- [{ev.confidence}] {ev.source_type}: {to_model_path(ev.source_path)}"
             if ev.source_location:
                 ev_line += f" ({ev.source_location})"
             # 领域扩展（泛化渲染，保留域名前缀避免歧义）

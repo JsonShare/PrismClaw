@@ -29,7 +29,7 @@
 `docs/architecture/biz_domain/domain-package-template.md` §4.1 硬规则：
 `services/` 不得 import `prismclaw.engine` 内部模块。核心的 MCP 客户端在
 `prismclaw.engine.mcp` 下，域用不了；核心也没有任何「调用某个工具」的 HTTP 端点。
-故本域用 `mcp` 官方 SDK 直连 china-law-mcp 的 streamable-http 实例（默认 9003），
+故本域用 `mcp` 官方 SDK 直连 china-law-mcp 的 streamable-http 实例（地址见 mcp.json），
 这也是「核心不做业务域兼容逻辑」的直接结果。核心 Agent 连的是**同一份实例**
 （`backend/configs/mcp.json`），两边不会检索到不同版本的语料。
 
@@ -47,8 +47,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
-import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -70,10 +70,11 @@ from ..domain.knowledge import (
 logger = logging.getLogger(__name__)
 
 # ── 配置 ─────────────────────────────────────────────────
-# 默认地址与核心 mcp.json 的 china-law-mcp 完全一致：两边连同一份实例，
-# 页面检索到的版本与 agent 检索到的版本不可能分叉。
-# 默认值对齐 bridge.py 的启动示例（--transport http --port 9003）。
-DEFAULT_MCP_URL = "http://127.0.0.1:9003/mcp"
+# MCP 地址与核心 Agent 共用 backend/configs/mcp.json 的同一份配置：
+# 本地开发 = 127.0.0.1:9003；容器部署由 deploy/configs/mcp.json 覆盖挂载
+# = china-law-mcp:9003。不硬编码、不读独立环境变量，避免单源化之后
+# 两条链路地址漂移（曾导致 app 容器内连 127.0.0.1 被拒、页面「服务未就绪」）。
+MCP_CONNECTOR_NAME = "china-law-mcp"
 
 # bridge 侧 GIT_TIMEOUT=120s；这里给到 240s，让 MCP 自己的超时先触发并返回
 # 明确的「narrow it」错误，而不是我们这边先断掉、用户只看到一个空错误。
@@ -89,7 +90,22 @@ JOB_TTL_S = 30 * 60
 
 
 def mcp_url() -> str:
-    return os.environ.get("LEGAL_KB_MCP_URL", DEFAULT_MCP_URL).strip() or DEFAULT_MCP_URL
+    # 与核心 Agent 共用同一份 mcp.json；配置缺失直接 fail-fast，不静默回退到本地地址。
+    from prismclaw.infra.paths import resolve_project_root
+
+    config_path = resolve_project_root() / "backend" / "configs" / "mcp.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        url = config["connectors"][MCP_CONNECTOR_NAME]["url"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError(
+            f"法律 MCP 地址未配置：{config_path} 缺少 connectors.{MCP_CONNECTOR_NAME}.url"
+        ) from exc
+    if not isinstance(url, str) or not url.strip():
+        raise RuntimeError(
+            f"法律 MCP 地址无效：{config_path} 的 connectors.{MCP_CONNECTOR_NAME}.url"
+        )
+    return url.strip()
 
 
 # ── MCP 客户端 ───────────────────────────────────────────

@@ -1,7 +1,7 @@
 """tools — 工具执行前回调与 execute_tools 主体。
 
 由 ``build_loop_config`` 绑定到 ExecutePort：
-- ``gate_tool_call``（原 before_tool_call）：冻结签名 + 安全门
+- ``gate_tool_call``：冻结签名 + 安全门
 - ``execute_tools``：工具执行主流程（执行 → 证据 → 投影 → 落树）
 
 所有运行期依赖通过 ``rt: LoopRuntime`` 显式访问。完成裁决全权由
@@ -16,7 +16,7 @@ import logging
 import posixpath
 import time as _time
 from collections.abc import AsyncIterator
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -42,18 +42,23 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# before_tool_call → gate_tool_call
+# gate_tool_call：写路径门
 # ---------------------------------------------------------------------------
+
+
+# 会写文件的工具：两个写路径门（.pdoc 只走 document.patch / 交付型 outbox 独占）
+# 共用同一集合，避免两处各自维护 "write"/"edit" 字面量而漏改。
+_FILE_WRITE_TOOLS = frozenset({"write", "edit"})
 
 
 def _registered_pdoc_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) -> str | None:
     """V2 §8.2：结构化 write/edit 命中已登记 .pdoc 时给出可执行的纠正理由。
 
-    路径口径与文件工具一致：先走 clean_rel_path 剥格式泄漏，再归一本会话
-    sessions/<sid> 自引用与 outbox 内的 ../，最后按 sourcePath 精确匹配。
-    自由 shell 不做不可靠的硬拦，由提示词纠正。
+    路径语义完全交回文件工具（``_resolved_write_target`` → 同一
+    ``WorkspaceResolver``）：先粗筛 `.pdoc` 后缀，再按解析后的目标相对 outbox
+    的路径与 ``sourcePath`` 精确匹配。自由 shell 不做不可靠的硬拦，由提示词纠正。
     """
-    if tool_name not in {"write", "edit"}:
+    if tool_name not in _FILE_WRITE_TOOLS:
         return None
     from prismclaw.engine.toolkit.file.workspace import clean_rel_path
 
@@ -74,18 +79,15 @@ def _registered_pdoc_write_reason(rt: LoopRuntime, tool_name: str, args: dict[st
     if not docs_root.is_dir():
         return None
 
-    if cleaned.startswith("workspace/") and not (workspace_path / "workspace").exists():
-        cleaned = cleaned[len("workspace/"):]
-    if cleaned.startswith("sessions/"):
-        seg, sep, rest = cleaned[len("sessions/"):].partition("/")
-        if not sep or seg != session_id:
-            return None
-        cleaned = rest
-    parts = PurePosixPath(cleaned).parts
-    if not parts or parts[0] != "outbox":
+    # 路径语义交回文件工具的解析器（见 _resolved_write_target）：语义
+    # session_id 与磁盘目录名（`:`→`-`）不一致时才不会漏判。
+    resolved = _resolved_write_target(workspace_path, session_id, args.get("file_path"))
+    if resolved is None:
         return None
-    target = posixpath.normpath("/".join(parts[1:]))
-    if target in {"", ".", ".."} or target.startswith(("../", "/")):
+    target_path, root = resolved
+    try:
+        target = target_path.relative_to(root / "outbox").as_posix()
+    except ValueError:
         return None
     if not target.lower().endswith(".pdoc"):
         return None
@@ -109,6 +111,86 @@ def _registered_pdoc_write_reason(rt: LoopRuntime, tool_name: str, args: dict[st
     return None
 
 
+def _resolved_write_target(
+    workspace_path: Path, session_id: str, raw: object
+) -> tuple[Path, Path] | None:
+    """按文件工具的同一解析器算出写入目标与本会话根；解析不了返回 None。
+
+    门与文件工具共用 ``WorkspaceResolver.resolve_within``，**不复制**路径语义。
+    复制必然漂移——初版手写归一漏掉了三类真实绕过（均由单测坐实）：
+    ``tool_results/../outbox/x``（前缀 + `..` 回环）、``outbox/../outbox/x``
+    （越界判定放行了回环）、``sessions/<物理目录名>/outbox/x``（门比的是语义
+    session_id，磁盘上是 `:`→`-` 折叠后的名字）。
+    """
+    from prismclaw.engine.toolkit.file.workspace import (
+        WorkspaceBoundaryError,
+        WorkspaceResolver,
+    )
+    from prismclaw.infra.workspace_paths import session_dir_in
+    from prismclaw.schema.config.config import WorkspaceConfig
+
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    # config 只供 WorkspaceResolver.resolve() 使用，resolve_within 不读它。
+    resolver = WorkspaceResolver(
+        WorkspaceConfig(workspaces={"default": str(workspace_path)})
+    )
+    try:
+        session_root = session_dir_in(workspace_path, session_id)
+        target = resolver.resolve_within(
+            workspace_path, raw, session_root=session_root, for_write=True
+        )
+    except (WorkspaceBoundaryError, ValueError, OSError, RuntimeError):
+        # 越界 / 缺虚拟前缀 / 跨会话写 / 非法 session_id：文件工具自己会拒，
+        # 本门不重复裁决，也绝不因路径怪而把异常抛进 gate_tool_call。
+        return None
+    return target, session_root.resolve()
+
+
+def _outbox_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) -> str | None:
+    """交付型运行中，结构化 write/edit 写 outbox 时给出可执行的纠正理由。
+
+    写策略由契约声明（``DeliveryContract.tool_exclusive_outbox``），本函数只做
+    判定，不认识任何业务 id；提交入口名同样来自契约（``submit_tool``），
+    不在拦截层硬编码。自由 shell 不做不可靠的硬拦，由工作区提示词纠正——
+    与 _registered_pdoc_write_reason 同一哲学。
+    """
+    if tool_name not in _FILE_WRITE_TOOLS:
+        return None
+    from prismclaw.engine.execution.delivery.contracts import (
+        has_tool_exclusive_outbox,
+        submit_tool_for,
+    )
+
+    contracts = tuple(getattr(rt.request, "delivery_contracts", ()) or ())
+    if not has_tool_exclusive_outbox(contracts):
+        return None
+    workspace_path = rt.tool_workspace_path
+    session_id = getattr(rt.request, "session_id", None)
+    if not workspace_path or not session_id:
+        return None
+
+    resolved = _resolved_write_target(workspace_path, session_id, args.get("file_path"))
+    if resolved is None:
+        return None
+    target, session_root = resolved
+    outbox_root = session_root / "outbox"
+    if target != outbox_root and outbox_root not in target.parents:
+        return None
+
+    submit_tool = submit_tool_for(contracts)
+    submit_hint = (
+        f"结论请调用 {submit_tool} 提交"
+        if submit_tool
+        else "本轮交付物由系统生成，不要自行写入"
+    )
+    return (
+        f"交付型运行中 outbox/ 由提交工具独占写入：{submit_hint}；"
+        "工作稿、中间 JSON、校对稿一律写 tool_results/<rel>（不会进入交付面板）。"
+        "bash 直写同一目录不受本门拦截，但同样会被交付面板当作交付物展示。"
+    )
+
+
 async def gate_tool_call(
     rt: LoopRuntime,
     before_ctx: BeforeToolCallContext,
@@ -118,6 +200,8 @@ async def gate_tool_call(
     1. doom-loop 冻结签名命中 → block；反复重试被冻结的调用达升级阈值
        → 置 frozen_call_defied 嫌疑标志（只作观测，不产生终态）。
     2. pre-tool hooks deny → block
+    3. 结构化写路径治理 → block：已登记 .pdoc 只走 document.patch；
+       交付型运行中 outbox 由提交工具独占，write/edit 写入即拒。
     都不 deny → None（执行）
     """
     run_state = rt.run_state
@@ -150,8 +234,6 @@ async def gate_tool_call(
         _scope.tool_owners if _scope is not None else None,
     )
     if _denied is not None:
-        from prismclaw.engine.execution.loop.types import BeforeToolCallResult
-
         return BeforeToolCallResult(block=True, reason=_denied)
 
     # ── 1. doom-loop 冻结检查（在安全门之前——冻结是确定性决策）──
@@ -165,8 +247,6 @@ async def gate_tool_call(
     )
     if frozen_outcome.action == "freeze":
         state_machine.update_tool_loop_state(tool_loop_state)
-        from prismclaw.engine.execution.loop.types import BeforeToolCallResult
-
         return BeforeToolCallResult(
             block=True,
             reason=frozen_outcome.guidance or "该工具调用已被死循环防护冻结",
@@ -185,13 +265,14 @@ async def gate_tool_call(
     )
     if call_id in _pre_tool_denied:
         reason = _pre_tool_denied.get(call_id, "blocked")
-        from prismclaw.engine.execution.loop.types import BeforeToolCallResult
-
         return BeforeToolCallResult(block=True, reason=reason)
 
     pdoc_write_reason = _registered_pdoc_write_reason(rt, call.name or "", _args)
     if pdoc_write_reason is not None:
         return BeforeToolCallResult(block=True, reason=pdoc_write_reason)
+    outbox_write_reason = _outbox_write_reason(rt, call.name or "", _args)
+    if outbox_write_reason is not None:
+        return BeforeToolCallResult(block=True, reason=outbox_write_reason)
     return None
 
 
@@ -238,8 +319,6 @@ async def after_tool_call(
             logger.info(
                 "convergence: strict contract satisfied — injecting final-answer advisory",
             )
-            from prismclaw.engine.execution.loop.types import AfterToolCallResult
-
             return AfterToolCallResult(
                 inject_messages=[
                     {

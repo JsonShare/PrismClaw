@@ -14,7 +14,7 @@ import { useUiStore } from '../../stores/ui'
  * 无论是否筛选分组，推荐区最多展示 3 条。
  *
  * 数据来源：
- * - 域案例：子包 `subpackages/<域>/suggestions.json`，由 domains-registry 编译期注入
+ * - 域案例：子包 `subpackages/<域>/recommended-queries.json`，由 domains-registry 编译期注入
  *   `DOMAIN_SUGGESTIONS_MAP`；被裁掉的域不进入产物，查不到即回落默认池。
  * - 默认池：`src/data/defaultSuggestions.json`。
  */
@@ -25,7 +25,12 @@ const MAX_ROWS = 3
 const DEFAULT_GROUPS = (defaultSuggestions as { groups: DomainSuggestionGroup[] }).groups
 
 interface Props {
-    onPick: (prompt: string) => void
+    /**
+     * 点击推荐项。`expertId` 来自案例数据的可选字段：有值时调用方应把该专家
+     * 写进草稿态，否则专家包技能在未选专家的会话里完全不可见（作用域为
+     * `none` 时 `tool_owners` 为空，`skill_search` 检索不到任何专家技能）。
+     */
+    onPick: (prompt: string, expertId?: string) => void | Promise<void>
 }
 
 export default function EmptyStateSuggestions({onPick}: Props) {
@@ -214,7 +219,7 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                     <button
                         key={`${row.group ?? 'flat'}-${row.item.prompt}`}
                         type="button"
-                        onClick={() => onPick(row.item.prompt)}
+                        onClick={() => void onPick(row.item.prompt, row.item.expertId)}
                         title={row.item.title ? row.item.prompt : undefined}
                         className="group flex min-h-[42px] w-full items-center gap-3 rounded-[8px] px-3 py-2
                          text-left transition-colors hover:bg-[var(--c-hover-bg)] cursor-pointer"

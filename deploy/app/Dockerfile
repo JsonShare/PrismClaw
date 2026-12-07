@@ -6,10 +6,10 @@
 # Stage 3:   Runtime (non-root, minimal)
 #
 # Build:
-#   docker build -f deploy/app/Dockerfile -t prismclaw:latest .
+#   docker build -f deploy/app/Dockerfile -t prismclaw/app:1.0.0.0 .
 #
 # 私有化部署裁剪（只编译启用的域）：
-#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/app/Dockerfile -t prismclaw:legal .
+#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/app/Dockerfile -t prismclaw/app-legal:1.0.0.0 .
 #
 # Run (via compose):
 #   docker compose -f deploy/compose.multi.yaml up -d
@@ -17,9 +17,11 @@
 # 容器内镜像 backend/ 布局，使 resolve_project_root() 的 backend/ 前缀 markers
 # 在 dev 与容器中行为一致。静态页不再进本镜像，由 deploy/web/Dockerfile 交付。
 
-# Pin Python patch version to avoid :slim (mutable) tag drift between builds.
-# Bump deliberately after scanning with `docker scout cves`.
-ARG PYTHON_VERSION=3.12.7
+# 统一基础环境：Ubuntu 24.04 LTS + 精确 Python 3.12.7 / Node 20.20.2。
+# 先执行 bash deploy/scripts/build-base-images.sh 构建基础镜像。
+# 可选 pip 源：默认官方 PyPI；跨洋网络不稳时用 --build-arg PIP_INDEX_URL=... 覆盖。
+ARG PIP_INDEX_URL=
+ARG APT_MIRROR=
 
 # ── 域裁剪参数 ──────────────────────────────────────────────────────
 # 空值 = 全量编译（读取 scripts/compile/domains.yaml）;
@@ -27,7 +29,7 @@ ARG PYTHON_VERSION=3.12.7
 ARG PRISMCLAW_DOMAINS=""
 
 # ── Stage 1: Domain registry (generator only) ─────────────────────────
-FROM node:20-alpine AS domain-registry
+FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS domain-registry
 ARG PRISMCLAW_DOMAINS
 WORKDIR /app
 
@@ -40,9 +42,9 @@ COPY frontend/subpackages/ ./frontend/subpackages/
 COPY backend/src/subpackages/ ./backend/src/subpackages/
 RUN PRISMCLAW_DOMAINS=${PRISMCLAW_DOMAINS} node scripts/compile/domains-registry.mjs
 
-# ── Stage 1b: Node 运行时（glibc 版，供 app 容器内的 npx 型 MCP 使用）──
-# 不能复用 domain-registry（alpine/musl），运行阶段是 debian/glibc。
-FROM node:20-bookworm-slim AS node-runtime
+# ── Stage 1b: Node 运行时（供 app 容器内的 npx 型 MCP 使用）─────────
+# 与 domain-registry 共用同一个 Ubuntu base-node 镜像，避免两套基础环境。
+FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS node-runtime
 
 # docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -52,8 +54,9 @@ RUN npm config set registry "${NPM_REGISTRY}" \
     && npm ci --omit=dev --prefix /bridge
 
 # ── Stage 2: Python dependency build (main + domain modules) ─────────
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS builder
 ARG PRISMCLAW_DOMAINS
+ARG PIP_INDEX_URL
 WORKDIR /build
 
 # 从 Stage 1 复制域裁剪变量（Stage 1 有 Node.js 已执行生成脚本）
@@ -64,7 +67,11 @@ COPY --from=domain-registry /app/scripts/compile/out/.domains.env ./scripts/comp
 # "JSONDecodeError: Unterminated string"（元数据被截断）会让整个构建失败。
 ENV PIP_RETRIES=10 PIP_TIMEOUT=120
 COPY backend/pyproject.toml ./backend/pyproject.toml
-RUN pip install --no-cache-dir --prefix=/install "./backend[postgres]"
+RUN if [ -n "${PIP_INDEX_URL}" ]; then \
+        export PIP_INDEX_URL="${PIP_INDEX_URL}"; \
+        pip config set global.index-url "${PIP_INDEX_URL}"; \
+    fi \
+    && pip install --no-cache-dir --prefix=/install "./backend[postgres]"
 
 # 复制主包源码（域模块安装依赖此结构：PRISMCLAW_BACKEND_PATHS 形如 backend/src/subpackages/<域>）
 COPY backend/src/ ./backend/src/
@@ -76,7 +83,8 @@ COPY backend/src/ ./backend/src/
 # 构建期 sys.path 上，pip 解析域依赖时看不到它 → 转而查 PyPI → 必然
 # "No matching distribution found" 失败。主包及其全部依赖已由上一 RUN 装齐，
 # 域包自身的第三方依赖（目前没有）请在 domains.yaml 里另行登记。
-RUN set -a && . scripts/compile/out/.domains.env && set +a && \
+RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; fi \
+    && set -a && . scripts/compile/out/.domains.env && set +a && \
     IFS=','; for path in $PRISMCLAW_BACKEND_PATHS; do \
       if [ -d "$path" ]; then \
         echo "  ↳ Installing domain: $(basename $path)"; \
@@ -85,18 +93,24 @@ RUN set -a && . scripts/compile/out/.domains.env && set +a && \
     done
 
 # ── Stage 3: Runtime ──────────────────────────────────────────────────
-FROM python:${PYTHON_VERSION}-slim
+FROM prismclaw/base-python:3.12.7-ubuntu24.04
+# ARG 不跨阶段继承：runtime 阶段重新声明，apt 源覆盖才生效。
+ARG APT_MIRROR=
 WORKDIR /app
 
 # Runtime system deps: tini for signal forwarding, curl for healthcheck
 # bubblewrap：bash 工具的进程隔离（sandbox.enforce=true 时必需）
-# libicu72：officecli（.NET 单文件）运行时硬依赖，缺失报 HRESULT 0x8007000E
+# libicu74：officecli（.NET 单文件）运行时硬依赖，缺失报 HRESULT 0x8007000E
+#   （Ubuntu 24.04 的 ICU 包名是 libicu74，Debian 12 是 libicu72）
 # libreoffice-writer：提供 soffice，PrismDoc .docx → .pdf 渲染用
 # fonts-noto-cjk：中文 PDF 缺字体时会输出方块字
 # 合成一层 apt，列表只清理一次。
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if [ -n "${APT_MIRROR}" ]; then \
+        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends \
     tini curl bubblewrap \
-    libicu72 \
+    libicu74 \
     libreoffice-writer \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
@@ -131,9 +145,11 @@ COPY backend/.prismclaw/ ./backend/.prismclaw/
 # 配置不打包进镜像：真实配置含密钥，由 compose 以只读方式挂载到
 # /app/backend/configs。镜像内不放 *.yaml，避免密钥随镜像分发。
 
-# Node/npm/npx（glibc 版）— npx 型 stdio MCP 由 app 进程拉起
-COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
-COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+# Node/npm/npx — npx 型 stdio MCP 由 app 进程拉起。
+# Ubuntu NodeSource 把二进制放 /usr/bin、全局模块放 /usr/lib/node_modules
+# （官方 node 镜像是 /usr/local/bin + /usr/local/lib/node_modules），路径需对齐。
+COPY --from=node-runtime /usr/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
@@ -153,7 +169,7 @@ USER appuser
 ENV HOME=/app/home
 # 主包源码位于 backend/src/，域模块也在此路径下可直接 import
 ENV PYTHONPATH=/app/backend/src
-# 共享运行时根（与 runtime-agent 共用 prismclaw-runtime 卷）
+# 共享运行时根（与 runtime-agent 共用 runtime 卷）
 ENV PRISMCLAW_RUNTIME_ROOT=/runtime
 ENV PRISMCLAW_SKILL_RUNTIME=/runtime/skills/_default
 # 包管理器缓存落 runtime 卷，避免污染 /app/home

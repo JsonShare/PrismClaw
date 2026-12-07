@@ -5,7 +5,9 @@
 用法:
     python3 scripts/check_output.py <输出.html>
     python3 scripts/check_output.py assets/panoramic-record-template.html --skip-demo
-    python3 scripts/check_output.py <输出.html> --allow 湖南省肿瘤医院 --allow 09-13
+    python3 scripts/check_output.py <输出.html> --allow "<确属原文的真实值>"
+    # --allow 仅用于真实资料恰好撞上演示指纹的个别值，必须逐项核对；
+    # 演示指纹成片命中说明数据没换，应回到 SKILL 第 0 步，不要放行交付。
 
 退出码: 0 = 无 FAIL（可能有 WARN）; 1 = 存在 FAIL。
 
@@ -246,7 +248,7 @@ def check_counts(html: str) -> None:
             warn(f"时间轴的「当前显示 N 条」写的是 {n.group(1)}，实际 {tl_rows} 条")
 
 
-def check_series(html: str) -> None:
+def check_series(html: str, allow_empty: bool = False) -> None:
     start = html.find("var SERIES")
     if start < 0:
         fail("未找到趋势数据 SERIES 数组")
@@ -254,8 +256,11 @@ def check_series(html: str) -> None:
     end = html.find("];", start)
     body = html[start:end if end > 0 else len(html)]
     entries = re.findall(r"\{\s*t[:']", body)
-    if not entries:
-        fail("SERIES 数组为空，指标趋势视图会空白")
+    if not entries or (allow_empty and "待确认" in body):
+        if allow_empty:
+            info("SERIES 为空或只有占位项——空白骨架模板的预期状态")
+        else:
+            fail("SERIES 数组为空，指标趋势视图会空白")
         return
     pts_blocks = re.findall(r"pts:\s*\[((?:\[[^\]]*\],?\s*)+)\]", body)
     if len(pts_blocks) != len(entries):
@@ -461,26 +466,53 @@ def _load_anchors() -> dict | None:
         return None
 
 
-def check_bodymap(html: str) -> None:
+def check_bodymap(html: str, require_pins: bool = True) -> None:
     """人体图：性别、图片、针点坐标与病灶说明。"""
-    fig = re.search(r'<figure class="figure-card"[^>]*>', html)
+    fig = re.search(r'<figure[^>]*class="figure-card"[^>]*>', html)
     if not fig:
         fail("缺少人体图区块（.figure-card）")
         return
-    fig_block = re.search(r'<figure class="figure-card".*?</figure>', html, re.S)
+    fig_block = re.search(r'<figure[^>]*class="figure-card".*?</figure>', html, re.S)
     inside = fig_block.group(0) if fig_block else ""
     for token, label in (("<figcaption", "figcaption"), ('class="map-legend"', "图例 .map-legend"), ('class="map-note"', "说明 .map-note")):
         if token in inside:
             fail(f"人体图下方仍有文字（{label}）：病灶名称只贴在图上（.pin-lb），图下不放任何文字")
     sex = re.search(r'data-sex="([^"]+)"', fig.group(0))
-    if not sex or sex.group(1) not in {"male", "female"}:
+    sex_val = sex.group(1) if sex else ""
+    if sex_val not in {"male", "female"}:
         fail("人体图 data-sex 必须是 male 或 female")
-    elif sex.group(1) == "female" and "bmap--female" not in html:
-        fail("data-sex=female，但页面里没有女性人体图")
+
+    # 四张底图必须完整：性别 × 主题四个组合各一张，src 为有效内联 PNG。
+    # 缺任何一张，对应性别/主题下会四图全隐——图卡塌成一条、气泡漂到卡片外，
+    # 页面上看着像「渲染正常但没有图」，是最难被肉眼发现的失败方式。
+    combo: set[tuple[str, str]] = set()
+    for tag in re.findall(r"<img\b[^>]*>", inside):
+        cls = re.search(r'class="([^"]*)"', tag)
+        if not cls or "bmap" not in cls.group(1).split():
+            continue
+        classes = cls.group(1).split()
+        s = "male" if "bmap--male" in classes else ("female" if "bmap--female" in classes else None)
+        t = "light" if "bmap--light" in classes else ("dark" if "bmap--dark" in classes else None)
+        if not s or not t:
+            fail(f"人体底图 class 不完整（需 bmap--male/female + bmap--light/dark）：{cls.group(1)}")
+            continue
+        src = re.search(r'src="([^"]*)"', tag)
+        payload = src.group(1) if src else ""
+        if not payload.startswith("data:image/png;base64,") or len(payload) < 5000:
+            fail(f"人体底图 {s}-{t} 的 src 不是有效内联 PNG（长度 {len(payload)}），该图会加载失败并压塌图卡")
+        combo.add((s, t))
+    for s, t in (("male", "light"), ("male", "dark"), ("female", "light"), ("female", "dark")):
+        if (s, t) not in combo:
+            fail(f"缺少人体底图 {s}-{t}；四张性别×主题底图必须全部保留")
+    if sex_val in {"male", "female"}:
+        for t in ("light", "dark"):
+            if (sex_val, t) not in combo:
+                fail(f"data-sex={sex_val} 但缺少 {sex_val}-{t} 底图，该主题下人体图会整块空白")
 
     pins = re.findall(r'<span class="pin"([^>]*)>(.*?)</span>\s*</span>', html, re.S)
     if not pins:
-        fail("人体图没有任何病灶标注（.pin）")
+        if require_pins:
+            fail("人体图没有任何病灶标注（.pin）")
         return
     anchors = _load_anchors()
     sex_key = sex.group(1) if sex else ""
@@ -523,6 +555,8 @@ def main() -> int:
     parser.add_argument("file", help="待校验的 HTML 文件")
     parser.add_argument("--allow", action="append", default=[], help="放行的演示指纹（可多次）")
     parser.add_argument("--skip-demo", action="store_true", help="跳过演示数据检查（模板自检用）")
+    parser.add_argument("--blank", action="store_true",
+                        help="空白骨架模板自检：允许 0 病灶标注与空 SERIES")
     parser.add_argument("--quiet", action="store_true", help="只输出 FAIL 与汇总")
     parser.add_argument("--template", default=str(Path(__file__).resolve().parent.parent / "assets" / "panoramic-record-template.html"),
                         help="逐句对比用的模板路径")
@@ -547,11 +581,11 @@ def main() -> int:
         check_demo(html, allow)
     check_counts(html)
     check_tab_counts(html)
-    check_series(html)
+    check_series(html, allow_empty=args.blank)
     check_components(html)
     check_singletons(html)
     check_empty_sections(html)
-    check_bodymap(html)
+    check_bodymap(html, require_pins=not args.blank)
     check_metrics(html)
     check_timeline_order(html)
     check_title(html)

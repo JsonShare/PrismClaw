@@ -1548,3 +1548,29 @@ h2 {
   .ticker { animation: none; }
   .js .reveal { opacity: 1; transform: none; }
 }
+
+/* ============================================================
+   Mobile duo band (pink variant + side-by-side phones)
+   ============================================================ */
+.experience--pink { background: var(--pink); }
+.phones {
+  position: relative;
+  min-height: 540px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 36px;
+}
+.phones .phone { position: static; width: 236px; }
+.phones .phone:first-child { transform: rotate(-4deg); }
+.phones .phone:last-child { transform: rotate(4deg) translateY(-18px); }
+@media (max-width: 980px) {
+  .phones { min-height: 0; padding-top: 8px; }
+  .phones .phone { width: 44%; }
+}
+@media (max-width: 760px) {
+  .phones { gap: 18px; }
+  .phones .phone { width: 42%; }
+  .phones .phone:first-child { transform: rotate(-3deg); }
+  .phones .phone:last-child { transform: rotate(3deg) translateY(-8px); }
+}

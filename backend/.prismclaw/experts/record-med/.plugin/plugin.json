@@ -50,6 +50,10 @@
     {
       "zh": "整理成 MDT 投屏用的病历页，冲突项并列保留。",
       "en": "Prepare a record page for MDT projection, keeping conflicting statements side by side."
+    },
+    {
+      "zh": "只有一份 CT 或化验单，帮我整理成结构化检查报告页。",
+      "en": "I only have a single CT or lab report — turn it into a structured report page."
     }
   ],
   "license": "Apache-2.0",

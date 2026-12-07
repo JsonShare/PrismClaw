@@ -2,6 +2,11 @@
 #
 # 语料是 8.7GB 的外部 git 仓库，不进镜像，只挂载：
 #   ~/.prismclaw/database/global-law (1.9G)  +  china-law (6.8G)
+#   ~/.prismclaw/database/law-fts/  (全文索引 law-fts.db，只读)
+# 索引必须与语料同级：bridge/official 都按 <acts_root>/../law-fts/law-fts.db
+# 推导；漏挂会静默退化成 git grep（实测单目录 32.7s，索引热态 0.09s）。
+# 容器按只读快照打开（Store(read_only=True) → immutable=1），不依赖 -shm/-wal；
+# 宿主重建索引后需确认 WAL 已 checkpoint，容器才会读到新快照。
 #
 # 挂载点必须与宿主机路径**逐字节相同**：global-law 里的
 # china/national/acts 是指向 china-law 的绝对路径软链，容器内换个路径软链就断，
@@ -15,6 +20,7 @@
 port: 9003
 health_path: /health
 profile: mcp
+image: prismclaw/mcp-china-law:1.0.0.0
 
 env:
   CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
@@ -26,6 +32,7 @@ env:
 volumes:
   - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:ro
   - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law:ro
+  - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:ro
 
 resources:
   cpus: "1.0"
