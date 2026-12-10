@@ -4,10 +4,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type RefObject,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowDown, Loader2 } from 'lucide-react'
+import { ArrowDown, Loader2, ShieldAlert } from 'lucide-react'
 import type { AttachmentBlock, Message, ReferenceSource, Workspace } from '../../types'
 import MessageBubble, { extractQuestionPlainText } from './MessageBubble'
 import EmptyStateSuggestions from './EmptyStateSuggestions'
@@ -15,12 +16,14 @@ import ChatInputBox, { type ChatInputBoxProps } from './ChatInputBox'
 import type { RichInputHandle } from './RichInput'
 import { collectChips, encodeChip, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
+import ExpertGateCard from './ExpertGateCard'
+import ExpertHintBar from './ExpertHintBar'
 import QueueBar from './QueueBar'
 import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
 import { MessageSkeleton } from '../ui/Skeleton'
 import ServerWorkspaceManager from '../file/ServerWorkspaceManager'
 import { UploadQueueModal, UploadTicker, type UploadTask } from '../file/UploadQueue'
-import { StreamingAsrSession } from '../../lib/chat/streamingAsr'
+import { useStreamingVoiceInput } from '../../hooks/chat/useStreamingVoiceInput'
 import {
   buildOutgoingAttachments,
   contentToPlainText,
@@ -46,9 +49,11 @@ import { DRAFT_SESSION_KEY } from '../../stores/session'
 import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
+import { useExpertGate, isExpertGateActive, restoreDismissedExpertGate } from '../../hooks/chat/useExpertGate'
 import { usePhaseClock } from '../../hooks/chat/usePhaseClock'
 import { useExpertSelection } from '../../hooks/chat/useExpertSelection'
 import { useExpertsCatalog } from '../../hooks/chat/useExpertsCatalog'
+import { useSkillCatalog } from '../../hooks/chat/useCatalogs'
 import type { ConversationController } from '../../hooks/chat/useConversationController'
 import { CHAT_WIDTH_DEFAULT, useUiStore } from '../../stores/ui'
 import landingLogo from '../../images/logo/logo_512x512.png'
@@ -107,8 +112,9 @@ export default function ChatArea({
   editorRef,
 }: Props) {
   const { toast } = useToast()
-  const { selectExpert } = useExpertSelection(token)
+  const { selectExpert, pruneSkillsForExpert } = useExpertSelection(token)
   const { isExpertAvailable } = useExpertsCatalog(token)
+  const { skills, loaded: skillsLoaded } = useSkillCatalog(true, token)
   const [input, setInput] = useState('')
   const attachmentId = useCallback((file: File): string => {
     return `${file?.name || ''}:${file?.size || 0}:${file?.lastModified || 0}`
@@ -117,8 +123,6 @@ export default function ChatArea({
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
-  const [isRecording, setIsRecording] = useState(false)
-  const [isTranscribing, setIsTranscribing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([])
   const [uploadQueueOpen, setUploadQueueOpen] = useState(false)
@@ -136,7 +140,6 @@ export default function ChatArea({
   const submitInFlightRef = useRef(false)
   const submitCooldownUntilRef = useRef(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const asrSessionRef = useRef<StreamingAsrSession | null>(null)
   const dragCounterRef = useRef(0)
 
   // ── 会话级状态：直接订阅 store（单真相源），不再经 props 透传 ──
@@ -167,8 +170,7 @@ export default function ChatArea({
   const liveTaskRuntime = useChatStore(
     (s) => s.convStates[conversationId]?.activeTaskRuntime ?? null,
   )
-  // 风险确认操作条：由统一运行态 + socket 就绪态直接派生（此前在 ChatPage 派生后透传）。
-  const confirmationVisible = liveTaskRuntime?.task?.state === 'awaiting_confirmation'
+  // 风险确认操作条：可见性由 runGate 派生（见下方 liveRunGate），文案仍读运行时投影。
   const confirmationDisabled = !conversationId || controller.wsState !== 'ready' || isStreaming
   const liveToolCalls = liveTaskRuntime?.tool_calls ?? []
   const liveSubagentItems = useMemo(
@@ -187,6 +189,8 @@ export default function ChatArea({
   const liveRunGate = useChatStore(
     (s) => s.convStates[conversationId]?.runGate ?? null,
   )
+  // 确认操作条可见性与侧栏「等待确认」标签同源，不再各自从 task.state 派生。
+  const confirmationVisible = liveRunGate === 'awaiting_confirmation'
   // phaseAt = 该相位 patch 到达的本地时刻（store 记），仅供心跳基线校正；
   // 计时纪元是本轮开始时刻 runStartedAt（心跳帧到达前界面就该计数）。
   const livePhaseAt = useChatStore(
@@ -204,11 +208,124 @@ export default function ChatArea({
   // resetSelections（发送后重置）与 flow 对象（传给 ClarifyCard）。
   const clarifyFlow = useClarifyFlow(conversationId, controller)
   const markMsgClarified = useChatStore((s) => s.markMsgClarified)
+  const expertGate = useChatStore((s) => s.convStates[conversationId]?.expertGate ?? null)
+  const expertHint = useChatStore((s) => s.convStates[conversationId]?.expertHint ?? null)
+  const setExpertGate = useChatStore((s) => s.setExpertGate)
+  useExpertGate(conversationId)
+
+  const [gatePrompt, setGatePrompt] = useState(false)
+  const gatePulseTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (gatePulseTimerRef.current) window.clearTimeout(gatePulseTimerRef.current)
+    }
+  }, [])
+  // 选专家要等「清技能 → 选专家」两次网络往返，慢网下卡片毫无变化，
+  // 用户会以为点空了并反复点（会重复重发同一轮）。这里只给这条路径做进行中态。
+  // 锁用 ref：同一 tick 内的两次点击读到同一份 state，只靠 state 挡不住第二次。
+  const [gateSelectingId, setGateSelectingId] = useState<string | null>(null)
+  const gateSelectLock = useRef(false)
+
+  const promptGateDecision = useCallback(() => {
+    setGatePrompt(true)
+    if (gatePulseTimerRef.current) window.clearTimeout(gatePulseTimerRef.current)
+    gatePulseTimerRef.current = window.setTimeout(() => setGatePrompt(false), 3000)
+  }, [])
+
+  /** 真正的落决策：选专家 → 两次校验门控仍是同一轮 → 重发被拦下的首轮。 */
+  const decideGateSelect = useCallback(
+    async (id: string) => {
+      const gate = useChatStore.getState().convStates[conversationId]?.expertGate
+      if (!gate) return
+      const cleaned = await pruneSkillsForExpert(id, skills, skillsLoaded)
+      const latest = useChatStore.getState().convStates[conversationId]?.expertGate
+      if (!latest || latest.entryId !== gate.entryId) return
+      if (!cleaned) {
+        setExpertGate(conversationId, {
+          ...latest,
+          status: 'error',
+          errorCode: 'EXTERNAL_SKILLS_CONFLICT',
+        })
+        return
+      }
+      const selected = await selectExpert(id)
+      const afterSelect = useChatStore.getState().convStates[conversationId]?.expertGate
+      if (!afterSelect || afterSelect.entryId !== gate.entryId) return
+      if (!selected) {
+        setExpertGate(conversationId, { ...afterSelect, status: 'error', errorCode: 'expert_unavailable' })
+        return
+      }
+      setGatePrompt(false)
+      controller.resendGatedMessage()
+    },
+    [conversationId, controller, pruneSkillsForExpert, selectExpert, setExpertGate, skills, skillsLoaded],
+  )
+  // 点击入口只管上锁与解锁。成功时门控已被清、卡片随之卸载，finally 里的
+  // setState 落在已卸载组件上无副作用；锁保证只有第一次点击能进入决策。
+  const handleGateSelect = useCallback(
+    (id: string) => {
+      if (gateSelectLock.current) return
+      gateSelectLock.current = true
+      setGateSelectingId(id)
+      void decideGateSelect(id).finally(() => {
+        gateSelectLock.current = false
+        setGateSelectingId(null)
+      })
+    },
+    [decideGateSelect],
+  )
+  const handleGateSkip = useCallback(() => {
+    setGatePrompt(false)
+    // 跳过 ＝ 放行 + 保留弱推荐条（不是静音，也不是彻底收起）：用户只是这次不想
+    // 选，候选仍可能对后一轮有用。
+    controller.resendGatedMessage('skip', 'hint')
+  }, [controller])
+  const handleGateDismiss = useCallback(() => {
+    const gate = useChatStore.getState().convStates[conversationId]?.expertGate
+    if (gate) setExpertGate(conversationId, { ...gate, status: 'dismissed' })
+  }, [conversationId, setExpertGate])
+
+  // ── 弱推荐条：门控降级后的「建议」，不再阻断输入 ──
+  // 本轮已经放行（服务端到点自动 release 或用户点了跳过），所以点候选**不重发**，
+  // 只写会话级专家选择——本轮 loop 的 Scope 已在启动时算定，生效在下一轮。
+  const [hintPickingId, setHintPickingId] = useState<string | null>(null)
+  const hintPickLock = useRef(false)
+  const clearExpertHint = useChatStore((s) => s.clearExpertHint)
+  const handleHintPick = useCallback(
+    (id: string) => {
+      if (hintPickLock.current) return
+      hintPickLock.current = true
+      setHintPickingId(id)
+      void (async () => {
+        try {
+          const cleaned = await pruneSkillsForExpert(id, skills, skillsLoaded)
+          if (!cleaned) {
+            toast('该专家与当前技能冲突，请先取消相关技能', 'error')
+            return
+          }
+          if (await selectExpert(id)) clearExpertHint(conversationId)
+        } finally {
+          hintPickLock.current = false
+          setHintPickingId(null)
+        }
+      })()
+    },
+    [clearExpertHint, conversationId, pruneSkillsForExpert, selectExpert, skills, skillsLoaded, toast],
+  )
 
   const setMessageFeedback = useChatStore((s) => s.setMessageFeedback)
 
   // 对话宽度：新任务页面中间栏内容区的默认宽度（px），与右侧预览栏拖拽宽度相互独立
   const chatWidth = useUiStore((s) => s.chatWidth)
+  const chatFont = useUiStore((s) => s.chatFont)
+  const chatFontSize = useUiStore((s) => s.chatFontSize)
+
+  // 只作用于消息滚动区：输入框、侧栏、设置页与导出文档都不受影响。
+  const conversationStyle = {
+    '--chat-scale': String(chatFontSize / 14),
+    '--font-conversation': chatFont === 'serif' ? 'var(--font-serif-body)' : 'var(--font-sans)',
+    '--chat-tracking': chatFont === 'serif' ? '0.01em' : '0',
+  } as CSSProperties
 
   const contentToText = useCallback((content: Message['content']): string => markersToReadable(contentToPlainText(content)), [])
 
@@ -639,81 +756,14 @@ export default function ChatArea({
     }
   }, [input, controller, isOptimizing, focusInputAtEnd, toast])
 
-  // ---- 语音输入（流式）：PCM 采集 → WS 逐片段送 ASR → 边说话边出字 ----
-  const toggleVoiceInput = useCallback(async () => {
-    // 流式识别进行中 → 停止采集并等待最终结果
-    if (asrSessionRef.current) {
-      setIsRecording(false)
-      setIsTranscribing(true)
-      asrSessionRef.current.stop()
-      return
-    }
-    if (clarifyFlow.isClarifying || isUploading || isStreaming) return
-    if (!token) {
-      toast('登录已过期，请重新登录', 'error')
-      return
-    }
-
-    const base = input.trim()
-    const session = new StreamingAsrSession()
-    asrSessionRef.current = session
-    try {
-      await session.start(token, {
-        onReady: () => setIsRecording(true),
-        onPartial: (text) => {
-          // 增量结果会反复改写，直接覆盖上屏，不做追加
-          setInput(base ? `${base} ${text}` : text)
-        },
-        onFinal: (text) => {
-          setInput(base ? `${base} ${text}` : text)
-          setIsRecording(false)
-          setIsTranscribing(false)
-          asrSessionRef.current = null
-          requestAnimationFrame(() => focusInputAtEnd())
-        },
-        onError: (message) => {
-          toast(message, 'error')
-          setIsRecording(false)
-          setIsTranscribing(false)
-          asrSessionRef.current = null
-        },
-        onClosed: () => {
-          // 没拿到 final 就结束（停止过早 / 上游中断）：复位 UI，保留已有文字
-          if (asrSessionRef.current !== session) return
-          asrSessionRef.current = null
-          setIsRecording(false)
-          setIsTranscribing(false)
-        },
-      })
-    } catch (err) {
-      // 先取状态再 abort：abort() 会把 userClosed 置为 true
-      const wasUserClosed = session.userClosed
-      session.abort()
-      asrSessionRef.current = null
-      setIsRecording(false)
-      setIsTranscribing(false)
-      // 用户主动中断（连接尚未就绪时点停止）不算错误
-      if (wasUserClosed) return
-      const message = err instanceof Error ? err.message : '实时语音识别不可用'
-      toast(message, 'error')
-    }
-  }, [
+  // ---- 语音输入（流式）：采集/复位/清理统一走 hook，与精简咨询框共用同一份实现 ----
+  const { isRecording, isTranscribing, toggle: toggleVoiceInput } = useStreamingVoiceInput({
     token,
-    input,
-    clarifyFlow.isClarifying,
-    isUploading,
-    isStreaming,
-    focusInputAtEnd,
-    toast,
-  ])
-
-  // 组件卸载时中断流式识别
-  useEffect(() => {
-    return () => {
-      asrSessionRef.current?.abort()
-      asrSessionRef.current = null
-    }
-  }, [])
+    getBaseText: () => input,
+    onText: setInput,
+    canStart: () => clarifyFlow.isClarifying || isUploading || isStreaming,
+    focusAfter: () => focusInputAtEnd(),
+  })
 
   const handlePickSuggestion = useCallback(
     async (prompt: string, expertId?: string) => {
@@ -731,11 +781,14 @@ export default function ChatArea({
       // 此时 selectExpert 走异步服务端写入。若先填正文，用户立刻点发送会读到
       // 尚未更新的专家态，消息按无专家发出（技能不可见）。await 期间输入框
       // 仍为空，用户无从发送，竞态窗口被消除。
-      if (expertId && isExpertAvailable(expertId)) await selectExpert(expertId)
+      if (expertId && isExpertAvailable(expertId)) {
+        const cleaned = await pruneSkillsForExpert(expertId, skills, skillsLoaded)
+        if (cleaned) await selectExpert(expertId)
+      }
       setInput(prompt)
       focusInputAtEnd()
     },
-    [focusInputAtEnd, selectExpert, isExpertAvailable],
+    [focusInputAtEnd, selectExpert, pruneSkillsForExpert, isExpertAvailable, skills, skillsLoaded],
   )
 
   // 跨页预填：文本进输入框，附件进待发区。
@@ -1008,6 +1061,14 @@ export default function ChatArea({
     if (!hasText && !hasImages && !hasFiles) return
     if (isUploading) return
     if (clarifyFlow.isClarifying) return
+    if (isExpertGateActive(conversationId)) {
+      // 拦截必须给可读的理由：输入框已有正文时 placeholder 被遮住，仅靠卡片重现
+      // 和描边脉冲，用户会以为「按了回车没反应」。
+      restoreDismissedExpertGate(conversationId)
+      promptGateDecision()
+      toast('请先选专家、跳过或收起卡片后再发送', 'error')
+      return
+    }
     const expertState = useSessionStore.getState().expertStates[conversationId || DRAFT_SESSION_KEY]
     if (expertState?.unavailable_reason) {
       toast('该专家当前不可用，消息未发送', 'error')
@@ -1102,6 +1163,7 @@ export default function ChatArea({
     input,
     isUploading,
     clarifyFlow,
+    promptGateDecision,
     controller,
     pendingAttachments,
     startPrefetch,
@@ -1137,6 +1199,10 @@ export default function ChatArea({
     [token, conversationId],
   )
 
+  const composerPlaceholder = gatePrompt
+    ? '请先选择专家或跳过'
+    : '发消息、发图片、发文件、创建定时任务、/快捷调用、@添加上下文'
+
   // landing 与 normal 两处输入框共享同一组 props（此前是两份逐属性拷贝，
   // 仅 variant/placeholder/children 有差异，留在 JSX 处）。
   const chatInputBoxProps: Omit<
@@ -1167,7 +1233,7 @@ export default function ChatArea({
     },
     onDrop: handleDrop,
     onOptimizePrompt: () => void handleOptimizePrompt(),
-    onToggleVoice: () => void toggleVoiceInput(),
+    onToggleVoice: toggleVoiceInput,
     onAbort: controller.abort,
     onRemoveAttachment: removeAttachment,
     onAddRefs: addRefAttachments,
@@ -1237,7 +1303,7 @@ export default function ChatArea({
               <ChatInputBox
                 variant="landing"
                 {...chatInputBoxProps}
-                placeholder="发消息、发图片、发文件、创建定时任务、/快捷调用、@添加上下文"
+                placeholder={composerPlaceholder}
               />
 
             <div className="mt-2 flex items-center">
@@ -1273,7 +1339,8 @@ export default function ChatArea({
       <div
         ref={scrollerRef}
         onScroll={scroll.handleScroll}
-        className="chat-scroller flex-1 overflow-y-auto px-4 pt-6 pb-16 md:px-8 md:pt-10 md:pb-24"
+        style={conversationStyle}
+        className="chat-scroller flex-1 min-h-0 overflow-y-auto px-4 pt-6 pb-16 md:px-8 md:pt-10 md:pb-24"
       >
         <div ref={contentRef} className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
           {isLoadingHistory && items.length === 0 && (
@@ -1330,7 +1397,7 @@ export default function ChatArea({
                       onCopy={handleCopy}
                       onFeedback={handleFeedback}
                       onRetry={
-                        item.role === 'error'
+                        item.role === 'error' || item.metadata?.deliveryError
                           ? () => controller.retryMessage(item.id)
                           : undefined
                       }
@@ -1356,7 +1423,11 @@ export default function ChatArea({
         </div>
       </div>
 
-      <div className="shrink-0 px-4 pt-4 pb-2 md:px-8">
+      {/* 输入区容器：平时按内容高度占位（消息区让位），窗口矮到装不下时允许自己缩小
+          并在内部滚动——否则它的 min-height:auto（自动最小尺寸）会把自身钉在内容高度，
+          撑破 .app-panel 的 overflow-hidden，把发送键裁到视口外且没有任何可达路径。
+          这里不只服务门控卡：澄清卡、附件区变高走的是同一条路径。 */}
+      <div className="min-h-0 overflow-y-auto px-4 pt-4 pb-2 md:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
           {/* 底部悬浮按钮，只有两态、永不向上定位：
               1. pinned（发问置顶生成中）→ spinner「正在生成…」loading 态，点击滚动到底部；
@@ -1399,29 +1470,53 @@ export default function ChatArea({
           <ChatInputBox
             variant="normal"
             {...chatInputBoxProps}
-            placeholder="发消息、发图片、发文件、创建定时任务、/快捷调用、@添加上下文"
+            placeholder={composerPlaceholder}
           >
               <ClarifyCard flow={clarifyFlow} />
 
+              {!clarifyFlow.isClarifying && expertGate && expertGate.status !== 'dismissed' && (
+                <div className={gatePrompt ? 'rounded-[var(--radius-md)] ring-2 ring-[var(--c-ring)]' : ''}>
+                  <ExpertGateCard
+                    gate={expertGate}
+                    decidingId={gateSelectingId}
+                    token={token}
+                    onSelect={(id) => void handleGateSelect(id)}
+                    onSkip={handleGateSkip}
+                    onDismiss={handleGateDismiss}
+                  />
+                </div>
+              )}
+
+              {/* 弱推荐条：门控已降级（到点自动放行 / 点了跳过），候选退成一行
+                  建议。与卡片互斥——同一条消息只可能处于其中一种状态。 */}
+              {!clarifyFlow.isClarifying && !expertGate && expertHint && (
+                <ExpertHintBar
+                  hint={expertHint}
+                  token={token}
+                  pickingId={hintPickingId}
+                  onPick={handleHintPick}
+                  onDismiss={() => clearExpertHint(conversationId)}
+                />
+              )}
+
               {confirmationVisible && (
-                <div className="mb-3 p-4 rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)]/80 backdrop-blur-sm">
-                  <div className="text-[length:var(--fs-sm)] font-medium text-[var(--c-text)] mb-2">
-                    恢复运行前需要确认
+                <div className="ml-5 mr-3 mt-3 mb-1 rounded-[var(--radius-md)] border border-[var(--c-divider)] bg-[var(--c-surface-2)] p-3">
+                  <div className="flex items-start gap-2">
+                    <span className="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--c-warning-soft)] text-[var(--c-warning)]">
+                      <ShieldAlert size={13} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[length:var(--fs-md)] font-semibold leading-tight text-[var(--c-text)]">
+                        恢复运行前需要确认
+                      </div>
+                      {liveTaskRuntime?.task?.pending_confirmation_reason && (
+                        <p className="mt-1 text-[length:var(--fs-xs)] leading-snug text-[var(--c-text-secondary)]">
+                          {liveTaskRuntime.task.pending_confirmation_reason}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  {liveTaskRuntime?.task?.pending_confirmation_reason && (
-                    <p className="mb-2 text-[length:var(--fs-xs)] text-[var(--c-text-muted)]">
-                      {liveTaskRuntime.task.pending_confirmation_reason}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => controller.submitConfirmation('approve')}
-                      disabled={confirmationDisabled}
-                      className="btn btn-md btn-primary"
-                    >
-                      确认继续
-                    </button>
+                  <div className="mt-2.5 flex items-center justify-end gap-2 border-t border-[var(--c-divider)] pt-2.5">
                     <button
                       type="button"
                       onClick={() => controller.submitConfirmation('deny')}
@@ -1429,6 +1524,14 @@ export default function ChatArea({
                       className="btn btn-md btn-secondary"
                     >
                       取消任务
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => controller.submitConfirmation('approve')}
+                      disabled={confirmationDisabled}
+                      className="btn btn-md btn-primary"
+                    >
+                      确认继续
                     </button>
                   </div>
                 </div>

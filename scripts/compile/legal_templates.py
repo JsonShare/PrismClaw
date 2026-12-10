@@ -2,8 +2,10 @@
 """把中心库文书模板编译下发到法律专家团 / 专家包，按分组组织并生成分组索引。
 
 事实源：backend/.prismclaw/legal-templates/{14 分类}/*.md
+        同名 .docx 为 Word 版式母版（当前启用的 117 份均必备，由读取边界校验）
 配置：  backend/.prismclaw/legal-templates/catalog.yaml
 产物：  backend/.prismclaw/experts/<包>/references/templates/<分类>/<模板>.md
+        及同名 <模板>.docx（存在母版时）
         backend/.prismclaw/experts/<包>/references/templates/index.md
         backend/.prismclaw/experts/<包>/references/templates/templates.manifest.json
         backend/.prismclaw/experts/<包>/skills/<起草技能>/references/central-index.md
@@ -17,7 +19,7 @@
   索引单列标注；不移动语料、不改 hash、不新增配置段。
 
 统一资产契约（spec §18）：
-- 中心库 138 份由 CentralTemplate 表达；既有自编由 LegacyAsset（path + sha256）表达。
+- 中心库资产由 CentralTemplate 表达；既有自编由 LegacyAsset（path + sha256）表达，数量以扫描结果为准。
   两类资产物理落点不同，编译链路只认这两个 dataclass，不再有 dict 隐式契约。
 - 既有自编模板的 frontmatter 由运行时技能提示词消费，编译链路不解析、不改一个字节。
 - 未核验状态门禁在 scan_central() 读取边界执行：main 的 build / --verify / --verify-hints
@@ -46,7 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / 'backend/.prismclaw/legal-templates/catalog.yaml'
 sys.path.insert(0, str(ROOT / 'backend/src'))
 
-LINK_RE = re.compile(r'\[打开\]\(<\./([^>]+)>\)')
+LINK_RE = re.compile(r'\[(?:打开|Markdown|Word 母版)\]\(<\./([^>]+)>\)')
 H2_RE = re.compile(r'^## (.+)$', re.M)
 FIXED_H2 = {'分组一览', '既有自编模板（包内原有）'}
 SLOT_RE = re.compile(r'\{\{[^}]+\}\}')
@@ -90,20 +92,50 @@ class CentralTemplate:
     schema_version: str
     sha256: str
     is_reference: bool
+    source_docx: str = ''
+    source_docx_sha256: str = ''
+
+    @property
+    def docx_rel(self) -> str:
+        """中心库相对路径（分类/文件名.docx）；无 Word 母版时为空。"""
+        return Path(self.rel).with_suffix('.docx').as_posix() if self.source_docx else ''
 
 
 @dataclass(frozen=True)
 class LegacyAsset:
-    """包内既有自编模板：只登记路径与 hash，frontmatter 由运行时提示词消费。"""
+    """包内自有模板：可位于 skills 或 references/templates，独立于中心库 manifest。"""
 
     path: str
     sha256: str
+    docx_sha256: str | None = None
+
+    @property
+    def template_rel(self) -> str:
+        """校验磁盘时使用的路径：包级模板相对 templates/，技能模板相对包根。"""
+        if self.path.startswith('references/templates/'):
+            return self.path.split('references/templates/', 1)[1]
+        return self.path
 
 
 def ensure_dir(path: Path) -> None:
     """只在目录不存在时创建：受限环境下对已存在目录调 mkdir 会误报 EEXIST。"""
     if not path.is_dir():
         path.mkdir(parents=True)
+
+
+def managed_asset_path(tdir: Path, value: object) -> Path:
+    """把 manifest 中的旧产物路径限制在 <分类>/<模板>.{md,docx}，禁止越界清理。"""
+    if not isinstance(value, str) or not value:
+        raise ValueError('路径为空或不是字符串')
+    rel = Path(value)
+    if (
+        rel.is_absolute() or len(rel.parts) != 2 or '..' in rel.parts
+        or rel.suffix not in {'.md', '.docx'}
+    ):
+        raise ValueError(f'非法受管路径 {value!r}')
+    root = tdir.resolve()
+    (tdir / rel).resolve(strict=False).relative_to(root)
+    return tdir / rel
 
 
 def sha256(path: Path) -> str:
@@ -127,7 +159,7 @@ def parse_frontmatter(text: str) -> dict:
     return yaml.safe_load(text[4:end]) or {}
 
 
-def assert_review_invariants(assets: list[CentralTemplate]) -> None:
+def assert_review_invariants(source_root: Path, assets: list[CentralTemplate]) -> None:
     """读取边界门禁：未核验状态不可伪造（spec §18.2.2）。
 
     可靠事实源是 source_corpus / schema_version / status，不用 description 自由文本；
@@ -173,6 +205,34 @@ def assert_review_invariants(assets: list[CentralTemplate]) -> None:
             errors.append(f'asset_id 重复 {a.asset_id!r}: {seen[a.asset_id]} / {a.rel}')
         seen[a.asset_id] = a.rel
 
+    # 当前启用模板均有成对 DOCX；路径必须同目录同名，hash 必须与磁盘一致。
+    for a in assets:
+        if bool(a.source_docx) != bool(a.source_docx_sha256):
+            errors.append(f'{a.rel}: source_docx 与 source_docx_sha256 必须同时声明')
+            continue
+        if not a.source_docx:
+            errors.append(f'{a.rel}: 启用模板缺少 source_docx')
+            continue
+        expected_name = Path(a.path.name).with_suffix('.docx').name
+        if a.source_docx != expected_name:
+            errors.append(f'{a.rel}: source_docx 必须为同目录的 {expected_name!r}')
+        if not re.fullmatch(r'[0-9a-f]{64}', a.source_docx_sha256):
+            errors.append(f'{a.rel}: source_docx_sha256 不是小写 SHA-256')
+        docx_path = a.path.with_suffix('.docx')
+        if not docx_path.is_file():
+            errors.append(f'{a.rel}: Word 母版缺失 {docx_path.name}')
+        elif sha256(docx_path) != a.source_docx_sha256:
+            errors.append(f'{a.rel}: Word 母版 hash 与 frontmatter 不一致')
+
+    declared_docx = {
+        a.path.with_suffix('.docx') for a in assets if a.source_docx
+    }
+    disk_docx = {
+        p for p in source_root.glob('*/*.docx') if p.is_file()
+    }
+    for p in sorted(disk_docx - declared_docx):
+        errors.append(f'{p.parent.name}/{p.name}: 未在 Markdown frontmatter 登记的 Word 母版')
+
     if errors:
         print(f'FAIL 中心库资产契约 {len(errors)} 项：', file=sys.stderr)
         for e in errors:
@@ -209,27 +269,49 @@ def scan_central(source_root: Path, exclude: set[str]) -> tuple[list[CentralTemp
                 schema_version=_scalar(meta.get('schema_version')),
                 sha256=sha256(f),
                 is_reference=not bool(SLOT_RE.search(body)),
+                source_docx=_scalar(meta.get('source_docx')),
+                source_docx_sha256=_scalar(meta.get('source_docx_sha256')),
             ))
-    assert_review_invariants(assets)
+    assert_review_invariants(source_root, assets)
     by_cat: dict[str, list[CentralTemplate]] = defaultdict(list)
     for a in assets:
         by_cat[a.group].append(a)
     return assets, dict(by_cat)
 
 
-def scan_legacy(pkg_root: Path) -> list[LegacyAsset]:
-    """既有自编模板：skills/**/references/templates/*.md，排除 index.md。不解析 frontmatter。"""
+def scan_legacy(pkg_root: Path, managed_rels: set[str] | None = None) -> list[LegacyAsset]:
+    """扫描未被中心库 files 清单接管的包内 Markdown 模板。
+
+    兼容旧的 skills/**/references/templates 与包级 references/templates 两种位置；
+    已编译的中心库副本通过 managed_rels 排除，不重复登记。
+    """
+    managed_rels = managed_rels or set()
     out: list[LegacyAsset] = []
-    skills = pkg_root / 'skills'
-    if not skills.is_dir():
-        return out
-    for f in sorted(skills.rglob('*.md')):
+    for f in sorted(pkg_root.rglob('*.md')):
+        if not f.is_file() or f.name == 'index.md':
+            continue
         rel = f.relative_to(pkg_root).as_posix()
-        if '/references/templates/' not in f'/{rel}':
+        if rel.startswith('references/templates/'):
+            pass
+        elif rel.startswith('skills/') and '/references/templates/' in f'/{rel}':
+            # 技能内既有模板保留原位；references 根下的 central-index 等派生文件不算模板。
+            after_skills = rel.split('skills/', 1)[1]
+            parts = Path(after_skills).parts
+            if len(parts) < 4 or parts[1:3] != ('references', 'templates'):
+                continue
+        else:
             continue
-        if f.name == 'index.md':
+        template_rel = rel.split('references/templates/', 1)[-1]
+        if template_rel in managed_rels:
             continue
-        out.append(LegacyAsset(path=rel, sha256=sha256(f)))
+        docx = f.with_suffix('.docx')
+        out.append(
+            LegacyAsset(
+                path=rel,
+                sha256=sha256(f),
+                docx_sha256=sha256(docx) if docx.is_file() else None,
+            )
+        )
     return out
 
 
@@ -258,8 +340,6 @@ def resolve_packages(cfg: dict, by_cat: dict[str, list[CentralTemplate]],
     full = set(cfg['full_copy_packages'])
     pkg_cats: dict[str, set[str]] = defaultdict(set)
     for cat, pkgs in mapping.items():
-        if not pkgs:
-            raise SystemExit(f'分类 {cat} 没有目标包：会导致该分类模板无归宿')
         for pkg in pkgs:
             pkg_cats[pkg].add(cat)
     for pkg in full:
@@ -317,9 +397,13 @@ def render_index(pkg: str, cats: list[str], by_cat: dict[str, list[CentralTempla
             prefix = f'{cat}/'
             if title.startswith(prefix):
                 title = title[len(prefix):]
+            word_link = (
+                f' · [Word 母版](<./{cat}/{Path(a.path.name).with_suffix(".docx").name}>)'
+                if a.source_docx else ''
+            )
             lines.append(
                 f'| {_title_cell(title, a.is_reference)} | {a.doc_type} | {a.source_corpus} | '
-                f'[打开](<./{cat}/{a.path.name}>) |'
+                f'[Markdown](<./{cat}/{a.path.name}>){word_link} |'
             )
         lines.append('')
     if legacy:
@@ -342,7 +426,7 @@ def render_source_index(cfg: dict, by_cat: dict[str, list[CentralTemplate]]) -> 
     lines = [
         '# 文书模板索引',
         '',
-        f'共 {total} 份模板。链接为目标语料 Markdown 文件。',
+        f'共 {total} 份模板。每份提供 Markdown 链接；有 Word 母版时另附 DOCX 链接。',
         '',
         '> 本文件由 `scripts/compile/legal_templates.py` 从中心库编译生成，请勿手工编辑。',
         UNREVIEWED_NOTICE,
@@ -353,13 +437,17 @@ def render_source_index(cfg: dict, by_cat: dict[str, list[CentralTemplate]]) -> 
         lines += [
             f'## {cat}',
             '',
-            '| 标题 | 文书类型 | 来源 | 许可证 | Markdown |',
+            '| 标题 | 文书类型 | 来源 | 许可证 | 正文 / 版式母版 |',
             '|---|---|---|---|---|',
         ]
         for a in by_cat[cat]:
+            word_link = (
+                f' · [Word 母版](<./{cat}/{Path(a.path.name).with_suffix(".docx").name}>)'
+                if a.source_docx else ''
+            )
             lines.append(
                 f'| {_title_cell(a.title, a.is_reference)} | {a.doc_type} | {a.source_corpus} | '
-                f'{a.source_license} | [打开](<./{cat}/{a.path.name}>) |'
+                f'{a.source_license} | [Markdown](<./{cat}/{a.path.name}>){word_link} |'
             )
         lines.append('')
     return '\n'.join(lines)
@@ -383,15 +471,49 @@ def build(cfg: dict, assets: list[CentralTemplate],
         tdir = pkg_root / templates_dir
         manifest_path = tdir / manifest_name
 
+        try:
+            pkg_root.resolve().relative_to(target_root.resolve())
+            tdir.resolve(strict=False).relative_to(pkg_root.resolve())
+        except ValueError as exc:
+            raise SystemExit(f'{pkg}: 包目录或模板目录越出目标根目录：{exc}') from exc
+        try:
+            planned_paths = [
+                managed_asset_path(tdir, a.rel)
+                for cat in cats for a in by_cat[cat]
+            ] + [
+                managed_asset_path(tdir, a.docx_rel)
+                for cat in cats for a in by_cat[cat] if a.source_docx
+            ]
+        except ValueError as exc:
+            raise SystemExit(f'{pkg}: 计划写入路径非法：{exc}') from exc
+        for dst in planned_paths:
+            if dst.parent.is_symlink():
+                raise SystemExit(f'{pkg}: 分类目录不能是符号链接 {dst.parent.name}')
+
         # 按上一次 manifest 清理旧产物，避免重复编译留下孤儿文件
         if manifest_path.exists():
             old = json.loads(manifest_path.read_text(encoding='utf-8'))
-            for rel in old.get('files', []):
-                fp = tdir / rel['path']
+            old_entries = []
+            for collection in ('files', 'docx_files'):
+                entries = old.get(collection, [])
+                if not isinstance(entries, list):
+                    raise SystemExit(f'{pkg}: 旧 manifest 的 {collection} 不是列表')
+                old_entries.extend(entries)
+            old_paths = []
+            for rel in old_entries:
+                try:
+                    old_paths.append(managed_asset_path(tdir, rel.get('path')))
+                except (AttributeError, ValueError) as exc:
+                    raise SystemExit(f'{pkg}: 旧 manifest 含非法清理路径：{exc}') from exc
+            for fp in old_paths:
                 if fp.is_file():
                     fp.unlink()
+                # 旧 manifest 只记录 Markdown；同名 DOCX 也要随旧产物清理。
+                if fp.suffix == '.md' and fp.with_suffix('.docx').is_file():
+                    fp.with_suffix('.docx').unlink()
         ensure_dir(tdir)
         files: list[dict] = []
+        docx_files: list[dict] = []
         for cat in cats:
             dst_dir = tdir / cat
             ensure_dir(dst_dir)
@@ -409,8 +531,20 @@ def build(cfg: dict, assets: list[CentralTemplate],
                     'source_corpus': a.source_corpus,
                 })
                 global_files.add(a.rel)
+                if a.source_docx:
+                    docx_src = a.path.with_suffix('.docx')
+                    docx_dst = dst.with_suffix('.docx')
+                    shutil.copyfile(docx_src, docx_dst)
+                    docx_files.append({
+                        'path': a.docx_rel,
+                        'source': a.docx_rel,
+                        'sha256': sha256(docx_dst),
+                        'source_sha256': sha256(docx_src),
+                        'category': cat,
+                        'markdown': a.rel,
+                    })
 
-        legacy = scan_legacy(pkg_root)
+        legacy = scan_legacy(pkg_root, {item.rel for cat in cats for item in by_cat[cat]})
         (tdir / index_name).write_text(
             render_index(pkg, cats, by_cat, legacy),
             encoding='utf-8',
@@ -420,15 +554,27 @@ def build(cfg: dict, assets: list[CentralTemplate],
             'package': pkg,
             'groups': cats,
             'template_count': len(files),
+            'docx_count': len(docx_files),
             'legacy_count': len(legacy),
             'files': files,
-            'legacy_templates': [{'path': a.path, 'sha256': a.sha256} for a in legacy],
+            'docx_files': docx_files,
+            'legacy_templates': [
+                {
+                    'path': a.path,
+                    'sha256': a.sha256,
+                    **({'docx_sha256': a.docx_sha256} if a.docx_sha256 else {}),
+                }
+                for a in legacy
+            ],
         }
         manifest_path.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + '\n',
             encoding='utf-8',
         )
-        print(f'  {pkg:<20} 分组 {len(cats):>2}  模板 {len(files):>3}  既有自编 {len(legacy):>2}')
+        print(
+            f'  {pkg:<20} 分组 {len(cats):>2}  模板 {len(files):>3}  '
+            f'Word 母版 {len(docx_files):>3}  既有自编 {len(legacy):>2}'
+        )
 
     source_all = {a.rel for a in assets}
     missing = source_all - global_files
@@ -458,10 +604,54 @@ def verify_source_index(cfg: dict, by_cat: dict[str, list[CentralTemplate]],
         errors.append('中心库 INDEX.md 与磁盘模板不一致（须重跑编译）')
     links = {m.group(1) for m in LINK_RE.finditer(text)}
     disk = {a.rel for a in (x for items in by_cat.values() for x in items)}
+    disk |= {a.docx_rel for items in by_cat.values() for a in items if a.source_docx}
     if links != disk:
         errors.append(
             f'INDEX.md 链接与磁盘不一致（多 {sorted(links - disk)[:3]} / 少 {sorted(disk - links)[:3]}）'
         )
+
+
+def verify_legacy_records(
+    pkg: str,
+    recorded_legacy: object,
+    legacy_assets: list[LegacyAsset],
+    package_root: Path,
+) -> list[str]:
+    """Compare every legacy MD/DOCX hash, including optional DOCX presence."""
+    errors: list[str] = []
+    if not isinstance(recorded_legacy, list):
+        return [f'{pkg}: legacy_templates 不是列表（须重跑编译）']
+    legacy_by_path = {asset.path: asset for asset in legacy_assets}
+    recorded_by_path = {
+        item['path']: item for item in recorded_legacy
+        if isinstance(item, dict) and isinstance(item.get('path'), str)
+    }
+    if len(recorded_by_path) != len(recorded_legacy) or set(recorded_by_path) != set(legacy_by_path):
+        errors.append(f'{pkg}: 既有自编模板清单与磁盘不一致（须重跑编译）')
+    for rel, current in legacy_by_path.items():
+        legacy = recorded_by_path.get(rel)
+        if legacy is None:
+            continue
+        expected_record = {'path': current.path, 'sha256': current.sha256}
+        if current.docx_sha256:
+            expected_record['docx_sha256'] = current.docx_sha256
+        if set(legacy) != set(expected_record) or any(
+            legacy.get(key) != value for key, value in expected_record.items()
+        ):
+            errors.append(
+                f'{pkg}: 既有自编模板 hash/Word 记录与磁盘不一致 {rel}（须重跑编译）'
+            )
+        md_path = package_root / rel
+        if not md_path.is_file():
+            errors.append(f'{pkg}: 既有自编模板丢失 {rel}')
+        elif sha256(md_path) != current.sha256:
+            errors.append(f'{pkg}: 既有自编模板被改动 {rel}')
+        docx_path = md_path.with_suffix('.docx')
+        if current.docx_sha256 is not None and (
+            not docx_path.is_file() or sha256(docx_path) != current.docx_sha256
+        ):
+            errors.append(f'{pkg}: 既有自编 Word 模板丢失或被改动 {rel}')
+    return errors
 
 
 def verify(cfg: dict, assets: list[CentralTemplate],
@@ -475,6 +665,7 @@ def verify(cfg: dict, assets: list[CentralTemplate],
 
     errors: list[str] = []
     covered: set[str] = set()
+    by_rel = {a.rel: a for a in assets}
 
     for pkg, cats in pkg_cats.items():
         tdir = target_root / pkg / templates_dir
@@ -487,27 +678,90 @@ def verify(cfg: dict, assets: list[CentralTemplate],
             errors.append(f'{pkg}: 缺 index.md')
             continue
         mf = json.loads(manifest_path.read_text(encoding='utf-8'))
+        if mf.get('package') != pkg:
+            errors.append(f'{pkg}: manifest package 字段与目标包不一致')
         if mf.get('groups') != cats:
             errors.append(f'{pkg}: manifest 分组与 catalog 不一致')
-        if mf.get('template_count') != len(mf.get('files', [])):
+        file_entries = mf.get('files')
+        if not isinstance(file_entries, list):
+            errors.append(f'{pkg}: manifest files 不是列表')
+            file_entries = []
+        mf['files'] = file_entries
+        if mf.get('template_count') != len(file_entries):
             errors.append(f'{pkg}: template_count 与 files 数量不一致')
+        docx_entries = mf.get('docx_files')
+        if not isinstance(docx_entries, list):
+            errors.append(f'{pkg}: manifest 缺 docx_files（须重跑编译）')
+            docx_entries = []
+        if mf.get('docx_count') != len(docx_entries):
+            errors.append(f'{pkg}: docx_count 与 docx_files 数量不一致')
 
+        legacy_assets = scan_legacy(
+            target_root / pkg,
+            {a.rel for cat in cats for a in by_cat[cat]},
+        )
+        legacy_by_path = {a.path: a for a in legacy_assets}
+        package_legacy = [a for a in legacy_assets if a.path.startswith('references/templates/')]
+        expected_md = {a.rel for cat in cats for a in by_cat[cat]}
+        expected_disk_md = expected_md | {a.template_rel for a in package_legacy}
+        md_paths = [f.get('path') for f in file_entries if isinstance(f, dict)]
+        if len(md_paths) != len(set(md_paths)):
+            errors.append(f'{pkg}: Markdown manifest 含重复 path')
+        if set(md_paths) != expected_md:
+            errors.append(
+                f'{pkg}: Markdown manifest 与应有模板不一致'
+                f'（多 {sorted(set(md_paths) - expected_md)[:3]} / '
+                f'少 {sorted(expected_md - set(md_paths))[:3]}）'
+            )
         for f in mf['files']:
-            dst = tdir / f['path']
-            if not dst.is_file():
-                errors.append(f'{pkg}: 副本缺失 {f["path"]}')
+            if not isinstance(f, dict):
+                errors.append(f'{pkg}: files 含非法条目')
                 continue
-            if sha256(dst) != f['sha256']:
-                errors.append(f'{pkg}: 副本 hash 变化 {f["path"]}')
-            src = source_root / f['source']
-            if not src.is_file():
-                errors.append(f'{pkg}: 源文件缺失 {f["source"]}')
-            elif sha256(src) != f['source_sha256']:
-                errors.append(f'{pkg}: 源 hash 变化 {f["source"]}')
-            covered.add(f['source'])
+            rel = f.get('path', '')
+            source_rel = f.get('source', '')
+            a = by_rel.get(rel)
+            if a is None or source_rel != rel or f.get('category') != Path(rel).parent.name:
+                errors.append(f'{pkg}: Markdown 条目与中心库模板关联不一致 {rel}')
+            if a is not None and f.get('source_sha256') != a.sha256:
+                errors.append(f'{pkg}: Markdown source_sha256 与中心库不符 {rel}')
+            try:
+                dst = managed_asset_path(tdir, rel)
+            except ValueError as exc:
+                errors.append(f'{pkg}: Markdown 非法路径 {exc}')
+                continue
+            if dst.parent.is_symlink():
+                errors.append(f'{pkg}: 分类目录不能是符号链接 {dst.parent.name}')
+                continue
+            if not dst.is_file():
+                errors.append(f'{pkg}: 副本缺失 {rel}')
+                continue
+            actual_hash = sha256(dst)
+            if a is not None and actual_hash != a.sha256:
+                errors.append(f'{pkg}: 副本与中心库 Markdown 不一致 {rel}')
+            if actual_hash != f.get('sha256'):
+                errors.append(f'{pkg}: 副本 hash 与 manifest 不符 {rel}')
+            if a is not None and source_rel == rel:
+                src = source_root / source_rel
+                if not src.is_file():
+                    errors.append(f'{pkg}: 源文件缺失 {source_rel}')
+                elif sha256(src) != f.get('source_sha256'):
+                    errors.append(f'{pkg}: 源 hash 变化 {source_rel}')
+            covered.add(source_rel)
+
+        disk_md = {
+            p.relative_to(tdir).as_posix()
+            for p in tdir.rglob('*.md')
+            if p.is_file() and p != index_path
+        }
+        if disk_md != expected_disk_md:
+            errors.append(
+                f'{pkg}: 磁盘 Markdown 与编译清单不一致'
+                f'（孤儿 {sorted(disk_md - expected_disk_md)[:3]} / '
+                f'缺失 {sorted(expected_disk_md - disk_md)[:3]}）'
+            )
 
         text = index_path.read_text(encoding='utf-8')
-        expected = render_index(pkg, cats, by_cat, scan_legacy(target_root / pkg))
+        expected = render_index(pkg, cats, by_cat, list(legacy_assets))
         if text != expected:
             errors.append(f'{pkg}: index.md 与编译结果不一致（须重跑编译）')
         if 'source_root' in mf:
@@ -516,7 +770,7 @@ def verify(cfg: dict, assets: list[CentralTemplate],
             if forbidden in text:
                 errors.append(f'{pkg}: index.md 不应出现中心库回引 {forbidden!r}')
         links = {m.group(1) for m in LINK_RE.finditer(text)}
-        paths = {f['path'] for f in mf['files']}
+        paths = {f['path'] for f in mf['files']} | {f['path'] for f in docx_entries}
         if links != paths:
             errors.append(
                 f'{pkg}: index 条目与副本不一致（多 {sorted(links - paths)} / 少 {sorted(paths - links)}）'
@@ -525,12 +779,82 @@ def verify(cfg: dict, assets: list[CentralTemplate],
         if h2 != set(cats):
             errors.append(f'{pkg}: index 分组标题与 manifest 不一致（{sorted(h2)} vs {cats}）')
 
-        for legacy in mf.get('legacy_templates', []):
-            lp = target_root / pkg / legacy['path']
-            if not lp.is_file():
-                errors.append(f'{pkg}: 既有自编模板丢失 {legacy["path"]}')
-            elif sha256(lp) != legacy['sha256']:
-                errors.append(f'{pkg}: 既有自编模板被改动 {legacy["path"]}')
+        expected_docx = {
+            a.docx_rel
+            for cat in cats
+            for a in by_cat[cat]
+            if a.source_docx
+        }
+        expected_disk_docx = expected_docx | {
+            Path(a.template_rel).with_suffix('.docx').as_posix()
+            for a in package_legacy
+            if a.docx_sha256
+        }
+        docx_paths = [f.get('path') for f in docx_entries if isinstance(f, dict)]
+        if len(docx_paths) != len(set(docx_paths)):
+            errors.append(f'{pkg}: DOCX manifest 含重复 path')
+        if set(docx_paths) != expected_docx:
+            errors.append(
+                f'{pkg}: DOCX manifest 与应有母版不一致'
+                f'（多 {sorted(set(docx_paths) - expected_docx)[:3]} / '
+                f'少 {sorted(expected_docx - set(docx_paths))[:3]}）'
+            )
+        for f in docx_entries:
+            if not isinstance(f, dict):
+                errors.append(f'{pkg}: docx_files 含非法条目')
+                continue
+            rel = f.get('path', '')
+            source_rel = f.get('source', '')
+            markdown_rel = f.get('markdown', '')
+            a = by_rel.get(markdown_rel)
+            expected_rel = a.docx_rel if a is not None else ''
+            if (
+                not expected_rel or rel != expected_rel or source_rel != expected_rel
+                or f.get('category') != Path(rel).parent.name
+                or Path(rel).stem != Path(markdown_rel).stem
+            ):
+                errors.append(f'{pkg}: Word 条目与 Markdown 关联不一致 {rel}')
+            if a is not None and f.get('source_sha256') != a.source_docx_sha256:
+                errors.append(f'{pkg}: Word source_sha256 与 frontmatter 不符 {rel}')
+            try:
+                dst = managed_asset_path(tdir, rel)
+            except ValueError as exc:
+                errors.append(f'{pkg}: Word 非法路径 {exc}')
+                continue
+            if dst.parent.is_symlink():
+                errors.append(f'{pkg}: 分类目录不能是符号链接 {dst.parent.name}')
+                continue
+            if not dst.is_file():
+                errors.append(f'{pkg}: Word 副本缺失 {rel}')
+                continue
+            actual_hash = sha256(dst)
+            if a is not None and actual_hash != a.source_docx_sha256:
+                errors.append(f'{pkg}: Word 副本与中心库母版不一致 {rel}')
+            if actual_hash != f.get('sha256'):
+                errors.append(f'{pkg}: Word 副本 hash 与 manifest 不符 {rel}')
+            if a is not None and source_rel == expected_rel:
+                src = source_root / source_rel
+                if not src.is_file():
+                    errors.append(f'{pkg}: Word 源文件缺失 {source_rel}')
+                elif sha256(src) != f.get('source_sha256'):
+                    errors.append(f'{pkg}: Word 源 hash 变化 {source_rel}')
+        disk_docx = {
+            p.relative_to(tdir).as_posix()
+            for p in tdir.rglob('*.docx') if p.is_file()
+        }
+        if disk_docx != expected_disk_docx:
+            errors.append(
+                f'{pkg}: 磁盘 DOCX 与编译清单不一致'
+                f'（孤儿 {sorted(disk_docx - expected_disk_docx)[:3]} / '
+                f'缺失 {sorted(expected_disk_docx - disk_docx)[:3]}）'
+            )
+
+        errors.extend(verify_legacy_records(
+            pkg,
+            mf.get('legacy_templates', []),
+            legacy_assets,
+            target_root / pkg,
+        ))
 
     source_all = {a.rel for a in assets}
     uncovered = source_all - covered
@@ -571,7 +895,7 @@ def _estimate_tokens(text: str) -> int:
 
 
 def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
-    """R5：24 套传统入口 + 43 案由/77 组合 + 7 组同名异文，编译期一次性断言。
+    """R5：传统文书入口 + 43 案由/77 组合 + 同名异文稳定 ID，编译期一次性断言。
 
     不自嗨口径：命中 >=2 时不是直接失败，而是要求「显式绑定唯一 template 且该
     文件带稳定 asset_id」；命中 0 时 coverage 必须为 generic 或 missing。
@@ -581,8 +905,8 @@ def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
     dups = cfg.get('duplicate_asset_ids') or []
     rules = (cfg.get('element_coverage') or {}).get('sub_type_rules') or {}
 
-    if len(hints) != 24:
-        errors.append(f'hint_map 应有 24 套 docType，实际 {len(hints)}')
+    if not hints:
+        errors.append('hint_map 不能为空')
 
     title_files: dict[str, list[str]] = defaultdict(list)
     by_rel = {a.rel: a for a in assets}
@@ -611,7 +935,7 @@ def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
         elif n == 0 and cov == 'full':
             errors.append(f'{doc}: hint {hint!r} 零命中却标 full，须改 generic/missing')
 
-    # 2. 前端 24 套收尾句解析出的 hint 必须与 hint_map 一致（四名一致）
+    # 2. 前端每套收尾句解析出的 hint 必须与 hint_map 一致（四名一致）
     ts_path = ROOT / 'frontend/subpackages/legal/src/data/templates.ts'
     ts = ts_path.read_text(encoding='utf-8')
     entries = re.findall(r"t\('([^']+)', \[", ts)
@@ -622,12 +946,20 @@ def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
             r'起草|撰写|出具|生成|梳理|帮我|请据此', m.group(1)
         ):
             tails.append(m.group(1))
-    if len(entries) != 24 or len(tails) != 24:
-        errors.append(f'templates.ts 解析异常：入口 {len(entries)} / 收尾句 {len(tails)}')
+    if len(entries) != len(hints) or len(tails) != len(entries):
+        errors.append(
+            f'templates.ts / hint_map 数量不一致：入口 {len(entries)} / '
+            f'收尾句 {len(tails)} / hint_map {len(hints)}'
+        )
     else:
+        if set(entries) != set(hints):
+            errors.append(
+                f'templates.ts 与 hint_map 的 docType 不一致：'
+                f'多 {sorted(set(entries) - set(hints))[:5]} / '
+                f'少 {sorted(set(hints) - set(entries))[:5]}'
+            )
         for doc, tail in zip(entries, tails):
             if doc not in hints:
-                errors.append(f'templates.ts 的 {doc} 未声明 hint_map')
                 continue
             m = re.search(
                 r'(?:一份|一份《|出具一份|起草一份|撰写一份|生成一份|梳理一份)'
@@ -646,8 +978,12 @@ def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
             continue
         if a.asset_id != d['asset_id']:
             errors.append(f'{d["path"]}: asset_id {a.asset_id!r} != {d["asset_id"]!r}')
-    if len(dups) != 14:
-        errors.append(f'duplicate_asset_ids 应有 14 条（7 组），实际 {len(dups)}')
+    declared_dup_paths = {d['path'] for d in dups}
+    stale_dup_ids = declared_dup_paths - set(by_rel)
+    if stale_dup_ids:
+        errors.append(f'duplicate_asset_ids 含已移除模板：{sorted(stale_dup_ids)}')
+    if len(dups) != len(declared_dup_paths):
+        errors.append('duplicate_asset_ids 含重复 path')
 
     # 4. 要素式：43 案由 × subType = 77 组合，规则须覆盖全部 subType
     el_path = ROOT / 'frontend/subpackages/legal/src/data/element.ts'
@@ -683,7 +1019,7 @@ def verify_hints(cfg: dict, assets: list[CentralTemplate]) -> None:
         for e in errors:
             print(f'  - {e}')
         sys.exit(1)
-    print(f'OK 四名一致、命中唯一性、稳定 ID、77 组合 coverage、'
+    print(f'OK 四名一致、命中唯一性、{len(dups)} 条异文稳定 ID、77 组合 coverage、'
           f'参考资料 {len(reference_paths)} 份零 full 引用均通过')
 
 
@@ -745,7 +1081,12 @@ def render_central_index(pkg: str, skill: str, cfg: dict,
             lines.append(f'- `{a.rel}` — {a.doc_type or "参考资料"}')
     else:
         lines.append('（本包分类下无参考资料）')
-    legacy = scan_legacy(ROOT / cfg['target']['root'] / pkg)
+    managed_rels = {a.rel for cat in cats for a in by_cat[cat]}
+    legacy = [
+        item
+        for item in scan_legacy(ROOT / cfg['target']['root'] / pkg, managed_rels)
+        if item.path.startswith('skills/')
+    ]
     lines += ['', '## 既有自编模板（包内原有）', '']
     if legacy:
         for a in legacy:
@@ -761,6 +1102,8 @@ def render_central_index(pkg: str, skill: str, cfg: dict,
         '3. `[VERIFY:...]` / `[CITE:...]` 原样保留；所有模板均未经执业律师按现行法条核验，'
         '成稿须附法律安全声明，不得作为定稿依据。',
         '4. 既有自编模板的 `fields` 声明与正文 `{{key}}` 占位符一一对应，按声明收集要素。',
+        '5. 若同目录存在同名 `.docx`，它是原始 Word 版式母版；Markdown 用于阅读与结构核对，'
+        '不要声称 Markdown 已保存右对齐、字号、分页或精确表格列宽。',
     ]
     return '\n'.join(lines) + '\n'
 

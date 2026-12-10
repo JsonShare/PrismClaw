@@ -1,20 +1,29 @@
 import { create } from 'zustand'
-import type { Theme, Workspace } from '../types'
+import { DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, type Theme, type Workspace } from '../types'
 import type { ComposerPrefill } from '../types/chat'
 
 const THEME_KEY = 'prismclaw-theme'
 const WORKSPACES_LIST_KEY = 'prismclaw-workspaces-list'
 const CHAT_WIDTH_KEY = 'prismclaw-chat-width'
+const CHAT_FONT_KEY = 'prismclaw-chat-font'
+const CHAT_FONT_SIZE_KEY = 'prismclaw-chat-font-size'
 const ACTIVE_WORKSPACE_KEY = 'prismclaw-active-workspace'
 const WORKBENCH_DOMAIN_KEY = 'prismclaw.workbench-domain'
 
-/** 对话内容区默认宽度（px）：600–1200，100 步长。
- *  仅作为新任务页面中间栏内容区的默认宽度，与右侧预览栏的拖拽宽度相互独立。 */
-export type ChatWidth = number
+/** 对话内容区宽度（px）：三档，与右侧预览栏的拖拽宽度相互独立。 */
+export type ChatWidth = 800 | 1000 | 1200
+export const CHAT_WIDTHS: readonly ChatWidth[] = [800, 1000, 1200]
+export const CHAT_WIDTH_DEFAULT: ChatWidth = 1000
 
-export const CHAT_WIDTH_MIN = 600
-export const CHAT_WIDTH_MAX = 1200
-export const CHAT_WIDTH_DEFAULT = 1000
+/** 对话字体：无衬线 / 衬线体 */
+export type ChatFont = 'sans' | 'serif'
+export const CHAT_FONTS: readonly ChatFont[] = ['sans', 'serif']
+export const CHAT_FONT_DEFAULT: ChatFont = 'sans'
+
+/** 对话正文字号（px） */
+export type ChatFontSize = 13 | 14 | 15
+export const CHAT_FONT_SIZES: readonly ChatFontSize[] = [13, 14, 15]
+export const CHAT_FONT_SIZE_DEFAULT: ChatFontSize = 14
 
 /** 内置 section 或动态域 section（domain:xxx 格式） */
 export type AppSection = 'chat' | 'experts' | 'files' | 'outbox' | `domain:${string}`
@@ -59,21 +68,15 @@ function loadInitialTheme(): Theme {
   return isValidTheme(stored) ? stored : 'light'
 }
 
-/** 吸附到 100 步长并夹紧到 [600, 1200] */
-function snapChatWidth(n: number): ChatWidth {
-  const snapped = Math.round(n / 100) * 100
-  return Math.min(CHAT_WIDTH_MAX, Math.max(CHAT_WIDTH_MIN, snapped))
+function isValidChatWidth(n: number): n is ChatWidth {
+  return CHAT_WIDTHS.includes(n as ChatWidth)
 }
 
 function loadInitialChatWidth(): ChatWidth {
   if (typeof window === 'undefined') return CHAT_WIDTH_DEFAULT
   try {
-    const stored = window.localStorage.getItem(CHAT_WIDTH_KEY)
-    // 旧枚举值迁移：default→1000 / wide→1200
-    if (stored === 'default') return CHAT_WIDTH_DEFAULT
-    if (stored === 'wide') return CHAT_WIDTH_MAX
-    const n = stored == null ? NaN : Number(stored)
-    return Number.isFinite(n) ? snapChatWidth(n) : CHAT_WIDTH_DEFAULT
+    const n = Number(window.localStorage.getItem(CHAT_WIDTH_KEY))
+    return isValidChatWidth(n) ? n : CHAT_WIDTH_DEFAULT
   } catch {
     return CHAT_WIDTH_DEFAULT
   }
@@ -83,6 +86,48 @@ function persistChatWidth(w: ChatWidth): void {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(CHAT_WIDTH_KEY, String(w))
+  } catch {}
+}
+
+function isValidChatFont(value: string | null): value is ChatFont {
+  return value === 'sans' || value === 'serif'
+}
+
+function loadInitialChatFont(): ChatFont {
+  if (typeof window === 'undefined') return CHAT_FONT_DEFAULT
+  try {
+    const stored = window.localStorage.getItem(CHAT_FONT_KEY)
+    return isValidChatFont(stored) ? stored : CHAT_FONT_DEFAULT
+  } catch {
+    return CHAT_FONT_DEFAULT
+  }
+}
+
+function persistChatFont(font: ChatFont): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(CHAT_FONT_KEY, font)
+  } catch {}
+}
+
+function isValidChatFontSize(n: number): n is ChatFontSize {
+  return CHAT_FONT_SIZES.includes(n as ChatFontSize)
+}
+
+function loadInitialChatFontSize(): ChatFontSize {
+  if (typeof window === 'undefined') return CHAT_FONT_SIZE_DEFAULT
+  try {
+    const n = Number(window.localStorage.getItem(CHAT_FONT_SIZE_KEY))
+    return isValidChatFontSize(n) ? n : CHAT_FONT_SIZE_DEFAULT
+  } catch {
+    return CHAT_FONT_SIZE_DEFAULT
+  }
+}
+
+function persistChatFontSize(size: ChatFontSize): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(CHAT_FONT_SIZE_KEY, String(size))
   } catch {}
 }
 
@@ -141,7 +186,7 @@ function persistActiveWorkspaceId(id: string): void {
 }
 
 function normalizeWorkspaces(raw: unknown): Workspace[] {
-  const defaultWs: Workspace = { id: 'default', name: '默认工作区' }
+  const defaultWs: Workspace = { id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }
   if (!Array.isArray(raw)) return [defaultWs]
   const out: Workspace[] = []
   for (const item of raw) {
@@ -149,23 +194,23 @@ function normalizeWorkspaces(raw: unknown): Workspace[] {
     const id = typeof (item as any).id === 'string' ? (item as any).id.trim() : ''
     const name = typeof (item as any).name === 'string' ? (item as any).name.trim() : ''
     if (!id) continue
-    const ws: Workspace = { id, name: name || id }
-    out.push(ws)
+    // 默认工作区是内置项：显示名固定，忽略持久化/调用方传入的 id 兜底值（例如 name='default'）
+    out.push(id === DEFAULT_WORKSPACE_ID ? defaultWs : { id, name: name || id })
   }
   const byId = new Map<string, Workspace>()
   for (const w of out) byId.set(w.id, w)
-  if (!byId.has('default')) byId.set('default', defaultWs)
+  if (!byId.has(DEFAULT_WORKSPACE_ID)) byId.set(DEFAULT_WORKSPACE_ID, defaultWs)
   return Array.from(byId.values())
 }
 
 function loadInitialWorkspaces(): Workspace[] {
-  if (typeof window === 'undefined') return [{ id: 'default', name: '默认工作区' }]
+  if (typeof window === 'undefined') return [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
   try {
     const raw = window.localStorage.getItem(WORKSPACES_LIST_KEY)
-    if (!raw) return [{ id: 'default', name: '默认工作区' }]
+    if (!raw) return [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
     return normalizeWorkspaces(JSON.parse(raw) as unknown)
   } catch {}
-  return [{ id: 'default', name: '默认工作区' }]
+  return [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
 }
 
 function persistTheme(theme: Theme): void {
@@ -195,6 +240,8 @@ export function getEffectiveTheme(): 'dark' | 'light' {
 interface UiState {
   theme: Theme
   chatWidth: ChatWidth
+  chatFont: ChatFont
+  chatFontSize: ChatFontSize
   sidebarCollapsed: boolean
   activeSection: AppSection
   activeWorkspaceId: string
@@ -208,6 +255,8 @@ interface UiState {
 interface UiActions {
   setTheme: (theme: Theme) => void
   setChatWidth: (w: ChatWidth) => void
+  setChatFont: (font: ChatFont) => void
+  setChatFontSize: (size: ChatFontSize) => void
   toggleTheme: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   toggleSidebar: () => void
@@ -215,7 +264,8 @@ interface UiActions {
   setActiveWorkspaceId: (workspaceId: string) => void
   setActiveDomain: (domain: WorkbenchDomain) => void
   setWorkspaces: (list: Workspace[]) => void
-  upsertWorkspace: (workspace: Workspace) => void
+  /** 确保工作区 id 已登记；已存在则原样保留（不覆盖服务端名称），仅新增时以 id 占位。 */
+  ensureWorkspace: (workspaceId: string) => void
   removeWorkspace: (id: string) => void
   setPendingComposerPrefill: (value: ComposerPrefill | null) => void
 }
@@ -226,10 +276,14 @@ const initialTheme = loadInitialTheme()
 applyThemeToDOM(initialTheme)
 const initialWorkspaces = loadInitialWorkspaces()
 const initialChatWidth = loadInitialChatWidth()
+const initialChatFont = loadInitialChatFont()
+const initialChatFontSize = loadInitialChatFontSize()
 
 export const useUiStore = create<UiStore>((set, get) => ({
   theme: initialTheme,
   chatWidth: initialChatWidth,
+  chatFont: initialChatFont,
+  chatFontSize: initialChatFontSize,
   sidebarCollapsed: false,
   activeSection: initialSection,
   activeWorkspaceId: loadInitialActiveWorkspaceId(),
@@ -243,9 +297,18 @@ export const useUiStore = create<UiStore>((set, get) => ({
   },
 
   setChatWidth: (w: ChatWidth) => {
-    const snapped = snapChatWidth(w)
-    persistChatWidth(snapped)
-    set({ chatWidth: snapped })
+    persistChatWidth(w)
+    set({ chatWidth: w })
+  },
+
+  setChatFont: (font: ChatFont) => {
+    persistChatFont(font)
+    set({ chatFont: font })
+  },
+
+  setChatFontSize: (size: ChatFontSize) => {
+    persistChatFontSize(size)
+    set({ chatFontSize: size })
   },
 
   toggleTheme: () => {
@@ -276,16 +339,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
     persistWorkspaces(normalized)
     set({ workspaces: normalized })
   },
-  upsertWorkspace: (workspace: Workspace) => {
-    const w = workspace as Workspace
-    const id = (w?.id || '').trim()
+  ensureWorkspace: (workspaceId: string) => {
+    const id = (workspaceId || '').trim()
     if (!id) return
     set((state: UiStore) => {
       const next = [...(state.workspaces || [])]
-      const idx = next.findIndex((x) => x.id === id)
-      const merged: Workspace = { id, name: (w.name || '').trim() || id }
-      if (idx >= 0) next[idx] = merged
-      else next.push(merged)
+      // 已登记则原样保留：服务端名称优先于调用方用 id 做的占位
+      if (next.some((w) => w.id === id)) return state
+      next.push({ id, name: id })
       const normalized = normalizeWorkspaces(next)
       persistWorkspaces(normalized)
       return { workspaces: normalized }

@@ -172,7 +172,7 @@ class MockTool:
         self.side_effect = name != "read"
         self.tool_class = "read" if name == "read" else "write"
         self.effect_class = "local_mutation"
-        self.visibility_scope = "main_only"
+        self.visibility_scope = "all" if name == "read" else "main_only"
         self.read_only_allowed = True
         self._execute_fn = execute_fn
 
@@ -243,7 +243,9 @@ class MockCapabilityCatalog:
     def list_agent_entries(self) -> list[AgentCatalogEntry]:
         return list(self._entries.values())
 
-    def get_agent_entry(self, name: str) -> AgentCatalogEntry | None:
+    def get_agent_entry(
+        self, name: str, *, expert_name: str | None = None
+    ) -> AgentCatalogEntry | None:
         return self._entries.get(name)
 
     def count_agent_entries(self) -> int:

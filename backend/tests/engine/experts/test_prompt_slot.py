@@ -40,9 +40,7 @@ def _header(**fields: object) -> SessionHeader:
         ("---\nname: empty\n---\n \n\t", ""),
     ],
 )
-def test_agent_prompt_matches_workbuddy_frontmatter_semantics(
-    agent_md: str, body: str
-) -> None:
+def test_agent_prompt_strips_yaml_frontmatter(agent_md: str, body: str) -> None:
     assert strip_expert_agent_frontmatter(agent_md) == body
     assert build_expert_agent_prompt(agent_md) == (
         f"{ROLE_OVERRIDE}\n\n{body}" if body else ""

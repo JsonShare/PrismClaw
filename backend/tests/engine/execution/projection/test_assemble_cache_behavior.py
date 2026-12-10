@@ -174,7 +174,10 @@ async def test_interactive_mode_tightens_retrieval_and_disables_llm_selector():
             session_id="s",
             messages=[],
             prompt="今天天气怎么样",
-            task_spec=TaskSpec(task_id="t1", session_id="s", goal="今天天气怎么样？"),
+            task_spec=TaskSpec(
+                task_id="t1", session_id="s", goal="今天天气怎么样？",
+                attachment_refs=[], designated_skills=[], delivery_contracts=[],
+            ),
         )
     assert retriever.retrieve_calls == 1
     assert retriever.last_kwargs["retrieval_budget_s"] == 3.0
@@ -203,7 +206,10 @@ async def test_create_mode_keeps_default_budget_and_llm_selector():
             session_id="s",
             messages=[],
             prompt="生成报告",
-            task_spec=TaskSpec(task_id="t2", session_id="s", goal="产出季度报告文件"),
+            task_spec=TaskSpec(
+                task_id="t2", session_id="s", goal="产出季度报告文件",
+                attachment_refs=[], designated_skills=[], delivery_contracts=[],
+            ),
         )
     assert retriever.retrieve_calls == 1
     assert retriever.last_kwargs["retrieval_budget_s"] is None

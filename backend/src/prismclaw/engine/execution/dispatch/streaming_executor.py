@@ -395,6 +395,23 @@ class StreamingExecutor:
                 _end_status = "unknown_tool"
                 return
 
+            from prismclaw.engine.execution.dispatch.tool_authorization import (
+                denied_execution_reason,
+            )
+            from prismclaw.schema.agent.data_types import TextBlock
+            from prismclaw.schema.content.content_types import ToolResult
+
+            authorization_error = denied_execution_reason(self._tools, tool_name, self._tool_ctx)
+            if authorization_error is not None:
+                tracked.result = ToolResult(
+                    tool_call_id=tool_call_id,
+                    content=[TextBlock(text=authorization_error)],
+                    is_error=True,
+                )
+                tracked.status = ToolStatus.FAILED
+                _end_status = "denied_by_skill_policy"
+                return
+
             # Parse arguments.
             # ToolCallBuffer.finalize → ToolCallSlot.to_openai_dict guarantees
             # fn["arguments"] is a JSON string.  We delegate to _function_args
@@ -402,10 +419,11 @@ class StreamingExecutor:
             # arguments field; re-implementing parsing logic here was a source
             # of drift (same input, different recovery outcome depending on
             # which execution path was taken).
-            from prismclaw.engine.execution.dispatch.execution_entry import _function_args
+            from prismclaw.engine.execution.dispatch.execution_entry import (
+                _function_args_for_execution,
+            )
 
-            call_shape = {"function": fn}
-            arguments = _function_args(call_shape)
+            arguments = _function_args_for_execution({"id": tool_call_id, "function": fn})
 
             # Execute
             try:
@@ -416,11 +434,19 @@ class StreamingExecutor:
                 _resolver = getattr(tool, "resolve_dispatch_timeout_seconds", None)
                 if callable(_resolver):
                     try:
+                        _dispatch_timeout_s = float(_resolver(arguments, self._tool_ctx))
+                    except TypeError:
                         _dispatch_timeout_s = float(_resolver(arguments))
                     except Exception:
                         _dispatch_timeout_s = self._default_timeout_s
-                # timeout <= 0 表示「无墙钟上限」（fork 子代理），asyncio.wait_for
-                # 的 timeout=0 会立即超时，必须转为 None（仅受 abort 约束）。
+                from prismclaw.engine.execution.control.budget import capped_timeout_s
+
+                _dispatch_timeout_s = capped_timeout_s(
+                    _dispatch_timeout_s,
+                    getattr(self._tool_ctx, "run_deadline_at", None),
+                )
+                # 只有无父 deadline 且自身 timeout <= 0 才表示不另设墙钟上限；
+                # 已到期的父 deadline 由 capped_timeout_s 转成极小正数。
                 _wait_for_timeout = _dispatch_timeout_s if _dispatch_timeout_s > 0 else None
                 result = await asyncio.wait_for(
                     tool.execute(arguments, self._tool_ctx),

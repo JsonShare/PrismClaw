@@ -481,7 +481,17 @@ def _extract_subagent_result_sections(text: str) -> dict[str, list[Any]]:
 def _string_list(value: object) -> list[str]:
     if not isinstance(value, list):
         return []
-    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    values: list[str] = []
+    for item in value:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                values.append(text)
+        elif isinstance(item, dict):
+            # 对象型 finding/question 含 id、severity 等有效信息，不能因为
+            # 不是字符串就在会话状态归并时静默丢弃。
+            values.append(json.dumps(item, ensure_ascii=False, sort_keys=True))
+    return values
 
 
 def _merge_subagent_result_update(

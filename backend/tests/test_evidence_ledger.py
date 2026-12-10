@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner, Scope
-from prismclaw.engine.execution.control.evidence import declared_paths, record_tool_evidence
+from prismclaw.engine.execution.control.evidence import record_tool_evidence
 
 
 class _Call:
@@ -65,12 +65,14 @@ def test_record_tool_evidence_counts_real_write(tmp_path: Path):
 
     scanner = ArtifactScanner(workspace)
     call = _Call("c1", "write", {"file_path": "out.md"})
-    before = scanner.stat_paths(declared_paths(call))
+    before = scanner.stat_paths((str(target),))
     target.write_text("v1", encoding="utf-8")
-    after = scanner.stat_paths(declared_paths(call))
+    after = scanner.stat_paths((str(target),))
 
     record = record_tool_evidence(
-        task_id="t1", call=call, result=_Result("c1"), before=before, after=after
+        task_id="t1", run_id="r1", session_id="s1",
+        call=call, result=_Result("c1"), before=before, after=after,
+        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
     )
     assert record.wrote_paths == ["out.md"]
     assert record.status == "ok"
@@ -85,11 +87,13 @@ def test_record_tool_evidence_unchanged_file_is_not_a_write(tmp_path: Path):
 
     scanner = ArtifactScanner(workspace)
     call = _Call("c1", "write", {"file_path": "out.md"})
-    before = scanner.stat_paths(declared_paths(call))
-    after = scanner.stat_paths(declared_paths(call))
+    before = scanner.stat_paths((str(target),))
+    after = scanner.stat_paths((str(target),))
 
     record = record_tool_evidence(
-        task_id="t1", call=call, result=_Result("c1"), before=before, after=after
+        task_id="t1", run_id="r1", session_id="s1",
+        call=call, result=_Result("c1"), before=before, after=after,
+        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
     )
     assert record.wrote_paths == []
 
@@ -102,31 +106,93 @@ def test_record_tool_evidence_read_and_error_have_no_writes(tmp_path: Path):
 
     scanner = ArtifactScanner(workspace)
     read_call = _Call("c1", "read", {"file_path": "out.md"})
-    before = scanner.stat_paths(declared_paths(read_call))
-    after = scanner.stat_paths(declared_paths(read_call))
+    before = scanner.stat_paths((str(target),))
+    after = scanner.stat_paths((str(target),))
 
     read_record = record_tool_evidence(
-        task_id="t1", call=read_call, result=_Result("c1"), before=before, after=after
+        task_id="t1", run_id="r1", session_id="s1",
+        call=read_call, result=_Result("c1"), before=before, after=after,
+        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
     )
     assert read_record.wrote_paths == []
 
     target.write_text("v2", encoding="utf-8")
-    changed_after = scanner.stat_paths(declared_paths(read_call))
+    changed_after = scanner.stat_paths((str(target),))
     error_record = record_tool_evidence(
         task_id="t1",
+        run_id="r1",
+        session_id="s1",
         call=read_call,
         result=_Result("c1", is_error=True),
         before=before,
         after=changed_after,
+        workspace_root=str(workspace),
+        resolved_paths={"out.md": str(target)},
     )
     assert error_record.status == "error"
     assert error_record.wrote_paths == []
 
 
+def test_record_tool_evidence_does_not_attribute_external_change_to_read(tmp_path: Path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    target = workspace / "out.md"
+    target.write_text("v1", encoding="utf-8")
+    scanner = ArtifactScanner(workspace)
+    call = _Call("c1", "read", {"file_path": "out.md"})
+    before = scanner.stat_paths((str(target),))
+    target.write_text("changed by another call", encoding="utf-8")
+    after = scanner.stat_paths((str(target),))
+
+    record = record_tool_evidence(
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=call,
+        result=_Result("c1"),
+        before=before,
+        after=after,
+        workspace_root=str(workspace),
+        resolved_paths={"out.md": str(target)},
+    )
+
+    assert record.wrote_paths == []
+
+
+def test_record_tool_evidence_imports_verified_child_artifact(tmp_path: Path):
+    from prismclaw.schema.content.content_types import RuntimeControlArtifact
+
+    child_path = "sessions/child/outbox/report.json"
+    (tmp_path / child_path).parent.mkdir(parents=True)
+    (tmp_path / child_path).write_text("{}", encoding="utf-8")
+    result = _Result("c1")
+    result.runtime_control = RuntimeControlArtifact(evidence_files=(child_path,))
+    call = _Call("c1", "sub_agent", {"agents": []})
+
+    record = record_tool_evidence(
+        task_id="root-task",
+        run_id="root-run",
+        session_id="root-session",
+        call=call,
+        result=result,
+        before={},
+        after={},
+        workspace_root=str(tmp_path),
+        resolved_paths={},
+    )
+
+    assert record.task_id == "root-task"
+    assert record.run_id == "root-run"
+    assert record.origin == "subagent"
+    assert record.wrote_paths == [child_path]
+
+
 def test_record_tool_evidence_sub_agent_origin(tmp_path: Path):
     call = _Call("c1", "sub_agent", None)
     record = record_tool_evidence(
-        task_id="t1", call=call, result=_Result("c1"), before={}, after={}
+        task_id="t1", run_id="r1", session_id="s1",
+        call=call, result=_Result("c1"), before={}, after={},
+        workspace_root=str(tmp_path), resolved_paths={},
     )
     assert record.origin == "subagent"
     assert record.wrote_paths == []

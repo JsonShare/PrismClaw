@@ -48,20 +48,9 @@ class LoopMixin(_InstanceBase):
         skill_invocation = _coerce_skill_invocation(sub_ctx.invoked_skill_state)
         allowed_policy: AllowedToolsPolicy | None = None
         if skill_invocation is not None and skill_invocation.allowed_tools_override is not None:
-            registered = self._tools.names()
-            lower_map: dict[str, str] = {n.lower(): n for n in registered}
-            active_allowed: set[str] = set()
-            for raw_name in skill_invocation.allowed_tools_override:
-                tool = self._tools.get(raw_name)
-                if tool is not None:
-                    active_allowed.add(tool.name)
-                else:
-                    canonical = lower_map.get(raw_name.lower())
-                    if canonical is not None:
-                        active_allowed.add(canonical)
             allowed_policy = AllowedToolsPolicy(
                 allow_all=False,
-                allowed_names=tuple(sorted(active_allowed)),
+                allowed_names=tuple(skill_invocation.allowed_tools_override),
             )
             skill_invocation = None
         discovered_tools: set[str] | None = None
@@ -94,9 +83,29 @@ class LoopMixin(_InstanceBase):
             allowed_tool_owners=_scope.tool_owners if _scope is not None else None,
             tool_surface=tool_surface,
         )
+        visible_names = set(resolved_toolset.visible_tools_for_llm)
+        callable_names = set(resolved_toolset.callable_tools)
+        manifest = getattr(self, "_manifest", None)
+        submission_enabled = bool(
+            getattr(manifest, "handoff_submission_enabled", False)
+        )
+        if submission_enabled and self._tools.get("submit_handoff") is None:
+            raise RuntimeError(
+                f"Agent '{getattr(manifest, 'name', '')}' enables "
+                "handoffSubmission but submit_handoff is not registered"
+            )
+        if submission_enabled:
+            # 灰度能力不进入全局 Scope 快照；只对显式开启的当前 Agent 临时放行。
+            visible_names.add("submit_handoff")
+            callable_names.add("submit_handoff")
+        else:
+            visible_names.discard("submit_handoff")
+            callable_names.discard("submit_handoff")
+        sub_ctx.handoff_submission_required = submission_enabled
+        sub_ctx.callable_tools = frozenset(callable_names)
         return SettledSubagentToolSurface(
-            visible_tool_names=tuple(resolved_toolset.visible_tools_for_llm),
-            callable_tool_names=tuple(resolved_toolset.callable_tools),
+            visible_tool_names=tuple(sorted(visible_names)),
+            callable_tool_names=tuple(sorted(callable_names)),
         )
 
     async def _dispatch_tool_calls(

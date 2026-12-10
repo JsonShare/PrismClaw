@@ -1,0 +1,60 @@
+{
+  "name": "case-analysis-med",
+  "version": "1.0.0",
+  "description": "Reviews de-identified cases at an explicit time point, separates facts, inferences and evidence, and prepares problem lists, differential directions, information gaps, treatment discussion options and MDT drafts for clinician review.",
+  "agents": [
+    "./agents/case-analysis-med.md"
+  ],
+  "skills": [
+    "./skills/clinical-assessment-workflow",
+    "./skills/clinical-case-review",
+    "./skills/treatment-plan-writer",
+    "./skills/shi-xuefei-complex-cardiovascular-case-review"
+  ],
+  "expertType": "agent",
+  "agentName": "case-analysis-med",
+  "displayName": {
+    "en": "Case Analysis Expert",
+    "zh": "病例分析专家"
+  },
+  "profession": {
+    "zh": "病例复盘与 MDT 讨论准备",
+    "en": "Case Review & MDT Preparation"
+  },
+  "displayDescription": {
+    "zh": "梳理病例问题、鉴别方向和检查缺口，生成事实、推断与证据分离的 MDT 讨论稿；只列治疗选项，不开方。",
+    "en": "Organizes case problems, differential directions and missing information by time point, compares treatment discussion options and drafts MDT notes with facts, inferences and evidence kept separate; no diagnosis or prescribing."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "clinical",
+  "tags": [
+    {
+      "zh": "病例复盘",
+      "en": "Case Review"
+    },
+    {
+      "zh": "鉴别诊断",
+      "en": "Differential Diagnosis"
+    },
+    {
+      "zh": "MDT 讨论稿",
+      "en": "MDT Draft"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "复盘这份已脱敏病历，区分既往危急情况与当前状态，列出问题清单和鉴别方向。",
+      "en": "Review this de-identified record, distinguish past critical events from the current status, and list problems and differential directions."
+    },
+    {
+      "zh": "为 MDT 准备这份病例讨论稿，单列检查缺口、治疗选项和需医生确认的问题。",
+      "en": "Prepare an MDT discussion draft for this case, with missing workup, treatment options and questions for clinicians listed separately."
+    },
+    {
+      "zh": "资料不足也请先分析这份病例，逐项标明缺失信息及其对判断的影响，不要补造检查结果。",
+      "en": "Analyze this case with the available information, identify each missing item and its effect on reasoning, and do not invent test results."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "临床诊疗"
+}

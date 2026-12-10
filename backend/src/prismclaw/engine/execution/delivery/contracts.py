@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
-import fnmatch
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from prismclaw.engine.execution.control.completion import Criterion
 
 
 class UnknownDeliveryContractError(ValueError):
@@ -82,34 +85,15 @@ def submit_tool_for(names: Iterable[str]) -> str | None:
     return None
 
 
-def _matches_pattern(path: str, pattern: str) -> bool:
-    path_parts = path.split("/")
-    pattern_parts = pattern.split("/")
-    if len(path_parts) != len(pattern_parts):
-        return False
-    return all(
-        fnmatch.fnmatchcase(part, pat)
-        for part, pat in zip(path_parts, pattern_parts, strict=True)
-    )
+def completion_criteria(contract: DeliveryContract) -> tuple[Criterion, ...]:
+    """把技能产物 pattern 转成内核准则，避免维护第二套验收实现。
 
+    延迟 import 保持交付声明层不反向依赖完成控制层；TYPE_CHECKING 中的
+    Criterion 仅供静态注解，运行时仍在函数内导入。
+    """
+    from prismclaw.engine.execution.control.completion import Criterion
 
-def contract_satisfied(contract: DeliveryContract, paths: Iterable[str]) -> bool:
-    """结果导向判定：本轮产物路径增量是否满足契约的全部必需项。"""
-    available = list(paths)
-    return all(
-        any(_matches_pattern(path, pattern) for path in available)
-        for pattern in contract.required_artifacts
-    )
-
-
-def unmet_contracts(
-    names: Iterable[str],
-    delta_paths: Iterable[str],
-) -> tuple[str, ...]:
-    """返回本轮产物增量未满足的契约名；空元组表示全部满足。"""
-    paths = list(delta_paths)
     return tuple(
-        name
-        for name in dict.fromkeys(names)
-        if not contract_satisfied(get_contract(name), paths)
+        Criterion("file_exists", pattern, scope="artifact_set")
+        for pattern in contract.required_artifacts
     )

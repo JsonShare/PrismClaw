@@ -1,0 +1,3 @@
+# 供方案所附 sample_size_calculator.py 使用；由部署方在任务外准备。
+numpy==2.4.6
+scipy==1.17.1

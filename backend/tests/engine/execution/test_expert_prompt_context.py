@@ -218,6 +218,32 @@ async def test_static_prompt_reads_agent_file_and_invalidates_persona_cache(
 
 
 @pytest.mark.asyncio
+async def test_persona_reread_applies_package_specific_remap(
+    tmp_path: Path,
+    prompt_profiles: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "expert"
+    _write_agent(root, "writer-lead", "Read legacy://contracts/template.md")
+    expert = _expert(root, "writer", "experts")
+    expert.manifest.porting = {
+        "remap": [
+            {
+                "from": "legacy://contracts/",
+                "to": "${PRISMCLAW_PLUGIN_ROOT}/references/",
+            }
+        ]
+    }
+    deps = _deps(tmp_path, expert)
+    monkeypatch.setenv("PRISMCLAW_USER_HOME", str(tmp_path / "home"))
+
+    result = await _build(deps, _tree())
+
+    assert f"Read {root}/references/template.md" in result.frozen_result.text
+    assert "legacy://contracts/" not in result.frozen_result.text
+
+
+@pytest.mark.asyncio
 async def test_persona_is_stable_across_turns_and_replaced_on_expert_switch(
     tmp_path: Path,
     prompt_profiles: None,

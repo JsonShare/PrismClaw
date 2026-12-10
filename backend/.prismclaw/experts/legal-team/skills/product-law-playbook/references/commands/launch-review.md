@@ -89,7 +89,7 @@ category: 产品合规
 >
 > `[platform policy — verify against live docs]` — 在未获取实时页面的情况下引用的平台规则(Apple App Store Review Guidelines、Google Play 政策、Meta / Snap / TikTok 创作者规则、ESRB / PEGI 描述符、卡网络规则、应用商店应用内购买政策)。永远不要对平台策略使用 `[settled]`——这些规则会不经通知更改,并且模型的快照几乎总是陈旧的。如果发布取决于平台规则,请在依赖之前在会话中获取当前策略页面。
 | 7 | **营销声明** | 任何需要证实的声明? | 无营销组件 |
-| 8 | **AI 治理** | 这是否以任何形式使用 AI? 用例是否在注册表中? AIA 是否完成? 供应商 AI 条款是否已审查? | 在步骤 2 中未检测到 AI 组件 |
+| 8 | **AI合规** | 这是否以任何形式使用 AI? 用例是否在注册表中? AIA 是否完成? 供应商 AI 条款是否已审查? | 在步骤 2 中未检测到 AI 组件 |
 
 **对于每个类别,输出:**
 
@@ -224,7 +224,7 @@ category: 产品合规
 - **致 marketing-claims-review:** 如果有实质性营销组件,移交声明部分。
 - **致 feature-risk-assessment:** 如果发现复杂到需要自己的文档(例如,新颖的 AI 功能、儿童产品),生成更深入的评估。
 - **致 privacy:** 如果发布涉及个人数据,运行 `use-case-triage [功能]`。如果分类返回 PIA REQUIRED 或 DPIA MANDATORY,运行 `pia-generation [功能]`。不要只注明"需要 PIA"——触发它。
-- **致 AI 治理:** 如果在步骤 2 中检测到 AI 组件,运行 `use-case-triage [功能]`。如果分类返回 CONDITIONAL,运行 `aia-generation [功能]`。如果涉及新的 AI 供应商,运行 `vendor-ai-review [供应商协议]`。
+- **致 AI合规:** 如果在步骤 2 中检测到 AI 组件,运行 `use-case-triage [功能]`。如果分类返回 CONDITIONAL,运行 `aia-generation [功能]`。如果涉及新的 AI 供应商,运行 `vendor-ai-review [供应商协议]`。
 
 ## 以下一步决策树结束
 

@@ -109,10 +109,7 @@ class OfficeCLI:
         self._run(["validate", str(self._docx_path), "--json"], "validate")
 
 
-def run_batches(cli: OfficeCLI, commands: tuple[dict[str, Any], ...]) -> int:
-    """固定大小分批；返回批次数，供长文档证据与测试使用。"""
-    batches = 0
+def run_batches(cli: OfficeCLI, commands: tuple[dict[str, Any], ...]) -> None:
     for offset in range(0, len(commands), _BATCH_SIZE):
-        batches += 1
-        cli.batch(batches, list(commands[offset:offset + _BATCH_SIZE]))
-    return batches
+        batch_number = offset // _BATCH_SIZE + 1
+        cli.batch(batch_number, list(commands[offset:offset + _BATCH_SIZE]))

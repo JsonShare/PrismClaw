@@ -1,17 +1,18 @@
 {
   "name": "psych-counseling",
   "version": "1.0.0",
-  "description": "Psychological analysis and psychoeducation from Jungian and cognitive frameworks, with crisis-signal detection and referral. Analysis and support only; never diagnosis or treatment.",
+  "description": "Supports emotion and stress trend summaries, general psychological education, grief support and crisis recognition with referral guidance; no psychiatric diagnosis, treatment, medication advice or efficacy claims.",
   "agents": [
     "./agents/psych-counseling.md"
   ],
   "skills": [
-    "./skills/jungian-psychologist",
     "./skills/crisis-detection-intervention-ai",
-    "./skills/psychologist-analyst",
     "./skills/grief-companion",
     "./skills/hrv-alexithymia-expert",
-    "./skills/modern-drug-rehab-computer"
+    "./skills/jungian-psychologist",
+    "./skills/modern-drug-rehab-computer",
+    "./skills/mood-trend-summary",
+    "./skills/psychologist-analyst"
   ],
   "expertType": "agent",
   "agentName": "psych-counseling",
@@ -20,41 +21,41 @@
     "zh": "心理支持专家"
   },
   "profession": {
-    "zh": "心理学与心理支持",
-    "en": "Psychology & Counseling"
+    "zh": "情绪压力梳理与心理教育",
+    "en": "Emotional Support & Psychoeducation"
   },
   "displayDescription": {
-    "zh": "用荣格与认知心理学框架解释情绪、行为与梦，识别危机信号并转介。只做分析与支持，不做诊断与治疗。",
-    "en": "Psychological analysis and psychoeducation from Jungian and cognitive frameworks, with crisis-signal detection and referral. Analysis and support only; never diagnosis or treatment."
+    "zh": "梳理情绪、压力与睡眠记录，提供心理教育和危机求助指引，不作精神疾病诊断、治疗或用药建议。",
+    "en": "Reviews mood, stress and sleep records and provides general psychoeducation and grief support; prioritizes self-harm and suicide crisis guidance, without psychiatric diagnosis, treatment or medication advice."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "荣格分析",
-      "en": "Jungian Analysis"
+      "zh": "情绪压力",
+      "en": "Emotion & Stress"
     },
     {
       "zh": "危机识别",
-      "en": "Crisis Detection"
+      "en": "Crisis Recognition"
     },
     {
-      "zh": "行为模式",
-      "en": "Behavioral Patterns"
+      "zh": "心理教育",
+      "en": "Psychoeducation"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "我最近总做一个被追赶的梦，从荣格的角度可以怎么理解？",
-      "en": "I keep dreaming of being chased. How would a Jungian approach understand this?"
+      "zh": "根据这些情绪和压力记录梳理近期模式，只做趋势总结，不作心理疾病诊断。",
+      "en": "Review these mood and stress records for patterns and trends only, without diagnosing a mental disorder."
     },
     {
-      "zh": "帮我用阴影工作的方式分析我一直回避的那部分自我。",
-      "en": "Walk me through shadow work on a part of myself I keep avoiding."
+      "zh": "我有伤害自己的念头，觉得撑不下去了，现在该怎么办？",
+      "en": "I am having thoughts of harming myself and feel unable to cope. What should I do now?"
     },
     {
-      "zh": "我在团队决策里总随大流，从群体动力学角度解释一下原因。",
-      "en": "I always go along with the group in team decisions. Explain this through group dynamics."
+      "zh": "我想从一般心理学角度理解一个反复出现的梦，不把解释当成诊断或治疗。",
+      "en": "I want a general psychological perspective on a recurring dream, not a diagnosis or treatment."
     }
   ],
   "license": "Apache-2.0",

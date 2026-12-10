@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -12,9 +12,11 @@ from prismclaw.engine.compression.result_compaction import (
 )
 from prismclaw.engine.execution.dispatch.execution_entry import execute_tool_calls
 from prismclaw.engine.execution.output.tool_result_rendering import tool_result_to_llm_content
+from prismclaw.engine.state.turn_state import record_tool_discoveries
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.agent.session import MessageEntry
+from prismclaw.schema.agent.task_runtime import SourceEvidence
 from prismclaw.schema.content.compaction import CompactionArtifact
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.replacement_store import replacement_decision_from_artifact
@@ -75,6 +77,9 @@ class ToolExecutionArtifacts:
     tool_calls: list[dict[str, Any]]
     results: list[ToolResult]
     compaction_turn: ResultCompactionTurn | None = None
+    # 压缩前按 tool_call_id 保存的有界事实；不保存原始正文。
+    original_fingerprints: dict[str, str] = field(default_factory=dict)
+    source_evidence: dict[str, list[SourceEvidence]] = field(default_factory=dict)
 
 
 @dataclass
@@ -106,11 +111,32 @@ async def execute_tool_calls_for_turn(
         tool_ctx,
         default_tool_timeout_s=deps.config.timeouts.tool_seconds,
     )
+    from prismclaw.engine.execution.control.evidence import (
+        source_evidence_for_tool_result,
+    )
+    from prismclaw.engine.execution.dispatch.call_handling import parse_tool_calls
+    from prismclaw.engine.execution.loop._loop_helpers import (
+        compute_result_fingerprint,
+    )
+
+    calls_by_id = {call.call_id: call for call in parse_tool_calls(tool_calls)}
+    fingerprints: dict[str, str] = {}
+    sources: dict[str, list[SourceEvidence]] = {}
+    for result in results:
+        call_id = str(getattr(result, "tool_call_id", "") or "")
+        if not call_id:
+            continue
+        fingerprints[call_id] = compute_result_fingerprint(result)
+        call = calls_by_id.get(call_id)
+        if call is not None:
+            sources[call_id] = source_evidence_for_tool_result(call, result)
 
     return ToolExecutionArtifacts(
         tool_calls=list(tool_calls),
         results=results,
         compaction_turn=None,
+        original_fingerprints=fingerprints,
+        source_evidence=sources,
     )
 
 
@@ -127,23 +153,35 @@ async def postprocess_tool_results(
     )
 
     turn_state = tool_ctx.turn_state if tool_ctx else None
+    if isinstance(turn_state, dict):
+        from prismclaw.engine.state.turn_state import TurnState
+
+        turn_state = TurnState.model_validate(turn_state)
+        tool_ctx.turn_state = turn_state
+    if turn_state is not None:
+        record_tool_discoveries(turn_state, execution_artifacts.results)
     compaction_turn = await compact_tool_results_for_turn_async(
         tool_calls=execution_artifacts.tool_calls,
         results=execution_artifacts.results,
         deps=deps,
-        frozen_replacement_state=turn_state.replacement_state if turn_state else None,
+        frozen_replacement_state=(
+            turn_state.replacement_state.replacements if turn_state else None
+        ),
         working_dir=_session_working_dir(tool_ctx),
     )
 
     if turn_state and compaction_turn.replacement_state:
         for cid, decision in compaction_turn.replacement_state.latest_by_source_id().items():
-            if decision.replacement_text is not None:
-                turn_state.replacement_state[cid] = decision.replacement_text
+            turn_state.replacement_state.freeze_replacement(
+                cid, decision.replacement_text
+            )
 
     return ToolExecutionArtifacts(
         tool_calls=execution_artifacts.tool_calls,
         results=[artifact.result for artifact in compaction_turn.artifacts],
         compaction_turn=compaction_turn,
+        original_fingerprints=getattr(execution_artifacts, "original_fingerprints", {}),
+        source_evidence=getattr(execution_artifacts, "source_evidence", {}),
     )
 
 

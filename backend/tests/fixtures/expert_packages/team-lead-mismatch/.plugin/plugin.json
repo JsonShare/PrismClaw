@@ -13,10 +13,6 @@
   "members": [
     {
       "id": "team-lead-mismatch-team-lead",
-      "name": {
-        "en": "Clinical Lead",
-        "zh": "主诊医师"
-      },
       "displayName": {
         "en": "Clinical Lead",
         "zh": "主诊医师"
@@ -30,10 +26,6 @@
     },
     {
       "id": "medication-safety",
-      "name": {
-        "en": "Medication Safety",
-        "zh": "用药安全"
-      },
       "displayName": {
         "en": "Medication Safety",
         "zh": "用药安全"

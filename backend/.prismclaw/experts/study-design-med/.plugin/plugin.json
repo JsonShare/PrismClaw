@@ -1,0 +1,38 @@
+{
+  "name": "study-design-med",
+  "version": "1.0.0",
+  "description": "Drafts clinical study protocols with research question, design, eligibility, endpoints, visits, bias controls and operations; sample-size and statistical details remain explicit review items.",
+  "agents": ["./agents/study-design-med.md"],
+  "skills": [
+    "./skills/clinical-trial-protocol",
+    "./skills/clinical-trial-workflow"
+  ],
+  "expertType": "agent",
+  "agentName": "study-design-med",
+  "displayName": {
+    "en": "Clinical Study Design Expert",
+    "zh": "临床研究设计专家"
+  },
+  "profession": {
+    "zh": "临床研究方案与执行流程设计",
+    "en": "Clinical Study Protocol Design"
+  },
+  "displayDescription": {
+    "zh": "根据研究问题形成设计类型、纳入排除、终点、访视与执行流程完整的方案草稿，单列统计和伦理待复核事项。",
+    "en": "Drafts study design, eligibility, endpoints, visits and operations, with statistical and ethics review items explicitly separated."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "research",
+  "categoryName": "医学科研",
+  "tags": [
+    {"zh": "研究方案", "en": "Study Protocol"},
+    {"zh": "随机对照试验", "en": "Randomized Trials"},
+    {"zh": "偏倚控制", "en": "Bias Control"}
+  ],
+  "quickPrompts": [
+    {"zh": "为【干预与人群】设计 RCT 方案框架，列出终点、纳排、随机化和访视。", "en": "Draft an RCT framework for [intervention and population], including endpoints, eligibility, randomization and visits."},
+    {"zh": "把这份真实世界研究想法整理成方案草稿，并列出混杂与偏倚控制。", "en": "Turn my real-world study idea into a protocol draft with confounding and bias controls."},
+    {"zh": "审查现有方案的终点、访视和执行缺口；未确定的样本量不要替我填写。", "en": "Review endpoints, visits and operational gaps in my protocol without inventing an undecided sample size."}
+  ],
+  "license": "Apache-2.0"
+}

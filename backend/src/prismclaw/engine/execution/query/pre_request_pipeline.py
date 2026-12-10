@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.compression.compaction import estimate_tokens
-from prismclaw.engine.compression.digest import build_prepared_turn_digest, build_tool_pool_id
+from prismclaw.engine.compression.digest import build_tool_pool_id
 from prismclaw.engine.compression.file_reinjection import (
     build_file_reinjection_messages,
 )
@@ -142,9 +142,9 @@ def format_turn_plan_log(plan: TurnPlan) -> str:
 @dataclass
 class PreparedTurn:
     tools_for_llm: list[Any]
+    callable_tools: tuple[str, ...]
     turn_state_delta: TurnState
     audit_trail: list[dict[str, Any]]
-    prepared_turn_digest: str
     query_loop_state: QueryLoopState
     prompt_inputs: PromptInputs
     history_budget: int
@@ -280,7 +280,6 @@ class PreRequestPipeline:
         new_turn_state.canonical_decision_state.tool_governance_state = governance_state
         new_turn_state.capability_decision_bundle.tool_governance = governance_state
         new_turn_state.capability_decision_bundle.decision_digest = ""
-        new_turn_state.tool_pool_id = build_tool_pool_id(tools_for_llm) if tools_for_llm else ""
 
         # 3. Context Assembly
         source_message_set = query_loop_state.query_view.source_messages
@@ -408,12 +407,6 @@ class PreRequestPipeline:
                 0, int(getattr(_budget_cfg, "window_tokens", 0) or 0) - _image_tokens
             )
             packed_request.input_budget = _input_budget
-        digest = build_prepared_turn_digest(
-            messages_for_llm=packed_request.messages if packed_request is not None else [],
-            system_blocks=packed_request.system if packed_request is not None else [],
-            tools_for_llm=tools_for_llm,
-            context_payload=packed_request.context_payload if packed_request is not None else None,
-        )
         prepared_query_loop_state = rebuild_query_loop_state(
             query_loop_state,
             messages_for_query=effective_message_set,
@@ -435,9 +428,9 @@ class PreRequestPipeline:
         )
         return PreparedTurn(
             tools_for_llm=tools_for_llm,
+            callable_tools=tuple(sorted(_callable_tools)),
             turn_state_delta=new_turn_state,
             audit_trail=audit_trail,
-            prepared_turn_digest=digest,
             query_loop_state=prepared_query_loop_state,
             prompt_inputs=static_plan.prompt_inputs,
             history_budget=static_plan.history_budget,

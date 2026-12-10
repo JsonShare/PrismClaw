@@ -1,12 +1,12 @@
 ---
 name: privacy-law-playbook
-name_zh: 数据隐私专家执业资料
+name_zh: 数据合规审查资料
 description: >
   本包的执业资料索引：命令流程、执业档案模板、MCP 配置记录与领域文档，按主题按需读取。触发条件：需要查阅DPA 剧本、DSAR 流程、PIA 模板、政策监控流程或法规时效清单时。不适用于直接产出结论——具体交付走 privacy-compliance-workflow 与 privacy-policy-workflow。命令仅作流程参考，不注册为斜杠命令。
-category: 数据隐私专家
+category: 数据合规
 ---
 
-# 数据隐私专家 · 执业资料
+# 数据合规审查资料
 
 本 skill 提供编排总览与直调路由。
 

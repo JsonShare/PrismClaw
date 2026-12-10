@@ -44,6 +44,7 @@ class BudgetDecision:
     signals: tuple[BudgetSignal, ...] = ()
     per_call_cap_s: float | None = None
     wrapup_step_to_set: int | None = None
+    tools_left: int | None = None
 
     @property
     def should_stop(self) -> bool:

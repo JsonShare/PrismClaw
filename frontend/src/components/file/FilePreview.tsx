@@ -11,6 +11,7 @@ import drawingRenderer from '@file-viewer/renderer-drawing'
 import { useResolvedTheme } from '../../hooks/useResolvedTheme'
 import { HtmlPreview } from './HtmlPreview'
 import { isMarkdownFile, MarkdownPreview } from './MarkdownPreview'
+import { DocxPreview } from './docxReview/DocxPreview'
 
 interface FilePreviewProps {
   file: File | Blob
@@ -28,6 +29,11 @@ function isHtmlBlob(file: File | Blob | null): boolean {
   const type = (file.type || '').toLowerCase()
   return type === 'text/html' || type === 'application/xhtml+xml' || type.includes('html')
 }
+
+/** `.docx` 交给 `@eigenpal/docx-editor`：Word 页面模型 + 原生修订/批注。
+ *  `.doc` / `.dotx` / `.odt` 等其余 Word 变体仍走 file-viewer，保留它对
+ *  二进制 doc 与 OpenDocument 的支持。 */
+const EIGENPAL_DOCX_EXT = /\.docx$/i
 
 export function FilePreview({ file, fileName, className }: FilePreviewProps) {
   const theme = useResolvedTheme()
@@ -50,6 +56,10 @@ export function FilePreview({ file, fileName, className }: FilePreviewProps) {
   // 缺扩展名（如某些下载/重命名路径），HTML 内容也渲染成页面而非纯文本。
   if (isHtmlFileName(fileName) || isHtmlBlob(file)) {
     return <HtmlPreview file={file} fileName={fileName} className={className} />
+  }
+
+  if (EIGENPAL_DOCX_EXT.test(fileName)) {
+    return <DocxPreview file={file} fileName={fileName} className={className} />
   }
 
   return (

@@ -6,7 +6,6 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.execution.control.budget import BudgetConfig
 from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.engine.subagent.core._instance_base import _InstanceBase
 from prismclaw.engine.subagent.core._result_types import (
@@ -151,6 +150,10 @@ class LifecycleMixin(_InstanceBase):
 
         # Build sub-context
         sub_ctx = self._build_sub_context()
+        # _build_sub_context 通过 dataclasses.replace 继承父级列表引用，
+        # 必须为每次 child run 换成独立收集器。
+        sub_ctx.source_evidence = []
+        sub_ctx.handoff_task_goal = task
 
         # 工具级门控由父级 runner 负责，这里只承接 channel
         if self._parent_ctx.channel is not None:
@@ -182,16 +185,8 @@ class LifecycleMixin(_InstanceBase):
             )
 
         effective_model = self._resolve_model()
-        # 预算统一由 BudgetConfig 表达：fork 是主流程的延续分支，沿用「无
-        # 步数/墙钟上限」的哲学（max_turns / timeout_seconds 均 None）；非 fork
-        # 的孤立派生子代理按 manifest 默认值封顶。
-        if getattr(self, "_is_fork", False):
-            budget = BudgetConfig.unlimited()
-        else:
-            budget = BudgetConfig.from_manifest(
-                max_turns=self._manifest.max_turns or self._settings.default_max_turns,
-                timeout_seconds=self._resolve_timeout(),
-            )
+        # fork 不继承步数上限，但与其他子代理一样受父级绝对 deadline 约束。
+        budget = self._resolve_budget()
         settled_tool_surface = self._settle_tool_surface(sub_ctx=sub_ctx)
         tool_schemas = self._tools.list_for_llm(settled_tool_surface.visible_tool_names)
         memory_block = await self._collect_memory_injection(
@@ -245,7 +240,61 @@ class LifecycleMixin(_InstanceBase):
         # 超时/错误退出时已执行的工具调用仍可能包含关键信息）
         auto_evidence = _collect_evidence_from_messages(messages)
 
-        if outcome == "success":
+        submission_state = sub_ctx.handoff_submission_state or {}
+        accepted_submission = submission_state.get("accepted")
+        envelope: SubagentResultEnvelope | None = None
+        if accepted_submission:
+            submission_status = "accepted"
+        elif submission_state.get("terminal") == "rejected":
+            submission_status = "rejected"
+        elif sub_ctx.handoff_submission_required:
+            submission_status = "not_submitted"
+        else:
+            submission_status = "not_configured"
+        if accepted_submission:
+            envelope = SubagentResultEnvelope(
+                summary=str(accepted_submission.get("summary") or ""),
+                handoff=accepted_submission.get("handoff"),
+                artifact_refs=list(accepted_submission.get("artifact_refs") or []),
+                # 这里保留完整证据；父级聚合时再生成 accepted_compact 投影，
+                # 避免 executor/run 原始记录提前丢失 quoted_text。
+                evidence=auto_evidence,
+                runtime_fills=list(accepted_submission.get("runtime_fills") or []),
+                partial_reason=(
+                    str(accepted_submission["partial_reason"])
+                    if accepted_submission.get("partial_reason") is not None
+                    else None
+                ),
+            )
+            normalized_result_text = envelope.model_dump_json()
+        elif (
+            sub_ctx.handoff_submission_required
+            and isinstance(submission_state.get("last_attempt"), dict)
+        ):
+            # 被拒提交中的 artifact_refs 与 handoff 仍需对父级可见，尤其文件
+            # 已真实写入时不能因 envelope 未 accepted 而从结果中消失。
+            attempt = submission_state["last_attempt"]
+            candidate_handoff = attempt.get("handoff")
+            envelope = SubagentResultEnvelope(
+                summary=str(attempt.get("summary") or final_text or ""),
+                handoff=candidate_handoff if isinstance(candidate_handoff, dict) else None,
+                artifact_refs=[
+                    str(ref)
+                    for ref in attempt.get("artifact_refs") or []
+                    if isinstance(ref, str)
+                ],
+                evidence=auto_evidence,
+            )
+            normalized_result_text = "\n\n".join(
+                part
+                for part in (
+                    f"[子代理交付提交未通过：outcome={outcome}]",
+                    str(attempt.get("message") or ""),
+                    final_text.strip(),
+                )
+                if part
+            )
+        elif outcome == "success":
             normalized_result_text = normalize_result_envelope_text(final_text)
             envelope = parse_subagent_result_envelope(normalized_result_text)
 
@@ -286,19 +335,44 @@ class LifecycleMixin(_InstanceBase):
                 parts.append(synthesized)
             normalized_result_text = "\n\n".join(parts)
 
-            # 证据只走结构化字段，不在纯文本中重复索引。
-            envelope = None
-            if auto_evidence or has_substance:
+            # 未通过 submit_handoff 不代表必须丢弃旧文本 envelope：保留其中
+            # 可解析的 handoff/refs 供父级与校验器评估，但它不是 accepted 提交。
+            legacy_envelope = parse_subagent_result_envelope(
+                normalize_result_envelope_text(detail)
+            ) if detail else None
+            if legacy_envelope is not None:
+                legacy_envelope.evidence = auto_evidence
+                envelope = legacy_envelope
+            elif auto_evidence or has_substance:
                 envelope = SubagentResultEnvelope(
                     summary=normalized_result_text,
                     evidence=auto_evidence,
                 )
 
+        if submission_status == "not_configured" and envelope is not None:
+            submission_status = (
+                "legacy_parsed" if envelope.handoff is not None else "not_required"
+            )
+        accepted_handoff_id = (
+            str(accepted_submission.get("handoff_id") or "")
+            if isinstance(accepted_submission, dict)
+            else ""
+        )
         tool_result = ToolResult(
             tool_call_id=call_id,
             content=[TextBlock(text=normalized_result_text)],
-            # 非 success 但有内容交付时 envelope 存在 → is_error=False
-            is_error=(outcome != "success") and (envelope is None),
+            # 普通超时/中断的已有部分内容仍按旧语义保留为可读结果；但试点
+            # 成员未提交或两次提交被拒是明确的交付协议失败，即使解析出文本
+            # envelope 也不能伪装成成功交接。
+            is_error=(
+                outcome in {"delivery_incomplete", "handoff_rejected"}
+                and not accepted_submission
+            )
+            or (
+                outcome != "success"
+                and not accepted_submission
+                and envelope is None
+            ),
             subagent_envelope=SubagentEnvelopeArtifact(
                 agent_name=self._manifest.name,
                 agent_source=getattr(self._manifest, "source", None),
@@ -309,7 +383,21 @@ class LifecycleMixin(_InstanceBase):
                 ),
                 lifecycle=(self._run_context.lifecycle if self._run_context is not None else None),
                 outcome=outcome,
+                submission_status=submission_status,
+                submission_attempts=int(submission_state.get("attempts") or 0),
+                handoff_id=accepted_handoff_id or None,
+                submitted_at=(
+                    str(accepted_submission.get("submitted_at"))
+                    if accepted_submission and accepted_submission.get("submitted_at")
+                    else None
+                ),
+                turns=turns,
+                tokens_input=usage.get("input_tokens", 0),
+                tokens_output=usage.get("output_tokens", 0),
+                duration_seconds=duration,
+                model_used=effective_model,
                 final_text=final_text or None,
+                source_evidence=list(sub_ctx.source_evidence),
                 result_envelope=(
                     envelope if isinstance(envelope, SubagentResultEnvelope) else None
                 ),

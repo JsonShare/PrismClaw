@@ -60,7 +60,7 @@ class DocxSourceDriftError(OfficeEditError):
 # --- DOCX native 审阅桥错误 ---
 
 
-class DocxNativeReviewError(Exception):
+class DocxNativeReviewError(ReviewError):
     """Base class for native DOCX review failures."""
 
     code = "DOCX_NATIVE_REVIEW_ERROR"

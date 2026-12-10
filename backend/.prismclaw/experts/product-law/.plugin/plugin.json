@@ -8,7 +8,11 @@
   "skills": [
     "./skills/feature-risk-assessment",
     "./skills/product-compliance-workflow",
-    "./skills/product-law-playbook"
+    "./skills/product-law-playbook",
+    "./skills/product-data-review",
+    "./skills/product-data-playbook",
+    "./skills/product-ai-review",
+    "./skills/product-ai-playbook"
   ],
   "expertType": "agent",
   "agentName": "product-law",

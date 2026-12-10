@@ -29,7 +29,7 @@ Verify with `officecli --version`. If still not found after install, open a new 
 
 **L1 (read) → L2 (DOM edit) → L3 (raw XML)**. Always prefer higher layers. Add `--json` for structured output.
 
-**Before doc work, check Specialized Skills** (bottom of this file). Fundraising decks, academic papers, financial models, dashboards, and Morph animations need their own skill loaded first — `load_skill` once, then proceed.
+**Before doc work, activate the format scene skill** (bottom of this file). Word, decks, spreadsheets, academic papers, financial models, dashboards, and Morph animations each have their own rule set — run `activate_skill` for the matching `officecli-*` skill once, then proceed. Do not use `officecli load_skill` for this; it prints the binary's bundled revision, not the deployed one.
 
 ---
 
@@ -62,7 +62,15 @@ officecli close report.docx      # save and release
 
 Opt out of auto-start: `OFFICECLI_NO_AUTO_RESIDENT=1`.
 
-**Flush only at the non-officecli boundary.** officecli's own reads (`get`/`query`/`view`/`dump`) always see your latest edits, so you never need to save mid-workflow. Run `save` (keeps the resident) or `close` (flush + release) only **before a non-officecli program reads the file** — python-docx/openpyxl, Word, a renderer, delivery/upload. (Idle sessions auto-flush within seconds; `OFFICECLI_RESIDENT_FLUSH=each` makes every mutation flush before returning.)
+**Flush at the non-officecli boundary.** PrismClaw's bash wrapper exports `OFFICECLI_RESIDENT_FLUSH=each` after clearing the sandbox environment, so every mutation is flushed before the next bash call. officecli's own reads (`get`/`query`/`view`/`dump`) always see your latest edits. Before a non-officecli program reads the file — python-docx/openpyxl, Word, a renderer, delivery/upload — still run `save` (keeps the resident) or `close` (flush + release) when the workflow asks for an explicit boundary check. Do not clear or override `OFFICECLI_RESIDENT_FLUSH`.
+
+---
+
+## Write Batching & Failure Propagation
+
+For multiple mutations, **prefer one `officecli batch <file> --input ops.json --stop-on-error --json`** over dozens of standalone `set` calls or shell loops that each launch a write. Structural operations that later paths depend on may remain separate verified steps; put the dependent bulk writes into a batch afterward. Do not use `--best-effort` for normal delivery: fail fast and inspect the failed command/item and path. `--best-effort` is only for explicitly lossy `dump→batch` replay where partial application is intended.
+
+A generated write-batch script must run under `bash` with `set -euo pipefail` locally (for example, a `#!/usr/bin/env bash` file invoked with `bash .work/tmp/write.sh`; `/bin/sh` may not support `pipefail`). Never pipe a critical write command directly to `head` or `tail` (for example, `officecli set ... | head`): the pipeline's final status can mask the write failure. Let the command finish, preserve its real exit code, and inspect the complete JSON output for `"success": false`, failed items, and paths such as `/body/tbl1`; a reported failed item is still failure if the process exits 0. Do not add global `set -e` to unrelated probes; ordinary commands and conditionals must retain their native nonzero semantics.
 
 ---
 
@@ -170,9 +178,12 @@ officecli get <file> selected [--json]
 Returns DocumentNodes for whatever is currently selected. Empty result if nothing selected. Exit code != 0 if no watch is running.
 
 ```bash
-# User clicks shapes in the browser, then asks "make these red"
-PATHS=$(officecli get deck.pptx selected --json | jq -r '.data.results[].path')
-for p in $PATHS; do officecli set deck.pptx "$p" --prop fill=FF0000; done
+# User clicks shapes in the browser, then asks "make these red".
+# Build the operation list first, then apply it as one fail-fast batch.
+officecli get deck.pptx selected --json > selected.json
+jq '[.data.results[].path | {command:"set", path:., props:{fill:"FF0000"}}]' \
+  selected.json > updates.json
+officecli batch deck.pptx --input updates.json --stop-on-error --json
 ```
 
 ### Key properties
@@ -333,10 +344,11 @@ When using `--after` or `--before`, `--to` can be omitted — the target contain
 echo '[
   {"command":"set","path":"/Sheet1/A1","props":{"value":"Name","bold":"true"}},
   {"command":"set","path":"/Sheet1/B1","props":{"value":"Score","bold":"true"}}
-]' | officecli batch data.xlsx --json
+]' | officecli batch data.xlsx --stop-on-error --json
 
-officecli batch data.xlsx --commands '[{"command":"set","path":"/Sheet1/A1","props":{"value":"Done"}}]' --json
-officecli batch data.xlsx --input updates.json --best-effort --json   # keep whatever succeeds even if some items fail
+officecli batch data.xlsx --commands '[{"command":"set","path":"/Sheet1/A1","props":{"value":"Done"}}]' --stop-on-error --json
+# Only for an intentionally lossy replay; normal writes use --stop-on-error.
+officecli batch data.xlsx --input updates.json --best-effort --json
 ```
 
 Supports: `add`, `set`, `get`, `query`, `remove`, `move`, `swap`, `view`, `raw`, `raw-set`, `validate`. Fields: `command` (or `op`), `path`, `parent`, `type`, `from`, `to`, `index`, `after`, `before`, `props`, `selector`, `mode`, `depth`, `part`, `xpath`, `action`, `xml`.
@@ -374,39 +386,40 @@ officecli add-part <file> <parent>                   # create new document part 
 
 ## Specialized Skills
 
-`officecli load_skill <name>` — output is a SKILL.md, follow its rules.
+The scene skills below are **separate skills in this deployment** — activate them with `activate_skill`, do not call `officecli load_skill <name>`. `load_skill` prints the binary's own bundled copy, which is a different, older revision; any change made here to formatting rules is invisible through it.
 
 **Loading rule**:
-- Pick the most specific match in "When to use"; if none fits, load the format default (`word` / `pptx` / `excel`).
-- Scenes already contain the format default's rules — load **one** skill per artifact, never stack.
-- Loaded rules persist across turns; don't re-load each reply.
-- Two distinct artifacts → two separate loads.
+- Pick the most specific match in "When to use"; if none fits, activate the format default (`officecli-docx` / `officecli-pptx` / `officecli-xlsx`).
+- Scene skills already inherit the format default's rules — activate **one** skill per artifact, never stack.
+- Activated rules persist across turns; don't re-activate each reply.
+- Two distinct artifacts → two separate activations.
 
 ### Word (.docx)
 
 | Name | When to use |
 |------|-------------|
-| `word` | Reports, letters, memos, proposals, generic documents |
-| `academic-paper` | Journal / conference / thesis: APA / Chicago / IEEE / MLA citations, equations, SEQ + PAGEREF cross-refs, multi-column journal layout, bibliography. NOT for business reports or letters (route those to `word`) |
+| `officecli-docx` | Any .docx: reports, letters, memos, proposals, notices, contracts, pleadings, generic documents. Carries the language-driven layout baseline, Chinese typography, and delivery gate. |
+| `officecli-academic-paper` | Journal / conference / thesis: APA / Chicago / IEEE / MLA citations, equations, SEQ + PAGEREF cross-refs, multi-column journal layout, bibliography. NOT for business or legal documents |
+| `officecli-word-form` | The document's purpose is data capture: fillable forms, contracts with user-fill slots, questionnaires, mail-merge templates |
 
 ### PowerPoint (.pptx)
 
 | Name | When to use |
 |------|-------------|
-| `pptx` | Generic decks: board reviews, sales decks, all-hands, product launches |
-| `pitch-deck` | **Fundraising only** — seed / Series A-C / SAFE / convertible / strategic raise. NOT for sales / product / board decks (route those to `pptx`) |
-| `morph-ppt` | Cinematic Morph-animated presentations. NOT for static decks (route those to `pptx`) |
-| `morph-ppt-3d` | 3D Morph: GLB models, camera moves, depth. NOT for 2D-only Morph (route those to `morph-ppt`) |
+| `officecli-pptx` | Generic decks: board reviews, sales decks, all-hands, product launches |
+| `officecli-pitch-deck` | **Fundraising only** — seed / Series A-C / SAFE / convertible / strategic raise. NOT for sales / product / board decks |
+| `morph-ppt` | Cinematic Morph-animated presentations. NOT for static decks |
+| `morph-ppt-3d` | 3D Morph: GLB models, camera moves, depth. NOT for 2D-only Morph |
 
 ### Excel (.xlsx)
 
 | Name | When to use |
 |------|-------------|
-| `excel` | Generic workbooks, formulas, pivots, trackers |
-| `financial-model` | Financial models, scenarios, projections. NOT for general data analysis (route those to `excel`) |
-| `data-dashboard` | CSV/tabular data → KPI / analytics / executive dashboards with charts and sparklines. NOT for raw data tracking (route those to `excel`) |
+| `officecli-xlsx` | Generic workbooks, formulas, pivots, trackers |
+| `officecli-financial-model` | Financial models, scenarios, projections. NOT for general data analysis |
+| `officecli-data-dashboard` | CSV/tabular data → KPI / analytics / executive dashboards with charts and sparklines. NOT for raw data tracking |
 
-Example: a fundraising deck task → `officecli load_skill pitch-deck` → use the printed rules.
+Example: a fundraising deck task → `activate_skill` on `officecli-pitch-deck` → follow its rules.
 
 ---
 

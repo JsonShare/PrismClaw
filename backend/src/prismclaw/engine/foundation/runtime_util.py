@@ -139,8 +139,14 @@ def is_abort_set(abort_event: asyncio.Event | None) -> bool:
 def remaining_run_seconds(run_deadline_s: float, run_started: float) -> float | None:
     if run_deadline_s <= 0:
         return None
-    remaining = run_deadline_s - (time.monotonic() - run_started)
-    return remaining
+    from prismclaw.engine.execution.control.budget.deadline import is_epoch_origin
+
+    elapsed = (
+        time.time() - run_started
+        if is_epoch_origin(run_started)
+        else time.monotonic() - run_started
+    )
+    return run_deadline_s - elapsed
 
 
 async def with_safety_timeout[T](

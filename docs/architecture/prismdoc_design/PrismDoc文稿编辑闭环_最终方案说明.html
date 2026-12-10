@@ -57,6 +57,7 @@ pre code{background:none;padding:0;font-size:12px}
 <span>依据：生产代码契约</span>
 </div>
 <p class="lead">PrismDoc 是系统中唯一可编辑的一等公民文稿。本文定义其实体内核、提交协议、四条链路、AI 写入约束与验收边界。</p>
+<div class="warn"><strong>导出实现已更新（2026-12-07）</strong>：Word 导出已改为 JSONContent → 最小 IR → OfficeCLI 原生命令 → OOXML 回读校验，不再经过 Markdown。本文保留产品与协议设计背景；当前导出细节以 <code>docs/architecture/modules/12-web-layer.md</code> 的「PrismDoc Word 导出排版契约」为准。PDF 文本层在本机因 LibreOffice 不可用而未完成视觉/文本验收。</div>
 <div class="toc">
 <a href="#s0">0 编号约定</a><a href="#s1">1 问题定性</a><a href="#s2">2 产品定案</a><a href="#s3">3 不变量</a><a href="#s4">4 统一内核</a><a href="#s5">5 数据与身份</a><a href="#s6">6 四条链路</a><a href="#s7">7 补遗通道</a><a href="#s8">8 实施状态</a><a href="#s9">9 验收</a><a href="#s10">10 边界</a><a href="#s11">11 风险</a><a href="#sa">附录 A 代码索引</a>
 </div>
@@ -164,7 +165,7 @@ pre code{background:none;padding:0;font-size:12px}
 </table>
 <p><strong>NodePatch 九种 op</strong>（<code>schema/document/types.py:81-137</code>）：<code>create_doc</code>、<code>replace</code>、<code>insert_after</code>、<code>insert_before</code>、<code>delete</code>、<code>set_text</code>、<code>set_marks</code>、<code>set_attrs</code>、<code>move</code>。</p>
 
-<h3>5.1 REST 端点（9 个）</h3>
+<h3>5.1 REST 端点（10 个）</h3>
 <p>全部带 <code>session_id</code> 归属，落点 <code>app/web/routers/documents.py</code>：</p>
 <table>
 <tr><th>#</th><th>方法</th><th>路径</th><th>用途</th></tr>
@@ -177,7 +178,9 @@ pre code{background:none;padding:0;font-size:12px}
 <tr><td>7</td><td>POST</td><td><code>…/{doc_id}/quotes</code></td><td>创建只读引用快照</td></tr>
 <tr><td>8</td><td>GET</td><td><code>/sessions/{sid}/documents/quotes/{quote_id}</code></td><td>doc chip 悬浮只读预览；过期 410</td></tr>
 <tr><td>9</td><td>POST</td><td><code>…/{doc_id}/export</code></td><td>服务端导出</td></tr>
+<tr><td>10</td><td>GET</td><td><code>/sessions/{sid}/documents/by-source?path=</code></td><td>按 <code>sourcePath</code>（outbox 相对路径）反查最新一份 active 文稿：<br>「我的文件」里的 <code>.pdoc</code> 预览 / 导出 Word 的入口；无实体返回 404 <code>DOC_NOT_FOUND</code></td></tr>
 </table>
+<p><strong>路由顺序</strong>：<code>by-source</code> 是静态段，必须注册在 <code>/{doc_id}</code> 之前，否则会被当成 docId 命中（返回 422）。</p>
 
 <h3>5.2 服务端方向 WS 事件（4 个）</h3>
 <p>服务端方向事件共 4 个（<code>useChatSocket.ts:525-528</code>）：<code>event:document.created</code>、<code>document.committed</code>、<code>document.review</code>（结算结果 confirmed/rejected/reverted）、<code>document.conflict</code>（漏帧，供锚点可达性校验）。</p>
@@ -295,7 +298,7 @@ export interface Settlement {
 <tr><td>7</td><td>提交失败后把 pending 归还队首</td><td><code>confirmedRef</code> / <code>draftRef</code> 覆盖式末态，无 <code>FlushOutcome</code> 与归还逻辑</td></tr>
 <tr><td>8</td><td>工具门从 meta 派生 docId ↔ .pdoc 路径</td><td>新增 <code>sourcePath</code> 持久字段，路径改用 <code>clean_rel_path</code> 口径</td></tr>
 <tr><td>9</td><td>提交回包在途时继续输入</td><td><code>flushPatches</code> 带上限收敛循环，<code>ok</code> 时 <code>confirmedRef</code> 必须追上 <code>draftRef</code>，二次提交回到「保存中」</td></tr>
-<tr><td>10</td><td>导出链行内 mark 静默丢失</td><td><code>markdown.py</code> 增加 <code>~~删除线~~</code> 双向；<code>ooxml.py</code> 用 <code>_strip_unsupported_inline()</code> 剥离不被 officecli 渲染的 <code>==高亮==</code>，<code>_detect_degraded()</code> 对 highlight / underline / textAlign 显式记账</td></tr>
+<tr><td>10</td><td>导出链行内 mark 静默丢失</td><td>已由原生 JSONContent 导出链取代：bold/italic/strike/underline/highlight/code/link 直接写入 OOXML，textAlign 写入段落；保存后回读校验。不再经过 Markdown，也不再把这些受支持格式误报为降级。</td></tr>
 </table>
 <div class="warn"><strong>已删除的残留</strong>：无消费方的 <code>ensureNodeIds</code> 导出与 <code>registration.generation</code> 字段已删除，<code>generation</code> 仅由句柄闭包捕获。<code>DOC_CONTEXT_EXPIRED</code> 已实现（文稿不可用时只注入过期提示，不回退 .pdoc）。bash 仍只做提示词软纠正，不宣称硬拦。</div>
 
@@ -313,7 +316,7 @@ export interface Settlement {
 <tr><td>C8</td><td>刷新会话后 document_ref 回放，右栏还原同一 docId 与 revision</td><td>E2E：刷新前后 state 相等</td></tr>
 <tr><td>C9</td><td>断线期间 3 次提交，重连后 <code>/events?since=</code> 补齐，无重复无丢失</td><td>集成测试：seq 连续</td></tr>
 <tr><td>C10</td><td>写入 document_ref 后历史回放不丢（十处落点全通）</td><td>后端单测：写入 → 投影 → 断言字段</td></tr>
-<tr><td>C11</td><td>.docx 是真 OOXML、PDF 有文本层、暗色主题样式正确、审阅 mark 被剥离</td><td>解压 docx 验 XML；PDF 文本可选中</td></tr>
+<tr><td>C11</td><td>.docx 是真 OOXML、暗色主题样式正确、审阅 mark 不改变交付文本；PDF 文本层在 soffice 可用时验证</td><td>OfficeCLI validate + OOXML 回读；PDF 文本可选中。本机 soffice 缺失，PDF 子项标记 blocked，不宣称通过</td></tr>
 <tr><td>C12</td><td>跨用户 / 跨会话访问返回 404/403；路径穿越被拒</td><td>接口鉴权测试</td></tr>
 <tr><td>C13</td><td><code>ensure_session_layout</code> 建出 <code>documents/</code>；删会话清理；GC 不误删 active</td><td>文件系统断言</td></tr>
 <tr><td>C14</td><td>编辑态上线（P2）之前生成的 .pdoc 只读、无编辑按钮，无「引用到咨询框」浮动条；移动端只读卡片</td><td>阶段门禁 + 移动端快照</td></tr>
@@ -379,10 +382,10 @@ export interface Settlement {
 <tr><td>nodeId 在 Tiptap 编辑中丢失</td><td>高</td><td>只读 attribute + 保存前校验；复制粘贴产生的新块由服务端重新分配</td></tr>
 <tr><td>soffice 部署依赖 / CJK 字体</td><td>中</td><td>Dockerfile 已装 <code>libreoffice-writer</code> + CJK 字体；<code>convert.py</code> 独立 profile 避免并发锁；缺失只给 .docx。<strong>生产镜像构建与字体仍待部署环境验收</strong></td></tr>
 <tr><td>事件序列膨胀</td><td>中</td><td>snapshot compaction；<strong>阈值待定</strong>（建议每 50 事件或 200KB）</td></tr>
-<tr><td>单节点 Markdown mapper 保真</td><td>中</td><td>白名单节点逐类测试；不等价节点显式降级并记 <code>EXPORT_DEGRADED</code></td></tr>
+<tr><td>导出内容保真</td><td>中</td><td>直接消费 JSONContent；未知节点/mark fail-closed，图片与无法保真的表格几何返回稳定降级代码；保存后以 OOXML 回读校验阻止不完整文件</td></tr>
 <tr><td>多标签页同时编辑</td><td>低</td><td>CAS + 增量补拉已覆盖；极端情况降级为后到者只读</td></tr>
 <tr><td>自动保存 commit 失败后的本地末态</td><td>中（已重构）</td><td>方案 A：基准不推进、末态保留、下次编辑重算 diff。<strong>剩余边界</strong>：失败后若不再编辑则无自动重试；冲突态「刷新后重试」会 GET HEAD 覆盖本地未提交内容</td></tr>
-<tr><td>导出链行内 mark</td><td>中（已修复）</td><td><code>~~删除线~~</code> 保真；<code>==高亮==</code> / <code>&lt;u&gt;</code> 剥成纯文本并记账。<strong>剩余边界</strong>：<code>_inline()</code> 单层正则，<code>**~~粗删~~**</code> 内层 strike 不解析成独立 mark，但字面仍被渲染，Word 结果不丢</td></tr>
+<tr><td>导出链行内 mark</td><td>低（已重构）</td><td>不再经过 Markdown 或正则二次解析；粗体、斜体、删除线、下划线、高亮、代码、链接及链接内层格式由原生 run/hyperlink 写入并回读校验。剩余限制是图片不嵌入、合并单元格不复制几何，二者均显式降级</td></tr>
 <tr><td>发送前 await 增加延迟</td><td>低</td><td>无改动时 <code>settleDraft()</code> 零网络立即返回；有改动一次 commit。测量后再决定是否只对 <code>activeDocId</code> 消息启用</td></tr>
 <tr><td>注册句柄失效 / 工具门误拦</td><td>低</td><td>父层 docId 校验 + 闭包 generation；工具门按 sessionId + ownerUserId + sourcePath 精确匹配，S4 可独立回滚</td></tr>
 </table>

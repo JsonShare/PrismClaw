@@ -1,7 +1,7 @@
 [project]
 name = "prismclaw-medical"
 version = "0.1.0"
-description = "PrismClaw Medical Domain Bundle — medical translation workbench"
+description = "PrismClaw Medical Domain Bundle — medical translation and smart records workbenches"
 license = "MIT"
 requires-python = ">=3.12"
 

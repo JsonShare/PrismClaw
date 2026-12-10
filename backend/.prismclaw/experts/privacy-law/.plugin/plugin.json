@@ -13,8 +13,8 @@
   "expertType": "agent",
   "agentName": "privacy-law",
   "displayName": {
-    "en": "Data Privacy Expert",
-    "zh": "数据隐私专家"
+    "en": "Data Compliance Expert",
+    "zh": "数据合规专家"
   },
   "profession": {
     "zh": "个人信息处理与跨境传输",

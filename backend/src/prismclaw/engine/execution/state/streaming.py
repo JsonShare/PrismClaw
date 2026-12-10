@@ -42,6 +42,7 @@ async def _apply_fresh_governance_fields(
         user_message=request.user_message,
         tree=tree,
         workspace_path=tool_workspace_path,
+        source_user_entry_id=request.source_user_entry_id,
     )
     request.task_id = request.task_id or task_spec.task_id
     if request.task_id != task_spec.task_id:

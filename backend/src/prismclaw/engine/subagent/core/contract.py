@@ -6,9 +6,14 @@ if TYPE_CHECKING:
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 
 import contextlib
+import json
+import re
 
+import yaml
 from pydantic import BaseModel
 
+from prismclaw.engine.execution.checkpoint.models import InvokedSkillState
+from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 from prismclaw.schema.agent.session import SessionContextItem, SessionContextState
 from prismclaw.schema.content.subagent import (
     EvidenceRef,
@@ -184,9 +189,18 @@ def render_task_envelope(task: str, snapshot: SubagentContextSnapshot) -> str:
         f"<task_goal>\n{task}\n</task_goal>\n\n"
         f"{render_context_snapshot(snapshot)}\n\n"
         "请利用结构化上下文握手继续执行任务，不要重新发现已经确定的状态。\n\n"
-        "请以 JSON 对象返回最终答案，字段包括："
-        "summary、findings、decisions、open_questions、artifact_refs、"
-        "recommended_next_actions、confidence_assessment。"
+        "请只以一个 JSON 对象作为最终输出，字段包括："
+        "summary、handoff、findings、decisions、open_questions、artifact_refs、"
+        "recommended_next_actions、confidence_assessment。\n"
+        "summary 必须是可直接汇总的自包含短摘要：优先写状态、关键事实、结论、冲突、"
+        "未决项和详细产物路径，不要复制完整长表格、证据矩阵或过程日志；"
+        "完整分析和长表格写入 outbox 产物或 handoff，不能只写免责声明或过程说明；"
+        "findings 逐条列出实质发现；缺少的信息、需要追问的问题和无法完成的事项必须写入 "
+        "open_questions；recommended_next_actions 列出可执行下一步。"
+        "数组没有内容时使用 []，不得把已经给出的实质内容只留在工具调用或过程消息中。"
+        "若任务或专家包另要求结构化阶段 handoff，将 handoff 作为独立的 JSON 对象填写，"
+        "不要把整份 YAML/JSON 转义后塞进 summary；关键问题同时列入 open_questions。"
+        "没有阶段 handoff 时省略 handoff 或填 null；不得在最终 JSON 对象之外再输出代码块。"
     )
 
 
@@ -199,14 +213,13 @@ def normalize_result_envelope_text(result: dict[str, Any] | str) -> str:
         envelope = parse_subagent_result_envelope(text)
         if envelope is None:
             envelope = _wrap_plaintext_result(text)
+        else:
+            _promote_legacy_handoff(envelope)
         return envelope.model_dump_json()
 
-    if "summary" in result:
-        try:
-            envelope = SubagentResultEnvelope.model_validate(result)
-        except Exception:
-            envelope = None
-        else:
+    if "summary" in result or "handoff" in result:
+        envelope = _validate_envelope_payload(result, location="object")
+        if envelope is not None:
             return envelope.model_dump_json()
 
     summary = str(result.get("conclusion") or "").strip()
@@ -218,20 +231,264 @@ def normalize_result_envelope_text(result: dict[str, Any] | str) -> str:
     return envelope.model_dump_json()
 
 
-def parse_subagent_result_envelope(raw_text: str) -> SubagentResultEnvelope | None:
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)```", re.S | re.I)
+_ENVELOPE_LIST_FIELDS = (
+    "findings",
+    "decisions",
+    "open_questions",
+    "artifact_refs",
+    "recommended_next_actions",
+)
+
+
+def _envelope_candidates(raw_text: str) -> list[tuple[str, dict[str, Any]]]:
+    """Return unambiguous JSON object candidates without repairing bad JSON."""
     text = raw_text.strip()
     if not text:
-        return None
+        return []
+    candidates: list[tuple[str, dict[str, Any]]] = []
     try:
-        return SubagentResultEnvelope.model_validate_json(text)
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        parsed = None
+    if isinstance(parsed, dict):
+        candidates.append(("direct", parsed))
+
+    blocks = _JSON_FENCE_RE.findall(text)
+    if len(blocks) == 1:
+        try:
+            fenced = json.loads(blocks[0].strip())
+        except (json.JSONDecodeError, TypeError):
+            fenced = None
+        if isinstance(fenced, dict) and fenced != parsed:
+            candidates.append(("single_fence", fenced))
+    return candidates
+
+
+def _coerce_envelope_payload(
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], list[str]]:
+    """Normalize common model shapes without discarding the whole envelope."""
+    data = dict(payload)
+    warnings: list[str] = []
+    if "handoff" in data and data["handoff"] is not None and not isinstance(data["handoff"], dict):
+        warnings.append("handoff: expected object; invalid value discarded")
+        data["handoff"] = None
+    for field_name in _ENVELOPE_LIST_FIELDS:
+        raw = data.get(field_name)
+        if raw is None:
+            continue
+        if not isinstance(raw, list):
+            warnings.append(f"{field_name}: expected list, preserved as one text item")
+            data[field_name] = [str(raw)]
+            continue
+        normalized: list[Any] = []
+        for item in raw:
+            if isinstance(item, (str, dict)):
+                normalized.append(item)
+            elif item is not None:
+                normalized.append(str(item))
+                warnings.append(f"{field_name}: non-string item converted to text")
+        data[field_name] = normalized
+
+    raw_evidence = data.get("evidence")
+    if isinstance(raw_evidence, list):
+        evidence: list[dict[str, Any]] = []
+        for item in raw_evidence:
+            candidate: object = item
+            if isinstance(item, str) and item.strip():
+                candidate = {"source_type": "text", "quoted_text": item}
+            if not isinstance(candidate, dict):
+                if item is not None:
+                    warnings.append("evidence: unsupported item omitted")
+                continue
+            try:
+                EvidenceRef.model_validate(candidate)
+            except ValueError:
+                warnings.append("evidence: invalid item omitted")
+            else:
+                evidence.append(candidate)
+        data["evidence"] = evidence
+
+    existing = data.get("parse_warnings")
+    if isinstance(existing, list):
+        warnings.extend(str(item) for item in existing)
+    data["parse_warnings"] = list(dict.fromkeys(warnings))
+    return data, warnings
+
+
+def _validate_envelope_payload(
+    payload: dict[str, Any],
+    *,
+    location: str,
+) -> SubagentResultEnvelope | None:
+    data, warnings = _coerce_envelope_payload(payload)
+    try:
+        envelope = SubagentResultEnvelope.model_validate(data)
     except ValueError:
+        # Last-resort partial preservation: one malformed auxiliary field must
+        # not erase summary/handoff/artifact refs. This is explicitly marked.
+        preserved: dict[str, Any] = {
+            "summary": data.get("summary") if isinstance(data.get("summary"), str) else "",
+            "handoff": data.get("handoff") if isinstance(data.get("handoff"), dict) else None,
+            "parse_warnings": [
+                *warnings,
+                f"{location}: full envelope validation failed; "
+                "not all auxiliary fields were preserved",
+            ],
+        }
+        raw_refs = data.get("artifact_refs")
+        if isinstance(raw_refs, list):
+            preserved["artifact_refs"] = [str(item) for item in raw_refs if item is not None]
+        if not preserved["summary"] and preserved["handoff"] is None:
+            return None
+        try:
+            envelope = SubagentResultEnvelope.model_validate(preserved)
+        except ValueError:
+            return None
+    _promote_legacy_handoff(envelope)
+    return envelope
+
+
+def parse_subagent_result_envelope(raw_text: str) -> SubagentResultEnvelope | None:
+    if not raw_text.strip():
         return None
+    for location, payload in _envelope_candidates(raw_text):
+        envelope = _validate_envelope_payload(payload, location=location)
+        if envelope is not None:
+            return envelope
+    return None
 
 
-def render_result_envelope_handover(envelope: SubagentResultEnvelope) -> str:
+_HANDOFF_ARRAY_FIELDS = frozenset(
+    {
+        "confirmed_facts",
+        "assumptions",
+        "missing_facts_or_files",
+        "issues",
+        "claims",
+        "evidence",
+        "sources",
+        "analysis",
+        "risks",
+        "options",
+        "actions",
+        "next_stage_questions",
+        "findings",
+    }
+)
+
+
+def _promote_legacy_handoff(envelope: SubagentResultEnvelope) -> None:
+    """兼容旧约定：summary 本身是完整 YAML/JSON handoff 时提升为对象。
+
+    只接受整段可解析且同时含 stage/status 与阶段数组的映射；Markdown 报告、
+    普通 JSON 结果和损坏的转义字符串都不会被猜测性修复。
+    """
+    if envelope.handoff is not None or not envelope.summary.strip():
+        return
+    text = envelope.summary.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 3 and lines[-1].strip() == "```":
+            text = "\n".join(lines[1:-1]).strip()
+    if not text:
+        return
+    try:
+        parsed = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return
+    if not isinstance(parsed, dict):
+        return
+    if not isinstance(parsed.get("stage"), str) or not parsed["stage"].strip():
+        return
+    if not isinstance(parsed.get("status"), str) or not parsed["status"].strip():
+        return
+    if not any(field in parsed for field in _HANDOFF_ARRAY_FIELDS):
+        return
+    envelope.handoff = parsed
+
+
+_HANDOFF_INLINE_CHARS = 6000
+_HANDOFF_PRIORITY_KEYS = (
+    "status",
+    "stage",
+    "protocol_version",
+    "input_materials",
+    "scope_checked",
+    "not_executed",
+    "feasibility_conclusion",
+    "retrieval_status",
+    "supported_choices",
+    "assumption_only_parameters",
+    "evidence_gaps",
+    "conflicts",
+    "limitations_and_conflicts",
+    "open_items",
+    "open_questions",
+    "missing_facts_or_files",
+    "next_stage_questions",
+    "unverified_items",
+)
+
+
+def _render_handoff(
+    handoff: dict[str, Any], *, inline_chars: int = _HANDOFF_INLINE_CHARS
+) -> list[str]:
+    """Render small handoffs verbatim; bound repetitive large matrices.
+
+    The complete object remains in ``ToolResult.metadata.results`` and the
+    persisted session. Large inline handoffs keep decision-relevant fields and
+    explicitly name omitted keys instead of silently dropping the matrix.
+    """
+    full = json.dumps(handoff, ensure_ascii=False, indent=2, sort_keys=True)
+    if len(full) <= inline_chars:
+        return ["handoff:", full]
+
+    kept: dict[str, Any] = {}
+    omitted: set[str] = set()
+    used = 0
+    ordered_keys = (
+        *[key for key in _HANDOFF_PRIORITY_KEYS if key in handoff],
+        *[key for key in handoff if key not in _HANDOFF_PRIORITY_KEYS],
+    )
+    for key in ordered_keys:
+        if key in kept or key in omitted:
+            continue
+        value_text = json.dumps(handoff[key], ensure_ascii=False, indent=2)
+        if used + len(value_text) > inline_chars:
+            omitted.add(key)
+            continue
+        kept[key] = handoff[key]
+        used += len(value_text)
+    rendered = json.dumps(kept, ensure_ascii=False, indent=2, sort_keys=True)
+    return [
+        f"handoff_summary（完整 handoff {len(full)} 字符；以下为关键字段）:",
+        rendered,
+        "handoff_omitted_keys:",
+        json.dumps(sorted(omitted), ensure_ascii=False),
+        "完整 handoff 未在本条展开；可读取成员 outbox 详细产物，"
+        "或在确有必要时读取本工具结果的完整归档。",
+    ]
+
+
+def render_result_envelope_handover(
+    envelope: SubagentResultEnvelope,
+    *,
+    artifact_locator: str | None = None,
+) -> str:
     lines = ["[subagent_result]"]
     lines.append("summary:")
     lines.append(envelope.summary.strip() or "(empty)")
+    if artifact_locator:
+        lines.append(artifact_locator)
+    if envelope.parse_warnings:
+        lines.append("parse_warnings:")
+        lines.extend(f"- {warning}" for warning in envelope.parse_warnings[:8])
+    if envelope.runtime_fills:
+        lines.append("runtime_fills: " + ", ".join(envelope.runtime_fills))
+    if envelope.handoff is not None:
+        lines.extend(_render_handoff(envelope.handoff, inline_chars=3500))
     for section_name, values in (
         ("findings", envelope.findings),
         ("decisions", envelope.decisions),
@@ -242,20 +499,45 @@ def render_result_envelope_handover(envelope: SubagentResultEnvelope) -> str:
         if not values:
             continue
         lines.append(f"{section_name}:")
+        # Every finding/open question can be the only signal of a failed or
+        # blocked member. Preserve all entries; only bound individual verbosity.
         for value in values:
-            lines.append(f"- {value}")
+            text = (
+                json.dumps(value, ensure_ascii=False, sort_keys=True)
+                if isinstance(value, dict)
+                else str(value)
+            )
+            if len(text) > 800:
+                text = text[:797] + "..."
+            lines.append(f"- {text}")
     if envelope.evidence:
         lines.append("evidence:")
         for ev in envelope.evidence:
-            ev_line = f"- [{ev.confidence}] {ev.source_type}: {to_model_path(ev.source_path)}"
+            source_path = to_model_path(ev.source_path)
+            if len(source_path) > 300:
+                source_path = source_path[:297] + "..."
+            ev_line = f"- [{ev.confidence}] {ev.source_type}: {source_path}"
             if ev.source_location:
-                ev_line += f" ({ev.source_location})"
-            # 领域扩展（泛化渲染，保留域名前缀避免歧义）
+                ev_line += f" ({ev.source_location[:120]})"
             for key, value in ev.domain_extensions.items():
-                ev_line += f" [{key}={value}]"
+                extension = str(value)
+                if len(extension) > 200:
+                    extension = extension[:197] + "..."
+                ev_line += f" [{key}={extension}]"
             lines.append(ev_line)
     if envelope.confidence_assessment:
-        lines.append(f"confidence: {envelope.confidence_assessment}")
+        confidence = envelope.confidence_assessment
+        try:
+            structured = json.loads(confidence)
+        except (TypeError, ValueError):
+            structured = None
+        if isinstance(structured, dict):
+            overall = structured.get("overall_confidence") or structured.get("level")
+            rationale = structured.get("rationale") or structured.get("reason")
+            confidence = (
+                "; ".join(str(part) for part in (overall, rationale) if part) or confidence[:1000]
+            )
+        lines.append(f"confidence: {confidence[:1200]}")
     lines.append("[/subagent_result]")
     return "\n".join(lines)
 
@@ -349,28 +631,21 @@ def _runtime_refs(ctx: ToolContext) -> list[str]:
 
 
 def _active_skill_name(ctx: ToolContext) -> str | None:
-    raw_invoked_state = ctx.invoked_skill_state
-    if isinstance(raw_invoked_state, dict):
-        active_runtime = raw_invoked_state.get("active_runtime")
-        if isinstance(active_runtime, dict):
-            name = active_runtime.get("skill_name")
-            if isinstance(name, str) and name.strip():
-                return name.strip()
-    return None
+    active = coerce_active_invocation(ctx.invoked_skill_state)
+    return active.skill_name.strip() if active is not None else None
 
 
 def _invoked_skill_names(ctx: ToolContext) -> list[str]:
-    names: list[str] = []
-    raw_invoked_state = ctx.invoked_skill_state
-    if isinstance(raw_invoked_state, dict):
-        skills = raw_invoked_state.get("skills")
-        if isinstance(skills, dict):
-            for skill_name in skills:
-                if isinstance(skill_name, str) and skill_name.strip():
-                    names.append(skill_name.strip())
-    active_skill_name = _active_skill_name(ctx)
-    if active_skill_name:
-        names.append(active_skill_name)
+    raw_state = ctx.invoked_skill_state
+    if not isinstance(raw_state, dict):
+        return []
+    try:
+        state = InvokedSkillState.model_validate(raw_state)
+    except ValueError:
+        return []
+    names = [record.identity.name for record in state.records]
+    if state.active_invocation is not None:
+        names.append(state.active_invocation.skill_name)
     return _dedupe(names)
 
 

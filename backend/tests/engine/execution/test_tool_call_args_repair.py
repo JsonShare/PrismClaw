@@ -8,12 +8,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from pathlib import Path
+from typing import Any
 
 from prismclaw.engine.execution.dispatch.execution_entry import (
+    _dispatch_single,
+    _execute_subagent_with_failsoft,
     _function_args,
+    _function_args_for_execution,
     repair_json_args,
 )
+from prismclaw.engine.execution.dispatch.streaming_executor import StreamingExecutor
+from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.schema.agent.data_types import TextBlock
+from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.llm.tool_call_types import ToolCallSlot
 
 
@@ -57,3 +68,100 @@ def test_to_openai_dict_uses_repaired_args() -> None:
     slot = ToolCallSlot(index=0, name="write", arguments_str='{"path": "a.txt",}')
     out = slot.to_openai_dict()
     assert json.loads(out["function"]["arguments"]) == {"path": "a.txt"}
+
+
+def test_execution_call_id_is_internal_and_dispatcher_owned() -> None:
+    original_args = {"task": "first", "_call_id": "forged-by-model"}
+    call = {
+        "id": "call-real",
+        "function": {"name": "sub_agent", "arguments": original_args},
+    }
+
+    args = _function_args_for_execution(call)
+
+    assert args == {"task": "first", "_call_id": "call-real"}
+    assert args is not original_args
+    assert original_args["_call_id"] == "forged-by-model"
+    # The persisted/model-facing argument parser remains untouched.
+    assert _function_args(call) == original_args
+
+
+class _CapturingTool:
+    def __init__(self, name: str = "sub_agent") -> None:
+        self.name = name
+        self.description = name
+        self.parameters = {"type": "object", "properties": {}}
+        self.tool_class = "write"
+        self.effect_class = "local_mutation"
+        self.side_effect = True
+        self.is_concurrency_safe = False
+        self.received: list[dict[str, Any]] = []
+
+    async def execute(self, args: dict[str, Any], _context: ToolContext) -> ToolResult:
+        self.received.append(dict(args))
+        return ToolResult(
+            tool_call_id=args.get("_call_id", ""),
+            content=[TextBlock(text="ok")],
+        )
+
+
+def _execution_context() -> ToolContext:
+    return ToolContext(
+        workspace_id="w",
+        workspace_path=Path("/tmp"),
+        session_id="s",
+        callable_tools=None,
+    )
+
+
+def test_all_execution_lanes_inject_transport_call_id() -> None:
+    async def run() -> None:
+        context = _execution_context()
+
+        sequential_tool = _CapturingTool("write")
+        sequential_registry = ToolRegistry()
+        sequential_registry.register(sequential_tool)
+        sequential_call = {
+            "id": "call-sequential",
+            "function": {"name": "write", "arguments": "{}"},
+        }
+        result = await _dispatch_single(sequential_registry, sequential_call, context)
+        assert not result.is_error
+        assert sequential_tool.received == [{"_call_id": "call-sequential"}]
+
+        subagent_tool = _CapturingTool()
+        subagent_registry = ToolRegistry()
+        subagent_registry.register(subagent_tool)
+        subagent_call = {
+            "id": "call-subagent",
+            "function": {"name": "sub_agent", "arguments": "{}"},
+        }
+        result = await _execute_subagent_with_failsoft(
+            subagent_registry,
+            subagent_call,
+            context,
+            default_timeout_s=1,
+        )
+        assert not result.is_error
+        assert subagent_tool.received == [{"_call_id": "call-subagent"}]
+
+        streaming_tool = _CapturingTool("write")
+        streaming_registry = ToolRegistry()
+        streaming_registry.register(streaming_tool)
+        executor = StreamingExecutor(
+            tools=streaming_registry,
+            tool_ctx=context,
+            default_timeout_s=1,
+        )
+        executor.add_tool(
+            {
+                "id": "call-streaming",
+                "function": {"name": "write", "arguments": "{}"},
+            }
+        )
+        updates = [update async for update in executor.get_remaining_results()]
+        assert len(updates) == 1
+        assert not updates[0].result.is_error
+        assert streaming_tool.received == [{"_call_id": "call-streaming"}]
+
+    asyncio.run(run())

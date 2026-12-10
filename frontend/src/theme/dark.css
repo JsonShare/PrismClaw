@@ -29,32 +29,23 @@
 
   /* ── 字（中性阶 10–12）───────────────────────────── */
   --c-text: #E9EDF4;
+  --c-text-chat: #E9EDF4;
   --c-text-primary: #E9EDF4;
   --c-text-secondary: #ADB1B9;
   --c-text-tertiary: #707B8F;
 
-  /* === 输入框呼吸灯光环（亮蓝 #4C9DFF，纯 rgba） === */
-  --c-glow-ring-idle:       rgba(0, 0, 0, 0);
-  --c-glow-ring-soft-base:  rgba(0, 0, 0, 0);
-  --c-glow-ring-soft-peak:  rgba(76, 157, 255, 0.30);
-  --c-glow-ring-focus-base: rgba(76, 157, 255, 0.38);
-  --c-glow-ring-focus-peak: rgba(76, 157, 255, 0.46);
-  --c-glow-ring-strong:     rgba(76, 157, 255, 0.68);
-  --c-glow-halo-near-idle:       rgba(76, 157, 255, 0.26);
-  --c-glow-halo-near-soft-peak:  rgba(76, 157, 255, 0.42);
-  --c-glow-halo-near-focus-base: rgba(76, 157, 255, 0.48);
-  --c-glow-halo-near-focus-peak: rgba(76, 157, 255, 0.54);
-  --c-glow-halo-far-idle:        rgba(76, 157, 255, 0.12);
-  --c-glow-halo-far-soft-peak:   rgba(76, 157, 255, 0.24);
-  --c-glow-halo-far-focus-base:  rgba(76, 157, 255, 0.28);
-  --c-glow-halo-far-focus-peak:  rgba(76, 157, 255, 0.34);
-  --c-glow-border-idle:     rgba(76, 157, 255, 0.18);
-  --c-glow-border-soft:     rgba(76, 157, 255, 0.32);
-  --c-glow-border-focus:    rgba(76, 157, 255, 0.44);
-  --c-glow-border-strong:   rgba(76, 157, 255, 0.64);
+  /* === 输入框呼吸灯（亮蓝 #4C9DFF，纯 rgba） ===
+     与 light.css 同构：1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光。
+     暗底上外溢更容易糊成一片，所以比浅色再低一档；呼吸主体同样放在 inset。 */
+  --c-glow-breathe:         rgba(76, 157, 255, 0.26);
+  --c-glow-breathe-soft:    rgba(76, 157, 255, 0.06);
+  --c-glow-inset:           rgba(76, 157, 255, 0.18);
+  --c-glow-inset-soft:      rgba(76, 157, 255, 0);
+  --c-glow-border-idle:     rgba(76, 157, 255, 0.28);
+  --c-glow-border-soft:     rgba(76, 157, 255, 0.56);
+  --c-glow-border-focus:    rgba(76, 157, 255, 0.64);
+  --c-glow-border-strong:   rgba(76, 157, 255, 0.92);
   --c-shadow-float:         0 1px 3px rgba(1, 4, 9, 0.40);
-  --c-hair-line:            rgba(240, 246, 252, 0.10);
-  --c-hair-line-hover:      rgba(240, 246, 252, 0.16);
 
   /* ── 动作与品牌 ──────────────────────────────────── */
   --c-accent: #3B2ED8;                  /* 与主按钮色保持一致：选中字体、开关、链接、动作态 */
@@ -136,19 +127,9 @@
   border-color: var(--c-border);
 }
 
-/* 主输入框：静态发丝边 + 聚焦外环。不呼吸。 */
+/* 主输入框：与 light.css 同构——底色归主题，边框色阶归 index.css 的呼吸关键帧。 */
 [data-theme="dark"] .input-surface {
   background: var(--c-surface);
-  border-color: var(--c-border);
-}
-[data-theme="dark"] .input-surface:focus-within {
-  border-color: var(--c-glow-border-focus);
-  box-shadow:
-    0 0 0 1px var(--c-hair-line-hover),
-    0 0 0 0.6px var(--c-glow-ring-focus-base),
-    0 0 30px 1.5px var(--c-glow-halo-near-focus-base),
-    0 0 80px 5px var(--c-glow-halo-far-focus-base),
-    var(--c-shadow-float);
 }
 [data-theme="dark"] .input-surface.is-dragging {
   border-color: var(--c-accent);

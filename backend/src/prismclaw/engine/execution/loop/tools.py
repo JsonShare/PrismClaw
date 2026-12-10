@@ -14,7 +14,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import posixpath
-import time as _time
 from collections.abc import AsyncIterator
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -51,7 +50,9 @@ logger = logging.getLogger(__name__)
 _FILE_WRITE_TOOLS = frozenset({"write", "edit"})
 
 
-def _registered_pdoc_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) -> str | None:
+def _registered_pdoc_write_reason(
+    rt: LoopRuntime, tool_name: str, args: dict[str, Any]
+) -> str | None:
     """V2 §8.2：结构化 write/edit 命中已登记 .pdoc 时给出可执行的纠正理由。
 
     路径语义完全交回文件工具（``_resolved_write_target`` → 同一
@@ -162,7 +163,8 @@ def _outbox_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) 
         submit_tool_for,
     )
 
-    contracts = tuple(getattr(rt.request, "delivery_contracts", ()) or ())
+    state = getattr(rt, "completion_state", None)
+    contracts = tuple(getattr(state, "delivery_contracts", ()) or ())
     if not has_tool_exclusive_outbox(contracts):
         return None
     workspace_path = rt.tool_workspace_path
@@ -236,6 +238,14 @@ async def gate_tool_call(
     if _denied is not None:
         return BeforeToolCallResult(block=True, reason=_denied)
 
+    from prismclaw.engine.execution.dispatch.tool_authorization import (
+        denied_execution_reason,
+    )
+
+    callable_denied = denied_execution_reason(deps.tools, call.name or "", _tool_ctx)
+    if callable_denied is not None:
+        return BeforeToolCallResult(block=True, reason=callable_denied)
+
     # ── 1. doom-loop 冻结检查（在安全门之前——冻结是确定性决策）──
     _args = before_ctx.args if isinstance(before_ctx.args, dict) else {}
     _sig = compute_tool_signature(call.name or "", _args)
@@ -302,19 +312,21 @@ async def after_tool_call(
     """
     kernel = rt.completion_kernel
     completion_state = rt.completion_state
-    contract = completion_state.contract
+    contract = completion_state.contract if completion_state is not None else None
     if (
         kernel is not None
         and contract is not None
-        and contract.enforcement == "strict"  # ← 关键：只对 strict 注入
         and not kernel.finalize_injected
         and after_ctx.tool_calls  # 只在本轮确实执行了工具时注入
     ):
-        # strict 契约有明确的交付物路径 → 文件齐全就是真完成 → 注入收敛
-        # advisory 契约只有 "outbox 有文件" 的粗判定 → 可能是多步任务的
-        # 中间产物（如 bash 下载的临时文件），不能提前注入收敛
-        _review = kernel.reviewer.evaluate(contract, rt.evidence_ledger)
-        if _review.accepted:
+        # after_tool_call 早于 should_continue 的台账绑定；直接读取工具
+        # 执行正在追加的 rt 台账，避免首轮证据尚未进入 completion_state。
+        _review = kernel.review_current_contract(rt.evidence_ledger)
+        unsettled = completion_state.unsettled_write_jobs_for(
+            run_id=rt.request.request_id or "",
+            session_id=rt.request.session_id,
+        )
+        if _review.accepted and not unsettled:
             kernel.finalize_injected = True
             logger.info(
                 "convergence: strict contract satisfied — injecting final-answer advisory",
@@ -332,6 +344,64 @@ async def after_tool_call(
                 ]
             )
     return None
+
+
+# ---------------------------------------------------------------------------
+# Dynamic delivery declarations
+# ---------------------------------------------------------------------------
+
+
+def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> None:
+    """把工具结果中的技能/文件声明追加到唯一完成契约。
+
+    只接受运行时控制对象中的显式字段；模型正文、关键词和工具成功状态
+    都不会自动形成交付义务。present_files 只追加存在/非空准则，格式可解析
+    仍由任务 declared targets 或显式契约要求。重复声明按 Criterion 去重。
+    """
+    from prismclaw.engine.execution.control.completion import Criterion
+    from prismclaw.engine.execution.delivery.contracts import (
+        completion_criteria,
+        get_contract,
+    )
+
+    state = rt.completion_state
+    if state is None:
+        return
+    kernel = rt.completion_kernel
+    if kernel is None:
+        raise RuntimeError("completion_kernel 未装配，无法规范化动态交付义务")
+    reviewer = kernel.reviewer
+    extra: list[Criterion] = []
+    sources: list[str] = []
+    for result in results:
+        control = getattr(result, "runtime_control", None)
+        if control is None:
+            continue
+        for name in getattr(control, "delivery_contracts", ()) or ():
+            if name not in state.delivery_contracts:
+                state.delivery_contracts = (*state.delivery_contracts, name)
+            extra.extend(completion_criteria(get_contract(name)))
+            sources.append(f"skill:{name}")
+        for path in getattr(control, "declared_files", ()) or ():
+            # present_files 只追加存在/非空；格式可解析由任务 declared targets
+            # 或显式契约要求，避免 SVG/TIFF/ZIP 等辅助产物被额外格式门禁阻塞。
+            extra.extend((
+                Criterion("file_exists", path),
+                Criterion("file_nonempty", path),
+            ))
+            sources.append(f"present_files:{path}")
+    extra = list(reviewer.unique_criteria(extra))
+    if not extra:
+        return
+    state.contract, added = reviewer.merge_criteria(state.contract, extra)
+    if added:
+        state.revision += 1
+        logger.info(
+            "delivery_obligations_appended revision=%d added=%d sources=%s",
+            state.revision,
+            added,
+            sources,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -380,7 +450,10 @@ async def execute_tools(
         _record_result_compaction_state,
     )
     from prismclaw.engine.toolkit.builtin.tool_helpers import _extract_file_paths_from_tool_calls
+    from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+    from prismclaw.infra.workspace_paths import session_dir_in
     from prismclaw.schema.agent import HeartbeatEvent
+    from prismclaw.schema.config.config import WorkspaceConfig
 
     try:
         # ── 0. Persist assistant message (tool_calls only) ──
@@ -413,10 +486,26 @@ async def execute_tools(
         _artifact_scanner = ArtifactScanner(tool_workspace_path)
         _parsed_calls = parse_tool_calls(_allowed_raw_calls)
         _declared = tuple(path for _call in _parsed_calls for path in declared_paths(_call))
-        _artifacts_before = _artifact_scanner.stat_paths(_declared)
+        _session_root = session_dir_in(tool_workspace_path, request.session_id)
+        _resolver = WorkspaceResolver(WorkspaceConfig())
+        _resolved_paths: dict[str, str] = {}
+        for path in dict.fromkeys(_declared):
+            try:
+                _resolved_paths[path] = str(
+                    _resolver.resolve_within(
+                        tool_workspace_path, path, session_root=_session_root
+                    )
+                )
+            except (WorkspaceBoundaryError, OSError, RuntimeError, ValueError):
+                # 工具执行本身会把解析失败转成单次调用错误；证据层不得在
+                # 分发前因同一路径异常中止整批工具。
+                continue
+        _artifacts_before = _artifact_scanner.stat_paths(_resolved_paths.values())
 
         # ── 2. Execute tools ──
-        _exec_elapsed = _time.monotonic() - run_started if run_started > 0 else 0.0
+        from prismclaw.engine.execution.control.budget import elapsed_seconds
+
+        _exec_elapsed = elapsed_seconds(run_started)
         yield HeartbeatEvent(phase="executing", elapsed_s=_exec_elapsed)
 
         execution_artifacts = await execute_tool_calls_for_turn(
@@ -474,16 +563,26 @@ async def execute_tools(
                     content=_inj.content,
                 )
 
+        # ── 8b. 显式交付声明：与技能契约共用同一 CompletionState ──
+        _append_declared_delivery_criteria(rt, execution_artifacts.results)
+
         # ── 9. Evidence ledger: one record per tool result ──
-        _artifacts_after = _artifact_scanner.stat_paths(_declared)
+        _artifacts_after = _artifact_scanner.stat_paths(_resolved_paths.values())
         _calls_by_id = {_call.call_id: _call for _call in _parsed_calls}
         for _result in execution_artifacts.results:
             _record = record_tool_evidence(
                 task_id=task_runtime.task_id,
+                run_id=request.request_id or "",
+                session_id=request.session_id,
                 call=_calls_by_id.get(getattr(_result, "tool_call_id", "")),
                 result=_result,
                 before=_artifacts_before,
                 after=_artifacts_after,
+                workspace_root=str(tool_workspace_path),
+                resolved_paths=_resolved_paths,
+                preserved_source_evidence=execution_artifacts.source_evidence.get(
+                    str(getattr(_result, "tool_call_id", "") or "")
+                ),
             )
             await _persist_execution_evidence(deps, tree, evidence=_record)
             state.ledger.evidence_ledger.append(_record)
@@ -505,6 +604,9 @@ async def execute_tools(
 
         # ── 11. Store results for after_tool_call ──
         state.frame.last_tool_results = list(execution_artifacts.results)
+        state.frame.original_result_fingerprints = dict(
+            execution_artifacts.original_fingerprints
+        )
 
         # ── 12. Snapshot recording ──
         _record_latest_tool_effect(

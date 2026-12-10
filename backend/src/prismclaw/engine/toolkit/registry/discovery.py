@@ -9,24 +9,14 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SubagentDiscoveryRuntime,
     ToolDiscoveryRuntime,
 )
+from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
 from prismclaw.schema.services.skills import SkillInvocationState
 
 
 def _coerce_skill_invocation(context: ToolContext) -> SkillInvocationState | None:
-    raw_state = context.invoked_skill_state
-    if not isinstance(raw_state, dict):
-        return None
-    raw = raw_state.get("active_runtime")
-    if isinstance(raw, SkillInvocationState):
-        return raw
-    if not isinstance(raw, dict):
-        return None
-    try:
-        return SkillInvocationState.model_validate(raw)
-    except Exception:
-        return None
+    return coerce_active_invocation(context.invoked_skill_state)
 
 
 def _coerce_discovered_tools(context: ToolContext) -> set[str] | None:

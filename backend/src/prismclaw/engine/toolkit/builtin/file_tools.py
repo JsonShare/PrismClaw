@@ -55,6 +55,43 @@ def _is_uncreated_session_dir(raw_path: str, session_dir: Path | None) -> bool:
     return target.name in WorkspaceResolver._SESSION_PREFIXES
 
 
+def _project_path_suggestion(
+    raw_path: str,
+    *,
+    workspace_path: Path,
+    full_path: Path,
+    session_dir: Path | None,
+) -> str | None:
+    """裸路径落到会话 outbox 未命中时，提示项目区的同名文件。
+
+    只处理无前缀相对路径，且要求候选文件确实存在。返回虚拟路径而不自动
+    改读：项目文件与本会话 outbox 是不同区域，不能靠猜测合并语义。
+    """
+    from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+
+    cleaned = clean_rel_path(raw_path)
+    if not cleaned or Path(raw_path).is_absolute():
+        return None
+    first = cleaned.split("/", 1)[0]
+    if first in WorkspaceResolver._SESSION_PREFIXES or first == "project":
+        return None
+    if session_dir is None:
+        return None
+    try:
+        full_path.relative_to(session_dir.resolve())
+    except (OSError, ValueError):
+        return None
+
+    candidate = workspace_path.resolve() / cleaned
+    try:
+        if not candidate.is_file():
+            return None
+        candidate.relative_to(workspace_path.resolve())
+    except (OSError, ValueError):
+        return None
+    return f"project/{cleaned}"
+
+
 class ListDirectoryTool:
     name = "ls"
     description = (
@@ -262,17 +299,34 @@ class ReadTool:
             try:
                 full_path.stat()
             except FileNotFoundError:
+                suggestion = _project_path_suggestion(
+                    raw_path,
+                    workspace_path=context.workspace_path,
+                    full_path=full_path,
+                    session_dir=session_root(context),
+                )
+                payload: dict[str, Any] = {
+                    "found": False,
+                    "path": raw_path,
+                    "message": (
+                        "未找到该文件；请确认路径，或在当前工作区的历史上传与"
+                        "项目文件中按文件名搜索。"
+                    ),
+                }
+                if suggestion is not None:
+                    payload["suggested_path"] = suggestion
+                    payload["message"] = (
+                        f"当前会话 outbox 中没有 {raw_path!r}；项目区存在同名文件。"
+                        f"请改用 {suggestion!r} 读取；若它实际是本会话产物，请先确认写入位置。"
+                    )
                 return text_result(
                     call_id,
-                    json.dumps(
-                        {
-                            "found": False,
-                            "path": raw_path,
-                            "message": "未找到该文件；请确认路径，或在当前工作区的历史上传与项目文件中按文件名搜索。",
-                        },
-                        ensure_ascii=False,
-                    ),
-                    metadata={"found": False, "path": raw_path},
+                    json.dumps(payload, ensure_ascii=False),
+                    metadata={
+                        "found": False,
+                        "path": raw_path,
+                        **({"suggested_path": suggestion} if suggestion else {}),
+                    },
                 )
             except OSError as exc:
                 return error_result(call_id, f"read：{exc}")
@@ -633,12 +687,12 @@ class EditTool:
         if _probe.is_absolute() and canonicalize_fs_path(_probe) != _probe:
             return error_result(call_id, "edit：~/.prismclaw 下的静态能力目录只读，不能编辑。")
 
-        # 全程不传 for_write=True，避免把合法的裸路径原件编辑拦截成边界错误。
         try:
             full_path = self._resolver.resolve_within(
                 context.workspace_path,
                 raw_path,
                 session_root=session_root(context),
+                for_write=True,
             )
         except WorkspaceBoundaryError as exc:
             return error_result(call_id, str(exc))

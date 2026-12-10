@@ -14,10 +14,14 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 import logging
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
@@ -42,17 +46,71 @@ from prismclaw.engine.subagent.team_guard import TeamGuardError, guard_dispatch
 from prismclaw.engine.subagent.team_registry import TeamErrorCode, get_team_registry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result
 from prismclaw.schema.config.config import SubAgentConfig
-from prismclaw.schema.content.content_types import SubagentResultItem, TextBlock, ToolResult
-from prismclaw.schema.content.subagent import SubagentContextSnapshot
+from prismclaw.schema.content.content_types import (
+    RuntimeControlArtifact,
+    SubagentResultItem,
+    TextBlock,
+    ToolResult,
+)
+from prismclaw.schema.content.subagent import EvidenceRef, SubagentContextSnapshot
 
 logger = logging.getLogger(__name__)
 
 _AUDIT_LOGGER_NAME = "prismclaw.audit.subagent"
+_PURPOSE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 
 
-def _coerce_lifecycle(value: object) -> AgentLifecycle:
-    """把模型传入的 lifecycle 收敛到字面量类型，未知值回退 one_shot。"""
-    return "persistent" if value == "persistent" else "one_shot"
+def _stable_spawn_key(
+    *,
+    root_run_id: str,
+    agent_name: str,
+    purpose: str,
+    task: str,
+    context_snapshot: SubagentContextSnapshot,
+    overrides: dict[str, Any],
+) -> str:
+    """Return the caller-independent identity of one logical spawn step."""
+    input_payload = {
+        "task": task,
+        "context_snapshot": context_snapshot.model_dump(mode="json", exclude_none=True),
+        "overrides": overrides,
+    }
+    input_hash = hashlib.sha256(
+        json.dumps(
+            input_payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            default=str,
+        ).encode("utf-8")
+    ).hexdigest()
+    root = root_run_id.strip() or "unscoped-run"
+    return f"{root}:{agent_name}:{purpose}:{input_hash}"
+
+
+def _normalize_agents_config(raw: object) -> object:
+    """兼容模型把 agents 数组再次 JSON 编码成字符串的常见偏差。
+
+    只接受完整、合法的 JSON；解析结果仍会经过原有 list/object、成员归属
+    和任务字段校验。损坏 JSON、YAML 或普通文本保持原值并由调用方拒绝。
+    """
+    if not isinstance(raw, str):
+        return raw
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return raw
+    # 已观察到模型把参数写成 ``[{"agents": [...]})``；只在唯一键确实是
+    # agents 且值为列表时解包。其它对象仍按原校验拒绝，不猜测语义。
+    if (
+        isinstance(parsed, list)
+        and len(parsed) == 1
+        and isinstance(parsed[0], dict)
+        and set(parsed[0]) == {"agents"}
+        and isinstance(parsed[0]["agents"], list)
+    ):
+        return parsed[0]["agents"]
+    return parsed
 
 
 # Agent item schema（静态：不再动态注入 agent_name enum）。
@@ -80,9 +138,15 @@ _AGENT_ITEM_SCHEMA: dict[str, Any] = {
                 "可用 subagent_control 继续发送消息。"
             ),
         },
-        "request_id": {
+        "purpose": {
             "type": "string",
-            "description": "可选幂等标识；重试同一请求时保持不变。",
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "description": (
+                "可选派发目的，默认 general；与 task、上下文、模型共同决定幂等键。"
+                "完整团队报告的每个阶段使用稳定 output_id（如 evidence_matrix/report），"
+                "独立复核使用 independent_review 或专用复核 purpose；不同目的不得复用。"
+            ),
         },
         "model": {
             "type": "string",
@@ -110,7 +174,11 @@ _PARAMETERS_TEMPLATE: dict[str, Any] = {
             "items": _AGENT_ITEM_SCHEMA,
             "minItems": 1,
             "maxItems": 8,
-            "description": ("要派生的子代理列表（1–8 个，每个执行一项独立任务）。"),
+            "description": (
+                "要派生的子代理原生 JSON 数组（1–8 个，每个执行一项独立任务）。"
+                "直接传数组，不要再把整个数组序列化成字符串；task 中的引号和"
+                "换行必须按 JSON 规则转义，不要在 agents 内再嵌套一层 agents。"
+            ),
         },
         "execution_mode": {
             "type": "string",
@@ -142,6 +210,625 @@ def _first_text_block_text(result: ToolResult | None) -> str:
         if isinstance(text, str) and text:
             return text
     return ""
+
+
+def _handoff_validation_note(validation: dict[str, Any] | None) -> str:
+    if not validation or validation.get("status") in (None, "not_configured"):
+        return ""
+    status = str(validation.get("status"))
+    if status in ("valid", "not_provided"):
+        return f"handoff_validation: {status}"
+    errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+    details = "; ".join(
+        f"{error.get('path')}: {error.get('message')}"
+        for error in errors[:3]
+        if isinstance(error, dict)
+    )
+    count = validation.get("error_count", len(errors))
+    return (
+        f"handoff_validation: {status}（{count} 项）。首要问题：{details}。"
+        "不得把未通过的 handoff 称为完整阶段交接；按缺失字段做最小补正或标记 partial。"
+    )
+
+
+def _submission_note(item: SubagentResultItem) -> str:
+    status = item.submission_status
+    handoff = f" handoff_id={item.handoff_id}" if item.handoff_id else ""
+    if status == "accepted":
+        return f"submission_status: accepted{handoff}。"
+    if status == "legacy_parsed":
+        return (
+            "submission_status: legacy_parsed；这是从旧最终文本解析的 handoff，"
+            "不是 submit_handoff 的 accepted 提交，不得视为已验收交接。"
+        )
+    if status == "not_submitted":
+        return (
+            "submission_status: not_submitted；成员未完成受控 handoff 提交。"
+            "以下内容只能作为未验收的部分材料，不能计为完整阶段交付。"
+        )
+    if status == "rejected":
+        return (
+            "submission_status: rejected；两次提交均未通过，以下内容不是 accepted handoff。"
+            "请按缺失项决定最小补派、补件或如实标记 partial。"
+        )
+    return ""
+
+
+def _partial_reason_note(item: SubagentResultItem) -> str:
+    reason = item.envelope.partial_reason if item.envelope is not None else None
+    if not reason:
+        return ""
+    return f"partial_reason: {reason[:1200]}"
+
+
+def _artifact_validation_note(validation: dict[str, Any] | None) -> str:
+    if not validation:
+        return ""
+    status = validation.get("status")
+    if status in (None, "no_file_refs"):
+        # 窄问答可以没有文件产物；该状态保留在 metadata，不每次打扰主理人。
+        return ""
+    if status == "valid":
+        return f"artifact_validation: valid（{len(validation.get('checked') or [])} 个文件存在）"
+    missing = validation.get("missing") if isinstance(validation.get("missing"), list) else []
+    if status == "missing":
+        return (
+            "artifact_validation: missing；以下被引用的本地产物不存在："
+            f"{', '.join(str(ref) for ref in missing[:5])}。"
+            "不得声称已写入或已交付这些文件；如确有内容，应改为内联关键结论并标记产物缺失。"
+        )
+    return f"artifact_validation: {status}（无法完成产物存在性核验）"
+
+
+def _build_delivery_facts(
+    items: list[SubagentResultItem],
+    *,
+    raw_results: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Extract small factual delivery signals from real member results."""
+    members: list[dict[str, Any]] = []
+    artifacts: list[dict[str, Any]] = []
+    questions: list[Any] = []
+    partial_reasons: list[str] = []
+    for item, raw in zip(items, raw_results, strict=True):
+        handoff = item.envelope.handoff if item.envelope is not None else None
+        handoff = handoff if isinstance(handoff, dict) else {}
+        status = str(handoff.get("status") or "")
+        artifact = raw.get("tool_result").subagent_envelope if isinstance(
+            raw.get("tool_result"), ToolResult
+        ) else None
+        member_questions: list[Any] = []
+        if item.envelope is not None and isinstance(item.envelope.open_questions, list):
+            member_questions.extend(item.envelope.open_questions[:10])
+        for key in ("missing_facts_or_files", "next_stage_questions", "open_questions"):
+            value = handoff.get(key)
+            if isinstance(value, list):
+                member_questions.extend(value[:10])
+        affected_outputs = sorted({
+            str(output)
+            for gap in handoff.get("missing_facts_or_files") or []
+            if isinstance(gap, dict) and gap.get("blocking") is True
+            for output in gap.get("affected_outputs") or []
+            if isinstance(output, str) and output
+        })
+        member = {
+            "task_id": raw.get("task_id") or getattr(artifact, "task_id", None),
+            "run_id": item.run_id,
+            "retry_of_run_id": item.resumed_from_run_id,
+            "child_session_id": item.child_session_id,
+            "lifecycle": item.lifecycle,
+            "agent_name": item.name,
+            "purpose": raw.get("purpose") or "general",
+            "agent_id": item.agent_id,
+            "execution_status": item.status,
+            "submission_status": item.submission_status,
+            "handoff_id": item.handoff_id,
+            "submitted_at": item.submitted_at,
+            "handoff_status": status or None,
+            "affected_outputs": affected_outputs,
+            "stage": handoff.get("stage"),
+            "to_agent": handoff.get("to_agent"),
+            "artifact_status": (item.artifact_validation or {}).get("status"),
+            "missing_artifacts": (item.artifact_validation or {}).get("missing") or [],
+            "partial_reason": (
+                item.envelope.partial_reason[:1000]
+                if item.envelope is not None and item.envelope.partial_reason
+                else None
+            ),
+            "open_questions": member_questions[:10],
+            "source_count": len(item.source_evidence),
+        }
+        members.append({key: value for key, value in member.items() if value not in (None, [], "")})
+        if item.envelope is not None and item.envelope.partial_reason:
+            partial_reasons.append(item.envelope.partial_reason[:1000])
+        questions.extend(member_questions[:10])
+        for checked in (item.artifact_validation or {}).get("checked") or []:
+            if isinstance(checked, dict) and checked.get("exists") is True:
+                artifacts.append(
+                    {
+                        "path": checked.get("path"),
+                        "ref": checked.get("ref"),
+                        "member_run_id": item.run_id,
+                        "handoff_id": item.handoff_id,
+                        "verified": True,
+                    }
+                )
+    return {
+        "members": members,
+        "artifacts": artifacts[:50],
+        "open_questions": questions[:30],
+        "partial_reasons": partial_reasons[:20],
+    }
+
+
+def _delivery_facts_note(facts: dict[str, Any]) -> str:
+    members = facts.get("members") if isinstance(facts.get("members"), list) else []
+    if not members:
+        return ""
+    accepted = sum(
+        member.get("submission_status") == "accepted"
+        for member in members
+        if isinstance(member, dict)
+    )
+    rejected = sum(
+        member.get("submission_status") == "rejected"
+        for member in members
+        if isinstance(member, dict)
+    )
+    missing = [
+        str(ref)
+        for member in members
+        if isinstance(member, dict)
+        for ref in (member.get("missing_artifacts") or [])
+    ]
+    source_count = sum(
+        int(member.get("source_count") or 0)
+        for member in members
+        if isinstance(member, dict)
+    )
+    line = (
+        "delivery_ledger: "
+        f"executed={len(members)}, accepted={accepted}, rejected={rejected}, "
+        f"source_retrievals={source_count}"
+    )
+    if missing:
+        line += f", missing_artifacts={missing[:5]}"
+    from prismclaw.engine.execution.control.member_facts import aggregate_wait_state
+
+    wait_state = aggregate_wait_state(members)
+    if wait_state:
+        line += f", status={wait_state}"
+    return line + "。未列出的成员不属于本轮已执行范围，不得按全员名单推断缺员。"
+
+
+def _child_artifact_location_note(item: SubagentResultItem) -> str:
+    """Locator for the multi-agent plain-text rendering path."""
+    child_session_id = (item.child_session_id or "").strip()
+    if not child_session_id:
+        return ""
+    from prismclaw.engine.execution.output.tool_result_rendering import (
+        _child_artifact_locator,
+    )
+
+    return _child_artifact_locator(child_session_id)
+
+
+_AGGREGATE_INLINE_CHARS = 8500
+_AGGREGATE_GUIDANCE = (
+    "[aggregate_budget] 本次多成员结果超过整次调用预算，已裁剪长 summary/handoff/"
+    "findings/证据描述；完整 handoff 在 metadata.results 和持久化结果，成员详细产物在各自 "
+    "outbox；不要读主会话 tr_call 归档，除非缺必要字段。"
+)
+_AGGREGATE_HANDOFF_SIGNAL_KEYS = frozenset(
+    {
+        "not_executed",
+        "feasibility_conclusion",
+        "retrieval_status",
+        "evidence_gaps",
+        "conflicts",
+        "limitations_and_conflicts",
+        "open_items",
+        "open_questions",
+        "missing_facts_or_files",
+        "next_stage_questions",
+        "unverified_items",
+        "issues",
+        "risks",
+        "failures",
+        "errors",
+        "blocked_items",
+    }
+)
+_AGGREGATE_SIGNAL_MARKERS = (
+    "blocked",
+    "failure",
+    "failed",
+    "error",
+    "missing",
+    "gap",
+    "open_question",
+    "unresolved",
+    "unverified",
+    "conflict",
+    "not_executed",
+    "未决",
+    "未解决",
+    "失败",
+    "错误",
+    "超时",
+    "缺失",
+    "未获取",
+    "未能",
+    "不可获得",
+    "待确认",
+    "阻断",
+    "阻塞",
+    "无法",
+)
+
+
+def _clip_aggregate_text(value: object, limit: int) -> str:
+    """Compress one entry without discarding its ending/ID locator."""
+    text = " ".join(str(value).split())
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    if limit <= 3:
+        return text[:limit]
+    tail = min(80, max(6, limit // 3))
+    head = max(0, limit - tail - 3)
+    if head < 6:
+        return text[:limit]
+    return f"{text[:head]}...{text[-tail:]}"
+
+
+def _aggregate_id_key(key: object) -> bool:
+    normalized = str(key).strip().lower().replace("-", "_")
+    return normalized in {"id", "ids"} or normalized.endswith(("_id", "_ids"))
+
+
+def _compact_handoff_value(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def _collect_handoff_ids(value: object, *, found: list[str]) -> None:
+    if isinstance(value, dict):
+        for child_key, child_value in value.items():
+            child_name = str(child_key)
+            if _aggregate_id_key(child_name):
+                if isinstance(child_value, list):
+                    found.extend(f"{child_name}={item}" for item in child_value)
+                elif child_value is not None and not isinstance(child_value, (dict, list)):
+                    found.append(f"{child_name}={child_value}")
+            if isinstance(child_value, (dict, list)):
+                _collect_handoff_ids(child_value, found=found)
+    elif isinstance(value, list):
+        for child in value:
+            _collect_handoff_ids(child, found=found)
+
+
+def _handoff_signal_values(handoff: dict[str, Any]) -> list[str]:
+    values: list[str] = []
+    ordered_keys = (
+        *(key for key in _AGGREGATE_HANDOFF_SIGNAL_KEYS if key in handoff),
+        *(
+            str(key)
+            for key in handoff
+            if str(key) not in _AGGREGATE_HANDOFF_SIGNAL_KEYS
+            and any(marker in str(key).lower() for marker in _AGGREGATE_SIGNAL_MARKERS)
+        ),
+    )
+    for key in dict.fromkeys(ordered_keys):
+        value = handoff.get(key)
+        if value in (None, "", [], {}):
+            continue
+        if isinstance(value, list):
+            values.extend(f"{key}: {_compact_handoff_value(item)}" for item in value)
+        elif isinstance(value, dict):
+            values.extend(
+                f"{key}.{child_key}: {_compact_handoff_value(child_value)}"
+                for child_key, child_value in value.items()
+                if child_value not in (None, "", [], {})
+            )
+        else:
+            values.append(f"{key}: {_compact_handoff_value(value)}")
+    return values
+
+
+def _aggregate_evidence_text(evidence: EvidenceRef) -> str:
+    from prismclaw.schema.shared.model_path import to_model_path
+
+    path = to_model_path(evidence.source_path)
+    text = f"[{evidence.confidence}] {evidence.source_type}: {path}"
+    if evidence.source_location:
+        text += f" ({evidence.source_location})"
+    extensions = [
+        f"{key}={value}"
+        for key, value in evidence.domain_extensions.items()
+        if not _aggregate_id_key(key)
+    ]
+    if extensions:
+        text += " " + " ".join(f"[{item}]" for item in extensions)
+    return text
+
+
+def _aggregate_evidence_ids(item: SubagentResultItem) -> list[str]:
+    if item.envelope is None:
+        return []
+    ids: list[str] = []
+    for evidence in item.envelope.evidence:
+        for key, value in evidence.domain_extensions.items():
+            if _aggregate_id_key(key):
+                ids.append(f"{key}={value}")
+    if item.envelope.handoff is not None:
+        _collect_handoff_ids(item.envelope.handoff, found=ids)
+    return list(dict.fromkeys(ids))
+
+
+def _compact_child_artifact_note(item: SubagentResultItem) -> str:
+    child_session_id = (item.child_session_id or "").strip()
+    if not child_session_id:
+        return ""
+    from prismclaw.infra.workspace_paths import session_dir_name
+
+    return (
+        "[child_artifact_locator] "
+        f"child_session_id={child_session_id}; "
+        f"outbox=sessions/{session_dir_name(child_session_id)}/outbox/<相对文件名>"
+    )
+
+
+def _is_aggregate_signal(value: str) -> bool:
+    lowered = value.lower()
+    return any(marker in lowered for marker in _AGGREGATE_SIGNAL_MARKERS)
+
+
+def _append_aggregate_section(
+    parts: list[str],
+    label: str,
+    values: list[str],
+    *,
+    entry_chars: int,
+    preserve_all: bool = False,
+) -> None:
+    if not values:
+        return
+    clipped = [
+        value if preserve_all else _clip_aggregate_text(value, entry_chars)
+        for value in values
+    ]
+    rendered = " | ".join(clipped)
+    parts.append(f"{label}[{len(values)}]: {rendered}")
+
+
+def _render_compact_aggregate_item(
+    item: SubagentResultItem,
+    raw: dict[str, Any],
+    *,
+    entry_chars: int,
+    include_optional: bool,
+    collapse_ordinary: bool,
+) -> str:
+    parts = [f"--- {item.name} [{item.status}] ---"]
+    locator = _compact_child_artifact_note(item)
+    if locator:
+        parts.append(locator)
+    envelope = item.envelope
+    if envelope is None:
+        raw_text = _first_text_block_text(raw.get("tool_result"))
+        values = [value for value in (item.error, raw_text) if value]
+        _append_aggregate_section(
+            parts,
+            "error_or_raw",
+            values or ["无结果"],
+            entry_chars=min(600, max(36, entry_chars * 3)),
+        )
+        return "\n".join(parts)
+
+    priority_chars = min(600, max(36, entry_chars * 3))
+    summary_chars = min(1000, max(48, entry_chars * 4))
+    _append_aggregate_section(
+        parts,
+        "summary",
+        [envelope.summary.strip() or "(empty)"],
+        entry_chars=summary_chars,
+    )
+    if envelope.handoff is not None:
+        status = envelope.handoff.get("status") or envelope.handoff.get("stage") or "folded"
+        parts.append(
+            "handoff_summary: [整次聚合已折叠; "
+            f"status={_clip_aggregate_text(_compact_handoff_value(status), 80)}; "
+            "完整 handoff 在 metadata.results/持久化结果，详细产物在成员 outbox]"
+        )
+        _append_aggregate_section(
+            parts,
+            "handoff_signals",
+            _handoff_signal_values(envelope.handoff),
+            entry_chars=entry_chars,
+        )
+
+    if collapse_ordinary:
+        signal_findings = [value for value in envelope.findings if _is_aggregate_signal(value)]
+        ordinary_count = len(envelope.findings) - len(signal_findings)
+        parts.append(f"findings_total: {len(envelope.findings)}")
+        if ordinary_count:
+            parts.append(
+                f"ordinary_findings_folded: {ordinary_count} 条非失败/未决信号；"
+                "按类别折叠而非截取前 N 条，完整内容见 metadata.results。"
+            )
+        _append_aggregate_section(
+            parts, "signal_findings", signal_findings, entry_chars=priority_chars
+        )
+    else:
+        _append_aggregate_section(
+            parts, "findings", envelope.findings, entry_chars=entry_chars
+        )
+    for label, values in (
+        ("open_questions", envelope.open_questions),
+        ("artifact_refs", envelope.artifact_refs),
+    ):
+        _append_aggregate_section(parts, label, values, entry_chars=priority_chars)
+
+    if collapse_ordinary:
+        if envelope.evidence:
+            parts.append(
+                f"evidence_total: {len(envelope.evidence)}；描述折叠，"
+                "证据 ID 保留于下一行，完整描述见 metadata.results。"
+            )
+    else:
+        evidence = [_aggregate_evidence_text(ev) for ev in envelope.evidence]
+        _append_aggregate_section(parts, "evidence", evidence, entry_chars=entry_chars)
+    _append_aggregate_section(
+        parts,
+        "evidence_and_handoff_ids",
+        _aggregate_evidence_ids(item),
+        entry_chars=entry_chars,
+        preserve_all=True,
+    )
+
+    if include_optional:
+        _append_aggregate_section(
+            parts, "decisions", envelope.decisions, entry_chars=entry_chars
+        )
+        _append_aggregate_section(
+            parts,
+            "recommended_next_actions",
+            envelope.recommended_next_actions,
+            entry_chars=entry_chars,
+        )
+        if envelope.confidence_assessment:
+            _append_aggregate_section(
+                parts,
+                "confidence",
+                [envelope.confidence_assessment],
+                entry_chars=entry_chars,
+            )
+    return "\n".join(parts)
+
+
+def _render_compact_aggregate(
+    items: list[SubagentResultItem],
+    results: list[dict[str, Any]],
+    *,
+    success_count: int,
+    entry_chars: int,
+    include_optional: bool,
+    collapse_ordinary: bool = False,
+) -> str:
+    error_count = len(items) - success_count
+    parts = [
+        f"[{len(items)} sub-agent results: {success_count} succeeded, {error_count} failed]",
+        _AGGREGATE_GUIDANCE,
+    ]
+    if not include_optional:
+        parts.append(
+            "optional_sections_omitted: decisions/recommended_next_actions/confidence; "
+            "完整内容见 metadata.results 和持久化会话。"
+        )
+    for item, raw in zip(items, results, strict=True):
+        parts.append(
+            _render_compact_aggregate_item(
+                item,
+                raw,
+                entry_chars=entry_chars,
+                include_optional=include_optional,
+                collapse_ordinary=collapse_ordinary,
+            )
+        )
+    return "\n".join(parts)
+
+
+def _render_bounded_aggregate(
+    items: list[SubagentResultItem],
+    results: list[dict[str, Any]],
+    *,
+    success_count: int,
+) -> str:
+    """Bound aggregate inline text without dropping a member or list prefix."""
+    for include_optional, collapse_ordinary in (
+        (True, False),
+        (False, False),
+        (False, True),
+    ):
+        high = 600
+        best: int | None = None
+        low = 12
+        while low <= high:
+            mid = (low + high) // 2
+            rendered = _render_compact_aggregate(
+                items,
+                results,
+                success_count=success_count,
+                entry_chars=mid,
+                include_optional=include_optional,
+                collapse_ordinary=collapse_ordinary,
+            )
+            if len(rendered) <= _AGGREGATE_INLINE_CHARS:
+                best = mid
+                low = mid + 1
+            else:
+                high = mid - 1
+        if best is not None:
+            return _render_compact_aggregate(
+                items,
+                results,
+                success_count=success_count,
+                entry_chars=best,
+                include_optional=include_optional,
+                collapse_ordinary=collapse_ordinary,
+            )
+
+    # Extremes with thousands of entries cannot retain every prose entry in a
+    # fixed budget. Still keep all member statuses/locators and explicit counts.
+    parts = [
+        f"[{len(items)} sub-agent results: {success_count} succeeded, "
+        f"{len(items) - success_count} failed]",
+        _AGGREGATE_GUIDANCE,
+        "aggregate_overflow: 条目数量超过可内联下限，以下仅保留成员状态、定位和摘要；"
+        "所有条目与 ID 未从 metadata.results/持久化结果删除。",
+    ]
+    for item, raw in zip(items, results, strict=True):
+        block = [f"--- {item.name} [{item.status}] ---"]
+        locator = _compact_child_artifact_note(item)
+        if locator:
+            block.append(locator)
+        if item.envelope is not None:
+            summary = _clip_aggregate_text(item.envelope.summary, 160)
+            if summary:
+                block.append(f"summary: {summary}")
+            block.append(
+                "entry_counts: "
+                f"findings={len(item.envelope.findings)}, "
+                f"open_questions={len(item.envelope.open_questions)}, "
+                f"artifact_refs={len(item.envelope.artifact_refs)}, "
+                f"evidence={len(item.envelope.evidence)}"
+            )
+        else:
+            error = item.error or _first_text_block_text(raw.get("tool_result"))
+            if error:
+                block.append(f"error_or_raw: {_clip_aggregate_text(error, 160)}")
+        parts.append("\n".join(block))
+    rendered = "\n".join(parts)
+    if len(rendered) <= _AGGREGATE_INLINE_CHARS:
+        return rendered
+
+    # Fair per-member fallback: never let an early member consume the entire
+    # final clip and erase later status/locator lines.
+    identity_chars = max(160, 7600 // max(1, len(items)))
+    minimal_parts = [
+        f"[{len(items)} sub-agent results: {success_count} succeeded, "
+        f"{len(items) - success_count} failed]",
+        _AGGREGATE_GUIDANCE,
+        "aggregate_minimal: 仅保证每成员状态与定位；完整条目见 metadata.results。",
+    ]
+    for item in items:
+        locator = _compact_child_artifact_note(item)
+        line = f"--- {item.name} [{item.status}] --- {locator}"
+        minimal_parts.append(_clip_aggregate_text(line, identity_chars))
+    return "\n".join(minimal_parts)
 
 
 class SubAgentTool:
@@ -192,24 +879,30 @@ class SubAgentTool:
     def capability_catalog(self) -> RuntimeCatalog:
         return self._capability_catalog
 
-    def resolve_dispatch_timeout_seconds(self, args: dict[str, Any]) -> float:
-        """子代理分发外层超时——恒为 0（不封顶），时长交由内部 turn loop 掌控。
+    def resolve_dispatch_timeout_seconds(
+        self,
+        args: dict[str, Any],
+        context: ToolContext | None = None,
+    ) -> float:
+        """子代理外层不另加固定时限，但绝不能超过父运行剩余 hard deadline。
 
-        ``sub_agent`` 拉起的是一整条嵌套 agent 循环（多轮 LLM + 多次工具调用），
-        与单次有界的真实工具调用语义/量级完全不同，不应由通用 ``tool_seconds`` 的
-        分发包裹层施加墙钟上限。
-
-        返回 0 表示「外层不封顶」：``run_with_timeout`` / ``asyncio.wait_for`` 在
-        timeout <= 0 时仅受 ``abort_event`` 约束。子代理的真实时限由内部
-        ``run_subagent_turn_loop``（复用 ``run_loop`` 骨架）决定——fork（主流程延续
-        分支）无墙钟上限（沿用主流程 run_seconds / max_iterations 禁用的哲学），
-        孤立派生子代理按 manifest / 默认 ``timeout_seconds`` 封顶（夹
-        ``TIMEOUT_HARD_CEILING_S``）。单一权威源在内部，避免外层与内层双重上限互相踩。
-        真实工具仍走 ``tool_seconds``。
+        返回 0 且无父 deadline 时仍表示不另设上限；存在父 deadline 时由
+        ``_resolve_dispatch_timeout`` / streaming executor 统一夹到剩余时间。
+        内部 turn loop 使用同一个 ``context.run_deadline_at`` 派生预算。
         """
-        return 0.0
+        from prismclaw.engine.execution.control.budget import capped_timeout_s
 
-    async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
+        deadline_at = getattr(context, "run_deadline_at", None) if context is not None else None
+        return capped_timeout_s(0.0, deadline_at)
+
+    async def execute(
+        self,
+        args: dict[str, Any],
+        context: ToolContext,
+        *,
+        skill_invocation: dict[str, Any] | None = None,
+        agent_manifest: AgentManifest | None = None,
+    ) -> ToolResult:
         call_id = args.get("_call_id", "")
 
         scope = context.session_scope
@@ -227,11 +920,9 @@ class SubAgentTool:
             else None
         )
         if team_name and scope is not None and scope.member:
-            raw_agents = args.get("agents")
+            raw_agents = _normalize_agents_config(args.get("agents"))
             first_agent = raw_agents[0] if isinstance(raw_agents, list) and raw_agents else {}
-            agent_name = (
-                first_agent.get("agent_name", "") if isinstance(first_agent, dict) else ""
-            )
+            agent_name = first_agent.get("agent_name", "") if isinstance(first_agent, dict) else ""
             error = TeamGuardError(
                 TeamErrorCode.TEAM_SPAWN_BY_MEMBER,
                 team_name=team_name,
@@ -247,13 +938,22 @@ class SubAgentTool:
                 f"子代理嵌套深度已超过上限（{self._settings.max_depth}），子代理不能再创建子代理。",
             )
 
-        agents_config = args.get("agents", [])
+        agents_config = _normalize_agents_config(args.get("agents", []))
         if not agents_config:
             return error_result(call_id, "sub_agent：缺少必填参数 'agents'")
         if not isinstance(agents_config, list) or len(agents_config) > 8:
+            hint = ""
+            if isinstance(agents_config, str):
+                hint = (
+                    "若你把 agents 写成了 JSON 字符串，请改为原生数组；"
+                    "若字符串无法解析，检查 task 中未转义的双引号、换行和括号。"
+                    "不要把整个数组再包进 {'agents': ...}。"
+                )
+            elif isinstance(agents_config, dict):
+                hint = "不要把数组包在额外的 {'agents': [...]} 对象中。"
             return error_result(
                 call_id,
-                "sub_agent：'agents' 必须是包含 1 到 8 个元素的列表",
+                "sub_agent：'agents' 必须是包含 1 到 8 个元素的列表。" + hint,
             )
 
         execution_mode = args.get("execution_mode", "parallel")
@@ -287,16 +987,40 @@ class SubAgentTool:
             if not task:
                 errors.append(f"agents[{i}]：缺少 'task'")
                 continue
+            if "request_id" in agent_cfg:
+                errors.append(
+                    f"agents[{i}]：request_id 已移除；幂等键由 root run、agent、purpose 和输入生成"
+                )
+                continue
             lifecycle = agent_cfg.get("lifecycle", "one_shot")
             if lifecycle not in ("one_shot", "persistent"):
                 errors.append(
                     f"agents[{i}]：lifecycle '{lifecycle}' 无效，只能是 'one_shot' 或 'persistent'"
                 )
                 continue
+            purpose = agent_cfg.get("purpose", "general")
+            if not isinstance(purpose, str) or not _PURPOSE_PATTERN.fullmatch(purpose):
+                errors.append(
+                    f"agents[{i}]：purpose 必须是 1–80 位字母、数字或 '_.:-'，"
+                    "独立复核使用 independent_review"
+                )
+                continue
+            agent_cfg = {**agent_cfg, "purpose": purpose}
             if lifecycle == "persistent" and self._collaboration is None:
                 errors.append(f"agents[{i}]：persistent 生命周期需要协作运行时")
                 continue
-            entry = catalog.get_agent_entry(agent_name)
+            entry = (
+                SimpleNamespace(
+                    name=agent_manifest.name,
+                    manifest=agent_manifest,
+                    expert_name=None,
+                    trusted_internal=True,
+                )
+                if agent_manifest is not None
+                and agent_manifest.name == agent_name
+                and len(agents_config) == 1
+                else catalog.get_agent_entry(agent_name, expert_name=team_name or None)
+            )
             if team_name:
                 lead_agent = scope.lead_agent if scope is not None else None
                 is_member = scope.member if scope is not None else False
@@ -336,7 +1060,6 @@ class SubAgentTool:
             assert entry is not None
             resolved_configs.append(
                 {
-                    "index": i,
                     "agent_cfg": agent_cfg,
                     "manifest_entry": entry,
                     "execution_mode": execution_mode,
@@ -374,20 +1097,41 @@ class SubAgentTool:
             background_results = []
             for cfg in resolved_configs:
                 background_results.append(
-                    await self._run_single_agent(cfg, context, call_id, background=True)
+                    await self._run_single_agent(
+                        cfg,
+                        context,
+                        call_id,
+                        background=True,
+                        skill_invocation=skill_invocation,
+                        agent_manifest=agent_manifest,
+                    )
                 )
             return self._aggregate_background_results(background_results, call_id)
 
         # Execute agents
         if execution_mode == "parallel" and len(resolved_configs) > 1:
-            results = await self._run_parallel_agents(resolved_configs, context, call_id)
+            results = await self._run_parallel_agents(
+                resolved_configs,
+                context,
+                call_id,
+                skill_invocation=skill_invocation,
+                agent_manifest=agent_manifest,
+            )
         else:
             results = []
             for cfg in resolved_configs:
-                result = await self._run_single_agent(cfg, context, call_id)
+                result = await self._run_single_agent(
+                    cfg,
+                    context,
+                    call_id,
+                    skill_invocation=skill_invocation,
+                    agent_manifest=agent_manifest,
+                )
                 results.append(result)
 
-        return self._aggregate_results(results, call_id)
+        for cfg, result in zip(resolved_configs, results, strict=True):
+            result["purpose"] = cfg["agent_cfg"].get("purpose", "general")
+        return self._aggregate_results(results, call_id, context=context)
 
     async def _run_single_agent(
         self,
@@ -396,6 +1140,8 @@ class SubAgentTool:
         call_id: str,
         *,
         background: bool = False,
+        skill_invocation: dict[str, Any] | None = None,
+        agent_manifest: AgentManifest | None = None,
     ) -> dict[str, Any]:
         agent_cfg = cfg["agent_cfg"]
         entry = cfg["manifest_entry"]
@@ -415,10 +1161,28 @@ class SubAgentTool:
         finally:
             context.task_runtime = parent_extras
 
-        # hook_dispatcher 是运行时引用（Any 字段，deepcopy 自动排除），
-        # 按引用回填——子代理内部的 MCP 工具调用也要经过专家包 PostToolUse 钩子
-        # （POST_TOOL 派发点已下沉到 execute_tool_calls 公共汇聚层）。
+        # 这些进程内运行时引用不参与 deepcopy，但父子循环共用同一工作区执行
+        # 环境和钩子链，必须显式回填；否则文件工具会因 runtime=None 直接失败。
+        child_context.runtime = context.runtime
+        child_context.completion_state = context.completion_state
         child_context.hook_dispatcher = context.hook_dispatcher
+        from prismclaw.engine.state.turn_state import TurnState
+
+        child_context.callable_tools = None
+        # dataclass 深拷贝会复制父级状态；每次 child execution 必须从空的
+        # 提交账本开始。该 dict 在 AgentInstance._build_sub_context 的浅拷贝
+        # 中保持共享，执行结束后本对象可直接读取 accepted/rejected 事实。
+        from prismclaw.engine.toolkit.handoff_submission import new_submission_state
+
+        child_context.handoff_submission_state = new_submission_state()
+        child_context.handoff_submission_required = False
+        child_context.should_break_after_results = False
+        child_context.turn_state = TurnState()
+        if skill_invocation is not None:
+            child_context.invoked_skill_state = {
+                "active_invocation": skill_invocation,
+                "records": [],
+            }
         _parent_scope = context.session_scope
         if (
             _parent_scope is not None
@@ -481,10 +1245,19 @@ class SubAgentTool:
             manifest = manifest.model_copy(update=overrides)
 
         if self._collaboration is not None:
-            request_id = str(agent_cfg.get("request_id") or "").strip()
-            if not request_id:
-                request_id = f"{call_id or 'sub_agent'}:{cfg.get('index', 0)}:{agent_name}"
-            lifecycle = _coerce_lifecycle(agent_cfg.get("lifecycle", "one_shot"))
+            purpose = str(agent_cfg["purpose"])
+            spawn_key = _stable_spawn_key(
+                root_run_id=context.request_id,
+                agent_name=agent_name,
+                purpose=purpose,
+                task=task,
+                context_snapshot=context_snapshot,
+                overrides=overrides,
+            )
+            raw_lifecycle = agent_cfg.get("lifecycle", "one_shot")
+            if raw_lifecycle not in {"one_shot", "persistent"}:
+                raise ValueError(f"invalid lifecycle: {raw_lifecycle!r}")
+            lifecycle: AgentLifecycle = raw_lifecycle
             return await self._run_collaboration_agent(
                 agent_name=agent_name,
                 task=task,
@@ -494,7 +1267,7 @@ class SubAgentTool:
                 context_snapshot=context_snapshot,
                 execution_mode=execution_mode,
                 lifecycle=lifecycle,
-                request_id=request_id,
+                spawn_key=spawn_key,
                 overrides=overrides,
                 background=background,
             )
@@ -553,10 +1326,21 @@ class SubAgentTool:
             )
             return {
                 "agent_name": agent_name,
+                "task": task,
                 "model_used": result.model_used,
                 "outcome": result.outcome,
                 "turns": result.turns,
                 "duration_seconds": result.duration_seconds,
+                "submission_status": (
+                    result.tool_result.subagent_envelope.submission_status
+                    if result.tool_result.subagent_envelope is not None
+                    else None
+                ),
+                "handoff_id": (
+                    result.tool_result.subagent_envelope.handoff_id
+                    if result.tool_result.subagent_envelope is not None
+                    else None
+                ),
                 "tool_result": result.tool_result,
             }
         except asyncio.CancelledError:
@@ -613,7 +1397,7 @@ class SubAgentTool:
         context_snapshot: SubagentContextSnapshot,
         execution_mode: str,
         lifecycle: AgentLifecycle,
-        request_id: str,
+        spawn_key: str,
         overrides: dict[str, Any],
         background: bool,
     ) -> dict[str, Any]:
@@ -638,7 +1422,7 @@ class SubAgentTool:
                 launch,
                 task=task,
                 lifecycle=lifecycle,
-                request_id=request_id,
+                request_id=spawn_key,
                 background=background,
             )
             if outcome.run is None:
@@ -646,6 +1430,7 @@ class SubAgentTool:
             identity = {
                 "agent_id": outcome.agent.agent_id,
                 "run_id": outcome.run.run_id,
+                "resumed_from_run_id": outcome.run.resumed_from_run_id,
                 "child_session_id": outcome.agent.child_session_id,
                 "lifecycle": lifecycle,
                 "task_id": outcome.run.task_id,
@@ -667,7 +1452,8 @@ class SubAgentTool:
                     "outcome": "background",
                     **identity,
                     "collaboration_managed": True,
-                    "error_message": None,
+                    "run_status": outcome.run.status,
+                    "error_message": outcome.run.error_summary,
                     "tool_result": None,
                 }
 
@@ -675,6 +1461,9 @@ class SubAgentTool:
                 outcome,
                 call_id,
             )
+            # Replay returns the child's stored outcome, but this root tool
+            # call has its own correlation id. Do not mutate the child record.
+            tool_result = tool_result.model_copy(update={"tool_call_id": call_id})
             artifact = tool_result.subagent_envelope
             if artifact is not None:
                 tool_result.subagent_envelope = artifact.model_copy(update=identity)
@@ -711,11 +1500,16 @@ class SubAgentTool:
             return {
                 "agent_name": agent_name,
                 **identity,
+                "task": task,
                 "model_used": result.model_used if result else manifest.model or "",
                 "outcome": resolved_outcome,
                 "turns": result.turns if result else 0,
                 "duration_seconds": result.duration_seconds if result else 0.0,
                 "error_message": outcome.run.error_summary,
+                "submission_status": (
+                    artifact.submission_status if artifact is not None else None
+                ),
+                "handoff_id": artifact.handoff_id if artifact is not None else None,
                 "tool_result": tool_result,
             }
         except asyncio.CancelledError:
@@ -772,12 +1566,24 @@ class SubAgentTool:
             return outcome.result.tool_result, outcome.result.outcome
         if outcome.run is None:
             return error_result(call_id, "子代理没有可用的 Run 记录"), "error"
+        if outcome.run.status == "succeeded" and not outcome.run.result_envelope:
+            return (
+                error_result(
+                    call_id,
+                    "子代理成功 Run 缺少持久化 result_envelope，无法重建结果；"
+                    f"拒绝重跑同一稳定步骤（run_id={outcome.run.run_id}）",
+                ),
+                "error",
+            )
         artifact = SubagentEnvelopeArtifact.model_validate(outcome.run.result_envelope or {})
         resolved_outcome = artifact.outcome or {
             "succeeded": "success",
             "cancelled": "aborted",
             "interrupted": "aborted",
         }.get(outcome.run.status, "error")
+        if outcome.run.status == "failed" and resolved_outcome == "success":
+            # 记录矛盾时以持久化 Run 终态为准，不能把失败重放成成功。
+            resolved_outcome = "error"
         envelope = artifact.result_envelope
         if envelope is not None:
             text = envelope.model_dump_json() if resolved_outcome == "success" else envelope.summary
@@ -791,7 +1597,11 @@ class SubAgentTool:
             ToolResult(
                 tool_call_id=call_id,
                 content=[TextBlock(text=text)],
-                is_error=resolved_outcome != "success" and envelope is None,
+                is_error=(
+                    outcome.run.status == "failed"
+                    or resolved_outcome in {"delivery_incomplete", "handoff_rejected"}
+                    or (resolved_outcome != "success" and envelope is None)
+                ),
                 subagent_envelope=artifact,
             ),
             resolved_outcome,
@@ -802,9 +1612,21 @@ class SubAgentTool:
         configs: list[dict[str, Any]],
         context: ToolContext,
         call_id: str,
+        *,
+        skill_invocation: dict[str, Any] | None = None,
+        agent_manifest: AgentManifest | None = None,
     ) -> list[dict[str, Any]]:
         """Run multiple sub-agents concurrently using asyncio.gather."""
-        tasks = [self._run_single_agent(cfg, context, call_id) for cfg in configs]
+        tasks = [
+            self._run_single_agent(
+                cfg,
+                context,
+                call_id,
+                skill_invocation=skill_invocation,
+                agent_manifest=agent_manifest,
+            )
+            for cfg in configs
+        ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
         normalized: list[dict[str, Any]] = []
         for cfg, result in zip(configs, results, strict=True):
@@ -831,12 +1653,23 @@ class SubAgentTool:
         call_id: str,
     ) -> ToolResult:
         """把「派发回执」聚合成一条不含任何结果正文的秒回消息。"""
-        launched = [r for r in results if r.get("task_id")]
-        failed = [r for r in results if not r.get("task_id")]
+        launched = [
+            r for r in results
+            if r.get("task_id") and r.get("run_status", "running") in {"queued", "running"}
+        ]
+        completed = [
+            r for r in results
+            if r.get("task_id") and r.get("run_status") == "succeeded"
+        ]
+        failed = [
+            r for r in results
+            if not r.get("task_id")
+            or r.get("run_status") not in {None, "queued", "running", "succeeded"}
+        ]
 
         lines: list[str] = []
         if launched:
-            lines.append(f"已派出 {len(launched)} 个后台子任务：")
+            lines.append(f"已派出/复用 {len(launched)} 个后台子任务：")
             for r in launched:
                 lines.append(
                     f"- {r['task_id']} {r['agent_name']}（进行中）"
@@ -851,20 +1684,38 @@ class SubAgentTool:
                 )
             else:
                 lines.append("完成状态会自动更新；结果会在任务结束后回到本会话。")
+        if completed:
+            lines.append(f"复用 {len(completed)} 个已完成 Run（未重复执行）：")
+            for r in completed:
+                lines.append(
+                    f"- {r['task_id']} {r['agent_name']}（succeeded）"
+                    f" | agent_id={r.get('agent_id') or ''}"
+                    f" | run_id={r.get('run_id') or ''}"
+                )
         if failed:
-            lines.append("未派出：")
+            lines.append("未派出或未重试：")
             for r in failed:
                 lines.append(f"- {r['agent_name']}：{r.get('error_message') or '未知原因'}")
 
         return ToolResult(
             tool_call_id=call_id,
             content=[TextBlock(text="\n".join(lines))],
-            is_error=not launched,
+            is_error=not launched and not completed and bool(failed),
         )
 
     @staticmethod
-    def _result_item(raw: dict[str, Any]) -> SubagentResultItem:
+    def _result_item(
+        raw: dict[str, Any],
+        *,
+        expert_root: Path | None = None,
+        workspace_path: Path | None = None,
+        parent_agent: str | None = None,
+    ) -> SubagentResultItem:
         from prismclaw.engine.subagent.core.contract import parse_subagent_result_envelope
+        from prismclaw.engine.subagent.core.result_acceptance import (
+            apply_runtime_handoff_identity,
+            validate_artifact_refs,
+        )
         from prismclaw.schema.content.subagent import SubagentResultEnvelope
 
         tool_result: ToolResult | None = raw.get("tool_result")
@@ -874,6 +1725,117 @@ class SubAgentTool:
         if envelope is None and text:
             envelope = parse_subagent_result_envelope(text) or SubagentResultEnvelope(summary=text)
         status = str(raw.get("outcome", "unknown"))
+        initial_submission_status = (
+            artifact.submission_status if artifact is not None else None
+        ) or raw.get("submission_status")
+        if (
+            envelope is not None
+            and initial_submission_status == "accepted"
+            and envelope.projection != "accepted_compact"
+        ):
+            # accepted 的完整工具轨迹仍在 child/run 记录；父级结果不重复内联
+            # 原始文件 quote，只保留来源定位与领域扩展。
+            handoff = envelope.handoff
+            if isinstance(handoff, dict):
+                handoff = dict(handoff)
+                goal = handoff.get("task_goal")
+                if isinstance(goal, str) and len(goal) > 500:
+                    task_id = str(handoff.get("task_id") or "")
+                    handoff["task_goal"] = (
+                        f"[full task goal retained in submission record; task_id={task_id}]"
+                    )
+            envelope = envelope.model_copy(
+                update={
+                    "handoff": handoff,
+                    "evidence": [
+                        item.model_copy(update={"quoted_text": ""})
+                        for item in envelope.evidence
+                    ],
+                    "projection": "accepted_compact",
+                }
+            )
+            if tool_result is not None:
+                tool_result.content = [TextBlock(text=envelope.model_dump_json())]
+            if artifact is not None:
+                tool_result.subagent_envelope = artifact.model_copy(
+                    update={"result_envelope": envelope}
+                )
+                artifact = tool_result.subagent_envelope
+        submission_status = (
+            artifact.submission_status if artifact is not None else None
+        ) or raw.get("submission_status")
+        if submission_status is None:
+            if status in {"delivery_incomplete", "handoff_rejected"}:
+                submission_status = (
+                    "rejected" if status == "handoff_rejected" else "not_submitted"
+                )
+            elif envelope is not None and envelope.handoff is not None:
+                # 历史记录没有独立 submission 字段；只能确认可解析，不能推断 accepted。
+                submission_status = "legacy_parsed"
+            elif status == "success":
+                # 未声明需要阶段 handoff 的普通文本/窄任务回答是合法交付。
+                submission_status = "not_required"
+            else:
+                submission_status = "not_configured"
+        accepted_handoff = bool(
+            envelope is not None
+            and envelope.handoff is not None
+            and submission_status == "accepted"
+        )
+        handoff_id = (
+            artifact.handoff_id if artifact is not None else None
+        ) or raw.get("handoff_id")
+        handoff_validation = None
+        artifact_validation = None
+        if envelope is not None:
+            from prismclaw.engine.subagent.core.handoff_validation import (
+                validate_handoff_object,
+            )
+
+            if (
+                envelope.handoff is not None
+                and artifact is not None
+                and expert_root is not None
+                and (expert_root / "references" / "handoff-schema.json").is_file()
+            ):
+                task_goal = str(raw.get("task") or "")
+                snapshot = raw.get("context_snapshot")
+                if not task_goal and isinstance(snapshot, dict):
+                    task_goal = str(snapshot.get("task_goal") or "")
+                enriched, filled = apply_runtime_handoff_identity(
+                    envelope.handoff,
+                    agent_name=str(raw.get("agent_name") or artifact.agent_name or ""),
+                    task_goal=task_goal,
+                    task_id=getattr(artifact, "task_id", None) or raw.get("task_id"),
+                    parent_agent=parent_agent,
+                    outcome=status,
+                )
+                if filled:
+                    envelope = envelope.model_copy(
+                        update={
+                            "handoff": enriched,
+                            "runtime_fills": [*envelope.runtime_fills, *filled],
+                        }
+                    )
+                    if tool_result is not None:
+                        tool_result.content = [TextBlock(text=envelope.model_dump_json())]
+                    if artifact is not None:
+                        tool_result.subagent_envelope = artifact.model_copy(
+                            update={"result_envelope": envelope}
+                        )
+                        artifact = tool_result.subagent_envelope
+
+            handoff_validation = validate_handoff_object(
+                envelope.handoff,
+                expert_root=expert_root,
+            )
+            artifact_validation = validate_artifact_refs(
+                envelope.artifact_refs,
+                workspace_path=workspace_path,
+                child_session_id=getattr(artifact, "child_session_id", None)
+                if artifact is not None
+                else raw.get("child_session_id"),
+            )
 
         def identity(key: str) -> str | None:
             value = raw.get(key)
@@ -881,18 +1843,37 @@ class SubAgentTool:
                 value = getattr(artifact, key, None)
             return str(value) if value else None
 
+        submitted_at = raw.get("submitted_at") or (
+            artifact.submitted_at if artifact is not None else None
+        )
+
         return SubagentResultItem(
             name=str(raw["agent_name"]),
             agent_id=identity("agent_id"),
             run_id=identity("run_id"),
+            resumed_from_run_id=identity("resumed_from_run_id"),
             child_session_id=identity("child_session_id"),
+            lifecycle=identity("lifecycle"),
             status=status,
             envelope=envelope,
+            submission_status=submission_status,
+            handoff_id=handoff_id,
+            submitted_at=str(submitted_at) if submitted_at else None,
+            handoff_validation=handoff_validation,
+            artifact_validation=artifact_validation,
+            source_evidence=list(
+                getattr(artifact, "source_evidence", None) or []
+            )
+            if artifact is not None
+            else [],
             error=raw.get("error_message")
             or (
                 None
-                if status == "success"
-                or (status == "budget_exhausted" and envelope is not None)
+                if (
+                    status == "success"
+                    or (status == "break_flag" and accepted_handoff)
+                    or (status == "budget_exhausted" and envelope is not None)
+                )
                 else status
             ),
         )
@@ -901,13 +1882,49 @@ class SubAgentTool:
         self,
         results: list[dict[str, Any]],
         call_id: str,
+        *,
+        context: ToolContext | None = None,
     ) -> ToolResult:
         """Return independent per-agent results without merging conclusions."""
         from prismclaw.engine.subagent.core.contract import render_result_envelope_handover
         from prismclaw.schema.content.content_types import SubagentEnvelopeArtifact
 
-        items = [SubAgentTool._result_item(raw) for raw in results]
+        catalog = getattr(self, "capability_catalog", None)
+
+        def expert_root_for(raw: dict[str, Any]) -> Path | None:
+            if catalog is None:
+                return None
+            name = str(raw.get("agent_name") or "")
+            entry = catalog.get_agent_entry(name)
+            return getattr(entry, "expert_root", None) if entry is not None else None
+
+        parent_scope = getattr(context, "session_scope", None) if context is not None else None
+        parent_agent = getattr(parent_scope, "lead_agent", None)
+        workspace_path = getattr(context, "workspace_path", None) if context is not None else None
+        items = [
+            SubAgentTool._result_item(
+                raw,
+                expert_root=expert_root_for(raw),
+                workspace_path=workspace_path,
+                parent_agent=parent_agent,
+            )
+            for raw in results
+        ]
         result_payloads = [item.model_dump(mode="python", exclude_none=True) for item in items]
+        verified_artifact_paths = tuple(
+            dict.fromkeys(
+                str(checked["path"])
+                for item in items
+                for checked in (
+                    (item.artifact_validation or {}).get("checked") or []
+                )
+                if isinstance(checked, dict)
+                and checked.get("exists") is True
+                and isinstance(checked.get("path"), str)
+                and checked["path"]
+            )
+        )
+        delivery_facts = _build_delivery_facts(items, raw_results=results)
 
         if len(results) == 1:
             raw_tool_result = results[0].get("tool_result")
@@ -915,6 +1932,21 @@ class SubAgentTool:
                 return error_result(call_id, items[0].error or "子代理未返回结果")
             tool_result = raw_tool_result
             item = items[0]
+            handover_note = _child_artifact_location_note(item)
+            notes = [
+                handover_note,
+                _submission_note(item),
+                _partial_reason_note(item),
+                _handoff_validation_note(item.handoff_validation),
+                _artifact_validation_note(item.artifact_validation),
+                _delivery_facts_note(delivery_facts),
+            ]
+            notes = [note for note in notes if note]
+            if notes:
+                tool_result.content = [
+                    *tool_result.content,
+                    *(TextBlock(text=note) for note in notes),
+                ]
             artifact = tool_result.subagent_envelope or SubagentEnvelopeArtifact()
             identity = {
                 key: value
@@ -922,22 +1954,41 @@ class SubAgentTool:
                     "agent_name": item.name,
                     "agent_id": item.agent_id,
                     "run_id": item.run_id,
+                    "resumed_from_run_id": item.resumed_from_run_id,
                     "child_session_id": item.child_session_id,
                     "lifecycle": results[0].get("lifecycle"),
                     "task_id": results[0].get("task_id"),
                 }.items()
                 if value is not None
             }
-            tool_result.subagent_envelope = artifact.model_copy(update=identity)
+            tool_result.subagent_envelope = artifact.model_copy(
+                update={
+                    **identity,
+                    "submission_status": item.submission_status,
+                    "submission_attempts": artifact.submission_attempts,
+                    "handoff_id": item.handoff_id,
+                    "handoff_validation": item.handoff_validation,
+                    "artifact_validation": item.artifact_validation,
+                    "source_evidence": artifact.source_evidence,
+                }
+            )
             metadata = dict(tool_result.metadata or {})
             metadata["results"] = result_payloads
             tool_result.metadata = metadata
+            control = tool_result.runtime_control or RuntimeControlArtifact()
+            tool_result.runtime_control = control.model_copy(
+                update={
+                    "evidence_files": verified_artifact_paths,
+                    "delivery_facts": delivery_facts,
+                }
+            )
             return tool_result
 
         # budget_exhausted 只有在真的交付了结果（envelope 非空）时才与 success
         # 同列；空手触顶与单代理路径一样按失败计，避免父级把空结果当答案。
         success_count = sum(
             item.status == "success"
+            or (item.status == "break_flag" and item.submission_status == "accepted")
             or (item.status == "budget_exhausted" and item.envelope is not None)
             for item in items
         )
@@ -945,21 +1996,60 @@ class SubAgentTool:
         readable_parts = [
             f"[{len(items)} sub-agent results: {success_count} succeeded, {error_count} failed]"
         ]
+        delivery_note = _delivery_facts_note(delivery_facts)
+        if delivery_note:
+            readable_parts.append(delivery_note)
         for item, raw in zip(items, results, strict=True):
             readable_parts.append(f"\n--- {item.name} [{item.status}] ---")
+            handover_note = _child_artifact_location_note(item)
+            submission_note = _submission_note(item)
+            if submission_note:
+                readable_parts.append(submission_note)
+            partial_note = _partial_reason_note(item)
+            if partial_note:
+                readable_parts.append(partial_note)
+            validation_note = _handoff_validation_note(item.handoff_validation)
+            if validation_note:
+                readable_parts.append(validation_note)
+            artifact_note = _artifact_validation_note(item.artifact_validation)
+            if artifact_note:
+                readable_parts.append(artifact_note)
             if item.envelope is not None:
-                readable_parts.append(render_result_envelope_handover(item.envelope))
+                readable_parts.append(
+                    render_result_envelope_handover(
+                        item.envelope, artifact_locator=handover_note or None
+                    )
+                )
             else:
+                if handover_note:
+                    readable_parts.append(handover_note)
                 text = _first_text_block_text(raw.get("tool_result"))
                 readable_parts.append(text or item.error or "无结果")
+        readable_text = "\n".join(readable_parts)
+        if len(readable_text) > _AGGREGATE_INLINE_CHARS:
+            readable_text = _render_bounded_aggregate(
+                items, results, success_count=success_count
+            )
 
         is_error = success_count == 0
         return ToolResult(
             tool_call_id=call_id,
-            content=[TextBlock(text="\n".join(readable_parts))],
+            content=[TextBlock(text=readable_text)],
             is_error=is_error,
             error_origin="external" if is_error else None,
-            subagent_envelope=SubagentEnvelopeArtifact(results=items),
+            runtime_control=RuntimeControlArtifact(
+                evidence_files=verified_artifact_paths,
+                delivery_facts=delivery_facts,
+            ),
+            subagent_envelope=SubagentEnvelopeArtifact(
+                results=items,
+                handoff_validation=(
+                    items[0].handoff_validation if len(items) == 1 else None
+                ),
+                artifact_validation=(
+                    items[0].artifact_validation if len(items) == 1 else None
+                ),
+            ),
             metadata={"results": result_payloads},
         )
 

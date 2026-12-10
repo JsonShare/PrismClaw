@@ -132,6 +132,8 @@ class IterationFrame:
     llm_response: LLMResponse | None = None
     llm_start_monotonic: float = 0.0
     last_tool_results: list[ToolResult] = field(default_factory=list)
+    # 压缩前的原始结果指纹，仅当前迭代使用，不进入 checkpoint。
+    original_result_fingerprints: dict[str, str] = field(default_factory=dict)
     blocked_tool_results: list[Any] = field(default_factory=list)
     frozen_counted_this_turn: set[str] = field(default_factory=set)
     # 本 step 是否触发过 max_tokens（终止判定用）
@@ -256,6 +258,10 @@ class RunLoopState:
     @last_tool_results.setter
     def last_tool_results(self, value: list[ToolResult]) -> None:
         self.frame.last_tool_results = value
+
+    @property
+    def original_result_fingerprints(self) -> dict[str, str]:
+        return self.frame.original_result_fingerprints
 
     @property
     def blocked_tool_results(self) -> list[Any]:

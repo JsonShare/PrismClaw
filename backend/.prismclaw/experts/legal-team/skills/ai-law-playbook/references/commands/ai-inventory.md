@@ -1,11 +1,11 @@
 ---
 name: ai-inventory
-description: '中国 AI 治理——每个系统的清单——跟踪每个 AI 系统的角色（构建者/部署者）、 适用法规类别（生成式AI/算法推荐/深度合成/人脸识别/智能体/拟人化互动）、
+description: '中国 AI合规——每个系统的清单——跟踪每个 AI 系统的角色（构建者/部署者）、 适用法规类别（生成式AI/算法推荐/深度合成/人脸识别/智能体/拟人化互动）、
   备案状态和风险等级（L1-L4）。角色和法规类别按系统逐一评估。 当用户说"AI清单"、"添加AI系统"、"我们有哪些AI系统"、"分类这个AI系统"、 "AI系统登记册"时使用。
 
   '
 argument_hint: '[list | add | edit <id> | classify <id> | show <id>]'
-category: AI治理
+category: AI合规
 ---
 
 # /ai-inventory

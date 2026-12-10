@@ -384,9 +384,7 @@
   - `canonicalize_for_digest()` — 规范化（排除时间戳等不稳定键）
   - `canonical_json_dumps()` — 规范化 JSON
   - `digest_hex()` — SHA 摘要
-  - `build_prepared_turn_digest()` — 构建回合摘要
-  - `build_tool_pool_id()` — 构建工具池 ID
-  - `build_replacement_state_digest()` — 构建替换状态摘要
+  - `build_tool_pool_id()` — 构建请求工具 schema 指纹
 
 ### Dedup（`engine/compression/dedup.py`）
 

@@ -9,7 +9,7 @@
 - 执行子代理的 turn 循环，包括 LLM 调用、工具分发和进度上报
 - 支持 sync 和 parallel 两种执行模式，以及 `dispatch_mode=background` 的后台派发
 - 后台任务的进程内句柄映射、真实取消与终态投递
-- 自动从工具调用历史中收集证据（EvidenceRef），并根据 URL/内容推断领域字段
+- 自动从工具调用历史中收集证据（EvidenceRef），并通过域注册的推断器扩展领域字段
 - 管理并行任务的生命周期和 follow-up 通知
 
 ## 架构总览
@@ -75,6 +75,7 @@ class AgentManifest(BaseModel):
     max_turns: int | None              # alias "maxTurns"
     timeout_seconds: float | None
     preload_skills: list[str]          # alias "skills"
+    handoff_submission_enabled: bool   # alias "handoffSubmission"，默认 false
     system_prompt: str
 ```
 
@@ -89,11 +90,12 @@ Agent 通过 `.md` 文件的 YAML frontmatter 声明自身配置，无需编写 
 ```yaml
 ---
 name: chart-watcher                    # 必需。小写字母+数字+连字符，1-64字符
-description: 监控电子病历中的异常生命体征  # 必需。1-1024字符
+description: 检查指定数据集的完整性并生成报告  # 必需。1-1024字符
 model: Qwen3.5-27B                      # 可选。指定模型
 max_turns: 15                            # 可选。最大迭代轮次
 timeout_seconds: 240.0                   # 可选。超时秒数
-preload_skills: [clinical-assessment]   # 可选。预加载技能
+preload_skills: [data-validation]        # 可选。预加载技能
+handoffSubmission: true                  # 可选。启用 submit_handoff 硬提交协议
 ---
 ```
 
@@ -133,7 +135,7 @@ class SubAgentRegistry:
 
 **目录来源**：项目级 Agent 扫描 `<workspace>/.work/agents/`（v4 起原多层目录收敛为单一 project 目录，`source="project"`）；专家包内 `<expert>/agents/` 由 `DefaultExpertAgentLoader` 在专家包加载时扫描注册（`source="plugin:{expert}"`）。同名以后加载者覆盖；解析错误以 WARNING 记录并跳过。
 
-**运行时加载**：`专家包加载（assembly/experts/load_wiring.py）→ DefaultExpertAgentLoader.scan_agents_dir() → SubAgentRegistry._scan_layer(agents_path, source) → parse_agent_md()`。项目注册表在 `__init__` 完成后即完全填充，无懒加载。
+**运行时加载**：`专家包加载（assembly/experts/load_wiring.py）→ DefaultExpertAgentLoader.scan_agents_dir() → SubAgentRegistry._scan_layer(agents_path, source) → parse_agent_md()`。专家包 Agent 随后与技能、命令共用路径重映射和包根变量替换，`${PRISMCLAW_PLUGIN_ROOT}` 指向实际安装包根；项目注册表在 `__init__` 完成后即完全填充，无懒加载。
 
 ### AgentInstance（核心执行层）
 
@@ -191,7 +193,7 @@ class LoopMixin:
     def _emit_progress() / _emit_terminal()  # 进度与终态上报
 ```
 
-工具表面治理通过 `SettledSubagentToolSurface` 实现，区分 `visible_tool_names` 和 `callable_tool_names`，支持 skill-gated 工具。
+工具表面治理通过 `SettledSubagentToolSurface` 实现，区分 `visible_tool_names` 和 `callable_tool_names`，支持 skill-gated 工具。`submit_handoff` 不进入全局 `EXPERT_MODE_TOOLS` 或 Scope 快照；只有当前 Agent Manifest 显式设置 `handoffSubmission: true` 时，才在每轮工具面中临时加入可见与可调用集合，其他成员和主代理不可见。
 
 ### 子代理 turn 循环（`core/_subagent_loop_runner.py`）
 
@@ -209,6 +211,18 @@ execute / should_continue` 四端口（`run_subagent_turn_loop`）。
   指令（`directives.render(audience=CALLER)`，逼模型输出结构化结论）；接近上限时注入
   `budget_advisory` 收敛提醒，进入最后一轮后由 `final_turn` 压制。每轮按状态重算，
   不设一次性标志，也只改 system、不追加 messages。
+- 每次 LLM 等待使用 `BudgetDecision.per_call_cap_s`，而不是只等待整个 run 的硬截止；
+  日志 `llm_request_budget` 记录剩余硬时间、单次 cap 和本轮是否冻结工具。末轮
+  `freeze_tools=True` 时不再提供可执行工具。
+- 单次调用因 cap/硬截止超时且仍有至少 1 秒预算时，最多追加一次无工具的短交付请求，
+  要求只返回简短 envelope、状态、关键缺口和已有 artifact refs。该请求仍受剩余硬截止
+  约束，并通过 `PackedLLMRequest.max_output_tokens` 设置 1600 token 的硬输出上限；
+  底层 `LLMError(TIMEOUT)` 与 `asyncio.TimeoutError` 走同一恢复路径。空响应、再次超时
+  或 `finish_reason=length` 的截断收尾立即进入 timeout 终态，不按成功交付，也不循环
+  重试。此机制不能保证模型一定产出合法 handoff，也不能替代完整产物落盘。普通轮次的
+  `finish_reason=length` 语义仍需单独治理，不能由本机制推定所有长输出问题已解决。
+- 开启 `handoffSubmission` 后，模型在未 accepted 的情况下输出无工具调用的最终文本时，循环注入一次 `delivery_correction` 并重新规划；指令只陈述本次真实工具调用记录，要求先补实际读取/写入再提交。若已经处于 `last_turn`、预算将停止或纠偏已用过，则不再追加 LLM 轮次，直接以 `delivery_incomplete` 终止。第二次仍无提交同样进入该终态。
+- 两次 `submit_handoff` 校验/产物检查失败后，工具设置 rejected 终态，循环以 `handoff_rejected` 结束，不再继续普通文本循环。accepted 后才允许借 `should_break_after_results` 以 `break_flag` 提前收敛；未开启该协议的其他工具保持原有 break-flag 语义。
 - 触顶终态：`outcome=budget_exhausted`、进度 `partial_status=truncated`；
   协作路径的 `AgentRunRecord.status` 记 `succeeded`，并行任务的
   `ParallelTaskRuntimeRecord.status` 记 `completed`（预算是跑到边界，不是执行故障）；
@@ -241,6 +255,41 @@ def render_result_envelope_handover() # 渲染交接格式
 
 `_collect_prior_evidence()` 从 session state 中提取 EvidenceRef；`_wrap_plaintext_result()` 将自由文本结果解析为 `SubagentResultEnvelope`。
 
+结果解析采用**部分成功**而非“一处类型错误即丢弃整个 envelope”：
+
+- 接受直接 JSON 对象或单个明确的 `json` 代码围栏；不扫描任意花括号，不猜测修复损坏 JSON。
+- `findings`、`decisions`、`open_questions`、`recommended_next_actions` 允许字符串或对象，对象原样保留；`evidence` 的字符串形式会归一化为文本证据。
+- 辅助字段无法通过完整模型校验时，仍保留可确认的 `summary`、`handoff` 和 `artifact_refs`，并在 `parse_warnings` 说明损失；不能据此宣称 handoff 已通过团队 schema。
+- 对象型列表进入会话状态时以稳定 JSON 文本保留，不再被 `_string_list()` 静默丢弃。
+
+### 包级 Handoff 运行时校验
+
+`core/handoff_validation.py` 按成员所属专家包根读取 `references/handoff-schema.json`，使用 `Draft202012Validator` 校验，不执行包内 Python 校验脚本。`AgentCatalogEntry.expert_root` 从专家描述符传递到运行时目录；聚合多个成员时按每个 `agent_name` 分别解析包根，不能复用首个成员的 schema。
+
+校验状态为 `not_configured | not_provided | valid | invalid | error`。错误最多保留 8 条路径和消息，完整错误总数写入 `error_count`；结果同时进入：
+
+- `SubagentResultItem.handoff_validation`；
+- `SubagentEnvelopeArtifact.handoff_validation`（单成员）；
+- `metadata.results` 和父级可读 handover 提示。
+
+`invalid` 只表示交接结构不合格，不把旧文本 envelope 的历史 `success` 改写成失败，也不会自动重试。主理人提示要求 `valid` 才能作为完整阶段交接，`not_provided` 不得称为已交接，`partial` 必须列出未完成项；这目前是主理人验收协议，**不是代码级 Workflow 完成门禁**。显式开启 `handoffSubmission` 的成员另有交付终态：`delivery_incomplete/handoff_rejected` 会使单成员 `ToolResult.is_error=True`，并在多成员聚合中计为失败；即使非成功分支保留了可解析、schema 也合法的旧文本 handoff，其 `submission_status` 仍是 `not_submitted/rejected`，不能冒充 accepted 交付。普通 `timeout/budget_exhausted` 的已有部分文本沿用旧的可读部分结果语义，不等于通过提交验收。
+
+对配置了包级 schema 的专家，聚合器只补入运行时可证实的身份/执行字段：`schema_version`、`handoff_id`、`task_id`、`agent_name/from_agent`、可确定的 `to_agent`、实际 `task_goal`，以及由本次执行 outcome 映射的 `execution.member_status`。已有非空值不覆盖，`status`、`workflow`、`stage`、`retrieval_status`、真实 `retry_count` 和业务结论仍由模型/调用方或重试记录负责；聚合器不会在无法证明历史重试次数时默认填 0。补全字段记录在独立的 `runtime_fills`，不混入解析警告；更新后的 handoff 同时写回父级可见 envelope，原始 `final_text` 保留用于追溯。未配置包级 schema 的专家不注入这套团队字段。
+
+`artifact_validation` 独立于 handoff schema：它检查 `artifact_refs` 中的 `outbox/`、`project/`、`sessions/` 和工作区内绝对路径是否真实存在于当前工作区，拒绝 `..`/越界路径；`request:`、`task:`、`run:` 等运行时 ID 只跳过，不误判为文件。结果状态为 `no_file_refs | valid | missing | unavailable`，进入每个 `SubagentResultItem`、单成员 artifact 和父级可读提示。**文件存在仍不等于内容正确或法律质量合格。**
+
+团队提示词采用 artifact-first：完整矩阵、时间线、来源台账、期限表和长报告写入成员 `outbox/`，`artifact_refs` 保存定位；最终 envelope 只携带短摘要、关键发现/缺口和下一阶段必需的小型 `stage_payload`。父级通过 `child_session_id` 和 `[child_artifact_locator]` 定位成员产物，而不是复制完整长 handoff。模型声称“已写入”不能替代 `artifact_validation` 的真实文件检查。
+
+### `submit_handoff` 受控提交
+
+`engine/toolkit/handoff_submission.py` 提供 `submit_handoff`，参数为短 `summary`、独立 `handoff` object、真实 `artifact_refs` 和可选 `partial_reason`。summary 上限 4000 字符、handoff 序列化上限 40000 字符；完整矩阵/台账必须先写 artifact，不靠放大最终输出或轮次解决。
+
+执行顺序固定为：同 `call_id` 幂等重放检查 → accepted/rejected 状态检查 → 参数大小与类型检查 → 运行时身份补全 → 包级 JSON Schema → artifact 存在性 → 写入本次 child session 的 `handoffs/<attempt>-<handoff_id>.json` → 设置 accepted 与 break 标志。最多两次提交尝试；第二次失败进入 rejected。`task_id` 优先使用本次成员执行的 `parallel_task_id`，`run_id` 使用 `subagent_run_id`，不会把继承的根任务 ID 当作成员 ID。实际提交时，`from_agent/agent_name/task_id` 等发送者身份以本次 child execution 为准，模型填入的 `commercial-team-member` 这类限定名会被校正为包 schema 中的裸成员 ID；旧文本聚合仍保留“已有非空值不覆盖”的兼容策略。`status/workflow/stage/retrieval_status` 等业务字段仍由模型提供；未知的 `retry_count` 可省略，不能猜 0。
+
+提交事实写入 `SubagentEnvelopeArtifact.submission_status/handoff_id` 和每个 `SubagentResultItem`，取值包括 `accepted | rejected | not_submitted | legacy_parsed | not_required | not_configured`。`legacy_parsed` 只表示从旧最终文本解析出 handoff，**不等于 accepted**；普通窄任务文本回答可为 `not_required`。这些状态与 execution `outcome`、artifact 检查和业务交付是否充分是不同维度。团队执行账本与 `DeliveryManifest` 已在后续切片接入，见下文“本轮真实执行账本”和执行引擎文档；它们不把 accepted 等同于法律任务完整。
+
+accepted 结果进入父级聚合时使用 `projection="accepted_compact"`：清空父级投影中自动证据的长 `quoted_text`，并将超过 500 字符的 `task_goal` 替换为带 `task_id` 的“完整目标见提交记录”引用。executor/run 原始结果与提交文件仍保留完整 goal、工具轨迹和证据，校验发生在投影前；不得把该父级投影当作另一份原始 handoff 或据此重放业务校验。`partial_reason` 随结果 envelope 保留。通过 `artifact_validation` 确认真实存在的 child artifact 还会写入 `sub_agent` 结果的 `runtime_control.evidence_files`，由主循环既有 EvidenceRecord 归入 root task/run；它只建立文件与执行证据映射，不代表法律内容合格。
+
 ### SubAgentTool（工具暴露）
 
 ```python
@@ -268,7 +317,9 @@ class SubAgentTool:
 class ParallelTaskRuntimeRecord(BaseModel):
     task_id: str
     owner_session_id: str
+    root_run_id: str | None       # ToolContext.request_id；旧记录为 None
     source_call_id: str | None
+    task_goal_preview: str | None # 最多 240 字符，仅供状态视图辨认
     kind: Literal["subagent", "fork"]
     status: Literal["scheduled", "running", "completed", "failed", "cancelled"]
     run_id: str | None
@@ -285,6 +336,28 @@ class SessionParallelTaskStore:
     """session-store-backed 实现；append 依赖 commit_events 的内部锁，不再外层加锁"""
 ```
 
+### 本轮真实执行账本与状态查询
+
+`ParallelTaskRuntimeRecord` 是一次性与协作子代理共用的真实派发记录，不另建“团队成员应到名单”。`root_run_id` 使用父 `ToolContext.request_id`；`subagent_control(action="list")` 只返回当前 root run 的 task，旧记录或缺少 `request_id` 的上下文不会被猜归到本轮。按 `agent_id` 过滤时同时接受运行时实例 ID 与包内裸成员名。
+
+`action="status"` 接受 `agent_id + task_id`，返回 `execution_status/outcome/submission_status/submission_attempts/handoff_id/artifact_status/missing_artifacts/open_questions/partial_reason` 等小投影。已确认不存在 `AgentSession` 的 one-shot task 以 `agent=null` 返回真实 task 状态，不伪装成 persistent agent；其他存储/归属故障不被吞成 one-shot。指定 task 有 `run_id` 时，persistent 状态顶层的 `run` 精确读取该 Run，active/latest 另列，避免旧 task 查询串到新 Run。`lifecycle/status` 过滤只保留符合条件的 persistent agent 对应 task，不会把全部 one-shot task 无条件清空。
+
+`sub_agent` 聚合结果还生成 `runtime_control.delivery_facts`：实际执行成员、提交计数、handoff 状态、真实存在的 artifact、缺口与来源数，并透传 `lifecycle/submitted_at`。父级可读摘要只显示 `executed/accepted/rejected/source_retrievals/missing_artifacts` 和 `needs_user_input/blocked`；未出现的成员就是本轮未执行，不能按团队 roster 推断缺员。完整事实进入 root `EvidenceRecord.delivery_facts`，供 `DeliveryManifest` 使用。
+
+`member_facts.latest_member_facts` 是等待/阻断与当前执行状态的统一投影：persistent 成员按稳定 `agent_id` 跨子 task 取最新状态；one-shot 与缺少 lifecycle 的旧记录按独立 `task_id/run_id` 隔离，同一角色的并行一次性派发不会互相清除。排序优先使用 handoff 的真实 `submitted_at`，缺失或非法时回退证据创建时间与 append 次序。被拒绝或未提交记录不产生 `needs_input/blocked`；历史 artifacts/source 仍保留，旧追问和旧 partial reason 不覆盖同一执行单元的最新完成状态。
+
+persistent `send` 首次成功、`resume` 成功且结果非错误时会写入 `submission_status=control_followup` 的受控 root 证据（`origin=main`、`tool_name=subagent_control`），表示旧等待已被后续控制动作取代；它不是 accepted handoff，也不宣称完成。失败的 resume（包括 `recovery_blocked`）不产生该事实；send 的幂等重放不重复写，之后真实 handoff 仍可重新报告等待/阻塞。成员事实的 `run_id` 是该成员 `active_run_id`，root 请求单独记录为 `root_run_id`，消息幂等键不会冒充执行 run。旧版多成员批次的顶层 `open_questions/partial_reasons` 无法可靠归属到具体成员，不再按 evidence_id 回填；仅旧单成员记录可把这些字段归给唯一成员。
+
+### 语义进展信号
+
+主循环和子代理循环在工具批次完成后，对**全部并行调用结果**计算原始内容指纹。主循环在结果压缩/持久化前缓存指纹，避免每次不同的 `<persisted-output tool_use_id=...>` 引用把相同内容误判为新事实。成功的新内容、真实 write/edit 元数据、accepted `submit_handoff`、成功成员结果或声明文件会清零连续无进展计数；错误、阻塞和被拒绝的提交不算新事实。
+
+连续 3 个无进展回合只注入一次结构化选择：取得具体新证据、派发能补缺口的新成员、向用户追问，或停止并说明 partial/blocked。它不直接终止 run、不冻结整个检索工具类，也不设置固定阶段 DAG。指纹只保存哈希，容量为最近 64 个结果，因此不能证明超长历史中的所有重复；最终预算/恢复终态仍由 `CompletionKernel` 裁决。
+
+### 子代理来源证据
+
+child loop 从真实成功的外部来源工具结果生成有界 `SourceEvidence`，保存在 `SubagentEnvelopeArtifact.source_evidence` 与每个 `SubagentResultItem`，经 `sub_agent` 聚合映射到 root `EvidenceRecord.source_evidence`。直接来源保留 child run/session/tool call 身份；嵌套成员的原始 child 身份不被父级覆盖，重复投影按 child run、call ID 和请求/响应哈希去重。来源正文不随证据模型复制，详见 08-mcp-integration.md。
+
 ### 后台执行
 
 `background` 是 `sub_agent` 的调用参数，而非 manifest 属性（一次调用可含多个 agent，manifest 级开关会产生混合语义）：
@@ -292,6 +365,8 @@ class SessionParallelTaskStore:
 ```json
 {"dispatch_mode": "now | background", "agents": [{"agent_name": "...", "task": "..."}]}
 ```
+
+若模型把整个 `agents` 数组再次 JSON 编码成字符串，入口仅在该字符串可完整解析为 JSON 时归一化；唯一键为 `agents` 且值为数组的单层 `[{"agents": [...]}]` 包装也会解包。解析后的对象、成员归属、任务字段及数量仍走原有校验。损坏 JSON、YAML 和普通文本不做猜测性解析；若字符串因 `task` 内未转义引号而损坏，只返回修正提示，不尝试改写任务正文。
 
 派发后立即返回任务列表，不含结果正文：
 
@@ -349,7 +424,7 @@ note 只在存在活跃任务（scheduled/running），或任务记录出现在�
 ```python
 # prompting.py
 def compose_subagent_system_prompt()    # system_prompt + preload_catalog_block + preload_instructions_block + memory_block
-def resolve_preloaded_skill_context()   # 通过 skill_runtime 解析 declared_invoke_sequence
+def resolve_preloaded_skill_context()   # 从当前 SkillView 解析本包技能，按需加载正文并内联 references/*.md
 def render_preloaded_skill_catalog()
 def render_preloaded_skill_instructions()
 ```
@@ -393,9 +468,9 @@ MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 （即 `EXPERT_MODE_TOOLS`，`restricted=True` 永不回退全放行，见
 `engine/subagent/tool_surface.py`）。
 
-医疗、法律等垂直领域能力由专家包提供（经 `subagent_search` 发现），系统不内置领域
-专家——专家包侧已有专用数据源（FHIR、病历、法规库）和执业档案，内置角色无法替代，
-并列存在只会造成重复派发与命名冲突。
+垂直领域能力由独立维护的专家包提供（经 `subagent_search` 发现），系统不内置具体领域
+专家。专家包可以携带领域指令、技能和专用数据源配置；内置 Agent 只提供与领域无关的
+通用动作单元，避免同一职责在内置角色与专家包中重复定义。
 
 ### 生命周期与协作
 
@@ -494,6 +569,29 @@ SubAgentTool.execute()
       → SubagentEnvelopeArtifact 盖章
   → parse_subagent_result_envelope()
 ```
+
+结果 envelope 的 `summary` 承载可直接汇总的自包含摘要（状态、关键结论、冲突、
+未决项和产物路径），完整分析与长表格写入成员 `outbox/` 或可选的 `handoff`
+JSON object，不要求把整份 YAML/JSON 再转义进 `summary`。解析器只把“整段可解析、
+同时含非空 `stage`/`status` 和阶段数组”的旧 `summary` 提升为 `handoff`；
+Markdown 报告和损坏的嵌套 JSON 不做猜测性修复。对象形式的
+`confidence_assessment` 会序列化为文本，避免因类型偏差丢弃整个有效 envelope。
+
+handover 的完整结构保留在 `ToolResult.metadata.results` 与持久化会话中；模型侧
+渲染在大型 `handoff` 时优先保留状态、缺口、冲突和未决项，并显式列出未展开的
+键。`findings`、`open_questions` 等风险条目和证据索引不按条数丢弃，只限制单条
+过长文本。多成员调用另有**整次结果约 8500 字符**的合计内联预算：超限时逐步折叠
+可选段、普通 findings 和证据描述，但不按成员先后丢弃后续失败/未决信号，极端
+情况下仍保留每个成员的状态与子会话定位。该预算保护避免整个子代理结果被压缩成
+“读取原始归档”的提示，不替代各团队自己的 handoff schema 校验、事实核验或阶段门禁。
+
+派发稳定键由 root run、成员名、`purpose` 与规范化任务输入（task、context snapshot、模型覆盖）的 SHA-256 组成，不再使用父调用 `call_id + 序号`，也不接受模型传入旧 `request_id`。同键运行中派发等待现有执行，已成功 run 直接从持久结果重建，不再次执行；不同 purpose、输入版本或 root run 使用不同 agent/run。失败 run 仅允许以 `resumed_from_run_id` 启动一次 attempt=2 的重试，第三次同键派发返回第二次结果；取消、中断和 recovery_blocked 不自动重试。同键任务内容不一致仍由初始 task 校验拒绝，不会静默复用。
+
+子代理拥有独立会话和 `outbox/`。聚合结果携带可信的 `child_session_id`，渲染层
+据此生成 `[child_artifact_locator]`：成员视角的 `outbox/<文件>` 在父会话应映射为
+`sessions/<编码后的子会话目录>/outbox/<文件>`，通过 workspace resolver 只读访问，
+禁止写入其他会话。运行时不复制成员产物，也不把 `tool_results/` 原始归档等同于
+`outbox/` 交付物。
 
 ### 并行子代理执行流
 

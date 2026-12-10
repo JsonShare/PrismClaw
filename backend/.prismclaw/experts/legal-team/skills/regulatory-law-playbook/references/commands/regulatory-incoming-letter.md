@@ -1,7 +1,7 @@
 ---
 name: regulatory-incoming-letter
 description: 处理监管下发函件（行政处罚通知 / 责令整改 / 监管谈话 / 程序性通知 / 专项自查工作函 / 监管问询）的全流程：录入 + 6 分法自动归类
-  + 任务派发 + 进度跟踪 + 上报材料汇总。中国法本土化版的核心亮点——原版 regulatory-legal 没有这条主线。用户说"我们收到 [监管单位]
+  + 任务派发 + 进度跟踪 + 上报材料汇总。中国法本土化版的核心亮点——本团补充了监管来文响应主线。用户说"我们收到 [监管单位]
   一份 [函件类型]"、"监管下发了"、"工作函"、"自查通知"、"约谈"、"监管问询"、"警示函"、"行政处罚决定书"，或上传函件 PDF / 扫描件时使用。
 argument_hint: '[函件文件路径 或 粘贴函件文本]'
 category: 监管合规
@@ -12,7 +12,7 @@ category: 监管合规
 本技能为 监管动态分析技能的中国法版本专有，
 处理中国监管语境下企业收到监管来函的全流程响应。
 
-参考实现：agent-for-legal-cn/legal-skillpack-regulatory-legal/skills/regulatory-incoming-letter/
+来源流程已整理为本团自有参考资料，运行时不读取来源路径。
 -->
 
 # /regulatory-incoming-letter

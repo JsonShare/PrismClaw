@@ -1,0 +1,8 @@
+{
+  "run_id": "run-synthetic-001",
+  "source_id_to_receipt_id": {
+    "source-001": "receipt-001"
+  },
+  "match_method": "locator_unique",
+  "requires_human_review": true
+}

@@ -1,0 +1,57 @@
+{
+  "name": "patient-education-med",
+  "version": "1.0.0",
+  "description": "Turns clinician-confirmed reports, conditions and instructions into plain-language patient drafts that preserve confirmed facts, major risks, urgent symptoms and follow-up requirements.",
+  "agents": [
+    "./agents/patient-education-med.md"
+  ],
+  "skills": [
+    "./skills/medical-patient-education"
+  ],
+  "expertType": "agent",
+  "agentName": "patient-education-med",
+  "displayName": {
+    "en": "Patient Education Expert",
+    "zh": "患者告知专家"
+  },
+  "profession": {
+    "zh": "患者告知与注意事项草稿",
+    "en": "Patient Communication Drafting"
+  },
+  "displayDescription": {
+    "zh": "把医生确认的报告、病情和复诊要求写成通俗患者稿，保留重大风险、危急症状与待确认项。",
+    "en": "Turns clinician-confirmed reports, conditions and follow-up instructions into plain-language drafts without dropping major risks or urgent actions."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "clinical",
+  "categoryName": "临床诊疗",
+  "tags": [
+    {
+      "zh": "报告解释",
+      "en": "Report Explanation"
+    },
+    {
+      "zh": "患者告知",
+      "en": "Patient Communication"
+    },
+    {
+      "zh": "复诊与检查提醒",
+      "en": "Follow-up Instructions"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "把这份报告里医生已确认的异常和注意事项，改成患者能看懂的说明。",
+      "en": "Turn the clinician-confirmed abnormalities and precautions in this report into a patient-friendly explanation."
+    },
+    {
+      "zh": "根据这些已确认病情和医嘱，起草患者版病情说明，不补充新的诊断。",
+      "en": "Draft a patient-facing condition summary from these confirmed findings and orders without adding diagnoses."
+    },
+    {
+      "zh": "把复诊时间、检查前准备和出现哪些症状要立即就医整理成提醒草稿。",
+      "en": "Organize the follow-up schedule, test preparation and warning symptoms into a patient reminder draft."
+    }
+  ],
+  "license": "Apache-2.0"
+}

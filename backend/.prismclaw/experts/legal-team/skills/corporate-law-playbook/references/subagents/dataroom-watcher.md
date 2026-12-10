@@ -1,7 +1,7 @@
 ---
 name: dataroom-watcher
 description: 扫描 VDR 中新上传的文件，标记与高优先级类别匹配的文件，并输出关闭检查清单状态（由主 Agent 按需调用，可通过 schedule 工具定时触发）。触发语："what's new in the data room"、"VDR updates"。
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 数据室监控 Agent

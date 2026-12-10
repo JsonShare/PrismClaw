@@ -35,6 +35,10 @@ interface RawMessage {
   role: string
   content?: string | ContentBlock[]
   timestamp?: string
+  seq?: number
+  turn_order?: number
+  projection_tombstone?: boolean
+  delivery_error?: { decision_id?: string; message?: string }
   feedback?: string | null
   output_files?: string[]
   timeline?: unknown[]
@@ -111,6 +115,20 @@ function normalizeMessage(raw: RawMessage): Message {
   if (raw.metadata && typeof raw.metadata === 'object') {
     metadata = { ...(metadata ?? {}), ...raw.metadata }
   }
+  if (
+    raw.delivery_error
+    && typeof raw.delivery_error.decision_id === 'string'
+    && raw.delivery_error.decision_id
+    && typeof raw.delivery_error.message === 'string'
+  ) {
+    metadata = {
+      ...(metadata ?? {}),
+      deliveryError: {
+        decisionId: raw.delivery_error.decision_id,
+        message: raw.delivery_error.message,
+      },
+    }
+  }
 
   const outputFiles = Array.isArray(raw.output_files)
     ? raw.output_files.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
@@ -127,10 +145,15 @@ function normalizeMessage(raw: RawMessage): Message {
 
   return {
     id: raw.id || `msg_${Math.random().toString(36).slice(2)}`,
-    role: raw.role === 'user' ? 'user' : 'assistant',
+    role: raw.role === 'user' ? 'user' : raw.role === 'system' ? 'system' : 'assistant',
     content,
     timestamp: raw.timestamp ? new Date(raw.timestamp).getTime() : Date.now(),
-    metadata,
+    seq: typeof raw.seq === 'number' ? raw.seq : undefined,
+    turnOrder: typeof raw.turn_order === 'number' ? raw.turn_order : undefined,
+    projectionTombstone: raw.projection_tombstone === true,
+    metadata: raw.role === 'assistant'
+      ? { ...(metadata ?? {}), deliveryError: metadata?.deliveryError ?? null }
+      : metadata,
     timeline: timeline.length ? timeline : undefined,
     inProgress: raw.in_progress === true,
   }
@@ -190,7 +213,13 @@ export async function fetchMessages(sessionId: string, limit = 100, offset = 0):
   })
   return (Array.isArray(raw) ? raw : [])
     .map(normalizeMessage)
-    .filter((message) => hasVisibleContent(message.content) || (message.timeline?.length ?? 0) > 0)
+    .filter(
+      (message) =>
+        hasVisibleContent(message.content)
+        || message.role === 'system'
+        || message.metadata?.deliveryError != null
+        || (message.timeline?.length ?? 0) > 0,
+    )
 }
 
 export async function fetchRunningRun(sessionId: string, workspaceId: string): Promise<RunProjection | null> {

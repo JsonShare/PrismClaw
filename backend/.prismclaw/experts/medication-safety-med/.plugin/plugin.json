@@ -1,0 +1,57 @@
+{
+  "name": "medication-safety-med",
+  "version": "1.0.0",
+  "description": "Reviews supplied medication lists, allergy history, diagnoses and available labs for duplicate ingredients, interactions, allergy conflicts, contraindications, dosing and special-population risks; returns traceable questions for clinician or pharmacist confirmation.",
+  "agents": [
+    "./agents/medication-safety-med.md"
+  ],
+  "skills": [
+    "./skills/prescription-safety-workflow"
+  ],
+  "expertType": "agent",
+  "agentName": "medication-safety-med",
+  "displayName": {
+    "en": "Medication Safety Expert",
+    "zh": "用药安全专家"
+  },
+  "profession": {
+    "zh": "用药风险审查",
+    "en": "Medication Risk Review"
+  },
+  "displayDescription": {
+    "zh": "审查重复用药、相互作用、过敏、禁忌、剂量及特殊人群风险，列出依据、缺口和医师确认项；不直接调整用药。",
+    "en": "Checks duplicate therapy, interactions, allergies, contraindications, dosing and special populations, with evidence, missing information and clinician confirmation items; no direct medication changes."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "clinical",
+  "tags": [
+    {
+      "zh": "重复用药",
+      "en": "Duplicate Therapy"
+    },
+    {
+      "zh": "相互作用",
+      "en": "Drug Interactions"
+    },
+    {
+      "zh": "过敏与禁忌",
+      "en": "Allergy & Contraindications"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "核对这份处方和当前用药，标出重复用药、相互作用及过敏风险。",
+      "en": "Review this prescription and current medications for duplicates, interactions and allergy risks."
+    },
+    {
+      "zh": "结合这些病史和化验，检查禁忌、剂量及特殊人群风险，并列出缺失信息。",
+      "en": "Check contraindications, dosing and special-population risks using these histories and labs, and list missing information."
+    },
+    {
+      "zh": "审查这份用药清单的肝肾功能相关风险，给出需要医师或药师确认的问题。",
+      "en": "Review renal and hepatic risks in this medication list and prepare questions for a clinician or pharmacist."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "临床诊疗"
+}

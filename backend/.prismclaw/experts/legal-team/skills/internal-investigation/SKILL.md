@@ -617,7 +617,7 @@ sources:
 - 公司正在对此做什么
 - 标题："[WORK-PRODUCT HEADER — per plugin config ## Outputs — differs by role; see `## Who's using this`]"
 
-**外部律师简报**（移交给诉讼或更深入的审查）：
+**外部律师简报**（供用户自行委托的执业律师或后续更深入审查使用；本团不自动转交诉讼团队）：
 - 包括法律敞口分析的完整上下文
 - 开放证据线程
 - 仍有争议的可信度问题

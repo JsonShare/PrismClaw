@@ -1,43 +1,38 @@
-# 医疗合规专家
+# 医疗数据合规专家
 
-以《个人信息保护法》《数据安全法》为主口径开展合规与隐私审计，输出 PIA、泄露响应与整改清单；美国 HIPAA 体系按辖区适用。
+围绕医疗数据与个人信息处理活动，输出隐私影响评估、义务与缺口清单、泄露响应时间线、审计线索检查和整改记录。
 
 ## 类型
 
-Agent 型（单个 AI 专家），expertType = agent。
-
-## 定位
-
-医疗合规审计助手，输出差距清单、PIA 与事件响应草稿。HIPAA 审查仅适用于美国体系；中国境内主体与患者数据按《个人信息保护法》《数据安全法》等中国法规核查。两套体系不混用，辖区不明时先向用户确认。美国 payer 事前授权与医保反欺诈流程不在本包范围。
+Agent 型（单个 AI 专家），expertType = agent；分类为 `med-compliance` / 医疗合规审计。该分类只包含本包。
 
 ## 能力
 
-- 合规体系核查：按辖区选定适用体系，逐条核对义务与控制措施。
-- 隐私影响评估：对数据处理活动做风险分级与 PIA。
-- 泄露响应：按时间线组织通报与补救清单。
-- 审计与授权：病历审计追踪与事前授权流程核查。
+- 按辖区确认适用口径：中国境内主要核对 PIPL/DSL 及适用医疗规定；HIPAA 仅用于明确的美国适用范围。
+- 数据流、处理角色、合法性基础、最小必要、告知同意、权限、保存、共享、跨境和主体权利审查。
+- 隐私影响评估与整改优先级。
+- 数据泄露响应清单、通知判断要素和证据/时间线记录。
+- 访问日志与异常行为的人工分析底稿。
+
+不承担 ISO 13485 或医疗器械质量管理体系认证，不做合同全面审查、医保反欺诈、临床诊断或监管申报。
 
 ## 使用示例
 
-- 对这个数据处理场景做隐私影响评估。
-- 按 HIPAA 核对这套流程的义务与缺口。
-- 拟定一份数据泄露响应清单与时间线。
+- 对这个医疗数据处理场景做隐私影响评估，列出数据流、风险和待确认事实。
+- 按《个人信息保护法》和《数据安全法》核对这套流程的义务与缺口，法条时点不确定就标注。
+- 拟定一份医疗数据泄露响应清单、通知判断要素和整改时间线草稿。
 
 ## 包结构
 
-- `agents/compliance-med.md`：专家定义
-- `skills/compliance-med-playbook/`：执业资料与流程参考
-- `skills/`：4 个技能（`data-privacy-workflow`、`hipaa-compliance-workflow`、`compliance-med-playbook`、`iso-13485-certification`）
-- `skills/compliance-med-playbook/references/commands/`：命令流程参考文档
-- `skills/compliance-med-playbook/references/subagents/`：子代理定义
-- `avatars/expert.png`：专家头像
-- `LICENSE`：源插件许可证
+- `agents/compliance-med.md`：辖区、执行路径、输出和边界。
+- `skills/data-privacy-workflow/`：数据处理、PIA、权利和跨境审查入口。
+- `skills/hipaa-compliance-workflow/`：明确美国范围的 HIPAA 审查入口。
+- `skills/compliance-med-playbook/`：本包流程参考；`references/commands/` 下为 hipaa-review、data-breach-response、audit-trail、customize 文档。
+- `avatars/expert.png`：专家头像。
+- `LICENSE`：源插件许可证。
 
 ## 注意事项
 
-- 涉及真实泄露事件时提示用户同步法务与监管机构，不得私下处置。
-- 输出为合规工作底稿，不构成法律意见或合规认证；法条、通知时限与罚则须标 `[待核验]` 并由法务复核。
-
-## 命令说明
-
-原命令保存在 `skills/compliance-med-playbook/references/commands/`，仅作流程参考，不注册为 系统注册命令。
+- 所有结论为合规工作底稿，不构成正式法律意见、合规认证或“已合规”结论；不确定的法条时点、时限和罚则标 `[待核验]`。
+- `references/subagents/` 下的文档只是检查清单，不是本包注册 Agent；不得向外部工具 owner 或其他专家派发。
+- 不承担与医疗数据隐私无关的医疗器械质量管理体系认证，也不把合同全面审查作为本包交付条件。

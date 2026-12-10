@@ -155,7 +155,7 @@ class ProjectorOutputDone(BaseModel):
          msg_roles   = tuple of "user" / "assistant" / "system"
          head / tail = up-to-3 human-readable head / tail strings (snippets).
 
-       Fix F: `appended_msg_count` is the number of messages that will be
+       `appended_msg_count` is the number of messages that will be
        injected downstream via `appended_messages_override` (the new user
        message + skill prompts). The projector output (msg_count) is the
        tree's history branch only — it can be 0 on a fresh turn while the

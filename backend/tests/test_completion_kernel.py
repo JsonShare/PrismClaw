@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,6 +36,10 @@ from prismclaw.engine.execution.control.kernel import (
 )
 from prismclaw.schema.agent.task_runtime import EvidenceRecord
 
+RUN_ID = "run-1"
+SESSION_ID = "s1"
+TASK_ID = "s:t1"
+
 
 def _kernel(
     root: Path,
@@ -45,11 +51,14 @@ def _kernel(
     chain: tuple[str, ...] = (),
 ) -> CompletionKernel:
     return CompletionKernel(
-        state=CompletionState(contract=contract),
+        state=CompletionState(task_id=TASK_ID, contract=contract),
         reviewer=CompletionReviewer(ArtifactScanner(root)),
         budget=BudgetPolicy(BudgetConfig(max_steps=max_steps)),
         loop_state=LoopState(steps_spent=steps_spent),
         recovery=RecoveryPolicy(limit=limit, chain=chain),
+        run_id=RUN_ID,
+        session_id=SESSION_ID,
+        task_id=TASK_ID,
     )
 
 
@@ -63,13 +72,271 @@ def _evidence(path: str) -> list[EvidenceRecord]:
     return [
         EvidenceRecord(
             evidence_id="e1",
-            task_id="t1",
+            task_id=TASK_ID,
+            run_id=RUN_ID,
+            session_id=SESSION_ID,
             tool_name="write_file",
             status="ok",
-            wrote_paths=(path,),
+            wrote_paths=[path],
             origin="main",
         ),
     ]
+
+
+def _member_evidence(
+    evidence_id: str,
+    status: str,
+    *,
+    submission: str = "accepted",
+    run_id: str = RUN_ID,
+    member_task_id: str | None = None,
+    agent_id: str | None = None,
+    agent_name: str | None = None,
+    lifecycle: str | None = None,
+    created_at_epoch_ms: int | None = None,
+) -> EvidenceRecord:
+    member = {
+        "task_id": member_task_id or f"pt-{evidence_id}",
+        "run_id": f"child-run-{evidence_id}",
+        "submission_status": submission,
+        "handoff_status": status,
+        "agent_id": agent_id,
+        "agent_name": agent_name,
+        "lifecycle": lifecycle,
+    }
+    return EvidenceRecord(
+        evidence_id=evidence_id,
+        task_id=TASK_ID,
+        run_id=run_id,
+        session_id=SESSION_ID,
+        tool_name="sub_agent",
+        status="ok",
+        origin="subagent",
+        created_at_epoch_ms=created_at_epoch_ms or 1000,
+        delivery_facts={
+            "members": [
+                {key: value for key, value in member.items() if value is not None}
+            ]
+        },
+    )
+
+
+def test_latest_accepted_member_input_need_blocks_open_completion(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.append(_member_evidence("e1", "needs_user_input"))
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.verdict == "TERMINATE"
+    assert decision.code == "needs_user_input"
+
+    # 非停手的工具回合不提前终止，Lead 仍可继续组织处理。
+    proceed = kernel.decide(LoopEvent(site="post", is_stop=False))
+    assert proceed.verdict == "PROCEED"
+
+
+def test_newer_resolved_handoff_clears_earlier_input_need(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence("e1", "needs_user_input", member_task_id="pt:intake"),
+            _member_evidence("e2", "completed", member_task_id="pt:intake"),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert (decision.verdict, decision.code) == ("COMPLETE", "complete_open")
+
+
+def test_another_member_completion_does_not_clear_intake_question(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence("e1", "needs_user_input", member_task_id="pt:intake"),
+            _member_evidence("e2", "completed", member_task_id="pt:research"),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.code == "needs_user_input"
+
+
+def test_rejected_or_other_run_member_wait_state_does_not_block(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence("e1", "blocked", submission="rejected"),
+            _member_evidence("e2", "needs_user_input", run_id="old-run"),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.verdict == "COMPLETE"
+
+
+def test_persistent_agent_followup_task_clears_stale_wait(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence(
+                "e1",
+                "needs_user_input",
+                member_task_id="pt:first",
+                agent_id="ag:intake",
+                agent_name="intake-counsel",
+                lifecycle="persistent",
+            ),
+            _member_evidence(
+                "e2",
+                "completed",
+                member_task_id="pt:followup",
+                agent_id="ag:intake",
+                agent_name="intake-counsel",
+                lifecycle="persistent",
+                created_at_epoch_ms=2000,
+            ),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert (decision.verdict, decision.code) == ("COMPLETE", "complete_open")
+
+
+def test_persistent_control_followup_supersedes_wait_without_handoff(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence(
+                "e1",
+                "needs_user_input",
+                member_task_id="pt:waiting",
+                agent_id="ag:intake",
+                lifecycle="persistent",
+            ),
+            EvidenceRecord(
+                evidence_id="control-1",
+                task_id=TASK_ID,
+                run_id=RUN_ID,
+                session_id=SESSION_ID,
+                tool_name="subagent_control",
+                status="ok",
+                origin="subagent",
+                created_at_epoch_ms=2000,
+                delivery_facts={
+                    "members": [
+                        {
+                            "task_id": "pt:waiting",
+                            "agent_id": "ag:intake",
+                            "lifecycle": "persistent",
+                            "submission_status": "control_followup",
+                            "execution_status": "control_send",
+                        }
+                    ]
+                },
+            ),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.code == "complete_open"
+
+
+def test_parallel_one_shot_same_role_keeps_distinct_wait_units(tmp_path: Path) -> None:
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.ledger.extend(
+        [
+            _member_evidence(
+                "e1",
+                "needs_user_input",
+                member_task_id="pt:case-a",
+                agent_name="intake-counsel",
+                lifecycle="one_shot",
+            ),
+            _member_evidence(
+                "e2",
+                "completed",
+                member_task_id="pt:case-b",
+                agent_name="intake-counsel",
+                lifecycle="one_shot",
+                created_at_epoch_ms=2000,
+            ),
+        ]
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.code == "needs_user_input"
+
+
+def test_plain_question_stays_open_with_unsettled_write(tmp_path: Path) -> None:
+    from prismclaw.schema.agent.task_runtime import BackgroundJobState
+
+    kernel = _kernel(tmp_path, contract=None)
+    kernel.state.jobs["write-current"] = BackgroundJobState(
+        job_id="write-current",
+        kind="write",
+        status="running",
+        run_id=RUN_ID,
+        session_id=SESSION_ID,
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert (decision.verdict, decision.code) == ("COMPLETE", "complete_open")
+
+
+def test_current_run_descendant_session_write_blocks_contracted_delivery(
+    tmp_path: Path,
+) -> None:
+    from prismclaw.schema.agent.task_runtime import BackgroundJobState
+
+    kernel = _kernel(
+        tmp_path,
+        contract=CompletionContract((Criterion("file_exists", "outbox/a.md"),)),
+    )
+    _write(tmp_path, "outbox/a.md")
+    kernel.state.ledger = _evidence("outbox/a.md")
+    kernel.state.jobs["write-child"] = BackgroundJobState(
+        job_id="write-child",
+        kind="write",
+        status="running",
+        run_id=RUN_ID,
+        session_id=f"{SESSION_ID}#sub:child-1",
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.code == "blocked_background_job"
+
+
+def test_same_run_other_or_missing_session_does_not_block_delivery(tmp_path: Path) -> None:
+    from prismclaw.schema.agent.task_runtime import BackgroundJobState
+
+    kernel = _kernel(
+        tmp_path,
+        contract=CompletionContract((Criterion("file_exists", "outbox/a.md"),)),
+    )
+    _write(tmp_path, "outbox/a.md")
+    kernel.state.ledger = _evidence("outbox/a.md")
+    for index, session_id in enumerate(("s-other", "")):
+        kernel.state.jobs[f"write-session-{index}"] = BackgroundJobState(
+            job_id=f"write-session-{index}",
+            kind="write",
+            status="running",
+            run_id=RUN_ID,
+            session_id=session_id,
+        )
+
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+
+    assert decision.code == "complete_verified"
+
+
+def test_other_run_write_job_does_not_block_contracted_delivery(tmp_path: Path) -> None:
+    from prismclaw.schema.agent.task_runtime import BackgroundJobState
+
+    kernel = _kernel(
+        tmp_path,
+        contract=CompletionContract((Criterion("file_exists", "outbox/a.md"),)),
+    )
+    _write(tmp_path, "outbox/a.md")
+    kernel.state.ledger = _evidence("outbox/a.md")
+    kernel.state.jobs["write-old"] = BackgroundJobState(
+        job_id="write-old",
+        kind="write",
+        status="running",
+        run_id="other-run",
+        session_id=SESSION_ID,
+    )
+    decision = kernel.decide(LoopEvent(site="preflight", is_stop=True))
+    assert decision.code == "complete_verified"
 
 
 # ---------------------------------------------------------------------------
@@ -193,47 +460,77 @@ def test_no_contract_completes_on_first_stop(tmp_path: Path) -> None:
 
 
 def test_strict_contract_gap_repairs_once_then_terminates(tmp_path: Path) -> None:
-    contract = CompletionContract("strict", (Criterion("file_exists", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     first = kernel.decide(LoopEvent(site="preflight", iteration=0, is_stop=True))
     assert (first.verdict, first.code) == ("REPAIR", "repair")
     assert [gap.code for gap in first.gaps] == ["file_missing"]
     second = kernel.decide(LoopEvent(site="preflight", iteration=1, is_stop=True))
     assert (second.verdict, second.code) == ("TERMINATE", "blocked_no_progress")
+    repeated = kernel.decide(LoopEvent(site="preflight", iteration=1, is_stop=True))
+    assert (repeated.verdict, repeated.code) == ("TERMINATE", "blocked_no_progress")
+    assert kernel.state.repair_used is True
 
 
 def test_strict_contract_accepted_completes_verified(tmp_path: Path) -> None:
     _write(tmp_path, "outbox/a.md")
-    contract = CompletionContract("strict", (Criterion("file_exists", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     kernel.state.ledger = _evidence("outbox/a.md")
     decision = kernel.decide(LoopEvent(site="preflight", iteration=0, is_stop=True))
     assert (decision.verdict, decision.code) == ("COMPLETE", "complete_verified")
 
 
+def test_after_tool_review_uses_current_contract_and_run_identity(tmp_path: Path) -> None:
+    from prismclaw.engine.execution.loop.tools import after_tool_call
+    from prismclaw.engine.execution.loop.types import AfterToolCallContext
+
+    _write(tmp_path, "outbox/a.md")
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
+    kernel = _kernel(tmp_path, contract=contract)
+    # should_continue 的台账绑定发生在 after_tool_call 之后；这里模拟
+    # 首轮工具证据只存在于 rt.evidence_ledger 的真实时序。
+    evidence = _evidence("outbox/a.md")
+    rt = SimpleNamespace(
+        completion_kernel=kernel,
+        completion_state=kernel.state,
+        evidence_ledger=evidence,
+        request=SimpleNamespace(request_id=RUN_ID, session_id=SESSION_ID),
+    )
+    context = AfterToolCallContext(
+        tool_calls=[SimpleNamespace(call_id="call-1")],
+        state=SimpleNamespace(),
+    )
+
+    result = asyncio.run(after_tool_call(rt, context))
+
+    assert result is not None
+    assert result.inject_messages is not None
+    assert kernel.finalize_injected is True
+    assert kernel.review_current_contract(evidence).accepted
+
+
 def test_empty_file_is_unmet_not_accepted(tmp_path: Path) -> None:
     _write(tmp_path, "outbox/a.md", "")
-    contract = CompletionContract("strict", (Criterion("file_nonempty", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_nonempty", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     decision = kernel.decide(LoopEvent(site="preflight", iteration=0, is_stop=True))
     assert (decision.verdict, decision.code) == ("REPAIR", "repair")
     assert [gap.code for gap in decision.gaps] == ["file_empty"]
 
 
-def test_advisory_nudges_once_then_completes(tmp_path: Path) -> None:
-    contract = CompletionContract("advisory", (Criterion("file_exists"),))
+def test_required_unknown_blocks_completion(tmp_path: Path) -> None:
+    _write(tmp_path, "custom.bin", "\x00\x01")
+    contract = CompletionContract((Criterion("format_parsable", "custom.bin"),))
     kernel = _kernel(tmp_path, contract=contract)
-    first = kernel.decide(LoopEvent(site="preflight", iteration=0, is_stop=True))
-    assert (first.verdict, first.code) == ("REPAIR", "advisory_nudge")
-    second = kernel.decide(LoopEvent(site="preflight", iteration=1, is_stop=True))
-    assert (second.verdict, second.code) == ("COMPLETE", "complete_advisory")
+    kernel.state.ledger = _evidence("custom.bin")
 
-
-def test_unverifiable_does_not_block_completion(tmp_path: Path) -> None:
-    contract = CompletionContract("strict", (Criterion("unverifiable", "custom.bin"),))
-    kernel = _kernel(tmp_path, contract=contract)
     decision = kernel.decide(LoopEvent(site="preflight", iteration=0, is_stop=True))
-    assert (decision.verdict, decision.code) == ("COMPLETE", "complete_verified")
+
+    assert (decision.verdict, decision.code) == ("REPAIR", "repair")
+    assert [gap.code for gap in decision.gaps] == ["verification_unavailable"]
+    assert kernel.last_review is not None
+    assert kernel.last_review.gaps[0].status == "unverifiable"
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +539,7 @@ def test_unverifiable_does_not_block_completion(tmp_path: Path) -> None:
 
 
 def test_declares_blocked_without_attempt_is_rejected_once(tmp_path: Path) -> None:
-    contract = CompletionContract("strict", (Criterion("file_exists", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     first = kernel.decide(
         LoopEvent(
@@ -253,7 +550,7 @@ def test_declares_blocked_without_attempt_is_rejected_once(tmp_path: Path) -> No
         )
     )
     assert (first.verdict, first.code) == ("REPAIR", "blocked_rejected")
-    assert kernel.state.repairs == 1  # 拒绝也计数，防止反复申报
+    assert kernel.state.repair_used is True  # 拒绝也消耗唯一修复机会
     second = kernel.decide(
         LoopEvent(
             site="preflight",
@@ -266,7 +563,7 @@ def test_declares_blocked_without_attempt_is_rejected_once(tmp_path: Path) -> No
 
 
 def test_declares_blocked_with_attempt_is_accepted_immediately(tmp_path: Path) -> None:
-    contract = CompletionContract("strict", (Criterion("file_exists", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     kernel.state.ledger = _evidence("outbox/a.md")
     decision = kernel.decide(
@@ -282,7 +579,7 @@ def test_declares_blocked_with_attempt_is_accepted_immediately(tmp_path: Path) -
 
 def test_declares_blocked_but_review_accepted_completes(tmp_path: Path) -> None:
     _write(tmp_path, "outbox/a.md")
-    contract = CompletionContract("strict", (Criterion("file_exists", "outbox/a.md"),))
+    contract = CompletionContract((Criterion("file_exists", "outbox/a.md"),))
     kernel = _kernel(tmp_path, contract=contract)
     kernel.state.ledger = _evidence("outbox/a.md")
     decision = kernel.decide(

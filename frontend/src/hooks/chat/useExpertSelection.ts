@@ -4,19 +4,23 @@ import { useToast } from '../../lib/toast'
 import {
   beginExpertStateSync,
   commitExpertStateSync,
+  commitSelectedSkillIdsSync,
   DRAFT_SESSION_KEY,
   EMPTY_EXPERT_STATE,
   queueSessionMutation,
   useSessionStore,
 } from '../../stores/session'
 import type { ExpertState } from '../../stores/session'
+import type { SkillCatalogItem } from '../../components/chat/SkillSelector'
 
 /** 专家不可用原因码 → 用户可读文案（码与后端 ExpertErrorCode 一致）。 */
 export const EXPERT_UNAVAILABLE_TEXT: Record<string, string> = {
-  EXPERT_UNAVAILABLE: '该专家已不可用：未部署或已被移除',
-  MODULE_DISABLED: '该专家已被管理员禁用',
+  EXPERT_UNAVAILABLE: '该专家已不可用：未部署或已被移除，请重新选择专家或继续不使用专家',
+  MODULE_DISABLED: '该专家已被管理员禁用，请重新选择专家或继续不使用专家',
+  EXTERNAL_SKILLS_CONFLICT: '当前会话保留了其他专家的技能，请重新选择专家以清理旧技能后再发送',
   EXPERT_ID_AMBIGUOUS: '该专家名称存在歧义，请重新选择',
   EXPERT_PROMPT_MISSING: '该专家的人格文件缺失',
+  EXPERT_NOT_FOUND: '所选专家或技能已不可用，请重新选择',
 }
 
 /** 从失败响应里取可读原因；后端用 `detail.{code,message}` 表达业务错误。 */
@@ -154,5 +158,75 @@ export function useExpertSelection(token: string | null) {
     return ok
   }, [activeConvId, queueSessionMutation, recoverExpertState, toast, token])
 
-  return { selectExpert, cancelExpert }
+  /**
+   * 切换专家前清理不属于目标包的技能选择。
+   *
+   * 所有专家切换入口都必须经过这里；后端保留用户显式技能选择，不在选择
+   * 专家时隐式改写。目录未加载成功时跳过清理，避免空清单误删全部选择。
+   */
+  const pruneSkillsForExpert = useCallback(
+    async (
+      expertId: string | null,
+      skills: SkillCatalogItem[],
+      skillsLoaded: boolean,
+    ): Promise<boolean> => {
+      // 取消专家只改变专家字段；无专家会话仍可保留显式技能组合。
+      if (expertId === null) return true
+      const currentBeforeLoad =
+        useSessionStore.getState().expertStates[
+          activeConvId ?? DRAFT_SESSION_KEY
+        ] ?? EMPTY_EXPERT_STATE
+      if (!skillsLoaded && currentBeforeLoad.selected_skill_ids.length > 0) {
+        toast('技能目录尚未加载，无法核对旧技能，暂未切换专家', 'error')
+        return false
+      }
+      if (!skillsLoaded) return true
+      const available = new Set(
+        skills
+          .filter((skill) => skill.pluginName === 'base' || skill.pluginName === expertId)
+          .map((skill) => skill.id),
+      )
+      if (!activeConvId) {
+        const current =
+          useSessionStore.getState().expertStates[DRAFT_SESSION_KEY] ?? EMPTY_EXPERT_STATE
+        const keep = current.selected_skill_ids.filter((id) => available.has(id))
+        useSessionStore.getState().setSelectedSkillIds(DRAFT_SESSION_KEY, keep)
+        return true
+      }
+      const conversationId = activeConvId
+      try {
+        let cleaned = true
+        await queueSessionMutation(conversationId, async () => {
+          const version = beginExpertStateSync(conversationId)
+          const latest =
+            useSessionStore.getState().expertStates[conversationId] ?? EMPTY_EXPERT_STATE
+          const kept = latest.selected_skill_ids.filter((id) => available.has(id))
+          if (kept.length === latest.selected_skill_ids.length) return
+          const res = await fetch(
+            apiUrl(`/api/sessions/${encodeURIComponent(conversationId)}/skills`),
+            {
+              method: 'PUT',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ selected_skill_ids: kept }),
+            },
+          )
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const data = (await res.json()) as { selected_skill_ids: string[] }
+          if (!commitSelectedSkillIdsSync(conversationId, version, data.selected_skill_ids)) {
+            cleaned = false
+          }
+        })
+        return cleaned
+      } catch {
+        toast('技能选择同步失败，未切换专家', 'error')
+        return false
+      }
+    },
+    [activeConvId, queueSessionMutation, toast, token],
+  )
+
+  return { selectExpert, cancelExpert, pruneSkillsForExpert }
 }

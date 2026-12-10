@@ -1,7 +1,7 @@
 {
   "name": "legal-team",
-  "version": "1.0.0",
-  "description": "Chinese enterprise legal team covering contracts, corporate, employment, privacy, product, regulatory, AI governance and IP.",
+  "version": "1.1.0",
+  "description": "Chinese enterprise legal team with one lead and twelve members for contracts, equity, M&A, employment, data, product, regulatory, AI, IP, research, reasoning and drafting.",
   "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "legal-team-lead",
@@ -9,6 +9,7 @@
     "leadAgent": "legal-team-lead",
     "memberAgents": [
       "contract-counsel",
+      "corporate-counsel",
       "ma-counsel",
       "employment-counsel",
       "privacy-counsel",
@@ -16,6 +17,7 @@
       "regulatory-counsel",
       "ai-counsel",
       "ip-counsel",
+      "research-counsel",
       "legal-reasoning-counsel",
       "legal-drafting-counsel"
     ]
@@ -23,6 +25,7 @@
   "agents": [
     "./agents/legal-team-lead.md",
     "./agents/contract-counsel.md",
+    "./agents/corporate-counsel.md",
     "./agents/ma-counsel.md",
     "./agents/employment-counsel.md",
     "./agents/privacy-counsel.md",
@@ -30,6 +33,7 @@
     "./agents/regulatory-counsel.md",
     "./agents/ai-counsel.md",
     "./agents/ip-counsel.md",
+    "./agents/research-counsel.md",
     "./agents/legal-reasoning-counsel.md",
     "./agents/legal-drafting-counsel.md"
   ],
@@ -49,6 +53,7 @@
     "./skills/corporate-law-playbook",
     "./skills/corporate-ma-workflow",
     "./skills/deal-team-summary",
+    "./skills/employment-arbitration",
     "./skills/employment-expansion-workflow",
     "./skills/employment-hiring-workflow",
     "./skills/employment-investigation-workflow",
@@ -64,13 +69,21 @@
     "./skills/ip-patent-workflow",
     "./skills/ip-portfolio-workflow",
     "./skills/ip-trademark-workflow",
+    "./skills/legal-claim-verification",
     "./skills/legal-document-drafting",
+    "./skills/legal-reasoning-workflow",
+    "./skills/legal-research-planning",
+    "./skills/legal-source-retrieval",
     "./skills/legal-workflows",
     "./skills/nda-review",
     "./skills/privacy-compliance-workflow",
     "./skills/privacy-law-playbook",
     "./skills/privacy-policy-workflow",
+    "./skills/product-ai-playbook",
+    "./skills/product-ai-review",
     "./skills/product-compliance-workflow",
+    "./skills/product-data-playbook",
+    "./skills/product-data-review",
     "./skills/product-law-playbook",
     "./skills/regulatory-law-playbook",
     "./skills/regulatory-monitor-workflow",
@@ -81,57 +94,53 @@
     "./skills/vendor-agreement-review"
   ],
   "displayName": {
-    "en": "Corporate Legal Expert Team",
-    "zh": "企业法务专家团"
+    "zh": "企业经营法务专家团",
+    "en": "Business Legal Team"
   },
   "profession": {
-    "en": "Corporate Legal Expert Team",
-    "zh": "企业法务专家团"
+    "zh": "企业经营法务专家团",
+    "en": "Business Legal Team"
   },
   "displayDescription": {
-    "zh": "面向企业法务的多角色专家团，覆盖合同、交易、用工、隐私、产品、监管、AI治理与知识产权分诊。",
-    "en": "Chinese enterprise legal team covering contracts, corporate, employment, privacy, product, regulatory, AI governance and IP."
+    "zh": "企业经营法务专家团，覆盖合同、股权、并购、用工、数据、产品、监管、AI、知识产权及检索、论证与文书。",
+    "en": "Enterprise legal team covering contracts, equity, M&A, employment, data, product, regulatory, AI, IP, research, reasoning and drafting."
   },
   "avatar": "avatars/team.png",
   "categoryId": "legal-service",
   "tags": [
     {
       "zh": "企业法务",
-      "en": "In-House Legal"
+      "en": "Business Legal"
     },
     {
-      "zh": "跨域分诊",
-      "en": "Cross-Domain Triage"
+      "zh": "交易与合规",
+      "en": "Transactions & Compliance"
     },
     {
-      "zh": "合规审查",
-      "en": "Compliance Review"
+      "zh": "跨域审查",
+      "en": "Cross-Domain Review"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "帮我分诊这个跨职能法律问题，并交给合适的法务专家分析",
-      "en": "Triage this cross-functional legal issue and route it to the right specialists."
+      "zh": "审查这份重大合同的签署风险，给出修改优先级、事实缺口和签署前复核清单。",
+      "en": "Review this material contract for signing risks, negotiation priorities, missing facts and pre-signing checks."
     },
     {
-      "zh": "从合同、隐私、AI治理和知识产权角度审查这个 AI 供应商交易",
-      "en": "Review this AI vendor deal across contract, privacy, AI governance and IP risk."
+      "zh": "审查这个 AI 供应商交易的数据、模型、知识产权、责任与退出条款，汇总阻断项和谈判要点。",
+      "en": "Review data, model, IP, liability and exit terms in this AI vendor deal and consolidate blockers and negotiation points."
     },
     {
-      "zh": "评估这个产品发布的法务、隐私、监管和营销声明风险",
-      "en": "Assess this product launch for legal, privacy, regulatory and marketing claims risk."
+      "zh": "评估这个产品发布的数据、AI、监管、营销和知识产权风险，给出整改条件与复核清单。",
+      "en": "Assess data, AI, regulatory, marketing and IP risks for this product launch, with remediation conditions and review checks."
     }
   ],
   "members": [
     {
       "id": "legal-team-lead",
-      "name": {
+      "profession": {
         "en": "Legal Coordination Expert",
         "zh": "法务统筹专家"
-      },
-      "profession": {
-        "zh": "跨域分诊与交付统筹",
-        "en": "Triage & Delivery Coordination"
       },
       "avatar": "avatars/legal-team-lead.png",
       "role": "lead",
@@ -142,172 +151,158 @@
     },
     {
       "id": "contract-counsel",
-      "name": {
-        "en": "Contract Review Expert",
-        "zh": "合同审查专家"
-      },
       "profession": {
-        "zh": "合同审查与谈判要点",
-        "en": "Contract Review & Negotiation"
+        "en": "Commercial Contracts Expert",
+        "zh": "商事合同专家"
       },
       "avatar": "avatars/contract-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Contract Review Expert",
-        "zh": "合同审查专家"
+        "en": "Commercial Contracts Expert",
+        "zh": "商事合同专家"
+      }
+    },
+    {
+      "id": "corporate-counsel",
+      "profession": {
+        "en": "Corporate Equity Expert",
+        "zh": "公司股权专家"
+      },
+      "avatar": "avatars/corporate-counsel.png",
+      "role": "member",
+      "displayName": {
+        "en": "Corporate Equity Expert",
+        "zh": "公司股权专家"
       }
     },
     {
       "id": "ma-counsel",
-      "name": {
-        "en": "M&A Diligence Expert",
-        "zh": "并购尽调专家"
-      },
       "profession": {
-        "zh": "股权架构与并购尽调",
-        "en": "Equity Structure & M&A Diligence"
+        "en": "M&A Transaction Expert",
+        "zh": "并购交易专家"
       },
       "avatar": "avatars/ma-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "M&A Diligence Expert",
-        "zh": "并购尽调专家"
+        "en": "M&A Transaction Expert",
+        "zh": "并购交易专家"
       }
     },
     {
       "id": "employment-counsel",
-      "name": {
-        "en": "Employment Compliance Expert",
-        "zh": "用工合规专家"
-      },
       "profession": {
-        "zh": "劳动合同与解除争议",
-        "en": "Labor Contracts & Termination"
+        "en": "Employment Law Expert",
+        "zh": "劳动用工专家"
       },
       "avatar": "avatars/employment-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Employment Compliance Expert",
-        "zh": "用工合规专家"
+        "en": "Employment Law Expert",
+        "zh": "劳动用工专家"
       }
     },
     {
       "id": "privacy-counsel",
-      "name": {
-        "en": "Privacy Protection Expert",
-        "zh": "隐私保护专家"
-      },
       "profession": {
-        "zh": "个人信息处理与跨境传输",
-        "en": "Personal Data & Cross-Border Transfer"
+        "en": "Data Compliance Expert",
+        "zh": "数据合规专家"
       },
       "avatar": "avatars/privacy-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Privacy Protection Expert",
-        "zh": "隐私保护专家"
+        "en": "Data Compliance Expert",
+        "zh": "数据合规专家"
       }
     },
     {
       "id": "product-counsel",
-      "name": {
-        "en": "Product Launch Compliance Expert",
-        "zh": "上线合规专家"
-      },
       "profession": {
-        "zh": "发布审查与营销主张",
-        "en": "Launch Review & Claims"
+        "en": "Product Compliance Expert",
+        "zh": "产品合规专家"
       },
       "avatar": "avatars/product-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Product Launch Compliance Expert",
-        "zh": "上线合规专家"
+        "en": "Product Compliance Expert",
+        "zh": "产品合规专家"
       }
     },
     {
       "id": "regulatory-counsel",
-      "name": {
-        "en": "Policy Tracking Expert",
-        "zh": "政策跟踪专家"
-      },
       "profession": {
-        "zh": "监管动态跟踪与内规差异",
-        "en": "Regulatory Tracking & Gap Analysis"
+        "en": "Regulatory Compliance Expert",
+        "zh": "监管合规专家"
       },
       "avatar": "avatars/regulatory-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Policy Tracking Expert",
-        "zh": "政策跟踪专家"
+        "en": "Regulatory Compliance Expert",
+        "zh": "监管合规专家"
       }
     },
     {
       "id": "ai-counsel",
-      "name": {
-        "en": "Algorithm Assessment Expert",
-        "zh": "算法评估专家"
-      },
       "profession": {
-        "zh": "算法影响评估与 AI 登记",
-        "en": "Algorithm Impact & AI Registry"
+        "en": "AI Compliance Expert",
+        "zh": "AI合规专家"
       },
       "avatar": "avatars/ai-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Algorithm Assessment Expert",
-        "zh": "算法评估专家"
+        "en": "AI Compliance Expert",
+        "zh": "AI合规专家"
       }
     },
     {
       "id": "ip-counsel",
-      "name": {
-        "en": "Patent & Trademark Expert",
-        "zh": "专利商标专家"
-      },
       "profession": {
-        "zh": "商标专利与侵权比对",
-        "en": "Trademark, Patent & Infringement"
+        "en": "Intellectual Property Expert",
+        "zh": "知识产权专家"
       },
       "avatar": "avatars/ip-counsel.png",
       "role": "member",
       "displayName": {
-        "en": "Patent & Trademark Expert",
-        "zh": "专利商标专家"
+        "en": "Intellectual Property Expert",
+        "zh": "知识产权专家"
+      }
+    },
+    {
+      "id": "research-counsel",
+      "profession": {
+        "en": "Legal Research Expert",
+        "zh": "法律检索专家"
+      },
+      "avatar": "avatars/research-counsel.png",
+      "role": "member",
+      "displayName": {
+        "en": "Legal Research Expert",
+        "zh": "法律检索专家"
       }
     },
     {
       "id": "legal-reasoning-counsel",
-      "name": {
-        "en": "Legal Reasoning Expert",
-        "zh": "法律推理专家"
-      },
       "profession": {
-        "zh": "法律推理与论证审查",
-        "en": "Legal Reasoning & Argument Audit"
+        "en": "Legal Reasoning Expert",
+        "zh": "法律论证专家"
       },
-      "avatar": "avatars/regulatory-counsel.png",
+      "avatar": "avatars/legal-reasoning-counsel.png",
       "role": "member",
       "displayName": {
         "en": "Legal Reasoning Expert",
-        "zh": "法律推理专家"
+        "zh": "法律论证专家"
       }
     },
     {
       "id": "legal-drafting-counsel",
-      "name": {
-        "en": "Legal Drafting Expert",
-        "zh": "法律文书起草专家"
-      },
       "profession": {
-        "zh": "法律与商业文书起草",
-        "en": "Legal & Commercial Document Drafting"
+        "en": "Legal Drafting Expert",
+        "zh": "法律文书专家"
       },
-      "avatar": "avatars/regulatory-counsel.png",
+      "avatar": "avatars/legal-drafting-counsel.png",
       "role": "member",
       "displayName": {
         "en": "Legal Drafting Expert",
-        "zh": "法律文书起草专家"
+        "zh": "法律文书专家"
       }
     }
   ],

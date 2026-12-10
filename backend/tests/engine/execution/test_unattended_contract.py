@@ -26,6 +26,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from prismclaw.engine.execution.query.turn_preparation import _UNATTENDED_NOTES
 from prismclaw.schema.agent.task_runtime import PreflightProbeResult
 from prismclaw.schema.agent.task_types import TaskSpec
@@ -141,7 +143,6 @@ async def _prepare_run(tmp_path, monkeypatch, *, unattended: bool) -> dict:
     """
     import prismclaw.engine.execution.loop.preparer as preparer_module
     import prismclaw.engine.execution.state.streaming as streaming_module
-
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.execution.loop.preparer import RunPreparer
@@ -177,6 +178,9 @@ async def _prepare_run(tmp_path, monkeypatch, *, unattended: bool) -> dict:
                 probe_id="probe-unattended",
                 summary="",
             ),
+            attachment_refs=[],
+            designated_skills=[],
+            delivery_contracts=[],
         )
 
     recorded: list[Any] = []
@@ -233,3 +237,102 @@ async def test_attended_run_keeps_interactive_surface(tmp_path, monkeypatch) -> 
     assert result["outcome"] == "LoopRuntime"
     assert result["state"] == "executing"
     assert result["headless"] is False, "有人在场却摘除了交互工具，用户无法被提问"
+
+
+@pytest.mark.parametrize(
+    ("user_message", "designated_skills"),
+    [
+        ("review", ["review-skill"]),
+        ("/review-skill review", []),
+    ],
+)
+async def test_active_snapshot_is_not_published_before_final_task_spec(
+    tmp_path, monkeypatch, user_message: str, designated_skills: list[str]
+) -> None:
+    import prismclaw.engine.execution.loop.preparer as preparer_module
+    import prismclaw.engine.execution.state.streaming as streaming_module
+    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
+    from prismclaw.engine.execution.checkpoint.persistence import (
+        load_run_snapshot_from_branch,
+    )
+    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.engine.execution.loop.ownership import _restore_task_spec_from_tree
+    from prismclaw.engine.execution.loop.preparer import RunPreparer
+    from prismclaw.engine.execution.skills.runtime import SkillRuntime
+    from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+    from prismclaw.schema.agent.task_types import TaskSpec
+    from prismclaw.schema.services.skills import SkillIdentity, SkillManifest
+    from prismclaw.schema.session.types import SessionHeader, SessionTree
+    from tests.engine.session_store import FakeRedisSessionStore
+
+    store = FakeRedisSessionStore()
+    sid = "session-spec-commit"
+    await store.save_header(
+        SessionTree(header=SessionHeader(id=sid, workspace_id="workspace", agent_id="main"))
+    )
+    entry = SkillCatalogEntry(
+        name="review-skill",
+        description="",
+        location="/base/review-skill/SKILL.md",
+        instructions="",
+        manifest=SkillManifest(
+            name="review-skill", body="", delivery_contract="contract-review"
+        ),
+    )
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    deps = AgentRunnerDeps(
+        llm=SimpleNamespace(default_model="stub-model"),
+        tools=ToolRegistry(),
+        session_store=store,
+        capability_catalog=catalog,
+        skill_runtime=SkillRuntime(capability_catalog=catalog),
+    )
+    deps.session_queue = SimpleNamespace()
+
+    async def _fixed_spec(**kwargs) -> TaskSpec:
+        return TaskSpec(
+            task_id="task-spec-commit",
+            session_id=kwargs["session_id"],
+            goal="review",
+            attachment_refs=[],
+            designated_skills=[],
+            delivery_contracts=[],
+        )
+
+    monkeypatch.setattr(streaming_module, "build_initial_task_spec", _fixed_spec)
+    original_persist = preparer_module.persist_snapshot_fn
+    observed: list[list[str]] = []
+
+    async def _persist_snapshot(rt) -> None:
+        tree = await store.load(sid)
+        task_id = rt.initial_task_spec.task_id
+        persisted = _restore_task_spec_from_tree(tree, task_id)
+        assert persisted is not None
+        observed.append(list(persisted.delivery_contracts))
+        await original_persist(rt)
+
+    monkeypatch.setattr(preparer_module, "persist_snapshot_fn", _persist_snapshot)
+    request = RunRequest(
+        session_id=sid,
+        workspace_id="workspace",
+        agent_id="main",
+        user_message=user_message,
+        request_id="run-spec-commit",
+        designated_skills=designated_skills,
+        sandbox_policy=SimpleNamespace(tier="standard"),
+    )
+
+    prepared = await RunPreparer(request, deps, tool_workspace_path=tmp_path).prepare()
+
+    assert type(prepared).__name__ == "LoopRuntime"
+    assert observed == [["contract-review"]]
+    tree = await store.load(sid)
+    snapshot = load_run_snapshot_from_branch(sid, tree.get_branch())
+    spec = _restore_task_spec_from_tree(tree, snapshot.active_context.task_id)
+    assert spec is not None
+    assert spec.delivery_contracts == ["contract-review"]
+    records = snapshot.invoked_skill_state.records
+    assert len(records) == 1
+    assert records[0].identity == SkillIdentity(name="review-skill")
+    assert records[0].skill_path == entry.location
+    assert records[0].agent_id == "main"

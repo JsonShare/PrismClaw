@@ -156,6 +156,14 @@ code, pre {
   opacity: 0.75;
 }
 
+/* 对话滚区：字号缩放的注入层。--chat-scale / --font-conversation / --chat-tracking
+   由 ChatArea 按用户偏好写在行内；这里把它们换算成正文实际尺寸。 */
+.chat-scroller {
+  --chat-body-size: calc(var(--fs-md) * var(--chat-scale, 1));
+  /* 只覆盖聊天滚区内的 Markdown；技能详情等复用 RichMarkdown 的场景保留原配色。 */
+  --md-prose-color: var(--c-text-chat);
+}
+
 /* ── .markdown-message：聊天消息容器 ── */
 .markdown-message {
   /* ── 排版规范（正文基准 14px）────────────────────────────────
@@ -163,22 +171,30 @@ code, pre {
      代码 12.5 → 表格 13 / 表头 12
      比例：h1/正文 1.29，标题只比正文大半档，层级主要靠字重与间距
      块间距不跟着缩：14px 的字配原来的 14/26/22px 留白，松紧更舒服 */
-  --md-body: var(--fs-md);
-  --md-h1: 18px;
-  --md-h2: 16px;
-  --md-h3: 15px;
+  /* 字号阶梯由 --chat-scale 统一驱动（13/14/15 的精确比例由 ChatArea 注入）。
+     不能用祖先覆盖代替：本选择器自身定义的变量会盖掉继承值。 */
+  --md-body: calc(var(--fs-md) * var(--chat-scale, 1));
+  --md-h1: calc(18px * var(--chat-scale, 1));
+  --md-h2: calc(16px * var(--chat-scale, 1));
+  --md-h3: calc(15px * var(--chat-scale, 1));
   --md-h4: var(--md-body);
-  --md-h5: 13px;
-  --md-h6: 12.5px;
+  --md-h5: calc(13px * var(--chat-scale, 1));
+  --md-h6: calc(12.5px * var(--chat-scale, 1));
   /* 表格与表头直接复用全局两档，避免同一数值在两处维护 */
-  --md-table: var(--fs-sm);
-  --md-table-head: var(--fs-xs);
-  --md-code: 12.5px;
+  --md-table: calc(var(--fs-sm) * var(--chat-scale, 1));
+  --md-table-head: calc(var(--fs-xs) * var(--chat-scale, 1));
+  --md-code: calc(12.5px * var(--chat-scale, 1));
+  /* 阅读宽度跟随正文实际字号，而不是跟随根字号；52 个正文汉字约为一行。 */
+  --md-reading-width: calc(var(--md-body) * 52);
+
+  font-family: var(--font-conversation, var(--font-sans));
+  font-optical-sizing: auto;
+  letter-spacing: var(--chat-tracking, 0);
 
   display: block;
   min-width: 0;
-  /* 正文比标题浅一档，层级不只靠字号/字重 */
-  color: color-mix(in srgb, var(--c-text) 90%, var(--c-surface));
+  /* 对话滚区注入 --md-prose-color；其它复用 RichMarkdown 的场景维持原有配色。 */
+  color: var(--md-prose-color, color-mix(in srgb, var(--c-text) 90%, var(--c-surface)));
   font-size: var(--md-body);
   line-height: 1.8;
   /* 中文与英文/数字之间自动加 1/8 em 空隙（Chrome 120+）：
@@ -201,6 +217,13 @@ code, pre {
 .markdown-message > h6 { margin-top: 16px; }
 /* 标题与其正文贴紧，避免标题浮在真空里 */
 .markdown-message > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 10px; }
+
+/* 助手长文的阅读宽度：只收敛直接文本块，表格/代码/图片/富预览仍占满消息列。
+   不用 rem：阅读宽度必须随对话字号而不是根字号缩放。 */
+.assistant-markdown-body .markdown-message
+  > :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote):not(:has(img)) {
+  max-width: var(--md-reading-width);
+}
 
 /* ── 状态表情 → 软底线性图标（仅渲染层替换，消息原文不变）── */
 .md-emoji {
@@ -225,7 +248,7 @@ code, pre {
 .md-emoji[data-tone="violet"]  { --md-emoji-color: var(--c-violet); }
 
 .markdown-message :is(h1, h2, h3, h4, h5, h6) {
-  color: var(--c-text);
+  color: var(--md-prose-color, var(--c-text));
   line-height: 1.35;
   /* 苹方只有 300/400/500/600 四档字重：写 650/700 会触发浏览器合成加粗，
      中文笔画密集时边缘发虚。统一封顶到 600。 */
@@ -382,7 +405,7 @@ code, pre {
   border-left: 3px solid var(--c-text-secondary);
   border-radius: 0 6px 6px 0;
   padding: 8px 12px;
-  color: var(--c-text-secondary);
+  color: var(--md-prose-color, var(--c-text-secondary));
   /* 底色统一用中性灰（正文色混合），不再带蓝调 */
   background: color-mix(in srgb, var(--c-text) 4%, var(--c-surface));
 }
@@ -395,7 +418,7 @@ code, pre {
   --alert: var(--c-info);
   border-left-color: var(--alert);
   background: color-mix(in srgb, var(--alert) 7%, var(--c-surface));
-  color: color-mix(in srgb, var(--c-text) 88%, var(--alert));
+  color: var(--md-prose-color, color-mix(in srgb, var(--c-text) 88%, var(--alert)));
 }
 .markdown-message blockquote[data-alert='success'] { --alert: var(--c-success); }
 .markdown-message blockquote[data-alert='warning'] { --alert: var(--c-warning); }
@@ -894,7 +917,7 @@ code, pre {
 .rich-data-toolbar label { display: flex; min-width: 130px; max-width: 280px; flex: 1 1 180px; align-items: center; gap: 6px; border: 1px solid var(--rich-border); border-radius: 5px; padding: 0 7px; background: var(--rich-surface); }
 .rich-data-toolbar input,
 .rich-data-toolbar select { min-width: 0; width: 100%; height: 26px; border: 0; outline: 0; color: var(--rich-text); background: transparent; font: inherit; }
-.rich-data-toolbar .rich-select { position: relative; max-width: 150px; flex-basis: 120px; }
+.rich-data-toolbar .rich-select { position: relative; max-width: 150px; flex-basis: 120px; background: transparent; }
 .rich-data-toolbar .rich-select select { appearance: none; padding-right: 16px; }
 .rich-data-toolbar .rich-select svg { position: absolute; right: 6px; pointer-events: none; }
 .rich-data-toolbar > span { flex: 0 0 auto; }
@@ -1128,17 +1151,31 @@ code, pre {
   border-radius: var(--radius-card);
 }
 
-/* 主输入框：静态边 + 聚焦外环，不呼吸 */
+/* 主输入框呼吸灯 = 1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光（见文件末尾关键帧）。
+   两个硬约束：
+   ① 必须用 box-shadow，不能用 filter:blur 伪元素。伪元素 inset:-8px + z-index:-1 在
+      isolation 建立的层叠上下文里画在**父元素背景之上**（不是后面），整张卡会被自己的
+      光染色；box-shadow 天然只画在边框盒之外，进不了卡片底色。
+   ② 外溢半径必须小于宿主的留白。聊天页输入区容器是 `overflow-y-auto pb-2`，卡片下方
+      只有 7px，半径一到 40–52px 就被齐平裁掉，留下一条硬边——这正是「边框阴影太粗」
+      的来源。所以呼吸主体挪到 inset：光在卡片内部，天生不越界。 */
 .input-surface {
   position: relative;
   border: 1px solid;
   border-radius: var(--radius-card);
-  animation: breathe-blue-soft 4s ease-in-out infinite;
-  transition: border-color .18s ease, box-shadow .18s ease;
+  border-color: var(--c-glow-border-idle);
+  animation: breathe-blue-soft 4.6s ease-in-out infinite;
+  transition: border-color .18s ease;
 }
 
 .input-surface:focus-within {
-  animation: breathe-blue-focus 3.4s ease-in-out infinite;
+  animation: breathe-blue-focus 3.8s ease-in-out infinite;
+}
+
+/* 拖拽态是明确的即时反馈，压过呼吸：定住亮起 */
+.input-surface.is-dragging {
+  animation: none;
+  border-color: var(--c-accent);
 }
 
 /* 富文本输入区：正文与内联卡片混排（技能 / 专家 / 引用文件）。
@@ -1159,79 +1196,52 @@ code, pre {
   pointer-events: none;
   user-select: none;
 }
-/* 卡片尺寸取自设计稿实测（截图 @2x：卡片高 40px、圆角 ~9.5px、左右内边距 15px、
-   图标与文字间距 10px，换算 1x 即高 20px / 圆角 5px / 内边距 7px / 间距 5px）。
-   字号取 --fs-md（14px），行高 1.2，高度由文字行盒 + 1px 描边撑开。 */
+/* 输入区胶囊：文件 / 技能 / 文稿引用统一淡灰填充、999px 圆角。
+   交互与已选专家胶囊一致：静止时左侧显示类型图标，悬浮时图标原位淡出、换成 ×。
+   × 必须与图标同槽（不是右侧追加一个），否则悬浮时两个图标并排。 */
 .rich-input .input-chip {
   position: relative;
   display: inline-flex;
   align-items: center;
-  /* 卡片与前后文字之间：正文空格 + 3px 外边距 ≈ 设计稿实测的 8px 间隙 */
-  margin: 0 3px;
-  /* 左内边距 = 7px 内边距 + 14px 图标 + 5px 间距 */
-  padding: 0 7px 0 26px;
+  /* 圆角端在布局盒内，3px 外边距会让光标紧贴圆弧；左右各留 6px */
+  margin: 0 6px;
+  /* 左内边距 = 7px 图标槽 + 14px 图标 + 5px 间距；右侧不再留给 × */
+  padding: 3px 10px 3px 26px;
   max-width: 240px;
   vertical-align: baseline;
-  border: 1px solid color-mix(in srgb, var(--c-accent) 22%, transparent);
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  border: 0;
+  border-radius: 999px;
+  background: var(--c-surface-2);
   color: var(--c-text);
-  font-size: var(--fs-md);
+  font-size: 13px;
   line-height: 1.2;
   white-space: nowrap;
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
 }
+.rich-input .input-chip[data-kind='doc'] {
+  max-width: 300px;
+}
 .rich-input .input-chip > svg,
 .rich-input .input-chip > img {
   position: absolute;
   left: 7px;
   top: 50%;
+  width: 14px;
+  height: 14px;
   transform: translateY(-50%);
-  /* 与文字同为墨色（设计稿无降低透明度）；文件用彩色图标，不参与着色 */
+  transition: opacity .15s ease;
 }
 .rich-input .input-chip-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 文稿引用与技能共用同一套系统胶囊：无描边、--c-surface-2 填充、999px 圆角。
-   doc 只放宽最大宽度（摘要 + 字数要完整展示），右侧 24px 留给 ×，避免压字。 */
-.rich-input .input-chip[data-kind='doc'],
-.rich-input .input-chip[data-kind='skill'] {
-  padding: 3px 24px 3px 25px;
-  /* 圆角端在布局盒内，但 3px 外边距会让光标紧贴圆弧；左右各留 6px。 */
-  margin: 0 6px;
-  border-color: transparent;
-  border-radius: 999px;
-  background: var(--c-surface-2);
-  color: var(--c-text);
-  font-size: 13px;
-}
-.rich-input .input-chip[data-kind='doc'] {
-  max-width: 300px;
-}
-.rich-input .input-chip[data-kind='doc'] > svg,
-.rich-input .input-chip[data-kind='skill'] > svg {
-  width: 14px;
-  height: 14px;
-}
-/* 技能胶囊与文稿引用静止态保持目标稿的纯净外观，悬停/聚焦时才露出移除按钮 */
-.rich-input .input-chip[data-kind='skill'] .input-chip-remove,
-.rich-input .input-chip[data-kind='doc'] .input-chip-remove {
-  opacity: 0;
-  transition: opacity .15s ease;
-}
-.rich-input .input-chip[data-kind='skill']:hover .input-chip-remove,
-.rich-input .input-chip[data-kind='skill'] .input-chip-remove:focus-visible,
-.rich-input .input-chip[data-kind='doc']:hover .input-chip-remove,
-.rich-input .input-chip[data-kind='doc'] .input-chip-remove:focus-visible {
-  opacity: 1;
-}
+/* × 与图标同槽：静止透明且不吃指针事件，悬浮时淡入并把图标淡出 */
 .rich-input .input-chip-remove {
   position: absolute;
-  right: 4px;
+  left: 7px;
   top: 50%;
   transform: translateY(-50%);
   display: grid;
@@ -1246,10 +1256,23 @@ code, pre {
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease;
+}
+.rich-input .input-chip:hover > svg,
+.rich-input .input-chip:hover > img,
+.rich-input .input-chip:has(.input-chip-remove:focus-visible) > svg,
+.rich-input .input-chip:has(.input-chip-remove:focus-visible) > img {
+  opacity: 0;
+}
+.rich-input .input-chip:hover .input-chip-remove,
+.rich-input .input-chip .input-chip-remove:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 .rich-input .input-chip-remove:hover,
 .rich-input .input-chip-remove:focus-visible {
-  background: color-mix(in srgb, var(--c-text) 10%, transparent);
   color: var(--c-text);
   outline: none;
 }
@@ -1329,49 +1352,40 @@ code, pre {
   height: 14px;
 }
 
-/* 输入框蓝色呼吸灯：细蓝边 + 双层外发光（近浓 + 远大弥散）。
-   颜色走 --c-glow-* 令牌（Klein 蓝），波谷:波峰浓度 ≈ 1:1.6。 */
+/* 输入框呼吸灯：三条通道同步脉动——1px 边框的色阶、≤6px 的外溢、向内渗的柔光。
+   外溢刻意压在 6px 内：聊天页输入区容器是 overflow-y-auto，卡片下方只有 7px 留白，
+   半径一大就会被齐平裁出一条硬边（看着就是「边框阴影太粗」）。呼吸的主体放在
+   inset——光在卡片内部，既不越界也不遮挡上层内容。
+   几何只做微调、不位移，所以不会出现跳动。 */
 @keyframes breathe-blue-soft {
   0%,
   100% {
-    box-shadow:
-      0 0 0 1px var(--c-hair-line),
-      0 0 0 0 var(--c-glow-ring-idle),
-      0 0 16px 0 var(--c-glow-halo-near-idle),
-      0 0 40px 2px var(--c-glow-halo-far-idle),
-      var(--c-shadow-float);
     border-color: var(--c-glow-border-idle);
+    box-shadow:
+      0 0 4px 0 var(--c-glow-breathe-soft),
+      inset 0 0 18px -8px var(--c-glow-inset-soft);
   }
   50% {
-    box-shadow:
-      0 0 0 1px var(--c-hair-line),
-      0 0 0 0.7px var(--c-glow-ring-soft-peak),
-      0 0 36px 2px var(--c-glow-halo-near-soft-peak),
-      0 0 100px 6px var(--c-glow-halo-far-soft-peak),
-      var(--c-shadow-float);
     border-color: var(--c-glow-border-soft);
+    box-shadow:
+      0 0 6px 1px var(--c-glow-breathe),
+      inset 0 0 20px -6px var(--c-glow-inset);
   }
 }
 
 @keyframes breathe-blue-focus {
   0%,
   100% {
-    box-shadow:
-      0 0 0 1px var(--c-hair-line-hover),
-      0 0 0 0.6px var(--c-glow-ring-focus-base),
-      0 0 30px 1.5px var(--c-glow-halo-near-focus-base),
-      0 0 80px 5px var(--c-glow-halo-far-focus-base),
-      var(--c-shadow-float);
     border-color: var(--c-glow-border-focus);
+    box-shadow:
+      0 0 5px 0 var(--c-glow-breathe-soft),
+      inset 0 0 20px -8px var(--c-glow-inset-soft);
   }
   50% {
-    box-shadow:
-      0 0 0 1px var(--c-hair-line-hover),
-      0 0 0 1.1px var(--c-glow-ring-focus-peak),
-      0 0 52px 3px var(--c-glow-halo-near-focus-peak),
-      0 0 160px 10px var(--c-glow-halo-far-focus-peak),
-      var(--c-shadow-float);
     border-color: var(--c-glow-border-strong);
+    box-shadow:
+      0 0 7px 1px var(--c-glow-breathe),
+      inset 0 0 22px -6px var(--c-glow-inset);
   }
 }
 
@@ -1536,54 +1550,6 @@ button.app-card {
   box-shadow: 0 0 0 1px var(--c-ring);
 }
 
-/* 对话宽度滑块：发丝轨道 + 胶囊旋钮，颜色走主题令牌 */
-.width-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 22px;
-  background: transparent;
-  cursor: pointer;
-}
-.width-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--c-border-strong);
-}
-.width-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--c-surface-3);
-  border: 1px solid var(--c-border-strong);
-  margin-top: -10px; /* (track 2px - thumb 22px) / 2 */
-  transition: border-color .15s ease;
-}
-.width-slider:hover::-webkit-slider-thumb {
-  border-color: var(--c-accent);
-}
-.width-slider:focus-visible {
-  outline: 1px solid var(--c-ring);
-  outline-offset: 2px;
-}
-.width-slider::-moz-range-track {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--c-border-strong);
-}
-.width-slider::-moz-range-thumb {
-  width: 14px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--c-surface-3);
-  border: 1px solid var(--c-border-strong);
-}
-.width-slider:hover::-moz-range-thumb {
-  border-color: var(--c-accent);
-}
-
-
 /* 横向滑动 tab 条：隐藏滚动条但保留滑动能力 */
 .no-scrollbar {
   -ms-overflow-style: none;
@@ -1596,3 +1562,11 @@ button.app-card {
 /* ── 文件预览器容器 ──
    @file-viewer/react 使用 Shadow DOM 隔离，
    内部样式通过 ::part() / CSS tokens 定制，外部选择器不穿透。 */
+
+/* ── docx 预览（@eigenpal/docx-editor）──
+   只读预览不给「添加批注」入口：它会在页面右侧留白里浮一个 24px 空按钮，
+   既点不动也抢注意力。库没提供开关，只能按 title 收掉。 */
+.docx-preview button[title='Comment'] {
+  /* 库把这个按钮的 display 写在内联 style 上，必须 !important 才压得住 */
+  display: none !important;
+}

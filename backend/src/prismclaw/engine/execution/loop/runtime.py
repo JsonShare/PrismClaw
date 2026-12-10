@@ -12,6 +12,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.execution.checkpoint.persistence import RunSnapshot
+from prismclaw.engine.execution.control.completion import CompletionContract
+from prismclaw.engine.execution.control.kernel import CompletionState
+from prismclaw.schema.agent.task_runtime import BackgroundJobState
+
 if TYPE_CHECKING:
     from prismclaw.engine.execution.control.kernel import CompletionKernel
 
@@ -79,6 +84,8 @@ class LoopRuntime:
     # context_overflow 恢复只重试一次：True 表示已尝试过压缩恢复，
     # 再次 overflow 直接终态（避免无限压缩循环）。
     overflow_recovered: bool = False
+    # 同一 run 内并发终态收敛的互斥锁；不持久化、不新增终态状态机。
+    terminal_lock: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -115,16 +122,75 @@ def _artifact_candidates(rt: LoopRuntime) -> Callable[[], tuple[str, ...]] | Non
     scope = Scope(kind="session", root=str(session_root), prefixes=("outbox",))
     scanner = ArtifactScanner(session_root)
     baseline = scanner.scan(scope)
+    prior_writes: set[str] = set()
+    recovering = getattr(rt, "recovery", None) is not None or getattr(
+        rt.request, "confirmation_decision", None
+    )
+    if recovering:
+        task_id = rt.initial_task_spec.task_id
+        for record in getattr(rt, "evidence_ledger", ()) or ():
+            if record.task_id != task_id or record.status != "ok":
+                continue
+            for raw_path in record.wrote_paths:
+                path = Path(raw_path)
+                if not path.is_absolute():
+                    path = Path(rt.tool_workspace_path) / path
+                outbox_root = session_root / "outbox"
+                if path.is_relative_to(outbox_root):
+                    prior_writes.add(str(path))
 
     def _delta() -> tuple[str, ...]:
         root = Path(scope.root)
-        return tuple(
+        current = scanner.scan(scope)
+        changed = {
             str(root / path)
-            for path, signature in scanner.scan(scope).items()
+            for path, signature in current.items()
             if baseline.get(path) != signature
-        )
+        }
+        return tuple(dict.fromkeys([*sorted(prior_writes), *sorted(changed)]))
 
     return _delta
+
+
+def _restore_jobs(saved: object) -> dict[str, BackgroundJobState]:
+    jobs = getattr(saved, "jobs", ()) or ()
+    return {
+        job.job_id: job.model_copy(
+            update={
+                "status": "unknown" if job.status == "running" else job.status,
+                "stderr_tail": "",
+            }
+        )
+        for job in jobs
+    }
+
+
+def _restore_completion_state(
+    snapshot: RunSnapshot, task_id: str, run_id: str = ""
+) -> CompletionState:
+    """只继承同一 task/run 的完成状态；新 task 必须重新构建合同。"""
+    if snapshot.completion.task_id != task_id:
+        return CompletionState(task_id=task_id)
+    saved = snapshot.completion
+    jobs = _restore_jobs(saved) if snapshot.run_state.run_id == run_id else {}
+    if not saved.criteria:
+        return CompletionState(
+            task_id=task_id,
+            repair_used=saved.repair_used,
+            contract_resolved=saved.contract_resolved,
+            revision=saved.revision,
+            delivery_contracts=tuple(saved.delivery_contracts),
+            jobs=jobs,
+        )
+    return CompletionState(
+        task_id=task_id,
+        contract=CompletionContract(tuple(saved.criteria)),
+        repair_used=saved.repair_used,
+        contract_resolved=saved.contract_resolved,
+        revision=saved.revision,
+        delivery_contracts=tuple(saved.delivery_contracts),
+        jobs=jobs,
+    )
 
 
 def build_runtime(rt: LoopRuntime) -> LoopRuntime:
@@ -139,12 +205,10 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
     from prismclaw.engine.execution.control.artifacts import ArtifactScanner
     from prismclaw.engine.execution.control.budget import BudgetConfig, BudgetPolicy
     from prismclaw.engine.execution.control.completion import CompletionReviewer
-    from prismclaw.engine.execution.control.kernel import (
-        CompletionKernel,
-        CompletionState,
-    )
+    from prismclaw.engine.execution.control.kernel import CompletionKernel
     from prismclaw.engine.execution.projection.project import RunProjector
     from prismclaw.engine.execution.query.pre_request_pipeline import PreRequestPipeline
+    from prismclaw.infra.workspace_paths import session_dir_in
 
     if rt.pipeline is None:
         rt.pipeline = PreRequestPipeline()
@@ -152,25 +216,60 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
         rt.tool_loop_state = rt.state_machine.load_tool_loop_state()
 
     rt.completion_config = rt.deps.config.control
-    rt.completion_state = CompletionState(contract=None, contract_resolved=False)
+    rt.completion_state = _restore_completion_state(
+        rt.snapshot,
+        rt.initial_task_spec.task_id,
+        getattr(rt.request, "request_id", "") or "",
+    )
+    rt.completion_state.task_id = rt.initial_task_spec.task_id
+    rt.request.completion_state = rt.completion_state
     rt.budget_policy = BudgetPolicy(BudgetConfig.from_run_config(rt.deps.config.budget))
-    # run 时钟：started_at 是唯一真相源，每次装配都以新鲜单调时钟重置。
-    # time.monotonic 只在本进程内可比，落库后跨进程/跨重启无意义——恢复时
-    # 沿用旧值会误杀或放大量；已消耗的 steps/tool_calls 仍从 checkpoint 继承，
-    # 只有墙钟从本轮恢复点重新起算。
+    # run 墙钟：started_at 是唯一持久起点，使用 epoch 秒；hard_s 是唯一上限。
+    # 同一 run 的恢复/确认继续保留旧起点，避免重启把已消耗的墙钟清零；
+    # HITL 等待仍由 terminal._deduct_wait_time_from_budget 平移该字段。
+    # 旧版本写入的 monotonic 小值跨进程不可比，按未初始化处理。
+    from prismclaw.engine.execution.control.budget import (
+        absolute_deadline,
+        is_epoch_origin,
+    )
+
     _loop_state = rt.run_state.loop_state
-    _loop_state.started_at = float(rt.run_started)
+    if not is_epoch_origin(float(_loop_state.started_at or 0.0)):
+        _loop_state.started_at = float(rt.run_started)
+        if not is_epoch_origin(_loop_state.started_at):
+            import time as _time
+
+            _loop_state.started_at = _time.time()
     rt.run_started = _loop_state.started_at
+    if rt.tool_ctx is not None:
+        rt.tool_ctx.run_deadline_at = absolute_deadline(
+            _loop_state.started_at,
+            rt.budget_policy.config.max_seconds,
+        )
+    session_root = (
+        session_dir_in(rt.tool_workspace_path, rt.request.session_id)
+        if rt.request.session_id
+        else None
+    )
     rt.completion_kernel = CompletionKernel(
         state=rt.completion_state,
         reviewer=CompletionReviewer(
             ArtifactScanner(rt.tool_workspace_path),
             artifact_candidates=_artifact_candidates(rt),
+            session_root=session_root,
+            allow_prior_task_writes=(
+                rt.recovery is not None or rt.request.confirmation_decision == "approve"
+            ),
         ),
         budget=rt.budget_policy,
         loop_state=_loop_state,
         recovery=rt.recovery,
+        run_id=getattr(rt.request, "request_id", "") or "",
+        session_id=rt.request.session_id,
+        task_id=getattr(rt.task_runtime, "task_id", "") or "",
     )
+    if rt.tool_ctx is not None:
+        rt.tool_ctx.completion_reviewer = rt.completion_kernel.reviewer
     rt.terminal_messages = TERMINAL_MESSAGES
     rt.run_projector = RunProjector(label=getattr(rt.request, "task_id", "") or "run")
     return rt

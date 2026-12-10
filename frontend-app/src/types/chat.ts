@@ -39,6 +39,9 @@ export interface Message {
   role: 'user' | 'assistant' | 'system' | 'error'
   content: string | ContentBlock[]
   timestamp: number
+  seq?: number
+  turnOrder?: number
+  projectionTombstone?: boolean
   metadata?: MessageMetadata
   timeline?: TimelineNode[]
   /**
@@ -91,8 +94,15 @@ export interface MessageMetadata {
   referenceSources?: ReferenceSource[]
   outputFiles?: string[]
   interrupted?: boolean
+  /** 完成内核持久化的交付失败；null 用于在后续裁决中清除旧失败。 */
+  deliveryError?: DeliveryError | null
   /** 回答结束后后端经 event:questions 下发的引导问题（至多 3 条，不持久化） */
   followupQuestions?: string[]
+}
+
+export interface DeliveryError {
+  decisionId: string
+  message: string
 }
 
 export interface QuestionOption {
@@ -197,7 +207,6 @@ export interface WSServerChatDone {
   type: 'chat.done'
   conversation_id: string
   data: {
-    final_message: Message | string
     message_id?: string
     aborted?: boolean
     usage?: { input?: number; output?: number; cache_read?: number }
@@ -262,7 +271,8 @@ export interface WSServerPing {
 
 export interface WSServerError {
   type: 'error'
-  data: { code?: string; message: string }
+  conversation_id?: string | null
+  data: { code?: string; message: string; review_decision_id?: string }
 }
 
 /** executing 期心跳：仅刷新前端看门狗静默计时，不携带数据（broadcaster 每 15s 推一帧）。 */

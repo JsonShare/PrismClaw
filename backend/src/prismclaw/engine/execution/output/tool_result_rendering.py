@@ -9,7 +9,6 @@ from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.content.compaction import CompactionArtifact
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.subagent import SubagentResultEnvelope
-from prismclaw.schema.shared.model_path import to_model_path
 
 # Structural keys that identify a legacy subagent envelope serialized as plain
 # tool-result text. Every envelope field is optional, so validating arbitrary
@@ -18,6 +17,7 @@ from prismclaw.schema.shared.model_path import to_model_path
 # "[subagent_result]" block. Require at least one envelope-specific key.
 _SUBAGENT_ENVELOPE_KEYS = frozenset(
     {
+        "handoff",
         "findings",
         "evidence",
         "decisions",
@@ -72,7 +72,10 @@ def _render_subagent_envelope_handover(result: ToolResult) -> str:
         return ""
     blocks: list[str] = []
     if envelope.result_envelope is not None:
-        blocks.append(_render_subagent_result_handover(envelope.result_envelope))
+        locator = _child_artifact_locator(envelope.child_session_id)
+        blocks.append(
+            _render_subagent_result_handover(envelope.result_envelope, artifact_locator=locator)
+        )
     return "\n\n".join(block for block in blocks if block).strip()
 
 
@@ -152,31 +155,29 @@ def _render_extract_evidence_sidecar(result: ToolResult) -> str:
     return "\n".join(lines)
 
 
-def _render_subagent_result_handover(envelope: SubagentResultEnvelope) -> str:
-    lines = ["[subagent_result]", "summary:", envelope.summary.strip() or "(empty)"]
-    for name, values in (
-        ("findings", envelope.findings),
-        ("decisions", envelope.decisions),
-        ("open_questions", envelope.open_questions),
-        ("artifact_refs", envelope.artifact_refs),
-        ("recommended_next_actions", envelope.recommended_next_actions),
-    ):
-        if not values:
-            continue
-        lines.append(f"{name}:")
-        for value in values:
-            lines.append(f"- {value}")
-    if envelope.evidence:
-        lines.append("evidence:")
-        for ev in envelope.evidence:
-            ev_line = f"- [{ev.confidence}] {ev.source_type}: {to_model_path(ev.source_path)}"
-            if ev.source_location:
-                ev_line += f" ({ev.source_location})"
-            # 领域扩展（泛化渲染，保留域名前缀避免歧义）
-            for key, value in ev.domain_extensions.items():
-                ev_line += f" [{key}={value}]"
-            lines.append(ev_line)
-    if envelope.confidence_assessment:
-        lines.append(f"confidence: {envelope.confidence_assessment}")
-    lines.append("[/subagent_result]")
-    return "\n".join(lines)
+def _child_artifact_locator(child_session_id: str | None) -> str:
+    """Render-time locator derived from trusted runtime identity."""
+    sid = (child_session_id or "").strip()
+    if not sid:
+        return ""
+    from prismclaw.infra.workspace_paths import session_dir_name
+
+    return (
+        "[child_artifact_locator] "
+        f"child_session_id={sid}; 成员所称 outbox/<相对文件名> 在父会话中应使用只读路径 "
+        f"sessions/{session_dir_name(sid)}/outbox/<相对文件名>；"
+        "不要在父会话 outbox 中寻找或写入成员文件；"
+        "仅在摘要缺少必要字段时定向补读，tool_results/ 不是 outbox 交付物。"
+    )
+
+
+def _render_subagent_result_handover(
+    envelope: SubagentResultEnvelope,
+    *,
+    artifact_locator: str = "",
+) -> str:
+    from prismclaw.engine.subagent.core.contract import (
+        render_result_envelope_handover,
+    )
+
+    return render_result_envelope_handover(envelope, artifact_locator=artifact_locator or None)

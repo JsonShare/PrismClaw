@@ -35,6 +35,25 @@ ORDER BY updated_at DESC
 """
 
 
+def _jsonb_safe(value: object) -> object:
+    """把 NUL 转成可见的 ``\\u0000`` 字面标记，供 PostgreSQL jsonb 存储。
+
+    ``json.dumps(ensure_ascii=True)`` 会把真实 NUL 写成 JSON 转义 ``\\u0000``，
+    但 jsonb 仍拒绝该转义。先替换为带反斜线的普通文本后，序列化结果为
+    ``\\\\u0000``；读取后保留可见标记，不还原为数据库不接受的真实 NUL。
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "\\u0000")
+    if isinstance(value, dict):
+        return {
+            _jsonb_safe(key) if isinstance(key, str) else key: _jsonb_safe(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_jsonb_safe(item) for item in value]
+    return value
+
+
 class PostgresRunSnapshotStore:
     def __init__(
         self,
@@ -55,7 +74,7 @@ class PostgresRunSnapshotStore:
         if not run_id or not session_id:
             return
         now_ms = float(snapshot.created_at_epoch_ms) / 1000.0
-        payload = json.dumps(snapshot.model_dump(mode="json"), ensure_ascii=True)
+        payload = json.dumps(_jsonb_safe(snapshot.model_dump(mode="json")), ensure_ascii=True)
         async with self._session_factory() as session:
             await session.execute(
                 text(_UPSERT),

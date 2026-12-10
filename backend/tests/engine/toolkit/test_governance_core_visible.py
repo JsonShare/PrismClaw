@@ -1,10 +1,5 @@
-"""DeferredToolReducer 的核心可见集（tools.core_visible_only flag）语义。
-
-锁定 pi 式渐进披露契约：
-- flag 关闭：非核心、非 deferred 工具照常可见（默认路径零变化）；
-- flag 开启：核心集外工具不可见不可直调，但仍 searchable（可发现）；
-- 被发现（discovered_tools）的工具下一轮恢复可见可调；
-- 显式 allowed_tools 白名单优先于核心集隐藏（subagent 分派不受影响）。
+"""
+DeferredToolReducer 的核心可见集（tools.core_visible_only flag）语义。
 """
 
 from __future__ import annotations

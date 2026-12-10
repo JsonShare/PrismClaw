@@ -10,12 +10,16 @@
 
 from __future__ import annotations
 
+import base64
+import io
 from pathlib import Path
 
 import pytest
+from docx import Document
 
 from prismclaw.engine.execution.request import attachments as attachments_mod
-from prismclaw.schema.agent.data_types import FileBlock, ImageBlock, TextBlock
+from prismclaw.engine.toolkit.file.workspace import attachment_tool_path
+from prismclaw.schema.agent.data_types import AttachmentRef, FileBlock, ImageBlock, TextBlock
 
 # 完整性断言词：任何通道都不得对附件内容使用这些表述。
 _COMPLETENESS_MARKERS = ("完整", "全部", "所有", "complete", "all of", "everything")
@@ -60,6 +64,7 @@ def _route(
     raw: list[object],
     budget: object = None,
     session_id: str = "",
+    referenced_files: list[str] | None = None,
 ) -> attachments_mod.AttachmentRoutingDecision:
     return attachments_mod.route_attachments_for_turn(
         user_message=message,
@@ -67,6 +72,7 @@ def _route(
         workspace_path=workspace,
         context_budget=budget,
         session_id=session_id,
+        referenced_files=referenced_files or (),
     )
 
 
@@ -258,13 +264,16 @@ def test_file_refs_include_ref_id_and_optional_refs_path(tmp_path: Path) -> None
         "name": "合同.docx",
     }]
 
-    decision = _route(workspace, "审查", raw)
+    decision = _route(workspace, "审查", raw, session_id="s1")
 
     assert len(decision.references) == 1
     ref = decision.references[0]
     assert ref.ref_id.startswith("att_")
-    assert ref.kind == "reference"
-    assert ref.model_path == "inbox/.refs/合同.docx"
+    assert ref.path == "sessions/s1/inbox/.refs/合同.docx"
+    session_root = workspace / "sessions" / "s1"
+    assert attachment_tool_path(ref, workspace, session_root) == (
+        "inbox/.refs/合同.docx"
+    )
     assert ref.name == "合同.docx"
     assert ref.ref_id in (decision.attachment_guidance or "")
     assert "不要主动 `ls inbox/.refs`" in (decision.attachment_guidance or "")
@@ -283,7 +292,316 @@ def test_cross_session_ref_keeps_physical_session_path(tmp_path: Path) -> None:
 
     decision = _route(workspace, "审查", raw, session_id="s1")
 
-    assert decision.references[0].model_path == "sessions/s2/inbox/合同.docx"
+    assert decision.references[0].path == "sessions/s2/inbox/合同.docx"
+    assert attachment_tool_path(
+        decision.references[0], workspace, workspace / "sessions" / "s1"
+    ) == "sessions/s2/inbox/合同.docx"
+
+
+def test_referenced_files_merge_with_uploads_by_canonical_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    inbox = workspace / "sessions" / "s1" / "inbox"
+    inbox.mkdir(parents=True)
+    (inbox / "a.md").write_text("a", encoding="utf-8")
+    (workspace / "project.md").write_text("p", encoding="utf-8")
+    docs = workspace / "docs"
+    docs.mkdir()
+    (docs / "guide.md").write_text("guide", encoding="utf-8")
+
+    decision = _route(
+        workspace, "审查",
+        [{"type": "file", "path": "sessions/s1/inbox/a.md", "name": "a.md"}],
+        session_id="s1",
+        referenced_files=[
+            "sessions/s1/inbox/a.md", "project.md", "docs/guide.md", "missing.md",
+        ],
+    )
+
+    assert [ref.path for ref in decision.references] == [
+        "sessions/s1/inbox/a.md", "project.md", "docs/guide.md",
+    ]
+    session_root = workspace / "sessions" / "s1"
+    assert [
+        attachment_tool_path(ref, workspace, session_root)
+        for ref in decision.references
+    ] == ["inbox/a.md", "project/project.md", "project/docs/guide.md"]
+    assert len({ref.ref_id for ref in decision.references}) == 3
+
+
+def test_attachment_paths_are_physical_not_model_virtual_prefixes(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    physical_project = workspace / "project"
+    physical_project.mkdir(parents=True)
+    (physical_project / "notes.md").write_text("physical", encoding="utf-8")
+    (workspace / "notes.md").write_text("wrong", encoding="utf-8")
+
+    decision = _route(
+        workspace,
+        "审查",
+        [{"type": "file", "path": "project/notes.md", "name": "notes.md"}],
+        session_id="s1",
+        referenced_files=["inbox/a.md", "/tmp/outside.md", "../secret.md"],
+    )
+
+    assert [ref.path for ref in decision.references] == ["project/notes.md"]
+    assert decision.references[0].name == "notes.md"
+    guidance = decision.attachment_guidance or ""
+    assert "project/project/notes.md" in guidance
+
+
+def test_root_refs_remain_visible_after_session_creation(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    root_refs = workspace / ".refs"
+    root_refs.mkdir(parents=True)
+    (root_refs / "root.md").write_text("root", encoding="utf-8")
+    decision = _route(
+        workspace, "审查", [], session_id="s1", referenced_files=[".refs/root.md"]
+    )
+    assert [ref.path for ref in decision.references] == [".refs/root.md"]
+    assert decision.attachment_guidance is not None
+    assert "att_" in decision.attachment_guidance
+
+
+def test_cross_session_preview_does_not_write_source_session(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    other = workspace / "sessions" / "s2" / "inbox"
+    other.mkdir(parents=True)
+    document = Document()
+    document.add_paragraph("跨会话合同正文")
+    image = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg"
+        "YGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=="
+    )
+    image_path = tmp_path / "pixel.png"
+    image_path.write_bytes(image)
+    document.add_picture(str(image_path))
+    source = other / "合同.docx"
+    output = io.BytesIO()
+    document.save(output)
+    source.write_bytes(output.getvalue())
+    before = sorted(p.relative_to(other.parent).as_posix() for p in other.parent.rglob("*"))
+
+    decision = _route(
+        workspace,
+        "预览",
+        [{"type": "file", "path": source.relative_to(workspace).as_posix()}],
+        session_id="s1",
+    )
+
+    assert "跨会话合同正文" in _flat(decision.llm_content)
+    after = sorted(p.relative_to(other.parent).as_posix() for p in other.parent.rglob("*"))
+    assert after == before
+    assert decision.references[0].path == "sessions/s2/inbox/合同.docx"
+
+
+def test_markdown_outside_image_does_not_fail_whole_attachment(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    docs = workspace / "docs"
+    docs.mkdir(parents=True)
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(b"not-a-real-png")
+    source = docs / "a.md"
+    source.write_text("![外部图片](../../outside.png)\n\n正文仍应保留", encoding="utf-8")
+
+    decision = _route(
+        workspace,
+        "预览",
+        [{"type": "file", "path": "docs/a.md", "name": "a.md"}],
+        session_id="s1",
+    )
+
+    llm = _flat(decision.llm_content)
+    assert "正文仍应保留" in llm
+    assert "outside.png" not in llm
+    assert "图片 0 张" not in llm
+    assert "图片 1 张" not in llm
+    assert decision.downgraded_image_count == 0
+    assert decision.references[0].path == "docs/a.md"
+
+
+def test_project_docx_embedded_image_uses_readable_work_cache_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    project = workspace / "project"
+    project.mkdir(parents=True)
+    document = Document()
+    document.add_paragraph("带图合同")
+    image_path = tmp_path / "pixel.png"
+    image_path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg"
+        "YGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=="
+    ))
+    document.add_picture(str(image_path))
+    source = project / "contract.docx"
+    output = io.BytesIO()
+    document.save(output)
+    source.write_bytes(output.getvalue())
+
+    decision = _route(
+        workspace,
+        "预览",
+        [{"type": "file", "path": "project/contract.docx", "name": "contract.docx"}],
+        session_id="s1",
+    )
+
+    llm = _flat(decision.llm_content)
+    assert "project/.work/cache/extracted/" in llm
+    assert "(.work/cache/extracted/" not in llm
+
+
+def test_cross_session_unextracted_file_keeps_physical_tool_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    other = workspace / "sessions" / "s2" / "inbox"
+    other.mkdir(parents=True)
+    (other / "same.xyz").write_bytes(b"binary")
+
+    decision = _route(
+        workspace,
+        "读取",
+        [{"type": "file", "path": "sessions/s2/inbox/same.xyz", "name": "same.xyz"}],
+        session_id="s1",
+    )
+
+    llm = _flat(decision.llm_content)
+    assert "sessions/s2/inbox/same.xyz" in llm
+    assert "File inbox/same.xyz" not in llm
+
+
+def test_attachment_manifest_round_trip_and_restore_failures(tmp_path: Path) -> None:
+    from prismclaw.engine.execution.request.attachments import (
+        AttachmentRestoreError,
+        build_attachment_manifest,
+        restore_attachment_refs,
+    )
+
+    source = tmp_path / "sessions" / "s1" / "inbox" / "合同.md"
+    source.parent.mkdir(parents=True)
+    source.write_text("原始内容", encoding="utf-8")
+    refs = (AttachmentRef(ref_id="att_old", path="sessions/s1/inbox/合同.md"),)
+    manifest = build_attachment_manifest(refs, tmp_path)
+    session_root = tmp_path / "sessions" / "s1"
+
+    restored = restore_attachment_refs(
+        manifest, workspace_path=tmp_path, session_root=session_root
+    )
+    assert restored[0].ref_id != "att_old"
+    assert restored[0].path == refs[0].path
+
+    source.write_text("已变更", encoding="utf-8")
+    with pytest.raises(AttachmentRestoreError) as changed:
+        restore_attachment_refs(
+            manifest, workspace_path=tmp_path, session_root=session_root
+        )
+    assert changed.value.code == "attachment_changed"
+
+    source.unlink()
+    with pytest.raises(AttachmentRestoreError) as missing:
+        restore_attachment_refs(
+            manifest, workspace_path=tmp_path, session_root=session_root
+        )
+    assert missing.value.code == "attachment_missing"
+
+
+def test_restore_selects_spec_by_task_not_global_latest() -> None:
+    from prismclaw.engine.execution.loop.ownership import _restore_task_spec_from_tree
+    from prismclaw.schema.agent.task_types import TaskSpec
+    from prismclaw.schema.session.types import CustomEntry, SessionHeader, SessionTree
+
+    tree = SessionTree(header=SessionHeader(id="s1", workspace_id="w", agent_id="a"))
+    for task_id, message in (("t1", "first"), ("t2", "second")):
+        spec = TaskSpec(
+            task_id=task_id, session_id="s1", goal=message,
+            source_message=message, attachment_refs=[],
+            designated_skills=[], delivery_contracts=[],
+        )
+        entry = CustomEntry(
+            id=f"e-{task_id}",
+            parent_id=tree.leaf_id,
+            timestamp="2026-01-01T00:00:00Z",
+            custom_type="task_spec_snapshot",
+            data=spec.model_dump(mode="json"),
+        )
+        tree.entries[entry.id] = entry
+        tree.order.append(entry.id)
+        tree.leaf_id = entry.id
+
+    assert _restore_task_spec_from_tree(tree, "t1").source_message == "first"
+    assert _restore_task_spec_from_tree(tree, "missing") is None
+
+
+def test_restore_rejects_corrupt_task_spec_instead_of_falling_back() -> None:
+    import pytest
+
+    from prismclaw.engine.execution.loop.ownership import _restore_task_spec_from_tree
+    from prismclaw.schema.agent.task_types import TaskSpec
+    from prismclaw.schema.session.types import CustomEntry, SessionHeader, SessionTree
+
+    tree = SessionTree(header=SessionHeader(id="s1", workspace_id="w", agent_id="a"))
+    valid = TaskSpec(
+        task_id="t1",
+        session_id="s1",
+        goal="review",
+        attachment_refs=[],
+        designated_skills=[],
+        delivery_contracts=["contract-review"],
+    )
+    old_entry = CustomEntry(
+        id="e-old",
+        parent_id=tree.leaf_id,
+        timestamp="2026-01-01T00:00:00Z",
+        custom_type="task_spec_snapshot",
+        data=valid.model_dump(mode="json"),
+    )
+    tree.entries[old_entry.id] = old_entry
+    tree.order.append(old_entry.id)
+    tree.leaf_id = old_entry.id
+    corrupt_entry = CustomEntry(
+        id="e-corrupt",
+        parent_id=tree.leaf_id,
+        timestamp="2026-01-02T00:00:00Z",
+        custom_type="task_spec_snapshot",
+        data={**valid.model_dump(mode="json"), "delivery_contracts": None},
+    )
+    tree.entries[corrupt_entry.id] = corrupt_entry
+    tree.order.append(corrupt_entry.id)
+    tree.leaf_id = corrupt_entry.id
+
+    with pytest.raises(ValueError, match="e-corrupt"):
+        _restore_task_spec_from_tree(tree, "t1")
+    assert tree.header.id == "s1"
+
+
+def test_task_spec_display_projection_skips_corrupt_event() -> None:
+    from prismclaw.schema.session.projection import SessionProjectionEngine
+    from prismclaw.schema.session.types import CustomEntry, SessionHeader, SessionTree
+
+    tree = SessionTree(header=SessionHeader(id="s1", workspace_id="w", agent_id="a"))
+    corrupt = CustomEntry(
+        id="e-corrupt",
+        parent_id=None,
+        timestamp="2026-01-02T00:00:00Z",
+        custom_type="task_spec_snapshot",
+        data={"task_id": "t1", "delivery_contracts": None},
+    )
+    tree.entries[corrupt.id] = corrupt
+    tree.leaf_id = corrupt.id
+
+    projection = SessionProjectionEngine(tree).task
+    assert projection.get_task_specs() == []
+    assert projection.get_latest_task_spec() is None
+    with pytest.raises(ValueError, match="e-corrupt"):
+        projection.get_task_specs(strict=True)
+
+
+def test_referenced_outbox_file_is_not_an_attachment_ref(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    outbox = workspace / "sessions" / "s1" / "outbox"
+    outbox.mkdir(parents=True)
+    (outbox / "result.docx").write_bytes(b"x")
+    decision = _route(
+        workspace, "看下交付物", [], session_id="s1",
+        referenced_files=["sessions/s1/outbox/result.docx"],
+    )
+    assert decision.references == ()
 
 
 def test_workspace_escaping_paths_are_dropped(tmp_path: Path) -> None:

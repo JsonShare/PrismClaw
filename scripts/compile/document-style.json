@@ -66,24 +66,14 @@
       "align": "justify"
     },
     "h3": {
-      "word_latin": "Times New Roman",
-      "word_cjk": "SimHei",
-      "css_stack": [
-        "Times New Roman",
-        "SimHei",
-        "Heiti SC",
-        "PingFang SC",
-        "Microsoft YaHei",
-        "sans-serif"
-      ],
-      "size_pt": 14,
-      "align": "justify"
+      "size_pt": 14
     }
   },
   "lists": {
     "ordered_marker": "chinese_legal",
     "indent_pt": 28,
-    "hanging_pt": 18
+    "hanging_pt": 18,
+    "level_indent_pt": 14
   },
   "table": {
     "style": "none",

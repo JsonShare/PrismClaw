@@ -471,12 +471,9 @@ export default function PrismDocPanel(props: PrismDocPanelProps) {
   }, [props.docId, props.sessionId, props.token, settleDraft])
 
   // ── 导出（§9）──
-  // 参考 zt-tiptap-export-word 的块级保真意识（只处理正文块、空块保留、
-  // 嵌套块不重复），但不把浏览器 DOM 当真相源：Tiptap DOM 可能正停在
-  // 防抖末态、commit 失败末态或 Diff Mode 的 reviewContent。
-  // 因此先把当前末态提交成服务端 HEAD，再用 docId 让服务端统一转换。
+  // 先把当前编辑末态提交成服务端 HEAD，再由服务端读取结构化内容导出；
+  // 不把可能停在防抖、提交失败或审阅差异视图的浏览器 DOM 当内容源。
   const doExport = useCallback(async () => {
-    const format = 'docx'
     const current = stateRef.current
     if (current.view !== 'document') return
     const gen = generation.current
@@ -494,9 +491,9 @@ export default function PrismDocPanel(props: PrismDocPanelProps) {
         return
       }
 
-      const result = await exportDocument(props.token, props.sessionId, props.docId, format)
+      const result = await exportDocument(props.token, props.sessionId, props.docId)
       if (generation.current !== gen || stateRef.current.view !== 'document') return
-      downloadBlob(result.blob, `${stateRef.current.title}.${format}`)
+      downloadBlob(result.blob, `${stateRef.current.title}.docx`)
       dispatch({ type: 'export', status: 'done', degraded: result.degraded })
     } catch (e) {
       dispatch({

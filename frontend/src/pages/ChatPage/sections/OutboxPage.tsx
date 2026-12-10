@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from 'react'
-import { ChevronDown, Search, Layers, HardDrive, Clock, MoreHorizontal, Download, Trash2 } from 'lucide-react'
+import { ChevronDown, Search, Layers, HardDrive, Clock, MoreHorizontal, Download, FileDown, Trash2 } from 'lucide-react'
 import { FolderIcon } from '../../../components/icons/SystemIcons'
 import FileIcon from '../../../components/file/FileIcon'
 import { FilePreviewWithReview } from '../../../components/file/FilePreviewWithReview'
@@ -15,6 +15,29 @@ import {
   type OutputSortKey,
 } from '../../../lib/file/outputFiles'
 import { apiUrl } from '../../../lib/system-adapter'
+import { exportDocument, findDocumentBySource } from '../../../lib/chat/prismDocApi'
+import PrismDocPanel from '../../../components/file/docEditor/PrismDocPanel'
+import { PRISMDOC_EXTENSION } from '../../../types/document'
+
+const PDOC_EXT = PRISMDOC_EXTENSION.replace(/^\./, '')
+
+/** outbox 内相对路径：与后端 ``PrismDoc.sourcePath`` 同口径（预览 / 导出的反查键）。 */
+function outboxRelOf(relPath: string): string | null {
+  const marker = '/outbox/'
+  const i = relPath.indexOf(marker)
+  return i < 0 ? null : relPath.slice(i + marker.length)
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 
 interface OutboxPageProps {
   token?: string | null
@@ -199,6 +222,29 @@ export default function OutboxPage({ token, onSelectSession: _onSelectSession }:
     }
   }
 
+  /**
+   * .pdoc 的「下载」给的是结构化原件（.pdoc 是 Markdown 源码），
+   * 与右栏一致再提供一条「导出 Word」：先按 outbox 路径反查文稿实体，
+   * 再用文稿导出端点拿真 OOXML，而不是把 Markdown 改名成 .docx。
+   */
+  const handleExportWord = async (f: OutputFile) => {
+    setOpenMenuKey(null)
+    const sessionId = f.source_session_id
+    const outboxRel = outboxRelOf(f.rel_path)
+    if (!sessionId || !outboxRel) {
+      setError(`「${f.name}」没有关联任务，无法导出 Word`)
+      return
+    }
+    try {
+      const { doc } = await findDocumentBySource(token ?? null, sessionId, outboxRel)
+      const result = await exportDocument(token ?? null, sessionId, doc.id)
+      saveBlob(result.blob, `${doc.title || f.name}.docx`)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? `导出 Word 失败：${e.message}` : '导出 Word 失败')
+    }
+  }
+
   const currentSortOption = SORT_OPTIONS.find((o) => o.value === sortKey) || SORT_OPTIONS[0]
 
   const rowKey = (f: OutputFile) => `${f.workspace_id}/${f.rel_path}`
@@ -251,6 +297,18 @@ export default function OutboxPage({ token, onSelectSession: _onSelectSession }:
           </button>
           {isMenuOpen && (
             <div className="overlay-panel absolute right-0 top-full mt-1 z-20 min-w-[120px] py-1 rounded-[var(--radius-card)]">
+              {f.ext.toLowerCase() === PDOC_EXT && f.source_session_id && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void handleExportWord(f)
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-[length:var(--fs-md)] text-[var(--c-text)] hover:bg-[var(--c-surface-2)] transition-colors"
+                >
+                  <FileDown size={14} />
+                  <span>导出 Word</span>
+                </button>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation()
@@ -320,7 +378,7 @@ export default function OutboxPage({ token, onSelectSession: _onSelectSession }:
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="appearance-none h-9 pl-3 pr-8 rounded-[var(--radius-control)] border border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text)] text-[length:var(--fs-md)] cursor-pointer hover:border-[var(--c-border-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]/20 focus:border-[var(--c-accent)]/60 transition-colors"
+              className="appearance-none h-9 pl-3 pr-8 rounded-[var(--radius-control)] border border-[var(--c-border)] bg-transparent text-[var(--c-text)] text-[length:var(--fs-md)] cursor-pointer hover:border-[var(--c-border-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]/20 focus:border-[var(--c-accent)]/60 transition-colors"
             >
               {OUTPUT_TYPE_FILTERS.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -340,7 +398,7 @@ export default function OutboxPage({ token, onSelectSession: _onSelectSession }:
               <select
                 value={sortKey}
                 onChange={(e) => setSortKey(e.target.value as OutputSortKey)}
-                className="appearance-none h-9 pl-8 pr-8 rounded-[var(--radius-control)] border border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text)] text-[length:var(--fs-md)] cursor-pointer hover:border-[var(--c-border-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]/20 focus:border-[var(--c-accent)]/60 transition-colors"
+                className="appearance-none h-9 pl-8 pr-8 rounded-[var(--radius-control)] border border-[var(--c-border)] bg-transparent text-[var(--c-text)] text-[length:var(--fs-md)] cursor-pointer hover:border-[var(--c-border-strong)] focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]/20 focus:border-[var(--c-accent)]/60 transition-colors"
               >
                 {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -446,9 +504,44 @@ function PreviewModal({
   token?: string | null
   onClose: () => void
 }) {
+  const isPdoc = (file.ext || '').toLowerCase() === PDOC_EXT
+  const sessionId = file.source_session_id
+  const outboxRel = outboxRelOf(file.rel_path)
+
+  /**
+   * .pdoc 有两条通道，和右栏保持同一裁决：
+   * 1. 能反查到文稿实体 → 挂 PrismDocPanel（结构化预览 + 与右栏同一套导出 Word）；
+   * 2. 反查不到（旧文件 / 文稿已归档 / 缺会话） → 退回只读 Markdown 渲染，
+   *    不把 .pdoc 当无类型二进制丢给用户，也不假装能导出。
+   */
+  const [docId, setDocId] = useState<string | null>(null)
+  const [lookup, setLookup] = useState<'pending' | 'hit' | 'miss'>(isPdoc ? 'pending' : 'miss')
   const [blob, setBlob] = useState<Blob | null>(null)
 
   useEffect(() => {
+    if (!isPdoc) return
+    if (!sessionId || !outboxRel) {
+      setLookup('miss')
+      return
+    }
+    let cancelled = false
+    setLookup('pending')
+    findDocumentBySource(token ?? null, sessionId, outboxRel)
+      .then((res) => {
+        if (cancelled) return
+        setDocId(res.doc.id)
+        setLookup('hit')
+      })
+      .catch(() => {
+        if (!cancelled) setLookup('miss')
+      })
+    return () => { cancelled = true }
+  }, [isPdoc, sessionId, outboxRel, token])
+
+  // 命中文稿实体时正文由面板自己 GET 结构化 JSON，不需要再拉一份 Markdown 原文。
+  const needRaw = !isPdoc || lookup === 'miss'
+  useEffect(() => {
+    if (!needRaw) return
     let cancelled = false
     const headers: Record<string, string> = {}
     if (token) {
@@ -466,7 +559,46 @@ function PreviewModal({
         if (!cancelled) setBlob(null)
       })
     return () => { cancelled = true }
-  }, [file, token])
+  }, [needRaw, file.workspace_id, file.rel_path, token])
+
+  // .pdoc 兜底渲染复用既有 Markdown 管线：只换文件名，不进 FilePreview 里加分支。
+  const previewName = isPdoc ? file.name.replace(/\.pdoc$/i, '.md') : file.name
+
+  const body = (() => {
+    if (isPdoc && docId && sessionId) {
+      return (
+        <PrismDocPanel
+          token={token ?? null}
+          sessionId={sessionId}
+          docId={docId}
+          onClose={onClose}
+        />
+      )
+    }
+    if (isPdoc && lookup === 'pending') {
+      return (
+        <div className="flex-1 min-h-0 flex items-center justify-center text-[var(--c-text-tertiary)] text-[length:var(--fs-sm)]">
+          正在载入文稿…
+        </div>
+      )
+    }
+    if (blob) {
+      return (
+        <FilePreviewWithReview
+          file={blob}
+          fileName={previewName}
+          token={token ?? undefined}
+          onClose={onClose}
+          className="w-full h-full"
+        />
+      )
+    }
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center text-[var(--c-text-tertiary)] text-[length:var(--fs-sm)]">
+        加载中…
+      </div>
+    )
+  })()
 
   return (
     <div
@@ -480,19 +612,7 @@ function PreviewModal({
         className="overlay-panel w-full max-w-4xl h-[85vh] flex flex-col rounded-[var(--radius-card)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {blob ? (
-          <FilePreviewWithReview
-            file={blob}
-            fileName={file.name}
-            token={token ?? undefined}
-            onClose={onClose}
-            className="w-full h-full"
-          />
-        ) : (
-          <div className="flex-1 min-h-0 flex items-center justify-center text-[var(--c-text-tertiary)] text-[length:var(--fs-sm)]">
-            加载中…
-          </div>
-        )}
+        {body}
       </div>
     </div>
   )

@@ -425,20 +425,19 @@ class CompactionConfig(BaseModel):
 
 
 class CompletionControlConfig(BaseModel):
-    """完成控制内核的修复额度。
+    """后台交付对账配置；修复与预算策略由内核统一派生。"""
 
-    轮次 / 墙钟上限不在这里：它们由 ``agent.budget`` 解析，
-    由 ``BudgetPolicy`` 统一读取。
-    修复额度属于「完成要求」，因此挂在契约上、由本配置给出上限。
-    """
-
-    max_repairs: int = Field(
-        default=1,
+    job_settle_seconds: float = Field(
+        default=5.0,
         ge=0,
-        description=(
-            "完成契约的修复额度：模型停止但准则未满足时，最多注入几次"
-            "修复驱动。用尽后判定 blocked_no_progress 并终止。"
-        ),
+        le=30,
+        description="模型停手时等待已观察后台写入收尾的上限；0 表示只查询一次。",
+    )
+    job_query_timeout_seconds: float = Field(
+        default=2.0,
+        ge=0.1,
+        le=10,
+        description="单次 runtime job 状态查询/确认的超时。",
     )
 
 
@@ -494,8 +493,6 @@ class SubcapsSettings(BaseModel):
     max_constraints: int = Field(4, ge=0)
     # 压缩后文件重注入：单文件 token 预算（全局 = 本值 × compaction.reinject_max_files，不另设键）
     reinject_file_tokens: int = Field(3200, ge=0)
-    # 技能 preload 注入 token 上限
-    skill_preload: int = Field(7500, ge=0)
 
 
 class ContextBudgetConfig(BaseModel):

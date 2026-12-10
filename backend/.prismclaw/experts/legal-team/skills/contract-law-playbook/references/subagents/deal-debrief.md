@@ -1,7 +1,7 @@
 ---
 name: deal-debrief
 description: 汇总近期签署的含有剧本偏差的协议，并在律师记忆尚新时提示其记录背景（由主 Agent 按需调用，可通过 schedule 工具定时触发）。触发短语："deal debrief"、"log deviations"、"debrief last week's deals"、"what did we sign this week"。
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 交易复盘 Agent

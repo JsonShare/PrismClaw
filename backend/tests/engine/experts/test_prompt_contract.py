@@ -23,13 +23,40 @@ def _agent_prompt_files() -> list[Path]:
 
 
 def test_team_leads_declare_the_real_dispatch_contract() -> None:
-    """Lead prompts must instruct sub_agent dispatch with {agent_name, task} elements."""
-    leads = sorted(EXPERTS_ROOT.glob("*/agents/*-lead.md"))
-    assert len(leads) == 3
+    """Lead prompts must describe real sub_agent element fields."""
+    import json
+
+    expected_leads = {
+        json.loads(manifest.read_text(encoding="utf-8"))["agentName"]
+        for manifest in EXPERTS_ROOT.glob("*/.plugin/plugin.json")
+        if json.loads(manifest.read_text(encoding="utf-8")).get("expertType") == "team"
+    }
+    leads = sorted(
+        path for path in EXPERTS_ROOT.glob("*/agents/*.md")
+        if path.stem in expected_leads
+    )
+    assert {path.stem for path in leads} == expected_leads
     for md in leads:
         text = md.read_text(encoding="utf-8")
         assert "用 `sub_agent` 派发" in text, f"{md}: missing sub_agent dispatch instruction"
-        assert "{agent_name, task}" in text, f"{md}: missing agents element shape"
+        assert "agent_name" in text and "task" in text, f"{md}: missing agents element fields"
+
+    lead_paths = {path.stem: path for path in leads}
+    for lead in (
+        "legal-team-lead", "consultation-lead", "diligence-lead", "dispute-lead"
+    ):
+        text = lead_paths[lead].read_text(encoding="utf-8")
+        assert "{agent_name, purpose, task}" in text, f"{lead}: missing stable purpose contract"
+
+
+def test_contract_review_skill_is_not_activated_without_source_text() -> None:
+    agent = (EXPERTS_ROOT / "contract-law/agents/contract-law.md").read_text(encoding="utf-8")
+    skill = (
+        EXPERTS_ROOT / "contract-law/skills/commercial-review-workflow/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "没有可审查的合同正文/附件时，不激活" in agent
+    assert "没有合同正文时不得激活本技能" in skill
+    assert "不适用“审查意见书始终产出”的交付契约" in agent
 
 
 def test_expert_agents_do_not_reference_unavailable_tools() -> None:

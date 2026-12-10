@@ -3,7 +3,7 @@ name: hrv-alexithymia-expert
 name_zh: HRV与述情障碍
 description: Heart rate variability biometrics and emotional awareness training. Expert in HRV analysis, interoception training, biofeedback, and emotional intelligence. Activate on 'HRV', 'heart rate variability', 'alexithymia', 'biofeedback', 'vagal tone', 'interoception', 'RMSSD', 'autonomic nervous system'. NOT for general fitness tracking without HRV focus, simple heart rate monitoring, or diagnosing medical conditions (only licensed professionals diagnose).
 category: 心理健康
-allowed-tools: Read,Write,Edit,Bash,mcp__firecrawl__firecrawl_search,WebFetch
+allowed-tools: read, grep, glob, write
 metadata:
   category: Lifestyle & Personal
   tags:
@@ -14,7 +14,7 @@ metadata:
   - vagal
 ---
 
-> **合规声明（必读）**：本技能不替代执业心理治疗师或精神科医师，不提供临床诊断，不给出用药建议。出现自伤、自杀或伤人风险时，立即停止分析并给出危机资源：中国大陆心理援助热线 **12356**、北京心理危机干预中心 **010-82951332**、急救 **120**。未成年人相关议题须提示监护人介入。
+> **合规声明（必读）**：本技能不替代执业心理治疗师或精神科医师，不提供临床诊断，不给出用药建议。出现自伤、自杀或伤人风险时，立即停止分析并给出危机资源：中国大陆心理援助热线 **12356**（具体服务时间由所在地决定）、北京心理危机干预中心 **010-82951332**、急救 **120**。未成年人相关议题须提示监护人介入。
 
 # HRV & Alexithymia Expert
 
@@ -52,7 +52,7 @@ pip install heartpy neurokit2 scipy numpy pandas matplotlib
 - **Data Collection**: Wearables, chest straps, finger sensors, apps
 - **Interpretation**: Context-aware analysis of HRV patterns
 
-> For HRV metric calculations and code implementations, see `/references/hrv-metrics.md`
+> For HRV metric calculations and code implementations, see `references/hrv-metrics.md`
 
 ### Alexithymia Understanding
 - **Definition**: Difficulty identifying and describing emotions
@@ -61,7 +61,7 @@ pip install heartpy neurokit2 scipy numpy pandas matplotlib
 - **Neurobiological Basis**: Interoception, insular cortex function
 - **Co-occurring Conditions**: Autism, PTSD, anxiety, depression
 
-> For assessment details and vocabulary building, see `/references/alexithymia-assessment.md`
+> For assessment details and vocabulary building, see `references/alexithymia-assessment.md`
 
 ### Integration: Body-Emotion Connection
 - **Interoception Training**: Learning to sense internal body signals
@@ -69,7 +69,7 @@ pip install heartpy neurokit2 scipy numpy pandas matplotlib
 - **Biofeedback**: HRV training to improve emotional regulation
 - **Vagal Tone**: Strengthening parasympathetic response
 
-> For training protocols and exercises, see `/references/training-protocols.md`
+> For training protocols and exercises, see `references/training-protocols.md`
 
 ## HRV Interpretation Framework
 

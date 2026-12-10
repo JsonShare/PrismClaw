@@ -1,0 +1,9 @@
+第三方资产与再分发说明
+======================
+
+本包随附的顶层 LICENSE 是来源包已有的 Apache License 2.0 文本，不构成对包内每项第三方材料版权状态或商用再分发条件的独立法律结论。
+
+- literature-review-workflow、research-evidence：随来源包复制并按本包边界修改。
+- medical-imaging-review：保留其 frontmatter 中的作者与版本线索；未发现独立 LICENSE/NOTICE 文件。
+
+尚未完成逐项来源、版权归属、许可证兼容性和再分发核验。正式对外分发或商用前，维护者必须核对原始来源与授权；无法确认授权的资产应移除，不得仅凭顶层 Apache-2.0 文本推定全部素材可商用。

@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS pc_scheduled_tasks (
     valid_from           DOUBLE PRECISION,
     valid_until          DOUBLE PRECISION,
     missed_policy        VARCHAR NOT NULL DEFAULT 'skip',
+    expert_id            VARCHAR,
     CONSTRAINT ck_pc_sched_tasks_last_status
         CHECK (last_status IN ('idle','running','success','failed','disabled')),
     CONSTRAINT ck_pc_sched_tasks_missed_policy
@@ -262,6 +263,8 @@ ALTER TABLE pc_scheduled_tasks
     ADD COLUMN IF NOT EXISTS valid_from DOUBLE PRECISION;
 ALTER TABLE pc_scheduled_tasks
     ADD COLUMN IF NOT EXISTS valid_until DOUBLE PRECISION;
+ALTER TABLE pc_scheduled_tasks
+    ADD COLUMN IF NOT EXISTS expert_id VARCHAR;
 
 CREATE INDEX IF NOT EXISTS idx_pc_sched_tasks_enabled
     ON pc_scheduled_tasks (enabled) WHERE enabled = true;

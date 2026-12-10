@@ -5,13 +5,14 @@
     "劳动用工"
   ],
   "template_count": 5,
+  "docx_count": 5,
   "legacy_count": 0,
   "files": [
     {
       "path": "劳动用工/劳动争议起诉状（要素式）.md",
       "source": "劳动用工/劳动争议起诉状（要素式）.md",
-      "sha256": "181ce4696b8f6d322599b50bda5527bf7002ee728b7933f95163cbb414aa0681",
-      "source_sha256": "181ce4696b8f6d322599b50bda5527bf7002ee728b7933f95163cbb414aa0681",
+      "sha256": "72c73c66e651123b64710a1e88326e050b211adb9ee244364a3d245c7e2560aa",
+      "source_sha256": "72c73c66e651123b64710a1e88326e050b211adb9ee244364a3d245c7e2560aa",
       "category": "劳动用工",
       "title": "劳动争议起诉状（要素式）",
       "doc_type": "起诉状",
@@ -20,8 +21,8 @@
     {
       "path": "劳动用工/劳动仲裁申请书.md",
       "source": "劳动用工/劳动仲裁申请书.md",
-      "sha256": "ec34059c789f07f7bb83134c7ca506873d5480635f68139c9dd6f7f814556c12",
-      "source_sha256": "ec34059c789f07f7bb83134c7ca506873d5480635f68139c9dd6f7f814556c12",
+      "sha256": "fb382e9772615b097134e3a8a2a85496b44751a861353fb358a99279f7ee93f6",
+      "source_sha256": "fb382e9772615b097134e3a8a2a85496b44751a861353fb358a99279f7ee93f6",
       "category": "劳动用工",
       "title": "劳动仲裁申请书",
       "doc_type": "申请书",
@@ -30,8 +31,8 @@
     {
       "path": "劳动用工/竞业限制协议.md",
       "source": "劳动用工/竞业限制协议.md",
-      "sha256": "d654a74ff2bba2336e065e8ec33777d958df9e464c047e19dbc1c15c0a869bc2",
-      "source_sha256": "d654a74ff2bba2336e065e8ec33777d958df9e464c047e19dbc1c15c0a869bc2",
+      "sha256": "226ca2795a91a9daf510e8afe2a2061362e8b749f768fb8bbe4e2db7dd2b6c2d",
+      "source_sha256": "226ca2795a91a9daf510e8afe2a2061362e8b749f768fb8bbe4e2db7dd2b6c2d",
       "category": "劳动用工",
       "title": "竞业限制协议",
       "doc_type": "协议",
@@ -40,8 +41,8 @@
     {
       "path": "劳动用工/经济补偿金计算说明.md",
       "source": "劳动用工/经济补偿金计算说明.md",
-      "sha256": "dd5d0bf8b980b78301ce5cc111360fbecc26fef8afb0a09a042d3729cb88dcab",
-      "source_sha256": "dd5d0bf8b980b78301ce5cc111360fbecc26fef8afb0a09a042d3729cb88dcab",
+      "sha256": "7b3f5de48d5f5b8eeb3bbfd281de694da3676b6e27a7d6c0e68fefc42cb9a4ba",
+      "source_sha256": "7b3f5de48d5f5b8eeb3bbfd281de694da3676b6e27a7d6c0e68fefc42cb9a4ba",
       "category": "劳动用工",
       "title": "经济补偿金计算说明",
       "doc_type": "劳动用工",
@@ -50,12 +51,54 @@
     {
       "path": "劳动用工/解除劳动关系通知书.md",
       "source": "劳动用工/解除劳动关系通知书.md",
-      "sha256": "7e84c93076547c9b2582bef9e509ebc8e1c93b3280c92980fa78b013e5bc5b0b",
-      "source_sha256": "7e84c93076547c9b2582bef9e509ebc8e1c93b3280c92980fa78b013e5bc5b0b",
+      "sha256": "fd5fa5e642c26cad178ca5406714e868deb290bd5727e00b0b5e2e9540afd65d",
+      "source_sha256": "fd5fa5e642c26cad178ca5406714e868deb290bd5727e00b0b5e2e9540afd65d",
       "category": "劳动用工",
       "title": "解除劳动关系通知书",
       "doc_type": "通知函",
       "source_corpus": "legal-docs-cn-master"
+    }
+  ],
+  "docx_files": [
+    {
+      "path": "劳动用工/劳动争议起诉状（要素式）.docx",
+      "source": "劳动用工/劳动争议起诉状（要素式）.docx",
+      "sha256": "cd1856eee534b3b5bcd3d64a3a9514c770c4268211b2609e7244cb986b676533",
+      "source_sha256": "cd1856eee534b3b5bcd3d64a3a9514c770c4268211b2609e7244cb986b676533",
+      "category": "劳动用工",
+      "markdown": "劳动用工/劳动争议起诉状（要素式）.md"
+    },
+    {
+      "path": "劳动用工/劳动仲裁申请书.docx",
+      "source": "劳动用工/劳动仲裁申请书.docx",
+      "sha256": "c0c3ef76ef85b2f62c8ac19668eaea64084cf4ef8133d307d9e929ba62c2bce0",
+      "source_sha256": "c0c3ef76ef85b2f62c8ac19668eaea64084cf4ef8133d307d9e929ba62c2bce0",
+      "category": "劳动用工",
+      "markdown": "劳动用工/劳动仲裁申请书.md"
+    },
+    {
+      "path": "劳动用工/竞业限制协议.docx",
+      "source": "劳动用工/竞业限制协议.docx",
+      "sha256": "d046bf68f39b80b92085e8d3ad75335d19cc476bb9303ef6a82e212a9a87cd9e",
+      "source_sha256": "d046bf68f39b80b92085e8d3ad75335d19cc476bb9303ef6a82e212a9a87cd9e",
+      "category": "劳动用工",
+      "markdown": "劳动用工/竞业限制协议.md"
+    },
+    {
+      "path": "劳动用工/经济补偿金计算说明.docx",
+      "source": "劳动用工/经济补偿金计算说明.docx",
+      "sha256": "5f73645c3c4b82463230b398a2748076e6df3776f2c559b3b8e15171dd4928a3",
+      "source_sha256": "5f73645c3c4b82463230b398a2748076e6df3776f2c559b3b8e15171dd4928a3",
+      "category": "劳动用工",
+      "markdown": "劳动用工/经济补偿金计算说明.md"
+    },
+    {
+      "path": "劳动用工/解除劳动关系通知书.docx",
+      "source": "劳动用工/解除劳动关系通知书.docx",
+      "sha256": "490f83d39373167e3672ae9bcf075d5da873f74acc87cdd2930852185862256d",
+      "source_sha256": "490f83d39373167e3672ae9bcf075d5da873f74acc87cdd2930852185862256d",
+      "category": "劳动用工",
+      "markdown": "劳动用工/解除劳动关系通知书.md"
     }
   ],
   "legacy_templates": []

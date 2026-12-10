@@ -2,16 +2,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
-__all__ = ["PrintTheme", "PrintThemeName", "THEMES", "get_theme"]
-
-PrintThemeName = Literal["light", "dark"]
-
+__all__ = ["PrintTheme", "THEMES", "get_theme"]
 
 @dataclass(frozen=True)
 class PrintTheme:
-    name: PrintThemeName
     text: str
     heading: str
     font_name: str = "Times New Roman"
@@ -39,6 +34,7 @@ class PrintTheme:
     heading_keep_next: str = "true"
     list_indent: int = 560
     list_hanging: int = 360
+    list_level_indent: int = 280
     page_width: str = "21cm"
     page_height: str = "29.7cm"
     page_margin: str = "72pt"
@@ -50,11 +46,14 @@ class PrintTheme:
     table_alt_fill: str = "F9F9F9"
 
 
-LIGHT = PrintTheme(name="light", text="1F242B", heading="1F242B")
-DARK = PrintTheme(name="dark", text="2B313A", heading="4A90D9")
+LIGHT = PrintTheme(text="1F242B", heading="1F242B")
+DARK = PrintTheme(text="2B313A", heading="4A90D9")
 
-THEMES: dict[PrintThemeName, PrintTheme] = {"light": LIGHT, "dark": DARK}
+THEMES: dict[str, PrintTheme] = {"light": LIGHT, "dark": DARK}
 
 
 def get_theme(name: str) -> PrintTheme:
-    return THEMES.get(name, LIGHT)  # type: ignore[arg-type]
+    try:
+        return THEMES[name]
+    except KeyError:
+        raise ValueError(f"unknown print theme: {name}") from None

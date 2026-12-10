@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import logging
-import time as _time
 
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.types import RunLoopState, TurnUpdate
@@ -50,12 +49,19 @@ async def prepare_next_turn(
 
     rt.run_projector.attach(getattr(rt.deps, "context_assembler", None))
 
-    from prismclaw.engine.execution.control.budget import BudgetPhase, BudgetState
+    from prismclaw.engine.execution.control.budget import (
+        BudgetPhase,
+        BudgetState,
+        clock_now_for_origin,
+    )
 
     _decision = rt.budget_policy.evaluate(
         BudgetState.of(rt.run_state.loop_state),
         phase=BudgetPhase.PREPARE,
-        now=_time.monotonic(),
+        now=clock_now_for_origin(
+            getattr(rt, "run_started", 0.0)
+            or rt.run_state.loop_state.started_at
+        ),
     )
     if _decision.wrapup_step_to_set is not None:
         rt.run_state.loop_state.tool_wrapup_step = _decision.wrapup_step_to_set
@@ -104,6 +110,9 @@ async def prepare_next_turn(
         compression_orchestrator=rt.deps.session_compressor,
     )
 
+    snapshot.turn_state = result.turn_state_delta
+    rt.tool_ctx.turn_state = result.turn_state_delta
+    rt.tool_ctx.callable_tools = frozenset(result.callable_tools)
     state.prepared_turn = result
     logger.debug(
         "prepare_next_turn: wrote state.prepared_turn (preflight=%s)",

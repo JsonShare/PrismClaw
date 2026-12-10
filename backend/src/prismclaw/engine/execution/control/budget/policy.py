@@ -51,8 +51,17 @@ class BudgetPolicy:
             if config.max_tool_calls is None
             else config.max_tool_calls - state.tool_calls_spent
         )
-        # started_at=0 表示时钟未初始化：按「从此刻起算」处理，不终止。
-        origin = state.started_at if state.started_at > 0 else now
+        # 未初始化或旧版 monotonic 小值不能与当前 epoch/monotonic now 混算。
+        from prismclaw.engine.execution.control.budget.deadline import is_epoch_origin
+
+        if is_epoch_origin(now):
+            origin = state.started_at if is_epoch_origin(state.started_at) else now
+        else:
+            origin = (
+                state.started_at
+                if state.started_at > 0 and not is_epoch_origin(state.started_at)
+                else now
+            )
         remaining_hard = None if config.max_seconds is None else (origin + config.max_seconds) - now
         remaining_soft = (
             None if config.soft_seconds is None else (origin + config.soft_seconds) - now
@@ -93,11 +102,14 @@ class BudgetPolicy:
         )
 
         signals: list[BudgetSignal] = []
-        if (
-            not last_turn
-            and config.max_steps is not None
+        steps_near_limit = (
+            config.max_steps is not None
             and state.steps_spent >= _NEAR_LIMIT_FRACTION * config.max_steps
-        ):
+        )
+        tools_near_limit = (
+            tools_left is not None and tools_left <= config.converge_tools
+        )
+        if not last_turn and (steps_near_limit or tools_near_limit):
             signals.append(BudgetSignal.RUN_BUDGET_NEAR_LIMIT)
 
         per_call_cap_s: float | None = None
@@ -115,6 +127,7 @@ class BudgetPolicy:
             signals=tuple(signals),
             per_call_cap_s=per_call_cap_s,
             wrapup_step_to_set=wrapup_step_to_set,
+            tools_left=tools_left,
         )
 
     @staticmethod

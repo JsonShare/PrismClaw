@@ -159,9 +159,18 @@ class MCPToolAdapter:
     async def execute(self, args: dict[str, Any], context: object) -> ToolResult:
         call_id = getattr(context, "tool_call_id", "") or ""
         timeout_s = self.server_config.call_timeout_seconds
+        # Dispatcher injects _call_id for local result correlation. It is not
+        # part of the remote tool schema and must never cross the MCP boundary.
+        remote_args = (
+            {key: value for key, value in args.items() if key != "_call_id"}
+            if "_call_id" in args
+            else args
+        )
         try:
             async with asyncio.timeout(timeout_s):
-                result: mcp_types.CallToolResult = await self.group.call_tool(self._sdk_key, args)
+                result: mcp_types.CallToolResult = await self.group.call_tool(
+                    self._sdk_key, remote_args
+                )
         except TimeoutError:
             self._note_result("timeout", detail=f"timed out after {timeout_s}s")
             return ToolResult(
@@ -169,6 +178,8 @@ class MCPToolAdapter:
                 content=[TextBlock(text=f"MCP tool {self.name!r} timed out after {timeout_s}s")],
                 is_error=True,
                 error_origin="external",
+                # 结构化分类供来源尝试记录使用，禁止依赖匹配英文错误文案。
+                metadata={"error_code": "timeout"},
             )
         except _DEAD_SERVER_EXCEPTIONS as exc:
             self._note_result("server_dead", detail=type(exc).__name__)
@@ -235,6 +246,9 @@ class MCPToolAdapter:
             error_origin="external" if _result_is_error else None,
             ui_artifact=ui_artifact,
             reference_artifact=reference_artifact,
+            # 仅供当前进程提取来源证明；该字段从持久化 dump 中排除，
+            # 不把条文/网页全文复制进 metadata 或 checkpoint。
+            source_response=structured if isinstance(structured, dict) else None,
         )
         self._note_result(
             "error" if tool_result.is_error else "success",

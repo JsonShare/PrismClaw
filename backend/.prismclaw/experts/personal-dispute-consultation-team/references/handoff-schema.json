@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "personal-dispute-consultation-team/handoff-schema-1.0.json",
+  "title": "Personal dispute consultation stage handoff",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "agent_name",
+    "task_goal",
+    "workflow",
+    "stage"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "status": {"type": "string", "minLength": 1},
+    "agent_name": {"type": "string", "minLength": 1},
+    "task_goal": {"type": "string"},
+    "workflow": {"type": "string"},
+    "stage": {"type": "string", "minLength": 1},
+    "confirmed_facts": {"type": "array", "items": {"type": ["object", "string"]}},
+    "assumptions": {"type": "array", "items": {"type": ["object", "string"]}},
+    "missing_facts_or_files": {"type": "array", "items": {"type": ["object", "string"]}},
+    "issues": {"type": "array", "items": {"type": ["object", "string"]}},
+    "claims": {"type": "array", "items": {"type": ["object", "string"]}},
+    "evidence": {"type": "array", "items": {"type": ["object", "string"]}},
+    "sources": {"type": "array", "items": {"type": ["object", "string"]}},
+    "analysis": {"type": "array", "items": {"type": ["object", "string"]}},
+    "risks": {"type": "array", "items": {"type": ["object", "string"]}},
+    "options": {"type": "array", "items": {"type": ["object", "string"]}},
+    "actions": {"type": "array", "items": {"type": ["object", "string"]}},
+    "unverified_items": {"type": "array", "items": {"type": ["object", "string"]}},
+    "attorney_review_items": {"type": "array", "items": {"type": ["object", "string"]}},
+    "conflicts_or_disagreements": {"type": "array", "items": {"type": ["object", "string"]}},
+    "next_stage_questions": {"type": "array", "items": {"type": ["object", "string"]}},
+    "gaps": {"type": "array", "items": {"type": ["object", "string"]}},
+    "research_status": {"enum": ["verified", "partial", "insufficient_sources"]},
+    "review_result": {"enum": ["pass", "pass_with_disclosures", "changes_required", "blocked"]},
+    "blocking_issues": {"type": "array"},
+    "nonblocking_suggestions": {"type": "array"},
+    "uncovered_items": {"type": "array"},
+    "artifact_refs": {
+      "type": "array",
+      "description": "完整报告/证据表/计算表的 outbox 定位；大内容落盘，不重复内联。",
+      "items": {"type": "string"}
+    }
+  },
+  "additionalProperties": true
+}

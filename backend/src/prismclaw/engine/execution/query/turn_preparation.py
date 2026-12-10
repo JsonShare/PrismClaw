@@ -323,7 +323,9 @@ class QueryTurnPreparator:
         # jobs/task_status/follow_up_status tools with direct context injection.
         runtime_status_blocks: list[ContextBlock] = []
         try:
-            runtime_status_blocks = _build_runtime_status_blocks(deps)
+            runtime_status_blocks = _build_runtime_status_blocks(
+                deps, completion_state=getattr(request, "completion_state", None)
+            )
         except Exception:
             runtime_status_blocks = []  # best-effort; never block turn preparation
 
@@ -366,6 +368,17 @@ class QueryTurnPreparator:
             ports=getattr(deps, "ports", None),
         )
         turn_context_layout = budgeted.context_layout
+        # 只有经过 token 预算裁剪后仍保留的 job 块才算已送达；否则下轮重试。
+        completion_state = getattr(request, "completion_state", None)
+        if completion_state is not None:
+            for block in turn_context_layout.all_blocks():
+                if block.id != "runtime_bash_jobs":
+                    continue
+                metadata = block.metadata or {}
+                if metadata.get("persisted"):
+                    continue
+                job_ids = metadata.get("job_ids", [])
+                completion_state.mark_jobs_notified(str(job_id) for job_id in job_ids)
         # G4：每轮区域压力计量（每块 actual/cap），结构化日志。
         try:
             _sys_actual = sum(b.estimated_tokens for b in turn_context_layout.zone_blocks("static"))
@@ -452,11 +465,8 @@ class QueryTurnPreparator:
             if bus and not bus._is_noop and _rt is not None:
                 sid, turn_counter, iteration = _rt.session_id, _rt.turn, _rt.iteration
                 _projected = getattr(dynamic_result.projection, "projected_messages", []) or []
-                # Fix A: extract budget_summary from BudgetAuditTrail via its
-                # to_metadata_dict() — the previous "iterate as list of dicts"
-                # approach silently returned {} because BudgetAuditTrail is a
-                # dataclass, not a list. Flatten stage/action/reason counts into
-                # the dict[str, int] contract the event requires.
+                # Flatten BudgetAuditTrail stage/action/reason counts into the
+                # dict[str, int] metadata contract required by the event.
                 _budget_summary: dict[str, int] = {}
                 try:
                     _ba = getattr(dynamic_result, "budget_audit", None)
@@ -477,11 +487,9 @@ class QueryTurnPreparator:
                                     _budget_summary[f"reason:{str(_kk)[:28]}"] = _vv
                 except Exception:
                     _budget_summary = {}
-                # Fix B: derive compressors_used from the non-"keep" actions in
-                # budget_audit.decisions. The dataclass has no explicit
-                # "compressor name" field; action+reason together identify what
-                # compression actually happened (drop / truncate / compact_history
-                # with their reasons). Sorted for stable DB representation.
+                # Derive compressors_used from non-keep budget decisions.
+                # action+reason identifies drop / truncate / compact_history
+                # operations. Sorted for stable database representation.
                 _compressors_used: tuple[str, ...] = ()
                 try:
                     _ba2 = getattr(dynamic_result, "budget_audit", None)
@@ -568,11 +576,9 @@ class QueryTurnPreparator:
             if bus and not bus._is_noop and _rt is not None:
                 sid, turn_counter, iteration = _rt.session_id, _rt.turn, _rt.iteration
                 _final_msgs = list(getattr(packed_request, "messages", []) or [])
-                # Fix C: PackedLLMRequest has no `estimated_tokens` attribute —
-                # `getattr(..., "estimated_tokens", 0)` always returns 0 (which
-                # `int(0) or None` collapses to None). Compute tokens directly
-                # from the final messages via the same estimator the runner uses
-                # for history_tokens (estimate_messages_tokens).
+                # PackedLLMRequest has no estimated_tokens attribute; compute
+                # tokens from the final messages with the same estimator used
+                # for history_tokens.
                 _final_tokens: int | None = None
                 try:
                     _final_tokens = int(estimate_messages_tokens(_final_msgs)) or None

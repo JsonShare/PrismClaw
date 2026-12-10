@@ -127,7 +127,7 @@ async def test_openai_stream_hides_split_reference_block(
             TextChunk(
                 text='erences\n[{"title":"指南","url":"https://example.com"}]\n-->'
             ),
-            Done(final_message="答案"),
+            Done(),
         ],
     )
 
@@ -160,7 +160,7 @@ async def test_openai_non_stream_hides_reference_block(
             TextChunk(
                 text='答案\n<!--references\n[{"title":"指南","url":"https://example.com"}]\n-->'
             ),
-            Done(final_message="答案"),
+            Done(),
         ],
     )
 
@@ -190,7 +190,7 @@ async def test_url_fallback_is_persisted_before_done_and_reused_for_push(
     chat_service = _FakeChatService(
         [
             TextChunk(text="普通回答，没有结构化来源块"),
-            Done(final_message="普通回答", assistant_message_id="a1"),
+            Done(assistant_message_id="a1"),
         ]
     )
     web_deps = SimpleNamespace(

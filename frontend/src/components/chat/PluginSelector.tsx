@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, LoaderCircle, Search } from 'lucide-react'
 import { authedUrl } from '../../lib/system-adapter'
 import { monogram } from './monogram'
@@ -25,6 +26,13 @@ export interface PluginSelectorProps {
   experts: ExpertCatalogItem[]
   loading: boolean
   token: string | null
+  /**
+   * 浮层定位：置于滚动容器内（如定时任务弹窗）时开 true，面板 portal 到 body
+   * 并用 fixed 定位，避免被 overflow-y-auto 裁切。默认 false 保持咨询框的绝对定位。
+   */
+  floating?: boolean
+  /** floating 时的定位覆盖（由宿主按锚点按钮位置计算） */
+  floatingStyle?: React.CSSProperties
 }
 
 export function expertLocalizedText(value: string | LocalizedText): string {
@@ -32,7 +40,7 @@ export function expertLocalizedText(value: string | LocalizedText): string {
   return value.zh || value.en || ''
 }
 
-export default function PluginSelector({ open, onClose, selected, onChange, experts, loading, token }: PluginSelectorProps) {
+export default function PluginSelector({ open, onClose, selected, onChange, experts, loading, token, floating = false, floatingStyle }: PluginSelectorProps) {
   const [query, setQuery] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -56,15 +64,9 @@ export default function PluginSelector({ open, onClose, selected, onChange, expe
     ].filter((group) => group.items.length > 0)
   }, [filtered])
 
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open, onClose])
-
+  // 关闭时机由宿主统一负责（面板已 portal 到 body，宿主是唯一知道「另一个浮层也
+  // 开着」的一方）。这里若再挂一份「点面板外就关」的监听，点 ➕ 菜单里的另一项会
+  // 先被本组件判成外部点击而关闭，与宿主的展开动作互相打断。
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus())
   }, [open])
@@ -77,12 +79,16 @@ export default function PluginSelector({ open, onClose, selected, onChange, expe
 
   if (!open) return null
 
-  return (
+  const panel = (
     <div
       ref={panelRef}
-      className="overlay-panel absolute left-[248px] bottom-full z-50 mb-2 flex w-[360px] flex-col
-       overflow-hidden rounded-[var(--radius-card)]"
-      style={{ maxWidth: 'calc(100vw - 24rem)', maxHeight: 'min(26rem, calc(100vh - 6rem))' }}
+      data-floating-panel={floating ? '' : undefined}
+      className={`overlay-panel flex w-[360px] flex-col overflow-hidden rounded-[var(--radius-card)] ${
+        floating
+          ? 'fixed z-[60]'
+          : 'absolute left-[248px] bottom-full z-50 mb-2'
+      }`}
+      style={{ maxWidth: 'calc(100vw - 24px)', maxHeight: 'min(26rem, calc(100vh - 6rem))', ...(floating ? floatingStyle : undefined) }}
     >
       <div className="shrink-0 px-3 pb-2 pt-3">
         <div className="relative">
@@ -151,4 +157,6 @@ export default function PluginSelector({ open, onClose, selected, onChange, expe
       </div>
     </div>
   )
+
+  return floating ? createPortal(panel, document.body) : panel
 }

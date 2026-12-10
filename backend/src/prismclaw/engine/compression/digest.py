@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, is_dataclass
 from typing import Any
 
 _UNSTABLE_KEYS = frozenset(
@@ -16,14 +16,6 @@ _UNSTABLE_KEYS = frozenset(
         "elapsed_ms",
     }
 )
-
-
-@dataclass(frozen=True, slots=True)
-class PreparedTurnDigestInput:
-    messages_for_llm: Sequence[object]
-    system_blocks: Sequence[object]
-    tools_for_llm: Sequence[object]
-    context_payload: object | None = None
 
 
 def canonicalize_for_digest(
@@ -78,44 +70,8 @@ def digest_hex(
     return digest[:length] if length is not None else digest
 
 
-def build_prepared_turn_digest(
-    *,
-    messages_for_llm: Sequence[object],
-    system_blocks: Sequence[object],
-    tools_for_llm: Sequence[object],
-    context_payload: object | None = None,
-) -> str:
-    extra_excluded = _UNSTABLE_KEYS | {"id", "index"}
-    normalized_messages = _normalized_list(messages_for_llm, excluded_keys=extra_excluded)
-    normalized_system = _normalized_list(system_blocks, excluded_keys=extra_excluded)
-    normalized_tools = _sorted_normalized_list(tools_for_llm)
-    normalized_context_payload = (
-        canonicalize_for_digest(context_payload, excluded_keys=extra_excluded)
-        if context_payload is not None
-        else None
-    )
-    return digest_hex(
-        PreparedTurnDigestInput(
-            messages_for_llm=normalized_messages,
-            system_blocks=normalized_system,
-            tools_for_llm=normalized_tools,
-            context_payload=normalized_context_payload,
-        ),
-    )
-
-
 def build_tool_pool_id(tools_for_llm: list[dict[str, Any]]) -> str:
     return digest_hex({"tools": _sorted_normalized_list(tools_for_llm)})
-
-
-def build_replacement_state_digest(decisions: list[dict[str, Any]]) -> str | None:
-    if not decisions:
-        return None
-    return digest_hex(
-        {"replacement_state": _sorted_normalized_list(decisions)},
-        algorithm="sha1",
-        length=16,
-    )
 
 
 def _stable_sort_key(value: object) -> str:

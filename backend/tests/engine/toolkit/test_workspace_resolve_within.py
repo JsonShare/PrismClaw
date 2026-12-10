@@ -82,6 +82,74 @@ def test_sessions_prefix_cross_session_is_read_only(tmp_path: Path):
         r.resolve_within(tmp_path, "sessions/s2/outbox/evil.docx", session_root=sr, for_write=True)
 
 
+def test_encoded_subagent_outbox_is_readable_from_parent_but_not_writable(
+    tmp_path: Path,
+) -> None:
+    from prismclaw.infra.workspace_paths import session_dir_name
+
+    parent = _mk_session(tmp_path, "parent-dir")
+    child_sid = "web:admin:default:s:parent#sub:abc"
+    child_dir = tmp_path / "sessions" / session_dir_name(child_sid)
+    artifact = child_dir / "outbox" / "H1.md"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_text("evidence matrix", encoding="utf-8")
+
+    tool_path = f"sessions/{session_dir_name(child_sid)}/outbox/H1.md"
+    resolver = _resolver()
+    assert resolver.resolve_within(tmp_path, tool_path, session_root=parent) == artifact
+    with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+        resolver.resolve_within(tmp_path, tool_path, session_root=parent, for_write=True)
+
+
+def test_absolute_cross_session_write_is_rejected(tmp_path: Path):
+    sr = _mk_session(tmp_path, "s1")
+    other = tmp_path / "sessions" / "s2" / "inbox" / "source.docx"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"source")
+
+    with pytest.raises(WorkspaceBoundaryError, match="其他会话"):
+        _resolver().resolve_within(tmp_path, str(other), session_root=sr, for_write=True)
+
+
+def test_root_refs_are_read_only_and_never_map_to_outbox(tmp_path: Path):
+    sr = _mk_session(tmp_path)
+    source = tmp_path / ".refs" / "source.md"
+    source.parent.mkdir()
+    source.write_text("source", encoding="utf-8")
+
+    resolver = _resolver()
+    assert resolver.resolve_within(tmp_path, ".refs/source.md", session_root=sr) == source.resolve()
+    for raw in (".refs/new.md", "project/.refs/new.md"):
+        with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+            resolver.resolve_within(tmp_path, raw, session_root=sr, for_write=True)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "project/x/../sessions/s2/inbox/pwned.txt",
+        "project/x/../.refs/pwned-refs.txt",
+        "project/x/../.work/cache/pwned.json",
+        "project/x/../biz_domain/pwned.txt",
+    ],
+)
+def test_normalized_write_target_cannot_escape_project_policy(tmp_path: Path, raw: str) -> None:
+    sr = _mk_session(tmp_path)
+    with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+        _resolver().resolve_within(tmp_path, raw, session_root=sr, for_write=True)
+
+
+def test_symlink_check_accepts_relative_workspace_path(tmp_path: Path, monkeypatch) -> None:
+    from prismclaw.engine.toolkit.file.workspace import assert_no_path_symlink
+
+    source = tmp_path / "s1" / "inbox" / "a.md"
+    source.parent.mkdir(parents=True)
+    source.write_text("a", encoding="utf-8")
+    monkeypatch.chdir(tmp_path.parent)
+
+    assert_no_path_symlink(Path(tmp_path.name), "s1/inbox/a.md")
+
+
 def test_ensure_session_layout_creates_all_standard_subdirs(tmp_path: Path):
     """新会话必须在 run 启动时就建好全部标准子目录，读取方不应看到“不存在”。"""
     from prismclaw.infra.workspace_paths import SESSION_SUBDIRS, ensure_session_layout
@@ -93,3 +161,37 @@ def test_ensure_session_layout_creates_all_standard_subdirs(tmp_path: Path):
         assert (root / sub).is_dir(), sub
     # 幂等：重复调用不报错且落点不变
     assert ensure_session_layout(tmp_path, "web:admin:default:s:1") == root
+
+
+def test_session_root_uses_resolved_workspace_without_user_id(tmp_path: Path) -> None:
+    """已有 workspace_path 时，不应因 headless 请求缺少 user_id 而丢失 outbox。"""
+    from prismclaw.engine.toolkit.builtin.file_helpers import session_root
+    from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+
+    semantic_sid = "web:headless:default:s:residual"
+    context = ToolContext(
+        workspace_id="commercial-team-workspace",
+        workspace_path=tmp_path,
+        session_id=semantic_sid,
+        user_id=None,
+    )
+
+    root = session_root(context)
+    assert root == tmp_path / "sessions" / "web-headless-default-s-residual"
+    (root / "outbox").mkdir(parents=True)
+
+    target = _resolver().resolve_within(
+        tmp_path,
+        "outbox/case-reconstruction.json",
+        session_root=root,
+        for_write=True,
+    )
+    assert target == root / "outbox" / "case-reconstruction.json"
+
+
+def test_session_root_without_session_id_is_none(tmp_path: Path) -> None:
+    from prismclaw.engine.toolkit.builtin.file_helpers import session_root
+    from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+
+    context = ToolContext(workspace_id="ws", workspace_path=tmp_path)
+    assert session_root(context) is None

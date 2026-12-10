@@ -1,61 +1,58 @@
 {
   "name": "corporate-law",
   "version": "1.0.0",
-  "description": "Runs due diligence, tabular review and disclosure schedules, drafts board documents and tracks entity compliance.",
+  "description": "Handles shareholder agreements, equity ownership and transfers, articles, board and shareholder resolutions, dividends and entity compliance.",
   "agents": [
     "./agents/corporate-law.md"
   ],
   "skills": [
-    "./skills/ai-tool-handoff",
     "./skills/board-minutes",
+    "./skills/commercial-review-workflow",
     "./skills/corporate-governance-workflow",
-    "./skills/corporate-law-playbook",
-    "./skills/corporate-ma-workflow",
-    "./skills/deal-team-summary",
-    "./skills/tabular-review"
+    "./skills/corporate-law-playbook"
   ],
   "expertType": "agent",
   "agentName": "corporate-law",
   "displayName": {
-    "en": "Corporate Law Expert",
-    "zh": "公司法专家"
+    "en": "Corporate Equity Expert",
+    "zh": "公司股权专家"
   },
   "profession": {
-    "zh": "股权架构与并购尽调",
-    "en": "Equity Structure & M&A Diligence"
+    "zh": "股东合作、股权变动与公司决议",
+    "en": "Shareholders, Equity Changes & Resolutions"
   },
   "displayDescription": {
-    "zh": "运行尽职调查、披露清单审查与时间表管理，起草董事会与股东会文件，并跟踪实体持续合规。",
-    "en": "Runs due diligence, tabular review and disclosure schedules, drafts board documents and tracks entity compliance."
+    "zh": "处理股东合作、股权比例、章程、分红、股权转让、公司决议和股东争议，起草股东协议与公司内部文件。",
+    "en": "Handles shareholder agreements, equity ownership, articles, dividends, transfers and corporate resolutions."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "commercial",
   "tags": [
     {
-      "zh": "并购尽调",
-      "en": "M&A Diligence"
+      "zh": "股东股权",
+      "en": "Shareholders & Equity"
     },
     {
-      "zh": "公司治理",
-      "en": "Corporate Governance"
+      "zh": "章程决议",
+      "en": "Articles & Resolutions"
     },
     {
-      "zh": "披露时间表",
-      "en": "Disclosure Schedule"
+      "zh": "股权转让",
+      "en": "Equity Transfer"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "对【目标公司】做交割前法律尽调，输出问题清单与披露时间表。",
-      "en": "Run pre-closing diligence on [target] and produce an issue list with a disclosure schedule."
+      "zh": "帮我审查这份股东协议中的出资、分红和退出条款。",
+      "en": "Review capital contributions, dividends and exit terms in this shareholder agreement."
     },
     {
-      "zh": "按内部格式起草这份董事会同意与会议纪要。",
-      "en": "Draft board consents and minutes in our internal format."
+      "zh": "整理这次股权转让需要的决议、协议和变更材料。",
+      "en": "Prepare resolutions, agreements and filing materials for this equity transfer."
     },
     {
-      "zh": "列出各实体今年到期的合规申报与截止日。",
-      "en": "List entity compliance filings and deadlines this year."
+      "zh": "两个股东对公司经营意见不一致，梳理可能的解决路径。",
+      "en": "Two shareholders disagree on operations. Outline the options and legal issues."
     }
   ],
   "license": "Apache-2.0",

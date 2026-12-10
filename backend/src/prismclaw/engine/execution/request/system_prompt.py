@@ -391,7 +391,10 @@ _SUBAGENT_RULES = """\
 - 不机械采用全体最低置信度；分别判断证据来源质量和结论可信度，
   保留来源、冲突与证据缺口，并限定未经验证的主张。
 - 子代理只返回结论、事实与结构化数据，不产出 mermaid/图表类富内容；
-  富内容由主代理统一呈现。"""
+  富内容由主代理统一呈现。
+- 子会话产物与主会话隔离。需要补读成员 `outbox/` 文件时，使用结果中的
+  `[child_artifact_locator]` 给出的 `sessions/<会话目录>/outbox/<文件>` 只读路径；
+  不要把成员视角的 `outbox/<文件>` 当成主会话文件，也不要写入其他会话。"""
 
 
 def subagents_section(inputs: PromptInputs) -> str | None:
@@ -464,7 +467,7 @@ def workspace_section(inputs: PromptInputs) -> str | None:
         "校对稿、临时数据一律写这里，不会被当成交付物展示。",
         "- `inbox/<rel>`、`context_blocks/<rel>` — 当前会话私有输入与上下文区（读写）。",
         "- 历史材料查找：用户提到此前上传的文件时，用 "
-        "`glob(path=\"sessions\", pattern=\"**/*<文件名关键词>*\")` 一次搜索当前工作区"
+        '`glob(path="sessions", pattern="**/*<文件名关键词>*")` 一次搜索当前工作区'
         "所有会话的上传与引用目录（含 `inbox/.refs/`），必要时再搜 `project/`；"
         "只有已知产物可能在 `outbox/` 或 `tool_results/` 时才搜这些目录。"
         "`glob` 的 `paths` 与 `grep` 的 `path` 均可直接传给 `read`；"

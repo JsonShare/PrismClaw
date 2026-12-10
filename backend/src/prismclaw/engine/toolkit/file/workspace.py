@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import hashlib
+import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
 from prismclaw.schema.config.config import WorkspaceConfig
+
+if TYPE_CHECKING:
+    from prismclaw.schema.agent.data_types import AttachmentRef
 
 
 class WorkspaceBoundaryError(Exception):
@@ -224,7 +230,15 @@ class WorkspaceResolver:
                 # 绝对路径同样受工作区边界约束：只有静态能力根（assets/）例外，
                 # 且仅限读。否则一条 `~/.prismclaw/workspaces/web_bob/...` 就能
                 # 直接读到别的用户数据。
-                if _within(candidate, Path(workspace_path).resolve()):
+                workspace_abs = Path(workspace_path).resolve()
+                if _within(candidate, workspace_abs):
+                    if for_write:
+                        _validate_write_target(
+                            candidate,
+                            workspace_abs,
+                            session_root,
+                            raw_path=relative,
+                        )
                     return candidate
                 if not for_write and _within(candidate, _assets_root()):
                     return candidate
@@ -273,7 +287,13 @@ class WorkspaceResolver:
         # 写入时禁止 sessions/、biz_domain/、.work/ 子树
         # （session 交付物用 outbox/；业务域真实路径在 user_root 下，
         # 不在 workspace 内，此处禁止是为了不产生同名影子目录）
-        if preset_target is not None:
+        if cleaned == ".refs" or cleaned.startswith(".refs/"):
+            if for_write:
+                raise WorkspaceBoundaryError(
+                    f"路径 {relative!r} 是 landing 附件引用区，禁止写入。"
+                )
+            target = workspace_abs / cleaned
+        elif preset_target is not None:
             target = preset_target
         elif cleaned.startswith("project/") or cleaned == "project":
             rel_after = cleaned[len("project/") :].lstrip("/") if cleaned != "project" else ""
@@ -291,6 +311,10 @@ class WorkspaceResolver:
                 if rel_after.startswith(".work/") or rel_after == ".work":
                     raise WorkspaceBoundaryError(
                         f"project/ 前缀下禁止写入 .work/ 系统子树（{relative!r}）。"
+                    )
+                if rel_after.startswith(".refs/") or rel_after == ".refs":
+                    raise WorkspaceBoundaryError(
+                        f"project/ 前缀下的 .refs/ 是附件引用区，禁止写入（{relative!r}）。"
                     )
             target = workspace_abs / rel_after if rel_after else workspace_abs
         else:
@@ -339,11 +363,55 @@ class WorkspaceResolver:
                 f"路径 {relative!r}（清理后：{cleaned!r}）越出工作区边界 {workspace_abs}"
             ) from exc
 
-        # 归一后仍可能落进系统区（`outbox/../../.work/...` 这类穿越在清理阶段看不出来）。
-        # `.work/` 是解析缓存与运行时副产物，模型可写即等于可伪造缓存正文。
-        if for_write and _in_system_work(resolved, workspace_abs, session_root):
-            raise WorkspaceBoundaryError(f"路径 {relative!r} 落在系统缓存区，禁止写入。")
+        # 所有词法分支在 .. 展开后共用最终写策略，不能只检查原始前缀。
+        if for_write:
+            _validate_write_target(
+                resolved, workspace_abs, session_root, raw_path=relative
+            )
         return resolved
+
+
+def hash_file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def assert_no_path_symlink(workspace: Path, relative: str | PurePosixPath) -> None:
+    """按词法相对路径逐段拒绝符号链接，避免 resolve 后丢失原始链接身份。"""
+    root = Path(os.path.abspath(workspace))
+    current = root
+    for part in PurePosixPath(relative).parts:
+        current = current / part
+        if current.is_symlink():
+            raise WorkspaceBoundaryError(f"路径包含符号链接，拒绝作为附件：{relative!r}")
+
+
+def resolve_attachment_path(
+    workspace_path: Path, raw_path: str, *, reject_symlinks: bool = False
+) -> Path:
+    """解析 Web 附件协议中的工作区根相对物理路径。
+
+    ``attachments`` 与 ``referenced_files`` 来自上传/文件选择器，不是模型
+    工具参数，因此不接受 ``inbox/``、``project/`` 等虚拟前缀或裸路径写语义。
+    审查等需要拒绝链接的消费者在规范化前开启 ``reject_symlinks``。
+    """
+    raw = raw_path.strip()
+    path = PurePosixPath(raw)
+    if not raw or "\\" in raw or path.is_absolute() or ".." in path.parts:
+        raise WorkspaceBoundaryError(f"附件路径必须是规范的工作区相对路径：{raw!r}")
+    if reject_symlinks:
+        assert_no_path_symlink(workspace_path, path)
+    root = Path(os.path.abspath(workspace_path))
+    lexical = root / raw
+    try:
+        lexical.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise WorkspaceBoundaryError(f"附件路径越出工作区：{raw!r}") from exc
+    # 返回词法路径而非 resolve 后的目标：审查等消费者仍需看见并拒绝原始链接。
+    return lexical
 
 
 def to_tool_path(
@@ -378,8 +446,13 @@ def to_tool_path(
             return resolved.as_posix()
         return None
 
+    if rel.parts and rel.parts[0] == ".work":
+        # 工作区根解析缓存可通过 project/.work 只读访问；会话 .work 不开放。
+        return (Path("project") / rel).as_posix()
     if ".work" in rel.parts:
         return None
+    if rel.parts and rel.parts[0] == ".refs":
+        return rel.as_posix()
     if rel.parts and rel.parts[0] == "sessions":
         return rel.as_posix()
     if session_root is None:
@@ -387,16 +460,47 @@ def to_tool_path(
     return (Path("project") / rel).as_posix() if rel.parts else None
 
 
-def _in_system_work(target: Path, workspace_abs: Path, session_root: Path | None) -> bool:
-    """目标是否位于任一 `.work/` 系统区之内。"""
-    roots = [workspace_abs]
-    if session_root is not None:
-        roots.append(Path(session_root).resolve())
-    for root in roots:
-        work = root / ".work"
-        if target == work or work in target.parents:
-            return True
-    return False
+def attachment_tool_path(
+    ref: AttachmentRef,
+    workspace_path: Path,
+    session_root: Path | None = None,
+) -> str:
+    """由持久化的工作区相对路径派生当前 run 的工具路径。"""
+    target = workspace_path / ref.path
+    tool_path = to_tool_path(target, workspace_path, session_root)
+    if tool_path is None:
+        raise WorkspaceBoundaryError(f"附件 {ref.ref_id!r} 无法映射到当前工作区")
+    return tool_path
+
+
+def _validate_write_target(
+    target: Path,
+    workspace_abs: Path,
+    session_root: Path | None,
+    *,
+    raw_path: str,
+) -> None:
+    """对最终规范化落点执行统一写策略；调用前必须已确认 target 在 workspace 内。"""
+    try:
+        rel = target.resolve(strict=False).relative_to(workspace_abs)
+    except ValueError as exc:
+        raise WorkspaceBoundaryError(f"路径 {raw_path!r} 越出工作区") from exc
+
+    parts = rel.parts
+    if parts and parts[0] == "sessions":
+        current_sid = session_root.name if session_root is not None else None
+        if len(parts) < 2 or parts[1] != current_sid:
+            raise WorkspaceBoundaryError(
+                f"路径 {raw_path!r} 指向其他会话私有目录，禁止写入。"
+            )
+    if ".work" in parts or ".refs" in parts:
+        raise WorkspaceBoundaryError(
+            f"路径 {raw_path!r} 属于系统/引用目录，禁止写入。"
+        )
+    if parts and parts[0] == "biz_domain":
+        raise WorkspaceBoundaryError(
+            f"路径 {raw_path!r} 属于业务域数据目录，禁止写入。"
+        )
 
 
 _FS_ROOT_SEGMENTS = frozenset(

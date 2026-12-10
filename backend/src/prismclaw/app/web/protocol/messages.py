@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from prismclaw.schema.agent.task_runtime import ConfirmationDecision
 from prismclaw.schema.protocol.protocol_types import PROTOCOL_VERSION
+
+if TYPE_CHECKING:
+    from prismclaw.schema.agent.types import ExpertRecommendDecision
 
 
 @dataclass
@@ -25,6 +28,10 @@ class ChatSendMessage:
     content: str = ""
     # 风险确认决策：由前端风险确认按钮设置，任务恢复执行时由 preparer 消费。
     confirmation_decision: ConfirmationDecision | None = None
+    # 门控决策。``timeout`` 只由服务端生成（到点自动放行，见 gate_release），
+    # 前端不上送；它与 ``skip`` 的区别是**不计入 skip_count**——超时是用户没
+    # 表态，不是拒绝，记成跳过会让推荐在两次走神后永久关闭。
+    expert_recommend_decision: ExpertRecommendDecision | None = None
     attachments: list[Any] = field(default_factory=list)
     trajectory: str | None = None  # "full", "dry", or None (use env default)
     # 前端生成的消息唯一标识：排队期间可被 chat.steer（提升为 steering 注入
@@ -109,6 +116,7 @@ SERVER_TASK_TIMELINE = "task.timeline"
 SERVER_RUN_SNAPSHOT = "run.snapshot"
 SERVER_RUN_KEEPALIVE = "run.keepalive"
 SERVER_TOOL_CLARIFY_REQUEST = "tool.clarify_request"
+SERVER_EXPERT_RECOMMEND_GATE = "expert.recommend_gate"
 SERVER_PING = "ping"
 SERVER_ERROR = "error"
 

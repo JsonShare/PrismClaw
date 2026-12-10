@@ -40,10 +40,16 @@ def _parse_requirements(skill_meta: dict[str, Any]) -> SkillRequirements:
 def _coerce_string_list(raw: object) -> list[str] | None:
     if raw is None:
         return None
+    if isinstance(raw, str):
+        values = [item.strip() for item in re.split(r"[,\s]+", raw) if item.strip()]
+        return values
     if not isinstance(raw, list):
-        return None
-    values = [item.strip() for item in raw if isinstance(item, str) and item.strip()]
-    return values or None
+        raise SkillParseError(
+            f"expected a list or comma-separated string, got {type(raw).__name__}"
+        )
+    if any(not isinstance(item, str) for item in raw):
+        raise SkillParseError("list entries must be strings")
+    return [item.strip() for item in raw if item.strip()]
 
 
 def _coerce_optional_int(raw: object) -> int | None:
@@ -125,9 +131,6 @@ def _parse_agent_config(
         model=model_val if isinstance(model_val, str) else None,
         max_turns=_coerce_optional_int(max_turns_val),
         timeout_seconds=_coerce_optional_float(timeout_val),
-        # 语义分工:由外层 parse_skill_file 在拿到 declared_invoke_sequence 后同步赋值,
-        # 不在此内部直接算,避免重复解析 body。空值仅为兜底占位。
-        preload_skills=[],
     )
 
 
@@ -200,13 +203,8 @@ def _build_manifest_from_frontmatter(
     fallback_name: str | None = None,
     parent_dir_name: str | None = None,
     body: str | None = None,
-    declared_invoke_sequence: list[str] | None = None,
 ) -> SkillManifest:
-    """从已解析的 frontmatter dict 构建 SkillManifest。
-
-    被 parse_skill_file 和 parse_skill_frontmatter 共享，消除重复。
-    declared_invoke_sequence=None 时自动从 body 提取。
-    """
+    """从已解析的 frontmatter dict 构建 SkillManifest。"""
     explicit_name = frontmatter.get(FM.NAME)
     if isinstance(explicit_name, str) and explicit_name.strip():
         name = explicit_name
@@ -219,7 +217,9 @@ def _build_manifest_from_frontmatter(
     skill_meta: dict[str, Any] = (
         (frontmatter.get(FM.META, {}) or {}).get(FM.META__PRISMCLAW, {})
     ) or {}
-    _raw_tools = frontmatter.get(FM.ALLOWED_TOOLS) or skill_meta.get(FM.META__ALLOWED_TOOLS)
+    _raw_tools = frontmatter.get(FM.ALLOWED_TOOLS)
+    if _raw_tools is None:
+        _raw_tools = skill_meta.get(FM.META__ALLOWED_TOOLS)
     if _raw_tools is None and "allowed-tools" in frontmatter:
         _raw_tools = frontmatter.get("allowed-tools")
         logger.info("frontmatter: alias 'allowed-tools' → 'allowed_tools'")
@@ -244,22 +244,6 @@ def _build_manifest_from_frontmatter(
                 file_path=file_path_str,
             )
         delivery_contract = _raw_contract.strip()
-
-    if declared_invoke_sequence is None:
-        declared_invoke_sequence = _extract_declared_invoke_sequence(body or "")
-
-    # ========================================================================
-    # 语义分工(严格对应方案 §0.1 决策 #2 + Phase4 遵从度埋点):
-    # preload_skills          = 运行时给 LLM 看哪些子技能 body(控制 prompt 注入),
-    #                            消费端 → runtime._build_preload_messages (30K 预算)
-    # declared_invoke_sequence = 审计用声明清单(跟实际调用比对算 compliance),
-    #                            消费端 → compute_workflow_compliance + metrics
-    # 当前值从同一来源( body 内的子技能引用提取 )同步得到;
-    # 未来若需要"只 preload 前 N 个高频子技能省 token"时,两者可合理分叉。
-    # ========================================================================
-    preload_skills = list(declared_invoke_sequence)
-    if agent_config is not None:
-        agent_config.preload_skills = list(preload_skills)
 
     # 未知字段告警：检测 frontmatter 中不被识别的顶级键
     # name_zh 是显示用元数据：写入 SkillManifest.name_zh
@@ -304,14 +288,12 @@ def _build_manifest_from_frontmatter(
         file_path=file_path_str,
         allowed_tools=allowed_tools,
         execution_mode=execution_mode,
-        preload_skills=preload_skills,
         agent_config=agent_config,
         requirements=requirements,
         emoji=emoji,
         paths=paths,
         category=frontmatter.get(FM.CATEGORY),
         delivery_contract=delivery_contract,
-        declared_invoke_sequence=declared_invoke_sequence,
         editable=editable,
     )
 
@@ -329,12 +311,9 @@ def parse_skill_frontmatter(
     *,
     fallback_name: str | None = None,
 ) -> SkillManifest:
-    """仅解析 SKILL.md 的 YAML frontmatter，不提取 body 和 declared_invoke_sequence。
+    """仅解析 SKILL.md 的 YAML frontmatter，不加载 body。
 
-    与 parse_skill_file() 的区别：
-    - body=None（不读 body 部分，节省解析 + content pipeline 开销；None 表示未加载）
-    - declared_invoke_sequence=[]（不从 body 正则提取）
-    - preload_skills=[]（与 declared_invoke_sequence 同步为空）
+    与 parse_skill_file() 的区别是 body=None；两者都不从正文推断子技能预加载。
 
     body 在首次引用时通过 SkillRuntime._ensure_body_loaded() 按需加载。
     """
@@ -391,7 +370,6 @@ def _parse_manifest(
         fallback_name=fallback_name,
         parent_dir_name=Path(path).resolve().parent.name,
         body=body if load_body else None,
-        declared_invoke_sequence=None if load_body else [],
     )
 
     if cache_key is not None:
@@ -400,76 +378,3 @@ def _parse_manifest(
         # 存快照，避免后续调用方对返回对象的原地修改污染缓存。
         _manifest_cache[cache_key] = manifest.model_copy(deep=True)
     return manifest
-
-
-# ---------------------------------------------------------------------------
-# 编排遵从度埋点 — 加载期从 body 预提取声明的子技能调用序列
-# ---------------------------------------------------------------------------
-
-_INVOKE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    # 0) 中文自然语言:调用技能 / 使用技能 : "contract-review"
-    re.compile(r"""(?:调用技能|使用技能)\s*[:：]\s*["']?([A-Za-z0-9_./-]+)"""),
-    # 1) Markdown 伪代码箭头:→ contract-review / -> contract-review
-    re.compile(r"""(?:→|->|➡️)\s*([A-Za-z][A-Za-z0-9_./-]*)"""),
-    # 2) "Step N: <skill-name>" 类枚举式分步(仅匹配以字母开头、且含至少一个 -_/ 的 skill-like 命名)
-    re.compile(r"""Step\s*\d+\s*[:：]\s*([A-Za-z][A-Za-z0-9]*(?:[-_./][A-Za-z0-9]+)+)"""),
-)
-
-
-# 过滤普通英文词,避免 "Step 3: Review" 等伪声明被误抓
-_SKIP_COMMON_ENGLISH: frozenset[str] = frozenset(
-    {
-        "review",
-        "draft",
-        "check",
-        "update",
-        "submit",
-        "verify",
-        "create",
-        "build",
-        "analyze",
-        "close",
-        "open",
-        "write",
-        "read",
-        "sign",
-        "file",
-        "send",
-        "reply",
-        "report",
-    }
-)
-
-
-def _extract_declared_invoke_sequence(body: str) -> list[str]:
-    """从 SKILL.md body 文本预提取显式声明的子技能调用序列。
-
-    提取规则:按 4 组正则依次扫描,命中后按文本位置排序去重相邻同名。
-    """
-    if not body:
-        return []
-
-    hits: list[tuple[int, str]] = []
-
-    for pat in _INVOKE_PATTERNS:
-        for m in pat.finditer(body):
-            name = m.group(1)
-            if not name:
-                continue
-            if name.isalpha() and name.lower() in _SKIP_COMMON_ENGLISH:
-                continue
-            hits.append((m.start(1), name))
-
-    hits.sort(key=lambda x: x[0])
-    result: list[str] = []
-    last_name: str | None = None
-    positions = [h[0] for h in hits]
-    for idx, (_pos, name) in enumerate(hits):
-        if name == last_name and idx > 0:
-            # 同一位置附近相邻同名 → 多模式都命中了同一次声明,跳过
-            prev_pos = positions[idx - 1] if idx > 0 else -1
-            if prev_pos != -1 and (_pos - prev_pos) < 80:
-                continue
-        result.append(name)
-        last_name = name
-    return result

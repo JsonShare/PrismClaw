@@ -29,6 +29,8 @@ from ..domain.knowledge import (
     provision_label_of_path,
 )
 from ..services.knowledge_service import (
+    KB_ERROR_HTTP_STATUS,
+    KbToolError,
     KbUnavailableError,
     job_manager,
     mcp_url,
@@ -169,6 +171,17 @@ async def get_document(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except KbToolError as exc:
+        status_code = KB_ERROR_HTTP_STATUS.get(exc.status, 502)
+        raise HTTPException(
+            status_code=status_code,
+            detail={
+                "code": exc.status,
+                "message": str(exc),
+                "candidates": exc.candidates,
+                "resolution": exc.resolution,
+            },
+        ) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

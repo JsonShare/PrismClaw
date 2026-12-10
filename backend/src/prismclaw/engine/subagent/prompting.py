@@ -87,8 +87,7 @@ def resolve_preloaded_skill_context(
     manifest: AgentManifest,
     skill_runtime: object,
 ) -> PreloadedSkillContext:
-    # AgentManifest 的运行时预加载字段是 preload_skills；
-    # declared_invoke_sequence 仅用于 SkillManifest 的工作流遵从度审计。
+    # AgentManifest 的运行时预加载字段是 preload_skills。
     declared = getattr(manifest, "preload_skills", None)
     names: list[str] = []
     for raw_name in declared or []:
@@ -121,7 +120,16 @@ def resolve_preloaded_skill_context(
                     skill = ensure_loaded(skill)
                 except Exception as exc:
                     logger.warning("failed to load preloaded skill body: %s (%s)", skill.name, exc)
-        instructions = skill.body.strip() if skill.body else ""
+        from prismclaw.engine.execution.skills.doc_inline import _inline_referenced_docs
+
+        skill = skill.model_copy(
+            update={
+                "body": _inline_referenced_docs(
+                    skill.body or "", skill.file_path or ""
+                )
+            }
+        )
+        instructions = (skill.body or "").strip()
         if not instructions:
             raise ValueError(f"preloaded skill {skill_name!r} does not define any instructions")
         resolved_manifests.append(skill)

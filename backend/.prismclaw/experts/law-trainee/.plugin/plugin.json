@@ -13,12 +13,12 @@
   "expertType": "agent",
   "agentName": "law-trainee",
   "displayName": {
-    "en": "Legal Education Expert",
-    "zh": "法学教育专家"
+    "zh": "法律实训专家",
+    "en": "Legal Skills Coach"
   },
   "profession": {
-    "zh": "案例推演与文书实训",
-    "en": "Case Drills & Document Training"
+    "zh": "案例分析、法律论证与文书训练",
+    "en": "Case Drills, Legal Reasoning & Drafting Practice"
   },
   "displayDescription": {
     "zh": "用苏格拉底式提问、案例摘要与 IRAC 结构评分训练法律思维，只做训练点评，不代写作业或出具意见。",

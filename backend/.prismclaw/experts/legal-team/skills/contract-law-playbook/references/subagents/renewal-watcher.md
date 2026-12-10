@@ -1,6 +1,6 @@
 ---
 name: renewal-watcher
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 续约监控 Agent

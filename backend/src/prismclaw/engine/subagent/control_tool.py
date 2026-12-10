@@ -14,13 +14,14 @@ from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationService,
     SubagentRunLaunch,
 )
+from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
 from prismclaw.engine.subagent.runtime.records import AgentSessionRecord
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,
     text_result,
 )
-from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolResult
 
 logger = logging.getLogger(__name__)
 
@@ -123,25 +124,93 @@ class SubagentControlTool:
                 if filter_agent_id:
                     agents = [agent for agent in agents if agent.agent_id == filter_agent_id]
                 listed = [agent.model_dump(mode="json") for agent in agents]
+                task_records = [
+                    record
+                    for record in await self._current_run_tasks(context)
+                    if not filter_agent_id
+                    or filter_agent_id in {record.agent_id, record.agent_name}
+                ]
+                task_items = [self._task_status_payload(record) for record in task_records]
+                # lifecycle/status 是 persistent AgentSession 过滤条件；
+                # one-shot task 没有这些字段，因此过滤结果只包含 persistent
+                # agent 对应的 task，而不是把本轮全部任务清空。
+                session_filters_active = bool(args.get("lifecycle") or args.get("status"))
+                if session_filters_active:
+                    visible_agent_ids = {agent.agent_id for agent in agents}
+                    task_items = [
+                        item
+                        for item, record in zip(task_items, task_records, strict=False)
+                        if record.agent_id in visible_agent_ids
+                    ]
+                scope_note = (
+                    "仅显示当前 root run 的任务记录。"
+                    if context.request_id
+                    else "当前上下文缺少 request_id；未把无法确认轮次的历史任务混入。"
+                )
+                lines = [
+                    f"当前会话共有 {len(agents)} 个符合条件的持久子代理，"
+                    f"本轮有 {len(task_items)} 条真实派发记录。",
+                    scope_note,
+                ]
+                for item in task_items:
+                    lines.append(self._format_task_line(item))
                 return text_result(
                     call_id,
-                    f"当前会话共有 {len(agents)} 个符合条件的子代理。",
-                    metadata={"agents": listed},
+                    "\n".join(lines),
+                    metadata={"agents": listed, "tasks": task_items},
                 )
-            agent_id, _ = await self._resolve_composite(args, context)
+            agent_id, task_id = await self._resolve_composite(args, context)
             if action == "status":
-                payload = await self._collaboration.status(
-                    session_id=context.session_id,
-                    agent_id=agent_id,
-                )
-                agent = payload["agent"]
+                task_record = await self._get_task(context, agent_id, task_id)
+                session_record = None
+                if task_record is not None:
+                    session_record = await self._collaboration.records.get_session(
+                        session_id=context.session_id,
+                        agent_id=agent_id,
+                    )
+                if task_record is not None and session_record is None:
+                    # 已先确认不存在 AgentSession，才能按 one-shot 降级；
+                    # 存储故障、run 不匹配等仍由 collaboration.status 抛出。
+                    payload = {
+                        "agent": None,
+                        "run": None,
+                        "active_run": None,
+                        "unacked_message_count": 0,
+                    }
+                else:
+                    payload = await self._collaboration.status(
+                        session_id=context.session_id,
+                        agent_id=agent_id,
+                        run_id=task_record.run_id if task_record is not None else None,
+                    )
                 run = payload.get("run") or {}
+                task_payload = self._task_status_payload(task_record) if task_record else None
+                if task_payload is not None:
+                    payload["task"] = task_payload
+                submission = (task_payload or {}).get("submission_status") or "unknown"
+                display_name = (task_payload or {}).get("agent_name") or agent_id
+                agent_line = (
+                    f"Agent {display_name}（instance={agent_id}）："
+                    f"status={payload['agent']['status']}，"
+                    f"run_id={run.get('run_id') or '无'}，"
+                    f"unacked={payload['unacked_message_count']}"
+                    if payload.get("agent") is not None
+                    else (
+                        f"Agent {display_name}（instance={agent_id}）："
+                        "one-shot execution（无持久 AgentSession）"
+                    )
+                )
                 return text_result(
                     call_id,
-                    (
-                        f"Agent {agent_id}：status={agent['status']}，"
-                        f"run_id={run.get('run_id') or '无'}，"
-                        f"unacked={payload['unacked_message_count']}"
+                    "\n".join(
+                        [
+                            agent_line,
+                            (
+                                f"task={task_id} execution="
+                                f"{(task_payload or {}).get('execution_status', 'unknown')} "
+                                f"submission={submission}"
+                            ),
+                        ]
                     ),
                     metadata=payload,
                 )
@@ -175,7 +244,7 @@ class SubagentControlTool:
                         call_id,
                         "subagent_control：action='send' 需要非空 'content'",
                     )
-                updated, message_id = await self._collaboration.send(
+                updated, message_id, replayed = await self._collaboration.send_message(
                     session_id=context.session_id,
                     agent_id=agent_id,
                     content=content,
@@ -184,6 +253,13 @@ class SubagentControlTool:
                 )
                 result = self._agent_result(call_id, "消息已持久化并调度", updated)
                 result.metadata = {**(result.metadata or {}), "message_id": message_id}
+                if not replayed:
+                    result.runtime_control = self._followup_control(
+                        context=context,
+                        agent=updated,
+                        task_id=task_id,
+                        action=action,
+                    )
                 return result
 
             updated = await self._collaboration.resume(
@@ -192,7 +268,15 @@ class SubagentControlTool:
                 launch=launch,
                 confirm_recovery=args.get("confirm_recovery") is True,
             )
-            return self._agent_result(call_id, "恢复流程已处理", updated)
+            result = self._agent_result(call_id, "恢复流程已处理", updated)
+            if not result.is_error:
+                result.runtime_control = self._followup_control(
+                    context=context,
+                    agent=updated,
+                    task_id=task_id,
+                    action=action,
+                )
+            return result
         except (SubagentCollaborationError, ValueError) as exc:
             return error_result(call_id, f"subagent_control：{exc}")
         except Exception as exc:
@@ -201,6 +285,131 @@ class SubagentControlTool:
                 call_id,
                 f"subagent_control：{type(exc).__name__}: {exc}",
             )
+
+    @staticmethod
+    async def _current_run_tasks(context: ToolContext) -> list[Any]:
+        store = context.task_runtime.parallel_task_store
+        if store is None or not context.request_id:
+            return []
+        records = await store.list_for_session(session_id=context.session_id)
+        return [record for record in records if record.root_run_id == context.request_id]
+
+    @staticmethod
+    async def _get_task(
+        context: ToolContext,
+        agent_id: str,
+        task_id: str,
+    ) -> ParallelTaskRuntimeRecord | None:
+        store = context.task_runtime.parallel_task_store
+        if store is None:
+            return None
+        return await store.get(
+            session_id=context.session_id,
+            agent_id=agent_id,
+            task_id=task_id,
+        )
+
+    @classmethod
+    def _task_status_payload(cls, record: ParallelTaskRuntimeRecord) -> dict[str, Any]:
+        projection = dict(record.projection_payload or {})
+        envelope = projection.get("subagent_envelope")
+        if not isinstance(envelope, dict):
+            envelope = {}
+        result_envelope = envelope.get("result_envelope")
+        if not isinstance(result_envelope, dict):
+            result_envelope = {}
+        handoff = projection.get("latest_handoff")
+        if not isinstance(handoff, dict):
+            handoff = {}
+        validation = envelope.get("artifact_validation")
+        if not isinstance(validation, dict):
+            validation = {}
+        handoff_validation = envelope.get("handoff_validation")
+        artifact_refs = result_envelope.get("artifact_refs")
+        if not isinstance(artifact_refs, list):
+            artifact_refs = []
+        missing = validation.get("missing")
+        if not isinstance(missing, list):
+            missing = []
+        questions = (
+            handoff.get("missing_facts_or_files")
+            or handoff.get("next_stage_questions")
+            or result_envelope.get("open_questions")
+            or []
+        )
+        return {
+            "task_id": record.task_id,
+            "agent_id": record.agent_id,
+            "agent_name": record.agent_name,
+            "run_id": record.run_id or envelope.get("run_id"),
+            "child_session_id": envelope.get("child_session_id"),
+            "call_id": record.source_call_id,
+            "task_goal": record.task_goal_preview,
+            "execution_status": record.status,
+            "outcome": projection.get("outcome") or envelope.get("outcome"),
+            "submission_status": envelope.get("submission_status"),
+            "submission_attempts": envelope.get("submission_attempts"),
+            "handoff_id": envelope.get("handoff_id"),
+            "handoff_validation": (
+                handoff_validation.get("status")
+                if isinstance(handoff_validation, dict)
+                else None
+            ),
+            "artifact_status": validation.get("status"),
+            "artifact_refs": [str(ref) for ref in artifact_refs[:10]],
+            "missing_artifacts": [str(ref) for ref in missing[:10]],
+            "open_questions": cls._bounded_preview(questions),
+            "partial_reason": projection.get("partial_reason")
+            or result_envelope.get("partial_reason"),
+            "to_agent": handoff.get("to_agent"),
+            "stage": handoff.get("stage"),
+            "handoff_status": handoff.get("status"),
+            "error_summary": record.error_summary,
+            "created_at_epoch_ms": record.created_at_epoch_ms,
+            "completed_at_epoch_ms": record.completed_at_epoch_ms,
+        }
+
+    @staticmethod
+    def _bounded_preview(value: object, *, limit: int = 5) -> list[object]:
+        if not isinstance(value, list):
+            return []
+        preview: list[Any] = []
+        for item in value[:limit]:
+            if isinstance(item, str):
+                preview.append(item[:500] + ("…" if len(item) > 500 else ""))
+            elif isinstance(item, dict):
+                preview.append(
+                    {
+                        str(key): (
+                            str(text)[:500] + ("…" if len(str(text)) > 500 else "")
+                            if isinstance(text, str)
+                            else text
+                        )
+                        for key, text in list(item.items())[:8]
+                    }
+                )
+            else:
+                preview.append(item)
+        return preview
+
+    @staticmethod
+    def _format_task_line(item: dict[str, Any]) -> str:
+        identity = item.get("agent_name") or item.get("agent_id")
+        line = (
+            f"- {identity} task={item['task_id']} "
+            f"execution={item.get('execution_status')} "
+            f"submission={item.get('submission_status') or 'unknown'}"
+        )
+        if item.get("handoff_id"):
+            line += f" handoff={item['handoff_id']}"
+        if item.get("artifact_status"):
+            line += f" artifacts={item['artifact_status']}"
+        if item.get("missing_artifacts"):
+            line += f" missing={item['missing_artifacts']}"
+        if item.get("partial_reason"):
+            reason = str(item["partial_reason"])
+            line += f" partial={reason[:300]}"
+        return line
 
     async def _resolve_composite(
         self,
@@ -235,9 +444,16 @@ class SubagentControlTool:
 
         records = await store.list_for_session(session_id=context.session_id)
         owner = next((item for item in records if item.task_id == task_id), None)
+        if owner is not None and (
+            owner.agent_id == agent_id or owner.agent_name == agent_id
+        ):
+            # Lead 从 handoff 看到的是包内成员 ID；状态工具同时接受它和
+            # 运行时 agent_id，但返回的 persistent 查询仍用真实实例 ID。
+            return owner.agent_id, task_id
         if owner is not None:
             raise SubagentCollaborationError(
-                f"task_id {task_id!r} 属于 agent {owner.agent_id!r}，"
+                f"task_id {task_id!r} 属于 agent {owner.agent_id!r}"
+                f"（{owner.agent_name or 'unknown'}），"
                 f"与提供的 agent_id {agent_id!r} 不匹配"
             )
         raise SubagentCollaborationError(
@@ -301,6 +517,40 @@ class SubagentControlTool:
         )
 
     @staticmethod
+    def _followup_control(
+        *,
+        context: ToolContext,
+        agent: AgentSessionRecord,
+        task_id: str,
+        action: str,
+    ) -> RuntimeControlArtifact:
+        """Mark a successful follow-up as the newest state for this agent.
+
+        This is not a fake accepted handoff or a completion claim.  It tells
+        the wait-state projection that the previous question/blocker has been
+        superseded by an explicit control action; a later real handoff can
+        still report needs-input again.
+        """
+
+        return RuntimeControlArtifact(
+            delivery_facts={
+                "members": [
+                    {
+                        "task_id": task_id,
+                        "run_id": agent.active_run_id,
+                        "agent_id": agent.agent_id,
+                        "agent_name": agent.agent_name,
+                        "lifecycle": agent.lifecycle,
+                        "execution_status": f"control_{action}",
+                        "submission_status": "control_followup",
+                        "handoff_status": None,
+                        "root_run_id": context.request_id or None,
+                    }
+                ],
+            }
+        )
+
+    @staticmethod
     def _agent_result(
         call_id: str,
         message: str,
@@ -326,6 +576,7 @@ def _control_child_context(context: ToolContext) -> ToolContext:
         task_runtime=parent_extras.task_runtime,
         parallel_task_store=parent_extras.parallel_task_store,
     )
+    child.completion_state = context.completion_state
     child.hook_dispatcher = context.hook_dispatcher
     child.abort = context.abort
     child.task_manager = context.task_manager

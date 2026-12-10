@@ -11,10 +11,10 @@ agent:
   # 单次 run 的资源上限：steps / tool_calls 为硬上限，
   # soft_s 只触发收尾信号，hard_s 才终止。
   budget:
-    steps: 50
-    tool_calls: 24
-    soft_s: 300.0
-    hard_s: 600.0
+    steps: 200
+    tool_calls: 200
+    soft_s: 1800.0
+    hard_s: 3600.0
   # 工具数组变更策略：append_only 顺序稳定+只追加（保护好前缀缓存）；
   # frozen 需预枚举全部能力；unbounded 放弃缓存红利。
   tool_mutation_policy: "append_only"
@@ -44,8 +44,6 @@ agent:
         max_constraints: 4
         # 压缩后文件重注入：单文件 token 预算（全局 = 本值 × compaction.reinject_max_files）
         reinject_file_tokens: 3200
-        # 技能 preload 注入上下文的 token 上限
-        skill_preload: 7500
 
     compaction:
       # 摘要使用的模型；null 表示沿用当前会话模型
@@ -125,7 +123,3 @@ agent:
     # doom-loop 签名冻结阶梯：warn 阈值；冻结阈值派生为 2×（钳制在 12 条窗口）
     stuck:
       signature_warn: 3
-
-  control:
-    # 结构化输出校验失败时的最大修复次数
-    max_repairs: 1

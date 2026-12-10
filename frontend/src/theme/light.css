@@ -32,32 +32,29 @@
 
   /* ── 字（中性阶 10–12，染 2–3% 靛蓝）─────────────── */
   --c-text: #1F232B;                    /* 12 主字：对底 15.3:1 */
+  --c-text-chat: #000000;               /* 对话长文：纯黑保证小字号下的清晰度，不影响全局 UI */
   --c-text-primary: #1F232B;
   --c-text-secondary: #575B62;          /* 11 次字：6.6:1 */
   --c-text-tertiary: #838C9E;           /* 10 三字：仅辅助信息 */
 
-  /* === 输入框呼吸灯光环（亮蓝 #1A7FFB，纯 rgba） === */
-  --c-glow-ring-idle:       rgba(0, 0, 0, 0);
-  --c-glow-ring-soft-base:  rgba(0, 0, 0, 0);
-  --c-glow-ring-soft-peak:  rgba(26, 127, 251, 0.30);
-  --c-glow-ring-focus-base: rgba(26, 127, 251, 0.38);
-  --c-glow-ring-focus-peak: rgba(26, 127, 251, 0.46);
-  --c-glow-ring-strong:     rgba(26, 127, 251, 0.68);
-  --c-glow-halo-near-idle:       rgba(26, 127, 251, 0.26);
-  --c-glow-halo-near-soft-peak:  rgba(26, 127, 251, 0.42);
-  --c-glow-halo-near-focus-base: rgba(26, 127, 251, 0.48);
-  --c-glow-halo-near-focus-peak: rgba(26, 127, 251, 0.54);
-  --c-glow-halo-far-idle:        rgba(26, 127, 251, 0.12);
-  --c-glow-halo-far-soft-peak:   rgba(26, 127, 251, 0.24);
-  --c-glow-halo-far-focus-base:  rgba(26, 127, 251, 0.28);
-  --c-glow-halo-far-focus-peak:  rgba(26, 127, 251, 0.34);
-  --c-glow-border-idle:     rgba(26, 127, 251, 0.18);
-  --c-glow-border-soft:     rgba(26, 127, 251, 0.32);
-  --c-glow-border-focus:    rgba(26, 127, 251, 0.44);
-  --c-glow-border-strong:   rgba(26, 127, 251, 0.64);
+  /* === 输入框呼吸灯（亮蓝 #1A7FFB，纯 rgba） ===
+     宿主约束决定了形态：聊天页输入区容器是 `overflow-y-auto px-4 pt-4 pb-2`，
+     卡片下方只剩 7px、上方 14px 留白，容器会把溢出部分齐平裁掉。
+     所以外层光晕**不能靠半径铺开**——实测 14px 处 B-R 从 7 跳到 36，是一条硬边，
+     看着就是「一圈又粗又硬的阴影」。
+     改用三个受控载体：
+       ① 1px 边框的色阶脉动（唯一的「边」，不再叠 hairline，避免 2px 的粗边）；
+       ② ≤6px 的外溢，在 7px 留白内就衰减到不可见，裁不到；
+       ③ 向内渗的柔光（inset）——呼吸的主体，光在卡片内部，不越界、不遮挡任何上层内容。 */
+  --c-glow-breathe:         rgba(26, 127, 251, 0.30);
+  --c-glow-breathe-soft:    rgba(26, 127, 251, 0.06);
+  --c-glow-inset:           rgba(26, 127, 251, 0.20);
+  --c-glow-inset-soft:      rgba(26, 127, 251, 0);
+  --c-glow-border-idle:     rgba(26, 127, 251, 0.28);
+  --c-glow-border-soft:     rgba(26, 127, 251, 0.56);
+  --c-glow-border-focus:    rgba(26, 127, 251, 0.64);
+  --c-glow-border-strong:   rgba(26, 127, 251, 0.92);
   --c-shadow-float:         0 1px 2px rgba(31, 35, 40, 0.04);
-  --c-hair-line:            rgba(31, 35, 40, 0.10);
-  --c-hair-line-hover:      rgba(31, 35, 40, 0.16);
 
   /* ── 动作与品牌 ──────────────────────────────────── */
   --c-accent: #2318CC;                  /* 与主按钮色保持一致：选中字体、开关、链接、动作态 */
@@ -139,19 +136,11 @@
   border-color: var(--c-border);
 }
 
-/* 主输入框：静态发丝边，聚焦时 1px 8 阶边 + 3px 30% 外环。不呼吸。 */
+/* 主输入框：底色与发丝边由主题定；呼吸（细边色阶脉动）由 index.css 的
+   breathe-blue-soft / breathe-blue-focus 关键帧驱动，主题层不再写死 border-color，
+   否则会盖掉关键帧的首帧色。拖拽态借用同一份样式，只换色并停住动画。 */
 [data-theme="light"] .input-surface {
   background: var(--c-surface);
-  border-color: var(--c-border);
-}
-[data-theme="light"] .input-surface:focus-within {
-  border-color: var(--c-glow-border-focus);
-  box-shadow:
-    0 0 0 1px var(--c-hair-line-hover),
-    0 0 0 0.6px var(--c-glow-ring-focus-base),
-    0 0 30px 1.5px var(--c-glow-halo-near-focus-base),
-    0 0 80px 5px var(--c-glow-halo-far-focus-base),
-    var(--c-shadow-float);
 }
 [data-theme="light"] .input-surface.is-dragging {
   border-color: var(--c-accent);

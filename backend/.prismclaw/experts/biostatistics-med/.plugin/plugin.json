@@ -1,0 +1,40 @@
+{
+  "name": "biostatistics-med",
+  "version": "1.0.0",
+  "description": "Runs documented descriptive, difference, regression and sample-size workflows on supplied data, with assumptions, missing-data limits, effect estimates and cautious interpretation.",
+  "agents": ["./agents/biostatistics-med.md"],
+  "skills": [
+    "./skills/biomedical-statistics",
+    "./skills/sino-differential",
+    "./skills/sino-regression",
+    "./skills/sino-power"
+  ],
+  "expertType": "agent",
+  "agentName": "biostatistics-med",
+  "displayName": {
+    "en": "Medical Biostatistics Expert",
+    "zh": "医学统计分析专家"
+  },
+  "profession": {
+    "zh": "医学统计计算与结果解释",
+    "en": "Medical Statistical Analysis"
+  },
+  "displayDescription": {
+    "zh": "基于用户提供的数据执行描述、差异、回归与样本量计算，输出可复核结果、假设限制和审慎解释，不补造数据。",
+    "en": "Computes descriptive, difference, regression and sample-size results from supplied data, with reproducible output and explicit assumptions."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "research",
+  "categoryName": "医学科研",
+  "tags": [
+    {"zh": "统计分析", "en": "Statistical Analysis"},
+    {"zh": "样本量", "en": "Sample Size"},
+    {"zh": "回归与效应量", "en": "Regression & Effect Sizes"}
+  ],
+  "quickPrompts": [
+    {"zh": "读取这份 CSV，按我给定的分组和结局做差异分析，报告效应量、区间和缺失值。", "en": "Analyze group differences in this CSV using my groups and outcomes, reporting effect sizes, intervals and missing values."},
+    {"zh": "用这份数据拟合线性或 Logistic 回归，先检查变量、样本量和模型假设。", "en": "Fit a linear or logistic regression on my data after checking variables, sample size and model assumptions."},
+    {"zh": "按指定效应量、alpha、把握度和失访率估算两组比较样本量，说明公式与局限。", "en": "Estimate two-group sample size from effect size, alpha, power and attrition, stating the formula and limitations."}
+  ],
+  "license": "Apache-2.0"
+}

@@ -49,6 +49,11 @@ from prismclaw.engine.execution.request.system_prompt import (
 )
 from prismclaw.engine.experts import prompt_slot
 from prismclaw.engine.experts.codes import ExpertErrorCode
+from prismclaw.engine.experts.loading.content_pipeline import (
+    apply_content_pipeline,
+    effective_remap_rules,
+)
+from prismclaw.engine.experts.loading.data_dir import get_expert_data_dir
 from prismclaw.engine.experts.prompt_slot import ExpertPromptSlotCollector
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
@@ -402,6 +407,19 @@ class StaticContextBuilder:
         if scope.persona_source is None:
             raise ValueError("selected expert has no persona source")
         agent = await asyncio.to_thread(parse_agent_md, scope.persona_source)
+        expert = scope.expert
+        if expert is not None and expert.root_path is not None:
+            data_dir = get_expert_data_dir(None, expert.name)
+            processed = apply_content_pipeline(
+                agent.system_prompt,
+                install_path=expert.root_path,
+                expert_data_dir=data_dir,
+                skill_dir=None,
+                remap_rules=effective_remap_rules(expert.manifest.porting),
+                ensure_expert_data_dir=lambda: data_dir.mkdir(parents=True, exist_ok=True),
+            )
+            if processed is not None:
+                return processed
         return agent.system_prompt
 
     @staticmethod

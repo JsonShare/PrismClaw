@@ -21,6 +21,62 @@ metadata:
 
 一份病例资料进，一个单文件 HTML 出。页面有三个视图——健康概览、全病程时间轴、指标趋势——共用模板里的一整套设计令牌；视图切换、筛选、图表与主题切换由模板自带的脚本负责。
 
+**标准执行路径（优先于手工改模板）**：标准化验单、出院记录和冲突摘要使用 `scripts/build_record_page.py` 一次性构建。先把已核实的患者、来源、风险、指标、时间轴、冲突、缺失项和趋势序列写入会话工作区的 `tool_results/record-facts.json`，再执行：
+
+```bash
+python3 "<技能目录>/scripts/build_record_page.py" \
+  "$PRISMCLAW_OUTBOX_DIR/../tool_results/record-facts.json" \
+  "$PRISMCLAW_OUTBOX_DIR/全景病历-<患者代号或日期>.html"
+```
+
+构建器从 `panoramic-record-blank.html` 出发，不保留演示病例；会校验 source_id、生成页面、更新计数并调用 `check_output.py`。模型只根据结构化 `[BUILD_ERROR]` 修改事实 JSON 后重跑，**不要打开构建器源码、反复读取 1500 行母版、逐段 sed 替换或另写大型模板脚本**。复杂病程若无法用该视图模型完整表达，构建器会明确报出不支持的字段；此时改走本文手工流程，但仍须通过同一校验，不得为了赶交付省略冲突、缺失和来源。
+
+最小事实结构（未提供的数组用 `[]`，未知文本用 `待确认`；不要增加未列出的字段）：
+
+```json
+{
+  "mode": "no-lesion",
+  "patient": {"name_or_code": "患者A", "sex": "male", "age": 65},
+  "encounter": {
+    "primary_label": "本次检查",
+    "primary_text": "报告核心结论，不补诊断",
+    "summary": "纳入范围与限制",
+    "department": "资料整理",
+    "stage_or_condition": "可选；没有则省略"
+  },
+  "sources": [{"source_id": "S1", "type": "化验单", "date": "2026-11-08", "location": "可选"}],
+  "risks": [{"level": "w", "title": "资料支持的重点", "facts": [
+    {"label": "事实", "text": "原文事实", "source_id": "S1"}
+  ]}],
+  "metrics": [{"name": "项目", "value": "8.9", "unit": "mmol/L",
+    "reference": "参考 3.9-6.1", "flag": "up", "observed_at": "2026-11-08",
+    "source_id": "S1", "sub": "可选变化或原文标记"}],
+  "reads": [{"label": "范围", "text": "仅依据所给资料", "source_id": "S1"}],
+  "timeline": [{"date": "2026-11-08", "type": "检验", "title": "检验",
+    "text": "事实摘要", "source_id": "S1", "current": true}],
+  "series": [],
+  "conflicts": [{"field": "手术日期", "values": ["2026-03-06", "2026-03-07"],
+    "sources": ["S1", "S2"]}],
+  "missing_items": ["病理报告.pdf 未读取，内容未提供"],
+  "medications": []
+}
+```
+
+- `timeline[].type` 只能是 `诊疗/影像/检验/用药/病理`；`sources` 可替代单个 `source_id`。**时间轴只放实际发生且有日期依据的事件**；“病理报告未提供”“用药方案待确认”等缺口只写 `missing_items`，不得套用出院日期生成病理/用药事件。`conflicts` 只登记两个不同的原文说法；“没有证据支持某结论”是资料缺口，不是原文冲突。
+- `series` 只接受同一指标至少两个同单位、同方法学时间点：`{"name":"血糖","unit":"mmol/L","reference":[3.9,6.1],"reference_label":"参考 3.9-6.1","points":[["01-01",7.2],["02-01",6.8]]}`；单点和无趋势保持 `[]`。
+- `medications` 非空时每项支持 `name/dose/frequency/route/status/start/stop/note/source_id`。**未提供用药资料不等于确认无用药**：在 `missing_items` 写明“用药史未提供”，不要把 `[]` 当成“已核实无用药”。
+- 所有 `source_id`/`sources` 必须能在 `sources[]` 找到；`risks[].facts[]`、`metrics`、`reads`、`timeline`、`conflicts`、`medications` 均参与来源校验。
+
+事实 JSON 的 `mode` 必须按实际资料选择：
+
+- `no-lesion`：纯化验单、出院记录或没有可定位病灶标注需求的资料。构建器删除 `.figure-card` 并添加 `split--single`，`pins` 必须为空。
+- `lesion-map`：确有病灶/解剖标注需求，必须提供 `patient.sex` 和至少一个 `{organ,label}`，由 `place_pins.py` 写入锚点。
+- 空白模板：直接交付 `assets/panoramic-record-blank.html`，不要用构建器伪造患者事实。
+
+`metrics` 中未提供的参考范围不得自行补造；`conflicts` 原样并列诊断、日期等值及来源；`missing_items` 逐个列出未读取附件。只有一个时间点的指标不要构造 `series`，构建器会显示“暂无可绘制趋势”。**不得用手术日期代替入院日期计算住院天数，也不得用出院日期反推入院日期或把日历天数写成实际住院天数；起算日期或原文天数缺失时列入 `missing_items`。** 同理，常规诊疗流程不能补成该患者的送检、用药、复查或随访事件。
+
+**交付形式以用户当轮明确要求为准。** 用户通过病历工作台粘贴文本并明确要求直接在回复中给出结果、不生成文件时，按其选择的结构输出可核对的文字稿：全景文字稿分健康概览、病程时间轴、指标趋势三节，时间轴文字稿按时间排列，MDT 文字稿列进展/风险/待核实项，用药文字稿并列处方用法与实际服法。此时不复制 HTML 母版、不声称生成页面，也不运行 HTML 校验；事实、来源、冲突、缺失项和危急值纪律仍全部适用。只有用户要求 HTML 页面、上传材料后要求随附页面，或后续明确要求生成文件时，才进入下面的 HTML 工作流。
+
 **模板里的患者、医院、指标、文书全部是演示数据。** 直接改几处文字就交付，会留下别人的诊断和别人的数值。这是本技能最严重的失败方式，也是唯一不能妥协的一条。
 
 ## 工作流

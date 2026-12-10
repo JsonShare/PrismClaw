@@ -1,0 +1,42 @@
+schema_version: "1.0"
+review_id: "RQ-示例-001"
+member_id: "record-reviewer"  # record-reviewer / medical-data-quality / privacy-reviewer
+status: "completed"          # completed / blocked / failed / not_triggered
+scope: "仅本次选定的出院记录、病案首页和检验导出件"
+material_versions:
+  - source_id: "discharge-note.pdf"
+    version: "用户提供版本；SHA256 如可得"
+  - source_id: "progress-note.txt"
+    version: "用户提供版本；SHA256 如可得"
+issues:
+  - issue_id: "R-001"
+    member_id: "record-reviewer"
+    original_location: "discharge-note.pdf｜第2页｜出院诊断第3行"
+    evidence_quote: "逐字引用可见原文；无法辨认时写明页码和读取限制"
+    issue_type: "前后不一致"
+    problem: "说明两处记录如何不一致，不推断原因"
+    severity: "high"
+    severity_basis: "说明对关键事实、身份或材料用途的影响；非官方定级"
+    basis:
+      kind: "cross_document"
+      statement: "两处原文分别显示……，仅凭现有材料不能判定哪一处正确"
+      rule_source: ""
+      needs_verification: false
+    recommendation: "由责任人员核对原始记录及正式流程后确认并处理"
+    recheck_status: "pending"
+    recheck_records: []
+    confidence: "confirmed_from_source"
+    source_refs:
+      - source_id: "discharge-note.pdf"
+        location: "第2页｜出院诊断第3行"
+        quote: "原文A"
+      - source_id: "progress-note.txt"
+        location: "2026-12-01 病程记录｜第4段"
+        quote: "原文B"
+conflicts: []
+missing_materials: []
+recheck_records: []
+# failure: 仅 status=failed 或 blocked 且有成员失败时填写。
+#   stage: "clinical-review"
+#   reason: "成员超时/空响应/截断/无法读取"
+#   retry_count: 1

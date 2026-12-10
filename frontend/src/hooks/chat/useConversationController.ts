@@ -40,10 +40,26 @@ import type { Settlement } from '../../components/file/docEditor/PrismDocPanel'
  * 组件（ChatArea 等）只渲染 + 调用本控制器，不再经 ChatPage/ChatSection 层层转发。
  */
 
+/**
+ * 门控决策只保留「跳过」。永久静音在卡片上没有入口：它由「取消已选专家」
+ * 表达（`select_session_expert(None)` 会把 `expert_recommend_opt_out` 置真），
+ * 因此这里不再放 `'opt_out'` 成员——留一个没有调用方的取值只会诱使后
+ * 续代码重新发它。
+ */
+export type GateDecision = 'skip'
+
+/**
+ * 决策后门控的收尾方式。
+ * - `hint`：放行但仍然建议——候选降级成输入框上方的一行弱推荐（不阻断输入）。
+ * - `clear`：直接丢弃。已经选用其中一位时再摆一排候选是噪音。
+ */
+export type GateSettle = 'hint' | 'clear'
+
 export interface ConversationController {
   wsState: WSState
   sendMessage: (text: string, attachments?: AttachmentBlock[]) => Promise<void>
   retryMessage: (errorMessageId: string) => Promise<void>
+  resendGatedMessage: (decision?: GateDecision, settle?: GateSettle) => void
   submitConfirmation: (decision: ConfirmationDecision) => Promise<void>
   clarifySubmit: (approvalId: string, toolCallId: string, answer: string) => void
   abort: () => void
@@ -448,6 +464,32 @@ export function useConversationController({
     [activeConvId, settleForSend, wsSendChat, wsState],
   )
 
+  // ── 门控决策：复用原 user entry 重发，不另起本地气泡 ──
+  const resendGatedMessage = useCallback(
+    (decision?: GateDecision, settle: GateSettle = 'clear'): void => {
+      if (!activeConvId) return
+      const gate = useChatStore.getState().convStates[activeConvId]?.expertGate
+      if (!gate) return
+      // 门控决策不是新一轮发送：重发的是同一条已落库消息，不产生新的文稿结算
+      // 义务。此前文稿结算前置失败时直接 return 会把用户卡在门控里（甚至
+      // REST 专家选择已经生效），因此这里刻意不结算、不让文稿状态阻断决策。
+      // docHeadRevision/docHeadHash 为可选断言，缺失时后端按 headless 路径处理。
+      useChatStore.getState().initStreaming(activeConvId)
+      wsSendChat(activeConvId, gate.text, gate.attachments, {
+        client_message_id: gate.clientMessageId ?? undefined,
+        ...(decision ? { expert_recommend_decision: decision } : {}),
+      })
+      // 收尾二选一，两者都会释放 runGate：hint 把候选降级成输入框上方的弱推荐
+      //（放行但仍在建议），clear 直接丢弃（已选用其中一位，再摆一排候选是噪音）。
+      if (settle === 'hint' && gate.candidates.length > 0) {
+        useChatStore.getState().downgradeExpertGate(activeConvId)
+      } else {
+        useChatStore.getState().clearExpertGate(activeConvId)
+      }
+    },
+    [activeConvId, wsSendChat],
+  )
+
   // ── AskUserQuestion 澄清提交：后端断点续跑 ──
   const clarifySubmit = useCallback(
     (approvalId: string, toolCallId: string, answer: string) => {
@@ -495,6 +537,7 @@ export function useConversationController({
     wsState,
     sendMessage,
     retryMessage,
+    resendGatedMessage,
     submitConfirmation,
     clarifySubmit,
     abort,

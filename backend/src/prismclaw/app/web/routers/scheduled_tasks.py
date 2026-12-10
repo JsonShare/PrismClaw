@@ -36,6 +36,7 @@ class CreateTaskRequest(BaseModel):
     # 有效期区间（Unix 秒）。两者皆空 = 长期有效。
     valid_from: float | None = None
     valid_until: float | None = None
+    expert_id: str | None = Field(default=None, min_length=1)
 
 
 class UpdateTaskRequest(BaseModel):
@@ -48,6 +49,7 @@ class UpdateTaskRequest(BaseModel):
     workspace_id: str | None = None
     valid_from: float | None = None
     valid_until: float | None = None
+    expert_id: str | None = Field(default=None, min_length=1)
 
 
 def _resolve_workspace_id(request: Request, body_wid: str | None) -> str:
@@ -163,6 +165,7 @@ def _task_to_response(task: ScheduledTask, request: Request) -> dict[str, Any]:
         "valid_from": task.valid_from,
         "valid_until": task.valid_until,
         "missed_policy": task.missed_policy,
+        "expert_id": task.expert_id,
     }
 
 
@@ -232,6 +235,7 @@ async def create_task(
         max_age_days=body.max_age_days,
         valid_from=body.valid_from,
         valid_until=body.valid_until,
+        expert_id=body.expert_id,
         created_at=time.time(),
     )
     await store.put_task(task)
@@ -289,6 +293,9 @@ async def update_task(
         task.valid_until = body.valid_until
     if body.workspace_id is not None:
         task.workspace_id = body.workspace_id
+    # 与有效期字段一致：区分「未传」与「显式传 null（解绑专家）」
+    if "expert_id" in body.model_fields_set:
+        task.expert_id = body.expert_id
 
     await store.put_task(task)
 
@@ -351,6 +358,7 @@ async def trigger_task(
         user_id=task.user_id,
         workspace_id=task.workspace_id,
         fired_at=now,
+        expert_id=task.expert_id,
     )
     try:
         await dispatch_queue.enqueue(job)

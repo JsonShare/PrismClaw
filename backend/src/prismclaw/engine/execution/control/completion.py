@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import codecs
 import json
 import logging
 import uuid
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from prismclaw.engine.execution.control.artifacts import ArtifactScanner
+from prismclaw.engine.execution.control.artifacts import (
+    ArtifactScanner,
+    matches_delivery_pattern,
+)
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.agent.task_runtime import (
     AcceptanceEvaluation,
@@ -21,39 +26,65 @@ from prismclaw.schema.agent.task_types import TaskSpec
 
 logger = logging.getLogger(__name__)
 
-CriterionKind = Literal["file_exists", "file_nonempty", "format_parsable", "unverifiable"]
+CriterionKind = Literal["file_exists", "file_nonempty", "format_parsable", "template_verified"]
 CriterionStatus = Literal["met", "unmet", "unverifiable"]
-Enforcement = Literal["advisory", "strict"]
+CriterionScope = Literal["exact_file", "artifact_set"]
 
-_TEXT_SUFFIXES = frozenset({".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".html"})
-_ZIP_SUFFIXES = frozenset({".xlsx", ".pptx", ".docx", ".odt", ".odp", ".ods"})
+_TEXT_SUFFIXES = frozenset(
+    {
+        ".md",
+        ".pdoc",
+        ".txt",
+        ".csv",
+        ".json",
+        ".yaml",
+        ".yml",
+        ".log",
+        ".html",
+    }
+)
+_ZIP_SUFFIXES = frozenset({".zip", ".xlsx", ".pptx", ".docx", ".odt", ".odp", ".ods"})
 
 
 @dataclass(frozen=True)
 class Criterion:
-    """一条可执行的完成要求。target 为 None 时按本次运行的产物集合评估。"""
+    """一条必需的完成要求。
+
+    ``scope=exact_file`` 时 target 是 workspace 根相对路径；
+    ``scope=artifact_set`` 时 target 是 session outbox 相对 glob，
+    本轮增量中任一匹配文件合格即可。不存在“可选准则”或“仅提醒准则”。
+    """
 
     kind: CriterionKind
     target: str | None = None
+    scope: CriterionScope = "exact_file"
+    verifier: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in {
+            "file_exists", "file_nonempty", "format_parsable", "template_verified"
+        }:
+            raise ValueError(f"unknown criterion kind: {self.kind}")
+        if self.scope not in {"exact_file", "artifact_set"}:
+            raise ValueError(f"unknown criterion scope: {self.scope}")
+        if self.kind == "template_verified" and not self.verifier:
+            raise ValueError("template_verified criterion requires a verifier")
 
     def describe(self) -> str:
         subject = self.target or "本次运行产出的文件"
-        if self.kind == "file_exists":
-            return f"存在产物：{subject}"
-        if self.kind == "file_nonempty":
-            return f"产物非空：{subject}"
-        if self.kind == "format_parsable":
-            return f"产物可解析：{subject}"
-        return f"无法机械核验（不计入缺口）：{subject}"
+        return {
+            "file_exists": f"存在产物：{subject}",
+            "file_nonempty": f"产物非空：{subject}",
+            "format_parsable": f"产物可解析：{subject}",
+            "template_verified": f"模板验收通过：{subject}",
+        }[self.kind]
 
 
 @dataclass(frozen=True)
 class CompletionContract:
-    """冻结的完成要求。enforcement=advisory 时缺口只提醒一次，不阻塞。"""
+    """一次 run 的机械完成要求；所有 criterion 均为 required。"""
 
-    enforcement: Enforcement
     criteria: tuple[Criterion, ...]
-    max_repairs: int = 1
 
 
 @dataclass(frozen=True)
@@ -64,22 +95,25 @@ class CriterionOutcome:
 
     @property
     def code(self) -> str:
+        if self.status == "unverifiable":
+            return "verification_unavailable"
         return {
             "file_exists": "file_missing",
             "file_nonempty": "file_empty",
             "format_parsable": "format_unreadable",
-            "unverifiable": "unverifiable",
+            "template_verified": "template_verification_failed",
         }[self.criterion.kind]
 
     def describe(self) -> str:
         subject = self.criterion.target or "本次运行写出的文件"
-        if self.criterion.kind == "file_exists":
-            return f"缺少产物：{subject}"
-        if self.criterion.kind == "file_nonempty":
-            return f"产物为空：{subject}"
-        if self.criterion.kind == "format_parsable":
-            return f"产物无法解析：{subject}"
-        return f"无法机械核验：{subject}"
+        if self.status == "unverifiable":
+            return f"无法完成必需验收：{subject}"
+        return {
+            "file_exists": f"缺少产物：{subject}",
+            "file_nonempty": f"产物为空：{subject}",
+            "format_parsable": f"产物无法解析：{subject}",
+            "template_verified": f"模板验收未通过：{subject}",
+        }[self.criterion.kind]
 
 
 @dataclass(frozen=True)
@@ -88,7 +122,8 @@ class ReviewResult:
 
     @property
     def gaps(self) -> tuple[CriterionOutcome, ...]:
-        return tuple(outcome for outcome in self.outcomes if outcome.status == "unmet")
+        # 所有准则都是 required；unknown 不是通过，而是无法证明完成。
+        return tuple(outcome for outcome in self.outcomes if outcome.status != "met")
 
     @property
     def accepted(self) -> bool:
@@ -98,137 +133,26 @@ class ReviewResult:
         return tuple(gap.describe() for gap in self.gaps)
 
 
-def _declared_targets(task_spec: TaskSpec) -> tuple[str, ...]:
-    probe = task_spec.preflight_probe
-    if probe is None:
-        return ()
-    targets = [
-        path
-        for path in probe.mentioned_paths
-        if isinstance(path, str) and Path(path.replace("\\", "/")).suffix
-    ]
-    return tuple(dict.fromkeys(targets))
+def build_completion_contract(task_spec: TaskSpec) -> CompletionContract | None:
+    """合并 TaskSpec 中已持久化的交付契约。"""
+    from prismclaw.engine.execution.delivery.contracts import (
+        completion_criteria,
+        get_contract,
+    )
 
-
-def _file_criteria(target: str, *, with_content: bool) -> tuple[Criterion, ...]:
-    criteria = [Criterion("file_exists", target)]
-    if with_content:
-        criteria.append(Criterion("file_nonempty", target))
-        criteria.append(Criterion("format_parsable", target))
-    return tuple(criteria)
-
-
-# 看起来是纯问答/解释的 goal 关键词（中英混合）
-_DIALOGUE_KEYWORDS = frozenset(
-    {
-        "?",
-        "？",
-        "怎么",
-        "什么",
-        "为什么",
-        "如何",
-        "哪些",
-        "区别",
-        "对比",
-        "解释",
-        "说明",
-        "介绍",
-        "讲讲",
-        "help",
-        "explain",
-        "what",
-        "why",
-        "how",
-        "请问",
-        "能否",
-        "可以吗",
-        "是什么",
-    }
-)
-
-# 看起来要产出文件/改代码的 goal 关键词
-_PRODUCTION_KEYWORDS = frozenset(
-    {
-        "写",
-        "创建",
-        "生成",
-        "做个",
-        "新建",
-        "改",
-        "修改",
-        "更新",
-        "编辑",
-        "产出",
-        "出一个",
-        "实现",
-        "fix",
-        "edit",
-        "update",
-        "change",
-        "create",
-        "generate",
-        "add",
-        "build",
-        "implement",
-    }
-)
-
-
-def _goal_suggests_dialogue(goal: str) -> bool:
-    lower = goal.lower()
-    return any(kw in lower for kw in _DIALOGUE_KEYWORDS)
-
-
-def _goal_suggests_production(goal: str) -> bool:
-    lower = goal.lower()
-    return any(kw in lower for kw in _PRODUCTION_KEYWORDS)
-
-
-def build_completion_contract(
-    task_spec: TaskSpec,
-    *,
-    max_repairs: int = 1,
-) -> CompletionContract | None:
-    """goal + declared targets → 契约。
-
-    先判 dialogue（问答/解释），再判 production（要产出），最后看有没有明确
-    文件 targets 来决定 strict vs advisory。
-
-    - 有明确文件 targets → strict 契约（edit/create 都一样）
-    - 无 targets + 对话类 goal → None（answer/analyze/execute，无机械产物）
-    - 无 targets + 生产类 goal → advisory 契约
-    - 其他（run/execute 命令等）→ None
-    """
-    targets = _declared_targets(task_spec)
-    goal = task_spec.goal
-
-    if targets:
-        # 有明确文件路径引用 → strict 验证
-        criteria = tuple(
-            criterion
-            for target in targets
-            for criterion in _file_criteria(target, with_content=True)
-        )
-        return CompletionContract("strict", criteria, max_repairs=max_repairs)
-
-    # 无 targets：先判 dialogue 再判 production
-    if _goal_suggests_dialogue(goal):
+    criteria: list[Criterion] = []
+    for name in dict.fromkeys(task_spec.delivery_contracts):
+        criteria.extend(completion_criteria(get_contract(name)))
+    if not criteria:
         return None
-    if _goal_suggests_production(goal):
-        return CompletionContract(
-            "advisory",
-            (Criterion("file_exists"),),
-            max_repairs=max_repairs,
-        )
-    return None
+    return CompletionContract(tuple(criteria))
 
 
 class CompletionReviewer:
     """准则逐条评估器。只读产物事实与证据台账，纯函数式，不写状态。
 
     ``artifact_candidates`` 提供「本次 run 实际产出」的绝对路径（outbox 增量）。
-    ``target=None`` 的准则按 ``wrote_paths ∪ artifact_candidates`` 评估：
-    只认工具入参声明的路径会漏掉 bash/脚本等「写入发生在命令内部」的产物。
+    精确文件只检查 target；artifact_set 在本轮增量中按 glob 选择候选。
     """
 
     def __init__(
@@ -236,28 +160,79 @@ class CompletionReviewer:
         scanner: ArtifactScanner,
         *,
         artifact_candidates: Callable[[], Iterable[str]] | None = None,
+        session_root: str | Path | None = None,
+        allow_prior_task_writes: bool = False,
     ) -> None:
         self._scanner = scanner
         self._artifact_candidates = artifact_candidates
+        self._session_root = Path(session_root) if session_root is not None else None
+        self._allow_prior_task_writes = allow_prior_task_writes
+        self._path_cache: dict[str, str | None] = {}
+
+    def merge_criteria(
+        self,
+        existing: CompletionContract | None,
+        extra: Iterable[Criterion],
+    ) -> tuple[CompletionContract, int]:
+        """合并新旧义务并按物理目标去重，返回实际新增数量。"""
+        current = existing.criteria if existing is not None else ()
+        unique_current = self.unique_criteria(current)
+        merged = self.unique_criteria((*current, *extra))
+        if len(merged) == len(unique_current) and existing is not None:
+            return existing, 0
+        return (
+            CompletionContract(merged),
+            len(merged) - len(unique_current),
+        )
+
+    def unique_criteria(self, criteria: Iterable[Criterion]) -> tuple[Criterion, ...]:
+        """按物理目标合并 exact 义务的路径别名；无效 target 不丢弃。"""
+        unique: list[Criterion] = []
+        seen: set[tuple[object, ...]] = set()
+        for criterion in criteria:
+            identity: object = criterion.target
+            if criterion.scope == "exact_file" and criterion.target:
+                physical = self._physical_path(criterion.target)
+                identity = physical if physical is not None else f"invalid:{criterion.target}"
+            key = (
+                criterion.kind,
+                criterion.scope,
+                criterion.verifier,
+                identity,
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(criterion)
+        return tuple(unique)
 
     def evaluate(
         self,
         contract: CompletionContract | None,
         evidence: Iterable[EvidenceRecord],
+        *,
+        run_id: str,
+        session_id: str,
+        task_id: str,
     ) -> ReviewResult:
         if contract is None:
             return ReviewResult(())
-        records = tuple(record for record in evidence if record.status == "ok")
-        wrote_paths = tuple(
-            dict.fromkeys(path for record in records for path in record.wrote_paths)
+        records = tuple(
+            record
+            for record in evidence
+            if record.status == "ok"
+            and record.session_id == session_id
+            and record.task_id == task_id
+            and (self._allow_prior_task_writes or record.run_id == run_id)
         )
-        evidence_ids = tuple(
-            dict.fromkeys(record.evidence_id for record in records if record.wrote_paths)
+        current_run_records = tuple(
+            record for record in records if record.run_id == run_id
         )
         run_artifacts = tuple(self._artifact_candidates()) if self._artifact_candidates else ()
+        criteria = self.unique_criteria(contract.criteria)
         outcomes = tuple(
-            self._evaluate(criterion, wrote_paths, evidence_ids, run_artifacts)
-            for criterion in contract.criteria
+            self._evaluate(criterion, records, current_run_records, run_artifacts)
+            for criterion in criteria
         )
         for outcome in outcomes:
             emit(
@@ -267,47 +242,208 @@ class CompletionReviewer:
                 labels={"kind": outcome.criterion.kind, "status": outcome.status},
             )
         logger.info(
-            "completion_review: enforcement=%s outcomes=%s",
-            contract.enforcement,
-            [(outcome.code, outcome.status) for outcome in outcomes],
+            "completion_review: revision_criteria=%d outcomes=%s",
+            len(criteria),
+            [
+                (
+                    outcome.criterion.kind,
+                    outcome.criterion.target,
+                    outcome.code,
+                    outcome.status,
+                )
+                for outcome in outcomes
+            ],
         )
         return ReviewResult(outcomes)
+
+    def _physical_path(self, raw_path: str) -> str | None:
+        """Normalize evidence and criterion paths to absolute physical identity."""
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            return None
+        if raw_path in self._path_cache:
+            return self._path_cache[raw_path]
+        from prismclaw.engine.toolkit.file.workspace import (
+            WorkspaceBoundaryError,
+            WorkspaceResolver,
+        )
+        from prismclaw.schema.config.config import WorkspaceConfig
+
+        workspace = self._scanner.workspace_root
+        if workspace is None:
+            resolved = str(Path(raw_path).expanduser())
+        else:
+            workspace = workspace.resolve()
+            normalized = raw_path.replace("\\", "/")
+            first = normalized.split("/", 1)[0]
+            explicit_tool_path = first in {
+                "outbox",
+                "inbox",
+                "context_blocks",
+                "tool_results",
+                "project",
+                "sessions",
+                ".refs",
+            }
+            if not explicit_tool_path:
+                # 普通证据使用工作区根相对路径；任何上级穿越都拒绝。
+                candidate = (workspace / normalized).resolve()
+                try:
+                    candidate.relative_to(workspace)
+                except ValueError:
+                    return None
+                resolved = str(candidate)
+            else:
+                resolver = WorkspaceResolver(
+                    WorkspaceConfig(workspaces={"default": str(workspace)})
+                )
+                try:
+                    resolved = str(
+                        resolver.resolve_within(
+                            workspace,
+                            normalized,
+                            session_root=self._session_root,
+                            for_write=False,
+                        )
+                    )
+                except (WorkspaceBoundaryError, OSError, RuntimeError, ValueError):
+                    if self._session_root is None:
+                        # 纯评审/headless 没有会话映射，显式工具路径按唯一的
+                        # workspace 根相对引用处理；越界仍一律拒绝。
+                        candidate = (workspace / normalized).resolve()
+                        try:
+                            candidate.relative_to(workspace)
+                        except ValueError:
+                            resolved = None
+                        else:
+                            resolved = str(candidate)
+                    else:
+                        resolved = None
+        self._path_cache[raw_path] = resolved
+        return resolved
 
     def _evaluate(
         self,
         criterion: Criterion,
-        wrote_paths: tuple[str, ...],
-        evidence_ids: tuple[str, ...],
+        records: tuple[EvidenceRecord, ...],
+        current_run_records: tuple[EvidenceRecord, ...],
         run_artifacts: tuple[str, ...],
     ) -> CriterionOutcome:
-        if criterion.kind == "unverifiable":
-            return CriterionOutcome(criterion, "unverifiable")
-        candidates = (
-            (criterion.target,)
-            if criterion.target
-            else tuple(dict.fromkeys((*wrote_paths, *run_artifacts)))
+        target = criterion.target if criterion.scope == "exact_file" else None
+        if criterion.scope == "artifact_set":
+            pattern = criterion.target or ""
+            candidates = tuple(
+                path
+                for path in run_artifacts
+                if matches_delivery_pattern(Path(path).name, pattern)
+                or matches_delivery_pattern(self._outbox_rel(path), pattern)
+            )
+        else:
+            candidates = (target,) if target else ()
+        physical_candidates = tuple(
+            physical
+            for path in candidates
+            if (physical := self._physical_path(path)) is not None
         )
-        if not candidates:
+        if candidates and not physical_candidates:
+            return CriterionOutcome(criterion, "unverifiable")
+        if not physical_candidates:
             return CriterionOutcome(criterion, "unmet")
 
         if criterion.kind == "file_exists":
-            met = any(self._scanner.inspect(path).exists for path in candidates)
+            met = any(self._scanner.inspect(path).exists for path in physical_candidates)
+            evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
             return CriterionOutcome(
                 criterion, "met" if met else "unmet", evidence_ids if met else ()
             )
 
         if criterion.kind == "file_nonempty":
-            met = any(self._scanner.inspect(path).size > 0 for path in candidates)
+            met = any(self._scanner.inspect(path).size > 0 for path in physical_candidates)
+            evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
             return CriterionOutcome(
                 criterion, "met" if met else "unmet", evidence_ids if met else ()
             )
 
-        verdicts = [self._parsable(path) for path in candidates]
+        if criterion.kind == "template_verified":
+            return self._template_verification(
+                criterion, physical_candidates, current_run_records
+            )
+
+        verdicts = [self._parsable(path) for path in physical_candidates]
+        evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
         if any(verdict is True for verdict in verdicts):
             return CriterionOutcome(criterion, "met", evidence_ids)
         if all(verdict is None for verdict in verdicts):
+            # 必需格式没有探针时不能伪装成通过。
             return CriterionOutcome(criterion, "unverifiable")
         return CriterionOutcome(criterion, "unmet")
+
+    def _evidence_ids_for_target(
+        self, target: str | None, records: tuple[EvidenceRecord, ...]
+    ) -> tuple[str, ...]:
+        physical_target = self._physical_path(target) if target else None
+        if physical_target is None:
+            return ()
+        return tuple(
+            dict.fromkeys(
+                record.evidence_id
+                for record in records
+                if any(
+                    self._physical_path(raw_path) == physical_target
+                    for raw_path in record.wrote_paths
+                )
+            )
+        )
+
+    def _outbox_rel(self, path: str) -> str:
+        normalized = path.replace("\\", "/")
+        marker = "/outbox/"
+        if marker in normalized:
+            return "outbox/" + normalized.split(marker, 1)[1]
+        return Path(normalized).name
+
+    def _template_verification(
+        self,
+        criterion: Criterion,
+        candidates: tuple[str, ...],
+        records: tuple[EvidenceRecord, ...],
+    ) -> CriterionOutcome:
+        import hashlib
+
+        for physical_path in candidates:
+            resolved = Path(physical_path)
+            if not resolved.is_file():
+                continue
+            digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
+            receipt = next(
+                (
+                    record
+                    for record in reversed(records)
+                    if record.content_sha256 == digest
+                    and self._valid_verification(record, criterion.verifier)
+                    and any(
+                        self._physical_path(wrote_path) == physical_path
+                        for wrote_path in record.wrote_paths
+                    )
+                ),
+                None,
+            )
+            if receipt is not None and self._renderer_available(criterion.verifier):
+                return CriterionOutcome(criterion, "met", (receipt.evidence_id,))
+        return CriterionOutcome(criterion, "unverifiable")
+
+    @staticmethod
+    def _renderer_available(verifier: str | None) -> bool:
+        from prismclaw.engine.execution.delivery.verifiers import (
+            renderer_available,
+        )
+
+        return renderer_available(verifier)
+
+    @staticmethod
+    def _valid_verification(record: EvidenceRecord, verifier: str | None) -> bool:
+        from prismclaw.engine.execution.delivery.verifiers import receipt_valid
+
+        return receipt_valid(verifier, record.verification)
 
     def _parsable(self, path: str) -> bool | None:
         """True/False 是机械判定；None 表示该扩展名无结构探针（不可核）。"""
@@ -317,11 +453,30 @@ class CompletionReviewer:
             return False
         if suffix in _ZIP_SUFFIXES:
             return zipfile.is_zipfile(resolved)
+        if suffix == ".svg":
+            try:
+                root = ET.parse(resolved).getroot()
+            except (OSError, ET.ParseError):
+                return False
+            return root.tag.rsplit("}", 1)[-1] == "svg"
+        if suffix in {".tif", ".tiff"}:
+            try:
+                from PIL import Image, UnidentifiedImageError
+
+                with Image.open(resolved) as image:
+                    image.verify()
+            except (OSError, UnidentifiedImageError, ValueError):
+                return False
+            return True
         if suffix in _TEXT_SUFFIXES:
             try:
                 with resolved.open("rb") as handle:
                     head = handle.read(8192)
-                head.decode("utf-8")
+                # 8192 字节边界可能正好切断一个多字节 UTF-8 字符。增量解码
+                # final=False 只容忍末尾不完整序列，文件中间的非法字节仍会
+                # 报错；JSON 等结构化格式随后仍会完整读取并严格解析。
+                decoder = codecs.getincrementaldecoder("utf-8")("strict")
+                decoder.decode(head, final=False)
             except (OSError, UnicodeDecodeError):
                 return False
             if suffix == ".json":
@@ -344,18 +499,47 @@ def build_review_record(
     *,
     task_runtime: TaskRuntimeState,
     result: ReviewResult,
+    evidence: Iterable[EvidenceRecord] = (),
+    source_user_entry_id: str = "",
+    run_id: str | None = None,
+    session_id: str | None = None,
+    has_explicit_contract: bool = False,
+    decision_verdict: str | None = None,
+    terminal_reason: str | None = None,
 ) -> ReviewDecisionRecord:
-    gaps = result.describe()
-    reason = (
-        "完成申报受理：机械可核对项无缺口。"
-        if result.accepted
-        else "完成申报未受理：" + "；".join(gaps)
+    from prismclaw.engine.execution.control.delivery_manifest import (
+        build_delivery_manifest,
     )
+
+    gaps = result.describe()
+    if decision_verdict == "TERMINATE":
+        verdict = "blocked" if terminal_reason in {
+            "needs_user_input",
+            "blocked_member",
+            "blocked_declared",
+            "blocked_tools_denied",
+            "blocked_background_job",
+            "blocked_no_progress",
+        } else "terminated"
+        if terminal_reason == "blocked_no_progress" and gaps:
+            reason = "交付物未通过验收：" + "；".join(gaps)
+        else:
+            reason = f"内核终止，不作为完成受理：{terminal_reason or 'unspecified'}。"
+    else:
+        verdict = "complete" if result.accepted else "repair"
+        reason = (
+            "完成申报受理：机械可核对项无缺口。"
+            if result.accepted
+            else "完成申报未受理：" + "；".join(gaps)
+        )
     return ReviewDecisionRecord(
         decision_id=f"{task_runtime.task_id}:review:{uuid.uuid4().hex[:10]}",
         task_id=task_runtime.task_id,
-        verdict="complete" if result.accepted else "repair",
+        source_user_entry_id=source_user_entry_id,
+        verdict=verdict,
         reason=reason,
+        terminal_reason=terminal_reason,
+        decision_verdict=decision_verdict,
         evidence_ids=sorted(
             {
                 evidence_id
@@ -373,4 +557,14 @@ def build_review_record(
             )
             for outcome in result.outcomes
         ],
+        delivery_manifest=build_delivery_manifest(
+            task_id=task_runtime.task_id,
+            run_id=run_id,
+            session_id=session_id or task_runtime.session_id,
+            evidence=evidence,
+            review=result if has_explicit_contract else None,
+            has_explicit_contract=has_explicit_contract,
+            terminal_reason=terminal_reason,
+            decision_verdict=decision_verdict,
+        ),
     )

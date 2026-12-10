@@ -13,10 +13,13 @@ from types import SimpleNamespace
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.query._catalog_builder import _tool_prompt_summaries
 from prismclaw.engine.execution.query.turn_planner import TurnPlanner
+from prismclaw.engine.execution.skills.skill_dispatch import (
+    _normalize_allowed_tool_names,
+)
 from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
-from prismclaw.schema.services.skills import SkillInvocationState
+from prismclaw.schema.services.skills import SkillIdentity, SkillInvocationState
 
 
 class _Tool:
@@ -85,6 +88,7 @@ def test_out_of_scope_skill_tool_absent_from_prompt(tmp_path) -> None:
         skill_name="legal_research",
         allowed_tools_override=["legal_lookup"],
         is_active=True,
+        identities=[SkillIdentity(name="legal_research", expert_name="legal")],
     )
 
     plan = _plan(
@@ -102,6 +106,35 @@ def test_out_of_scope_skill_tool_absent_from_prompt(tmp_path) -> None:
     assert "legal_lookup" not in prompt_names
 
 
+def test_declared_but_unregistered_skill_tools_do_not_become_unrestricted() -> None:
+    registry = _registry()
+    normalized = _normalize_allowed_tool_names(
+        registry,
+        ["ghost_tool"],
+        tool_ctx=SimpleNamespace(
+            session_scope=Scope(
+                kind="none",
+                tool_surface=UNRESTRICTED_SURFACE,
+                tool_owners=frozenset(),
+                member=False,
+            )
+        ),
+    )
+    skill = SkillInvocationState(
+        skill_name="legal_research",
+        allowed_tools_override=normalized,
+        is_active=True,
+        identities=[SkillIdentity(name="legal_research", expert_name="legal")],
+    )
+
+    plan = _plan(registry=registry, tool_owners=frozenset(), skill_invocation=skill)
+
+    visible = set(plan.toolset.visible_tools_for_llm)
+    assert "read" not in visible
+    assert "legal_lookup" not in visible
+    assert "tool_search" in visible
+
+
 def test_in_scope_skill_tool_present_in_both() -> None:
     """专家包已激活时，技能解锁的工具在 plan 与 ``<tools>`` 中同时出现。"""
     registry = _registry()
@@ -109,6 +142,7 @@ def test_in_scope_skill_tool_present_in_both() -> None:
         skill_name="legal_research",
         allowed_tools_override=["legal_lookup"],
         is_active=True,
+        identities=[SkillIdentity(name="legal_research", expert_name="legal")],
     )
 
     plan = _plan(

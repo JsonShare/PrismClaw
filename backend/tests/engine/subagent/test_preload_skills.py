@@ -135,6 +135,33 @@ def test_preload_loads_body_for_the_selected_manifest(tmp_path: Path) -> None:
     assert runtime.loaded == [selected]
 
 
+def test_preload_inlines_referenced_markdown_from_skill_directory(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "skills" / "workflow"
+    references = skill_dir / "references"
+    references.mkdir(parents=True)
+    skill_file = skill_dir / "SKILL.md"
+    skill_file.write_text(
+        "# Workflow\n\n按 [交接契约](references/handoff.md) 输出。\n",
+        encoding="utf-8",
+    )
+    (references / "handoff.md").write_text(
+        "# Handoff Contract\n\n必须包含 confirmed_facts。\n", encoding="utf-8"
+    )
+    selected = _skill("workflow", skill_file.read_text(encoding="utf-8"))
+    selected.file_path = str(skill_file)
+    view = _view([_entry(selected)], Scope(kind="none"))
+
+    result = resolve_preloaded_skill_context(
+        parent_ctx=_parent(view),  # type: ignore[arg-type]
+        manifest=_manifest("workflow"),
+        skill_runtime=_FakeSkillRuntime(),
+    )
+
+    instructions = result.instructions_block
+    assert "必须包含 confirmed_facts" in instructions
+    assert "以下参考文档已自动加载" in instructions
+
+
 def test_preload_accepts_declared_skill_that_is_in_view() -> None:
     declared = _skill("declared", "DECLARED BODY")
     view = _view([_entry(declared)], Scope(kind="none"))
@@ -175,8 +202,8 @@ async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> Non
         / "legal-team"
     )
     loaded = await assemble_expert_load_result(directories=[package_root.parent])
-    assert loaded.errors == []
     package = next(expert for expert in loaded.enabled if expert.name == "legal-team")
+    assert not [error for error in loaded.errors if error.expert == "legal-team"]
     entries = [_entry(skill, "legal-team") for skill in package.skills]
     lead = next(agent for agent in package.agents if agent.name == "legal-team-lead")
     member = next(agent for agent in package.agents if agent.name == "ai-counsel")

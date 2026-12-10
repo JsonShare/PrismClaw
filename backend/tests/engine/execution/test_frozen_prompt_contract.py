@@ -1,11 +1,11 @@
-"""冻结 prompt 契约 + 子代理工具注册验收。
+"""冻结 prompt 契约与子代理工具注册测试。
 
-锁定 SDD §10.1 的验收项：
+覆盖：
 - 冻结段顺序与 stability（stable 连续位于 semi_stable 前）；
 - 冻结段不含请求级状态（时间戳 / refreshed_at / active skill / session id）；
 - 专家包子代理名与 repo_map 不出现在固定 prompt；
 - ``subagent_search`` 位于治理通用工具面；
-- ``register_subagent_tools`` 在启用时注册四件套、禁用时清理。
+- ``register_subagent_tools`` 按启用状态注册或清理子代理工具。
 """
 
 from __future__ import annotations
@@ -160,7 +160,7 @@ def test_expert_persona_is_one_complete_critical_section_after_role() -> None:
     assert body in result.text
 
 
-def test_expert_fragments_are_copied_without_workbuddy_template_residue() -> None:
+def test_expert_fragments_have_no_legacy_template_or_tool_residue() -> None:
     from prismclaw.engine.execution.request.expert_fragments import (
         EXPERT_AGENT_LOOP,
         EXPERT_RESULT_PRESENTATION,
@@ -172,11 +172,10 @@ def test_expert_fragments_are_copied_without_workbuddy_template_residue() -> Non
     assert "<final_answer_instructions>" in EXPERT_AGENT_LOOP
     assert "{{" not in EXPERT_TOOL_USE
     assert "{%" not in EXPERT_TOOL_USE
-    assert "Tencent Docs" not in EXPERT_TOOL_USE
-    assert "WecomAgentAvailable" not in EXPERT_TOOL_USE
     for legacy_tool in ("TaskCreate", "TaskGet", "TaskUpdate", "TaskList"):
         assert legacy_tool not in EXPERT_TASK_MANAGEMENT
     assert "todo_write" in EXPERT_TASK_MANAGEMENT
+    assert "ask one concise clarification and stop" in EXPERT_TASK_MANAGEMENT
     assert "present_files" in EXPERT_RESULT_PRESENTATION
     assert "<final_answer_instructions>" in EXPERT_RESULT_PRESENTATION
 

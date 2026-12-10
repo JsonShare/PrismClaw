@@ -178,31 +178,6 @@ def publish_compaction_node(
 # ---------------------------------------------------------------------------
 
 
-async def append_to_tree(
-    deps: AgentRunnerDeps,
-    tree: SessionTree,
-    entry: MessageEntry | CustomEntry,
-) -> None:
-    """纯树操作：append entry + commit_events + context ingest。"""
-    if isinstance(entry, MessageEntry):
-        events = _event_logger.message_entry(tree.header.id, entry, entry.id)
-        tree.header.last_interaction_at = now_iso()
-        header_update: dict[str, object] = {
-            "last_interaction_at": tree.header.last_interaction_at
-        }
-        events.append(_event_logger.request_header(tree.header.id, header_update))
-        await deps.context_ingestor.ingest(tree.header.id, _entry_to_llm_dict(entry))
-    else:
-        events = [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)]
-    # Keep the in-memory tree in sync with what we just committed.
-    if entry.id not in tree.entries:
-        tree.append(entry)
-    store = deps.session_store
-    if store is None:
-        raise RuntimeError("session_store 未配置，无法提交会话事件")
-    await store.commit_events(events)
-
-
 def _build_conversation_node(
     tree: SessionTree,
     entry: MessageEntry,
@@ -405,16 +380,84 @@ async def publish_trajectory_node(
         )
 
 
+def _message_entry_events(tree: SessionTree, entry: MessageEntry) -> list:
+    """消息条目的事件构造：message_entry + last_interaction_at 补丁。"""
+    events = _event_logger.message_entry(tree.header.id, entry, entry.id)
+    tree.header.last_interaction_at = now_iso()
+    events.append(
+        _event_logger.request_header(
+            tree.header.id,
+            {"last_interaction_at": tree.header.last_interaction_at},
+        )
+    )
+    return events
+
+
+async def _commit_entry(
+    deps: AgentRunnerDeps,
+    tree: SessionTree,
+    entry: MessageEntry | CustomEntry,
+    events: list,
+) -> None:
+    """纯持久化：内存树同步 + commit_events。不碰短期记忆。"""
+    if entry.id not in tree.entries:
+        tree.append(entry)
+    if deps.session_store is None:
+        raise RuntimeError("session_store 未配置，无法提交会话事件")
+    await deps.session_store.commit_events(events)
+
+
+async def _ingest_entry(deps: AgentRunnerDeps, tree: SessionTree, entry: MessageEntry) -> None:
+    """写入短期记忆：只做 ingest，不碰树与事件。"""
+    await deps.context_ingestor.ingest(tree.header.id, _entry_to_llm_dict(entry))
+
+
 async def _append(
     deps: AgentRunnerDeps,
     tree: SessionTree,
     entry: MessageEntry | CustomEntry,
 ) -> None:
-    """组合入口：append_to_tree + publish_trajectory_node。"""
-    await append_to_tree(deps, tree, entry)
+    """组合入口：事件构造 + 提交 + 短期记忆 ingest + 轨迹发布。"""
+    if isinstance(entry, MessageEntry):
+        events = _message_entry_events(tree, entry)
+    else:
+        events = [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)]
+    await _commit_entry(deps, tree, entry, events)
+    if isinstance(entry, MessageEntry):
+        await _ingest_entry(deps, tree, entry)
+        await publish_trajectory_node(tree, entry)
 
+
+async def _append_without_ingest(
+    deps: AgentRunnerDeps,
+    tree: SessionTree,
+    entry: MessageEntry | CustomEntry,
+) -> None:
+    """落库 + 入树 + 轨迹留痕，但不写短期记忆（门控轮不调 LLM）。"""
+    if isinstance(entry, MessageEntry):
+        events = _message_entry_events(tree, entry)
+    else:
+        events = [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)]
+    await _commit_entry(deps, tree, entry, events)
     if isinstance(entry, MessageEntry):
         await publish_trajectory_node(tree, entry)
+
+
+async def _replace_entry(
+    deps: AgentRunnerDeps,
+    tree: SessionTree,
+    entry: MessageEntry,
+) -> None:
+    """更新已存在的 entry：发 entry_updated 事件 + ingest 一次，不重复 tree.append。"""
+    assert entry.id in tree.entries, "_replace_entry 只用于更新已存在的 entry"
+    await _commit_entry(
+        deps,
+        tree,
+        entry,
+        [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)],
+    )
+    await _ingest_entry(deps, tree, entry)
+    await publish_trajectory_node(tree, entry)
 
 
 async def _persist_custom_snapshot(
@@ -427,7 +470,7 @@ async def _persist_custom_snapshot(
 ) -> None:
     """写入一条 CustomEntry 快照；current 与 data 相同时跳过。
 
-    统一走 append_to_tree，保证内存树与持久化一致，使 get_latest_* 去重生效。
+    统一走 _commit_entry，保证内存树与持久化一致，使 get_latest_* 去重生效。
     """
     if current is not None and current == data:
         return
@@ -438,7 +481,12 @@ async def _persist_custom_snapshot(
         custom_type=custom_type,
         data=data,
     )
-    await append_to_tree(deps, tree, entry)
+    await _commit_entry(
+        deps,
+        tree,
+        entry,
+        [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)],
+    )
 
 
 def _dump_model(

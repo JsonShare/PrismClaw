@@ -7,6 +7,7 @@ from typing import Literal, TypedDict
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
+from prismclaw.engine.experts.scope import build_session_scope
 from prismclaw.engine.trajectory.bus import current_bus
 from prismclaw.engine.trajectory.bus_events import (
     ExpertCancelled,
@@ -14,7 +15,8 @@ from prismclaw.engine.trajectory.bus_events import (
     ExpertUnavailable,
 )
 from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
-from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
+from prismclaw.schema.agent.session import MessageEntry, SessionHeader
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import SessionTree
 from prismclaw.schema.storage.storage_types import SessionStore
@@ -48,6 +50,8 @@ async def select_session_expert(
             "expert_id": None,
             "expert_runtime_identity": None,
             "expert_activation_source": "user",
+            "expert_recommend_opt_out": True,
+            "expert_recommend_skip_count": 0,
         }
         if header.expert_id:
             header_update["last_user_prompt_expert_selection"] = header.expert_id
@@ -108,13 +112,14 @@ async def select_session_expert(
             "expert_runtime_identity": expert.name,
             "last_user_prompt_expert_selection": expert.name,
             "expert_activation_source": "user",
+            "expert_recommend_opt_out": False,
+            "expert_recommend_skip_count": 0,
         }
         reason = "expert_selection"
         cancelled_expert_id = None
 
     if all(getattr(header, key) == value for key, value in header_update.items()):
-        # 选择路径已校验「包存在且策略启用」，此处无需再查。
-        return _expert_state(header, unavailable_reason=None)
+        return _expert_state(header, expert_registry, capability_policy_registry)
 
     committed = await session_store.commit_events(
         [
@@ -145,7 +150,53 @@ async def select_session_expert(
         reason=reason,
         turn=turn,
     )
-    return _expert_state(updated_header, unavailable_reason=None)
+    return _expert_state(updated_header, expert_registry, capability_policy_registry)
+
+
+async def record_expert_gate_outcome(
+    session_id: str,
+    *,
+    session_store: SessionStore,
+    decision: Literal["gated", "skipped", "opt_out", "timeout"],
+) -> None:
+    """门控计数与 pending 标记的唯一写入口；不处理专家选中态。
+
+    ``timeout`` 是服务端到点自动放行：只清 pending，不改动任何计数——超时是用户
+    没表态，不是拒绝。把它记成 ``skipped`` 会让 ``expert_recommend_skip_count``
+    在两次走神后触顶（``should_attempt`` 的 >=2 阈值），静默永久关闭推荐。
+    """
+    tree = await _load_session(session_id, session_store)
+    pending = [
+        entry
+        for entry_id in tree.order
+        if isinstance(entry := tree.entries.get(entry_id), MessageEntry)
+        and entry.pending_expert_gate
+    ]
+    header_update: dict[str, object] = {}
+    if decision == "skipped":
+        header_update["expert_recommend_skip_count"] = (
+            tree.header.expert_recommend_skip_count + 1
+        )
+    elif decision == "opt_out":
+        header_update["expert_recommend_opt_out"] = True
+
+    events = []
+    for entry in pending:
+        if decision == "gated" and entry is pending[-1]:
+            continue
+        entry.pending_expert_gate = False
+        events.append(_event_logger.entry_updated(session_id, entry, leaf_id=entry.id))
+    for key, value in header_update.items():
+        setattr(tree.header, key, value)
+    if header_update:
+        events.append(
+            _event_logger.request_header(
+                session_id, header_update, reason=f"expert_gate_{decision}"
+            )
+        )
+    if not events:
+        return
+    await session_store.commit_events(events)
 
 
 async def get_session_expert_state(
@@ -156,52 +207,27 @@ async def get_session_expert_state(
     capability_policy_registry: CapabilityPolicyRegistry,
 ) -> ExpertState:
     tree = await _load_session(session_id, session_store)
-    return _expert_state(
-        tree.header,
-        unavailable_reason=_unavailable_reason(
-            tree.header, expert_registry, capability_policy_registry
-        ),
-    )
+    return _expert_state(tree.header, expert_registry, capability_policy_registry)
 
 
 def _expert_state(
     header: SessionHeader,
-    *,
-    unavailable_reason: str | None,
+    expert_registry: ExpertRegistry,
+    capability_policy_registry: CapabilityPolicyRegistry,
 ) -> ExpertState:
+    catalog = EnvironmentCatalog(
+        expert_registry=expert_registry,
+        capability_policy_registry=capability_policy_registry,
+    ).snapshot()
+    scope = build_session_scope(header, catalog)
     return {
         "expert_id": header.expert_id,
         "source": header.expert_activation_source,
         "selected_skill_ids": list(header.selected_skill_ids),
-        "unavailable_reason": unavailable_reason,
+        "unavailable_reason": (
+            scope.reject.code.value if scope.reject is not None else None
+        ),
     }
-
-
-def _unavailable_reason(
-    header: SessionHeader,
-    expert_registry: ExpertRegistry,
-    capability_policy_registry: CapabilityPolicyRegistry,
-) -> str | None:
-    """会话当前专家能否生效；不可用时返回与 run 早退一致的原因码。
-
-    run 入口在消息落库前用 ``build_session_scope`` 判同样的事（包能否解析、
-    策略是否禁用），此处读同一事实源，避免「界面显示在用、run 一起步就被拒」。
-    """
-    if not header.expert_id:
-        return None
-    try:
-        expert = expert_registry.get(header.expert_id)
-    except ExpertError as exc:
-        # 裸名在多来源重名时无法唯一解析：与 run 入口同样按不可用处理。
-        return exc.code.value
-    if expert is None:
-        return ExpertErrorCode.EXPERT_UNAVAILABLE.value
-    state = capability_policy_registry.snapshot().states.get(
-        (_expert_kind(expert), expert.name)
-    )
-    if state is not None and not state.enabled:
-        return ExpertErrorCode.MODULE_DISABLED.value
-    return None
 
 
 async def _load_session(session_id: str, session_store: SessionStore) -> SessionTree:
@@ -307,4 +333,9 @@ def _write_audit(
     )
 
 
-__all__ = ["ExpertState", "get_session_expert_state", "select_session_expert"]
+__all__ = [
+    "ExpertState",
+    "get_session_expert_state",
+    "record_expert_gate_outcome",
+    "select_session_expert",
+]

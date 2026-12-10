@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from pathlib import Path
+from dataclasses import replace as _replace_message
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -47,6 +47,7 @@ from prismclaw.app.web.chat.chat_protocol import (
     _get_session_queue,
     _set_loading_active,
 )
+from prismclaw.app.web.chat.gate_release import gate_release
 from prismclaw.app.web.connection import (
     INTERACTIVE_BACKOFF,
     ConnectionState,
@@ -55,11 +56,12 @@ from prismclaw.app.web.connection import (
 )
 from prismclaw.app.web.protocol.messages import (
     SERVER_CHAT_DELTA,
-    SERVER_DOCUMENT_COMMITTED,
-    SERVER_DOCUMENT_CREATED,
     SERVER_CHAT_DONE,
     SERVER_CHAT_START,
+    SERVER_DOCUMENT_COMMITTED,
+    SERVER_DOCUMENT_CREATED,
     SERVER_ERROR,
+    SERVER_EXPERT_RECOMMEND_GATE,
     SERVER_FILE_CHANGES,
     SERVER_OUTBOX,
     SERVER_RUN_KEEPALIVE,
@@ -76,10 +78,8 @@ from prismclaw.engine.document import (
 )
 from prismclaw.engine.execution.control.artifacts import (
     ArtifactScanner,
-    ArtifactSignature,
     Scope,
 )
-from prismclaw.engine.execution.delivery.contracts import unmet_contracts
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.trajectory import (
     HeartbeatPayload,
@@ -89,6 +89,7 @@ from prismclaw.runtime.facade.trajectory import (
 from prismclaw.schema.agent import (
     Done,
     ErrorEvent,
+    ExpertRecommendGateEvent,
     HeartbeatEvent,
     IterationBoundary,
     ReasoningChunk,
@@ -102,8 +103,8 @@ from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.agent.types import AgentDeps, RunRequest
 from prismclaw.schema.content.streaming import SubagentProgressItem
 from prismclaw.schema.protocol.protocol_types import ProtocolErrorCode
-from prismclaw.schema.session.ids import build_web_session_key
 from prismclaw.schema.session.document_ref_metadata import persist_document_ref_metadata
+from prismclaw.schema.session.ids import build_web_session_key
 from prismclaw.schema.session.output_files_metadata import persist_output_files_metadata
 from prismclaw.schema.shared.path_sanitizer import StreamingPathRedactor
 from prismclaw.schema.shared.reference_block import (
@@ -113,51 +114,6 @@ from prismclaw.schema.shared.reference_block import (
 from prismclaw.schema.shared.tool_markup import MarkupStreamFilter
 
 logger = logging.getLogger(__name__)
-
-
-async def _assert_delivery_contract(
-    *,
-    state: ConnectionState,
-    conversation_id: str,
-    contract_names: tuple[str, ...],
-    session_root: Path,
-    scope: Scope,
-    baseline: dict[str, ArtifactSignature],
-) -> bool:
-    """结果导向交付门禁：只认本轮 outbox 增量，不认工具调用记录。
-
-    返回 False 表示本次 run 不得按成功定稿；错误帧在此发出，调用方据此
-    把 chat.done 的正文置空并标 aborted。异常终态路径不调用本函数。
-    """
-    if not contract_names:
-        return True
-    current = ArtifactScanner(session_root).scan(scope)
-    delta = [
-        path for path, signature in current.items()
-        if baseline.get(path) != signature
-    ]
-    missing = unmet_contracts(contract_names, delta)
-    if not missing:
-        return True
-    await send_event_reliable(
-        state,
-        SERVER_ERROR,
-        conversation_id,
-        {
-            "message": (
-                "本次审查未生成交付物，未收到审查结论；"
-                "请调用 submit_review_findings 提交结论后重试。"
-            ),
-            "code": "delivery_missing",
-        },
-        backoff=INTERACTIVE_BACKOFF,
-    )
-    logger.warning(
-        "web.chat.delivery_missing contracts=%s conversation_id=%s",
-        ",".join(missing),
-        conversation_id,
-    )
-    return False
 
 
 async def _last_assistant_message_id(deps: AgentDeps, session_id: str) -> str | None:
@@ -177,6 +133,85 @@ async def _last_assistant_message_id(deps: AgentDeps, session_id: str) -> str | 
         if isinstance(entry, MessageEntry) and entry.role == "assistant":
             return entry.id
     return None
+
+
+async def _gate_still_pending(
+    deps: AgentDeps,
+    session_id: str,
+    client_message_id: str,
+) -> bool:
+    """到点放行前的权威判据：门控那条 user entry 是否仍挂着 pending。
+
+    跳过这个检查直接重发，会在「用户恰好在同一刻完成决策」时踩坏主干：prepare
+    的复用分支会 ``tree.leaf_id = entry.id``，把叶子拨回门控那条消息，紧随其后
+    的回答就此掉出主干。这里直接读库（同 ``_last_assistant_message_id``，绕过
+    树缓存），命中最后一条同 id 的 user entry——与 prepare 的去重目标一致。
+    """
+    store = deps.session_store
+    if store is None:
+        return False
+    try:
+        tree = await store.load(session_id)
+    except Exception:
+        logger.warning("web.gate_release.load_failed", exc_info=True)
+        return False
+    if tree is None:
+        return False
+    found: MessageEntry | None = None
+    for entry_id in tree.order:
+        entry = tree.entries.get(entry_id)
+        if (
+            isinstance(entry, MessageEntry)
+            and entry.role == "user"
+            and entry.client_message_id == client_message_id
+        ):
+            found = entry
+    return bool(found is not None and found.pending_expert_gate)
+
+
+def _schedule_gate_auto_release(
+    *,
+    state: ConnectionState,
+    msg: ChatSendMessage,
+    event: ExpertRecommendGateEvent,
+    deps: AgentDeps,
+    session_id: str,
+    session_queue: SessionQueue,
+) -> None:
+    """门控帧发出后挂 30s 放行定时器：到点用户仍未表态就替他走完这一步。
+
+    到点后以 ``timeout`` 语义把原消息重新入队——不是 ``skip``：``skip`` 会累加
+    ``expert_recommend_skip_count``，两次走神即触顶，推荐从此永久关闭。
+
+    没有 ``client_message_id`` 时不挂：prepare 的复用分支靠它定位原 entry，缺了
+    它重发会多出一条用户消息（同一句话出现两遍）。
+    """
+    client_message_id = event.client_message_id
+    if not client_message_id:
+        logger.debug(
+            "expert gate without client_message_id; auto-release not scheduled (conversation=%s)",
+            msg.conversation_id,
+        )
+        return
+    release_msg = _replace_message(msg, expert_recommend_decision="timeout")
+    conversation_id = msg.conversation_id
+
+    async def _release() -> None:
+        if not await _gate_still_pending(deps, session_id, client_message_id):
+            return
+        # 延迟导入：chat_auth 在函数体内反向导入本模块，模块级互引会把
+        # 「先导入哪一边」变成隐式依赖。
+        from prismclaw.app.web.chat.chat_auth import enqueue_chat
+
+        await enqueue_chat(state, release_msg)
+
+    gate_release.schedule(
+        conversation_id=conversation_id,
+        client_message_id=client_message_id,
+        release=_release,
+        # 交给队列托管：SessionQueue.shutdown 会一并 cancel，不留悬挂任务。
+        track=session_queue._track_detached,
+    )
 
 
 async def _lifecycle_broadcaster(
@@ -283,6 +318,23 @@ async def _run_projection_flusher(
                 logger.warning("web.chat.run_projection.flusher_failed", exc_info=True)
     except asyncio.CancelledError:
         raise
+
+
+def _terminal_error_payload(
+    *,
+    error_code: str,
+    message: str,
+    review_decision_id: str | None,
+) -> dict[str, str]:
+    """内核终态码到公开 Web 错误协议的唯一映射。"""
+    is_delivery_failure = error_code == "blocked_no_progress"
+    payload = {
+        "message": message,
+        "code": "delivery_missing" if is_delivery_failure else error_code,
+    }
+    if is_delivery_failure and review_decision_id:
+        payload["review_decision_id"] = review_decision_id
+    return payload
 
 
 async def _run_chat(
@@ -437,6 +489,7 @@ async def _run_chat(
         display_user_message=msg.content,
         client_message_id=msg.client_message_id,
         confirmation_decision=msg.confirmation_decision,
+        expert_recommend_decision=msg.expert_recommend_decision,
         attachments=msg.attachments,
         user_id=user_id,
         user_profile=user_profile,
@@ -576,7 +629,6 @@ async def _run_chat(
 
     async def _emit_terminal_done(
         *,
-        final_message: str | list[object],
         usage: dict[str, Any] | None,
         aborted: bool,
         message_id: str | None = None,
@@ -609,7 +661,6 @@ async def _run_chat(
             SERVER_CHAT_DONE,
             msg.conversation_id,
             {
-                "final_message": final_message,
                 "message_id": assistant_message_id,
                 "usage": usage,
                 "aborted": aborted,
@@ -778,6 +829,7 @@ async def _run_chat(
         error_code: str,
         message: str,
         aborted: bool,
+        review_decision_id: str | None = None,
     ) -> None:
         """异常终止的唯一收尾路径：timeline → 交付物 → 终态帧。
 
@@ -799,12 +851,12 @@ async def _run_chat(
 
         soft_landing = error_code in _SOFT_LANDING_CODES
         if not aborted and not soft_landing and message:
-            await send_event(
-                state,
-                SERVER_ERROR,
-                msg.conversation_id,
-                {"message": message, "code": error_code},
+            payload = _terminal_error_payload(
+                error_code=error_code,
+                message=message,
+                review_decision_id=review_decision_id,
             )
+            await send_event(state, SERVER_ERROR, msg.conversation_id, payload)
 
         invalidate_tree_cache(session_id)
         anchor = await _last_assistant_message_id(deps, session_id)
@@ -828,7 +880,6 @@ async def _run_chat(
                 {"message": message or "任务已终止", "code": error_code},
             )
         await _emit_terminal_done(
-            final_message="",
             usage={},
             aborted=aborted,
             message_id=anchor,
@@ -1179,6 +1230,26 @@ async def _run_chat(
                     msg.conversation_id,
                     payload,
                 )
+            elif isinstance(event, ExpertRecommendGateEvent):
+                payload = event.model_dump()
+                payload.pop("type", None)
+                await send_event(
+                    state,
+                    SERVER_EXPERT_RECOMMEND_GATE,
+                    msg.conversation_id,
+                    payload,
+                )
+                # 门控 run 到此 teardown：用户不表态，这轮就停在这里。默认 30s
+                # 后替用户走完这一步——前端倒计时只是显示，页面关掉后只有这里
+                # 的定时器还在。
+                _schedule_gate_auto_release(
+                    state=state,
+                    msg=msg,
+                    event=event,
+                    deps=deps,
+                    session_id=session_id,
+                    session_queue=session_queue,
+                )
             elif isinstance(event, HeartbeatEvent):
                 phase_patch = SetPhasePatch(
                     phase=HeartbeatPayload(
@@ -1234,48 +1305,37 @@ async def _run_chat(
                             message_id=assistant_message_id,
                             projector=projector,
                         )
-                delivery_ok = await _assert_delivery_contract(
-                    state=state,
-                    conversation_id=msg.conversation_id,
-                    contract_names=request.delivery_contracts,
-                    session_root=session_root,
-                    scope=_outbox_scope,
-                    baseline=outbox_baseline,
+                await _finalize_artifacts(
+                    assistant_message_id,
+                    reference_sources=reference_sources,
                 )
-                if delivery_ok:
-                    await _finalize_artifacts(
-                        assistant_message_id,
-                        reference_sources=reference_sources,
-                    )
                 await _emit_terminal_done(
-                    final_message=event.final_message if delivery_ok else "",
                     usage=event.usage,
-                    aborted=not delivery_ok,
+                    aborted=False,
                     message_id=assistant_message_id,
                 )
-                if delivery_ok:
+                _spawn_background(
+                    _push_reference_event(
+                        state,
+                        conversation_id=msg.conversation_id,
+                        assistant_message_id=assistant_message_id,
+                        sources=reference_sources,
+                    ),
+                    label="reference",
+                    session_queue=session_queue,
+                )
+                if base_questions_task is not None or refined_questions_task is not None:
                     _spawn_background(
-                        _push_reference_event(
+                        _await_questions_and_push(
                             state,
                             conversation_id=msg.conversation_id,
                             assistant_message_id=assistant_message_id,
-                            sources=reference_sources,
+                            base_questions_task=base_questions_task,
+                            refined_questions_task=refined_questions_task,
                         ),
-                        label="reference",
+                        label="questions",
                         session_queue=session_queue,
                     )
-                    if base_questions_task is not None or refined_questions_task is not None:
-                        _spawn_background(
-                            _await_questions_and_push(
-                                state,
-                                conversation_id=msg.conversation_id,
-                                assistant_message_id=assistant_message_id,
-                                base_questions_task=base_questions_task,
-                                refined_questions_task=refined_questions_task,
-                            ),
-                            label="questions",
-                            session_queue=session_queue,
-                        )
                 await _push_task_runtime_event(
                     state,
                     deps=deps,
@@ -1296,6 +1356,7 @@ async def _run_chat(
                     error_code=event.error_code,
                     message=event.message,
                     aborted=aborted,
+                    review_decision_id=event.review_decision_id,
                 )
                 if projector.has_content():
                     # 只更新运行态快照供实时消费；落库已在 done 之前完成

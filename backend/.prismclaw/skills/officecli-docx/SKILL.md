@@ -43,9 +43,9 @@ docx paths contain `[]`; some prop values contain `$`. Both are shell metacharac
 
 If in doubt, `view text` after writing and compare character-for-character.
 
-**Incremental execution.** `officecli` mutates the file on every call. Run commands one at a time and check each exit code — a 50-command script that fails at command 3 cascades silently. After any structural op (new style, table, TOC, section break) run `get` on it before stacking more.
+**Batch-first writes; fail fast.** Prefer one `officecli batch "$FILE" --input ops.json --stop-on-error --json` for multiple writes instead of dozens of independent `add`/`set` calls or shell `for` loops that invoke OfficeCLI. Do not continue after a failed item or use `--best-effort` unless a lossy replay explicitly requires partial application. Generated write-batch scripts must run under `bash` and start with `set -euo pipefail` (save as `.work/tmp/*.sh` with `#!/usr/bin/env bash`, then run `bash <script>`); this is local to that script, not a global setting for every bash call. Never pipe critical write commands directly to `head`/`tail` (for example, `officecli set ... | head`), because the final pipe status can hide a write failure. Capture the complete output, preserve the real exit code, and explicitly inspect JSON `"success": false` / failed items and their paths; treat a reported failed item as failure even if the CLI process exits 0. Structural dependencies still need separate, verified steps: after a new style, table, TOC, or section break, run `get` before operations that rely on its path.
 
-**Open/save lifecycle:** `officecli open <file>` at the start, `officecli save <file>` at the end to flush to disk — `save` only writes and leaves the resident warm for follow-up edits; reach for `officecli close <file>` only to release the resident on a one-shot handoff. Both are always safe (never error or lose work). For many paragraphs of one style, use `batch` (one pass for the whole array). **Flush only at the non-officecli boundary:** officecli's own reads always see your edits; run `save`/`close` only before a non-officecli program reads the file (python-docx, Word, a renderer, delivery).
+**Open/save lifecycle:** PrismClaw's bash wrapper sets `OFFICECLI_RESIDENT_FLUSH=each` after `bwrap --clearenv`, so mutations flush before the next bash call; do not unset or override it. Use `officecli open <file>` at the start for a warm resident, and `officecli save <file>` before an explicit non-officecli boundary check — `save` writes while leaving the resident warm; `officecli close <file>` releases it on a one-shot handoff. officecli's own reads always see the latest edits. Before python-docx, Word, a renderer, validation, or delivery reads the file, run `save`/`close` and check its result.
 
 **`$FILE` convention.** All commands use `"$FILE"` — set it once (`FILE="your-doc.docx"`). Never copy a literal `doc.docx` / `review.docx` into output — always substitute your actual target.
 
@@ -53,19 +53,119 @@ If in doubt, `view text` after writing and compare character-for-character.
 
 Deliverable standards every document MUST meet — know these before reaching for a command.
 
-**Clear hierarchy.** Every non-trivial document has Title → Heading 1 → Heading 2 → body, not a wall of unstyled `Normal` paragraphs. If `view outline` shows one flat list, the hierarchy is missing.
+**Derive the layout from four facts, not from a document category.** Format is a function of language, length, audience, and structure. Answer these before the first `add`:
 
-**Explicit heading sizes** (Word default style sizes drift between templates): **H1 ≥ 18pt** (20pt for long reports), H2 = 14pt bold, H3 = 12pt bold, body = 11–12pt, line spacing 1.15–1.5x. Prefer `style=Heading1` over inline sizes so a retheme touches the definition once — but set explicit sizes when you can't trust the template's styles.
+| Fact | What it decides |
+|---|---|
+| Primary language (zh / en / mixed) | font pair, first-line indent or none, which size scale, page-number wording |
+| Length (≤ 1 page / 2–10 / 10+) | TOC, cover, section breaks, header/footer |
+| Audience (internal / external formal) | spacing generosity, page-number style, whether a signature/provenance block exists |
+| Structure (flat / 2-level / 3+ levels, tables, figures) | heading depth, caption and numbering conventions |
 
-**One body font, one accent.** One readable body font (Calibri, Cambria, Georgia, Times New Roman); accent color for heading emphasis or table headers, not rainbow formatting.
+The two defaults below are starting points per language — not per business vertical. A Chinese formal document and an English business report need different parameters for the same semantic role; pick the row that matches the language and adapt.
+
+**Chinese body text** (contracts, notices, reports, briefs): body 12pt (小四) 宋体, justified, 1.5x line spacing (or a fixed 28–30pt where the reader expects dense text), first line indented 2 characters via `firstLineChars=200`. Headings 黑体: H1 16pt (三号), H2 14pt (四号), H3 12pt (小四) — bold is optional in Chinese formal writing, so choose from the audience, not by habit. Latin/numerals in the same run use Times New Roman.
+
+**English body text**: body 11–12pt, 1.15–1.5x line spacing, no first-line indent — separate paragraphs with `spaceAfter`. Headings H1 18–20pt bold, H2 14pt bold, H3 12pt bold.
+
+Chinese size ↔ point reference (use it instead of guessing): 初号 42 · 小初 36 · 一号 26 · 小一 24 · 二号 22 · 小二 18 · 三号 16 · 小三 15 · 四号 14 · 小四 12 · 五号 10.5 · 小五 9.
+
+**Clear hierarchy.** Any document with sections uses Title → Heading 1 → Heading 2 → body rather than a wall of unstyled `Normal` paragraphs; a one-page letter or a pleading with no subheadings legitimately has none. If `view outline` shows one flat list on a document that visibly has sections, the hierarchy is missing.
+
+**Define the styles, then reference them.** `style=Heading1` on a file that has no `Heading1` definition silently injects Word's built-in one and only emits a warning — the look becomes whatever Word's default happens to be. When the appearance matters, create the style definition first (see Layout baseline below), then apply it by id. Prefer style-level definitions over inline `size=`/`font=` on every paragraph: one change retunes the whole document.
+
+**Fonts must exist on the target machine.** A `.docx` stores font *names*, not fonts. A name the renderer lacks is substituted silently and the layout shifts. 宋体 and 黑体 resolve on both Windows and macOS; 仿宋, 楷体, 等线, and 方正* families frequently do not — verify before naming them:
+
+```bash
+fc-list | grep -iE 'FangSong|KaiTi|宋体|黑体'                 # Linux
+system_profiler SPFontsDataType | grep -iE 'Kaiti|FangSong'   # macOS
+```
+
+If the required face is absent, use the closest installed family and say so in the handoff — never ship a name that will silently fall back.
+
+**One body font, one accent.** One readable body font; accent color for heading emphasis or table headers, not rainbow formatting.
 
 **Spacing through properties.** Use `spaceBefore` / `spaceAfter` on paragraphs. Rows of empty paragraphs break pagination and are flagged by `view issues`.
 
-**Typographic quality.** New content uses curly quotes (`'` `'` `"` `"`), not ASCII — Unicode directly or XML entities (`&#x2018;`/`&#x2019;`/`&#x201C;`/`&#x201D;`) inside `raw-set`. En-dash `–` for ranges (`2024–2026`), em-dash `—` for parenthetical breaks.
+**Typographic quality.** Match the punctuation to the language: Chinese text uses full-width `，。；：""''`, English uses curly `'` `'` `"` `"` rather than ASCII — Unicode directly or XML entities (`&#x2018;`/`&#x2019;`/`&#x201C;`/`&#x201D;`) inside `raw-set`. En-dash `–` for ranges (`2024–2026`), em-dash `—` for parenthetical breaks. Do not mix half-width and full-width marks inside one sentence.
 
-**Headers, footers, page numbers on any document > 1 page.** Page numbers go through a live `PAGE` field (`--prop field=page`), never the literal text "Page 1" — the CLI injects `<w:fldChar>` for you (see Headers & Footers).
+**Page numbers on any document > 1 page** go through a live `PAGE` field (`--prop field=page`), never the literal text "Page 1" — the CLI injects `<w:fldChar>` for you (see Headers & Footers). Wording follows the language: English "Page X of Y", Chinese "第 X 页 / 共 Y 页" or "— X —".
 
-**Preserve existing templates.** When editing a file that already has a look, match it — existing conventions override these guidelines.
+**Preserve existing templates.** When editing a file that already has a look, match it — existing conventions override every guideline above. Read the current styles first (`view outline`, `get /styles/<id>`); if your intended style conflicts with a defined one, change the content to fit, not the template.
+
+### Layout baseline — define styles once, then reference them
+
+For anything longer than a page, do not restyle each paragraph inline. Build the style set first in a single `batch`, then every later command only names a style id. This is the reusable mechanism; the parameters come from the four facts above.
+
+Reuse the **built-in ids** for the roles Word already names — `Title`, `Heading1`, `Heading2`, `Heading3`, `Normal` — so TOC sources resolve and the Styles pane reads correctly. Add a custom style only for a role Word has no built-in for (a Chinese body style that carries first-line indent, a table-caption style, a signature-block style); give custom styles an `outlineLvl` only if they are meant to appear in a TOC.
+
+```bash
+FILE="doc.docx"
+officecli create "$FILE" --locale zh-CN       # set the locale matching the content language
+officecli batch "$FILE" --input baseline.json # define the style set in one pass
+```
+
+`baseline.json` — Chinese formal baseline; swap sizes/fonts for other languages per the four facts:
+
+```json
+[
+  {"command":"set","path":"/styles/Normal","props":{
+    "font.ea":"宋体","font.ascii":"Times New Roman","size":"12pt",
+    "lineSpacing":"1.5x","lineRule":"auto"}},
+  {"command":"add","parent":"/styles","type":"style","props":{
+    "id":"BodyCN","name":"正文","basedOn":"Normal","align":"justify",
+    "firstLineChars":"200","lineSpacing":"1.5x","lineRule":"auto"}},
+  {"command":"add","parent":"/styles","type":"style","props":{
+    "id":"Title","name":"Title","basedOn":"Normal","align":"center",
+    "font.ea":"黑体","font.ascii":"Times New Roman","size":"22pt","bold":"true",
+    "spaceAfter":"18pt","outlineLvl":"0"}},
+  {"command":"add","parent":"/styles","type":"style","props":{
+    "id":"Heading1","name":"heading 1","basedOn":"Normal",
+    "font.ea":"黑体","font.ascii":"Times New Roman","size":"16pt","bold":"true",
+    "spaceBefore":"12pt","spaceAfter":"6pt","keepNext":"true","keepLines":"true","outlineLvl":"0"}},
+  {"command":"add","parent":"/styles","type":"style","props":{
+    "id":"Heading2","name":"heading 2","basedOn":"Normal",
+    "font.ea":"黑体","font.ascii":"Times New Roman","size":"14pt","bold":"true",
+    "spaceBefore":"10pt","spaceAfter":"6pt","keepNext":"true","outlineLvl":"1"}},
+  {"command":"add","parent":"/styles","type":"style","props":{
+    "id":"Heading3","name":"heading 3","basedOn":"Normal",
+    "font.ea":"宋体","font.ascii":"Times New Roman","size":"12pt","bold":"true",
+    "spaceBefore":"8pt","spaceAfter":"4pt","keepNext":"true","outlineLvl":"2"}}
+]
+```
+
+`Normal` carries the body look (font, size, line spacing, justification). Body first-line indent belongs on the body style too — `firstLineChars=200` writes `<w:ind w:firstLineChars="200"/>` and scales with the font size — but a `Normal` that indents is wrong for headings, captions, table cells, and centered blocks. So either put the indent on a dedicated body style (e.g. `BodyCN`, `basedOn: Normal`) and apply it only to body paragraphs, or set it per paragraph:
+
+```bash
+officecli set "$FILE" "/body/p[N]" --prop firstLineChars=200
+```
+
+Then body content attaches by style, with no inline formatting:
+
+```bash
+officecli add "$FILE" /body --type paragraph --prop text="第一章 总则" --prop style=Heading1
+officecli add "$FILE" /body --type paragraph --prop text="正文内容……" --prop style=BodyCN
+```
+
+**Attributes that only exist on styles, and their real names.** Misspelled props are silently dropped with only a warning — check `success` in `--json`:
+
+| Intent | Correct prop | Silently fails |
+|---|---|---|
+| First-line indent (style) | `firstLineChars=200` (paragraph) / `firstLineIndent=2cm` | `indent.firstLine` |
+| Fixed line spacing | `lineSpacing=28pt` + `lineRule=exact` | `spacing.line` |
+| Left indent | `indent=2cm` | — |
+| East-Asian font | `font.ea=宋体` (alias `font.eastAsia`) | `font.eastAsianFont` |
+| Keep with next | `keepNext=true` | — |
+| TOC eligibility | `outlineLvl=0` (0-based, 0 = Heading 1) | `outlineLevel` |
+
+**Page setup** goes on the document root (same values land on `/body/sectPr`):
+
+```bash
+officecli set "$FILE" / --prop pageWidth=21cm --prop pageHeight=29.7cm \
+  --prop marginTop=3.7cm --prop marginBottom=3.5cm --prop marginLeft=2.8cm --prop marginRight=2.6cm
+```
+
+**Do not try to change the CLI's built-in defaults.** `create` has no `--template`; `--locale` only sets per-script default fonts and RTL (`--locale zh-CN` → 等线, `ja-JP` → 游明朝, `zh-TW` → 新細明體) and never 宋体. The baseline above exists precisely because the binary default is not the look you want. `docDefaults` is read-only through the typed API — set `Normal` instead, which every style inherits.
 
 ### Visual delivery floor (applies to EVERY document)
 
@@ -73,8 +173,8 @@ Before declaring done, run `officecli view "$FILE" html` and Read the returned H
 
 - **No placeholder tokens rendered as data.** `$xxx$`, `{var}`, `{{name}}`, `<TODO>`, `lorem`, `xxxx` must never appear in a heading, body, cover, TOC, caption, header, or footer. A literal `{name}` meant for a human to fill belongs inside a visible instruction paragraph ("Replace `{name}` before sending"), never as finished content.
 - **No truncated titles or overflowing cells.** Widen the column or set `wrapText` rather than trimming content.
-- **TOC present when the document has 3+ headings** (`--type toc`).
-- **Cover page ≥ 60% filled, last page ≥ 40% filled.** Pad a thin cover with subtitle / author / date / scope / key highlights; pad a "Thank you" last page with conclusion / next steps / contact / legal.
+- **Navigation aids fit the length and genre.** A TOC is for long documents that a reader navigates non-linearly (reports, manuals, theses, 10+ pages with 3+ headings). Short formal documents — a one-page notice, a letter, a pleading, a memo — correctly have **no** cover and **no** TOC; adding them is a defect, not a plus. When a TOC is present, every heading in `levels` must be a real style source (built-in heading style or `outlineLvl`), never bold Normal text.
+- **Cover and closing pages, when present, are not nearly empty.** A cover that exists should carry title, and enough context (subtitle / author / date / scope) to justify a whole page; a closing page should carry conclusion, signature, or contact rather than a lone "Thank you". Documents that legitimately have neither (most Chinese formal documents end with 此致 / 具状人 / 日期 blocks) are fine — do not invent a cover to satisfy a quota.
 - **No `\$`, `\t`, `\n` literals in document text.** If `view text` shows these, a shell-escape layer leaked — delete the paragraph and re-enter it.
 
 If any fails, STOP and fix before declaring done.
@@ -92,23 +192,24 @@ Six steps. Every non-trivial build follows this shape.
 
 ## Quick Start
 
-Minimal viable docx: a heading, a body paragraph, a subheading, and a footer with a live page-number field. Adapt, don't copy-paste — your file, your content.
+The shortest correct path: create with the right locale, define the style set in one batch, add content by style, add a footer only if the document runs past a page. Adapt the parameters to the four facts — don't copy the numbers blindly.
 
 ```bash
 FILE="review.docx"
-officecli create "$FILE"
-officecli open "$FILE"
-officecli add "$FILE" /body --type paragraph --prop text="Q4 2026 Review" --prop style=Heading1 --prop size=20pt --prop bold=true --prop spaceAfter=12pt
-officecli add "$FILE" /body --type paragraph --prop text="Revenue grew 18% year-over-year, ahead of plan." --prop size=11pt --prop spaceAfter=8pt
-officecli add "$FILE" /body --type paragraph --prop text="Key Drivers" --prop style=Heading2 --prop size=14pt --prop bold=true --prop spaceBefore=12pt --prop spaceAfter=6pt
-officecli add "$FILE" /body --type paragraph --prop text="Enterprise renewals, upsell, and a new EMEA region." --prop size=11pt
+officecli create "$FILE" --locale en-US          # sets the per-script default fonts for the language
+officecli batch "$FILE" --input baseline.json    # style set from §Layout baseline
+officecli add "$FILE" /body --type paragraph --prop text="Q4 2026 Review" --prop style=Title
+officecli add "$FILE" /body --type paragraph --prop text="Key Drivers" --prop style=Heading1
+officecli add "$FILE" /body --type paragraph --prop text="Revenue grew 18% year-over-year, ahead of plan." --prop style=Normal
 officecli add "$FILE" / --type footer --prop type=default --prop size=9pt --prop text="Page " --prop field=page
 officecli set "$FILE" "/footer[1]/p[1]" --prop align=center
-officecli save "$FILE"
+officecli close "$FILE"
 officecli validate "$FILE"
 ```
 
 Verified: `validate` returns `no errors found`; `get /footer[1] --depth 3` shows the 5-run PAGE field chain (begin / instrText / separate / cached value / end).
+
+A one-page document stops after the content lines — no footer, no cover, no TOC.
 
 ## Reading & Analysis
 
@@ -161,9 +262,11 @@ Verbs: `add` (new element), `set` (change a prop), `remove`, `move`, `swap`, `ba
 A paragraph (`p`) is a block; a run (`r`) is a span of consistent character formatting inside it. Set paragraph-level props (style, alignment, spacing, indent) on the `p`; set font / size / color / bold on the `r`.
 
 ```bash
-officecli add "$FILE" /body --type paragraph --prop text="Executive Summary" --prop style=Heading1 --prop size=18pt --prop bold=true --prop spaceAfter=12pt
+officecli add "$FILE" /body --type paragraph --prop text="Executive Summary" --prop style=Heading1
 officecli set "$FILE" "/body/p[1]/r[1]" --prop color=1F4E79
 ```
+
+Inline `--prop size=` / `--prop font=` on one-off paragraphs is fine for a quick fix, but it fights the style system: the next `retune` misses those paragraphs, and a later reader cannot tell whether a size is intentional. Reach for a style when the role repeats.
 
 Use `spaceBefore` / `spaceAfter` for vertical spacing — never chains of empty paragraphs. For left indent use `--prop indent=720` (twips), `firstLineIndent=360` for first line, `hangingIndent=720` for hanging; leading spaces fire `view issues`.
 
@@ -256,7 +359,7 @@ When both exist, the default footer is `/footer[2]`; alone it is `/footer[1]`. *
 
 ### Table of Contents
 
-For any document with 3+ headings, first verify that the requested range has real sources. A TOC source must use a built-in Heading style or a custom paragraph style with `outlineLvl`; bold or large Normal text is not a source. If no eligible source exists, stop and fix the heading structure instead of inserting a TOC that renders "Error! No table of contents entries found."
+Add a TOC only when the document is long and navigated non-linearly — roughly 10+ pages with 3+ headings, or any document that will be skimmed for sections (reports, manuals, theses, proposals). Short formal documents (notices, letters, pleadings, memoranda, one-pagers) correctly have none. When a TOC is warranted, first verify the requested range has real sources. A TOC source must use a built-in Heading style or a custom paragraph style with `outlineLvl`; bold or large Normal text is not a source. If no eligible source exists, fix the heading structure instead of inserting a TOC that renders "Error! No table of contents entries found."
 
 ```bash
 # Built-in Heading styles are TOC sources.
@@ -334,9 +437,9 @@ officecli add "$FILE" /body --type paragraph --prop text="Introduction" --prop s
 
 ### Report-level recipes
 
-Patterns that come up on every long-form report. Each has been executed and `validate`-passed.
+Patterns for long-form documents. Each has been executed and `validate`-passed. They are options keyed to a genre — a letter or a pleading takes none of (a), (f).
 
-**(a) Rich cover page — hit the ≥ 60% filled floor.** Stack a confidentiality banner, title, subtitle, client/project/date block, and a key-themes strip, then force the next section onto a new page:
+**(a) Cover page (only for documents that warrant one).** A cover exists to hold metadata a reader needs before the body: title, and enough context — subtitle, author/prepared-for, date, scope, confidentiality — that the page does not look unfinished. Skip it entirely for short formal documents; do not add a cover just to have one.
 
 ```bash
 officecli add "$FILE" /body --type paragraph --prop text="CONFIDENTIAL — CLIENT USE ONLY" --prop align=center --prop size=9pt --prop color=C00000 --prop spaceAfter=24pt
@@ -346,6 +449,15 @@ officecli add "$FILE" /body --type paragraph --prop text='Prepared for: Acme Cor
 officecli add "$FILE" /body --type paragraph --prop text='Engagement: 2026-04 — 2026-06' --prop align=center --prop size=11pt --prop spaceAfter=36pt
 officecli add "$FILE" /body --type paragraph --prop text="Key themes: 1) margin resilience, 2) EMEA expansion, 3) capital allocation." --prop align=center --prop italic=true --prop size=10pt
 officecli add "$FILE" /body --type paragraph --prop text="Executive Summary" --prop style=Heading1 --prop pageBreakBefore=true
+```
+
+**(a′) Chinese formal closing block — the counterpart to a cover.** Documents that end in 此致 / 具状人 / 日期 (pleadings, letters, applications) need right-aligned signature lines and deliberate spacing, not a "Thank you" page. A paragraph-level prop overrides the style, so keep `style=BodyCN` for the font and cancel its indent with `firstLineChars=0` on the right-aligned lines. Never pad with empty paragraphs:
+
+```bash
+officecli add "$FILE" /body --type paragraph --prop text="此致" --prop style=BodyCN
+officecli add "$FILE" /body --type paragraph --prop text="××人民法院" --prop style=BodyCN --prop spaceAfter=24pt
+officecli add "$FILE" /body --type paragraph --prop text="具状人：×××" --prop style=BodyCN --prop align=right --prop firstLineChars=0 --prop spaceBefore=24pt --prop keepNext=true
+officecli add "$FILE" /body --type paragraph --prop text="二〇二六年十二月八日" --prop style=BodyCN --prop align=right --prop firstLineChars=0 --prop keepNext=true
 ```
 
 **(b) Page X of Y footer — composite PAGE + NUMPAGES.** Add the footer paragraph, then three child ops build `Page <X> of <Y>` live. The official `help docx footer` recipe.
@@ -361,27 +473,52 @@ officecli get "$FILE" "/footer[1]/p[1]" --depth 1 | grep -o fldChar | wc -l   # 
 **(c) Header row with fill and white bold text.** Order matters — populate header cell text FIRST (runs don't exist in empty cells; a `set …/tc[N]/p[1]/r[1]` on an empty cell errors "No r found"), THEN cell fill, THEN run formatting:
 
 ```bash
+bash -s -- "$FILE" <<'BASH'
+set -euo pipefail
+FILE="$1"
 officecli add "$FILE" /body --type table --prop rows=5 --prop cols=4 --prop width=100%
 officecli set "$FILE" "/body/tbl[1]/tr[1]" --prop header=true --prop c1=Quarter --prop c2=Revenue --prop c3=Growth --prop c4=Status
-for col in 1 2 3 4; do
-  officecli set "$FILE" "/body/tbl[1]/tr[1]/tc[$col]" --prop fill=1F4E79
-  officecli set "$FILE" "/body/tbl[1]/tr[1]/tc[$col]/p[1]/r[1]" --prop bold=true --prop color=FFFFFF
-done
-for row in 3 5; do for col in 1 2 3 4; do
-  officecli set "$FILE" "/body/tbl[1]/tr[$row]/tc[$col]" --prop fill=D9E2F3      # zebra stripe
-done; done
+# Generate JSON operations (loops build data only), then submit one batch.
+python - <<'PY' > .work/tmp/table-style.json
+import json
+ops = []
+for col in range(1, 5):
+    cell = f"/body/tbl[1]/tr[1]/tc[{col}]"
+    ops.append({"command": "set", "path": cell, "props": {"fill": "1F4E79"}})
+    ops.append({"command": "set", "path": f"{cell}/p[1]/r[1]",
+                "props": {"bold": "true", "color": "FFFFFF"}})
+for row in (3, 5):
+    for col in range(1, 5):
+        ops.append({"command": "set", "path": f"/body/tbl[1]/tr[{row}]/tc[{col}]",
+                    "props": {"fill": "D9E2F3"}})
+print(json.dumps(ops))
+PY
+officecli batch "$FILE" --input .work/tmp/table-style.json --stop-on-error --json
+BASH
 ```
 
 **(d) Financial table — right-align numbers, bold totals, bottom border on total row.**
 
 ```bash
-for row in 2 3 4 5; do for col in 2 3 4; do
-  officecli set "$FILE" "/body/tbl[1]/tr[$row]/tc[$col]/p[1]" --prop align=right
-done; done
-for col in 1 2 3 4; do
-  officecli set "$FILE" "/body/tbl[1]/tr[5]/tc[$col]/p[1]/r[1]" --prop bold=true
-  officecli set "$FILE" "/body/tbl[1]/tr[4]/tc[$col]/p[1]" --prop pbdr.bottom="single;6;000000;0"
-done
+bash -s -- "$FILE" <<'BASH'
+set -euo pipefail
+FILE="$1"
+python - <<'PY' > .work/tmp/table-financial.json
+import json
+ops = []
+for row in range(2, 6):
+    for col in range(2, 5):
+        ops.append({"command": "set", "path": f"/body/tbl[1]/tr[{row}]/tc[{col}]/p[1]",
+                    "props": {"align": "right"}})
+for col in range(1, 5):
+    ops.append({"command": "set", "path": f"/body/tbl[1]/tr[5]/tc[{col}]/p[1]/r[1]",
+                "props": {"bold": "true"}})
+    ops.append({"command": "set", "path": f"/body/tbl[1]/tr[4]/tc[{col}]/p[1]",
+                "props": {"pbdr.bottom": "single;6;000000;0"}})
+print(json.dumps(ops))
+PY
+officecli batch "$FILE" --input .work/tmp/table-financial.json --stop-on-error --json
+BASH
 ```
 
 **(e) Cell with multiple bullets (SWOT / risk matrix).** `c1="a\nb"` gives a `<w:br/>` line break within **one** paragraph — fine for plain multi-line text, but bullets need separate paragraphs. Seed the first via `set c1=`, then `add paragraph` (with `listStyle=bullet`) under the cell per subsequent bullet:
@@ -462,9 +599,15 @@ LEAK=$(officecli view "$FILE" text | grep -cE '(\$[A-Za-z_]+\$|\{\{[^}]+\}\}|<TO
 [ "$LEAK" -eq 0 ] && echo "Gate 2 OK" || { echo "REJECT Gate 2: $LEAK leak line(s)"; officecli view "$FILE" text | grep -nE '(\$[A-Za-z_]+\$|\{\{[^}]+\}\}|<TODO>|xxxx|lorem|\\[\$tn])'; exit 1; }
 # A TOC placeholder is valid before a Word-compatible field engine updates it; confirm the TOC field and updateFields setting structurally instead.
 
-# Gate 3 — live PAGE field exists when a footer is expected.
-FLD=$(officecli query "$FILE" 'field[fieldType=page]' --json | jq '.data.results | length')
-[ "$FLD" -ge 1 ] && echo "Gate 3 OK" || { echo "REJECT Gate 3: no live PAGE field"; exit 1; }
+# Gate 3 — when the document has a footer, its page number must be a live field.
+# A one-page notice/letter/pleading legitimately has no footer; do not force one.
+HAS_FOOTER=$(officecli query "$FILE" 'footer' --json | jq '.data.results | length')
+if [ "$HAS_FOOTER" -gt 0 ]; then
+  FLD=$(officecli query "$FILE" 'field[fieldType=page]' --json | jq '.data.results | length')
+  [ "$FLD" -ge 1 ] && echo "Gate 3 OK" || { echo "REJECT Gate 3: footer present but no live PAGE field"; exit 1; }
+else
+  echo "Gate 3 SKIP: no footer (fine for short documents)"
+fi
 echo "Delivery Gate PASS"
 ```
 
@@ -521,14 +664,14 @@ Before calling a color/field/chart broken, open the file in the user's target vi
 
 ## Raw-set XML appendix (L3 patterns)
 
-`raw-set` injects literal OOXML — no schema protection. Element order in `<w:pPr>`: `pStyle`, `numPr`, `spacing`, `ind`, `jc`, `rPr` (last). Smart quotes as entities (`&#x2018;`/`&#x2019;`/`&#x201C;`/`&#x201D;`). Add `xml:space="preserve"` to any `<w:t>` with leading/trailing spaces. RSIDs are 8-digit hex. Use "Claude" as the author for tracked changes/comments unless the user names another.
+`raw-set` injects literal OOXML — no schema protection. Element order in `<w:pPr>`: `pStyle`, `numPr`, `spacing`, `ind`, `jc`, `rPr` (last). Smart quotes as entities (`&#x2018;`/`&#x2019;`/`&#x201C;`/`&#x201D;`). Add `xml:space="preserve"` to any `<w:t>` with leading/trailing spaces. RSIDs are 8-digit hex. Use "PrismClaw" as the author for tracked changes/comments unless the user names another.
 
 **Tracked-change insertion / deletion** — prefer the high-level `--prop revision.type=ins|del` on a run; raw-set only for what the typed path can't express (rejecting/restoring another author's change, below). Replace the whole `<w:r>…</w:r>`, never inject tags inside a run; copy the original `<w:rPr>` into both to preserve formatting. Inside `<w:del>` use `<w:delText>` (and `<w:delInstrText>` for instructions):
 
 ```xml
 <w:r><w:t>The term is </w:t></w:r>
-<w:del w:id="1" w:author="Claude" w:date="2026-01-01T00:00:00Z"><w:r><w:delText>30</w:delText></w:r></w:del>
-<w:ins w:id="2" w:author="Claude" w:date="2026-01-01T00:00:00Z"><w:r><w:t>60</w:t></w:r></w:ins>
+<w:del w:id="1" w:author="PrismClaw" w:date="2026-01-01T00:00:00Z"><w:r><w:delText>30</w:delText></w:r></w:del>
+<w:ins w:id="2" w:author="PrismClaw" w:date="2026-01-01T00:00:00Z"><w:r><w:t>60</w:t></w:r></w:ins>
 <w:r><w:t> days.</w:t></w:r>
 ```
 

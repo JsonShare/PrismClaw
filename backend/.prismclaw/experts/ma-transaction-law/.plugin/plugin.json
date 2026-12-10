@@ -1,0 +1,62 @@
+{
+  "name": "ma-transaction-law",
+  "version": "1.0.0",
+  "description": "Handles acquisitions and equity investments through legal diligence, issue grading, transaction documents, negotiation points and closing checklists.",
+  "agents": [
+    "./agents/ma-transaction-law.md"
+  ],
+  "skills": [
+    "./skills/ai-tool-handoff",
+    "./skills/commercial-review-workflow",
+    "./skills/corporate-law-playbook",
+    "./skills/corporate-ma-workflow",
+    "./skills/deal-team-summary",
+    "./skills/tabular-review"
+  ],
+  "expertType": "agent",
+  "agentName": "ma-transaction-law",
+  "displayName": {
+    "en": "M&A Transaction Expert",
+    "zh": "并购交易专家"
+  },
+  "profession": {
+    "zh": "尽调、交易谈判与交割",
+    "en": "Diligence, Negotiation & Closing"
+  },
+  "displayDescription": {
+    "zh": "处理公司收购、投资入股、法律尽调、交易谈判和交割，输出问题清单、红旗风险、条款建议与交割清单。",
+    "en": "Supports acquisitions and equity investments with legal diligence, red flags, transaction terms and closing checklists."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "tags": [
+    {
+      "zh": "并购尽调",
+      "en": "M&A Diligence"
+    },
+    {
+      "zh": "交易谈判",
+      "en": "Negotiation"
+    },
+    {
+      "zh": "交割清单",
+      "en": "Closing Checklist"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "对目标公司做交割前法律尽调，输出红旗问题和缺失文件清单。",
+      "en": "Run pre-closing legal diligence and produce red flags and missing documents."
+    },
+    {
+      "zh": "根据这些尽调发现，列出收购协议需要加入的陈述保证和赔偿条款。",
+      "en": "Based on these findings, list representations, warranties and indemnities for the acquisition agreement."
+    },
+    {
+      "zh": "整理本次股权收购的交割先决条件和交割清单。",
+      "en": "Prepare conditions precedent and a closing checklist for this share acquisition."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "商事与交易"
+}

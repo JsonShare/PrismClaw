@@ -603,6 +603,13 @@ class LiteLLMClient:
             _model_max_tokens = None
             _context_window = None
         _est_in = _estimate_input_tokens(payload_messages, tools or [])
+        requested_output_cap = getattr(request, "max_output_tokens", None)
+        if isinstance(requested_output_cap, int) and requested_output_cap > 0:
+            _model_max_tokens = (
+                min(_model_max_tokens, requested_output_cap)
+                if _model_max_tokens
+                else requested_output_cap
+            )
         if _model_max_tokens:
             _input_budget = getattr(request, "input_budget", None)
             # 输入 token 估算只做一次，钳制与压力埋点共用。

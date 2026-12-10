@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from prismclaw.schema.agent.capability import EffectClass
-from prismclaw.schema.services.skills import SkillInvocationState
+from prismclaw.schema.services.skills import SkillIdentity, SkillInvocationState
 
 
 class ResumeBoundary(StrEnum):
@@ -42,8 +42,8 @@ class RecoveryState(BaseModel):
 
 
 class LoopState(BaseModel):
-    # run 墙钟起点（单调时钟）。每次装配由 build_runtime 重置为当前时刻——
-    # 单调时钟跨进程不可比，不承担续算语义；软/硬截止时点由其派生。
+    # run 墙钟起点（epoch 秒）。首次运行建立，同一 run 的恢复/确认保留，
+    # HITL 等待由终态流程平移；软/硬截止与父级剩余预算均由其派生。
     started_at: float = 0.0
     steps_spent: int = 0
     tool_calls_spent: int = 0
@@ -91,7 +91,9 @@ class SystemPromptSectionState(BaseModel):
 
 
 class InvokedSkillRecord(BaseModel):
-    skill_name: str
+    model_config = ConfigDict(extra="forbid")
+
+    identity: SkillIdentity
     skill_path: str = ""
     content_digest: str = ""
     rendered_prompt_fragment: str = ""
@@ -99,13 +101,14 @@ class InvokedSkillRecord(BaseModel):
     invoked_at_epoch_ms: int | None = None
     execution_mode: str = "inline"
     allowed_tools: list[str] | None = None
-    preload_skills: list[str] = Field(default_factory=list)
     clear_after_terminal_result: bool = True
 
 
 class InvokedSkillState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     active_invocation: SkillInvocationState | None = None
-    skills: dict[str, InvokedSkillRecord] = Field(default_factory=dict)
+    records: list[InvokedSkillRecord] = Field(default_factory=list)
 
     def retain_durable_records(self) -> InvokedSkillState:
         retained_active_invocation = self.active_invocation
@@ -114,18 +117,18 @@ class InvokedSkillState(BaseModel):
             and retained_active_invocation.clear_after_terminal_result
         ):
             retained_active_invocation = None
-        retained_skills = {
-            skill_name: record.model_copy(deep=True)
-            for skill_name, record in self.skills.items()
+        retained_records = [
+            record.model_copy(deep=True)
+            for record in self.records
             if not record.clear_after_terminal_result
-        }
+        ]
         return InvokedSkillState(
             active_invocation=(
                 retained_active_invocation.model_copy(deep=True)
                 if retained_active_invocation is not None
                 else None
             ),
-            skills=retained_skills,
+            records=retained_records,
         )
 
 

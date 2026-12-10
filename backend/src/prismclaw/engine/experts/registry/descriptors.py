@@ -73,4 +73,5 @@ class AgentDescriptor(BaseDescriptor):
     kind: Literal["agent"] = field(default="agent", init=False)
     manifest: AgentManifest | None = None
     expert_description: str | None = None
+    expert_root: Path | None = None
 

@@ -39,7 +39,7 @@ def finding(**changes):
 
 def payload(findings=None):
     """顶层 5 键必须存在；生成器只消费 findings[]，其余为留档元信息。"""
-    return {"schema_version": "1", "source": {"name": "contract"}, "review": {"title": "审查"},
+    return {"schema_version": "2", "source": {"name": "contract"}, "review": {"title": "审查"},
             "findings": [finding()] if findings is None else findings, "summary": {}}
 
 
@@ -72,6 +72,37 @@ def pdf_bytes(*pages):
         page[NameObject("/Contents")] = writer._add_object(stream)
     output = io.BytesIO()
     writer.write(output)
+    return output.getvalue()
+
+
+def unicode_pdf_bytes(text: str) -> bytes:
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
+
+    font_path = Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
+    if not font_path.is_file():
+        pytest.skip("Unicode test font is unavailable")
+    pdfmetrics.registerFont(TTFont("ReviewDeliveryUnicode", str(font_path)))
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output)
+    pdf.setFont("ReviewDeliveryUnicode", 12)
+    pdf.drawString(72, 720, text)
+    pdf.save()
+    return output.getvalue()
+
+
+def image_only_pdf_bytes() -> bytes:
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    image = Image.new("RGB", (320, 120), "white")
+    ImageDraw.Draw(image).text((20, 45), "scanned contract", fill="black")
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.drawImage(ImageReader(image), 72, 650, width=320, height=120)
+    pdf.save()
     return output.getvalue()
 
 
@@ -134,11 +165,18 @@ def located_item(**changes):
              "paragraph_text": TEXT, "quad_points": [72, 782, 300, 782, 72, 770, 300, 770],
              "finding": finding()}
     value.update(changes)
+    if "edit_span" not in value and value["status"] == "located":
+        text = value["paragraph_text"]
+        mapper = delivery.TextMap.build(text)
+        original = delivery._normalize(value["finding"]["original_text"])
+        hits = mapper.find_all(original)
+        if len(hits) == 1:
+            value["edit_span"] = mapper.source_span(*hits[0])
     return value
 
 
 def make_request(tmp_path, source_name, data, findings, audit_id="audit_test"):
-    """按真实 audit job 契约组装 DeliveryRequest：报告进 tool_results/<id>/，产物进 outbox/<id>/。"""
+    """按 audit job 契约组装请求：报告进 tool_results，产物进 outbox。"""
     (tmp_path / source_name).write_bytes(data)
     job = tmp_path / "tool_results" / audit_id
     job.mkdir(parents=True, exist_ok=True)
@@ -147,6 +185,7 @@ def make_request(tmp_path, source_name, data, findings, audit_id="audit_test"):
         findings=payload(findings),
         outbox=tmp_path / "outbox" / audit_id,
         report=job / "apply_report.json",
+        source_path=f"sessions/{tmp_path.name}/inbox/{source_name}",
         author="Reviewer",
     )
 
@@ -162,6 +201,24 @@ def report_path(req):
 def resolve(base_bytes, findings, fmt):
     """按格式策略表分派；生产 deliver() 直接走 handler.resolve，测试复用同一入口。"""
     return delivery._require_format(fmt).resolve(base_bytes, findings)
+
+
+@pytest.mark.parametrize("version", ["1", "3", None, 2])
+def test_validate_findings_rejects_non_v2_envelope(version):
+    value = payload()
+    if version is None:
+        value.pop("schema_version")
+    else:
+        value["schema_version"] = version
+    with pytest.raises(delivery.FindingsError, match="schema_version"):
+        delivery.validate_findings(value)
+
+
+def test_validate_findings_rejects_unknown_top_level_legacy_sha():
+    value = payload()
+    value["source_sha256"] = "stale"
+    with pytest.raises(delivery.FindingsError, match="未知顶层字段"):
+        delivery.validate_findings(value)
 
 
 def test_validate_findings_valid():
@@ -253,18 +310,406 @@ def test_resolve_text_quote_states():
     assert resolve(b"", [finding()], "md")[0]["status"] == "no_text_layer"
 
 
+def doc(paragraphs, unsupported_texts=()):
+    return delivery.DocumentText(
+        paragraphs=paragraphs, unsupported_texts=tuple(unsupported_texts)
+    )
+
+
 def test_docx_anchor_three_states_by_quote():
-    duplicated = [{"id": "0", "text": TEXT}, {"id": "1", "text": TEXT}]
+    duplicated = doc([{"id": "0", "text": TEXT}, {"id": "1", "text": TEXT}])
     with patch.object(delivery, "_read_paragraphs", return_value=duplicated):
         assert resolve(b"x", [finding()], "docx")[0]["status"] == "ambiguous"
         missing = finding(anchor={"quote": "missing text"})
         assert resolve(b"x", [missing], "docx")[0]["status"] == "not_found"
-    unique = [{"id": "0", "text": TEXT}, {"id": "1", "text": "Other clause."}]
+    unique = doc([{"id": "0", "text": TEXT}, {"id": "1", "text": "Other clause."}])
     with patch.object(delivery, "_read_paragraphs", return_value=unique):
         item = resolve(b"x", [finding()], "docx")[0]
         assert item["status"] == "located" and item["para_id"] == "0"
-    with patch.object(delivery, "_read_paragraphs", return_value=[]):
+    with patch.object(delivery, "_read_paragraphs", return_value=doc([])):
         assert resolve(b"x", [finding()], "docx")[0]["status"] == "no_text_layer"
+
+
+def test_docx_counts_all_hits_not_one_per_paragraph():
+    paragraphs = doc([
+        {"id": "0", "text": "same quote once"},
+        {"id": "1", "text": "same quote twice and same quote again"},
+    ])
+    f = finding(anchor={"quote": "same quote"}, original_text="same quote")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "ambiguous"
+    assert item["hit_count"] == 3 and item["para_id"] is None
+
+
+def test_docx_counts_overlapping_hits():
+    paragraphs = doc([{"id": "0", "text": "aaaa"}])
+    f = finding(anchor={"quote": "aa"}, original_text="aa")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "ambiguous" and item["hit_count"] == 3
+
+
+def test_docx_in_paragraph_hit_wins_over_accidental_cross_paragraph_join():
+    paragraphs = doc([
+        {"id": "0", "text": "xxab"},
+        {"id": "1", "text": "cd"},
+        {"id": "2", "text": "abcd"},
+    ])
+    f = finding(anchor={"quote": "abcd"}, original_text="abcd")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "located" and item["hit_count"] == 1
+
+
+def test_docx_hit_count_includes_unsupported_story():
+    paragraphs = doc(
+        [{"id": "0", "text": "same quote"}],
+        unsupported_texts=["same quote"],
+    )
+    f = finding(anchor={"quote": "same quote"}, original_text="same quote")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "ambiguous" and item["hit_count"] == 2
+
+
+def test_docx_cross_paragraph_header_is_unsupported_story():
+    paragraphs = doc([{"id": "0", "text": "body"}], unsupported_texts=["header", "secret"])
+    f = finding(anchor={"quote": "headersecret"}, original_text="headersecret")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "unsupported_story" and item["hit_count"] == 0
+
+
+def test_docx_cross_paragraph_and_unsupported_story_are_explicit():
+    cross = finding(anchor={"quote": "first\nsecond"}, original_text="first\nsecond")
+    with patch.object(delivery, "_read_paragraphs", return_value=doc([])):
+        item = resolve(b"x", [cross], "docx")[0]
+    assert item["status"] == "unsupported_cross_paragraph"
+
+    paragraphs = doc([{"id": "0", "text": "body"}], unsupported_texts=["header secret"])
+    header_only = finding(anchor={"quote": "header secret"}, original_text="header secret")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [header_only], "docx")[0]
+    assert item["status"] == "unsupported_story"
+
+
+def resolved_docx_items(text, findings):
+    """走真实 resolve（仅替换 DOCX 包读取），禁止测试手搓 edit_span。"""
+    document = doc([{"id": "0", "text": text}])
+    with patch.object(delivery, "_read_paragraphs", return_value=document):
+        return resolve(b"x", findings, "docx")
+
+
+def test_docx_original_text_must_be_unique_inside_unique_quote():
+    text = "Payment: aa; original outside aa."
+    f = finding(anchor={"quote": "Payment: aa;"}, original_text="aa",
+                recommended_text="bb")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "located"
+    assert item["edit_span"] == (9, 11)
+
+    repeated = finding(anchor={"quote": "Payment: aa and aa."}, original_text="aa",
+                       recommended_text="bb")
+    item = resolved_docx_items("Payment: aa and aa.", [repeated])[0]
+    assert item["status"] == "ambiguous"
+    assert "edit_span" not in item
+
+
+def test_partial_grapheme_hit_counts_across_paragraphs():
+    paragraphs = doc([
+        {"id": "0", "text": "f"},
+        {"id": "1", "text": "ﬁ"},
+    ])
+    f = finding(anchor={"quote": "f"}, original_text="f", recommended_text="X")
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        item = resolve(b"x", [f], "docx")[0]
+    assert item["status"] == "ambiguous" and item["hit_count"] == 2
+    assert item["para_id"] is None
+
+
+def test_original_text_trailing_space_is_part_of_delete_span():
+    text = "Pay 30 days  after invoice."
+    f = finding(action="delete", anchor={"quote": "30 days  after invoice"},
+                original_text="30 days ", recommended_text="")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "located"
+    assert item["edit_span"] == (4, 12)
+    operation = delivery.build_docx_operations([item])[0]
+    assert operation["search"] == "30 days "
+
+
+def test_merge_rejects_ambiguous_bridge_search_outside_quote():
+    """quote 外的同词不能被桥误当成替换目标；无法带偏移时必须跳过。"""
+    text = "30 days elsewhere. Payment within 30 days."
+    f = finding(anchor={"quote": "Payment within 30 days."},
+                original_text="30 days", recommended_text="14 days")
+    items = resolved_docx_items(text, [f])
+    operations = delivery.build_docx_operations(items)
+    assert operations == []
+    assert items[0]["status"] == "ambiguous"
+
+
+def test_docx_normalization_maps_fullwidth_and_whitespace_to_raw_span():
+    text = "付款：３０　日内支付。"
+    f = finding(anchor={"quote": "付款:30日内支付。"}, original_text="30日",
+                recommended_text="１４日")
+    items = resolved_docx_items(text, [f])
+    assert items[0]["status"] == "located"
+    assert items[0]["quote_span"] == (0, len(text))
+    assert items[0]["edit_span"] == (3, 7)
+    operations = delivery.build_docx_operations(items)
+    assert operations[0]["search"] == "３０　日"
+    assert operations[0]["replaceWith"] == "１４日"
+
+
+@pytest.mark.parametrize("text,quote,original", [
+    ("编号 ﬁ 合同", "编号 fi 合同", "f"),
+    ("编号 ㈱ 合同", "编号 (株) 合同", "("),
+])
+def test_docx_expanded_grapheme_cannot_be_partially_edited(text, quote, original):
+    f = finding(anchor={"quote": quote}, original_text=original,
+                recommended_text="X")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "invalid_original_text"
+    assert "edit_span" not in item
+
+
+@pytest.mark.parametrize("text,quote,original,expected_span", [
+    ("编号 ﬁ 合同", "编号 fi 合同", "fi", (3, 4)),
+    ("编号 ㈱ 合同", "编号 (株) 合同", "(株)", (3, 4)),
+])
+def test_docx_whole_expanded_grapheme_maps_to_raw_character(
+    text, quote, original, expected_span
+):
+    f = finding(anchor={"quote": quote}, original_text=original,
+                recommended_text="X")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "located"
+    assert item["edit_span"] == expected_span
+
+
+def test_docx_quote_cannot_split_expanded_grapheme():
+    f = finding(anchor={"quote": "编号 f"}, original_text="编号 f",
+                recommended_text="编号 X")
+    item = resolved_docx_items("编号 ﬁ", [f])[0]
+    assert item["status"] == "unsupported" and item["hit_count"] == 1
+
+
+def test_docx_composed_graphemes_match_without_splitting():
+    text = "Cafe\u0301 30 days"
+    f = finding(anchor={"quote": "Café 30 days"}, original_text="30 days",
+                recommended_text="14 days")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "located"
+    assert item["quote_span"] == (0, len(text))
+    assert item["edit_span"] == (6, len(text))
+
+
+def test_insert_is_before_original_text():
+    text = "Payment within 30 days."
+    f = finding(action="insert", anchor={"quote": "30 days"},
+                original_text="30 days", recommended_text="approximately ")
+    items = resolved_docx_items(text, [f])
+    operations = delivery.build_docx_operations(items)
+    assert operations == [{
+        "op": "insert_before", "ref": "0", "search": "30 days",
+        "insertText": "approximately ", "findingId": "F1",
+    }]
+
+
+def test_real_resolve_multiple_edits_emit_one_small_operation_each():
+    text = "Buyer pays 30 days after invoice; governing law is Singapore."
+    first = finding(id="F1", anchor={"quote": "Buyer pays 30 days after invoice"},
+                    original_text="30 days", recommended_text="14 days")
+    second = finding(id="F2", anchor={"quote": "governing law is Singapore"},
+                     original_text="Singapore", recommended_text="PRC")
+    items = resolved_docx_items(text, [first, second])
+    assert [item["status"] for item in items] == ["located", "located"]
+    operations = delivery.build_docx_operations(items)
+    assert [(op["search"], op["replaceWith"]) for op in operations] == [
+        ("Singapore", "PRC"), ("30 days", "14 days"),
+    ]
+
+
+def _revision_texts(xml, tag):
+    from xml.etree import ElementTree as ET
+
+    root = ET.fromstring(xml)
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    text_tag = f"{w}delText" if tag == "del" else f"{w}t"
+    return [
+        "".join(node.text or "" for node in revision.iter(text_tag))
+        for revision in root.iter(f"{w}{tag}")
+    ]
+
+
+def _accepted_text(xml):
+    from xml.etree import ElementTree as ET
+
+    root = ET.fromstring(xml)
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    lines = []
+    for paragraph in root.iter(f"{w}p"):
+        chunks = []
+        # w:t 不会出现在 w:del 内（删除文本使用 w:delText）；按标签
+        # 收集即可避免把已删除文本当成接受后的正文。
+        for node in paragraph.iter(f"{w}t"):
+            if node.text:
+                chunks.append(node.text)
+        if chunks:
+            lines.append("".join(chunks))
+    return lines
+
+
+def _rejected_text(xml):
+    from xml.etree import ElementTree as ET
+
+    root = ET.fromstring(xml)
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    for deleted in list(root.iter(f"{w}del")):
+        for node in deleted.iter(f"{w}delText"):
+            node.tag = f"{w}t"
+        parent = next(parent for parent in root.iter() if deleted in list(parent))
+        index = list(parent).index(deleted)
+        for child in list(deleted):
+            parent.insert(index, child)
+            index += 1
+        parent.remove(deleted)
+    for inserted in list(root.iter(f"{w}ins")):
+        parent = next(parent for parent in root.iter() if inserted in list(parent))
+        parent.remove(inserted)
+    return ["".join(node.text or "" for node in p.iter(f"{w}t"))
+            for p in root.iter(f"{w}p")]
+
+
+def test_real_docx_multiple_revisions_keep_context_and_formatting():
+    text = "Buyer pays 30 days after invoice; governing law is Singapore."
+    first = finding(id="F1", anchor={"quote": "30 days"},
+                    original_text="30 days", recommended_text="14 days")
+    second = finding(id="F2", anchor={"quote": "Singapore"},
+                     original_text="Singapore", recommended_text="PRC")
+    source = docx_bytes([text])
+    items = resolved_docx_items(text, [first, second])
+    artifact = delivery.build_docx_deliverable(
+        source, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
+    with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+        xml = archive.read("word/document.xml").decode()
+    assert sorted(_revision_texts(xml, "del")) == ["30 days", "Singapore"]
+    assert sorted(_revision_texts(xml, "ins")) == ["14 days", "PRC"]
+    assert "after invoice; governing law is " in xml
+
+
+def test_real_docx_insert_before_has_no_deletion():
+    text = "Payment within 30 days."
+    f = finding(action="insert", anchor={"quote": "30 days"},
+                original_text="30 days", recommended_text="approximately ")
+    source = docx_bytes([text])
+    items = resolved_docx_items(text, [f])
+    artifact = delivery.build_docx_deliverable(
+        source, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
+    with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+        xml = archive.read("word/document.xml")
+    assert _revision_texts(xml, "del") == []
+    assert _revision_texts(xml, "ins") == ["approximately "]
+    assert _accepted_text(xml)[0] == text.replace("30 days", "approximately 30 days")
+    assert _rejected_text(xml)[0] == text
+
+
+def test_real_docx_accept_and_reject_preserve_unmodified_text():
+    text = "Buyer pays 30 days after invoice; governing law is Singapore."
+    f = finding(anchor={"quote": "30 days"}, original_text="30 days",
+                recommended_text="14 days")
+    source = docx_bytes([text])
+    items = resolved_docx_items(text, [f])
+    artifact = delivery.build_docx_deliverable(
+        source, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
+    with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+        xml = archive.read("word/document.xml")
+    assert _accepted_text(xml)[0] == text.replace("30 days", "14 days")
+    assert _rejected_text(xml)[0] == text
+
+
+def test_real_table_paragraph_text_excludes_display_location():
+    document = Document()
+    document.add_table(rows=1, cols=1).cell(0, 0).text = "Pay 30 days."
+    buffer = io.BytesIO()
+    document.save(buffer)
+    data = buffer.getvalue()
+
+    paragraphs = delivery._read_paragraphs(data).paragraphs
+    assert paragraphs == [{"id": "0", "text": "Pay 30 days."}]
+    items = delivery._resolve_docx_items(data, [finding(anchor={"quote": "30 days"})])
+    assert items[0]["status"] == "located"
+    assert items[0]["edit_span"] == (4, 11)
+    artifact = delivery.build_docx_deliverable(
+        data, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
+
+
+def test_real_table_numeric_alias_and_insert_summary():
+    document = Document()
+    cell = document.add_table(rows=1, cols=1).cell(0, 0)
+    cell.text = "Pay alpha"
+    cell.add_paragraph("Beta gamma")
+    paragraphs = cell.paragraphs
+    namespace = "{http://schemas.microsoft.com/office/word/2010/wordml}"
+    for paragraph, para_id in zip(paragraphs, ("1A2B3C4D", "2B3C4D5E"), strict=True):
+        paragraph._p.set(f"{namespace}paraId", para_id)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    data = buffer.getvalue()
+
+    first = finding(id="F1", anchor={"quote": "alpha"}, original_text="alpha",
+                    recommended_text="alpha revised")
+    second = finding(id="F2", anchor={"quote": "Beta"}, original_text="Beta",
+                     recommended_text="Beta revised")
+    items = delivery._resolve_docx_items(data, [first, second])
+    assert [item["para_id"] for item in items] == ["1A2B3C4D", "1"]
+    result = delivery.build_docx_review_artifact(
+        data, delivery.build_docx_operations(items), author="Reviewer"
+    )
+    assert result.pending_changes >= 2
+
+    insert = finding(action="insert", anchor={"quote": "alpha"},
+                     original_text="alpha", recommended_text="before ")
+    insert_items = delivery._resolve_docx_items(data, [insert])
+    inserted = delivery.build_docx_review_artifact(
+        data, delivery.build_docx_operations(insert_items), author="Reviewer"
+    )
+    assert inserted.insertions == len("before ") and inserted.deletions == 0
+
+
+def test_real_heading_and_list_display_prefixes_are_not_source_text():
+    document = Document()
+    document.add_heading("Heading target", level=1)
+    document.add_paragraph("List target", style="List Bullet")
+    buffer = io.BytesIO()
+    document.save(buffer)
+    data = buffer.getvalue()
+
+    assert [p["text"] for p in delivery._read_paragraphs(data).paragraphs] == [
+        "Heading target", "List target",
+    ]
+    findings = [
+        finding(id="F1", anchor={"quote": "Heading target"},
+                original_text="Heading", recommended_text="Heading revised"),
+        finding(id="F2", anchor={"quote": "List target"},
+                original_text="List", recommended_text="List revised"),
+    ]
+    items = delivery._resolve_docx_items(data, findings)
+    assert [item["status"] for item in items] == ["located", "located"]
+    artifact = delivery.build_docx_deliverable(
+        data, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
 
 
 def test_real_clause_number_locates_paragraph(tmp_path):
@@ -292,60 +737,188 @@ def test_pdf_anchor_states():
     assert resolve(output_bytes.getvalue(), [finding()], "pdf")[0]["status"] == "no_text_layer"
 
 
-def test_merge_same_paragraph():
+def test_image_only_pdf_has_no_text_layer():
+    item = delivery._resolve_pdf(
+        image_only_pdf_bytes(), [finding(anchor={"quote": "scanned contract"})]
+    )[0]
+
+    assert item["status"] == "no_text_layer"
+    assert item["hit_count"] == 0
+
+
+@pytest.mark.parametrize(
+    ("source_text", "quote"),
+    [
+        ("付款 30 日。", "付款30日"),
+        ("ＡＢＣ１２３", "ABC123"),
+        ("café contract", "café"),
+        ("ﬁrm obligation", "firm obligation"),
+    ],
+)
+def test_pdf_uses_normalized_full_text_mapping(source_text, quote):
+    source = unicode_pdf_bytes(source_text)
+
+    item = delivery._resolve_pdf(source, [finding(anchor={"quote": quote})])[0]
+
+    assert item["status"] == "located", item
+    assert item["hit_count"] == 1
+    assert item["page"] == 0
+    assert len(item["quad_points"]) >= 8
+
+
+def test_pdf_first_page_geometry_does_not_use_last_page_text():
+    source = pdf_bytes("TARGET", "x")
+
+    item = delivery._resolve_pdf(source, [finding(anchor={"quote": "TARGET"})])[0]
+    single = delivery._resolve_pdf(
+        pdf_bytes("TARGET"), [finding(anchor={"quote": "TARGET"})]
+    )[0]
+
+    assert item["status"] == "located"
+    assert item["page"] == 0
+    assert item["quad_points"][0::2] == single["quad_points"][0::2]
+
+
+def test_text_resolution_builds_full_mapper_once(monkeypatch):
+    full_text_calls = 0
+    original = delivery.TextMap.build
+
+    @classmethod
+    def _build(cls, text):
+        nonlocal full_text_calls
+        if text == TEXT:
+            full_text_calls += 1
+        return original.__func__(cls, text)
+
+    monkeypatch.setattr(delivery.TextMap, "build", _build)
+    findings = [finding(anchor={"quote": "30 days"}) for _ in range(3)]
+
+    delivery._resolve_text(TEXT.encode(), findings)
+
+    assert full_text_calls == 1
+
+
+def test_pdf_counts_normalized_hits_across_pages_including_overlaps():
+    first = unicode_pdf_bytes("ＡＡＡ")
+    second = unicode_pdf_bytes("AAA")
+    writer = PdfWriter()
+    for data in (first, second):
+        writer.append(PdfReader(io.BytesIO(data)))
+    output = io.BytesIO()
+    writer.write(output)
+
+    item = delivery._resolve_pdf(
+        output.getvalue(), [finding(anchor={"quote": "AA"})]
+    )[0]
+
+    assert item["status"] == "ambiguous"
+    assert item["hit_count"] == 4
+
+
+def test_pdf_unmappable_char_span_does_not_guess_geometry(monkeypatch):
+    source = unicode_pdf_bytes("ABC")
+    monkeypatch.setattr(delivery, "_pdf_char_span", lambda *_args: None)
+
+    item = delivery._resolve_pdf(source, [finding(anchor={"quote": "B"})])[0]
+
+    assert item["status"] == "geometry_unavailable"
+    assert item["hit_count"] == 1
+    assert item["quad_points"] == []
+
+
+def test_pdf_text_index_uses_utf16_code_units():
+    assert delivery._pdf_text_index("😀B", 0) == 0
+    assert delivery._pdf_text_index("😀B", 1) == 2
+    assert delivery._pdf_text_index("😀B", 2) == 3
+
+
+def test_operations_cover_only_actual_edit_spans():
     second = finding(id="F2", action="delete", original_text="invoice",
                      recommended_text="", anchor={"quote": "invoice"})
     items = [located_item(), located_item(id="F2", finding=second)]
-    merged = delivery.merge_same_paragraph(items)
-    assert len(merged) == 1
-    assert merged[0]["search"] == "30 days after invoice"
-    assert merged[0]["replaceWith"] == "14 days after "
-    assert len({group["ref"] for group in merged}) == 1
+    operations = delivery.build_docx_operations(items)
+    assert [(op["search"], op["replaceWith"]) for op in operations] == [
+        ("invoice", ""), ("30 days", "14 days"),
+    ]
+    assert all(op["ref"] == "0" for op in operations)
 
 
-def test_merge_keeps_invalid_reason_when_edit_range_misses():
-    """编辑范围落在 quote 之外时，该条原因不能被「歧义」覆盖。
-
-    真实解析器产不出这种 item（quote_span 与 quote 由同一份 char_map 算出），
-    但 merge_same_paragraph 是公开函数：一旦换算出现偏差，报告必须说「编辑
-    范围不匹配」，而不是把它写成「多处命中，无法唯一定位」。
-    """
-    items = [located_item(quote_span=(0, 5)),
-             located_item(id="F2", finding=finding(id="F2"))]
-    merged = delivery.merge_same_paragraph(items)
-    assert merged[0]["status"] == "ambiguous"
-    assert items[0]["status"] == "invalid_original_text", "原因被覆盖成了歧义"
-    assert items[1]["status"] == "ambiguous"
+def test_operation_rejects_item_without_resolved_edit_span():
+    """operation 只消费 resolve 产物；缺失 edit_span 时不重新猜位置。"""
+    items = [located_item(edit_span=None),
+             located_item(id="F2", finding=finding(id="F2", original_text="invoice",
+                                                   recommended_text="receipt"))]
+    operations = delivery.build_docx_operations(items)
+    assert len(operations) == 1
+    assert operations[0]["search"] == "invoice"
+    assert items[0]["status"] == "invalid_original_text"
+    assert items[1]["status"] == "located"
 
 
-def test_merge_conflict_marks_group_ambiguous():
-    items = [located_item(), located_item(id="F2",
-             finding=finding(id="F2", original_text="30", recommended_text="60"))]
-    merged = delivery.merge_same_paragraph(items)
-    assert merged[0]["status"] == "ambiguous"
-    assert all(item["status"] == "ambiguous" for item in items)
+def test_operation_overlap_is_scoped_to_same_paragraph():
+    first = finding(id="F1", anchor={"quote": "alpha pay 30 days"},
+                    original_text="30 days", recommended_text="14 days")
+    second = finding(id="F2", anchor={"quote": "beta pays 30 days"},
+                     original_text="30 days", recommended_text="60 days")
+    paragraphs = doc([
+        {"id": "0", "text": "alpha pay 30 days."},
+        {"id": "1", "text": "beta pays 30 days."},
+    ])
+    with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
+        items = resolve(b"x", [first, second], "docx")
+    operations = delivery.build_docx_operations(items)
+    assert [item["status"] for item in items] == ["located", "located"]
+    assert {op["ref"] for op in operations} == {"0", "1"}
+
+
+@pytest.mark.parametrize("quote,original,expected", [
+    ("30 days after.", "30 days ", (4, 12)),
+    (" 30 days after.", " 30 days", (4, 12)),
+])
+def test_quote_edge_whitespace_can_be_part_of_edit(quote, original, expected):
+    text = "Pay 30 days after."
+    if original.startswith(" "):
+        text = "Pay  30 days after."
+    f = finding(anchor={"quote": quote}, original_text=original,
+                action="delete", recommended_text="")
+    item = resolved_docx_items(text, [f])[0]
+    assert item["status"] == "located" and item["edit_span"] == expected
+
+
+def test_operation_conflict_only_marks_overlapping_items_ambiguous():
+    items = [
+        located_item(),
+        located_item(id="F2", finding=finding(id="F2", original_text="30",
+                                              recommended_text="60")),
+        located_item(id="F3", finding=finding(id="F3", original_text="invoice",
+                                              recommended_text="receipt")),
+    ]
+    operations = delivery.build_docx_operations(items)
+    assert len(operations) == 1
+    assert operations[0]["search"] == "invoice"
+    assert [item["status"] for item in items] == ["ambiguous", "ambiguous", "located"]
 
 
 def test_comment_only_group_marked_unsupported():
     """回归：docx 桥不生成 Word 批注，comment 类不得谎报已落痕。"""
     comment = finding(id="F2", action="comment", original_text="", recommended_text="")
     items = [located_item(id="F2", finding=comment)]
-    groups = delivery.merge_same_paragraph(items)
-    assert groups[0]["status"] == "unsupported"
+    operations = delivery.build_docx_operations(items)
+    assert operations == []
     assert items[0]["status"] == "unsupported"
-    assert delivery.build_docx_deliverable(b"x", groups, "author") is None
+    assert delivery.build_docx_deliverable(b"x", operations, "author") is None
 
 
-def test_all_skipped_never_calls_builder():
+def test_no_executable_operations_never_calls_builder():
     with patch.object(delivery, "build_docx_review_artifact") as builder:
-        assert delivery.build_docx_deliverable(b"x", [located_item(status="not_found")], "author") is None
+        assert delivery.build_docx_deliverable(b"x", [], "author") is None
     builder.assert_not_called()
 
 
 def test_real_docx_deliverable_and_source_unchanged(tmp_path):
     source = docx_bytes([TEXT, "Other clause."])
-    groups = delivery.merge_same_paragraph([located_item()])
-    artifact = delivery.build_docx_deliverable(source, groups, "Reviewer")
+    operations = delivery.build_docx_operations([located_item()])
+    artifact = delivery.build_docx_deliverable(source, operations, "Reviewer")
     with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
         xml = archive.read("word/document.xml")
         assert b"w:ins" in xml and b"w:del" in xml
@@ -354,7 +927,7 @@ def test_real_docx_deliverable_and_source_unchanged(tmp_path):
     source_path = tmp_path / "source.docx"
     source_path.write_bytes(source)
     before = hashlib.sha256(source_path.read_bytes()).hexdigest()
-    delivery.build_docx_deliverable(source_path.read_bytes(), groups, "Reviewer")
+    delivery.build_docx_deliverable(source_path.read_bytes(), operations, "Reviewer")
     assert hashlib.sha256(source_path.read_bytes()).hexdigest() == before
 
 
@@ -498,12 +1071,8 @@ def test_pdf_located_without_geometry_is_disclosed_not_silently_dropped():
     assert "已定位但无可用几何" in _text_of(summary, "/Contents"), "披露必须说清原因"
 
 
-def test_pdf_original_text_mismatch_still_highlights():
-    """PDF 不消费 original_text，就不该因它判跳过。
-
-    那条「original_text 必须是 quote 子串」是为 DOCX 找替换区间而设的。曾经
-    PDF 也走它：一条已精确定位的意见既不落痕，又被汇总便签写成「未能精确定位」。
-    """
+def test_pdf_original_text_is_not_an_edit_contract():
+    """PDF 只高亮 anchor.quote；original_text 不参与定位，也不应导致跳过。"""
     source = pdf_bytes()
     items = resolve(source, [finding(original_text="thirty (30) days")], "pdf")
     assert [item["status"] for item in items] == ["located"]
@@ -539,7 +1108,7 @@ def test_opinion_conclusion_uses_the_format_table(fmt):
     格式必漏一张；这里钉住「说话的那一处」就是表里那一行。
     """
     report = {"format": fmt, "total": 1, "applied_inline": 0, "applied_comment": 0,
-              "skipped": 1, "source_sha256": "0" * 64, "items": []}
+              "skipped": 1, "source": {"sha256": "0" * 64}, "items": []}
     assert delivery._require_format(fmt).delivery_note in delivery.render_opinion(
         [finding()], report)
 
@@ -615,8 +1184,9 @@ def test_corner_icon_follows_page_rotation(rotation, quadrant):
 
 
 @pytest.mark.parametrize("action,extra,expected", [
-    ("delete", {"recommended_text": ""}, "删除本句"),
-    ("insert", {"original_text": "30 days", "recommended_text": "14 days"}, "增加「14 days」"),
+    ("delete", {"recommended_text": ""}, "删除指定原文"),
+    ("insert", {"original_text": "30 days", "recommended_text": "14 days"},
+     "在指定原文前增加「14 days」"),
     ("replace", {}, "14 days"),
     ("comment", {"original_text": "", "recommended_text": ""}, "建议缩短"),
 ])
@@ -625,12 +1195,145 @@ def test_suggestion_text_never_empty(action, extra, expected):
     assert delivery._suggestion_text(finding(action=action, **extra)) == expected
 
 
+def test_deliver_archives_v2_source_sha_and_item_locations(tmp_path):
+    item = finding(anchor={"quote": "30 days"})
+    item.pop("original_text")
+    req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [item])
+    req = delivery.DeliveryRequest(
+        source=req.source, findings=req.findings, outbox=req.outbox,
+        report=req.report, source_ref="att_1", source_path="sessions/s1/inbox/contract.docx",
+    )
+    report = delivery.deliver(req)
+    source_sha = hashlib.sha256(req.source.read_bytes()).hexdigest()
+    assert report["schema_version"] == "2"
+    assert report["source"] == {
+        "ref": "att_1", "path": "sessions/s1/inbox/contract.docx",
+        "name": "contract.docx", "sha256": source_sha,
+    }
+    assert report["items"][0]["hit_count"] == 1
+    assert not Path(report["source"]["path"]).is_absolute()
+    assert report["items"][0]["quote_span"] == [23, 30]
+    assert report["items"][0]["edit_span"] == [23, 30]
+    archived = json.loads(req.report.parent.joinpath("findings.json").read_text())
+    assert archived["schema_version"] == "2"
+    assert archived["source"]["sha256"] == source_sha
+    assert archived["findings"][0]["original_text"] == "30 days"
+
+
+def test_bridge_failure_is_isolated_per_finding(tmp_path):
+    text = "Alpha first and Beta second."
+    first = finding(id="F1", anchor={"quote": "Alpha"}, original_text="Alpha",
+                    recommended_text="Alpha revised")
+    second = finding(id="F2", anchor={"quote": "Beta"}, original_text="Beta",
+                     recommended_text="Beta revised")
+    req = make_request(tmp_path, "contract.docx", docx_bytes([text]), [first, second])
+    real_builder = delivery.build_docx_review_artifact
+
+    def fail_second(base_bytes, operations, author, **kwargs):
+        kwargs.pop("collect_failures", None)
+        result = real_builder(base_bytes, operations, author=author, **kwargs)
+        from prismclaw.engine.toolkit.office.docx_review_native import (
+            BuildDocxReviewArtifactResult,
+        )
+
+        return BuildDocxReviewArtifactResult(
+            review_docx_bytes=result.review_docx_bytes,
+            review_docx_sha=result.review_docx_sha,
+            pending_changes=result.pending_changes,
+            insertions=result.insertions,
+            deletions=result.deletions,
+            note=result.note,
+            operation_failures=(
+                {"findingId": "F2", "ref": "0", "error": "boom"},
+            ),
+            applied_finding_ids=result.applied_finding_ids,
+        )
+
+    with patch.object(delivery, "build_docx_review_artifact", side_effect=fail_second):
+        report = delivery.deliver(req)
+    assert [item["status"] for item in report["items"]] == ["located", "bridge_failed"]
+    assert report["items"][1]["error"] == "boom"
+    assert report["applied_inline"] == 1 and report["skipped"] == 1
+    assert report["artifact_kind"] == "revision"
+    assert output(req, "contract_审阅修订版.docx").read_bytes().startswith(b"PK")
+
+
+def test_total_bridge_failure_still_writes_opinion_and_report(tmp_path):
+    from prismclaw.schema.agent.review_errors import DocxReviewEngineGapError
+
+    req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [finding()])
+    with patch.object(
+        delivery, "build_docx_review_artifact",
+        side_effect=DocxReviewEngineGapError("down"),
+    ):
+        report = delivery.deliver(req)
+    assert report["items"][0]["status"] == "bridge_failed"
+    assert report["artifact_kind"] == "none"
+    assert report["applied_inline"] == 0 and report["skipped"] == 1
+    assert not output(req, "contract_审阅修订版.docx").exists()
+    opinion = output(req, "contract_审查意见书.md").read_text()
+    assert "未生成落痕产物" in opinion and "down" in opinion
+    assert report_path(req).is_file()
+
+
+def test_programming_error_is_not_converted_to_bridge_failure(tmp_path):
+    req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [finding()])
+    with (
+        patch.object(delivery, "build_docx_review_artifact", side_effect=KeyError("bug")),
+        pytest.raises(KeyError),
+    ):
+        delivery.deliver(req)
+
+
+def test_existing_tracked_changes_do_not_count_as_current_success(tmp_path):
+    from prismclaw.engine.toolkit.office.docx_review_native import (
+        BuildDocxReviewArtifactResult,
+    )
+
+    source = docx_bytes([TEXT])
+    # 用合法旧修订构造输入：先在同一段替换 invoice，再以其产物作为新原件。
+    first = finding(anchor={"quote": "30 days"}, original_text="30 days",
+                    recommended_text="14 days")
+    old_ops = [{
+        "op": "suggest_change", "ref": "0", "search": "invoice",
+        "replaceWith": "receipt", "findingId": "old",
+    }]
+    changed = delivery.build_docx_review_artifact(source, old_ops, author="Old")
+    assert changed.pending_changes > 0
+    req = make_request(tmp_path, "contract.docx", changed.review_docx_bytes, [first])
+    failure = {"findingId": "F1", "ref": "0", "error": "no current change"}
+    result = BuildDocxReviewArtifactResult(
+        review_docx_bytes=changed.review_docx_bytes,
+        review_docx_sha=changed.review_docx_sha,
+        pending_changes=changed.pending_changes,
+        insertions=0, deletions=0, note="",
+        operation_failures=(failure,), applied_finding_ids=(),
+    )
+    with patch.object(delivery, "build_docx_review_artifact", return_value=result):
+        report = delivery.deliver(req)
+    assert report["items"][0]["status"] == "bridge_failed"
+    assert report["artifact_kind"] == "none"
+    assert not output(req, "contract_审阅修订版.docx").exists()
+
+
+def test_pdf_and_text_report_hit_counts():
+    source = pdf_bytes(TEXT + "\n" + TEXT)
+    items = resolve(source, [finding()], "pdf")
+    assert items[0]["hit_count"] == 2 and items[0]["status"] == "ambiguous"
+    text_items = resolve(TEXT.encode(), [finding()], "txt")
+    assert text_items[0]["hit_count"] == 1
+
+
 def test_run_report_counts_and_opinion(tmp_path):
-    findings = [finding(clause="0"), finding(id="F2", action="comment", clause="9", original_text="", recommended_text="")]
+    comment = finding(id="F2", action="comment", clause="9",
+                      original_text="", recommended_text="")
+    findings = [finding(clause="0"), comment]
     req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), findings)
     before = hashlib.sha256((tmp_path / "contract.docx").read_bytes()).hexdigest()
     report = delivery.deliver(req)
-    assert report["total"] == report["applied_inline"] + report["applied_comment"] + report["skipped"] == 2
+    assert report["total"] == (
+        report["applied_inline"] + report["applied_comment"] + report["skipped"]
+    ) == 2
     assert report["applied_inline"] == 1
     assert report["applied_comment"] == 0
     assert report["skipped"] == 1

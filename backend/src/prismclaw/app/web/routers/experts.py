@@ -13,11 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web.deps import get_web_deps
 from prismclaw.app.web.websocket.websocket import broadcast_to_user
+from prismclaw.engine.experts.avatar import expert_avatar_url, member_avatar_url
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest.expert_schema import (
     ExpertLocalizedText,
-    ExpertMember,
     ExpertPackageManifest,
 )
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
@@ -156,31 +156,6 @@ def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
         )
 
 
-def _avatar_url(expert: ExpertPackage, url: str, relative_path: str) -> str:
-    """头像 URL + 文件 mtime 版本号。
-
-    头像文件可被替换，URL 不带版本会让浏览器继续用旧图（曾出现专家团换图后
-    仍显示旧头像）；带版本号后即可放心长缓存。文件缺失时不附加版本号 ——
-    请求本就 404，无需区分版本。
-    """
-    root = (expert.root_path or Path(expert.path)).resolve()
-    try:
-        stamp = int((root / relative_path).stat().st_mtime_ns)
-    except OSError:
-        return url
-    return f"{url}?v={stamp}"
-
-
-def _expert_avatar_url(expert: ExpertPackage, manifest: ExpertPackageManifest) -> str:
-    """专家头像 URL —— 头像资源的唯一定位方式。
-
-    相对路径（``avatars/expert.png``）在前端无法直接请求：同源相对路径会落到
-    站点根，被 SPA 兜底成 index.html。因此展示层一律只传 URL，由前端按既有
-    ``?_token=`` 约定附加鉴权（``<img>`` 无法携带 Authorization 头）。
-    """
-    return _avatar_url(expert, f"/api/experts/{expert.name}/avatar", manifest.avatar)
-
-
 def _ability_categories(expert: ExpertPackage) -> list[str]:
     categories: list[str] = []
     seen: set[str] = set()
@@ -195,16 +170,6 @@ def _ability_categories(expert: ExpertPackage) -> list[str]:
     return categories
 
 
-def _member_avatar_url(expert: ExpertPackage, member: ExpertMember) -> str:
-    """成员头像 URL：与专家头像同一路由族与版本号规则。
-
-    成员头像在包内是独立文件，路径由 manifest 的 ``members[].avatar`` 决定，
-    不做文件名猜测。
-    """
-    url = f"/api/experts/{expert.name}/members/{member.id}/avatar"
-    return _avatar_url(expert, url, member.avatar)
-
-
 def _members(expert: ExpertPackage, manifest: ExpertPackageManifest) -> list[ExpertMemberResponse]:
     return [
         ExpertMemberResponse(
@@ -212,7 +177,7 @@ def _members(expert: ExpertPackage, manifest: ExpertPackageManifest) -> list[Exp
             display_name=member.display_name,
             profession=member.profession,
             role=member.role,
-            avatar_url=_member_avatar_url(expert, member),
+            avatar_url=member_avatar_url(expert, member),
         )
         for member in (manifest.members or [])
     ]
@@ -229,7 +194,7 @@ def _summary(expert: ExpertPackage, manifest: ExpertPackageManifest) -> ExpertSu
         ability_categories=_ability_categories(expert),
         category_id=manifest.category_id,
         category_name=manifest.category_name,
-        avatar_url=_expert_avatar_url(expert, manifest),
+        avatar_url=expert_avatar_url(expert, manifest),
         members=_members(expert, manifest),
         quick_prompts=manifest.quick_prompts or [],
     )
@@ -292,7 +257,7 @@ async def get_expert_avatar(
         raise HTTPException(status_code=404, detail="avatar not found") from None
     if not avatar.is_file():
         raise HTTPException(status_code=404, detail="avatar not found")
-    # URL 已带 ``?v=<mtime>`` 版本号（见 ``_expert_avatar_url``），换图会换 URL，
+    # URL 已带 ``?v=<mtime>`` 版本号（见 ``expert_avatar_url``），换图会换 URL，
     # 因此可安全长缓存；浏览器不会在换图后继续用旧图。
     return FileResponse(avatar, headers={"Cache-Control": "public, max-age=86400"})
 

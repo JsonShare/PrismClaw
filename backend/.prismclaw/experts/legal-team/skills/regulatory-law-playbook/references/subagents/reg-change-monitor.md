@@ -1,7 +1,7 @@
 ---
 name: reg-change-monitor
 description: 检查监管信息源，按实质性阈值过滤并输出摘要，使摘要成为信号而非噪音（由主 Agent 按需调用，可通过 schedule 工具定时触发）。触发语："reg digest"、"what's new from regulators"。
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 监管变化监控 Agent

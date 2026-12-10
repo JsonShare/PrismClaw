@@ -13,7 +13,7 @@ const DOMAIN_KEY = 'legal'
  *
  * 与 `scripts/compile/domains.yaml` 的 menus 一一对应：
  *   draft            文书起草（前端收集 + handoff 给核心会话）
- *   contract_review  合同审查（同为收集 + handoff，专家换成 contract-law）
+ *   contract_review  合同审查（同为收集 + handoff，按类型进入 contract-law / corporate-law / ma-transaction-law）
  *   knowledge        法律知识库（本域自有后端 + 与核心共用的 china-law-mcp HTTP 实例）
  *   tools            法律工具（纯前端计算，零网络请求）
  *

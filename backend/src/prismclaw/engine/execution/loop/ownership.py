@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.schema.session.types import SessionTree
 
 from prismclaw.engine.execution.checkpoint import RunSnapshot
 from prismclaw.schema.agent.task_types import TaskSpec
@@ -190,5 +191,13 @@ async def _release_run_ownership(lease: _RunOwnershipLease | None, deps: AgentRu
         )
 
 
-def _restore_task_spec_from_snapshot(snapshot: RunSnapshot) -> TaskSpec | None:
-    return snapshot.active_context.task_spec
+def _restore_task_spec_from_tree(
+    tree: SessionTree, task_id: str | None = None
+) -> TaskSpec | None:
+    """从唯一的 task_spec_snapshot 事件恢复指定任务，禁止跨 task 取最新。"""
+    from prismclaw.schema.session.projection import SessionProjectionEngine
+
+    specs = SessionProjectionEngine(tree).task.get_task_specs(strict=True)
+    if task_id is not None:
+        specs = [spec for spec in specs if spec.task_id == task_id]
+    return specs[-1] if specs else None

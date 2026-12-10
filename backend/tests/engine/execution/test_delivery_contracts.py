@@ -8,7 +8,7 @@ from prismclaw.engine.execution.delivery.contracts import (
     DeliveryContract,
     UnknownDeliveryContractError,
     collect_contracts,
-    contract_satisfied,
+    completion_criteria,
     get_contract,
     has_tool_exclusive_outbox,
     submit_tool_for,
@@ -44,22 +44,13 @@ def test_collect_contracts_three_states() -> None:
         collect_contracts([None, "nope"])
 
 
-def test_contract_satisfied_is_result_oriented() -> None:
+def test_contract_completion_criteria_preserve_artifact_set_semantics() -> None:
     contract = get_contract("contract-review")
-    assert contract_satisfied(
-        contract,
-        [
-            "outbox/audit_1/协议_审阅修订版.docx",
-            "outbox/audit_1/协议_审查意见书.md",
-        ],
-    )
-    assert not contract_satisfied(contract, ["outbox/audit_1/协议_审阅修订版.docx"])
-    # 段数不符不能靠 fnmatch 的跨目录 "*" 蒙混过关
-    assert not contract_satisfied(
-        contract, ["outbox/a/b/协议_审查意见书.md"]
-    )
-    assert not contract_satisfied(contract, ["outbox/协议_审查意见书.md"])
-    assert not contract_satisfied(contract, [])
+    criteria = completion_criteria(contract)
+    assert len(criteria) == 1
+    assert criteria[0].kind == "file_exists"
+    assert criteria[0].target == "outbox/*/*_审查意见书.md"
+    assert criteria[0].scope == "artifact_set"
 
 
 def test_parser_transfers_and_validates_contract(tmp_path) -> None:

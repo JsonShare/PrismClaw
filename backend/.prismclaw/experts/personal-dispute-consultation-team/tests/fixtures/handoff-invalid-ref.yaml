@@ -1,0 +1,26 @@
+schema_version: "1.0"
+status: partial
+agent_name: research-counsel
+task_goal: 测试悬空来源引用
+workflow: W2
+stage: research
+confirmed_facts: []
+assumptions: []
+missing_facts_or_files: []
+issues: []
+claims:
+  - id: C-BAD
+    text: 引用不存在的来源
+    source_ids: [S-NOT-THERE]
+    pinpoint: 无
+    verification: pending_verification
+evidence: []
+sources: []
+analysis: []
+risks: []
+options: []
+actions: []
+unverified_items: []
+attorney_review_items: []
+conflicts_or_disagreements: []
+next_stage_questions: []

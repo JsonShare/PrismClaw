@@ -5,13 +5,14 @@
     "法律报告"
   ],
   "template_count": 8,
+  "docx_count": 8,
   "legacy_count": 0,
   "files": [
     {
       "path": "法律报告/合规审查意见.md",
       "source": "法律报告/合规审查意见.md",
-      "sha256": "2136db78e2a62c4de930f93ec01c45eebd18a874bb9a8cf6a68afb2856adc38f",
-      "source_sha256": "2136db78e2a62c4de930f93ec01c45eebd18a874bb9a8cf6a68afb2856adc38f",
+      "sha256": "464ad08aa84574bb03895374addcc60dc4b214cc048d8b516d86eeef4606a9dc",
+      "source_sha256": "464ad08aa84574bb03895374addcc60dc4b214cc048d8b516d86eeef4606a9dc",
       "category": "法律报告",
       "title": "合规审查意见",
       "doc_type": "法律报告",
@@ -20,8 +21,8 @@
     {
       "path": "法律报告/尽职调查报告.md",
       "source": "法律报告/尽职调查报告.md",
-      "sha256": "4af6312ee2fcead0ff6f8cb5f11eac3674069b12737a6f0e759738f4a983c965",
-      "source_sha256": "4af6312ee2fcead0ff6f8cb5f11eac3674069b12737a6f0e759738f4a983c965",
+      "sha256": "dae792ae75452e14d3e713e1d11f073a055d63d81c1643ba73fbb7d1c07843a0",
+      "source_sha256": "dae792ae75452e14d3e713e1d11f073a055d63d81c1643ba73fbb7d1c07843a0",
       "category": "法律报告",
       "title": "尽职调查报告",
       "doc_type": "报告",
@@ -30,8 +31,8 @@
     {
       "path": "法律报告/律师工作报告.md",
       "source": "法律报告/律师工作报告.md",
-      "sha256": "58b63f139b90ff45ad87c77877e81e443f9cbbf6ed85d8ac4a9044d5c08e42bb",
-      "source_sha256": "58b63f139b90ff45ad87c77877e81e443f9cbbf6ed85d8ac4a9044d5c08e42bb",
+      "sha256": "da195f261d0a9002773a0f1ba02209d6766ce492755df5a0f1afd06d7d6ee653",
+      "source_sha256": "da195f261d0a9002773a0f1ba02209d6766ce492755df5a0f1afd06d7d6ee653",
       "category": "法律报告",
       "title": "律师工作报告",
       "doc_type": "报告",
@@ -40,8 +41,8 @@
     {
       "path": "法律报告/案件分析报告.md",
       "source": "法律报告/案件分析报告.md",
-      "sha256": "29d7f684c8cc9f1a880571eaac562b81c0290ff433dac7b55ffbe629c98f6a5a",
-      "source_sha256": "29d7f684c8cc9f1a880571eaac562b81c0290ff433dac7b55ffbe629c98f6a5a",
+      "sha256": "861e11b4b10944eaf1d48e0a919594b95d8a1b504dccc8a55be9a736a4802fda",
+      "source_sha256": "861e11b4b10944eaf1d48e0a919594b95d8a1b504dccc8a55be9a736a4802fda",
       "category": "法律报告",
       "title": "案件分析报告",
       "doc_type": "报告",
@@ -50,8 +51,8 @@
     {
       "path": "法律报告/民事法律意见书.md",
       "source": "法律报告/民事法律意见书.md",
-      "sha256": "be779e4f0e19ad8ee78e63376c6532c4099ee62940b33a25fd325900f9ecfc14",
-      "source_sha256": "be779e4f0e19ad8ee78e63376c6532c4099ee62940b33a25fd325900f9ecfc14",
+      "sha256": "9af2dde569942af6d15bee0d6b3b4c573ff24a47070036fdc8089a817e3f9614",
+      "source_sha256": "9af2dde569942af6d15bee0d6b3b4c573ff24a47070036fdc8089a817e3f9614",
       "category": "法律报告",
       "title": "民事法律意见书",
       "doc_type": "法律意见书",
@@ -60,8 +61,8 @@
     {
       "path": "法律报告/法律意见书.md",
       "source": "法律报告/法律意见书.md",
-      "sha256": "08dad9e524a7b86f2c80d269e9e328fc779e1343511e38fd81698d3343ee67c4",
-      "source_sha256": "08dad9e524a7b86f2c80d269e9e328fc779e1343511e38fd81698d3343ee67c4",
+      "sha256": "d6f60361a8ccdd39d57d0e5ccdd4ff8c423168ad2a9329f335d4136e9b24a2c2",
+      "source_sha256": "d6f60361a8ccdd39d57d0e5ccdd4ff8c423168ad2a9329f335d4136e9b24a2c2",
       "category": "法律报告",
       "title": "法律意见书",
       "doc_type": "法律意见书",
@@ -70,8 +71,8 @@
     {
       "path": "法律报告/法律风险评估报告.md",
       "source": "法律报告/法律风险评估报告.md",
-      "sha256": "4717662d705a1a8e464d240fdbf99d0c29b8204e3b8ff82c37fca5aa3073f2e9",
-      "source_sha256": "4717662d705a1a8e464d240fdbf99d0c29b8204e3b8ff82c37fca5aa3073f2e9",
+      "sha256": "f028081756a07b8720af4d0b75141de10befbd4eaf211309cf142a9d50ed9825",
+      "source_sha256": "f028081756a07b8720af4d0b75141de10befbd4eaf211309cf142a9d50ed9825",
       "category": "法律报告",
       "title": "法律风险评估报告",
       "doc_type": "报告",
@@ -80,12 +81,78 @@
     {
       "path": "法律报告/非诉法律意见书.md",
       "source": "法律报告/非诉法律意见书.md",
-      "sha256": "2eca7ff962bd6c5504aaa82836ef56d4ec7545d28445e89e3b2ae8b7882c9ce5",
-      "source_sha256": "2eca7ff962bd6c5504aaa82836ef56d4ec7545d28445e89e3b2ae8b7882c9ce5",
+      "sha256": "6636b38396250bce8d2c7446f69429e49b0d179622870281886e69de1a587631",
+      "source_sha256": "6636b38396250bce8d2c7446f69429e49b0d179622870281886e69de1a587631",
       "category": "法律报告",
       "title": "非诉法律意见书",
       "doc_type": "法律意见书",
       "source_corpus": "自编补全"
+    }
+  ],
+  "docx_files": [
+    {
+      "path": "法律报告/合规审查意见.docx",
+      "source": "法律报告/合规审查意见.docx",
+      "sha256": "06c45bbe47e179f5206123c45af8d2152535fa596cc6ce9b13632f264576584d",
+      "source_sha256": "06c45bbe47e179f5206123c45af8d2152535fa596cc6ce9b13632f264576584d",
+      "category": "法律报告",
+      "markdown": "法律报告/合规审查意见.md"
+    },
+    {
+      "path": "法律报告/尽职调查报告.docx",
+      "source": "法律报告/尽职调查报告.docx",
+      "sha256": "92ad0745f25f0073b309506251f6f6099e37560950f6471851f156d662bd440a",
+      "source_sha256": "92ad0745f25f0073b309506251f6f6099e37560950f6471851f156d662bd440a",
+      "category": "法律报告",
+      "markdown": "法律报告/尽职调查报告.md"
+    },
+    {
+      "path": "法律报告/律师工作报告.docx",
+      "source": "法律报告/律师工作报告.docx",
+      "sha256": "612b3aca2ec06edf50ec31b901226dbd9bf19a50c5fca160e36bdea3c6a481b7",
+      "source_sha256": "612b3aca2ec06edf50ec31b901226dbd9bf19a50c5fca160e36bdea3c6a481b7",
+      "category": "法律报告",
+      "markdown": "法律报告/律师工作报告.md"
+    },
+    {
+      "path": "法律报告/案件分析报告.docx",
+      "source": "法律报告/案件分析报告.docx",
+      "sha256": "804d5c7eeec10203ef982fbf769b5bab2554c0ae1184843c8b20f0264b5371ef",
+      "source_sha256": "804d5c7eeec10203ef982fbf769b5bab2554c0ae1184843c8b20f0264b5371ef",
+      "category": "法律报告",
+      "markdown": "法律报告/案件分析报告.md"
+    },
+    {
+      "path": "法律报告/民事法律意见书.docx",
+      "source": "法律报告/民事法律意见书.docx",
+      "sha256": "7ba58360f2dd909fcc25c16f8978f2a763504fcc6c78a273647269bbd382266a",
+      "source_sha256": "7ba58360f2dd909fcc25c16f8978f2a763504fcc6c78a273647269bbd382266a",
+      "category": "法律报告",
+      "markdown": "法律报告/民事法律意见书.md"
+    },
+    {
+      "path": "法律报告/法律意见书.docx",
+      "source": "法律报告/法律意见书.docx",
+      "sha256": "472d865b67617c9b82e63de88a2b8ebb3aeb85b5baba4d40b929373a4bfc6f1f",
+      "source_sha256": "472d865b67617c9b82e63de88a2b8ebb3aeb85b5baba4d40b929373a4bfc6f1f",
+      "category": "法律报告",
+      "markdown": "法律报告/法律意见书.md"
+    },
+    {
+      "path": "法律报告/法律风险评估报告.docx",
+      "source": "法律报告/法律风险评估报告.docx",
+      "sha256": "dd7a8a3305073c5dc4728ef42aed8bd8e00ea9b2e7c99ef55caf569674c22a7c",
+      "source_sha256": "dd7a8a3305073c5dc4728ef42aed8bd8e00ea9b2e7c99ef55caf569674c22a7c",
+      "category": "法律报告",
+      "markdown": "法律报告/法律风险评估报告.md"
+    },
+    {
+      "path": "法律报告/非诉法律意见书.docx",
+      "source": "法律报告/非诉法律意见书.docx",
+      "sha256": "529fd09a44d48480171e3ee69c4b24184d8cb8d8259e4fdbf235b5db5bb0e9d7",
+      "source_sha256": "529fd09a44d48480171e3ee69c4b24184d8cb8d8259e4fdbf235b5db5bb0e9d7",
+      "category": "法律报告",
+      "markdown": "法律报告/非诉法律意见书.md"
     }
   ],
   "legacy_templates": []

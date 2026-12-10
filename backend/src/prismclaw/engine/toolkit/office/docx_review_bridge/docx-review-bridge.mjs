@@ -55,44 +55,60 @@ async function readDocumentSnapshot(reviewer) {
   }
 }
 
-function resolveParaId(operation, byParaId) {
-  const ref = String(operation?.ref ?? '').trim()
-  if (!ref) {
-    throw new Error('Missing DOCX paraId ref.')
+function indexParagraphs(content) {
+  // Match DocxReviewer's paragraphIndex traversal, including table cells.
+  const indexes = new Map()
+  let index = 0
+  for (const block of content) {
+    if (block.type === 'paragraph') {
+      indexes.set(String(index), index)
+      if (block.paraId) indexes.set(block.paraId, index)
+      index += 1
+    } else if (block.type === 'table') {
+      for (const row of block.rows) {
+        for (const cell of row.cells) {
+          for (const paragraph of cell.content) {
+            if (paragraph.type !== 'paragraph') continue
+            indexes.set(String(index), index)
+            if (paragraph.paraId) indexes.set(paragraph.paraId, index)
+            index += 1
+          }
+        }
+      }
+    } else {
+      index += 1
+    }
   }
-  if (!byParaId.has(ref)) {
-    throw new Error(`Unknown DOCX paraId: ${ref}`)
-  }
-  return ref
+  return indexes
 }
 
 function validateOperations(operations) {
   if (!Array.isArray(operations) || operations.length === 0) {
     throw new Error('operations must be a non-empty array')
   }
-  const seenRefs = new Set()
+  const supported = new Set(['suggest_change', 'insert_before'])
   for (const operation of operations) {
     if (!operation || typeof operation !== 'object') {
       throw new Error('every operation must be an object')
     }
     const op = String(operation.op ?? '')
     const ref = String(operation.ref ?? '')
-    const supported = new Set(['suggest_change'])
     if (!supported.has(op)) {
-      throw new Error(`Unsupported docx op: ${op}. Supported op is suggest_change.`)
+      throw new Error(`Unsupported docx op: ${op}. Supported: suggest_change, insert_before.`)
     }
-    if (seenRefs.has(ref)) {
-      throw new Error(`Duplicate docx ref in one batch is not allowed: ${ref}`)
-    }
-    seenRefs.add(ref)
     if (!ref) {
-      throw new Error('DOCX suggest_change requires a paraId ref')
+      throw new Error(`DOCX ${op} requires a paraId ref`)
     }
-    if (typeof operation.search !== 'string') {
-      throw new Error(`DOCX suggest_change requires string search for ${ref}`)
+    if (typeof operation.search !== 'string' || operation.search.length === 0) {
+      throw new Error(`DOCX ${op} requires non-empty string search for ${ref}`)
     }
-    if (typeof operation.replaceWith !== 'string') {
+    if (op === 'suggest_change' && typeof operation.replaceWith !== 'string') {
       throw new Error(`DOCX suggest_change requires string replaceWith for ${ref}`)
+    }
+    if (op === 'insert_before' && (
+      typeof operation.insertText !== 'string' || operation.insertText.length === 0
+    )) {
+      throw new Error(`DOCX insert_before requires non-empty string insertText for ${ref}`)
     }
   }
 }
@@ -105,10 +121,14 @@ function summarizeOperations(operations) {
   for (const operation of operations) {
     const op = String(operation.op ?? '')
     const ref = String(operation.ref ?? '')
-    const before = typeof operation.search === 'string' ? operation.search : ''
-    const after = typeof operation.replaceWith === 'string' ? operation.replaceWith : ''
-    insertions += after.length
-    deletions += before.length
+    if (op === 'insert_before') {
+      insertions += String(operation.insertText ?? '').length
+    } else {
+      const before = typeof operation.search === 'string' ? operation.search : ''
+      const after = typeof operation.replaceWith === 'string' ? operation.replaceWith : ''
+      insertions += after.length
+      deletions += before.length
+    }
     noteParts.push(`${op} ${ref}`)
   }
 
@@ -140,20 +160,46 @@ async function buildMode(inputPath, operationsPath, outputPath, author) {
   validateOperations(operations)
 
   const reviewer = await DocxReviewer.fromBuffer(inputBuffer, author || 'PrismClaw Agent')
-  const { bridge, byParaId } = await readDocumentSnapshot(reviewer)
+  const paragraphIndexes = indexParagraphs(reviewer.toDocument().package.document.content)
 
+  const operationFailures = []
+  const appliedFindingIds = []
   for (const operation of operations) {
-    const paraId = resolveParaId(operation, byParaId)
-    const search = String(operation.search)
-    const replaceWith = String(operation.replaceWith)
-
-    const toolResult = executeToolCall(
-      'suggest_change',
-      { paraId, search, replaceWith },
-      bridge,
-    )
-    if (!toolResult?.success) {
-      throw new Error(String(toolResult?.error || `suggest_change failed for ${paraId}`))
+    const findingId = String(operation.findingId || '')
+    const paraId = String(operation.ref)
+    try {
+      const paragraphIndex = paragraphIndexes.get(paraId)
+      if (paragraphIndex === undefined) {
+        throw new Error(`Unknown DOCX paraId: ${paraId}`)
+      }
+      const search = String(operation.search)
+      const changesBefore = reviewer.getChanges().length
+      if (operation.op === 'insert_before') {
+        reviewer.proposeInsertion({
+          paragraphIndex,
+          search,
+          position: 'before',
+          insertText: String(operation.insertText),
+          author: author || 'PrismClaw Agent',
+        })
+      } else {
+        reviewer.replace({
+          paragraphIndex,
+          search,
+          replaceWith: String(operation.replaceWith),
+          author: author || 'PrismClaw Agent',
+        })
+      }
+      if (reviewer.getChanges().length <= changesBefore) {
+        throw new Error('DOCX operation produced no tracked change')
+      }
+      appliedFindingIds.push(findingId)
+    } catch (error) {
+      operationFailures.push({
+        findingId,
+        ref: paraId,
+        error: String(error?.message || error),
+      })
     }
   }
 
@@ -169,6 +215,8 @@ async function buildMode(inputPath, operationsPath, outputPath, author) {
       insertions: summary.insertions,
       deletions: summary.deletions,
       note: summary.note,
+      operation_failures: operationFailures,
+      applied_finding_ids: appliedFindingIds,
     }),
   )
 }

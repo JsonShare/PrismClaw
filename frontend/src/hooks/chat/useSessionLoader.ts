@@ -23,6 +23,12 @@ export interface MessageHistoryEntry {
   timestamp?: string
   // 服务端事件 seq：权威层水位据此推进（sync 的 after_seq）。
   seq?: number
+  /** 所属 user 轮次的显示位置；不参与增量同步。 */
+  turn_order?: number
+  /** 完成内核裁决的顶层交付失败元数据。 */
+  delivery_error?: { decision_id?: string; message?: string }
+  /** 仅 /sync 增量出现的清除墓碑：删除同 id 的旧 projection-only 消息。 */
+  projection_tombstone?: boolean
   // user 消息的客户端标识：用于把本地乐观气泡 re-key 为服务端 entry。
   client_message_id?: string
   // 该轮仍在执行：由 live 叠加层负责展示，历史层不得落成半成品气泡。
@@ -37,6 +43,8 @@ export interface MessageHistoryEntry {
   document_refs?: DocumentRef[]
   /** 后端 _build_display_messages 回填的 metadata（durationMs 等） */
   metadata?: Record<string, unknown>
+  /** 出站 user 消息携带的未决专家门控标记（刷新恢复用） */
+  pending_expert_gate?: boolean
   tool_calls?: Array<{
     id?: string
     name?: string
@@ -143,12 +151,34 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
     .filter((e) => e.in_progress !== true)
     .map((e) => {
       const content = normalizeContent(e.content)
-      const role: Message['role'] = e.role === 'user' ? 'user' : 'assistant'
+      const role: Message['role'] = e.role === 'user'
+        ? 'user'
+        : e.role === 'system'
+          ? 'system'
+          : 'assistant'
       let metadata: Message['metadata'] = undefined
       // 后端刷新重放回填的 durationMs（_build_display_messages 计算）：直接透传。
       const backendMeta = e.metadata && typeof e.metadata === 'object' ? (e.metadata as Record<string, unknown>) : undefined
       if (backendMeta && typeof backendMeta.durationMs === 'number' && backendMeta.durationMs > 0) {
         metadata = { durationMs: backendMeta.durationMs }
+      }
+      if (backendMeta?.interrupted === true) {
+        metadata = { ...(metadata ?? {}), interrupted: true }
+      }
+      const deliveryError = e.delivery_error
+      if (
+        deliveryError
+        && typeof deliveryError.decision_id === 'string'
+        && deliveryError.decision_id
+        && typeof deliveryError.message === 'string'
+      ) {
+        metadata = {
+          ...(metadata ?? {}),
+          deliveryError: {
+            decisionId: deliveryError.decision_id,
+            message: deliveryError.message,
+          },
+        }
       }
       if (e.feedback === 'up' || e.feedback === 'down') metadata = { ...(metadata ?? {}), feedback: e.feedback }
       else if (e.feedback === 'none') metadata = { ...(metadata ?? {}), feedback: null }
@@ -169,6 +199,12 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
       const documentRefs = (Array.isArray(e.document_refs) ? e.document_refs : [])
         .filter((r): r is DocumentRef => !!r && typeof (r as DocumentRef).docId === 'string')
       if (documentRefs.length > 0) metadata = { ...(metadata ?? {}), documentRefs }
+      // 门控权威标记：后端在出站 user entry 上带 pending_expert_gate。
+      // true/false 都要投影——sync 合并元数据时会保留本地旧值，只写 true 会让
+      // 另一标签页决策后的 false 永远到不了权威层，本地 gate 只能等 TTL。
+      if (typeof e.pending_expert_gate === 'boolean') {
+        metadata = { ...(metadata ?? {}), pendingExpertGate: e.pending_expert_gate } as Message['metadata']
+      }
       // 执行过程持久化：后端把 timeline 终态落库（CustomEntry: execution_timeline），
       // GET messages / sync 时附着到 item.timeline。这里恢复到 message.timeline，
       // 供 MessageBubble 的 ExecutionTimeline 历史回放——刷新页面后仍能看到完整执行过程。
@@ -178,12 +214,19 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
       // 按当前类型契约直接读字段，不做未知类型兜底——否则真实数据缺陷会被
       // 静默吞掉；换成这里的单点过滤，既安全又不污染渲染层。
       const timeline = Array.isArray(e.timeline) ? e.timeline.filter(isKnownTimelineNode) : []
+      if (role === 'assistant') {
+        // 显式 null 是权威清除信号：后续 COMPLETE/REPAIR 的 seq 更高，
+        // applySettledMessages 浅合并时才能删掉上一轮的失败提示。
+        metadata = { ...(metadata ?? {}), deliveryError: metadata?.deliveryError ?? null }
+      }
       return {
         id: e.id ?? `msg_${Math.random().toString(36).slice(2)}`,
         role,
         content,
         timestamp: e.timestamp ? new Date(e.timestamp).getTime() : Date.now(),
         seq: typeof e.seq === 'number' ? e.seq : undefined,
+        turnOrder: typeof e.turn_order === 'number' ? e.turn_order : undefined,
+        projectionTombstone: e.projection_tombstone === true,
         clientMessageId:
           typeof e.client_message_id === 'string' ? e.client_message_id : undefined,
         toolCalls: toToolCalls(e.tool_calls),
@@ -199,6 +242,8 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
     .filter(
       (m) =>
         hasVisibleContent(m.content) ||
+        m.role === 'system' ||
+        m.metadata?.deliveryError != null ||
         (m.timeline != null && m.timeline.length > 0) ||
         (m.metadata?.referenceSources?.length ?? 0) > 0 ||
         (m.metadata?.documentRefs?.length ?? 0) > 0,

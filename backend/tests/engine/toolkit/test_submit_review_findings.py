@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 from docx import Document
 
+from prismclaw.engine.toolkit.file.workspace import hash_file_sha256
 from prismclaw.engine.toolkit.office.submit_review_findings import (
     SubmitReviewFindingsTool,
 )
-from prismclaw.engine.execution.request.attachments import AttachmentRef
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.infra.workspace_paths import ensure_session_layout
+from prismclaw.schema.agent.data_types import AttachmentRef
+from prismclaw.schema.agent.task_types import AttachmentManifestEntry, TaskSpec
 
 TEXT = "Buyer shall pay within 30 days after invoice."
 
@@ -30,17 +32,51 @@ def _docx_bytes() -> bytes:
 
 def _finding(**changes):
     value = {
-        "id": "F1", "severity": "high", "clause": "1",
-        "anchor": {"quote": TEXT}, "issue": "付款期限过长", "basis": "合同约定",
-        "action": "replace", "original_text": "30 days", "recommended_text": "14 days",
-        "comment": "", "verified": True, "verification_note": "",
+        "id": "F1",
+        "severity": "high",
+        "clause": "1",
+        "anchor": {"quote": TEXT},
+        "issue": "付款期限过长",
+        "basis": "合同约定",
+        "action": "replace",
+        "original_text": "30 days",
+        "recommended_text": "14 days",
+        "comment": "",
+        "verified": True,
+        "verification_note": "",
     }
     value.update(changes)
     return value
 
 
-def _context(tmp_path: Path) -> ToolContext:
-    return ToolContext(workspace_id="w1", workspace_path=tmp_path, session_id="s1")
+def _context(tmp_path: Path, *paths: str, missing_manifest: bool = False) -> ToolContext:
+    context = ToolContext(workspace_id="w1", workspace_path=tmp_path, session_id="s1")
+    if paths:
+        context.attachment_refs = tuple(
+            AttachmentRef(ref_id=f"att_{index}", path=path)
+            for index, path in enumerate(paths, start=1)
+        )
+        context.task_spec = TaskSpec(
+            task_id="t1",
+            session_id="s1",
+            goal="review",
+            attachment_refs=[
+                AttachmentManifestEntry.from_ref(
+                    ref,
+                    "0" * 64
+                    if missing_manifest
+                    else hash_file_sha256(tmp_path / ref.path),
+                )
+                for ref in context.attachment_refs
+            ],
+            designated_skills=[],
+            delivery_contracts=["contract-review"],
+        )
+    return context
+
+
+def _source_ref(context: ToolContext, name: str) -> str:
+    return next(ref.ref_id for ref in context.attachment_refs if ref.name == name)
 
 
 def _write_source(tmp_path: Path, name: str, data: bytes) -> Path:
@@ -61,10 +97,15 @@ def _outbox_jobs(root: Path) -> list[Path]:
 @pytest.mark.asyncio
 async def test_submit_generates_deliverables(tmp_path):
     root = _write_source(tmp_path, "合同.docx", _docx_bytes())
+    context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "合同.docx",
-         "findings": [_finding()], "review": {"reviewer": "测试"}},
-        _context(tmp_path),
+        {
+            "_call_id": "c1",
+            "source_ref": "att_1",
+            "findings": [_finding()],
+            "review": {"reviewer": "测试"},
+        },
+        context,
     )
     assert result.is_error is False
     text = _result_text(result)
@@ -80,30 +121,70 @@ async def test_submit_generates_deliverables(tmp_path):
     assert (job / "findings.json").is_file()
     report = json.loads((job / "apply_report.json").read_text(encoding="utf-8"))
     assert report["applied_inline"] == 1
-    assert report["total"] == report["applied_inline"] + report["applied_comment"] + report["skipped"]
+    assert (
+        report["total"] == report["applied_inline"] + report["applied_comment"] + report["skipped"]
+    )
+
+    from types import SimpleNamespace
+
+    from prismclaw.engine.execution.control.evidence import record_tool_evidence
+    from prismclaw.engine.execution.loop.runtime import _artifact_candidates
+
+    evidence_files = result.runtime_control.evidence_files
+    assert evidence_files
+    assert all(path.startswith("sessions/s1/outbox/") for path in evidence_files)
+    evidence = record_tool_evidence(
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=SimpleNamespace(name="submit_review_findings"),
+        result=result,
+        before={},
+        after={},
+        workspace_root=str(tmp_path),
+        resolved_paths={},
+    )
+    assert set(evidence.wrote_paths) == set(evidence_files)
+    get_candidates = _artifact_candidates(
+        SimpleNamespace(
+            request=SimpleNamespace(session_id="s1", confirmation_decision=None),
+            tool_workspace_path=tmp_path,
+            recovery=object(),
+            initial_task_spec=SimpleNamespace(task_id="t1"),
+            evidence_ledger=[evidence],
+        )
+    )
+    candidates = get_candidates()
+    assert str(jobs[0] / "合同_审查意见书.md") in candidates
+    assert str(jobs[0] / "合同_审阅修订版.docx") in candidates
 
 
-@pytest.mark.parametrize("source_name", ["../outside.docx", "sub/inner.docx", ".", "..", "a\\b.docx"])
 @pytest.mark.asyncio
-async def test_submit_rejects_path_traversal(tmp_path, source_name):
+async def test_submit_rejects_removed_source_selector_without_creating_job(tmp_path):
     _write_source(tmp_path, "合同.docx", _docx_bytes())
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": source_name,
-         "findings": [_finding()], "review": {}},
-        _context(tmp_path),
+        {
+            "_call_id": "c1",
+            "source_name": "合同.docx",
+            "source_ref": "att_1",
+            "findings": [_finding()],
+            "review": {},
+        },
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
     )
     assert result.is_error is True
-    assert "纯文件名" in _result_text(result)
+    assert "不支持的参数 source_name" in _result_text(result)
     assert not _outbox_jobs(ensure_session_layout(tmp_path, "s1"))
 
 
 @pytest.mark.asyncio
-async def test_submit_rejects_missing_source(tmp_path):
+async def test_submit_rejects_known_ref_whose_file_disappeared(tmp_path):
     root = ensure_session_layout(tmp_path, "s1")
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "不存在.docx",
-         "findings": [_finding()], "review": {}},
-        _context(tmp_path),
+        {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
+        _context(
+            tmp_path, "sessions/s1/inbox/不存在.docx", missing_manifest=True
+        ),
     )
     assert result.is_error is True
     assert "原件不存在" in _result_text(result)
@@ -114,10 +195,10 @@ async def test_submit_rejects_missing_source(tmp_path):
 async def test_submit_rejects_invalid_findings(tmp_path):
     _write_source(tmp_path, "合同.docx", _docx_bytes())
     invalid = _finding(recommended_text="")
+    context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "合同.docx",
-         "findings": [invalid], "review": {}},
-        _context(tmp_path),
+        {"_call_id": "c1", "source_ref": "att_1", "findings": [invalid], "review": {}},
+        context,
     )
     assert result.is_error is True
     assert "recommended_text" in _result_text(result)
@@ -132,16 +213,7 @@ async def test_submit_accepts_ref_in_inbox_refs(tmp_path):
     refs_dir = root / "inbox" / ".refs"
     refs_dir.mkdir(parents=True)
     (refs_dir / "合同.docx").write_bytes(_docx_bytes())
-    context = _context(tmp_path)
-    context.attachment_refs = (
-        AttachmentRef(
-            ref_id="att_1",
-            path="sessions/s1/inbox/.refs/合同.docx",
-            model_path="inbox/.refs/合同.docx",
-            name="合同.docx",
-            kind="reference",
-        ),
-    )
+    context = _context(tmp_path, "sessions/s1/inbox/.refs/合同.docx")
 
     result = await SubmitReviewFindingsTool().execute(
         {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
@@ -151,43 +223,41 @@ async def test_submit_accepts_ref_in_inbox_refs(tmp_path):
     assert result.is_error is False, result.content[0].text
     jobs = _outbox_jobs(root)
     assert len(jobs) == 1
-    # 只传 source_ref 时 source_name 是空串：留档必须落实际读到的文件名，
-    # 否则 findings.json 的来源名为空，事后无从确认审的是哪一份。
+    # 归档 source.name 必须取实际选中文件，而不是模型额外提供的显示名。
     payload = json.loads(
         (root / "tool_results" / jobs[0].name / "findings.json").read_text(encoding="utf-8")
     )
     assert payload["source"]["name"] == "合同.docx"
+    assert not Path(payload["source"]["path"]).is_absolute()
+
+
+@pytest.mark.parametrize("path", ["/tmp/合同.docx", "../合同.docx", "inbox//合同.docx"])
+def test_attachment_ref_requires_canonical_workspace_relative_path(path):
+    with pytest.raises(ValueError, match="工作区相对"):
+        AttachmentRef(ref_id="att_bad", path=path)
 
 
 @pytest.mark.asyncio
-async def test_submit_ambiguous_source_name_requires_ref(tmp_path):
+async def test_submit_ref_always_selects_exact_path_even_same_basename(tmp_path):
     root = ensure_session_layout(tmp_path, "s1")
-    refs_dir = root / "inbox" / ".refs"
-    refs_dir.mkdir(parents=True)
-    for sub in (refs_dir / "a", refs_dir / "b"):
-        sub.mkdir()
-        (sub / "合同.docx").write_bytes(_docx_bytes())
-    context = _context(tmp_path)
-    context.attachment_refs = tuple(
-        AttachmentRef(
-            ref_id=f"att_{index}",
-            path=f"sessions/s1/inbox/.refs/{sub}/合同.docx",
-            model_path=f"inbox/.refs/{sub}/合同.docx",
-            name="合同.docx",
-            kind="reference",
-        )
-        for index, sub in enumerate(("a", "b"), start=1)
+    first = root / "inbox" / "a"
+    second = root / "inbox" / "b"
+    first.mkdir(parents=True)
+    second.mkdir(parents=True)
+    (first / "合同.docx").write_bytes(_docx_bytes())
+    (second / "合同.docx").write_bytes(_docx_bytes())
+    context = _context(
+        tmp_path,
+        "sessions/s1/inbox/a/合同.docx",
+        "sessions/s1/inbox/b/合同.docx",
     )
-
     result = await SubmitReviewFindingsTool().execute(
-        {"source_name": "合同.docx", "findings": [_finding()], "review": {}},
-        context,
+        {"source_ref": "att_2", "findings": [_finding()], "review": {}}, context
     )
-
-    assert result.is_error is True
-    assert "对应多个本轮附件" in _result_text(result)
-    assert "att_1" in _result_text(result) and "att_2" in _result_text(result)
-    assert not (root / "outbox").exists() or not list((root / "outbox").iterdir())
+    assert result.is_error is False, _result_text(result)
+    job = root / "tool_results" / _outbox_jobs(root)[0].name
+    payload = json.loads((job / "findings.json").read_text(encoding="utf-8"))
+    assert payload["source"]["path"] == "sessions/s1/inbox/b/合同.docx"
 
 
 @pytest.mark.asyncio
@@ -195,10 +265,26 @@ async def test_submit_unknown_ref_does_not_fall_back_to_guessing(tmp_path):
     _write_source(tmp_path, "合同.docx", _docx_bytes())
     result = await SubmitReviewFindingsTool().execute(
         {"source_ref": "att_missing", "findings": [_finding()], "review": {}},
-        _context(tmp_path),
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
     )
     assert result.is_error is True
     assert "不在本轮附件清单" in _result_text(result)
+
+
+@pytest.mark.asyncio
+async def test_submit_rejects_source_changed_after_task_manifest(tmp_path):
+    root = _write_source(tmp_path, "合同.md", TEXT.encode())
+    context = _context(tmp_path, "sessions/s1/inbox/合同.md")
+    (root / "inbox" / "合同.md").write_text("任务恢复后被替换", encoding="utf-8")
+
+    result = await SubmitReviewFindingsTool().execute(
+        {"source_ref": "att_1", "findings": [_finding()], "review": {}},
+        context,
+    )
+
+    assert result.is_error is True
+    assert "attachment_changed" in _result_text(result)
+    assert not _outbox_jobs(root)
 
 
 @pytest.mark.asyncio
@@ -206,18 +292,10 @@ async def test_submit_ref_can_read_cross_session_file(tmp_path):
     root = ensure_session_layout(tmp_path, "s1")
     other = ensure_session_layout(tmp_path, "s2")
     (other / "inbox" / "源合同.docx").write_bytes(_docx_bytes())
-    context = _context(tmp_path)
-    context.attachment_refs = (
-        AttachmentRef(
-            ref_id="att_cross",
-            path="sessions/s2/inbox/源合同.docx",
-            model_path="sessions/s2/inbox/源合同.docx",
-            name="源合同.docx",
-        ),
-    )
+    context = _context(tmp_path, "sessions/s2/inbox/源合同.docx")
 
     result = await SubmitReviewFindingsTool().execute(
-        {"source_ref": "att_cross", "findings": [_finding()], "review": {}},
+        {"source_ref": "att_1", "findings": [_finding()], "review": {}},
         context,
     )
 
@@ -228,10 +306,10 @@ async def test_submit_ref_can_read_cross_session_file(tmp_path):
 @pytest.mark.asyncio
 async def test_submit_text_mode_only_opinion(tmp_path):
     root = _write_source(tmp_path, "粘贴合同.md", (TEXT + "\n其他条款").encode())
+    context = _context(tmp_path, "sessions/s1/inbox/粘贴合同.md")
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "粘贴合同.md",
-         "findings": [_finding()], "review": {}},
-        _context(tmp_path),
+        {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
+        context,
     )
     assert result.is_error is False
     job = _outbox_jobs(root)[0]
@@ -244,11 +322,12 @@ async def test_submit_text_mode_only_opinion(tmp_path):
 async def test_submit_two_jobs_are_isolated(tmp_path):
     root = _write_source(tmp_path, "合同.md", TEXT.encode())
     tool = SubmitReviewFindingsTool()
-    payload = {"_call_id": "c1", "source_name": "合同.md", "review": {}}
-    first = await tool.execute({**payload, "findings": [_finding()]}, _context(tmp_path))
+    context = _context(tmp_path, "sessions/s1/inbox/合同.md")
+    payload = {"_call_id": "c1", "source_ref": "att_1", "review": {}}
+    first = await tool.execute({**payload, "findings": [_finding()]}, context)
     second = await tool.execute(
         {**payload, "findings": [_finding(id="F2", issue="第二次意见")]},
-        _context(tmp_path),
+        context,
     )
     assert first.is_error is False and second.is_error is False
     jobs = _outbox_jobs(root)
@@ -261,31 +340,119 @@ async def test_submit_two_jobs_are_isolated(tmp_path):
 @pytest.mark.asyncio
 async def test_submit_requires_session_context(tmp_path):
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "合同.docx",
-         "findings": [_finding()], "review": {}},
+        {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
         ToolContext(workspace_id="w1", workspace_path=tmp_path, session_id=""),
     )
     assert result.is_error is True
     assert "缺少会话上下文" in _result_text(result)
 
 
-@pytest.mark.parametrize("target,expected", [
-    ("internal", "符号链接"),
-    ("external", "越出 inbox"),
-])
+@pytest.mark.parametrize("target", ["internal", "external"])
 @pytest.mark.asyncio
-async def test_submit_rejects_symlink_source(tmp_path, target, expected):
-    """inbox 内符号链接与指向 inbox 外的链接都必须拒绝，原件不得被跟随读取。"""
+async def test_attachment_route_preserves_symlink_for_submit_rejection(tmp_path, target):
+    from prismclaw.engine.execution.request.attachments import route_attachments_for_turn
+
     root = _write_source(tmp_path, "合同.docx", _docx_bytes())
     outside = tmp_path / "outside.docx"
     outside.write_bytes(_docx_bytes())
     link_target = root / "inbox" / "合同.docx" if target == "internal" else outside
     os.symlink(link_target, root / "inbox" / "链接.docx")
+
+    decision = route_attachments_for_turn(
+        user_message="审查",
+        raw_attachments=[{
+            "type": "file",
+            "path": "sessions/s1/inbox/链接.docx",
+            "name": "链接.docx",
+        }],
+        workspace_path=tmp_path,
+        session_id="s1",
+    )
+    assert len(decision.references) == 1
+    context = _context(tmp_path, decision.references[0].path)
     result = await SubmitReviewFindingsTool().execute(
-        {"_call_id": "c1", "source_name": "链接.docx",
-         "findings": [_finding()], "review": {}},
-        _context(tmp_path),
+        {
+            "source_ref": "att_1",
+            "findings": [_finding()],
+            "review": {},
+        },
+        context,
     )
     assert result.is_error is True
-    assert expected in _result_text(result)
+    assert "符号链接" in _result_text(result)
+    assert not _outbox_jobs(root)
+
+
+@pytest.mark.parametrize("linked_dir", ["outbox", "tool_results"])
+@pytest.mark.asyncio
+async def test_submit_rejects_linked_delivery_dir_without_writing_other_session(
+    tmp_path, linked_dir
+):
+    s1 = ensure_session_layout(tmp_path, "s1")
+    s2 = ensure_session_layout(tmp_path, "s2")
+    source = s1 / "inbox" / "合同.docx"
+    source.write_bytes(_docx_bytes())
+    os.rename(s1 / linked_dir, s1 / f"{linked_dir}_real")
+    os.symlink(s2 / linked_dir, s1 / linked_dir)
+
+    result = await SubmitReviewFindingsTool().execute(
+        {"source_ref": "att_1", "findings": [_finding()], "review": {}},
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
+    )
+
+    assert result.is_error is True
+    assert "交付目录不安全" in _result_text(result)
+    assert not list((s2 / linked_dir).iterdir())
+    assert not list((s1 / f"{linked_dir}_real").glob("audit_*"))
+
+
+@pytest.mark.parametrize("linked_dir", ["outbox", "tool_results"])
+@pytest.mark.asyncio
+async def test_submit_rejects_existing_audit_directory_link(
+    tmp_path, linked_dir, monkeypatch
+):
+    s1 = ensure_session_layout(tmp_path, "s1")
+    s2 = ensure_session_layout(tmp_path, "s2")
+    source = s1 / "inbox" / "合同.docx"
+    source.write_bytes(_docx_bytes())
+    audit_id = "audit_20261208T120000000000_1"
+
+    import prismclaw.engine.toolkit.office.submit_review_findings as submit_mod
+
+    class FixedDateTime(submit_mod.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 8, 12, 0, 0, 0, tzinfo=tz)
+
+    monkeypatch.setattr(submit_mod, "datetime", FixedDateTime)
+    monkeypatch.setattr(submit_mod.os, "getpid", lambda: 1)
+    job_link = s1 / linked_dir / audit_id
+    os.symlink(s2 / linked_dir, job_link)
+
+    result = await SubmitReviewFindingsTool().execute(
+        {"source_ref": "att_1", "findings": [_finding()], "review": {}},
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
+    )
+
+    assert result.is_error is True
+    assert "job 目录已存在" in _result_text(result)
+    assert not list((s2 / linked_dir).glob(f"{audit_id}*"))
+
+
+@pytest.mark.parametrize("target", ["internal", "external"])
+@pytest.mark.asyncio
+async def test_submit_rejects_symlink_source(tmp_path, target):
+    """source_ref 指向的路径任一级是符号链接都必须拒绝，不得跟随读取。"""
+    root = _write_source(tmp_path, "合同.docx", _docx_bytes())
+    outside = tmp_path / "outside.docx"
+    outside.write_bytes(_docx_bytes())
+    link_target = root / "inbox" / "合同.docx" if target == "internal" else outside
+    os.symlink(link_target, root / "inbox" / "链接.docx")
+    context = _context(tmp_path, "sessions/s1/inbox/链接.docx")
+    result = await SubmitReviewFindingsTool().execute(
+        {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
+        context,
+    )
+    assert result.is_error is True
+    assert "符号链接" in _result_text(result)
     assert not _outbox_jobs(root)

@@ -1,0 +1,60 @@
+{
+  "name": "family-law",
+  "version": "1.0.0",
+  "description": "Handles divorce, marital property and debts, child custody and support, inheritance, family agreements, evidence and family dispute procedure.",
+  "agents": [
+    "./agents/family-law.md"
+  ],
+  "skills": [
+    "./skills/family-law-playbook",
+    "./skills/family-intake-evidence",
+    "./skills/family-agreements",
+    "./skills/family-dispute-procedure"
+  ],
+  "expertType": "agent",
+  "agentName": "family-law",
+  "displayName": {
+    "en": "Family Law Expert",
+    "zh": "婚姻家事专家"
+  },
+  "profession": {
+    "zh": "离婚、抚养、继承与家事争议处理",
+    "en": "Divorce, Custody, Inheritance & Family Disputes"
+  },
+  "displayDescription": {
+    "zh": "梳理离婚、财产债务、子女抚养与继承问题，制作证据清单、协议和家事诉讼文书，提示家暴等紧急风险。",
+    "en": "Analyzes divorce, property, debts, childcare and inheritance; prepares evidence lists, agreements and family court drafts with urgent safety warnings."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "civil-family",
+  "tags": [
+    {
+      "zh": "离婚财产",
+      "en": "Divorce & Property"
+    },
+    {
+      "zh": "子女抚养",
+      "en": "Child Custody"
+    },
+    {
+      "zh": "遗产继承",
+      "en": "Inheritance"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我想离婚，但不清楚房子、存款和债务怎么分，先帮我列一份事实和证据清单。",
+      "en": "I am considering divorce and need help sorting the house, savings and debts; start with a fact and evidence checklist."
+    },
+    {
+      "zh": "双方准备协议离婚，请根据我们的情况起草离婚协议，并标出必须核实的问题。",
+      "en": "We plan to divorce by agreement. Draft a divorce settlement based on our facts and flag everything that must be verified."
+    },
+    {
+      "zh": "亲人去世后留下房产和存款，帮我梳理法定继承、遗嘱和遗产分割步骤。",
+      "en": "A relative died leaving a house and savings. Explain the steps for intestate succession, wills and estate distribution."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "民事与家事"
+}

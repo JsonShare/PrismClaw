@@ -11,7 +11,10 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 type JSONNode = dict[str, Any]
-type ParagraphStyle = Literal["body", "heading1", "heading2", "heading3", "code", "quote"]
+type ParagraphStyle = Literal[
+    "body", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+    "code", "quote", "discussion_compact",
+]
 
 
 class UnsupportedContentError(ValueError):
@@ -39,10 +42,6 @@ class Paragraph:
     parts: tuple[InlinePart, ...] = ()
     style: ParagraphStyle = "body"
     align: str | None = None
-
-    @property
-    def text(self) -> str:
-        return "".join("\v" if isinstance(part, Break) else part.text for part in self.parts)
 
 
 type ListContent = Paragraph | ListBlock
@@ -73,9 +72,14 @@ class Row:
     cells: tuple[Cell, ...]
 
 
+type TableLayout = Literal["default", "discussion_candidates", "discussion_notes"]
+
+
 @dataclass(frozen=True)
 class Table:
     rows: tuple[Row, ...]
+    # 仅用于内部专用模板；PrismDoc 不接受通用布局/列宽透传。
+    layout: TableLayout = "default"
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,7 @@ type Block = Paragraph | ListBlock | Table | HorizontalRule
 class ExportDocument:
     blocks: tuple[Block, ...]
     degraded: tuple[str, ...] = ()
+    footer: str | None = None
 
 
 _TEXT_MARKS = frozenset({
@@ -98,6 +103,7 @@ _TEXT_MARKS = frozenset({
     "insertion", "deletion",
 })
 _ALIGNMENTS = frozenset({"left", "center", "right", "justify"})
+_MAX_LIST_START = 2**31 - 1
 _HIGHLIGHT_COLORS = {
     "var(--tt-bg-color)": "FFFFFF",
     "var(--tt-color-highlight-gray)": "F8F8F7",
@@ -113,30 +119,70 @@ _HIGHLIGHT_COLORS = {
 
 
 def _highlight_color(value: object) -> str:
-    if value in (None, ""):
-        return "FEF9C3"  # Markdown/旧内容无 attrs 时对应编辑器的黄色高亮。
+    if value is None or value == "":
+        return "FEF9C3"  # markdown_to_nodes 产生的高亮 mark 没有颜色属性。
     if not isinstance(value, str):
         raise UnsupportedContentError(f"invalid highlight color: {value!r}")
     normalized = value.lower()
     if normalized in _HIGHLIGHT_COLORS:
         return _HIGHLIGHT_COLORS[normalized]
-    if normalized.startswith("#") and len(normalized) == 7:
+    if (
+        len(normalized) == 7
+        and normalized.startswith("#")
+        and all(char in "0123456789abcdef" for char in normalized[1:])
+    ):
         return normalized[1:].upper()
     raise UnsupportedContentError(f"unsupported highlight color: {value!r}")
 
 
+def _attrs(node: JSONNode) -> dict[str, Any]:
+    attrs = node.get("attrs", {})
+    if not isinstance(attrs, dict):
+        raise UnsupportedContentError("node attrs must be an object")
+    return attrs
+
+
 def _align(node: JSONNode) -> str | None:
-    value = (node.get("attrs") or {}).get("textAlign")
-    if value in (None, ""):
+    value = _attrs(node).get("textAlign")
+    if value is None:
         return None
-    if value not in _ALIGNMENTS:
+    if not isinstance(value, str) or value not in _ALIGNMENTS:
         raise UnsupportedContentError(f"unsupported textAlign: {value!r}")
     return str(value)
 
 
-def _image_run(node: JSONNode) -> Run:
-    alt = str((node.get("attrs") or {}).get("alt") or "图片")
-    return Run(f"[图片：{alt}]")
+def _validate_text(value: str, field: str, *, allow_break: bool = True) -> None:
+    for char in value:
+        codepoint = ord(char)
+        valid = (
+            codepoint in (0x09, 0x0A, 0x0D)
+            or 0x20 <= codepoint <= 0xD7FF
+            or 0xE000 <= codepoint <= 0xFFFD
+            or 0x10000 <= codepoint <= 0x10FFFF
+            or (codepoint == 0x0B and allow_break)
+        )
+        if not valid:
+            raise UnsupportedContentError(f"{field} contains an XML-illegal character")
+
+
+def _image_parts(node: JSONNode) -> tuple[InlinePart, ...]:
+    alt = _attrs(node).get("alt", "图片")
+    if alt is None:
+        alt = "图片"
+    if not isinstance(alt, str):
+        raise UnsupportedContentError("image alt must be a string")
+    if not alt:
+        alt = "图片"
+    _validate_text(alt, "image alt")
+    parts: list[InlinePart] = []
+    text = f"[图片：{alt}]"
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n")
+    for index, segment in enumerate(normalized.split("\n")):
+        if index:
+            parts.append(Break())
+        if segment:
+            parts.append(Run(segment))
+    return tuple(parts)
 
 
 def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePart, ...]:
@@ -145,10 +191,14 @@ def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePar
     def walk(current: JSONNode) -> None:
         typ = current.get("type")
         if typ == "hardBreak":
+            if _children(current, "hardBreak"):
+                raise UnsupportedContentError("hardBreak cannot contain child content")
             parts.append(Break())
             return
         if typ == "image":
-            parts.append(_image_run(current))
+            if _children(current, "image"):
+                raise UnsupportedContentError("image cannot contain child content")
+            parts.extend(_image_parts(current))
             if degraded is not None:
                 degraded.add("image")
             return
@@ -157,47 +207,71 @@ def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePar
         marks: set[str] = set()
         href: str | None = None
         highlight: str | None = None
-        for mark in current.get("marks") or []:
+        marks_nodes = current.get("marks", [])
+        if not isinstance(marks_nodes, list):
+            raise UnsupportedContentError("text marks must be a list")
+        for mark in marks_nodes:
             if not isinstance(mark, dict):
                 raise UnsupportedContentError("non-object text mark")
             name = mark.get("type")
-            if name not in _TEXT_MARKS:
+            if not isinstance(name, str) or name not in _TEXT_MARKS:
                 raise UnsupportedContentError(f"unsupported text mark: {name!r}")
             if name in ("insertion", "deletion"):
                 continue
-            marks.add(str(name))
+            if name in marks and name in ("link", "highlight"):
+                raise UnsupportedContentError(f"duplicate {name} mark on text node")
+            marks.add(name)
             if name == "link":
-                href = (mark.get("attrs") or {}).get("href")
-                if not isinstance(href, str) or not href:
-                    raise UnsupportedContentError("link mark requires non-empty href")
+                href = _attrs(mark).get("href")
+                if not isinstance(href, str) or not href.strip() or href == "#":
+                    raise UnsupportedContentError("link mark requires a non-empty URL or anchor")
+                _validate_text(href, "link href", allow_break=False)
             elif name == "highlight":
-                highlight = _highlight_color((mark.get("attrs") or {}).get("color"))
+                highlight = _highlight_color(_attrs(mark).get("color"))
         text = current.get("text", "")
         if not isinstance(text, str):
             raise UnsupportedContentError("text node has non-string text")
-        # 文本节点中的 CR/LF 与 hardBreak 统一成独立 Break，避免编译器
-        # 再解释 Run 内的控制字符，也避免任何 Markdown 解析。
-        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        if "content" in current:
+            raise UnsupportedContentError("text node cannot contain child content")
+        _validate_text(text, "text node")
+        # 文本节点中的换行控制与 hardBreak 统一成独立 Break，避免编译器
+        # 再解释 Run 内的换行，也避免任何 Markdown 解析。
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n")
         for index, segment in enumerate(normalized.split("\n")):
             if index:
                 parts.append(Break())
             if segment:
                 parts.append(Run(segment, frozenset(marks), href, highlight))
 
-    for child in node.get("content") or []:
-        if isinstance(child, dict):
-            walk(child)
-        else:
-            raise UnsupportedContentError("non-object inline child")
+    for child in _children(node, str(node.get("type"))):
+        walk(child)
     return tuple(parts)
+
+
+def _integer_attr(node: JSONNode, name: str, *, default: int) -> int:
+    value = _attrs(node).get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise UnsupportedContentError(f"{name} must be an integer: {value!r}")
+    return value
+
+
+def _children(node: JSONNode, expected: str) -> list[JSONNode]:
+    children = node.get("content", [])
+    if not isinstance(children, list):
+        raise UnsupportedContentError(f"{expected} content must be a list")
+    if any(not isinstance(child, dict) for child in children):
+        raise UnsupportedContentError(f"{expected} contains a non-object child")
+    if any(not isinstance(child.get("type"), str) for child in children):
+        raise UnsupportedContentError(f"{expected} child requires a string type")
+    return children
 
 
 def _paragraph(
     node: JSONNode, style: ParagraphStyle = "body", degraded: set[str] | None = None,
 ) -> Paragraph:
     if style == "body" and node.get("type") == "heading":
-        level = int((node.get("attrs") or {}).get("level", 1))
-        if level not in (1, 2, 3):
+        level = _integer_attr(node, "level", default=1)
+        if level not in (1, 2, 3, 4, 5, 6):
             raise UnsupportedContentError(f"unsupported heading level: {level}")
         style = f"heading{level}"  # type: ignore[assignment]
     if style == "body" and node.get("type") == "codeBlock":
@@ -218,51 +292,89 @@ def _paragraphs(
     return tuple(out)
 
 
-def _list(node: JSONNode, degraded: set[str]) -> ListBlock:
-    typ = node.get("type")
-    ordered = typ == "orderedList"
-    start = int((node.get("attrs") or {}).get("start", 1)) if ordered else 1
-    if start < 1:
+def _quote_blocks(
+    node: JSONNode, degraded: set[str], depth: int = 0,
+) -> tuple[Block, ...]:
+    blocks: list[Block] = []
+    for child in _children(node, "blockquote"):
+        typ = child.get("type")
+        if typ == "paragraph":
+            blocks.append(_paragraph(child, "quote", degraded))
+        elif typ == "heading":
+            blocks.append(_paragraph(child, degraded=degraded))
+        elif typ == "codeBlock":
+            blocks.append(_paragraph(child, "code", degraded))
+        elif typ in ("bulletList", "orderedList", "taskList"):
+            blocks.append(_list(child, degraded, depth))
+        else:
+            raise UnsupportedContentError(f"unsupported blockquote child: {typ!r}")
+    return tuple(blocks)
+
+
+def _list(node: JSONNode, degraded: set[str], depth: int = 0) -> ListBlock:
+    if depth > 8:
+        raise UnsupportedContentError("Word supports at most 9 list levels")
+    list_type = node.get("type")
+    ordered = list_type == "orderedList"
+    task = list_type == "taskList"
+    start = _integer_attr(node, "start", default=1) if ordered else 1
+    if not 1 <= start <= _MAX_LIST_START:
         raise UnsupportedContentError(f"invalid list start: {start}")
     items: list[ListItem] = []
-    for item_index, entry in enumerate(node.get("content") or [], 1):
-        if not isinstance(entry, dict) or entry.get("type") not in ("listItem", "taskItem"):
-            raise UnsupportedContentError(f"unsupported list entry: {entry.get('type')!r}")
+    entries = _children(node, str(list_type))
+    expected_entry = "taskItem" if task else "listItem"
+    for item_index, entry in enumerate(entries, 1):
+        if entry.get("type") != expected_entry:
+            raise UnsupportedContentError(
+                f"{list_type} requires {expected_entry}, got {entry.get('type')!r}"
+            )
         checked: bool | None = None
-        if entry.get("type") == "taskItem":
-            checked = (entry.get("attrs") or {}).get("checked")
+        if task:
+            checked = _attrs(entry).get("checked")
             if not isinstance(checked, bool):
                 raise UnsupportedContentError("taskItem requires boolean checked")
         content: list[ListContent] = []
-        for child in entry.get("content") or []:
-            if child.get("type") == "paragraph":
+        for child in _children(entry, f"list item {item_index}"):
+            typ = child.get("type")
+            if typ in ("paragraph", "heading"):
                 content.append(_paragraph(child, degraded=degraded))
-            elif child.get("type") in ("bulletList", "orderedList", "taskList"):
-                content.append(_list(child, degraded))
+            elif typ == "codeBlock":
+                content.append(_paragraph(child, "code", degraded))
+            elif typ == "blockquote":
+                for quoted in _quote_blocks(child, degraded, depth + 1):
+                    if not isinstance(quoted, (Paragraph, ListBlock)):
+                        raise UnsupportedContentError("unsupported blockquote in list item")
+                    content.append(quoted)
+            elif typ in ("bulletList", "orderedList", "taskList"):
+                content.append(_list(child, degraded, depth + 1))
             else:
-                raise UnsupportedContentError(f"unsupported list item child: {child.get('type')!r}")
-        if not any(isinstance(child, Paragraph) for child in content):
+                raise UnsupportedContentError(f"unsupported list item child: {typ!r}")
+        if not content:
             raise UnsupportedContentError(
-                f"list item {item_index} must contain at least one paragraph"
+                f"list item {item_index} must contain a paragraph or nested list"
+            )
+        if task and not any(isinstance(child, Paragraph) for child in content):
+            raise UnsupportedContentError(
+                f"task item {item_index} must contain a paragraph for its checkbox"
             )
         items.append(ListItem(tuple(content), checked))
-    return ListBlock(ordered, start, tuple(items), task=typ == "taskList")
+    return ListBlock(ordered, start, tuple(items), task=task)
 
 
 def _table(node: JSONNode, degraded: set[str]) -> Table:
     rows: list[Row] = []
-    for row_node in node.get("content") or []:
+    for row_node in _children(node, "table"):
         if row_node.get("type") != "tableRow":
             raise UnsupportedContentError(f"table child must be tableRow: {row_node.get('type')!r}")
         cells: list[Cell] = []
-        for cell_node in row_node.get("content") or []:
+        for cell_node in _children(row_node, "table row"):
             typ = cell_node.get("type")
             if typ not in ("tableCell", "tableHeader"):
                 raise UnsupportedContentError(f"unsupported table cell: {typ!r}")
-            attrs = cell_node.get("attrs") or {}
+            attrs = _attrs(cell_node)
             if any(key in attrs for key in ("colspan", "rowspan", "colwidth")):
                 degraded.add("table_layout")
-            paragraphs = _paragraphs(cell_node.get("content") or [], degraded=degraded)
+            paragraphs = _paragraphs(_children(cell_node, "table cell"), degraded=degraded)
             if not paragraphs:
                 paragraphs = (Paragraph(),)
             cells.append(Cell(paragraphs, typ == "tableHeader"))
@@ -280,32 +392,32 @@ def _table(node: JSONNode, degraded: set[str]) -> Table:
 
 
 def parse_document(content: JSONNode) -> ExportDocument:
+    if not isinstance(content, dict):
+        raise UnsupportedContentError("export root must be a doc object")
     if content.get("type") != "doc":
         raise UnsupportedContentError("export root must be a doc")
     blocks: list[Block] = []
     degraded: set[str] = set()
-    for node in content.get("content") or []:
-        if not isinstance(node, dict):
-            raise UnsupportedContentError("non-object block")
+    for node in _children(content, "doc"):
         typ = node.get("type")
         if typ in ("paragraph", "heading"):
             blocks.append(_paragraph(node, degraded=degraded))
         elif typ == "codeBlock":
             blocks.append(_paragraph(node, "code", degraded))
         elif typ == "blockquote":
-            children = node.get("content") or []
-            if any(child.get("type") != "paragraph" for child in children):
-                raise UnsupportedContentError("blockquote only supports paragraphs")
-            for child in children:
-                blocks.append(_paragraph(child, "quote", degraded))
+            blocks.extend(_quote_blocks(node, degraded))
         elif typ in ("bulletList", "orderedList", "taskList"):
             blocks.append(_list(node, degraded))
         elif typ == "table":
             blocks.append(_table(node, degraded))
         elif typ == "horizontalRule":
+            if _children(node, "horizontalRule"):
+                raise UnsupportedContentError("horizontalRule cannot contain child content")
             blocks.append(HorizontalRule())
         elif typ == "image":
-            blocks.append(Paragraph((_image_run(node),)))
+            if _children(node, "image"):
+                raise UnsupportedContentError("image cannot contain child content")
+            blocks.append(Paragraph(_image_parts(node)))
             degraded.add("image")
         else:
             raise UnsupportedContentError(f"unsupported block: {typ!r}")
@@ -358,66 +470,3 @@ def normalize_link(href: str) -> str:
             # 不能让一条历史链接把整个导出变成 500。
             out.append(href[escaped_start:index])
     return "".join(out)
-
-
-def _link_targets(paragraph: Paragraph) -> list[str]:
-    """合并连续同目标链接；run 切分不是内容差异。"""
-    links: list[str] = []
-    for part in paragraph.parts:
-        if not isinstance(part, Run) or not part.href:
-            continue
-        target = normalize_link(part.href)
-        if not links or links[-1] != target:
-            links.append(target)
-    return links
-
-
-def paragraph_fingerprint(paragraph: Paragraph) -> dict[str, Any]:
-    return {"style": paragraph.style, "text": paragraph.text, "links": _link_targets(paragraph)}
-
-
-def _list_fingerprint(block: ListBlock) -> dict[str, Any]:
-    return {
-        "type": "list",
-        "ordered": block.ordered,
-        "start": block.start,
-        "task": block.task,
-        "items": [
-            {
-                "checked": item.checked,
-                "content": [
-                    paragraph_fingerprint(child) if isinstance(child, Paragraph)
-                    else _list_fingerprint(child)
-                    for child in item.content
-                ],
-            }
-            for item in block.items
-        ],
-    }
-
-
-def content_fingerprint(document: ExportDocument) -> dict[str, Any]:
-    """测试用源内容指纹；生产校验按 OOXML 路径逐项比较。"""
-    return {"blocks": [_block_fingerprint(block) for block in document.blocks]}
-
-
-def _block_fingerprint(block: Block) -> dict[str, Any]:
-    if isinstance(block, Paragraph):
-        return {"type": "paragraph", **paragraph_fingerprint(block)}
-    if isinstance(block, ListBlock):
-        return _list_fingerprint(block)
-    if isinstance(block, HorizontalRule):
-        return {"type": "hr"}
-    return {
-        "type": "table",
-        "rows": [
-            {
-                "header": any(cell.header for cell in row.cells),
-                "cells": [
-                    {"paragraphs": [paragraph_fingerprint(p) for p in cell.paragraphs]}
-                    for cell in row.cells
-                ],
-            }
-            for row in block.rows
-        ],
-    }

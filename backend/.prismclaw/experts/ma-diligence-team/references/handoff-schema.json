@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prismclaw.local/ma-diligence-team/handoff-schema-1.0.json",
+  "title": "M&A Diligence Team Stage Handoff",
+  "description": "统一阶段交接契约。核心字段不得省略；stage_payload 承载领域台账。事实、假设、缺失、矛盾、来源和分歧不得在汇总时被改写或删除。脚本只校验结构，不验证法律结论或来源真实性。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "handoff_id",
+    "task_id",
+    "from_agent",
+    "to_agent",
+    "status",
+    "task_goal",
+    "workflow",
+    "stage",
+    "execution"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "handoff_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "from_agent": {"enum": ["diligence-lead", "corporate-counsel", "ma-counsel", "contract-counsel", "employment-counsel", "ip-counsel", "privacy-counsel", "regulatory-counsel", "research-counsel", "report-counsel"]},
+    "to_agent": {"enum": ["diligence-lead", "corporate-counsel", "ma-counsel", "contract-counsel", "employment-counsel", "ip-counsel", "privacy-counsel", "regulatory-counsel", "research-counsel", "report-counsel"]},
+    "status": {"enum": ["in_progress", "completed", "needs_input", "partial", "failed", "returned"]},
+    "task_goal": {"type": "string"},
+    "workflow": {"type": "string"},
+    "stage": {"type": "string"},
+    "dataroom_snapshot": {
+      "type": "object",
+      "required": ["version", "cutoff", "root", "indexed_files", "reviewed_files"],
+      "properties": {
+        "version": {"type": "string"},
+        "cutoff": {"type": "string"},
+        "root": {"type": "string"},
+        "indexed_files": {"type": ["integer", "null"], "minimum": 0},
+        "reviewed_files": {"type": ["integer", "null"], "minimum": 0},
+        "manifest_locator": {"type": "string"},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "confirmed_facts": {"type": "array", "items": {"type": "object"}},
+    "assumptions": {"type": "array", "items": {"type": "object"}},
+    "missing_facts_or_files": {"type": "array", "items": {"type": "object"}},
+    "issues": {"type": "array", "items": {"type": "object"}},
+    "claims": {"type": "array", "items": {"type": "object"}},
+    "evidence": {"type": "array", "items": {"type": "object"}},
+    "sources": {"type": "array", "items": {"type": "object"}},
+    "analysis": {"type": "array", "items": {"type": "object"}},
+    "risks": {"type": "array", "items": {"type": "object"}},
+    "options": {"type": "array", "items": {"type": "object"}},
+    "actions": {"type": "array", "items": {"type": "object"}},
+    "unverified_items": {"type": "array"},
+    "attorney_review_items": {"type": "array"},
+    "conflicts_or_disagreements": {"type": "array", "items": {"type": "object"}},
+    "next_stage_questions": {"type": "array"},
+    "execution": {
+      "type": "object",
+      "required": ["member_status", "retrieval_status"],
+      "properties": {
+        "member_status": {"enum": ["not_run", "completed", "timeout", "empty_response", "truncated", "failed"]},
+        "retrieval_status": {"enum": ["not_attempted", "unavailable", "no_verified_results", "partial", "verified"]},
+        "retry_count": {"type": "integer", "minimum": 0},
+        "failure_detail": {"type": "string"},
+        "stop_reason": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "artifact_refs": {
+      "type": "array",
+      "description": "完整问题表/来源台账/报告的 outbox 定位；大内容落盘，不重复内联。",
+      "items": {"type": "string"}
+    },
+    "stage_payload": {"type": "object", "additionalProperties": true}
+  }
+}

@@ -65,6 +65,7 @@ scheduled_tasks = Table(
         nullable=False,
         server_default=text("'skip'"),
     ),
+    Column("expert_id", String),
 )
 
 scheduled_task_runs = Table(
@@ -287,6 +288,7 @@ class PostgresSchedulerStore:
             "valid_from": task.valid_from,
             "valid_until": task.valid_until,
             "missed_policy": task.missed_policy,
+            "expert_id": task.expert_id,
         }
 
     @staticmethod
@@ -309,6 +311,7 @@ class PostgresSchedulerStore:
             valid_from=row["valid_from"],
             valid_until=row["valid_until"],
             missed_policy=row["missed_policy"],
+            expert_id=row["expert_id"],
         )
 
     @staticmethod

@@ -77,12 +77,6 @@ class ExpertManifest(BaseModel):
         return self
 
 
-def parse_manifest(raw: dict[str, Any], *, fallback_name: str | None = None) -> ExpertManifest:
-    """从原始字典解析 manifest，允许 fallback_name 覆盖。
-
-    raw dict 在加载入口立即解析为 pydantic 模型，后续全程操作 model 对象。
-    """
-    data = dict(raw)
-    if fallback_name and "name" not in data:
-        data["name"] = fallback_name
-    return ExpertManifest.model_validate(data)
+def parse_manifest(raw: dict[str, Any]) -> ExpertManifest:
+    """从原始字典解析 manifest；raw 在加载入口立即转为模型。"""
+    return ExpertManifest.model_validate(raw)

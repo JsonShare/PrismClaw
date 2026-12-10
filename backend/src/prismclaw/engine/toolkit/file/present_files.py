@@ -66,6 +66,7 @@ class PresentFilesTool:
         outbox_dir = session_root / "outbox"
 
         accepted: list[str] = []
+        declared_physical_paths: list[str] = []
         outside: list[str] = []
         pending: list[str] = []
         for raw in files:
@@ -103,6 +104,9 @@ class PresentFilesTool:
                 continue
             # 只登记落点：文件可能稍后才由 write/bash 创建，不在此处判存在。
             accepted.append(normalized)
+            declared_physical_paths.append(
+                full.relative_to(Path(context.workspace_path).resolve()).as_posix()
+            )
             if not full.is_file():
                 pending.append(normalized)
 
@@ -139,4 +143,12 @@ class PresentFilesTool:
                 + ", ".join(f"`{p}`" for p in outside[:5])
                 + "。"
             )
-        return text_result(call_id, result)
+        from prismclaw.schema.content.content_types import RuntimeControlArtifact
+
+        return text_result(
+            call_id,
+            result,
+            runtime_control=RuntimeControlArtifact(
+                declared_files=tuple(dict.fromkeys(declared_physical_paths))
+            ),
+        )

@@ -1,35 +1,36 @@
 # 健康管理专家
 
-汇总睡眠营养运动与体质数据生成健康报告，抽取医学实体，不替代医师诊断。
+汇总用户当次提供的睡眠、营养、运动和体重记录，输出带数据范围、缺失项、局限和就医提示的趋势摘要及一般生活方式建议。
 
 ## 类型
 
-Agent 型（单个 AI 专家），expertType = agent。
-
-## 来源
-
-独立专家包，与其他专家平级。
+Agent 型（单个 AI 专家），expertType = agent；分类为 `wellness` / 健康与心理。
 
 ## 能力
 
-- 健康数据报告：多维度可穿戴/问卷数据汇总为结构化报告。
-- 体质与心理：中医体质与心理状态分析草稿。
-- 实体抽取：从健康文本抽取医学实体与关系。
-- 急救信息卡：整理过敏、用药、基础病等急救要点。
+- 睡眠：时长、作息、效率、觉醒等记录趋势。
+- 营养：饮食结构、摄入变化、估算口径和一般改善建议。
+- 运动：频次、时长、强度、类型变化和循序渐进建议。
+- 体重：体重、BMI、腰围等变化及公式适用限制。
+
+不做疾病诊断、临床营养处方、康复评定或减重处方，不承接心理、中医体质、职业、旅行、家族史、言语治疗、急救卡和实体抽取等无入口场景。
 
 ## 使用示例
 
-- 根据这份睡眠与营养数据生成结构化健康分析报告。
-- 从这段健康描述中抽取医学实体并整理成清单。
-- 整理一份含过敏与基础病的急救信息卡草稿。
+- 根据这份睡眠和饮食记录，生成趋势摘要，标出数据缺口和不能推断的结论。
+- 分析这份运动记录的频率、时长和强度变化，给出循序渐进的生活方式建议。
+- 根据这些体重和腰围记录整理变化趋势；信息不足时先列出需要补充的字段。
 
 ## 包结构
 
-- `agents/wellness-med.md`：专家定义
-- `skills/`：13 个技能（`emergency-card`、`family-health-analyzer`、`fitness-analyzer`、`medical-entity-extractor`、`mental-health-analyzer`、`nutrition-analyzer`、`rehabilitation-analyzer`、`sleep-analyzer`、`tcm-constitution-analyzer`、`weightloss-analyzer`、`travel-health-analyzer`、`occupational-health-analyzer`、`speech-pathology-ai`）
-- `avatars/expert.png`：专家头像
-- `LICENSE`：源插件许可证
+- `agents/wellness-med.md`：专家定义与执行边界。
+- `skills/`：4 个技能：`sleep-analyzer`、`nutrition-analyzer`、`fitness-analyzer`、`weightloss-analyzer`。
+- `avatars/expert.png`：专家头像。
+- `LICENSE`：源插件许可证；第三方语料与参考资料的再分发条件不在本次重新核验范围内。
 
-## 注意事项
+## 数据与安全
 
-- 不替代执业医师诊断与处方；发现危急值或急性症状立即建议就医。
+- 不自带健康数据，不假定固定目录；只分析用户当次提供或明确授权读取的资料。
+- 缺失、断档、单位不明和量表版本不明必须标注，不插值后冒充实测趋势。
+- 孕期、哺乳期、儿童青少年、进食障碍史、低 BMI 或体重快速下降者不生成减重/能量缺口方案。
+- 危急信号优先建议就医或联系急救；不自动转交其他专家。

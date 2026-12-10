@@ -8,8 +8,8 @@
 - **Structure**: Implemented progressive disclosure with /references/ directory
 
 ### Added
-- `/references/psyche-structure.md` - Comprehensive psyche model, shadow, anima/animus, individuation
-- `/references/clinical-frameworks.md` - Dream analysis, active imagination, shadow work exercises
+- `references/psyche-structure.md` - Comprehensive psyche model, shadow, anima/animus, individuation
+- `references/clinical-frameworks.md` - Dream analysis, active imagination, shadow work exercises
 - **Anti-Patterns section**: Authoritative interpretation, shadow as dark side only, bypassing, inflation
 - **When to Use This Skill section**: Clear use/not-for guidance
 - `integrates_with` metadata

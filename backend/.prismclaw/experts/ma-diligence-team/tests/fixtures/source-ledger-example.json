@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "note": "结构自测样例，不包含真实法规或案号；S-FACT-001是虚构数据室文件，不是法律权威来源。",
+  "sources": [
+    {
+      "source_id": "S-FACT-001",
+      "title": "澄川软件 V3 股权结构与章程摘录（虚构）",
+      "locator": "02-cap-table-charter-excerpt.md#股权结构",
+      "url_or_path": "tests/fixtures/aurora-software/02-cap-table-charter-excerpt.md",
+      "text_scope": "provided_excerpt",
+      "verification_status": "provided_document",
+      "retrieved_at": "2026-11-30T18:00:00+08:00"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "C-FACT-001",
+      "text": "管理层版本列示四名股东，但完整工商档案和股东协议未提供。",
+      "source_ids": ["S-FACT-001"],
+      "pinpoint": "股权结构表及文末缺失清单",
+      "verification_status": "supported_by_provided_document"
+    },
+    {
+      "claim_id": "C-LAW-001",
+      "text": "待实际检索后填写的法律命题；当前没有已核验来源。",
+      "source_ids": [],
+      "verification_status": "unverified"
+    }
+  ],
+  "failed_attempts": []
+}

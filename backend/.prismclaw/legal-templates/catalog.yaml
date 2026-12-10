@@ -7,7 +7,7 @@
 #         起草技能目录下 references/central-index.md（精简索引，供 doc_inline 内联）
 #
 # 设计口径（2026-12-02 用户要求「所有模板全部引入专家团、专家内，且分组便于索引」）：
-#   - 落点统一为包级 references/templates/，12 个法律包（含专家团）完全一致，无兼容分支。
+#   - 标准中心副本落点统一为包级 references/templates/；家事与民事纠纷可使用独立精选库，不参与中心分类覆盖。
 #     技能目录只放编译生成的精简索引，不复制模板正文；正文靠 read 按 assets 绝对路径按需取。
 #   - 包内按「分类」二级目录分组，index.md 按分组列全量条目，一处可查全包。
 #   - 同一份模板可复制到多个包：每包独立完整、运行时不跨包引用，重复副本是设计而非耦合。
@@ -27,7 +27,9 @@ target:
 
 # 14 个分类 → 目标单专家包
 category_packages:
-  民事诉讼:       [litigation-law, legal-clinic]
+  # 空列表表示该分类只进入 full_copy_packages；覆盖门禁仍要求至少一个归宿。
+  # 家事与民事纠纷使用各自按案由整理的 references/*-templates 精选库。
+  民事诉讼:       [litigation-law]
   执行与保全:     [litigation-law]
   程序申请:       [litigation-law]
   特殊程序:       [litigation-law]
@@ -36,14 +38,14 @@ category_packages:
   商事合同:       [contract-law, corporate-law, ip-law, product-law]
   企业函件:       [corporate-law, contract-law]
   委托授权:       [contract-law, corporate-law]
-  婚姻家庭:       [legal-clinic, contract-law]
+  婚姻家庭:       []
   劳动用工:       [employment-law]
-  个人债务:       [legal-clinic, litigation-law]
-  法律报告:       [legal-clinic, law-trainee, ai-law, privacy-law, regulatory-law]
+  个人债务:       []
+  法律报告:       [law-trainee, ai-law, privacy-law, regulatory-law]
   律所与咨询管理: [legal-clinic, law-trainee, ai-law]
 
 # 专家团：全量 14 个分类副本，按分组目录组织 + 包级分组索引
-full_copy_packages: [legal-team]
+full_copy_packages: [legal-team, legal-drafting]
 
 # ---- v3: 暗示语 → 模板 显式映射（R5 编译期断言的唯一事实源）----
 # key = 前端 DOC_TEMPLATES 的 docType；hint = 收尾句中文书名；template = 中心库相对路径。
@@ -145,6 +147,86 @@ hint_map:
     hint: "诉中证据保全申请书"
     template: "执行与保全/诉中证据保全申请书.md"
     coverage: full
+  "劳动仲裁申请书":
+    hint: "劳动仲裁申请书"
+    template: "劳动用工/劳动仲裁申请书.md"
+    coverage: full
+  "解除劳动关系通知书":
+    hint: "解除劳动关系通知书"
+    template: "劳动用工/解除劳动关系通知书.md"
+    coverage: full
+  "征信异议申请书":
+    hint: "征信异议申请书"
+    template: "个人债务/征信异议申请书.md"
+    coverage: full
+  "协商还款申请书":
+    hint: "网贷/信用卡逾期协商方案书"
+    template: "个人债务/网贷·信用卡逾期协商方案书.md"
+    coverage: full
+  "解除限制消费令申请书":
+    hint: "解除限制消费令申请书"
+    template: "个人债务/解除限制消费令申请书.md"
+    coverage: full
+  "恢复执行申请书":
+    hint: "恢复执行申请书"
+    template: "民事诉讼/恢复执行申请书.md"
+    coverage: full
+  "变更申请执行人申请书":
+    hint: "变更申请执行人申请书"
+    template: "民事诉讼/变更申请执行人申请书.md"
+    coverage: full
+  "支付令申请书":
+    hint: "支付令申请书"
+    template: "特殊程序/支付令申请书.md"
+    coverage: full
+  "撤诉申请书":
+    hint: "撤诉申请书"
+    template: "民事诉讼/撤诉申请书.md"
+    coverage: full
+  "调查取证申请书":
+    hint: "调查取证申请书"
+    template: "民事诉讼/调查取证申请书.md"
+    coverage: full
+  "证人出庭作证申请书":
+    hint: "证人出庭作证申请书"
+    template: "程序申请/证人出庭作证申请书.md"
+    coverage: full
+  "司法鉴定申请书":
+    hint: "司法鉴定申请书"
+    template: "程序申请/司法鉴定申请书.md"
+    coverage: full
+  "诉讼费缓减免申请书":
+    hint: "缓交（减交、免交）诉讼费申请书"
+    template: "程序申请/缓交（减交、免交）诉讼费申请书.md"
+    coverage: full
+  "婚前财产协议":
+    hint: "婚前财产协议"
+    template: "婚姻家庭/婚前财产协议.md"
+    coverage: full
+  "婚内财产协议":
+    hint: "婚内财产协议"
+    template: "婚姻家庭/婚内财产协议.md"
+    coverage: full
+  "抚养权变更协议":
+    hint: "抚养权变更协议"
+    template: "婚姻家庭/抚养权变更协议.md"
+    coverage: full
+  "自书遗嘱":
+    hint: "遗嘱（自书遗嘱模板）"
+    template: "婚姻家庭/遗嘱（自书遗嘱模板）.md"
+    coverage: full
+  "买卖合同":
+    hint: "买卖合同"
+    template: "商事合同/买卖合同.md"
+    coverage: full
+  "借款合同":
+    hint: "借款合同（企业/民间借贷）"
+    template: "商事合同/借款合同（企业·民间借贷）.md"
+    coverage: full
+  "借据（借条）":
+    hint: "借据（借条）"
+    template: "商事合同/借据（借条）.md"
+    coverage: full
 
 # ---- v3: 要素式 43 案由 × subType = 77 组合，按 subType 规则化标注 coverage ----
 # 不逐条手写 77 行；R5 断言用 element.ts 的真实组合数校验覆盖。
@@ -155,33 +237,5 @@ element_coverage:
     "自诉状": { template: "刑事/刑事自诉状.md", coverage: generic }
     "申请书": { template: "执行与保全/执行申请书（执行实施）.md", coverage: generic }
 
-# ---- v3: 7 组同名异文的稳定 ID（写在各自 frontmatter 的 asset_id）----
-duplicate_asset_ids:
-  - path: "民事诉讼/实现担保物权申请书.md"
-    asset_id: "civil-realize-security-interest"
-  - path: "特殊程序/实现担保物权申请书.md"
-    asset_id: "special-realize-security-interest"
-  - path: "律所与咨询管理/尽职调查报告.md"
-    asset_id: "firm-due-diligence-report"
-  - path: "法律报告/尽职调查报告.md"
-    asset_id: "report-due-diligence-report"
-  - path: "执行与保全/强制执行申请书.md"
-    asset_id: "exec-compulsory-enforcement"
-  - path: "民事诉讼/强制执行申请书.md"
-    asset_id: "civil-compulsory-enforcement"
-  - path: "民事诉讼/民事上诉状.md"
-    asset_id: "civil-appeal-main"
-  - path: "民事诉讼/民事上诉状（开源库）.md"
-    asset_id: "civil-appeal-opensource"
-  - path: "民事诉讼/民事答辩状.md"
-    asset_id: "civil-answer-main"
-  - path: "民事诉讼/民事答辩状（开源库）.md"
-    asset_id: "civil-answer-opensource"
-  - path: "商事合同/法律意见书.md"
-    asset_id: "contract-legal-opinion"
-  - path: "法律报告/法律意见书.md"
-    asset_id: "report-legal-opinion"
-  - path: "民事诉讼/财产保全申请书.md"
-    asset_id: "civil-preservation-main"
-  - path: "民事诉讼/财产保全申请书（开源库）.md"
-    asset_id: "civil-preservation-opensource"
+# ---- 同名异文显式消歧（存在同标题多版本时填写；无则为空）----
+duplicate_asset_ids: []

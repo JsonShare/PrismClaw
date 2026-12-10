@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.services.skills import SkillInvocationState
 
@@ -18,18 +19,7 @@ from prismclaw.schema.services.skills import SkillInvocationState
 
 
 def _coerce_skill_invocation(invoked_skill_state: object) -> SkillInvocationState | None:
-    raw_state = invoked_skill_state
-    if not isinstance(raw_state, dict):
-        return None
-    raw_active_runtime = raw_state.get("active_runtime")
-    if isinstance(raw_active_runtime, SkillInvocationState):
-        return raw_active_runtime
-    if not isinstance(raw_active_runtime, dict):
-        return None
-    try:
-        return SkillInvocationState.model_validate(raw_active_runtime)
-    except Exception:
-        return None
+    return coerce_active_invocation(invoked_skill_state)
 
 
 # ---------------------------------------------------------------------------

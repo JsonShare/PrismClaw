@@ -16,6 +16,8 @@ import sys
 import time
 from pathlib import Path
 
+from .citations import CitationConfig
+
 logger = logging.getLogger("china_law_mcp.official")
 
 VENDOR_TOOLS = Path(__file__).resolve().parents[2] / "vendor" / "global-law" / "tools"
@@ -81,7 +83,12 @@ def _fatal(message: str) -> None:
     print(f"china-law-mcp: {message}", file=sys.stderr)
 
 
-def launch(root: Path, jurisdictions: str = "china", acts_root: Path | None = None) -> None:
+def launch(
+    root: Path,
+    jurisdictions: str = "china",
+    acts_root: Path | None = None,
+    citation_config: CitationConfig | None = None,
+) -> None:
     if not (root / "manifest.json").is_file():
         _fatal(f"没有可用的 global-law 克隆：{root}\n{_CLONE_HINT}")
         raise SystemExit(2)
@@ -100,7 +107,7 @@ def launch(root: Path, jurisdictions: str = "china", acts_root: Path | None = No
 
     from .citation_router import install as install_citation_router  # noqa: PLC0415
 
-    install_citation_router(mcp_server)
+    install_citation_router(mcp_server, citation_config)
     _mount_search_index(mcp_server, acts_root)
     _mount_tree_cache(acts_root)
     mcp_server.main()

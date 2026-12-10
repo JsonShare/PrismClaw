@@ -119,16 +119,11 @@ def render_backend(style: dict) -> str:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
 
-__all__ = ["PrintTheme", "PrintThemeName", "THEMES", "get_theme"]
-
-PrintThemeName = Literal["light", "dark"]
-
+__all__ = ["PrintTheme", "THEMES", "get_theme"]
 
 @dataclass(frozen=True)
 class PrintTheme:
-    name: PrintThemeName
     text: str
     heading: str
     font_name: str = {py_str(body['word_latin'])}
@@ -156,6 +151,7 @@ class PrintTheme:
     heading_keep_next: str = {py_str(heading_keep_next)}
     list_indent: int = {round(lists['indent_pt'] * 20)}
     list_hanging: int = {round(lists['hanging_pt'] * 20)}
+    list_level_indent: int = {round(lists['level_indent_pt'] * 20)}
     page_width: str = {py_str(cm_from_mm(page['width_mm']))}
     page_height: str = {py_str(cm_from_mm(page['height_mm']))}
     page_margin: str = {py_str(pt(page['margin_pt']))}
@@ -167,14 +163,17 @@ class PrintTheme:
     table_alt_fill: str = {py_str(table['alt_fill'])}
 
 
-LIGHT = PrintTheme(name="light", text={py_str(themes['light']['text'])}, heading={py_str(themes['light']['heading'])})
-DARK = PrintTheme(name="dark", text={py_str(themes['dark']['text'])}, heading={py_str(themes['dark']['heading'])})
+LIGHT = PrintTheme(text={py_str(themes['light']['text'])}, heading={py_str(themes['light']['heading'])})
+DARK = PrintTheme(text={py_str(themes['dark']['text'])}, heading={py_str(themes['dark']['heading'])})
 
-THEMES: dict[PrintThemeName, PrintTheme] = {{"light": LIGHT, "dark": DARK}}
+THEMES: dict[str, PrintTheme] = {{"light": LIGHT, "dark": DARK}}
 
 
 def get_theme(name: str) -> PrintTheme:
-    return THEMES.get(name, LIGHT)  # type: ignore[arg-type]
+    try:
+        return THEMES[name]
+    except KeyError:
+        raise ValueError(f"unknown print theme: {{name}}") from None
 '''
 
 

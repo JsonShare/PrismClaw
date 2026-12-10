@@ -103,6 +103,15 @@ def test_near_limit_emits_advisory_only_before_last_turn() -> None:
     assert decision.signals == (BudgetSignal.RUN_BUDGET_NEAR_LIMIT,)
 
 
+def test_tool_budget_convergence_emits_remaining_calls_without_step_warning() -> None:
+    decision = _policy(steps=50, tools=24).evaluate(
+        _state(steps_spent=1, tools_spent=16), phase=BudgetPhase.STREAM, now=T
+    )
+    assert decision.tools_left == 8
+    assert decision.last_turn is False
+    assert decision.signals == (BudgetSignal.RUN_BUDGET_NEAR_LIMIT,)
+
+
 def test_last_turn_suppresses_near_limit_signal() -> None:
     decision = _policy(steps=20).evaluate(_state(steps_spent=19), phase=BudgetPhase.STREAM, now=T)
     assert decision.last_turn is True

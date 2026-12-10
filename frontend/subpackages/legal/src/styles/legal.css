@@ -636,6 +636,12 @@
   margin-top: 30px;
 }
 
+.legal-catalog__nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .legal-catalog__tabs {
   display: flex;
   align-items: center;
@@ -644,6 +650,71 @@
   gap: 30px;
   height: 54px;
   padding: 10px 0;
+}
+
+/* 传统文书分类固定单行；溢出时只滚动中间的 tab 区域。
+   左右箭头是独立 flex 项，不覆盖分类文字，也不随内容滚动。 */
+.legal-catalog__tabs--traditional {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: safe center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.legal-catalog__tabs--traditional.is-overflowing {
+  justify-content: flex-start;
+}
+
+.legal-catalog__tabs--traditional::-webkit-scrollbar {
+  display: none;
+}
+
+.legal-catalog__tabs--traditional .legal-catalog__tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.legal-catalog__scroll-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--legal-text-2);
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    opacity 0.16s;
+}
+
+.legal-catalog__scroll-btn:hover:not(:disabled) {
+  background: var(--legal-btn-hover);
+  color: var(--legal-accent-2);
+}
+
+.legal-catalog__scroll-btn:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 1px;
+}
+
+.legal-catalog__scroll-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.legal-catalog__scroll-btn.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .legal-catalog__tab {
@@ -774,6 +845,26 @@
   --tone-bg: rgba(220, 38, 38, 0.09);
   --tone-fg: #c02a2a;
 }
+.tone--procedure {
+  --tone-bg: rgba(37, 99, 235, 0.09);
+  --tone-fg: #1d4ed8;
+}
+.tone--family {
+  --tone-bg: rgba(219, 39, 119, 0.09);
+  --tone-fg: #be185d;
+}
+.tone--labor {
+  --tone-bg: rgba(5, 150, 105, 0.1);
+  --tone-fg: #047857;
+}
+.tone--debt {
+  --tone-bg: rgba(217, 119, 6, 0.1);
+  --tone-fg: #b45309;
+}
+.tone--contract {
+  --tone-bg: rgba(124, 58, 237, 0.09);
+  --tone-fg: #6d28d9;
+}
 
 /* 暗色：低饱和深底 + 提亮前景，避免浅色块在深背景上刺眼 */
 [data-theme='dark'] .tone--first {
@@ -799,6 +890,26 @@
 [data-theme='dark'] .tone--preserve {
   --tone-bg: rgba(248, 113, 113, 0.14);
   --tone-fg: #f89b9b;
+}
+[data-theme='dark'] .tone--procedure {
+  --tone-bg: rgba(96, 165, 250, 0.14);
+  --tone-fg: #93c5fd;
+}
+[data-theme='dark'] .tone--family {
+  --tone-bg: rgba(244, 114, 182, 0.14);
+  --tone-fg: #f9a8d4;
+}
+[data-theme='dark'] .tone--labor {
+  --tone-bg: rgba(52, 211, 153, 0.14);
+  --tone-fg: #6fdba9;
+}
+[data-theme='dark'] .tone--debt {
+  --tone-bg: rgba(251, 191, 36, 0.14);
+  --tone-fg: #e8b95c;
+}
+[data-theme='dark'] .tone--contract {
+  --tone-bg: rgba(167, 139, 250, 0.16);
+  --tone-fg: #b9a3ff;
 }
 
 /* 原型 .card-title：left 64 / top 12 / 16-24 / 500

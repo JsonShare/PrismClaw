@@ -37,6 +37,28 @@ class SkillOriginDescriptorProtocol(Protocol):
 # ---------------------------------------------------------------------------
 
 
+class SkillIdentity(BaseModel):
+    """技能在目录、激活状态与审计中的规范身份。"""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    expert_name: str | None = None
+    origin: str | None = None
+
+    @classmethod
+    def from_entry(cls, entry: object) -> SkillIdentity:
+        return cls(
+            name=str(getattr(entry, "name", "")),
+            expert_name=getattr(entry, "expert_name", None),
+            origin=getattr(entry, "origin", None),
+        )
+
+    @property
+    def qualified_name(self) -> str:
+        return qualified_id(self.expert_name, self.name)
+
+
 class SkillInvocation(BaseModel):
     skill_name: str
     task_context: str
@@ -45,13 +67,14 @@ class SkillInvocation(BaseModel):
 
 
 class SkillInvocationState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     skill_name: str
     allowed_tools_override: list[str] | None = None
     is_active: bool = False
     clear_after_terminal_result: bool = True
-    # 当前 skill 的 expert 归属（基础技能为 None），用于审计、profile 与状态投影；
-    # 同名技能的实际选择由当前 SkillView 裁决，不在运行状态中携带解析偏好。
-    expert_name: str | None = None
+    # 合并调用可包含多个身份；skill_name 只用于提示与展示，不参与判重。
+    identities: list[SkillIdentity] = Field(min_length=1)
     # ---- command/skill 统一建模 ----
     # 区分当前调用来源于技能激活还是命令 dispatch:
     #   "skill" — 标准技能激活路径 (SkillRuntime.build_skill_execution)
@@ -59,36 +82,16 @@ class SkillInvocationState(BaseModel):
     # hook matcher 只看 skill_name，不受此字段影响;
     # governance 和 system_prompt 层据此区分行为(命令不触发 skill-gated 解锁等)。
     invocation_context: Literal["skill", "command"] = "skill"
-    # ---- 编排遵从度埋点:执行期 ----
-    # 当前 skill 是工作流编排类技能(body 内声明了子技能调用序列)时为 True
-    is_workflow: bool = False
-    # 加载期预提取的声明序列副本(=SkillManifest.declared_invoke_sequence)
-    # 写入后不再变化,与 actual 配对供 compute_workflow_compliance 使用
-    declared_invoke_sequence: list[str] = Field(default_factory=list)
-    # 实际调用的子技能 name 序列,调用一次 append 一次(可含重复名)
-    actual_invoke_sequence: list[str] = Field(default_factory=list)
-    # 执行期结束时 compute_workflow_compliance(declared,actual) 的结果快照
-    # workflow 技能会填充;非 workflow 技能为 None(不参与遵从度统计)
-    compliance_result: dict[str, Any] | None = None
 
 
 class SkillExecutionStrategy(BaseModel):
     skill_name: str
     execution_mode: SkillExecutionMode = SkillExecutionMode.INLINE
     allowed_tools: list[str] | None = None
-    preload_skills: list[str] = Field(default_factory=list)
     subagent_manifest: dict[str, Any] | None = None
     append_messages: list[dict[str, Any]] = Field(default_factory=list)
     summary: str = ""
     invocation_state: SkillInvocationState | None = None
-    # Step 1-9: 执业档案 / expert 传播字段
-    # 本 skill 属于哪个 expert（仅当 source 为专家包来源时非空，取自 loaded_from）
-    expert_name: str | None = None
-    # 执业档案原始文本( <experts>/<expert>/PLUGIN.md ),
-    # 读入后已存入 append_messages 的一条消息中,这里保留副本方便 audit/debug。
-    expert_profile_text: str | None = None
-    # preload body 注入使用的字符预算上限(默认 30K, 硬截断)
-    preload_budget_chars: int = 30000
 
 
 class SkillRequirements(BaseModel):
@@ -104,7 +107,6 @@ class SkillAgentConfig(BaseModel):
     model: str | None = None
     max_turns: int | None = None
     timeout_seconds: float | None = None
-    preload_skills: list[str] = Field(default_factory=list)
 
 
 class SkillManifest(BaseModel):
@@ -122,7 +124,6 @@ class SkillManifest(BaseModel):
     # 交付型技能声明的交付契约名；None 表示普通技能，终态门禁不触发。
     delivery_contract: str | None = None
     execution_mode: SkillExecutionMode = SkillExecutionMode.INLINE
-    preload_skills: list[str] = Field(default_factory=list)
     agent_config: SkillAgentConfig | None = None
     requirements: SkillRequirements = Field(default_factory=SkillRequirements)
     emoji: str | None = None
@@ -137,12 +138,9 @@ class SkillManifest(BaseModel):
             "set 'editable: true' in SKILL.md frontmatter to opt in"
         ),
     )
-    # ---- 编排遵从度埋点:加载期预提取 ----
-    # body 内显式声明的子技能调用名序列,按出现顺序
-    declared_invoke_sequence: list[str] = Field(default_factory=list)
     # ---- v5 渐进式披露:延迟 content pipeline 参数 ----
     # frontmatter-only 模式下 body=""，pipeline 参数暂存于此，
-    # body 按需加载时从 dict 取出重新执行 _apply_content_pipeline。
+    # body 按需加载时从 dict 取出重新执行内容管道。
     # 纯 JSON 可序列化 dict，不含闭包。默认空 dict 表示无延迟 pipeline。
     pipeline_context: dict[str, Any] = Field(default_factory=dict)
 

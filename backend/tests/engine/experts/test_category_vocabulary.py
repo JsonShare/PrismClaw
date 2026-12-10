@@ -1,4 +1,4 @@
-"""Shipped expert packages must carry the v2 category vocabulary (12 classes).
+"""Shipped expert packages must carry the v2 category vocabulary (14 classes).
 
 Guards two invariants from 专家分类体系_重新设计方案_v2.md:
 
@@ -11,35 +11,39 @@ Guards two invariants from 专家分类体系_重新设计方案_v2.md:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
 
-# v2 词表（12 类）：categoryId -> categoryName
+# v2 词表（14 类）：categoryId -> categoryName
 VOCABULARY: dict[str, str] = {
     "clinical": "临床诊疗",
     "wellness": "健康与心理",
-    "research": "医疗数据与科研",
-    "medical-ops": "医疗运营",
+    "research": "医学科研",
     "med-compliance": "医疗合规审计",
     "med-contracts": "医疗合同审查",
     "med-language": "医学翻译",
+    "medical-informatics": "医疗信息化",
+    "medical-quality": "病历质控",
     "litigation": "诉讼仲裁",
     "commercial": "商事与交易",
     "compliance": "法律合规",
     "employment": "劳动用工",
     "legal-service": "法律援助与实训",
+    "civil-family": "民事与家事",
 }
 
 MEDICAL_CATEGORIES = {
     "clinical",
     "wellness",
     "research",
-    "medical-ops",
     "med-compliance",
     "med-contracts",
     "med-language",
+    "medical-informatics",
+    "medical-quality",
 }
 SINGLETON_CATEGORIES = {"med-compliance": {"compliance-med"}, "med-contracts": {"contracts-med"}}
 
@@ -61,15 +65,105 @@ def test_all_packages_use_the_closed_vocabulary() -> None:
     assert not offenders, "categoryId/categoryName outside v2 vocabulary:\n" + "\n".join(offenders)
 
 
-def test_no_category_mixes_medical_and_legal_packages() -> None:
+FIRST_PARTY_LAW_EXPERTS = {
+    "contract-law",
+    "corporate-law",
+    "ma-transaction-law",
+    "employment-law",
+    "ip-law",
+    "privacy-law",
+    "product-law",
+    "regulatory-law",
+    "ai-law",
+    "litigation-law",
+    "family-law",
+    "civil-dispute-law",
+    "legal-research",
+    "legal-reasoning",
+    "legal-drafting",
+    "legal-clinic",
+    "law-trainee",
+}
+APPROVED_TEAM_IDS = {
+    "legal-team",
+    "personal-dispute-consultation-team",
+    "commercial-dispute-team",
+    "ma-diligence-team",
+}
+
+
+def test_legal_packages_match_approved_first_party_set() -> None:
     packages = _load_packages()
-    medical_packages = {n for n, d in packages.items() if d["categoryId"] in MEDICAL_CATEGORIES}
-    assert medical_packages, "no medical packages found — fixture root wrong?"
-    # 医疗包清单（13 个）就是纯洁性断言本身：任一医疗包落到非医疗类即失败，
-    # 由 test_all_packages_use_the_closed_vocabulary 的词表比对共同兜底。
     legal_packages = {n for n, d in packages.items() if d["categoryId"] not in MEDICAL_CATEGORIES}
-    assert len(medical_packages) == 13
-    assert len(legal_packages) == 12
+    # 法律验收只约束自身批准集合；医疗包数量由医疗域测试治理，避免跨域
+    # 新增包时把法律回归变成无关的数量断言。
+    assert legal_packages == FIRST_PARTY_LAW_EXPERTS | APPROVED_TEAM_IDS
+
+
+def test_first_party_legal_names_and_prompt_contract() -> None:
+    packages = _load_packages()
+    for package_id in FIRST_PARTY_LAW_EXPERTS | APPROVED_TEAM_IDS:
+        data = packages[package_id]
+        is_team = data["expertType"] == "team"
+        expected_suffix = "专家团" if is_team else "专家"
+        name = data["displayName"]["zh"]
+        assert name.endswith(expected_suffix), package_id
+        assert "治理" not in name and "与" not in name, package_id
+        assert len(data["quickPrompts"]) == 3
+        assert len(data["tags"]) == 3
+        assert all(item.get("zh") and item.get("en") for item in data["quickPrompts"])
+        if is_team:
+            for member in data["members"]:
+                member_name = member["displayName"]["zh"]
+                assert member_name.endswith("专家"), (package_id, member["id"])
+
+
+MEDICAL_EXPERTS = {
+    "record-med",
+    "case-analysis-med",
+    "medication-safety-med",
+    "patient-education-med",
+    "medical-evidence-med",
+    "translation-med",
+    "literature-review-med",
+    "study-design-med",
+    "biostatistics-med",
+    "medical-writing-med",
+    "wellness-med",
+    "psych-counseling",
+    "tcm-classics",
+    "compliance-med",
+    "contracts-med",
+    "informatics-med",
+}
+MEDICAL_TEAMS = {"record-quality-team", "clinical-research-team"}
+
+
+def test_medical_packages_match_approved_final_set() -> None:
+    packages = _load_packages()
+    medical = {n for n, d in packages.items() if d["categoryId"] in MEDICAL_CATEGORIES}
+    assert medical == MEDICAL_EXPERTS | MEDICAL_TEAMS
+
+
+def test_medical_names_and_prompts_match_contract() -> None:
+    packages = _load_packages()
+    for package_id in MEDICAL_EXPERTS | MEDICAL_TEAMS:
+        data = packages[package_id]
+        is_team = data["expertType"] == "team"
+        expected_suffix = "专家团" if is_team else "专家"
+        name = data["displayName"]["zh"]
+        assert name.endswith(expected_suffix), package_id
+        assert "治理" not in name and "与" not in name, package_id
+        assert len(data["quickPrompts"]) == 3, package_id
+        assert len(data["tags"]) == 3, package_id
+        assert all(item.get("zh") and item.get("en") for item in data["quickPrompts"])
+        if is_team:
+            expected = {data["agentName"], *data["teamInfo"]["memberAgents"]}
+            assert expected == {item["id"] for item in data["members"]}
+            assert expected == {Path(item).stem for item in data["agents"]}
+            for member in data["members"]:
+                member_name = member["displayName"]["zh"]
+                assert member_name.endswith("专家"), (package_id, member["id"])
 
 
 def test_medical_singletons_contain_exactly_one_package() -> None:
@@ -77,3 +171,21 @@ def test_medical_singletons_contain_exactly_one_package() -> None:
     for cid, expected in SINGLETON_CATEGORIES.items():
         actual = {n for n, d in packages.items() if d["categoryId"] == cid}
         assert actual == expected, f"{cid}: expected {expected}, got {actual}"
+
+
+def test_frontend_expert_domain_order_matches_closed_vocabulary() -> None:
+    panel = (
+        BACKEND_ROOT.parent
+        / "frontend"
+        / "src"
+        / "pages"
+        / "ChatPage"
+        / "sections"
+        / "SkillsPanel.tsx"
+    )
+    text = panel.read_text(encoding="utf-8")
+    match = re.search(r"const EXPERT_DOMAIN_ORDER = \[(.*?)\]", text, re.DOTALL)
+    assert match, "EXPERT_DOMAIN_ORDER is missing"
+    actual = re.findall(r"'([^']+)'", match.group(1))
+    assert len(actual) == len(VOCABULARY)
+    assert set(actual) == set(VOCABULARY.values())

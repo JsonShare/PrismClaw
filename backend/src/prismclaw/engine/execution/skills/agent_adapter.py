@@ -39,7 +39,6 @@ def build_agent_manifest_from_skill(skill: SkillManifest) -> AgentManifest:
         max_turns=agent.max_turns if agent else None,
         timeout_seconds=agent.timeout_seconds if agent else None,
         system_prompt=skill.body or "",
-        preload_skills=list(skill.declared_invoke_sequence or ()),
     )
 
 

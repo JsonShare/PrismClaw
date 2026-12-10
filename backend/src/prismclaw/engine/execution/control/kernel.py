@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
@@ -34,10 +34,11 @@ from prismclaw.engine.execution.control.completion import (
     CompletionReviewer as CompletionReviewer,
 )
 from prismclaw.engine.foundation.metrics import emit
-from prismclaw.schema.agent.task_runtime import EvidenceRecord
+from prismclaw.schema.agent.task_runtime import BackgroundJobState, EvidenceRecord
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.checkpoint.models import LoopState
+    from prismclaw.schema.agent.task_types import TaskSpec
 
 logger = logging.getLogger(__name__)
 
@@ -71,12 +72,16 @@ class TerminalReason(StrEnum):
     BLOCKED = "blocked"
     ERROR = "error"
     EARLY_EXIT = "early_exit"
+    EXPERT_GATE = "expert_gate"
     NO_RESPONSE_EXHAUSTED = "no_response_exhausted"
     BUDGET_ITERATIONS = "budget_iterations"
     BUDGET_TOOL_CALLS = "budget_tool_calls"
     BUDGET_SECONDS = "budget_seconds"
     BLOCKED_DECLARED = "blocked_declared"
+    NEEDS_USER_INPUT = "needs_user_input"
+    BLOCKED_MEMBER = "blocked_member"
     BLOCKED_NO_PROGRESS = "blocked_no_progress"
+    BLOCKED_BACKGROUND_JOB = "blocked_background_job"
     BLOCKED_TOOLS_DENIED = "blocked_tools_denied"
 
 
@@ -116,13 +121,59 @@ class Decision:
 class CompletionState:
     """一次 run 的完成控制状态（唯一一份）。"""
 
+    task_id: str = ""
     contract: CompletionContract | None = None
+    # 每个 run 只有一次契约修复机会；随快照恢复，不能通过重启重置。
+    repair_used: bool = False
     # 就绪契约（Phase 2）：区分「未构建」与「已构建且无契约（answer 类）」。
     # 契约在首个消费点惰性构建（分类任务 join + model_copy 回写模式）。
     contract_resolved: bool = False
     ledger: list[EvidenceRecord] = field(default_factory=list)
-    repairs: int = 0
-    advisory_nudged: bool = False
+    # 每次显式追加交付义务递增；仅用于审计与 Web 门禁读取同一版本。
+    revision: int = 0
+    # 当前 run 已生效的交付契约名；验收准则与 outbox 写策略共同派生。
+    delivery_contracts: tuple[str, ...] = ()
+    jobs: dict[str, BackgroundJobState] = field(default_factory=dict)
+    last_review: ReviewResult | None = None
+
+    def observe_job(self, job: BackgroundJobState) -> None:
+        previous = self.jobs.get(job.job_id)
+        if previous is not None and previous.status != job.status:
+            job = job.model_copy(update={"notified": False})
+        self.jobs[job.job_id] = job
+
+    def mark_jobs_notified(self, job_ids: Iterable[str]) -> None:
+        for job_id in job_ids:
+            job = self.jobs.get(job_id)
+            if job is not None and not job.notified:
+                self.jobs[job_id] = job.model_copy(update={"notified": True})
+
+    def unsettled_write_jobs_for(
+        self, *, run_id: str, session_id: str | None
+    ) -> tuple[BackgroundJobState, ...]:
+        """Return this run's root and descendant sub-session write jobs.
+
+        Child loops inherit the root request/run id but use
+        ``<root-session>#sub:<id>``, so their writes must be included without
+        accepting unrelated sessions. Missing identity never matches.
+        """
+
+        if not run_id or not session_id:
+            return ()
+        session_prefix = f"{session_id}#sub:"
+        return tuple(
+            job
+            for job in self.jobs.values()
+            if job.kind == "write"
+            and job.status in {"running", "unknown"}
+            and job.run_id == run_id
+            and (
+                job.session_id == session_id
+                or job.session_id.startswith(session_prefix)
+            )
+        )
+
+
 
 
 def budget_terminal_reason(stop: BudgetStopReason) -> TerminalReason:
@@ -215,12 +266,18 @@ class CompletionKernel:
         budget: BudgetPolicy,
         loop_state: LoopState,
         recovery: RecoveryPolicy,
+        run_id: str = "",
+        session_id: str = "",
+        task_id: str = "",
     ) -> None:
         self._state = state
         self._reviewer = reviewer
         self._budget = budget
         self._loop_state = loop_state
         self._recovery = recovery
+        self._run_id = run_id
+        self._session_id = session_id
+        self._task_id = task_id
         self.last_review: ReviewResult | None = None
         # 收敛提示一次性护栏：after_tool_call 注入"请给出最终答复"提示
         # 后置位，防止后续工具回合重复注入同一个提示。内核完成判定
@@ -236,6 +293,58 @@ class CompletionKernel:
     def reviewer(self) -> CompletionReviewer:
         return self._reviewer
 
+    def ensure_base_contract(self, task_spec: TaskSpec) -> None:
+        """首次消费前从持久 TaskSpec 建立基础契约；恢复状态不被覆盖。"""
+        state = self._state
+        if state.contract_resolved:
+            return
+        from prismclaw.engine.execution.control.completion import (
+            CompletionContract,
+            build_completion_contract,
+        )
+
+        state.contract_resolved = True
+        state.delivery_contracts = tuple(dict.fromkeys(task_spec.delivery_contracts))
+        contract = build_completion_contract(task_spec)
+        state.contract = (
+            CompletionContract(
+                self._reviewer.unique_criteria(contract.criteria),
+            )
+            if contract is not None
+            else None
+        )
+
+    def review_current_contract(
+        self, evidence: Iterable[EvidenceRecord] | None = None
+    ) -> ReviewResult:
+        """Evaluate the current revision with this run's evidence identity."""
+        contract = self._state.contract
+        if contract is None:
+            return ReviewResult(())
+        return self._reviewer.evaluate(
+            contract,
+            self._state.ledger if evidence is None else evidence,
+            run_id=self._run_id,
+            session_id=self._session_id,
+            task_id=self._task_id,
+        )
+
+    def _latest_member_wait_state(self) -> str | None:
+        """Return current wait states without OR-ing historical attempts."""
+        from prismclaw.engine.execution.control.member_facts import (
+            aggregate_wait_state,
+            latest_member_facts,
+        )
+
+        scoped = [
+            record
+            for record in self._state.ledger
+            if record.task_id == self._task_id
+            and (not self._run_id or record.run_id == self._run_id)
+            and (not self._session_id or record.session_id == self._session_id)
+        ]
+        return aggregate_wait_state(latest_member_facts(scoped))
+
     def decide(self, event: LoopEvent) -> Decision:
         """裁决入口：委托 ``_decide`` 产出裁决，随后统一留痕（SDD §10）。
 
@@ -248,14 +357,14 @@ class CompletionKernel:
         contract = self._state.contract
         gap_codes = tuple(gap.code for gap in decision.gaps)
         logger.info(
-            "completion_decide: site=%s iteration=%d enforcement=%s criteria=%s "
-            "gap_codes=%s repairs=%d verdict=%s code=%s elapsed_ms=%.1f",
+            "completion_decide: site=%s iteration=%d revision=%d criteria=%s "
+            "gap_codes=%s repair_used=%s verdict=%s code=%s elapsed_ms=%.1f",
             event.site,
             event.iteration,
-            contract.enforcement if contract is not None else "none",
+            self._state.revision,
             [criterion.kind for criterion in contract.criteria] if contract is not None else [],
             gap_codes,
-            self._state.repairs,
+            self._state.repair_used,
             decision.verdict,
             _code_value(decision.code),
             elapsed_ms,
@@ -290,10 +399,12 @@ class CompletionKernel:
         # 1. 硬边界：预算 / 恢复链熔断。独立于契约评估——预算耗尽或
         #    恢复额度用尽时没有"继续跑"的可能。预算判定唯一来自策略，
         #    DECIDE 相位不抢工具收尾轮（由 prepare 安排）。
+        from prismclaw.engine.execution.control.budget import clock_now_for_origin
+
         _budget_decision = self._budget.evaluate(
             BudgetState.of(self._loop_state),
             phase=BudgetPhase.DECIDE,
-            now=time.monotonic(),
+            now=clock_now_for_origin(float(self._loop_state.started_at or 0.0)),
         )
         if _budget_decision.stop_reason is not None:
             return Decision("TERMINATE", budget_terminal_reason(_budget_decision.stop_reason))
@@ -319,17 +430,54 @@ class CompletionKernel:
         if not event.is_stop and event.site == "post":
             self._recovery.note_progress()
 
-        # 2. 契约评估（每次裁决都跑——不再被 is_stop 守卫）。
+        # 3. 契约评估（每次裁决都跑——不再被 is_stop 守卫）。
         #    引擎是完成判定的唯一权威：交付物齐不齐不依赖模型自愿停手。
+        member_wait_state = self._latest_member_wait_state() if event.is_stop else None
+        if member_wait_state == "needs_user_input":
+            return Decision(
+                "TERMINATE",
+                TerminalReason.NEEDS_USER_INPUT,
+                (Gap("needs_user_input", "最近一次已接受的成员交接正在等待用户补充信息。"),),
+            )
+        if member_wait_state == "blocked":
+            return Decision(
+                "TERMINATE",
+                TerminalReason.BLOCKED_MEMBER,
+                (Gap("blocked_member", "最近一次已接受的成员交接报告无法继续。"),),
+            )
+
         contract = self._state.contract
         if contract is None:
-            # 无机械完成要求：模型停手 = 完成；还想跑 = 继续。
+            # document-delivery-hardening AC-10：无显式契约的普通问答保持
+            # complete_open。后台作业仍在状态/阶段答复中披露，但不能仅因
+            # 存在 job 就给普通文本问答新增产物门禁。
             if event.is_stop:
                 return Decision("COMPLETE", "complete_open")
             return Decision("PROCEED", "ok")
 
-        review = self._reviewer.evaluate(contract, self._state.ledger)
+        # 有交付契约时，仅当前 run/session 的未确认写入阻断完成；其他
+        # run 的遗留作业不能劫持本次任务。post 允许继续对账。
+        unsettled = self._state.unsettled_write_jobs_for(
+            run_id=self._run_id,
+            session_id=self._session_id,
+        )
+        if event.is_stop and unsettled:
+            gaps = tuple(
+                Gap(
+                    f"background_job_{fact.status}",
+                    f"后台写入 {fact.job_id} 尚未确认终态，不能宣称完成。",
+                )
+                for fact in unsettled
+            )
+            return Decision(
+                "TERMINATE",
+                TerminalReason.BLOCKED_BACKGROUND_JOB,
+                gaps,
+            )
+
+        review = self.review_current_contract()
         self.last_review = review
+        self._state.last_review = review
 
         if review.accepted:
             if event.is_stop:
@@ -348,14 +496,14 @@ class CompletionKernel:
         # 4. is_stop=True 但契约未 satisfied：治理层收尾（REPAIR / TERMINATE）。
         #    完成优先于过时的阻塞申报：带缺口的答复才算未完成。
         if event.declares_blocked:
-            if self._state.repairs >= 1 or self._state.ledger:
+            if self._state.repair_used or self._state.ledger:
                 return Decision(
                     "TERMINATE",
                     TerminalReason.BLOCKED_DECLARED,
                     (Gap("blocked_declared", "模型申报阻塞，且已有执行尝试。"),),
                 )
             # 拒绝也算一次修复，防止反复申报把 repairs 卡在 0。
-            self._state.repairs += 1
+            self._state.repair_used = True
             return Decision(
                 "REPAIR",
                 "blocked_rejected",
@@ -364,14 +512,8 @@ class CompletionKernel:
 
         gaps = tuple(Gap(outcome.code, outcome.describe()) for outcome in review.gaps)
 
-        if contract.enforcement == "advisory":
-            if self._state.advisory_nudged:
-                return Decision("COMPLETE", "complete_advisory")
-            self._state.advisory_nudged = True
-            return Decision("REPAIR", "advisory_nudge", gaps)
-
-        if self._state.repairs >= contract.max_repairs:
+        if self._state.repair_used:
             return Decision("TERMINATE", TerminalReason.BLOCKED_NO_PROGRESS, gaps)
 
-        self._state.repairs += 1
+        self._state.repair_used = True
         return Decision("REPAIR", "repair", gaps)

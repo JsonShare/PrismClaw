@@ -48,6 +48,28 @@ def test_manifest_cache_returns_independent_copies(tmp_path: Path) -> None:
     assert second.allowed_tools != ["x"]
 
 
+def test_allowed_tools_string_and_empty_list_keep_distinct_semantics(tmp_path: Path) -> None:
+    path = tmp_path / "SKILL.md"
+    _write_skill(path, extra='allowed-tools: "read, grep, glob, write"\n')
+    assert skill_parser.parse_skill_file(path).allowed_tools == [
+        "read",
+        "grep",
+        "glob",
+        "write",
+    ]
+
+    _write_skill(path, extra="allowed-tools: []\n")
+    assert skill_parser.parse_skill_file(path).allowed_tools == []
+
+    _write_skill(path, extra="allowed-tools: 42\n")
+    try:
+        skill_parser.parse_skill_file(path)
+    except Exception as exc:
+        assert "allowed-tools" in str(exc) or "expected a list" in str(exc)
+    else:
+        raise AssertionError("invalid allowed-tools must not silently mean unrestricted")
+
+
 def test_manifest_cache_invalidated_on_content_change(tmp_path: Path) -> None:
     path = tmp_path / "SKILL.md"
     _write_skill(path, body="v1")

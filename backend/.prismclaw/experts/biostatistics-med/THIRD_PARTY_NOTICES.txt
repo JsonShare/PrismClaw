@@ -1,0 +1,8 @@
+第三方资产与再分发说明
+======================
+
+本包随附的顶层 LICENSE 是来源包已有的 Apache License 2.0 文本，不构成对所有随附统计技能、脚本和参考资料版权状态的独立法律结论。
+
+biomedical-statistics、sino-differential、sino-regression、sino-power 按本包验收范围复制和修改；原作者、版本或来源线索以各文件已有声明为准。合成 CSV 与 verify_synthetic.py 为本包新增的验证夹具，不含真实患者数据。
+
+尚未完成逐项第三方版权与再分发核验。正式对外分发或商用前须确认原始来源和授权；无法确认的资产应移除。requirements 文件只记录本次验证环境，不授予任何第三方 Python 包的额外许可。

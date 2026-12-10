@@ -1,0 +1,8 @@
+{
+  "source_origin": "attached_data",
+  "design": "independent",
+  "method": "two_sample_t",
+  "unit": "mg/L",
+  "missing": "stop",
+  "plot_labels": {"y": "Outcome (mg/L)"}
+}

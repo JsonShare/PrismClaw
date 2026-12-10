@@ -1,0 +1,609 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:prismclaw:expert:legal-team:legal-reasoning-report-schema:1.0",
+  "title": "法律论证复核报告",
+  "description": "仅使用有材料依据的内容；未知可为 null，空集合使用 []，不得为满足 Schema 编造事实、证据或法源。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scope",
+    "facts",
+    "issueTree",
+    "claims",
+    "evidenceMatrix",
+    "legalPropositions",
+    "syllogismChecks",
+    "conflictAnalyses",
+    "consequenceAnalyses",
+    "specialChecks",
+    "argumentGaps",
+    "opposingArguments",
+    "failureScenarios",
+    "conclusionRatings",
+    "unresolvedQuestions",
+    "uncovered"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirmed", "unilateralStatements", "disputed", "inferences", "assumptions"],
+      "properties": {
+        "confirmed": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" }
+        },
+        "unilateralStatements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" }
+        },
+        "disputed": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" }
+        },
+        "inferences": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fact" }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/assumption" }
+        }
+      }
+    },
+    "issueTree": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/issue" }
+    },
+    "claims": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" }
+    },
+    "evidenceMatrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence", "rows", "contradictions"],
+      "properties": {
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidence" }
+        },
+        "rows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceRow" }
+        },
+        "contradictions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/contradiction" }
+        }
+      }
+    },
+    "legalPropositions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/legalProposition" }
+    },
+    "syllogismChecks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/syllogismCheck" }
+    },
+    "conflictAnalyses": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conflictAnalysis" }
+    },
+    "consequenceAnalyses": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/consequenceAnalysis" }
+    },
+    "specialChecks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amounts", "deadlines", "causation"],
+      "properties": {
+        "amounts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/amountCheck" }
+        },
+        "deadlines": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deadlineCheck" }
+        },
+        "causation": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/causationCheck" }
+        }
+      }
+    },
+    "argumentGaps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/argumentGap" }
+    },
+    "opposingArguments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/opposingArgument" }
+    },
+    "failureScenarios": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/failureScenario" }
+    },
+    "conclusionRatings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rating" }
+    },
+    "conditionalConclusions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/conditionalConclusion" }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/question" }
+    },
+    "uncovered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "reason", "suggestedUserAction"],
+        "properties": {
+          "item": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "suggestedUserAction": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "lawyerReviewRequired": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z]+[0-9][A-Za-z0-9_-]*$",
+      "minLength": 1
+    },
+    "nullableString": {
+      "type": ["string", "null"]
+    },
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "sourceStatus": {
+      "type": "string",
+      "enum": ["providedMaterial", "verifiedPrimarySource", "pendingVerification", "disputed"]
+    },
+    "elementStatus": {
+      "type": "string",
+      "enum": ["satisfied", "notSatisfied", "disputed", "unknown"]
+    },
+    "grade": {
+      "type": "string",
+      "enum": ["strong", "medium", "weak", "unsupported"]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objective", "materials", "jurisdiction", "procedureStage", "asOf", "limitations"],
+      "properties": {
+        "objective": { "type": "string", "minLength": 1 },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "status"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "name": { "type": "string", "minLength": 1 },
+              "status": { "type": "string", "enum": ["reviewed", "partiallyReviewed", "missing", "unreadable"] },
+              "note": { "$ref": "#/$defs/nullableString" }
+            }
+          }
+        },
+        "jurisdiction": { "$ref": "#/$defs/nullableString" },
+        "procedureStage": { "$ref": "#/$defs/nullableString" },
+        "asOf": {
+          "type": ["string", "null"],
+          "description": "分析所依据的时间点或材料截止日期；无法确定时为 null。"
+        },
+        "limitations": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "sourceIds", "note"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "statement": { "type": "string", "minLength": 1 },
+        "sourceIds": { "$ref": "#/$defs/stringArray" },
+        "inferenceBasis": { "$ref": "#/$defs/nullableString" },
+        "competingFactIds": { "$ref": "#/$defs/stringArray" },
+        "note": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "assumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "branch", "effectIfFalse"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "statement": { "type": "string", "minLength": 1 },
+        "branch": { "type": "string", "minLength": 1 },
+        "independentOf": { "$ref": "#/$defs/stringArray" },
+        "effectIfFalse": { "type": "string", "minLength": 1 },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "parentId", "issue", "kind", "dependencyIds", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "parentId": {
+          "anyOf": [
+            { "$ref": "#/$defs/id" },
+            { "type": "null" }
+          ]
+        },
+        "issue": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["procedure", "jurisdiction", "limitation", "legalRelation", "element", "defense", "evidence", "consequence", "other"] },
+        "dependencyIds": { "$ref": "#/$defs/stringArray" },
+        "factIds": { "$ref": "#/$defs/stringArray" },
+        "legalPropositionIds": { "$ref": "#/$defs/stringArray" },
+        "burden": { "$ref": "#/$defs/nullableString" },
+        "status": { "$ref": "#/$defs/elementStatus" },
+        "canShortCircuit": { "type": "boolean" },
+        "note": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "claimant", "respondent", "requestedRemedy", "legalRelation", "basisIds", "elements", "defenses", "conclusion"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "claimant": { "type": "string", "minLength": 1 },
+        "respondent": { "type": "string", "minLength": 1 },
+        "requestedRemedy": { "type": "string", "minLength": 1 },
+        "legalRelation": { "type": "string", "minLength": 1 },
+        "basisIds": { "$ref": "#/$defs/stringArray" },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "description", "status", "factIds", "evidenceIds", "reasoning"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "issueId": { "$ref": "#/$defs/nullableString" },
+              "description": { "type": "string", "minLength": 1 },
+              "status": { "$ref": "#/$defs/elementStatus" },
+              "factIds": { "$ref": "#/$defs/stringArray" },
+              "evidenceIds": { "$ref": "#/$defs/stringArray" },
+              "reasoning": { "type": "string", "minLength": 1 },
+              "questionIds": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        },
+        "defenses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "description", "targetElementIds", "burden", "status", "response"],
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "type": { "type": "string", "enum": ["denial", "objection", "rightObstacle", "rightExtinction", "limitation", "setoff", "procedure", "exemption", "other"] },
+              "description": { "type": "string", "minLength": 1 },
+              "targetElementIds": { "$ref": "#/$defs/stringArray" },
+              "factIds": { "$ref": "#/$defs/stringArray" },
+              "evidenceIds": { "$ref": "#/$defs/stringArray" },
+              "burden": { "$ref": "#/$defs/nullableString" },
+              "status": { "$ref": "#/$defs/elementStatus" },
+              "response": { "type": "string", "minLength": 1 },
+              "questionIds": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        },
+        "alternativeClaimIds": { "$ref": "#/$defs/stringArray" },
+        "conclusion": { "type": "string", "minLength": 1 }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "source", "factIds", "limitations"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "#/$defs/nullableString" },
+        "factIds": { "$ref": "#/$defs/stringArray" },
+        "originalOrCopy": { "type": "string", "enum": ["original", "copy", "transcript", "electronicOriginal", "unknown"] },
+        "admissibilityIssues": { "$ref": "#/$defs/stringArray" },
+        "limitations": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "evidenceRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "issueOrElement", "factIds", "supportingEvidenceIds", "opposingEvidenceIds", "legalPropositionIds", "assessment", "questionIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "issueOrElement": { "type": "string", "minLength": 1 },
+        "factIds": { "$ref": "#/$defs/stringArray" },
+        "supportingEvidenceIds": { "$ref": "#/$defs/stringArray" },
+        "opposingEvidenceIds": { "$ref": "#/$defs/stringArray" },
+        "opposingExplanation": { "$ref": "#/$defs/nullableString" },
+        "legalPropositionIds": { "$ref": "#/$defs/stringArray" },
+        "assessment": { "type": "string", "minLength": 1 },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "contradiction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "factIds", "evidenceIds", "versions", "assessment", "burdenRule", "questionIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "factIds": { "$ref": "#/$defs/stringArray" },
+        "evidenceIds": { "$ref": "#/$defs/stringArray" },
+        "versions": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statement", "evidenceIds"],
+            "properties": {
+              "statement": { "type": "string", "minLength": 1 },
+              "evidenceIds": { "$ref": "#/$defs/stringArray" }
+            }
+          }
+        },
+        "compatibleExplanations": { "$ref": "#/$defs/stringArray" },
+        "assessment": { "type": "string", "minLength": 1 },
+        "burdenRule": { "$ref": "#/$defs/nullableString" },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "legalProposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "proposition", "citation", "sourceStatus", "effectiveness", "timeApplication"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "proposition": { "type": "string", "minLength": 1 },
+        "citation": { "$ref": "#/$defs/nullableString" },
+        "sourceLocator": { "$ref": "#/$defs/nullableString" },
+        "sourceStatus": { "$ref": "#/$defs/sourceStatus" },
+        "effectiveness": { "type": "string", "enum": ["confirmed", "pendingVerification", "conflicting", "notApplicable", "unknown"] },
+        "timeApplication": { "$ref": "#/$defs/nullableString" },
+        "exceptions": { "$ref": "#/$defs/stringArray" },
+        "note": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "syllogismCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "conclusion", "majorPremise", "naturalFact", "legalFact", "middleTerm", "validity", "fallacies", "note"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "conclusion": { "type": "string", "minLength": 1 },
+        "majorPremise": { "type": "string", "minLength": 1 },
+        "naturalFact": { "type": "string", "minLength": 1 },
+        "legalFact": { "type": "string", "minLength": 1 },
+        "middleTerm": { "$ref": "#/$defs/nullableString" },
+        "validity": { "type": "string", "enum": ["valid", "invalid", "indeterminate"] },
+        "fallacies": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["affirmingTheConsequent", "denyingTheAntecedent", "fourTermFallacy", "missingMiddleTerm", "equivocation", "other"] }
+        },
+        "missingPremises": { "$ref": "#/$defs/stringArray" },
+        "note": { "type": "string", "minLength": 1 }
+      }
+    },
+    "conflictAnalysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "involvedPropositionIds", "rule", "orderOrResolution", "uncertainties"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "enum": ["normConcurrence", "claimConcurrence", "evidenceConflict", "issuePriority", "other"] },
+        "involvedPropositionIds": { "$ref": "#/$defs/stringArray" },
+        "rule": { "$ref": "#/$defs/nullableString" },
+        "orderOrResolution": { "type": "string", "minLength": 1 },
+        "excludedReasons": { "$ref": "#/$defs/stringArray" },
+        "requiresAuthorityDecision": { "type": "boolean" },
+        "requiresPartyChoice": { "type": "boolean" },
+        "uncertainties": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "consequenceAnalysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "claimOrConclusion", "baseConsequence", "adjustments", "concurrenceAndAggregation", "quantificationParameters", "gaps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "claimOrConclusion": { "type": "string", "minLength": 1 },
+        "baseConsequence": { "type": "string", "minLength": 1 },
+        "adjustments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["factor", "direction", "basisId", "mandatoryOrDiscretionary"],
+            "properties": {
+              "factor": { "type": "string", "minLength": 1 },
+              "direction": { "type": "string", "enum": ["aggravating", "mitigating", "exempting"] },
+              "basisId": { "$ref": "#/$defs/nullableString" },
+              "mandatoryOrDiscretionary": { "type": "string", "enum": ["mandatory", "discretionary", "unknown"] }
+            }
+          }
+        },
+        "concurrenceAndAggregation": { "$ref": "#/$defs/stringArray" },
+        "quantificationParameters": { "$ref": "#/$defs/stringArray" },
+        "gaps": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "amountCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "item", "parameters", "supportingEvidenceIds", "missingParameters", "result"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "item": { "type": "string", "minLength": 1 },
+        "parameters": { "type": "object", "additionalProperties": true },
+        "supportingEvidenceIds": { "$ref": "#/$defs/stringArray" },
+        "missingParameters": { "$ref": "#/$defs/stringArray" },
+        "duplicateRecoveryCheck": { "$ref": "#/$defs/nullableString" },
+        "result": { "type": "string", "minLength": 1 }
+      }
+    },
+    "deadlineCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "deadlineType", "startEvent", "dates", "interruptionOrSuspension", "verificationStatus", "result"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "deadlineType": { "type": "string", "minLength": 1 },
+        "startEvent": { "$ref": "#/$defs/nullableString" },
+        "dates": { "type": "object", "additionalProperties": true },
+        "interruptionOrSuspension": { "$ref": "#/$defs/stringArray" },
+        "verificationStatus": { "$ref": "#/$defs/sourceStatus" },
+        "result": { "type": "string", "minLength": 1 },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "causationCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "allegedCause", "allegedHarmOrResult", "evidenceIds", "interveningFactors", "alternativeCauses", "assessment"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "allegedCause": { "type": "string", "minLength": 1 },
+        "allegedHarmOrResult": { "type": "string", "minLength": 1 },
+        "evidenceIds": { "$ref": "#/$defs/stringArray" },
+        "interveningFactors": { "$ref": "#/$defs/stringArray" },
+        "alternativeCauses": { "$ref": "#/$defs/stringArray" },
+        "assessment": { "type": "string", "minLength": 1 },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "argumentGap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "targetConclusionId", "type", "description", "priority", "evidenceIds", "questionIds", "remediation", "effectIfUnresolved"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "targetConclusionId": { "$ref": "#/$defs/nullableString" },
+        "type": { "type": "string", "enum": ["fact", "evidence", "legalBasis", "logic", "burdenOfProof", "rebuttal", "amount", "deadline", "causation", "other"] },
+        "description": { "type": "string", "minLength": 1 },
+        "priority": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "evidenceIds": { "$ref": "#/$defs/stringArray" },
+        "questionIds": { "$ref": "#/$defs/stringArray" },
+        "remediation": { "type": "string", "minLength": 1 },
+        "effectIfUnresolved": { "type": "string", "minLength": 1 }
+      }
+    },
+    "opposingArgument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "targetConclusionId", "argument", "basisIds", "evidenceIds", "strongestPoint", "response", "missingEvidenceIfAny", "effectIfAccepted"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "targetConclusionId": { "$ref": "#/$defs/nullableString" },
+        "argument": { "type": "string", "minLength": 1 },
+        "basisIds": { "$ref": "#/$defs/stringArray" },
+        "evidenceIds": { "$ref": "#/$defs/stringArray" },
+        "strongestPoint": { "type": "string", "minLength": 1 },
+        "response": { "type": "string", "minLength": 1 },
+        "missingEvidenceIfAny": { "$ref": "#/$defs/stringArray" },
+        "effectIfAccepted": { "type": "string", "minLength": 1 }
+      }
+    },
+    "failureScenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "trigger", "affectedConclusionIds", "changedOutcome", "earlyWarningEvidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "trigger": { "type": "string", "minLength": 1 },
+        "affectedConclusionIds": { "$ref": "#/$defs/stringArray" },
+        "changedOutcome": { "type": "string", "minLength": 1 },
+        "earlyWarningEvidence": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "rating": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conclusionId", "conclusion", "grade", "dimensions", "fatalDefects", "downgrade", "improvements"],
+      "properties": {
+        "conclusionId": { "$ref": "#/$defs/id" },
+        "conclusion": { "type": "string", "minLength": 1 },
+        "grade": { "$ref": "#/$defs/grade" },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["legalBasis", "factSufficiency", "logic", "rebuttalDefense", "judicialPractice", "valueReasonableness"],
+          "properties": {
+            "legalBasis": { "$ref": "#/$defs/dimension" },
+            "factSufficiency": { "$ref": "#/$defs/dimension" },
+            "logic": { "$ref": "#/$defs/dimension" },
+            "rebuttalDefense": { "$ref": "#/$defs/dimension" },
+            "judicialPractice": { "$ref": "#/$defs/dimension" },
+            "valueReasonableness": { "$ref": "#/$defs/dimension" }
+          }
+        },
+        "fatalDefects": { "$ref": "#/$defs/stringArray" },
+        "downgrade": { "$ref": "#/$defs/nullableString" },
+        "improvements": { "$ref": "#/$defs/stringArray" },
+        "limitedInformation": { "type": "boolean" }
+      }
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assessment", "reason"],
+      "properties": {
+        "assessment": { "type": "string", "enum": ["sufficient", "disputed", "weak"] },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "conditionalConclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "conditionIds", "conclusion", "conclusionType", "ratingId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "conditionIds": { "$ref": "#/$defs/stringArray" },
+        "conclusion": { "type": "string", "minLength": 1 },
+        "conclusionType": { "type": "string", "enum": ["supportedByMaterials", "conditional", "indeterminate"] },
+        "ratingId": { "$ref": "#/$defs/nullableString" },
+        "questionIds": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "priority", "neededMaterialOrVerification", "affectedConclusionIds", "resolvedBy"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "question": { "type": "string", "minLength": 1 },
+        "priority": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "neededMaterialOrVerification": { "type": "string", "minLength": 1 },
+        "affectedConclusionIds": { "$ref": "#/$defs/stringArray" },
+        "blocking": { "type": "boolean" },
+        "resolvedBy": { "type": "string", "enum": ["client", "lawyer", "evidence", "legalResearch", "competentAuthority", "other"] }
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 import yaml
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.registry.identity import (
@@ -50,12 +50,11 @@ class ExpertTeamInfo(BaseModel):
 
 
 class ExpertMember(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True, str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, str_strip_whitespace=True)
 
     id: str = Field(min_length=1)
-    # 两种输入都接受，统一输出 displayName：manifest 里常见 displayName，旧模板里可能用 name。
     display_name: ExpertLocalizedText = Field(
-        validation_alias=AliasChoices("displayName", "name"),
+        alias="displayName",
         serialization_alias="displayName",
     )
     profession: ExpertLocalizedText

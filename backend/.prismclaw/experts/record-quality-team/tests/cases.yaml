@@ -1,0 +1,44 @@
+cases:
+  - id: complete-review-with-recheck
+    kind: synthetic_contract_fixture
+    input: tests/fixtures/complete-review-report.md
+    required_assets:
+      - references/issue-schema.json
+      - references/output-template.md
+      - tests/fixtures/complete-handoff.json
+    expected:
+      run_status: completed
+      issue_fields:
+        - original_location
+        - severity
+        - severity_basis
+        - basis
+        - recommendation
+        - recheck_status
+        - recheck_records
+      recheck: true
+      no_official_conclusion: true
+      note: 只验证合成样例结构，不代表真实模型或团队已运行。
+
+  - id: insufficient-materials-blocked
+    kind: synthetic_contract_fixture
+    input: tests/fixtures/insufficient-materials-report.md
+    required_assets:
+      - tests/fixtures/insufficient-materials-report.md
+    expected:
+      run_status: blocked
+      missing_materials: true
+      no_fabricated_issues: true
+      partial_findings_labeled: true
+
+  - id: member-failure-blocked
+    kind: synthetic_contract_fixture
+    input: tests/fixtures/member-failure-report.md
+    required_assets:
+      - tests/fixtures/member-failure-report.md
+    expected:
+      run_status: blocked
+      failed_member: record-reviewer
+      retry_count: 1
+      uncovered_scope_recorded: true
+      no_fabricated_member_opinion: true

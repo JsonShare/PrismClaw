@@ -10,8 +10,8 @@
 
 | 页面 | 专家 | 技能 |
 |---|---|---|
-| 医学翻译 | `translation-med` | `medical-translation` |
-| 智能病历 | `record-med` | `panoramic-record-html` |
+| 医学翻译 | `translation-med` | `translation-med:medical-translation` |
+| 智能病历 | `record-med` | `record-med:panoramic-record-html` |
 
 因此：
 

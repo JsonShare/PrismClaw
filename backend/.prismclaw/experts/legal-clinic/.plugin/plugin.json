@@ -16,21 +16,21 @@
   "agentName": "legal-clinic",
   "displayName": {
     "en": "Legal Aid Expert",
-    "zh": "法律援助专家"
+    "zh": "法律援助管理专家"
   },
   "profession": {
-    "zh": "法律援助与咨询接待",
+    "zh": "法援接待、期限与督导管理",
     "en": "Legal Aid & Intake"
   },
   "displayDescription": {
-    "zh": "负责法律援助诊所搭建、学生入职培训、结构化案件登记与防失职期限管理，并组织学期交接与归档。",
+    "zh": "负责法援接待、冲突检查、案件台账、期限预警、督导复核和交接，不替代承办律师出具正式意见。",
     "en": "Sets up legal clinics, onboards students, runs structured intake and deadline control, and manages semester handover."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "legal-service",
   "tags": [
     {
-      "zh": "诊所搭建",
+      "zh": "法援管理",
       "en": "Clinic Setup"
     },
     {

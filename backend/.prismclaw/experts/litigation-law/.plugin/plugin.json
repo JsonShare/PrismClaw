@@ -17,12 +17,12 @@
   "expertType": "agent",
   "agentName": "litigation-law",
   "displayName": {
-    "en": "Litigation & Arbitration Expert",
-    "zh": "诉讼仲裁专家"
+    "zh": "商事争议解决专家",
+    "en": "Complex Commercial Disputes"
   },
   "profession": {
-    "zh": "诉讼策略与仲裁程序",
-    "en": "Litigation Strategy & Arbitration"
+    "zh": "商事诉讼、仲裁、保全与执行",
+    "en": "Commercial Litigation, Arbitration & Enforcement"
   },
   "displayDescription": {
     "zh": "管理诉讼与仲裁组合及关键期限，制作争点图表与事件时间线，准备质证材料并起草庭审简报。",

@@ -2,7 +2,7 @@
 name: product-compliance-workflow
 name_zh: 产品合规工作流
 description: >
-  产品合规工作流。覆盖'这是问题吗'快速分诊、上线前 Launch Review、营销宣传合规三块。触发条件：'产品合规'、'launch review'、'功能风险'、'宣传合规'、'marketing claims'、'feature risk'。不适用于合同条款审查、隐私影响评估、AI 治理记录与诉讼事务，这些分别由合同、隐私、AI 治理专家与诉讼专家承接。
+  产品发布与营销合规工作流。覆盖'这是问题吗'快速分诊、上线前 Launch Review、营销宣传合规三块。触发条件：'产品合规'、'launch review'、'功能风险'、'宣传合规'、'marketing claims'、'feature risk'。产品场景的数据/PIA/DPA 与 AI 分级/供应商审查由本成员的 product-data-review、product-ai-review 继续完成；重大合同、诉讼或团外事项回交主理人，不直接向其他成员或其他专家包派发。
 category: 产品合规
 ---
 

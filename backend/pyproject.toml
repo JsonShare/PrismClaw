@@ -13,6 +13,7 @@ dependencies = [
     "uvicorn[standard]>=0.48.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.1",
+    "jsonschema>=4.26.0",
     "redis[hiredis]>=7.4.0",
     "httpx>=0.28.1,<1.0",
     # mcp>=2.3 的 Requires-Dist 已含 httpx2>=2.10；legal 域直接 import 它，
@@ -40,6 +41,8 @@ dependencies = [
     "EbookLib>=0.19",
     "xlrd>=2.0.1",
     "pathspec>=1.1.1",
+    # Unicode 字素切分：审查定位不能把组合字符、Hangul、emoji 拆成半个编辑单元。
+    "regex>=2026.5.9",
     "jieba>=0.42.1",
     "rjieba>=0.2.1",
     "sqlalchemy>=2.0.51",

@@ -1,108 +1,185 @@
 """Runtime adapter between Chinese semantic citations and vendor tool handlers.
 
 The adapter is installed once after ``mcp_server`` is imported.  It does not
-modify vendor sources and leaves ordinary paths/search queries untouched.
+modify vendor sources.  A request-scoped resolver is shared by vendor's early
+``path_arg`` validation and the actual handler, so every path entry receives the
+same canonical path and one request never rebuilds the same act/article lookup.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
-import re
-from dataclasses import dataclass
+import subprocess
+import threading
+from contextlib import contextmanager
 from typing import Any
 
-from .citations import CitationResolution, resolve_citation
+from .citations import (
+    CitationConfig,
+    CitationResolution,
+    CitationResolver,
+    CitationTimeout,
+    article_heading,
+    chinese_number_text,
+)
 
 logger = logging.getLogger("china_law_mcp.citation_router")
-CORPUS = "china/national/acts"
-_PATH_TOOLS = ("read_law", "provision_history", "compare_dates", "who_wrote")
+
+# Directory inspection is not single-provision access: resolving its ``path``
+# to one article file would change the tool's meaning.
+_EXCLUDED_PATH_TOOLS = frozenset({"list_provisions"})
 _INSTALLED: Any = None
 _ORIGINALS: dict[str, Any] = {}
+_STATE = threading.local()
 
 
-@dataclass(slots=True)
+class CitationToolError(Exception):
+    """A correctable citation failure with a stable machine-readable status."""
+
+    def __init__(self, message: str, resolution: CitationResolution) -> None:
+        super().__init__(message)
+        self.resolution = resolution
+
+
 class VendorBackend:
-    vendor: Any
+    def __init__(self, vendor: Any, config: CitationConfig) -> None:
+        self.vendor = vendor
+        self.corpus = config.corpus
+        self.cancelled_type = getattr(vendor, "Cancelled", ())
+        self._names: dict[tuple[str, str], tuple[str, ...]] = {}
+        self._standard_articles: dict[
+            tuple[str, str], dict[tuple[int, str], tuple[str, ...]]
+        ] = {}
+        self._headings: dict[tuple[str, str], dict[str, str]] = {}
 
-    def _sha(self) -> str:
-        return self.vendor.corpus_head(CORPUS)
+    def _call(self, fn: Any, *args: Any) -> Any:
+        cancelled = getattr(self.vendor, "Cancelled", ())
+        try:
+            return fn(*args)
+        except cancelled:
+            raise
+        except subprocess.TimeoutExpired as exc:
+            raise CitationTimeout("上游语料查询达到引用解析 deadline") from exc
 
-    def resolve_act(self, act: str) -> tuple[str, ...]:
-        rows = self.vendor.acts_by_name([act], CORPUS, self._sha())
+    def checkpoint(self) -> None:
+        self._call(self.vendor.checkpoint)
+
+    def corpus_head(self) -> str:
+        return self._call(self.vendor.corpus_head, self.corpus)
+
+    def resolve_act(self, act: str, pin: str) -> tuple[str, ...]:
+        return self._call(self._resolve_act, act, pin)
+
+    def _resolve_act(self, act: str, sha: str) -> tuple[str, ...]:
+        rows = self.vendor.acts_by_name([act], self.corpus, sha)
         exact = [row for row in rows if row[0] >= 0.999 and row[1]]
         folders = tuple(dict.fromkeys(row[1] for row in exact))
         if folders:
             return folders
-        # 文件夹名本身就是高置信别名时，acts_by_name 的精确匹配可能因标题
-        # 索引缺失而为空；只接受一个真实目录，不做模糊猜测。
-        direct = f"法律/{act}"
-        if direct in self.vendor.act_dirs(CORPUS, self._sha()):
-            return (direct,)
-        return ()
+        # Folder basenames are a deterministic alias fallback in every top-level
+        # legal category, not only 法律/.  Multiple matches stay ambiguous.
+        suffix = f"/{act}"
+        return tuple(
+            folder
+            for folder in self.vendor.act_dirs(self.corpus, sha)
+            if folder == act or folder.endswith(suffix)
+        )
 
-    def resolve_article(self, act_folder: str, article: int, branch: str) -> tuple[str, ...]:
-        # act 可能是目录，也可能是单个 .md 全文；后者没有“条文件”可定位。
+    def resolve_article(
+        self, act_folder: str, article: int, branch: str, pin: str
+    ) -> tuple[str, ...]:
+        return self._call(self._resolve_article, act_folder, article, branch, pin)
+
+    def _resolve_article(
+        self, act_folder: str, article: int, branch: str, sha: str
+    ) -> tuple[str, ...]:
         if act_folder.endswith(".md"):
             return ()
-        names = self.vendor.names_under(CORPUS, self._sha(), act_folder)
+        names_key = (sha, act_folder)
+        if names_key not in self._names:
+            self._names[names_key] = tuple(
+                self.vendor.names_under(self.corpus, sha, act_folder)
+            )
+        names = self._names[names_key]
         prefix = f"{act_folder}/"
-        candidates = []
-        for name in names:
-            rel = name[len(prefix) :] if name.startswith(prefix) else name
-            stem = rel.rsplit("/", 1)[-1][:-3] if rel.endswith(".md") else rel
-            match = re.fullmatch(r"第0*(\d+)条(之一|之二|之三)?", stem)
-            if match and int(match.group(1)) == article and (match.group(2) or "") == branch:
-                candidates.append(f"{CORPUS}/{name}")
-        if candidates:
-            return tuple(dict.fromkeys(candidates))
+        wanted = (article, branch)
+        if names_key not in self._standard_articles:
+            index: dict[tuple[int, str], list[str]] = {}
+            for name in names:
+                rel = name[len(prefix) :] if name.startswith(prefix) else name
+                stem = rel.rsplit("/", 1)[-1][:-3] if rel.endswith(".md") else rel
+                heading = article_heading(stem)
+                if heading is not None:
+                    index.setdefault(heading, []).append(f"{self.corpus}/{name}")
+            self._standard_articles[names_key] = {
+                key: tuple(dict.fromkeys(paths)) for key, paths in index.items()
+            }
+        standard = self._standard_articles[names_key].get(wanted, ())
+        if standard:
+            return standard
 
-        # 非标准文件名：只读该 act 的标题，按“第…条”核验，避免任意 path 猜测。
-        wanted = f"第{_cn_number(article)}条"
-        heads = self.vendor.read_headings(CORPUS, self._sha(), tuple(names))
+        # Non-standard filenames: read the act's headings at most once per request.
+        if names_key not in self._headings:
+            self._headings[names_key] = self.vendor.read_headings(
+                self.corpus, sha, names
+            )
+        wanted_text = f"第{chinese_number_text(article)}条"
+        heads = self._headings[names_key]
+        candidates: list[str] = []
         for name in names:
             heading = heads.get(name, "")
             first = heading.splitlines()[0] if heading else ""
-            if wanted in first and (not branch or branch in first):
-                candidates.append(f"{CORPUS}/{name}")
+            parsed = article_heading(first)
+            if parsed == wanted or (
+                parsed is None and wanted_text in first and (not branch or branch in first)
+            ):
+                candidates.append(f"{self.corpus}/{name}")
         return tuple(dict.fromkeys(candidates))
 
 
-def _cn_number(number: int) -> str:
-    digits = "零一二三四五六七八九"
-    if number < 10:
-        return digits[number]
-    if number < 20:
-        return "十" + (digits[number % 10] if number % 10 else "")
-    if number < 100:
-        return digits[number // 10] + "十" + (digits[number % 10] if number % 10 else "")
-    if number < 1000:
-        hundreds, rest = divmod(number, 100)
-        out = digits[hundreds] + "百"
-        if rest == 0:
-            return out
-        if rest < 10:
-            return out + "零" + digits[rest]
-        return out + _cn_number(rest)
-    thousands, rest = divmod(number, 1000)
-    out = digits[thousands] + "千"
-    if rest == 0:
-        return out
-    if rest < 100:
-        return out + "零" + _cn_number(rest)
-    return out + _cn_number(rest)
+def _resolver(config: CitationConfig | None = None) -> CitationResolver:
+    resolved_config = config or _ORIGINALS["__config__"]
+    backend = VendorBackend(_ORIGINALS["__vendor__"], resolved_config)
+    return CitationResolver(backend, resolved_config)
 
 
-def _resolve(value: str, vendor: Any) -> CitationResolution:
-    return resolve_citation(value, VendorBackend(vendor))
+@contextmanager
+def _request_scope(tool: str, resolver: CitationResolver | None = None):
+    previous_resolver = getattr(_STATE, "resolver", None)
+    previous_tool = getattr(_STATE, "tool", "")
+    previous_deadline = None
+    vendor_call = getattr(_ORIGINALS["__vendor__"], "_call", None)
+    if previous_resolver is None:
+        _STATE.resolver = resolver or _resolver()
+        if vendor_call is not None and hasattr(vendor_call, "deadline"):
+            previous_deadline = vendor_call.deadline
+            own_deadline = previous_deadline or float("inf")
+            vendor_call.deadline = min(own_deadline, _STATE.resolver.deadline)
+    _STATE.tool = tool
+    try:
+        yield _STATE.resolver
+    finally:
+        if previous_deadline is not None:
+            vendor_call.deadline = previous_deadline
+        _STATE.resolver = previous_resolver
+        _STATE.tool = previous_tool
 
 
-def _text_result(text: str, data: dict | None = None) -> tuple[str, dict]:
-    return text, data or {}
+def _sync_vendor_deadline(resolver: CitationResolver) -> None:
+    """Reapply our nearer deadline after vendor resets it for its own call."""
+    vendor_call = getattr(_ORIGINALS["__vendor__"], "_call", None)
+    if vendor_call is not None and hasattr(vendor_call, "deadline"):
+        current = vendor_call.deadline or float("inf")
+        vendor_call.deadline = min(current, resolver.deadline)
 
 
-def _failure(resolution: CitationResolution) -> tuple[str, dict]:
-    payload = resolution.to_dict()
+def _canonical(value: str, resolver: CitationResolver) -> bool:
+    return value == resolver.config.corpus or value.startswith(resolver.config.corpus + "/")
+
+
+def _resolution_message(resolution: CitationResolution) -> str:
     candidates = "\n".join(f"- {path}" for path in resolution.candidates)
     message = (
         f"{resolution.reason}\n"
@@ -111,146 +188,240 @@ def _failure(resolution: CitationResolution) -> tuple[str, dict]:
     )
     if candidates:
         message += "\n候选：\n" + candidates
-    return message, payload
+    return message
 
 
-def _is_canonical_path(value: str) -> bool:
-    return value.startswith(f"{CORPUS}/")
+def _user_error(
+    vendor: Any, message: str, resolution: CitationResolution | None = None
+) -> Exception:
+    error_type = getattr(vendor, "UserError", ValueError)
+    if resolution is None:
+        return error_type(message)
+    citation_error = type(
+        "VendorCitationToolError",
+        (CitationToolError, error_type),
+        {},
+    )(message, resolution)
+    _STATE.error = citation_error
+    return citation_error
 
 
-def _wrap_path_tool(name: str, original: Any, vendor: Any) -> Any:
+def _resolve_path_value(value: Any, resolver: CitationResolver) -> Any:
+    if not isinstance(value, str) or not value.strip() or _canonical(value.strip(), resolver):
+        return value
+    _sync_vendor_deadline(resolver)
+    resolution = resolver.resolve(value)
+    if resolution.status == "resolved" and resolution.path:
+        return resolution.path
+    if resolution.status == "not_a_citation":
+        # Let the vendor's own path validator produce its normal correction.
+        return value
+    raise _user_error(
+        _ORIGINALS["__vendor__"], _resolution_message(resolution), resolution
+    )
+
+
+def _wrap_path_tool(name: str, original: Any) -> Any:
+    @functools.wraps(original)
     def run(args: dict) -> tuple[str, dict]:
-        args = dict(args)
-        value = args.get("path")
-        if isinstance(value, str) and not _is_canonical_path(value):
-            resolution = _resolve(value, vendor)
-            if resolution.status == "resolved" and resolution.path:
-                args["path"] = resolution.path
-            elif resolution.status in {
-                "act_not_found",
-                "ambiguous_act",
-                "article_not_found",
-                "ambiguous_article",
-                "act_required",
-            }:
-                return _failure(resolution)
-        paths = args.get("paths")
-        if isinstance(paths, list):
-            resolved_paths = []
-            for value in paths:
-                if not isinstance(value, str) or _is_canonical_path(value):
-                    resolved_paths.append(value)
-                    continue
-                resolution = _resolve(value, vendor)
-                if resolution.status == "resolved" and resolution.path:
-                    resolved_paths.append(resolution.path)
-                elif resolution.status in {
-                    "act_not_found",
-                    "ambiguous_act",
-                    "article_not_found",
-                    "ambiguous_article",
-                    "act_required",
-                }:
-                    return _failure(resolution)
-                else:
-                    resolved_paths.append(value)
-            args["paths"] = resolved_paths
-        return original(args)
+        with _request_scope(name) as resolver:
+            next_args = dict(args)
+            if "path" in next_args:
+                next_args["path"] = _resolve_path_value(next_args["path"], resolver)
+            paths = next_args.get("paths")
+            if isinstance(paths, list):
+                next_args["paths"] = [
+                    _resolve_path_value(value, resolver) for value in paths
+                ]
+            return original(next_args)
 
     run.__wrapped__ = original
     run.__name__ = name
     return run
 
 
-def _wrap_find(original: Any, vendor: Any) -> Any:
-    def run(args: dict) -> tuple[str, dict]:
-        query = args.get("query")
-        if isinstance(query, str):
-            resolution = _resolve(query, vendor)
-            if resolution.status == "resolved" and resolution.path:
-                payload = resolution.to_dict()
-                text = (
-                    f"{resolution.path}  第{resolution.article}条"
-                    f"（{resolution.act}；由中文引用确定性解析，可直接传给 read_law）"
-                )
-                return text, {
-                    "summary": text,
-                    "results": [
-                        {
-                            "path": resolution.path,
-                            "heading": f"第{resolution.article}条",
-                            "score": 100,
-                        }
-                    ],
-                    "resolved_citation": payload,
-                }
-            elif resolution.status in {"ambiguous_act", "ambiguous_article"}:
-                return _failure(resolution)
-        return original(args)
+def _wrap_path_arg(original: Any) -> Any:
+    @functools.wraps(original)
+    def run(value: Any) -> str:
+        resolver = getattr(_STATE, "resolver", None)
+        tool = getattr(_STATE, "tool", "")
+        if resolver is not None and tool in _ORIGINALS["__path_tools__"]:
+            value = _resolve_path_value(value, resolver)
+        return original(value)
 
-    run.__wrapped__ = original
-    run.__name__ = "find_provision"
+    return run
+
+
+def _with_citation_error(result: Any) -> Any:
+    if not isinstance(result, dict):
+        return result
+    payload = result.get("result")
+    if not isinstance(payload, dict) or not payload.get("isError"):
+        return result
+    error = getattr(_STATE, "error", None)
+    if not isinstance(error, CitationToolError):
+        return result
+    payload["structuredContent"] = {
+        "error": {
+            "type": "citation_resolution",
+            "status": error.resolution.status,
+            "message": str(error),
+            "resolution": error.resolution.to_dict(),
+        }
+    }
+    return result
+
+
+def _wrap_handle(original: Any) -> Any:
+    @functools.wraps(original)
+    def run(method: str, mid: Any, params: dict) -> dict | None:
+        if method == "tools/call":
+            tool = str((params or {}).get("name") or "")
+        elif method == "resources/read":
+            tool = "read_law"
+        else:
+            return original(method, mid, params)
+        previous_error = getattr(_STATE, "error", None)
+        _STATE.error = None
+        try:
+            with _request_scope(tool):
+                return _with_citation_error(original(method, mid, params))
+        finally:
+            _STATE.error = previous_error
+
+    return run
+
+
+def _wrap_tool_list(original: Any) -> Any:
+    @functools.wraps(original)
+    def run() -> list[dict]:
+        tools = original()
+        for tool in tools:
+            if tool.get("name") != "resolve_citation":
+                continue
+            schema = tool["inputSchema"]
+            schema["oneOf"] = [
+                {"required": ["citation"], "not": {"required": ["citations"]}},
+                {"required": ["citations"], "not": {"required": ["citation"]}},
+            ]
+            schema["properties"]["citation"].update({"minLength": 1, "pattern": r"\S"})
+            schema["properties"]["citations"].pop("maxItems", None)
+            schema["properties"]["citations"]["minItems"] = 1
+        return tools
+
     return run
 
 
 def _resolve_citation_tool(args: dict) -> tuple[str, dict]:
-    citations = args.get("citations")
-    if citations is None:
-        citations = [args.get("citation", "")]
-    if not isinstance(citations, list) or not citations:
-        return _failure(
-            CitationResolution(
-                status="invalid_arguments", query="", reason="citation 或 citations 必须提供。"
-            )
+    config = _ORIGINALS["__config__"]
+    has_single = "citation" in args
+    has_batch = "citations" in args
+    if has_single == has_batch:
+        raise _user_error(
+            _ORIGINALS["__vendor__"],
+            "citation 与 citations 必须二选一，不能同时提供或同时省略。",
         )
-    results = []
-    for value in citations[:100]:
-        if not isinstance(value, str):
-            results.append(
-                CitationResolution(
-                    status="invalid_arguments", query=str(value), reason="每条引用必须是字符串。"
-                ).to_dict()
-            )
-        else:
-            results.append(_resolve(value, _ORIGINALS["__vendor__"]).to_dict())
+    raw_batch = args["citations"] if has_batch else [args["citation"]]
+    if not isinstance(raw_batch, list) or not raw_batch:
+        raise _user_error(
+            _ORIGINALS["__vendor__"],
+            "citations 必须是非空数组。",
+        )
+    if has_single and (
+        not isinstance(raw_batch[0], str) or not raw_batch[0].strip()
+    ):
+        raise _user_error(_ORIGINALS["__vendor__"], "citation 必须是非空字符串。")
+
+    received = len(raw_batch)
+    selected = raw_batch[: config.batch_limit]
+    truncated = received > len(selected)
+    with _request_scope("resolve_citation") as resolver:
+        results: list[dict] = []
+        _sync_vendor_deadline(resolver)
+        for value in selected:
+            if not isinstance(value, str):
+                results.append(
+                    CitationResolution(
+                        status="invalid_argument",
+                        query=str(value),
+                        corpus=config.corpus,
+                        jurisdiction=config.jurisdiction,
+                        reason="每条引用必须是字符串。",
+                    ).to_dict()
+                )
+            else:
+                results.append(resolver.resolve(value).to_dict())
+
     text = json.dumps(results, ensure_ascii=False, indent=2)
-    return text, {"results": results}
+    return text, {
+        "results": results,
+        "truncated": truncated,
+        "received": received,
+        "limit": config.batch_limit,
+        "partial": truncated or any(row["status"] == "timeout" for row in results),
+    }
 
 
-def install(vendor: Any) -> None:
+def _path_tool_names(vendor: Any) -> set[str]:
+    properties = getattr(vendor, "PROPERTIES", {})
+    if not properties:
+        properties = {
+            row[0]: list(row[2])
+            for row in getattr(vendor, "TOOLS", [])
+            if isinstance(row, tuple) and len(row) >= 3
+        }
+    return {
+        name
+        for name, keys in properties.items()
+        if "path" in keys and name not in _EXCLUDED_PATH_TOOLS
+    }
+
+
+def install(vendor: Any, config: CitationConfig | None = None) -> None:
     """Install idempotently and retain originals for tests/inspection."""
     global _INSTALLED
     if _INSTALLED is vendor:
         return
     if _INSTALLED is not None:
         raise RuntimeError("citation router already installed on a different vendor module")
+    config = config or CitationConfig()
+    if not config.corpus.startswith(config.jurisdiction.rstrip("/") + "/"):
+        raise ValueError("citation corpus must belong to the configured jurisdiction")
+
     _ORIGINALS["__vendor__"] = vendor
-    for name in _PATH_TOOLS:
+    _ORIGINALS["__config__"] = config
+    path_tools = _path_tool_names(vendor)
+    _ORIGINALS["__path_tools__"] = path_tools
+    for name in path_tools:
         if name in vendor.HANDLERS:
             original = vendor.HANDLERS[name]
             _ORIGINALS[name] = original
-            vendor.HANDLERS[name] = _wrap_path_tool(name, original, vendor)
-    if "find_provision" in vendor.HANDLERS:
-        original = vendor.HANDLERS["find_provision"]
-        _ORIGINALS["find_provision"] = original
-        vendor.HANDLERS["find_provision"] = _wrap_find(original, vendor)
+            vendor.HANDLERS[name] = _wrap_path_tool(name, original)
+    if hasattr(vendor, "path_arg"):
+        _ORIGINALS["path_arg"] = vendor.path_arg
+        vendor.path_arg = _wrap_path_arg(vendor.path_arg)
+    if hasattr(vendor, "_handle"):
+        _ORIGINALS["_handle"] = vendor._handle
+        vendor._handle = _wrap_handle(vendor._handle)
+    if hasattr(vendor, "tool_list"):
+        _ORIGINALS["tool_list"] = vendor.tool_list
+        vendor.tool_list = _wrap_tool_list(vendor.tool_list)
 
     vendor.HANDLERS["resolve_citation"] = _resolve_citation_tool
-    # TOOLS 是 tools/list 的描述源；新增工具必须同时登记，否则客户端看不到。
     if not any(row[0] == "resolve_citation" for row in vendor.TOOLS):
         vendor.TOOLS.append(
             (
                 "resolve_citation",
                 "Deterministically resolve a Chinese law name and article number "
-                "to real provision paths. Accepts 民法典第五百八十五条 or a pseudo "
-                "path; never guesses when ambiguous.",
+                "to real provision paths. Accepts 根据《民法典》第五百八十五条 or a "
+                "pseudo path; never guesses when ambiguous. Batch failures are per item.",
                 {
                     "citation": {"type": "string", "description": "One law citation"},
                     "citations": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "maxItems": 100,
-                        "description": "Several law citations",
+                        "maxItems": config.batch_limit,
+                        "description": f"Up to {config.batch_limit} law citations",
                     },
                 },
                 [],
@@ -259,4 +430,4 @@ def install(vendor: Any) -> None:
         )
         vendor.PROPERTIES["resolve_citation"] = ["citation", "citations"]
     _INSTALLED = vendor
-    logger.info("Chinese citation resolver installed")
+    logger.info("Chinese citation resolver installed: corpus=%s", config.corpus)

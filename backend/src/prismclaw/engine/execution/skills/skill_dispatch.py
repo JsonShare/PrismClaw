@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 from dataclasses import dataclass
@@ -9,12 +8,11 @@ from typing import TYPE_CHECKING, Any, cast
 from prismclaw.engine.compression.preservation import project_active_skill_invocation
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
 from prismclaw.engine.execution.capabilities.view import SkillView
-from prismclaw.engine.execution.checkpoint import (
-    InvokedSkillRecord,
-    RunSnapshot,
-)
+from prismclaw.engine.execution.checkpoint import RunSnapshot
+from prismclaw.engine.execution.skills.audit import record_skill_activation
 from prismclaw.engine.execution.skills.scope_activation import entry_for_manifest
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
+from prismclaw.engine.toolkit.registry.governance import normalize_skill_allowed_tools
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.data_types import TextBlock
@@ -25,11 +23,10 @@ from prismclaw.schema.agent.session import (
 )
 from prismclaw.schema.content.content_types import (
     RuntimeControlArtifact,
-    ToolContextModifier,
     ToolResult,
     ToolSkillExecutionStrategy,
 )
-from prismclaw.schema.services.skills import SkillInvocationState
+from prismclaw.schema.services.skills import SkillIdentity, SkillInvocationState
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
@@ -88,72 +85,31 @@ def _append_control_message_override(
 def _normalize_allowed_tool_names(
     registry: ToolRegistry,
     raw: list[str] | None,
+    *,
+    tool_ctx: ToolContext,
 ) -> list[str] | None:
     if raw is None:
         return None
-
-    registered = registry.names()
-    lower_map: dict[str, str] = {n.lower(): n for n in registered}
-
-    normalized: list[str] = []
-    dropped: list[str] = []
-
-    for item in raw:
-        tool = registry.get(item)
-        if tool is not None:
-            if tool.name not in normalized:
-                normalized.append(tool.name)
-            continue
-
-        lower_item = item.lower()
-        if lower_item in lower_map:
-            canonical = lower_map[lower_item]
-            if canonical not in normalized:
-                normalized.append(canonical)
-            logger.info(
-                "allowed_tools: case-insensitive match %r → %r",
-                item,
-                canonical,
-            )
-            continue
-
-        dropped.append(item)
-
-    if dropped:
-        logger.warning(
-            "allowed_tools: dropped unregistered names: %s",
-            ", ".join(dropped),
-        )
-
-    if not normalized:
-        logger.warning(
-            "allowed_tools: all names invalid, falling back to None (unrestricted)",
-        )
-        return None
-
-    return normalized
+    scope = tool_ctx.session_scope
+    owners = scope.tool_owners if scope is not None else None
+    return normalize_skill_allowed_tools(registry, raw, allowed_tool_owners=owners)
 
 
-def _rendered_skill_prompt_fragment(modifier: ToolContextModifier | None) -> str:
-    if modifier is None:
-        return ""
-    fragments: list[str] = []
-    for message in _coerce_appended_messages(modifier.append_messages):
-        if not isinstance(message, dict):
-            continue
-        content = message.get("content")
-        if isinstance(content, str) and content.strip():
-            fragments.append(content.strip())
-    return "\n\n".join(fragments)
-
-
-def _entry_for_skill_view(
+def _entry_for_invocation(
     catalog: RuntimeCatalog | None,
     view: SkillView,
     skill_name: str,
+    identity: SkillIdentity | None,
 ) -> SkillCatalogEntry | None:
     if catalog is None:
         return None
+    if identity is not None and identity.expert_name is not None:
+        if identity.qualified_name in view.surface.ambiguous_qualified_ids:
+            return None
+        qualified = view.surface.by_qualified_id.get(identity.qualified_name)
+        if qualified is None:
+            return None
+        return entry_for_manifest(catalog, qualified)
     manifest = view.surface.by_name.get(skill_name)
     if manifest is None:
         return None
@@ -165,10 +121,12 @@ def _record_invoked_skill_from_runtime_control(
     deps: AgentRunnerDeps,
     request: RunRequest,
     snapshot: RunSnapshot,
-    runtime_control: RuntimeControlArtifact | None,
+    result: ToolResult,
     skill_view: SkillView,
+    tool_ctx: ToolContext,
 ) -> None:
-    if runtime_control is None:
+    runtime_control = result.runtime_control
+    if result.is_error or runtime_control is None:
         return
     modifier = runtime_control.context_modifier
     plan = runtime_control.skill_execution_strategy
@@ -178,31 +136,45 @@ def _record_invoked_skill_from_runtime_control(
         skill_name = modifier.active_skill_name
     else:
         return
-    catalog_entry = _entry_for_skill_view(deps.capability_catalog, skill_view, skill_name)
-    instructions = catalog_entry.instructions if catalog_entry is not None else ""
-    snapshot.invoked_skill_state.skills[skill_name] = InvokedSkillRecord(
-        skill_name=skill_name,
-        skill_path=catalog_entry.location if catalog_entry is not None else "",
-        content_digest=hashlib.sha1(instructions.encode("utf-8")).hexdigest()[:16]
-        if instructions
-        else "",
-        rendered_prompt_fragment=_rendered_skill_prompt_fragment(modifier),
-        agent_id=request.agent_id,
-        invoked_at_epoch_ms=int(time.time() * 1000),
-        execution_mode=plan.execution_mode if plan is not None else "inline",
-        allowed_tools=(
-            list(plan.allowed_tools)
-            if plan is not None and isinstance(plan.allowed_tools, list)
-            else (
-                list(modifier.allowed_tools_override)
-                if modifier is not None and isinstance(modifier.allowed_tools_override, list)
-                else None
-            )
+    invocation = runtime_control.skill_invocation
+    identity = invocation.identity if invocation is not None else None
+    catalog_entry = _entry_for_invocation(
+        deps.capability_catalog, skill_view, skill_name, identity
+    )
+    if catalog_entry is not None:
+        identity = SkillIdentity.from_entry(catalog_entry)
+    if identity is None:
+        raise ValueError("skill runtime control is missing its invocation identity")
+    raw_allowed_tools = (
+        list(plan.allowed_tools)
+        if plan is not None and isinstance(plan.allowed_tools, list)
+        else (
+            list(modifier.allowed_tools_override)
+            if modifier is not None and isinstance(modifier.allowed_tools_override, list)
+            else None
+        )
+    )
+    allowed_tools = _normalize_allowed_tool_names(
+        deps.tools, raw_allowed_tools, tool_ctx=tool_ctx
+    )
+    record_skill_activation(
+        snapshot=snapshot,
+        identity=identity,
+        entry=catalog_entry,
+        append_messages=(
+            plan.append_messages
+            if plan is not None
+            else modifier.append_messages
+            if modifier is not None
+            else None
         ),
-        preload_skills=list(plan.preload_skills) if plan is not None else [],
+        agent_id=request.agent_id,
+        execution_mode=plan.execution_mode if plan is not None else "inline",
+        allowed_tools=allowed_tools,
         clear_after_terminal_result=(
             modifier.clear_after_terminal_result if modifier is not None else True
         ),
+        session_id=getattr(request, "session_id", ""),
     )
 
 
@@ -238,16 +210,6 @@ async def _dispatch_skill_execution_strategy_result(
             ),
             runtime_control=runtime_control,
         )
-    registry = getattr(subagent_tool, "registry", None)
-    if registry is None or not hasattr(registry, "register"):
-        return _skill_dispatch_error_result(
-            call_id=result.tool_call_id,
-            message=(
-                f"技能执行模式 '{plan.execution_mode}' 需要可写入的子代理注册表，"
-                "但当前运行时不提供该能力。"
-            ),
-            runtime_control=runtime_control,
-        )
     if not isinstance(plan.subagent_manifest, dict):
         return _skill_dispatch_error_result(
             call_id=result.tool_call_id,
@@ -263,21 +225,44 @@ async def _dispatch_skill_execution_strategy_result(
             message="技能执行计划中包含无效的子代理清单。",
             runtime_control=runtime_control,
         )
-    registry.register(manifest.name, manifest)
     task = ""
     invocation = runtime_control.skill_invocation if runtime_control is not None else None
     if invocation is not None:
         task = invocation.task_context.strip()
     if not task:
         task = f"执行技能 '{plan.skill_name}'。"
-    dispatch_args: dict[str, Any] = {
-        "_call_id": result.tool_call_id,
+    if invocation is None:
+        raise ValueError("skill dispatch is missing its invocation identity")
+    raw_allowed_tools = (
+        list(plan.allowed_tools) if isinstance(plan.allowed_tools, list) else None
+    )
+    allowed_tools = _normalize_allowed_tool_names(
+        deps.tools, raw_allowed_tools, tool_ctx=tool_ctx
+    )
+    skill_state = SkillInvocationState(
+        skill_name=plan.skill_name,
+        allowed_tools_override=allowed_tools,
+        is_active=True,
+        identities=[invocation.identity],
+        invocation_context="skill",
+    )
+    agent_config: dict[str, Any] = {
         "agent_name": manifest.name,
         "task": task,
     }
-    if invocation is not None and "context_snapshot" in invocation.args:
-        dispatch_args["context_snapshot"] = invocation.args.get("context_snapshot")
-    dispatched = await subagent_tool.execute(dispatch_args, tool_ctx)
+    if "context_snapshot" in invocation.args:
+        agent_config["context_snapshot"] = invocation.args.get("context_snapshot")
+    dispatch_args: dict[str, Any] = {
+        "_call_id": result.tool_call_id,
+        "agents": [agent_config],
+        "execution_mode": "sync",
+    }
+    dispatched = await subagent_tool.execute(
+        dispatch_args,
+        tool_ctx,
+        skill_invocation=skill_state.model_dump(mode="json"),
+        agent_manifest=manifest,
+    )
     merged_runtime_control = _merge_runtime_control(
         original=runtime_control,
         dispatched=dispatched.runtime_control,
@@ -347,41 +332,74 @@ def _apply_context_modifiers_from_results(
             deps=deps,
             request=request,
             snapshot=snapshot,
-            runtime_control=runtime_control,
+            result=result,
             skill_view=skill_view,
+            tool_ctx=tool_ctx,
         )
         modifier = runtime_control.context_modifier if runtime_control is not None else None
-        if modifier is None:
+        if result.is_error or modifier is None:
             continue
+        invocation = runtime_control.skill_invocation if runtime_control is not None else None
+        identity = invocation.identity if invocation is not None else None
+        catalog_entry = _entry_for_invocation(
+            deps.capability_catalog,
+            skill_view,
+            modifier.active_skill_name,
+            identity,
+        )
+        if catalog_entry is not None:
+            identity = SkillIdentity.from_entry(catalog_entry)
+        if identity is None:
+            raise ValueError("skill context modifier is missing its invocation identity")
         old_skill_name = resolved_state.skill_name if resolved_state is not None else None
-        if old_skill_name is not None and modifier.active_skill_name != old_skill_name:
+        old_identities = (
+            {identity for identity in resolved_state.identities}
+            if resolved_state is not None
+            else set()
+        )
+        new_identities = {identity}
+        activation_changed = old_identities != new_identities
+        already_active = identity in old_identities
+        new_skill_name = modifier.active_skill_name
+        old_display_name = old_skill_name
+        if (
+            old_skill_name == new_skill_name
+            and activation_changed
+            and resolved_state is not None
+        ):
+            old_display_name = ", ".join(
+                item.qualified_name for item in resolved_state.identities
+            )
+            if identity is not None:
+                new_skill_name = identity.qualified_name
+        if old_skill_name is not None and not already_active:
             logger.warning(
                 "skill_override old=%s new=%s",
-                old_skill_name,
-                modifier.active_skill_name,
+                old_display_name,
+                identity.qualified_name if identity is not None else modifier.active_skill_name,
             )
             switch_msg: ProjectionInputMessage = {
                 "role": "user",
                 "content": (
-                    f"[已从技能“{old_skill_name}”切换到技能“{modifier.active_skill_name}”。"
+                    f"[已从技能“{old_display_name}”切换到技能“{new_skill_name}”。"
                     "此前技能的约束不再生效。]"
                 ),
             }
             updated_messages = _append_control_message_override(updated_messages, switch_msg)
-        catalog_entry = _entry_for_skill_view(
-            deps.capability_catalog, skill_view, modifier.active_skill_name
-        )
-        expert_name = (
-            getattr(catalog_entry, "expert_name", None) if catalog_entry is not None else None
+        plan = runtime_control.skill_execution_strategy
+        raw_allowed_tools = (
+            list(plan.allowed_tools)
+            if plan is not None and isinstance(plan.allowed_tools, list)
+            else modifier.allowed_tools_override
         )
         resolved_state = SkillInvocationState(
             skill_name=modifier.active_skill_name,
             allowed_tools_override=_normalize_allowed_tool_names(
-                deps.tools, modifier.allowed_tools_override
+                deps.tools, raw_allowed_tools, tool_ctx=tool_ctx
             ),
             is_active=True,
             clear_after_terminal_result=modifier.clear_after_terminal_result,
-            expert_name=expert_name,
+            identities=[identity],
             invocation_context=modifier.invocation_context,
         )
         injected_texts: list[str] = []
@@ -392,13 +410,13 @@ def _apply_context_modifiers_from_results(
                 injected_texts.append(content_value)
         # 只在技能实际变化（激活/切换）时记录 context 注入 —— 同技能的
         # 重复断言不产生新上下文，避免每工具结果刷一条 context cell
-        if old_skill_name != modifier.active_skill_name:
+        if activation_changed:
             content = "\n\n".join(injected_texts)
             injections.append(
                 ContextInjection(
-                    skill_name=modifier.active_skill_name,
+                    skill_name=new_skill_name,
                     content=content,
-                    entry_id=(f"skill_{modifier.active_skill_name}_{int(time.time() * 1000)}"),
+                    entry_id=f"skill_{identity.qualified_name}_{time.time_ns()}",
                 )
             )
     project_active_skill_invocation(

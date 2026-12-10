@@ -260,7 +260,7 @@ async def list_workspaces(
 def _categorize_ext(ext: str) -> str:
     """Map a file extension to a coarse category used by the outbox view."""
     e = (ext or "").strip().lower().lstrip(".")
-    docs = {"doc", "docx", "pdf", "md", "txt", "rtf"}
+    docs = {"doc", "docx", "pdf", "md", "txt", "rtf", "pdoc"}
     sheets = {"xls", "xlsx", "csv", "tsv"}
     slides = {"ppt", "pptx", "key"}
     images = {"png", "jpg", "jpeg", "gif", "svg", "webp"}

@@ -1,6 +1,6 @@
 ---
 name: playbook-monitor
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 剧本监控 Agent

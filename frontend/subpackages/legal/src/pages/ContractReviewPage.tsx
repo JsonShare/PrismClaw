@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { submitHandoff } from '@/domains/handoff'
 import { requestConversationOpen } from '@/domains/conversation-nav'
 import {
-  CONTRACT_REVIEW_EXPERT_ID,
-  CONTRACT_REVIEW_SKILL_ID,
+  contractReviewRoute,
   CONTRACT_TYPE_GROUPS,
   STANCE_LABEL,
   STANCE_OPTIONS,
@@ -44,7 +43,7 @@ const BLOCK_REASON: Record<SourceKind, string> = {
  * 域不落盘：文件模式交原始 `File`，文本模式把粘贴内容物化为 `粘贴合同.md` 的 `File`，
  * 两者复用 `files` 通道，由核心上传到会话绑定的工作区（见 domain-package-template.md §5.6.1）。
  * 输入源不存 mimeType / 服务端 path，不新增 handoff 字段。
- * 交付物与 audit job 契约见 `legal/docs/合同审查最终交付物_完整实现方案.md`。
+ * 交付物与 audit job 契约见 `legal/docs/02-合同审查.md`。
  */
 export function ContractReviewPage() {
   const [form, setForm] = useState<ReviewForm>(() => ({
@@ -138,12 +137,13 @@ export function ContractReviewPage() {
       ? selected.file
       : new File([selected.text], selected.name, { type: 'text/markdown' })
 
+    const route = contractReviewRoute(form.contractType)
     const result = submitHandoff({
       domainKey: 'legal',
       text: buildReviewText(form, { kind: selected.kind, name: selected.name }),
       files: [handoffFile],
-      expertId: CONTRACT_REVIEW_EXPERT_ID,
-      skillIds: [CONTRACT_REVIEW_SKILL_ID],
+      expertId: route.expertId,
+      skillIds: route.skillIds,
       autoSend: true,
       onComplete: (completion) => {
         if (completion.status !== 'committed') return

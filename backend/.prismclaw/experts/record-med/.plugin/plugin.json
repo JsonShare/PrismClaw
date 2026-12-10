@@ -1,12 +1,14 @@
 {
   "name": "record-med",
   "version": "1.0.0",
-  "description": "Turns case materials into a single self-contained panoramic medical record HTML page with overview, timeline and trend views.",
+  "description": "Turns case materials into a traceable panoramic record, structured facts and source-bound medical record drafts, including timeline and trend views.",
   "agents": [
     "./agents/record-med.md"
   ],
   "skills": [
-    "./skills/panoramic-record-html"
+    "./skills/panoramic-record-html",
+    "./skills/record-fact-extract",
+    "./skills/record-document-draft"
   ],
   "expertType": "agent",
   "agentName": "record-med",
@@ -15,12 +17,12 @@
     "zh": "智能病历专家"
   },
   "profession": {
-    "zh": "病历整理与全景页生成",
+    "zh": "病历整理与文书草稿",
     "en": "Medical Record Structuring"
   },
   "displayDescription": {
-    "zh": "把出院记录、化验单、影像与病理报告整理成单页全景病历 HTML，事实可溯源、冲突并列、缺失标待确认。",
-    "en": "Turns discharge notes, lab sheets, imaging and pathology reports into a single panoramic record page; facts traceable, conflicts kept side by side, gaps marked unconfirmed."
+    "zh": "整理多批病历，生成可溯源全景病历、结构化字段和事实性文书草稿；冲突并列，缺项待确认。",
+    "en": "Organizes case materials into a traceable panoramic record, structured fields and factual record drafts; conflicts stay visible and gaps remain unconfirmed."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "clinical",
@@ -48,12 +50,8 @@
       "en": "Build a reverse-chronological timeline from these imaging and pathology reports."
     },
     {
-      "zh": "整理成 MDT 投屏用的病历页，冲突项并列保留。",
-      "en": "Prepare a record page for MDT projection, keeping conflicting statements side by side."
-    },
-    {
-      "zh": "只有一份 CT 或化验单，帮我整理成结构化检查报告页。",
-      "en": "I only have a single CT or lab report — turn it into a structured report page."
+      "zh": "按这些病历写出院小结草稿，只使用原文事实，缺项标待确认。",
+      "en": "Draft a discharge summary from these records, using only source facts and marking gaps for confirmation."
     }
   ],
   "license": "Apache-2.0",

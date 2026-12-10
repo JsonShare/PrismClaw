@@ -27,6 +27,7 @@ import json
 import logging
 import os
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -97,10 +98,21 @@ def _cut_utf8_safe(data: bytes, max_bytes: int) -> tuple[bytes, str]:
 # ── HMAC 签名 ──────────────────────────────────────────────────────────
 
 
-def _sign_payload(body: bytes, secret: str, key_version: str) -> str:
-    """HMAC-SHA256 签名，格式：v{key_version}:sha256-hmac-body"""
-    sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return f"v{key_version}:{sig}"
+def _sign_payload(
+    body: bytes,
+    secret: str,
+    key_version: str,
+    *,
+    method: str = "POST",
+    path: str = "/",
+    query: str = "",
+) -> str:
+    """签名 method/path/raw query/body，防止 GET 与 kill query 被篡改。"""
+    canonical = "\n".join((
+        method.upper(), path, query, hashlib.sha256(body).hexdigest()
+    )).encode()
+    sig = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
+    return f"v2:{key_version}:{sig}"
 
 
 def _response_object(resp: httpx.Response) -> dict[str, Any]:
@@ -193,8 +205,15 @@ class WorkspaceRuntimeClient:
         if self._client and not self._client.is_closed:
             await self._client.aclose()
 
-    def _sign(self, body: bytes) -> str:
-        return _sign_payload(body, self._hmac_secret, self._hmac_key_version)
+    def _sign(self, body: bytes, *, method: str, path: str, query: str) -> str:
+        return _sign_payload(
+            body,
+            self._hmac_secret,
+            self._hmac_key_version,
+            method=method,
+            path=path,
+            query=query,
+        )
 
     async def _post(
         self,
@@ -210,7 +229,8 @@ class WorkspaceRuntimeClient:
         """
         client = await self._ensure_client(template_id)
         body = json.dumps(payload).encode()
-        signature = self._sign(body)
+        path, _, query = endpoint.partition("?")
+        signature = self._sign(body, method="POST", path=path, query=query)
         resp = await client.post(
             endpoint,
             content=body,
@@ -235,7 +255,8 @@ class WorkspaceRuntimeClient:
         GET 无请求体，HMAC 以空字节签名（服务端中间件对 GET 取空 body 校验）。
         """
         client = await self._ensure_client(template_id)
-        signature = self._sign(b"")
+        path, _, query = endpoint.partition("?")
+        signature = self._sign(b"", method="GET", path=path, query=query)
         resp = await client.get(
             endpoint,
             headers={
@@ -261,11 +282,14 @@ class WorkspaceRuntimeClient:
         workspace_id: str | None = None,
         workspace_root: str | None = None,
         workspace_tag: object | None = None,
+        session_id: str = "",
+        run_id: str = "",
+        tool_call_id: str = "",
     ) -> CommandResult | dict[str, Any]:
         """在容器内执行 bash 命令。
 
         返回 ``CommandResult``（同步完成）或 detached dict
-        （超时 detach 为后台任务：``{"detached": True, "job_id": pid, "pid": pid}``）。
+        （超时 detach 为后台任务：``{"detached": True, "job_id": str}``）。
         """
         soft = soft_timeout if soft_timeout is not None else (timeout_seconds or 30)
         payload: dict[str, Any] = {
@@ -279,6 +303,11 @@ class WorkspaceRuntimeClient:
         if tag_payload is not None:
             payload["workspace_tag"] = tag_payload
         _with_root(payload, workspace_root)
+        payload.update({
+            "session_id": session_id,
+            "run_id": run_id,
+            "tool_call_id": tool_call_id,
+        })
 
         data = await self._post(
             "/bash", payload, template_id=template_id, workspace_id=workspace_id
@@ -709,12 +738,21 @@ class WorkspaceRuntimeClient:
 
     async def list_jobs(
         self,
+        *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> list[dict[str, Any]]:
-        """列出工作区后台任务。"""
-        data = await self._get("/bash/jobs", template_id=template_id)
+        """列出当前 workspace/run/session 的后台任务。"""
+        params = (
+            f"?workspace_root={quote(workspace_root)}&run_id={quote(run_id)}"
+            f"&session_id={quote(session_id)}"
+        )
+        data = await self._get(
+            f"/bash/jobs{params}", template_id=template_id, workspace_id=workspace_id
+        )
         jobs = data.get("jobs")
         if not isinstance(jobs, list):
             return []
@@ -722,15 +760,26 @@ class WorkspaceRuntimeClient:
 
     async def job_status(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+        ack: bool = False,
     ) -> dict[str, Any] | None:
-        """查询后台任务状态；不存在返回 None。"""
+        """查询当前 run 的后台任务状态；不存在或越界返回 None。"""
+        params = (
+            f"?workspace_root={quote(workspace_root)}&run_id={quote(run_id)}"
+            f"&session_id={quote(session_id)}&ack={'true' if ack else 'false'}"
+        )
         try:
-            return await self._get(f"/bash/jobs/{pid}", template_id=template_id)
+            return await self._get(
+                f"/bash/jobs/{quote(job_id, safe='')}{params}",
+                template_id=template_id,
+                workspace_id=workspace_id,
+            )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 404:
                 return None
@@ -738,12 +787,23 @@ class WorkspaceRuntimeClient:
 
     async def job_kill(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> bool:
-        """杀掉后台任务，成功返回 True。"""
-        data = await self._post(f"/bash/jobs/{pid}/kill", {}, template_id=template_id)
+        """终止当前 run 的后台任务，成功返回 True。"""
+        params = (
+            f"?workspace_root={quote(workspace_root)}&run_id={quote(run_id)}"
+            f"&session_id={quote(session_id)}"
+        )
+        data = await self._post(
+            f"/bash/jobs/{quote(job_id, safe='')}/kill{params}",
+            {},
+            template_id=template_id,
+            workspace_id=workspace_id,
+        )
         return bool(data.get("killed", False))

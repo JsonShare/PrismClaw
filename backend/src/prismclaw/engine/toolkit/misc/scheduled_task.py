@@ -399,6 +399,7 @@ class ScheduledTaskTool:
             user_id=task.user_id,
             workspace_id=task.workspace_id,
             fired_at=now,
+            expert_id=task.expert_id,
         )
         try:
             await dispatch.enqueue(job)

@@ -78,7 +78,6 @@ def _manifest(name: str = "researcher") -> SimpleNamespace:
         model="test-model",
         max_turns=1,
         timeout_seconds=1.0,
-        declared_invoke_sequence=[],
     )
 
 
@@ -462,7 +461,7 @@ class _Catalog:
     def count_agent_entries(self) -> int:
         return 1
 
-    def get_agent_entry(self, name: str):
+    def get_agent_entry(self, name: str, *, expert_name: str | None = None):
         if name != "researcher":
             return None
         return SimpleNamespace(manifest=_manifest(), expert_name=None)

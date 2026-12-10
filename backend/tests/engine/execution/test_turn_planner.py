@@ -184,6 +184,52 @@ def test_discovered_tools_and_subagent_depth_reach_governance(monkeypatch) -> No
     assert seen["discovered_tools"] == turn_state.discovered_tool_names()
 
 
+def test_tool_discovery_records_are_idempotent() -> None:
+    turn_state = TurnState()
+    record = {
+        "canonical_name": "bash",
+        "query": "shell",
+        "discovered_via": "tool_search",
+    }
+
+    turn_state.discovered_tool_ledger.add_records([record])
+    turn_state.discovered_tool_ledger.add_records([record])
+
+    assert turn_state.discovered_tool_names() == {"bash"}
+    assert len(turn_state.discovered_tool_ledger.records) == 1
+
+
+def test_discovery_merge_ignores_failed_results_and_is_idempotent() -> None:
+    from prismclaw.engine.state.turn_state import record_tool_discoveries
+    from prismclaw.schema.agent.data_types import TextBlock
+    from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
+
+    turn_state = TurnState()
+    delta = StateDeltaArtifact(
+        delta_type="tool_discoveries",
+        tool_discoveries=[
+            {"canonical_name": "bash", "discovered_via": "tool_search"}
+        ],
+    )
+
+    def result(*, is_error: bool) -> ToolResult:
+        return ToolResult(
+            tool_call_id="call-1",
+            content=[TextBlock(text="ok")],
+            is_error=is_error,
+            state_delta=delta,
+        )
+
+    record_tool_discoveries(turn_state, [result(is_error=True)])
+    assert turn_state.discovered_tool_names() == set()
+
+    record_tool_discoveries(
+        turn_state, [result(is_error=False), result(is_error=False)]
+    )
+    assert turn_state.discovered_tool_names() == {"bash"}
+    assert len(turn_state.discovered_tool_ledger.records) == 1
+
+
 def test_same_input_same_plan() -> None:
     planner = TurnPlanner()
     deps = _deps(_registry("read", "tool_search"))

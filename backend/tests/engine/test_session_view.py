@@ -48,6 +48,7 @@ from prismclaw.schema.agent.session import (
 )
 from prismclaw.schema.services.skills import (
     SkillExecutionStrategy,
+    SkillIdentity,
     SkillInvocation,
     SkillInvocationState,
     SkillManifest,
@@ -406,11 +407,12 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     )
     no_expert_view = build_session_scope(_header("plain"), _catalog(builtin, states))
 
-    assert len(agent_view.tool_surface.active) == 14
-    assert len(agent_view.tool_surface.deferred) == 14
-    assert len(agent_view.tool_surface.member) == 14
-    assert len(team_view.tool_surface.active) == 16
-    assert len(team_view.tool_surface.deferred) == 18
+    assert len(agent_view.tool_surface.active) == 15
+    assert len(agent_view.tool_surface.deferred) == 15
+    assert len(agent_view.tool_surface.member) == 15
+    assert len(team_view.tool_surface.active) == 17
+    assert len(team_view.tool_surface.deferred) == 19
+    assert "submit_review_findings" in agent_view.tool_surface.member
     assert {"sub_agent", "subagent_control"} <= team_view.tool_surface.active
     assert not {"team_create", "team_delete"} & team_view.tool_surface.active
     assert {"team_create", "team_delete"} <= team_view.tool_surface.deferred
@@ -425,7 +427,7 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     assert no_expert_view.tool_surface.allows("web_fetch")
 
 
-def test_skill_scope_unions_enabled_packages_and_explicit_selections(
+def test_skill_scope_with_expert_rejects_external_selections(
     tmp_path: Path,
 ) -> None:
     research = _expert(
@@ -469,7 +471,13 @@ def test_skill_scope_unions_enabled_packages_and_explicit_selections(
 
     view = build_session_scope(header, _catalog(builtin, states))
 
-    assert view.tool_owners == frozenset({"research", "writer", "other"})
+    assert view.kind == "rejected"
+    assert view.reject is not None
+    assert view.reject.code == ExpertErrorCode.EXTERNAL_SKILLS_CONFLICT
+    assert view.expert is None
+    assert view.tool_owners == frozenset()
+    assert view.tool_surface.restricted is True
+    assert view.tool_surface.active == frozenset()
 
 
 def test_skill_scope_without_expert_includes_only_enabled_selections(
@@ -586,14 +594,12 @@ def test_activate_skill_uses_the_entry_selected_by_skill_view(
         invocation: SkillInvocation,
         *,
         workspace_path: Path,
-        parent_active_state: SkillInvocationState | None = None,
         resolved_entry: SkillCatalogEntry | None = None,
         skill_view: SkillView | None = None,
     ) -> SkillExecutionStrategy:
         plan = build_skill_execution(
             invocation,
             workspace_path=workspace_path,
-            parent_active_state=parent_active_state,
             resolved_entry=resolved_entry,
             skill_view=skill_view,
         )
@@ -604,7 +610,7 @@ def test_activate_skill_uses_the_entry_selected_by_skill_view(
     active_state = SkillInvocationState(
         skill_name="workflow",
         is_active=True,
-        expert_name="writer",
+        identities=[SkillIdentity(name="workflow", expert_name="writer")],
     )
     context = ToolContext(
         workspace_id="workspace",
@@ -629,8 +635,7 @@ def test_activate_skill_uses_the_entry_selected_by_skill_view(
     assert len(plans) == 1
     plan = plans[0]
     assert plan.invocation_state is not None
-    assert plan.invocation_state.expert_name == "writer"
-    assert plan.expert_name == "writer"
+    assert [identity.expert_name for identity in plan.invocation_state.identities] == ["writer"]
     assert result.runtime_control is not None
     modifier = result.runtime_control.context_modifier
     assert modifier is not None
@@ -685,7 +690,7 @@ async def _selection_store(header: SessionHeader) -> FakeRedisSessionStore:
 
 
 @pytest.mark.parametrize("expert_id", [None, "writer"])
-async def test_skill_selection_writes_only_selected_ids_and_expands_scope_across_packages(
+async def test_skill_selection_persists_ids_but_runtime_scope_enforces_expert_boundary(
     tmp_path: Path, expert_id: str | None
 ) -> None:
     research = _expert(tmp_path, "research", skills=("base", "selected"))
@@ -727,8 +732,14 @@ async def test_skill_selection_writes_only_selected_ids_and_expands_scope_across
     assert header_events[0].data["header"] == {"selected_skill_ids": expected}
 
     view = build_session_scope(persisted.header, _catalog(builtin, states))
-    expected_owners = {"other", "research"} | ({expert_id} if expert_id else set())
-    assert view.tool_owners == frozenset(expected_owners)
+    if expert_id:
+        assert view.kind == "rejected"
+        assert view.reject is not None
+        assert view.reject.code == ExpertErrorCode.EXTERNAL_SKILLS_CONFLICT
+        assert view.tool_owners == frozenset()
+    else:
+        assert view.kind == "none"
+        assert view.tool_owners == frozenset({"other", "research"})
 
 
 @pytest.mark.parametrize(

@@ -52,6 +52,7 @@ from prismclaw.engine.subagent.core._result_types import SettledSubagentToolSurf
 from prismclaw.engine.subagent.core.run_context import SubagentRunInterruptedError
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.content.streaming import ErrorEvent
+from prismclaw.schema.llm.errors import LLMError, LLMErrorCode
 from prismclaw.schema.llm.request import PackedLLMRequest
 from prismclaw.schema.llm.types import LLMResponse
 
@@ -69,6 +70,8 @@ _OUTCOME_BY_CAUSE = {
     "aborted": "aborted",
     "timeout": "timeout",
     "blocked": "failed",
+    "delivery_incomplete": "delivery_incomplete",
+    "handoff_rejected": "handoff_rejected",
 }
 _TERMINAL_STATUS = {
     "success": "completed",
@@ -106,8 +109,14 @@ async def run_subagent_turn_loop(
     deadline = (loop_started_at + budget.max_seconds) if budget.max_seconds is not None else None
     # 骨架终止原因与末轮计数：cause 由 should_continue / stream_llm 入口写入
     end: dict[str, Any] = {"cause": None, "turns": 0, "llm_turn": None}
+    finalization_attempted = False
+    delivery_correction_attempted = False
 
     state = RunLoopState(tool_ctx=sub_ctx)
+    # 子代理循环独立维护语义进展；不与父级共享历史工具指纹。
+    from prismclaw.engine.state.tool_loop_state import ToolLoopState
+
+    progress_state = ToolLoopState()
 
     def _budget_decision(phase: BudgetPhase) -> BudgetDecision:
         return policy.evaluate(
@@ -117,11 +126,14 @@ async def run_subagent_turn_loop(
         )
 
     async def prepare_next_turn(s: RunLoopState) -> None:
-        if run_context is None:
-            return
-        s.pending_messages.extend(await run_context.collect_pending_messages())
+        nonlocal tool_schemas
+        settled = instance._settle_tool_surface(sub_ctx=sub_ctx)
+        tool_schemas = instance._tools.list_for_llm(settled.visible_tool_names)
+        if run_context is not None:
+            s.pending_messages.extend(await run_context.collect_pending_messages())
 
     async def stream_llm(s: RunLoopState) -> AsyncIterator[None]:
+        nonlocal finalization_attempted
         # 轮顶终局检查：abort 与墙钟都在 LLM 调用之前
         if sub_ctx.abort.is_set():
             end["cause"], end["turns"] = "aborted", s.iteration
@@ -187,6 +199,25 @@ async def run_subagent_turn_loop(
         request_system = system_prompt
         for _d in _render_directives(_decision, audience=DirectiveAudience.CALLER):
             request_system = f"{request_system}\n\n{_d.text}"
+        # 与主循环一致：last_turn 不再提供工具，避免模型在收尾轮继续派活；
+        # 工具调用即使已生成，也会在 execute_tools 的硬截止检查处被拦截。
+        request_tools = [] if _decision.freeze_tools else tool_schemas
+        remaining_hard = deadline - time.monotonic() if deadline is not None else None
+        call_cap = _decision.per_call_cap_s or 0.0
+        wait_s = remaining_hard
+        if call_cap > 0:
+            wait_s = min(wait_s, call_cap) if wait_s is not None else call_cap
+        logger.info(
+            "llm_request_budget session_id=%s subagent=%s turn=%d "
+            "remaining_hard_s=%s call_cap_s=%s freeze_tools=%s",
+            sub_ctx.session_id,
+            manifest.name,
+            turn_no,
+            None if remaining_hard is None else round(remaining_hard, 3),
+            round(call_cap, 3),
+            _decision.freeze_tools,
+        )
+        request_timeout_s = max(wait_s, 0.001) if wait_s is not None else None
         try:
             response = await asyncio.wait_for(
                 instance._llm.complete(
@@ -195,14 +226,17 @@ async def run_subagent_turn_loop(
                         system=request_system,
                         context_payload=None,
                         cache_strategy={},
+                        timeout_s=request_timeout_s,
                     ),
                     model=model,
-                    tools=tool_schemas,
+                    tools=request_tools,
                     abort_event=sub_ctx.abort,
                 ),
-                timeout=(max(deadline - time.monotonic(), 0.001) if deadline is not None else None),
+                timeout=request_timeout_s,
             )
-        except TimeoutError:
+        except (TimeoutError, LLMError) as exc:
+            if isinstance(exc, LLMError) and exc.code != LLMErrorCode.TIMEOUT:
+                raise
             logger.info(
                 "llm_request_end session_id=%s subagent=%s turn=%d status=timeout duration_ms=%d",
                 sub_ctx.session_id,
@@ -210,6 +244,69 @@ async def run_subagent_turn_loop(
                 s.iteration + 1,
                 int((time.monotonic() - _t0) * 1000),
             )
+            remaining = deadline - time.monotonic() if deadline is not None else None
+            if (
+                not finalization_attempted
+                and remaining is not None
+                and remaining >= 1.0
+            ):
+                finalization_attempted = True
+                logger.warning(
+                    "AgentInstance '%s' LLM call hit its cap; attempting one short finalization.",
+                    manifest.name,
+                )
+                final_system = (
+                    f"{system_prompt}\n\n<system_directive scope=\"finalization\">\n"
+                    "上一次生成已超时。现在只输出一个简短 JSON envelope：summary、status、"
+                    "stage、execution、open_questions、artifact_refs 和已有 handoff 关键字段。"
+                    "不要调用工具，不要复制长表格或完整矩阵；完整内容只引用已写入的 outbox。"
+                    "</system_directive>"
+                )
+                try:
+                    response = await asyncio.wait_for(
+                        instance._llm.complete(
+                            request=PackedLLMRequest(
+                                messages=messages,
+                                system=final_system,
+                                context_payload=None,
+                                cache_strategy={},
+                                timeout_s=remaining,
+                                max_output_tokens=1600,
+                            ),
+                            model=model,
+                            tools=[],
+                            abort_event=sub_ctx.abort,
+                        ),
+                        timeout=remaining,
+                    )
+                except (TimeoutError, LLMError) as exc:
+                    if isinstance(exc, LLMError) and exc.code != LLMErrorCode.TIMEOUT:
+                        raise
+                    response = None
+                assistant_text = (
+                    (getattr(response, "text", "") or "") if response is not None else ""
+                )
+                finish_reason = getattr(response, "finish_reason", None)
+                if finish_reason == "length":
+                    logger.warning(
+                        "AgentInstance '%s' short finalization was truncated at output cap.",
+                        manifest.name,
+                    )
+                if assistant_text.strip() and finish_reason != "length":
+                    messages.append({"role": "assistant", "content": assistant_text})
+                    usage = getattr(response, "usage", None)
+                    if usage is not None:
+                        s.ledger.total_input_tokens += int(
+                            getattr(usage, "input_tokens", 0) or 0
+                        )
+                        s.ledger.total_output_tokens += int(
+                            getattr(usage, "output_tokens", 0) or 0
+                        )
+                    # 交给 preflight 的无工具响应路径正常结束；不能在这里
+                    # 直接 return，否则 run_loop 会把 response=None 带入下一轮。
+                    s.llm_response = response
+                    end["llm_turn"] = s.iteration + 1
+                    return
             logger.warning(
                 "AgentInstance '%s' timed out waiting for LLM response.",
                 manifest.name,
@@ -329,7 +426,64 @@ async def run_subagent_turn_loop(
                     "content": tool_result_to_llm_content(result),
                 }
             )
+        raw_turn_state = sub_ctx.turn_state
+        if raw_turn_state is not None:
+            from prismclaw.engine.state.turn_state import TurnState
+
+            turn_state = (
+                raw_turn_state
+                if isinstance(raw_turn_state, TurnState)
+                else TurnState.model_validate(raw_turn_state)
+            )
+            from prismclaw.engine.state.turn_state import record_tool_discoveries
+
+            record_tool_discoveries(turn_state, tool_results)
+            sub_ctx.turn_state = turn_state
         s.last_tool_results = list(tool_results)
+        from prismclaw.engine.execution.dispatch.call_handling import (
+            observe_progress_turn,
+            parse_tool_calls,
+        )
+
+        parsed_calls = parse_tool_calls(tool_calls)
+        from prismclaw.engine.execution.loop._loop_helpers import (
+            compute_result_fingerprint,
+        )
+
+        original_fingerprints = {
+            str(getattr(result, "tool_call_id", "") or ""): compute_result_fingerprint(result)
+            for result in tool_results
+        }
+        progress_guidance = observe_progress_turn(
+            progress_state,
+            calls=parsed_calls,
+            results=tool_results,
+            original_fingerprints=original_fingerprints,
+        )
+        if progress_guidance:
+            messages.append({"role": "user", "content": progress_guidance})
+        from prismclaw.engine.execution.control.evidence import (
+            source_evidence_for_tool_result,
+        )
+
+        calls_by_id = {call.call_id: call for call in parsed_calls}
+        for result in tool_results:
+            call = calls_by_id.get(getattr(result, "tool_call_id", ""))
+            if call is None:
+                continue
+            evidence_items = source_evidence_for_tool_result(
+                call,
+                result,
+                child_run_id=sub_ctx.subagent_run_id,
+                child_session_id=sub_ctx.session_id,
+            )
+            sub_ctx.source_evidence.extend(
+                item.model_dump(mode="json") for item in evidence_items
+            )
+        # A run may execute many retrieval calls; retain a bounded projection
+        # while preserving first-seen order for audit.
+        if len(sub_ctx.source_evidence) > 100:
+            sub_ctx.source_evidence = sub_ctx.source_evidence[-100:]
         return
         yield  # pragma: no cover
 
@@ -339,12 +493,61 @@ async def run_subagent_turn_loop(
         *,
         event: LoopEvent,
     ) -> Decision:
+        nonlocal delivery_correction_attempted
         if end["cause"] is not None:
             # 终局已定（如 dispatch 前墙钟超时），post 相位不得覆盖
             return Decision("TERMINATE", "subagent_terminal_pre_set")
         if event.site == "preflight":
             tool_calls = list(getattr(response, "tool_calls", None) or [])
             if not tool_calls:
+                submission = sub_ctx.handoff_submission_state or {}
+                if submission.get("terminal") == "rejected":
+                    end["cause"], end["turns"] = "handoff_rejected", s.iteration + 1
+                    return Decision("TERMINATE", "subagent_handoff_rejected")
+                if sub_ctx.handoff_submission_required and not submission.get("accepted"):
+                    budget_decision = _budget_decision(BudgetPhase.DECIDE)
+                    can_correct = (
+                        not delivery_correction_attempted
+                        and not budget_decision.should_stop
+                        and not budget_decision.last_turn
+                    )
+                    if can_correct:
+                        delivery_correction_attempted = True
+                        called_tools = {
+                            str(call.get("name") or "")
+                            for message in messages
+                            if isinstance(message, dict)
+                            for call in (message.get("tool_calls") or [])
+                            if isinstance(call, dict)
+                        }
+                        evidence_note = (
+                            "本执行记录中没有任何工具调用；"
+                            "不得声称已读取文件、检索或写入 artifact。"
+                            if not called_tools
+                            else (
+                                "本执行已调用工具："
+                                f"{', '.join(sorted(called_tools))}；"
+                                "但没有有效 handoff 提交。"
+                            )
+                        )
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    "<system_directive scope=\"delivery_correction\">\n"
+                                    f"{evidence_note}\n"
+                                    "现在只做必要的最小补证：先实际读取任务指定材料；"
+                                    "如需声称写入文件，必须先成功调用写入工具。"
+                                    "然后调用 submit_handoff，不要在最终文本重复 JSON。"
+                                    "无法完成的事项如实写入 missing/partial_reason，"
+                                    "不得编造已执行。"
+                                    "</system_directive>"
+                                ),
+                            }
+                        )
+                        return Decision("RESTART", "subagent_handoff_delivery_correction")
+                    end["cause"], end["turns"] = "delivery_incomplete", s.iteration + 1
+                    return Decision("TERMINATE", "subagent_handoff_not_submitted")
                 # 自然完成（thinking 已在 stream_llm 发出）
                 end["cause"], end["turns"] = "natural", s.iteration + 1
                 return Decision("COMPLETE", "subagent_natural")
@@ -354,8 +557,21 @@ async def run_subagent_turn_loop(
             end["cause"], end["turns"] = "blocked", s.iteration
             return Decision("TERMINATE", "subagent_blocked")
         # site == "post"
+        submission = sub_ctx.handoff_submission_state or {}
+        if submission.get("terminal") == "rejected":
+            end["cause"], end["turns"] = "handoff_rejected", s.iteration + 1
+            return Decision("TERMINATE", "subagent_handoff_rejected")
         if sub_ctx.should_break_after_results:
-            end["cause"], end["turns"] = "break_flag", s.iteration + 1
+            # 开启提交协议的成员只有 accepted submission 才能以 break_flag
+            # 提前完成；其他工具或未开启成员保持原有语义。
+            delivery_ok = (
+                submission.get("accepted")
+                or not sub_ctx.handoff_submission_required
+            )
+            end["cause"], end["turns"] = (
+                ("break_flag" if delivery_ok else "handoff_rejected"),
+                s.iteration + 1,
+            )
             return Decision("COMPLETE", "subagent_break_flag")
         # 轮次/墙钟预算统一由 BudgetPolicy 裁决（DECIDE 相位 = 轮底）。
         _decision = _budget_decision(BudgetPhase.DECIDE)

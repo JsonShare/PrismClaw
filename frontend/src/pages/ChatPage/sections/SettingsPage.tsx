@@ -11,8 +11,16 @@ import {
   Moon,
 } from 'lucide-react'
 import type { Theme } from '../../../types'
-import { type ChatWidth, CHAT_WIDTH_MIN, CHAT_WIDTH_MAX } from '../../../stores/ui'
+import {
+  type ChatWidth,
+  type ChatFont,
+  type ChatFontSize,
+  CHAT_WIDTHS,
+  CHAT_FONTS,
+  CHAT_FONT_SIZES,
+} from '../../../stores/ui'
 import { HairlineDivider } from '../../../components/ui/HairlineDivider'
+import { SettingSelectRow } from '../../../components/ui/SettingSelectRow'
 
 export type SettingsPageProps = {
   /** 是否显示 */
@@ -34,6 +42,12 @@ export type SettingsPageProps = {
   /** 对话宽度 */
   chatWidth: ChatWidth
   onChangeChatWidth: (w: ChatWidth) => void
+  /** 对话字体 */
+  chatFont: ChatFont
+  onChangeChatFont: (font: ChatFont) => void
+  /** 对话字号 */
+  chatFontSize: ChatFontSize
+  onChangeChatFontSize: (size: ChatFontSize) => void
 
   /** 主题 */
   theme: Theme
@@ -73,6 +87,10 @@ export function SettingsPage({
   notificationPermission,
   chatWidth,
   onChangeChatWidth,
+  chatFont,
+  onChangeChatFont,
+  chatFontSize,
+  onChangeChatFontSize,
   theme,
   onChangeTheme,
 }: SettingsPageProps) {
@@ -202,36 +220,38 @@ export function SettingsPage({
           <div className="space-y-6">
             <div className="text-[length:var(--fs-lg)] font-semibold text-[var(--c-text)]">偏好设置</div>
             <div className="rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)] overflow-hidden">
-              <div className="px-5 py-4 flex items-center justify-between gap-5">
-                <div className="min-w-0">
-                  <div className="text-[length:var(--fs-md)] font-semibold text-[var(--c-text)]">对话宽度</div>
-                  <div className="mt-1 text-[length:var(--fs-sm)] text-[var(--c-text-secondary)]">
-                    新任务页面中间栏内容区的默认宽度，可拖动调整
-                  </div>
-                </div>
-                <div className="shrink-0 flex items-center gap-3 w-64">
-                  <div className="flex-1 flex flex-col gap-0.5">
-                    <input
-                      type="range"
-                      min={CHAT_WIDTH_MIN}
-                      max={CHAT_WIDTH_MAX}
-                      step={100}
-                      value={chatWidth}
-                      onChange={(e) => onChangeChatWidth(Number(e.target.value))}
-                      className="width-slider w-full"
-                      aria-label="对话宽度"
-                    />
-                    <div className="flex justify-between px-[7px]" aria-hidden="true">
-                      {Array.from({ length: 7 }).map((_, i) => (
-                        <span key={i} className="h-1 w-px bg-[var(--c-border)]" />
-                      ))}
-                    </div>
-                  </div>
-                  <span className="w-24 text-right text-[length:var(--fs-sm)] tabular-nums text-[var(--c-text-secondary)]">
-                    {chatWidth === 1000 ? '默认 (1000px)' : `${chatWidth}px`}
-                  </span>
-                </div>
-              </div>
+              <SettingSelectRow
+                label="对话字体"
+                description="对话内容使用无衬线或衬线字体。"
+                value={chatFont}
+                options={CHAT_FONTS.map((font) => ({
+                  value: font,
+                  label: font === 'sans' ? '无衬线' : '衬线体',
+                }))}
+                onChange={onChangeChatFont}
+              />
+              <HairlineDivider className="mx-5" />
+              <SettingSelectRow
+                label="对话字号"
+                description="调整对话中的文字大小。"
+                value={chatFontSize}
+                options={CHAT_FONT_SIZES.map((size) => ({
+                  value: size,
+                  label: size === 13 ? '小' : size === 14 ? '中' : '大',
+                }))}
+                onChange={onChangeChatFontSize}
+              />
+              <HairlineDivider className="mx-5" />
+              <SettingSelectRow
+                label="对话宽度"
+                description="对话区与输入框的最大宽度。"
+                value={chatWidth}
+                options={CHAT_WIDTHS.map((width) => ({
+                  value: width,
+                  label: width === 800 ? '标准' : width === 1000 ? '默认' : '加宽',
+                }))}
+                onChange={onChangeChatWidth}
+              />
               <HairlineDivider className="mx-5" />
               <div className="px-5 py-4 flex items-center justify-between gap-5">
                 <div className="min-w-0">
@@ -332,6 +352,10 @@ export function SettingsPage({
     testPending,
     chatWidth,
     onChangeChatWidth,
+    chatFont,
+    onChangeChatFont,
+    chatFontSize,
+    onChangeChatFontSize,
   ])
 
   if (!open) return null

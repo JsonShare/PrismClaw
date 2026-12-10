@@ -13,7 +13,8 @@
     "./skills/employment-law-playbook",
     "./skills/employment-policy-workflow",
     "./skills/handbook-updates",
-    "./skills/internal-investigation"
+    "./skills/internal-investigation",
+    "./skills/employment-arbitration"
   ],
   "expertType": "agent",
   "agentName": "employment-law",
@@ -55,8 +56,8 @@
       "en": "Classify these workers under the control test."
     },
     {
-      "zh": "为远程跨省用工起草员工手册补充条款。",
-      "en": "Draft handbook supplements for cross-province remote work."
+      "zh": "根据入职、工资、解除和证据材料，梳理劳动仲裁请求并起草仲裁申请书。",
+      "en": "Organize arbitration claims and draft a labour arbitration application from employment, pay, termination and evidence records."
     }
   ],
   "license": "Apache-2.0",

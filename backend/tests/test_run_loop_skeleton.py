@@ -74,7 +74,7 @@ class _ScriptedLoop:
             self.phases.append((event.site, self.turn))
             if event.site == "preflight" and response is not None and not response.tool_calls:
                 # 模拟路径 C：无工具回合 → done
-                state.done_event = Done(final_message="done")
+                state.done_event = Done()
                 return Decision("COMPLETE", "test_done")
             return Decision("PROCEED", "test_proceed")
 
@@ -195,7 +195,7 @@ async def test_last_tool_results_cleared_each_turn():
 
     async def should_continue(state, response=None, *, event: LoopEvent) -> Decision:
         if event.site == "preflight" and response is not None and not response.tool_calls:
-            state.done_event = Done(final_message="done")
+            state.done_event = Done()
             return Decision("COMPLETE", "test_done")
         return Decision("PROCEED", "test_proceed")
 
@@ -253,7 +253,7 @@ async def test_all_denied_persists_turn():
 
     async def should_continue(state, response=None, *, event: LoopEvent) -> Decision:
         if event.site == "preflight" and response is not None and not response.tool_calls:
-            state.done_event = Done(final_message="done")
+            state.done_event = Done()
             return Decision("COMPLETE", "test_done")
         return Decision("PROCEED", "test_proceed")
 
@@ -334,7 +334,7 @@ async def test_hitl_waits_and_closes_timeline():
 
     async def should_continue(state, response=None, *, event: LoopEvent) -> Decision:
         if event.site == "preflight" and response is not None and not response.tool_calls:
-            state.done_event = Done(final_message="done")
+            state.done_event = Done()
             return Decision("COMPLETE", "test_done")
         return Decision("PROCEED", "test_proceed")
 
@@ -403,7 +403,7 @@ async def test_compression_restart_replays_pending_messages():
 
     async def should_continue(state, response=None, *, event: LoopEvent) -> Decision:
         if event.site == "preflight" and response is not None and not response.tool_calls:
-            state.done_event = Done(final_message="done")
+            state.done_event = Done()
             return Decision("COMPLETE", "test_done")
         return Decision("PROCEED", "test_proceed")
 

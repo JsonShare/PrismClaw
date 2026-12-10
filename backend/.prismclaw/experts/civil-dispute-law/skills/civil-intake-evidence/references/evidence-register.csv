@@ -1,0 +1,2 @@
+evidence_id,evidence_name,original_filename,evidence_type,source_and_obtained_at,original_or_copy,custodian,event_date,related_timeline_id,element_or_claim,content_summary,amount_or_page,completeness_and_authenticity,adverse_content,gaps_and_next_action,verification_status
+E001,示例-请删除,example.pdf,书证/电子数据/视听资料/证人证言/其他,来源及取得时间,原件/原始载体/复印件/截图,保管人,YYYY-MM-DD,T001,对应请求权要件或金额项目,客观摘要,金额/页数/时长,完整性与核验需求,不利或矛盾内容,待补材料或调取方式,用户陈述/已核对/待核验

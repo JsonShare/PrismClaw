@@ -17,7 +17,7 @@ from prismclaw.engine.experts.scope import Scope
 from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.capability import ExpertCommandCapability
 from prismclaw.schema.agent.domains import SkillSource
-from prismclaw.schema.services.skills import SkillInvocation, SkillManifest, qualified_id
+from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 
 def _package(
@@ -48,7 +48,6 @@ def _entry(
     owner: str | None = None,
     *,
     body: str = "BODY",
-    preload_skills: list[str] | None = None,
 ) -> SkillCatalogEntry:
     return SkillCatalogEntry(
         name=name,
@@ -59,7 +58,6 @@ def _entry(
             name=name,
             body=body,
             file_path=f"/{owner or 'base'}/{name}/SKILL.md",
-            preload_skills=preload_skills or [],
         ),
         expert_name=owner,
     )
@@ -129,85 +127,6 @@ def test_duplicate_bare_name_without_scope_is_not_resolved_by_catalog_order() ->
 
     with pytest.raises(LookupError, match="ambiguous across experts"):
         catalog.resolve_skill_reference("shared")
-
-
-def test_workflow_preload_uses_the_current_skill_view(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parent = _entry(
-        "workflow",
-        "alpha",
-        body="WORKFLOW BODY",
-        preload_skills=["shared", "outside"],
-    )
-    base = _entry("shared", body="BASE SHARED BODY")
-    package = _entry("shared", "alpha", body="PACKAGE SHARED BODY")
-    outside = _entry("outside", "beta", body="OUTSIDE BODY")
-    entries = [parent, package, outside, base]
-    catalog = RuntimeCatalog(skill_entries=tuple(entries))
-    view = _view(
-        entries,
-        Scope(kind="expert", owner="alpha", tool_owners=frozenset({"alpha"})),
-    )
-    runtime = SkillRuntime(capability_catalog=catalog)
-    monkeypatch.setattr(
-        "prismclaw.engine.execution.skills.runtime._load_expert_profile",
-        lambda _owner: "",
-    )
-
-    plan = runtime.build_skill_execution(
-        SkillInvocation(skill_name="workflow", task_context="", source="model"),
-        workspace_path=Path("/tmp"),
-        resolved_entry=parent,
-        skill_view=view,
-    )
-    rendered = "\n".join(str(message.get("content", "")) for message in plan.append_messages)
-
-    assert "BASE SHARED BODY" in rendered
-    assert "PACKAGE SHARED BODY" not in rendered
-    assert "OUTSIDE BODY" not in rendered
-
-
-def test_user_activation_preloads_children_in_scope(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    parent = _entry(
-        "user-workflow",
-        body="USER WORKFLOW",
-        preload_skills=["user-child"],
-    )
-    child = _entry(
-        "user-child",
-        body="USER CHILD BODY",
-    )
-    view = _view([parent, child], Scope(kind="none"))
-    runtime = SkillRuntime(capability_catalog=RuntimeCatalog(skill_entries=(parent, child)))
-    monkeypatch.setattr(
-        "prismclaw.engine.execution.skills.runtime._load_expert_profile",
-        lambda _owner: "",
-    )
-
-    plan = runtime.build_skill_execution(
-        SkillInvocation(skill_name="user-workflow", task_context="", source="user"),
-        workspace_path=Path("/tmp"),
-        resolved_entry=parent,
-        skill_view=view,
-    )
-    rendered = "\n".join(str(message.get("content", "")) for message in plan.append_messages)
-
-    assert "USER CHILD BODY" in rendered
-
-
-def test_preloads_require_a_skill_view() -> None:
-    parent = _entry("workflow", body="WORKFLOW", preload_skills=["child"])
-    runtime = SkillRuntime(capability_catalog=RuntimeCatalog(skill_entries=(parent,)))
-
-    with pytest.raises(ValueError, match="skill_view is required"):
-        runtime.build_skill_execution(
-            SkillInvocation(skill_name="workflow", task_context="", source="model"),
-            workspace_path=Path("/tmp"),
-            resolved_entry=parent,
-        )
 
 
 def test_registry_keeps_cross_expert_duplicates_with_bare_manifest_names() -> None:

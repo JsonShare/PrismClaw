@@ -20,7 +20,6 @@ import { TrajectoryPanel } from '../../components/trajectory/TrajectoryPanel'
 import { purgeConversation } from '../../stores'
 import { fuzzyFilter } from '../../lib/fuzzy'
 import {
-  extractLegacyUploadedAttachmentText,
   skipCodeToMessage,
   splitAttachmentContent,
   type SkippedFile,
@@ -31,7 +30,12 @@ import { SessionSearchModal } from '../../components/modals/SessionSearchModal'
 import { NotificationCenterModal } from '../../components/modals/NotificationCenterModal'
 import { useNotifications } from '../../hooks/useNotifications'
 import { DOMAIN_NAV_MAP } from '../../domains/_lazy_map.generated'
-import { consumeHandoff, subscribeHandoff } from '../../domains/handoff'
+import {
+  consumeHandoff,
+  subscribeHandoff,
+  validateHandoffExpert,
+  validateHandoffSkillIds,
+} from '../../domains/handoff'
 import type { HandoffCompletion, HandoffPayload } from '../../domains/handoff'
 import {
   consumeConversationOpen,
@@ -43,7 +47,7 @@ import { useToast } from '../../lib/toast'
 import { WorkspaceSelectorModal } from '../../components/modals/WorkspaceSelectorModal'
 import { SettingsPage } from './sections/SettingsPage'
 
-import type { Conversation, ReferenceSource } from '../../types'
+import { DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, type Conversation, type ReferenceSource } from '../../types'
 import type { RichInputHandle } from '../../components/chat/RichInput'
 import type { ChipRef } from '../../lib/chat/inputMarkers'
 import { markersToReadable } from '../../lib/chat/inputMarkers'
@@ -109,6 +113,10 @@ export default function ChatPage() {
   const setWorkspaces = useUiStore((s) => s.setWorkspaces)
   const chatWidth = useUiStore((s) => s.chatWidth)
   const setChatWidth = useUiStore((s) => s.setChatWidth)
+  const chatFont = useUiStore((s) => s.chatFont)
+  const setChatFont = useUiStore((s) => s.setChatFont)
+  const chatFontSize = useUiStore((s) => s.chatFontSize)
+  const setChatFontSize = useUiStore((s) => s.setChatFontSize)
   // Sanitize stale localStorage values from the Electron era.
   // These legacy sentinel strings ('未选择文件夹' / '未命名文件夹') were never
   // valid workspace IDs and are rejected by the backend's clean_workspace_id.
@@ -254,24 +262,34 @@ export default function ChatPage() {
     }
 
     void (async () => {
-      let validSkillIds = req.skillIds ?? []
+      let validSkillIds = [...(req.skillIds ?? [])]
       if (validSkillIds.length > 0) {
+        let validation: ReturnType<typeof validateHandoffSkillIds>
         try {
           const res = await fetch(apiUrl('/api/skills'), {
             headers: { Authorization: `Bearer ${token}` },
           })
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          const packages = (await res.json()) as Array<{
-            skills: Array<{ id: string }>
-          }>
-          const available = new Set(packages.flatMap((p) => p.skills.map((s) => s.id)))
-          validSkillIds = validSkillIds.filter((id) => available.has(id))
+          const packages = (await res.json()) as Parameters<typeof validateHandoffSkillIds>[1]
+          validation = validateHandoffSkillIds(validSkillIds, packages)
         } catch {
           const current = isCurrent()
           settle({ status: 'failed', reason: 'skill-load-failed' })
           if (current) toast('技能加载失败，交接已取消。请检查网络后重试。', 'error')
           return
         }
+        if (!validation.valid) {
+          const current = isCurrent()
+          settle({ status: 'failed', reason: 'skill-load-failed' })
+          if (current) {
+            toast(
+              `指定技能不可用，交接已取消：${validation.missingSkillIds.join('、')}。请同步专家资产或刷新后重试。`,
+              'error',
+            )
+          }
+          return
+        }
+        validSkillIds = validation.skillIds
       }
       if (!isCurrent()) return
 
@@ -306,8 +324,20 @@ export default function ChatPage() {
         return
       }
 
-      if (!isCurrent()) {
-        // 建会话成功后用户才切走：这个会话对本次交接已作废，尝试删除。
+      const currentBeforeValidation = isCurrent()
+      const expertValidation = validateHandoffExpert(req.expertId, expertState)
+      if (!expertValidation.valid) {
+        settle({ status: 'failed', reason: 'expert-unavailable' })
+        if (currentBeforeValidation) {
+          toast(
+            `指定专家不可用，交接已取消：${req.expertId}${expertValidation.reason ? `（${expertValidation.reason}）` : ''}。请同步专家资产或刷新后重试。`,
+            'error',
+          )
+        }
+      }
+
+      if (!currentBeforeValidation || !expertValidation.valid) {
+        // 建会话后用户切走，或后端把显式路由降级为标准模式：会话未使用，尝试删除。
         // 删除失败不能静默吞——否则服务端留下用户不可见的幽灵会话。
         // 失败时把它加入本地会话列表，让它从「幽灵」变成「可见、可手动删除」。
         void fetch(apiUrl(`/api/sessions/${encodeURIComponent(convId)}`), {
@@ -332,7 +362,7 @@ export default function ChatPage() {
       }
 
       const ui = useUiStore.getState()
-      ui.upsertWorkspace({ id: targetWorkspace, name: targetWorkspace })
+      ui.ensureWorkspace(targetWorkspace)
       ui.setActiveWorkspaceId(targetWorkspace)
       useSessionStore.getState().setExpertState(convId, {
         ...(expertState ?? {
@@ -797,7 +827,7 @@ export default function ChatPage() {
       const targetWorkspace = workspaceId?.trim()
       if (targetWorkspace) {
         conversationOpenTargetRef.current = { sessionId: convId, workspaceId: targetWorkspace }
-        useUiStore.getState().upsertWorkspace({ id: targetWorkspace, name: targetWorkspace })
+        useUiStore.getState().ensureWorkspace(targetWorkspace)
         setActiveWorkspaceId(targetWorkspace)
       }
       try {
@@ -1113,13 +1143,12 @@ export default function ChatPage() {
     if (!activeConvId || !firstUserMessage) return ''
     const ids = new Set<string>()
     const pattern = /^sessions\/([^/]+)\/inbox\//
-    const { text, attachments, files } = splitAttachmentContent(firstUserMessage.content)
+    const { attachments, files } = splitAttachmentContent(firstUserMessage.content)
     const paths = [
       ...files.map((file) => file.path),
       ...attachments
         .filter((item) => item.type === 'image')
         .map((item) => item.source_path),
-      ...extractLegacyUploadedAttachmentText(text).attachments.map((item) => item.path),
     ]
     for (const path of paths) {
       const match = typeof path === 'string' ? pattern.exec(path) : null
@@ -1345,7 +1374,7 @@ export default function ChatPage() {
             }))
             .filter((w) => w.id)
         : []
-      setWorkspaces(list.length > 0 ? list : [{ id: 'default', name: '默认工作区' }])
+      setWorkspaces(list.length > 0 ? list : [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }])
     } catch (err) {
       const msg = err instanceof Error ? err.message : '加载失败'
       setWorkspacesError(normalizeBackendError(String(msg)))
@@ -1775,6 +1804,10 @@ export default function ChatPage() {
         onChangeTheme={setTheme}
         chatWidth={chatWidth}
         onChangeChatWidth={setChatWidth}
+        chatFont={chatFont}
+        onChangeChatFont={setChatFont}
+        chatFontSize={chatFontSize}
+        onChangeChatFontSize={setChatFontSize}
       />
 
     </div>

@@ -13,11 +13,13 @@ from prismclaw.engine.execution.control.budget import (
 _CONTEXT_TEXT = '<system_directive scope="context_advisory">\n上下文接近上限。\n</system_directive>'
 
 
-def _decision(*, last_turn: bool = False, near_limit: bool = False) -> BudgetDecision:
+def _decision(
+    *, last_turn: bool = False, near_limit: bool = False, tools_left: int | None = None
+) -> BudgetDecision:
     signals: tuple[BudgetSignal, ...] = ()
     if near_limit and not last_turn:
         signals = (BudgetSignal.RUN_BUDGET_NEAR_LIMIT,)
-    return BudgetDecision(last_turn=last_turn, signals=signals)
+    return BudgetDecision(last_turn=last_turn, signals=signals, tools_left=tools_left)
 
 
 def test_no_signal_no_directive() -> None:
@@ -36,8 +38,17 @@ def test_near_limit_is_advisory_and_allows_tools() -> None:
     assert directive.text.startswith('<system_directive scope="budget_advisory">')
     # 红线：advisory 不得声称工具被禁用，也不得暴露内部阈值
     assert "不要再调用工具" not in directive.text
-    for forbidden in ("九成", "90%", "预算", "轮次", "冻结"):
+    for forbidden in ("九成", "90%", "轮次", "冻结"):
         assert forbidden not in directive.text
+
+
+def test_near_limit_reports_actual_remaining_tool_calls() -> None:
+    (directive,) = render(
+        _decision(near_limit=True, tools_left=3),
+        audience=DirectiveAudience.USER,
+    )
+    assert "剩余工具调用 3 次" in directive.text
+    assert "提交/验收关键产物" in directive.text
 
 
 def test_context_advisory_is_passed_through_after_budget_advisory() -> None:

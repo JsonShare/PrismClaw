@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from tests.engine.session_store import FakeRedisSessionStore
 
+from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
+from prismclaw.engine.execution.skills.selection import replace_session_skill_selection
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest import ExpertManifest
@@ -13,11 +15,13 @@ from prismclaw.engine.experts.registry.expert_registry import (
     ExpertRegistry,
     ExpertRegistryIssue,
 )
+from prismclaw.engine.experts.scope import build_session_scope
 from prismclaw.engine.experts.selection import (
     ExpertState,
     get_session_expert_state,
     select_session_expert,
 )
+from prismclaw.engine.subagent.team_registry import load_team_manifest
 from prismclaw.engine.trajectory.bus import SessionBus
 from prismclaw.engine.trajectory.bus_events import (
     ExpertCancelled,
@@ -25,10 +29,14 @@ from prismclaw.engine.trajectory.bus_events import (
     ExpertUnavailable,
 )
 from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
+from prismclaw.schema.services.skills import SkillManifest
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import SessionTree
 from prismclaw.schema.storage.storage_types import SessionStore
+
+EXPERTS_ROOT = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts"
 
 
 def _expert(
@@ -98,6 +106,217 @@ async def _load_tree(store: SessionStore, session_id: str) -> SessionTree:
     return tree
 
 
+async def test_historical_legal_team_session_keeps_same_owner_and_registration(
+    tmp_path: Path,
+) -> None:
+    loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
+    legal_team = next(expert for expert in loaded.enabled if expert.name == "legal-team")
+    registry = ExpertRegistry(loaded.enabled)
+    _, states = _registries(tmp_path, loaded.enabled)
+    header = SessionHeader(
+        id="historical-team-session",
+        workspace_id="workspace-1",
+        agent_id="agent-1",
+        expert_id="legal-team",
+        expert_activation_source="user",
+    )
+    store = await _store(header, with_history=True)
+
+    state = await get_session_expert_state(
+        header.id,
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=states,
+    )
+    scope = build_session_scope(
+        header,
+        EnvironmentCatalog(
+            expert_registry=registry,
+            capability_policy_registry=states,
+        ).snapshot(),
+    )
+
+    assert state["expert_id"] == "legal-team"
+    assert state["unavailable_reason"] is None
+    assert scope.kind == "expert"
+    assert scope.owner == "legal-team"
+    assert scope.lead_agent == "legal-team-lead"
+    manifest = load_team_manifest(legal_team)
+    assert manifest.team_info is not None
+    assert len(manifest.team_info.member_agents) == 12
+    assert (await _load_tree(store, header.id)).header.expert_id == "legal-team"
+
+
+async def test_legacy_clinical_session_reselect_clears_old_package_skills(
+    tmp_path: Path,
+) -> None:
+    """等效旧会话集成测试：不迁移历史，只在用户主动改选后替换技能。
+
+    真实旧五包无法在当前干净目录重现，因此固定一个旧 ID 头与历史消息。
+    这里不声称覆盖了真实历史用户数据或浏览器操作。
+    """
+    loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
+    registry = ExpertRegistry(
+        loaded.enabled,
+        issues=[
+            ExpertRegistryIssue(
+                code="manifest_parse",
+                expert_id="clinical-med",
+                message="legacy package intentionally retired",
+            )
+        ],
+    )
+    _, policy = _registries(tmp_path, loaded.enabled)
+    legacy_skills = [
+        "clinical-med:clinical-case-review",
+        "translation-med:medical-translation",
+        "record-med:panoramic-record-html",
+    ]
+    header = SessionHeader(
+        id="legacy-clinical-session",
+        workspace_id="workspace-1",
+        agent_id="agent-1",
+        expert_id="clinical-med",
+        expert_activation_source="user",
+        selected_skill_ids=legacy_skills,
+    )
+    store = await _store(header, with_history=True)
+    before = await _load_tree(store, header.id)
+    before_history = (before.entries, before.order, before.leaf_id)
+
+    legacy_state = await get_session_expert_state(
+        header.id,
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=policy,
+    )
+    assert legacy_state["expert_id"] == "clinical-med"
+    assert legacy_state["unavailable_reason"] == "EXPERT_UNAVAILABLE"
+    assert (await _load_tree(store, header.id)).header == header
+
+    selected = await select_session_expert(
+        header.id,
+        "record-med",
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=policy,
+    )
+    # 后端不隐式改技能；旧技能仍由前端 pruneSkillsForExpert 清理。
+    assert selected["unavailable_reason"] == "EXTERNAL_SKILLS_CONFLICT"
+
+    kept_skills = ["record-med:panoramic-record-html"]
+    await replace_session_skill_selection(
+        header.id,
+        kept_skills,
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=policy,
+    )
+    updated_header = (await _load_tree(store, header.id)).header
+    catalog = EnvironmentCatalog(
+        expert_registry=registry,
+        capability_policy_registry=policy,
+    ).snapshot()
+    scope = build_session_scope(
+        updated_header,
+        catalog,
+        selected_skill_ids=kept_skills,
+    )
+    assert scope.kind == "expert"
+    assert scope.owner == "record-med"
+    assert scope.tool_owners == {"record-med"}
+    assert scope.reject is None
+
+    cancelled = await select_session_expert(
+        header.id,
+        None,
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=policy,
+    )
+    # 取消专家不是清空用户显式技能组合；该既有契约不得被误改。
+    assert cancelled["selected_skill_ids"] == kept_skills
+    assert cancelled["unavailable_reason"] is None
+    after = await _load_tree(store, header.id)
+    # 专家与技能选择只追加 request_header 事件，不改写消息树或历史正文。
+    assert (after.entries, after.order, after.leaf_id) == before_history
+    assert "Keep this message" in str(
+        [entry.model_dump() for entry in after.entries.values()]
+    )
+    request_headers = [
+        event
+        for event in await store.get_events(header.id)
+        if event.type == SessionEventType.REQUEST_HEADER
+    ]
+    assert len(request_headers) == 3
+    assert request_headers[-1].data["header"]["expert_id"] is None
+    assert request_headers[-2].data["header"]["selected_skill_ids"] == kept_skills
+
+
+async def test_historical_external_skill_selection_is_explicitly_unavailable(
+    tmp_path: Path,
+) -> None:
+    writer = _expert(tmp_path, "writer")
+    writer.skills = [SkillManifest(name="draft")]
+    other = _expert(tmp_path, "other")
+    other.skills = [SkillManifest(name="review")]
+    builtin, states = _registries(tmp_path, [writer, other])
+    header = SessionHeader(
+        id="historical-session",
+        workspace_id="workspace-1",
+        agent_id="agent-1",
+        expert_id="writer",
+        expert_activation_source="user",
+        selected_skill_ids=["other:review"],
+    )
+    store = await _store(header, with_history=True)
+
+    state = await get_session_expert_state(
+        header.id,
+        session_store=store,
+        expert_registry=builtin,
+        capability_policy_registry=states,
+    )
+
+    assert state["expert_id"] == "writer"
+    assert state["unavailable_reason"] == "EXTERNAL_SKILLS_CONFLICT"
+    assert (await _load_tree(store, header.id)).header.expert_id == "writer"
+
+
+@pytest.mark.parametrize("same_selection", [True, False])
+async def test_selecting_expert_returns_current_skill_scope_rejection(
+    tmp_path: Path, *, same_selection: bool
+) -> None:
+    writer = _expert(tmp_path, "writer")
+    writer.skills = [SkillManifest(name="draft")]
+    other = _expert(tmp_path, "other")
+    other.skills = [SkillManifest(name="review")]
+    registry, states = _registries(tmp_path, [writer, other])
+    header = SessionHeader(
+        id="session-1",
+        workspace_id="workspace-1",
+        agent_id="agent-1",
+        expert_id="writer" if same_selection else None,
+        expert_runtime_identity="writer" if same_selection else None,
+        last_user_prompt_expert_selection="writer" if same_selection else None,
+        expert_activation_source="user" if same_selection else None,
+        selected_skill_ids=["other:review"],
+    )
+    store = await _store(header)
+
+    result = await select_session_expert(
+        header.id,
+        "writer",
+        session_store=store,
+        expert_registry=registry,
+        capability_policy_registry=states,
+    )
+
+    assert result["expert_id"] == "writer"
+    assert result["selected_skill_ids"] == ["other:review"]
+    assert result["unavailable_reason"] == "EXTERNAL_SKILLS_CONFLICT"
+
+
 @pytest.mark.parametrize(
     ("state_yaml", "expert_id", "expected"),
     [
@@ -146,7 +365,7 @@ def _state(
     return {
         "expert_id": expert_id,
         "source": source,
-        "selected_skill_ids": ["research:search", "writer:draft"],
+        "selected_skill_ids": ["search", "draft"],
         "unavailable_reason": unavailable_reason,
     }
 
@@ -167,7 +386,7 @@ async def test_user_expert_lifecycle_preserves_session(
         agent_id="agent-1",
         title="Keep this title",
         model_override="model-1",
-        selected_skill_ids=["research:search", "writer:draft"],
+        selected_skill_ids=["search", "draft"],
     )
     store = await _store(header, with_history=True)
     before = await store.load(header.id)
@@ -352,7 +571,7 @@ async def test_same_user_selection_does_not_commit_or_emit_again(
         expert_runtime_identity="writer",
         last_user_prompt_expert_selection="writer",
         expert_activation_source="user",
-        selected_skill_ids=["research:search", "writer:draft"],
+        selected_skill_ids=["search", "draft"],
     )
     store = await _store(header)
     bus = SessionBus()
@@ -389,7 +608,7 @@ async def test_user_cancellation_of_model_expert_records_user_source(tmp_path: P
         agent_id="agent-1",
         expert_id="writer",
         expert_activation_source="model",
-        selected_skill_ids=["research:search", "writer:draft"],
+        selected_skill_ids=["search", "draft"],
     )
     store = await _store(header)
 
@@ -418,7 +637,9 @@ async def test_repeated_cancellation_does_not_commit_or_emit_again(
         agent_id="agent-1",
         last_user_prompt_expert_selection="writer",
         expert_activation_source="user",
-        selected_skill_ids=["research:search", "writer:draft"],
+        expert_recommend_opt_out=True,
+        expert_recommend_skip_count=0,
+        selected_skill_ids=["search", "draft"],
     )
     store = await _store(header)
     bus = SessionBus()
@@ -550,7 +771,7 @@ async def test_unavailable_user_selection_emits_event_and_audit_without_state_ch
         agent_id="agent-1",
         expert_id="writer",
         expert_activation_source="model",
-        selected_skill_ids=["research:search", "writer:draft"],
+        selected_skill_ids=["search", "draft"],
     )
     store = await _store(header)
     bus = SessionBus()

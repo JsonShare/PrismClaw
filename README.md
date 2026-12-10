@@ -50,8 +50,8 @@ The AI's work ends in files: reports, legal documents, spreadsheets, presentatio
 | Capability | What it means |
 | --- | --- |
 | Task execution | The AI works through a complete "take the job — do the job — hand over the job" flow. Complex tasks are decomposed automatically, multiple AI assistants can work in parallel when needed, and very long tasks are summarized on the fly so no context is lost |
-| Expert system | 25 built-in "AI expert packs": 13 medical and 12 legal (including 3 expert teams). Every session is owned end-to-end by one expert or one expert team |
-| Skills | 13 built-in skills, all centered on file production: Word reports, Excel workbooks, presentations, financial models, academic papers, data dashboards, PDF, and more |
+| Expert system | 39 built-in "AI expert packs": 18 medical (16 experts + 2 teams) and 21 legal (17 experts + 4 teams). Every session is owned end-to-end by one expert or one expert team |
+| Skills | 12 built-in skills, all centered on file production: Word reports, Excel workbooks, presentations, financial models, academic papers, data dashboards, PDF, and more |
 | External tool access | Connect the organization's own external tool services; a legal-search and a web-search service ship out of the box. Access is controlled centrally by administrators |
 | Memory | Four memory layers: the ongoing conversation, confirmed facts, established procedures, and archived history. The system tidies memory automatically during idle time, so it never gets messier with use |
 | Scheduled tasks | Supports arrangements like "send me last week's contract-review summary every Monday morning" |
@@ -60,7 +60,7 @@ The AI's work ends in files: reports, legal documents, spreadsheets, presentatio
 
 | ![Experts & skills](./docs/website/assets/screenshots/核心系统-专家技能.png) | ![Scheduled tasks](./docs/website/assets/screenshots/核心系统-定时任务.png) |
 | --- | --- |
-| <p align="center"><sub>Experts & skills · 25 expert packs and 13 skills at a glance</sub></p> | <p align="center"><sub>Scheduled tasks · Hand routine, recurring work to the system</sub></p> |
+| <p align="center"><sub>Experts & skills · Expert packs and built-in skills at a glance</sub></p> | <p align="center"><sub>Scheduled tasks · Hand routine, recurring work to the system</sub></p> |
 
 | ![My files](./docs/website/assets/screenshots/核心系统-我的文件.png) |
 | --- |
@@ -86,10 +86,10 @@ Switch to the Medical Workbench in the sidebar ("Clinical Business" group); it c
 
 For Chinese–English translation of medical records, study protocols, and follow-up materials.
 
-- **Four language directions**: Chinese ↔ English, auto-detect → English/Chinese
+- **Chinese ↔ English**: choose English or Chinese as the target; the source language is detected automatically, including mixed-language text
 - **Multi-format input**: pasted text + file upload (images, PDF, Word, Excel, text; single file up to 50MB), drag-and-drop supported
 - **Scenario templates**: four one-click cards — "heart-failure follow-up summary into structured English," "research protocol English-to-Chinese (must/may distinguished)," "follow-up curve captions," "clinic visit reminder into patient-friendly English"
-- **Deliverables**: side-by-side bilingual Word / PDF + glossary, generated and archived in the session
+- **Deliverables**: inline translation for pasted text by default; uploaded files or an explicit format request produce the requested bilingual file. A glossary is added only when useful or requested
 
 | ![Medical translation](./docs/website/assets/screenshots/医疗工作台-医学翻译.png) |
 | --- |
@@ -104,7 +104,7 @@ For Chinese–English translation of medical records, study protocols, and follo
 For consolidating discharge summaries, lab reports, imaging, and pathology reports.
 
 - **Input**: upload medical documents, or paste report text directly
-- **Deliverables** (generated in the session): a one-page panoramic medical record, a cross-hospital treatment timeline, a multidisciplinary projection page combining imaging and pathology, and structured medication blocks
+- **Deliverables**: with uploaded materials, the requested panoramic HTML record, timeline, MDT view, or medication block; pasted text defaults to a structured inline result. Missing facts stay unconfirmed and conflicts are preserved
 
 | ![Smart records](./docs/website/assets/screenshots/医疗工作台-智能病历.png) |
 | --- |
@@ -116,7 +116,7 @@ For consolidating discharge summaries, lab reports, imaging, and pathology repor
 
 ### 2.3 Medical Experts & Quality Assurance
 
-11 built-in medical experts — clinical support, medical translation, record consolidation, classical Chinese medicine, and more — plus two expert teams for medical quality assurance and medical research. Benchmark evaluations run across the real usage flow and continuously check expert output quality.
+16 built-in medical experts — record consolidation, medical translation, case analysis, medication safety, patient education, medical evidence, clinical research, and more — plus two expert teams for medical-record quality and clinical research. Only the two shipped product pages (smart records and medical translation) are enabled by default; the remaining packs stay disabled until their real-sample acceptance is complete.
 
 ### 2.4 Boundary Statement
 
@@ -197,7 +197,7 @@ Every result comes with a **step-by-step calculation** for human verification. I
 
 ### 3.5 Legal Experts & Knowledge Service
 
-11 built-in legal experts — litigation, contracts, intellectual property, privacy compliance, and more — plus a legal expert team. The legal knowledge base is served by a search service bundled with the system (corpus ≈ 8.7GB, in place with the deployment).
+17 built-in legal experts — covering contracts, corporate equity, M&A, employment, data and AI compliance, intellectual property, commercial disputes, family and civil disputes, legal research, reasoning and drafting — plus four self-contained legal teams for corporate operations, personal disputes, commercial litigation and M&A diligence. The legal knowledge base is served by a search service bundled with the system (corpus ≈ 8.7GB, in place with the deployment).
 
 ---
 

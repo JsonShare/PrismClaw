@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import { nextTimelineState } from '../lib/chat/timelineSync'
 import { normalizeReferenceSource } from '../lib/chat/referenceSources'
+import { removeSettledDeliveryErrors, sortMessagesForDisplay } from '../lib/chat/messageOrder'
 import {
   fetchMessages,
   fetchRunningRun,
@@ -98,10 +99,12 @@ export const liveOwnsCurrentTurn = (conv: Pick<ConvState, 'isStreaming' | 'clari
  * 的形态。裁决放在这里一处，各数据入口（open/sync/snapshot/delta/loadOlder）
  * 只做原样保存，不因运行态增删消息。
  */
-export const visibleMessages = (conv: ConvState): Message[] =>
-  liveOwnsCurrentTurn(conv)
+export const visibleMessages = (conv: ConvState): Message[] => {
+  const messages = liveOwnsCurrentTurn(conv)
     ? conv.messages.filter((message) => !message.inProgress)
     : conv.messages
+  return sortMessagesForDisplay(messages)
+}
 
 interface ChatStore {
   conversations: SessionMeta[]
@@ -220,8 +223,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
   let listSeq = 0
   /** 历史基线尚未建立时到达的 done：等 openConversation 完成后补一次对账 */
   const needsReconcile = new Set<string>()
-  /** done 时被中止的 assistant 消息 id —— 投影落库后补上可见标记 */
-  const abortedMessageIds = new Set<string>()
   /**
    * 定稿前的元数据帧（参考来源/交付物）按 message id 暂存：done 之后不再本地
    * 建消息，这些帧可能早于投影写入，必须等消息存在再合并。与 PC 端
@@ -302,23 +303,27 @@ export const useChatStore = create<ChatStore>((set, get) => {
         : {}),
     }
     const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id
-    const patched = messages.map((m) => {
-      if (m.role !== 'assistant') return m
-      const merged: MessageMetadata = { ...m.metadata }
-      if (m.id === lastAssistantId && Object.keys(liveMeta).length) {
-        merged.outputFiles = Array.from(
-          new Set([...(m.metadata?.outputFiles ?? []), ...(liveMeta.outputFiles ?? [])]),
-        )
-        if (liveMeta.referenceSources?.length) {
-          merged.referenceSources = liveMeta.referenceSources
+    const pendingDeliveryErrors = removeSettledDeliveryErrors(
+      prev.messages.filter((m) => m.role === 'error' && m.metadata?.deliveryError),
+      messages,
+    )
+    // 移动端走 /messages 全页替换，不会收到 projection_tombstone；这里的过滤
+    // 只用于兜底，避免将来改用 /sync 时把墓碑写进消息列表。
+    const authoritativeMessages = messages.filter((m) => !m.projectionTombstone)
+    const patched = [...authoritativeMessages, ...pendingDeliveryErrors]
+      .map((m) => {
+        if (m.role !== 'assistant') return m
+        const merged: MessageMetadata = { ...m.metadata }
+        if (m.id === lastAssistantId && Object.keys(liveMeta).length) {
+          merged.outputFiles = Array.from(
+            new Set([...(m.metadata?.outputFiles ?? []), ...(liveMeta.outputFiles ?? [])]),
+          )
+          if (liveMeta.referenceSources?.length) {
+            merged.referenceSources = liveMeta.referenceSources
+          }
         }
-      }
-      if (abortedMessageIds.has(m.id)) merged.interrupted = true
-      return Object.keys(merged).length ? { ...m, metadata: merged } : m
-    })
-    for (const id of abortedMessageIds) {
-      if (patched.some((m) => m.id === id)) abortedMessageIds.delete(id)
-    }
+        return Object.keys(merged).length ? { ...m, metadata: merged } : m
+      })
     patchConv(sessionId, {
       messages: patched,
       hydration: 'loaded',
@@ -458,18 +463,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
         break
 
       case 'chat.done': {
-        // 与 PC 端同口径：done 只是「去服务端对账」的信号，不在本地合成正文。
-        // 后端 final_message 仅用于审计与非 Web 通道——它只保留最后一轮迭代，
-        // 且实时链路的按 chunk 脱敏会在分片边界留下残缺路径。用户可见正文一律
-        // 取 /messages 的展示投影（全轮拼接 + 整段脱敏）。
-        const finalMessage = frame.data.final_message
+        // done 只是「去服务端对账」的信号，不在本地合成正文。
+        // 正文一律取 /messages 的展示投影（全轮拼接 + 整段脱敏）。
         const messageId =
           typeof frame.data.message_id === 'string' && frame.data.message_id
             ? frame.data.message_id
-            : finalMessage && typeof finalMessage === 'object' && typeof finalMessage.id === 'string'
-              ? finalMessage.id
-              : ''
-        if (frame.data.aborted && messageId) abortedMessageIds.add(messageId)
+            : ''
         needsReconcile.add(sessionId)
         // 先标记收尾状态，避免 sync 在途期间 run.snapshot 把会话重新拉回流式态；
         // 但 streamingText / liveTimeline 保留到投影返回后再清，防止收尾闪烁。
@@ -478,21 +477,44 @@ export const useChatStore = create<ChatStore>((set, get) => {
         break
       }
 
-      case 'error':
-        updateConv(sessionId, (c) => ({
-          ...emptyConv(),
-          messages: c.messages.concat({
-            id: `err_${Date.now()}`,
-            role: 'error' as const,
-            content: frame.data.message || '任务执行失败',
-            timestamp: Date.now(),
-          }),
-          hydrated: true,
-          hydration: 'loaded',
-          loadedOffset: c.loadedOffset,
-          hasMore: c.hasMore,
-        }))
+      case 'error': {
+        const decisionId = frame.data.review_decision_id
+        const errorId = decisionId ? `delivery_error:${decisionId}` : `err_${Date.now()}`
+        updateConv(sessionId, (c) => {
+          const exists = c.messages.some((m) => m.id === errorId)
+          const messages = exists
+            ? c.messages.map((m) =>
+                m.id === errorId
+                  ? {
+                      ...m,
+                      content: frame.data.message || '任务执行失败',
+                      metadata: decisionId
+                        ? { deliveryError: { decisionId, message: frame.data.message || '' } }
+                        : m.metadata,
+                    }
+                  : m,
+              )
+            : c.messages.concat({
+                id: errorId,
+                role: 'error' as const,
+                content: frame.data.message || '任务执行失败',
+                timestamp: Date.now(),
+                turnOrder: [...c.messages].reverse().find((m) => m.role === 'user')?.turnOrder,
+                metadata: decisionId
+                  ? { deliveryError: { decisionId, message: frame.data.message || '' } }
+                  : undefined,
+              })
+          return {
+            ...emptyConv(),
+            messages,
+            hydrated: true,
+            hydration: 'loaded',
+            loadedOffset: c.loadedOffset,
+            hasMore: c.hasMore,
+          }
+        })
         break
+      }
 
       default:
         break

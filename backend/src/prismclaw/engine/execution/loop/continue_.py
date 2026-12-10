@@ -12,7 +12,6 @@ import time as _time
 from dataclasses import replace
 from typing import Any
 
-from prismclaw.engine.execution.control.completion import build_completion_contract
 from prismclaw.engine.execution.control.kernel import Decision, LoopEvent, TerminalReason
 from prismclaw.engine.execution.loop import terminal as _terminal
 from prismclaw.engine.execution.loop._loop_helpers import (
@@ -62,22 +61,25 @@ async def should_continue(
     _gov_ms = -1.0
 
     # ── 完成契约构建 ──
-    if not rt.completion_state.contract_resolved:
-        rt.completion_state.contract_resolved = True
-        rt.completion_state.contract = (
-            build_completion_contract(
-                rt.initial_task_spec,
-                max_repairs=rt.completion_config.max_repairs,
-            )
-            if rt.initial_task_spec is not None
-            else None
-        )
+    if rt.initial_task_spec is not None:
+        kernel.ensure_base_contract(rt.initial_task_spec)
 
     # ── 人/abort 通道：不属于资源预算，先于内核 ──
     if is_abort_set(rt.abort_event):
         rt.terminated_by = TerminalReason.ABORTED
         state.terminal_error = ErrorEvent(error_code="aborted", message="run aborted")
         return Decision("TERMINATE", TerminalReason.ABORTED)
+
+    # post 只做一次非阻塞对账；no-tool 的有界等待在 governance 分类后进行，
+    # 以便预算收尾轮直接跳过等待。all_blocked 不需要 runtime 查询。
+    if event.site == "post" and rt.completion_state.jobs:
+        from prismclaw.engine.execution.loop.jobs import (
+            budget_allows_job_io,
+            reconcile_jobs,
+        )
+
+        if budget_allows_job_io(rt):
+            await reconcile_jobs(rt, wait=False)
 
     # ── 无工具回合（preflight 独有）：模型停止调用工具 = 完成申报 ──
     prepared_turn = state.prepared_turn
@@ -118,6 +120,7 @@ async def should_continue(
                 gov.terminal_code,
                 message=gov.terminal_message,
                 terminated_by=gov.terminated_by,
+                review_decision_id=gov.review_decision_id,
             )
         _gov_ms = (_time.monotonic() - _gov_t0) * 1000
         _sc_total_ms = (_time.monotonic() - _sc_t0) * 1000
@@ -135,7 +138,43 @@ async def should_continue(
     _kernel_t0 = _time.monotonic()
     decision = kernel.decide(event)
     if decision.verdict == "TERMINATE":
-        await _terminal.terminate(rt, state, decision.code)
+        # post 工具回合的终止不经过 no-tool governance；仍需留下本次
+        # DeliveryManifest（包括无契约时的 needs_user_input/blocked）。
+        from prismclaw.engine.execution.control.completion import ReviewResult
+        from prismclaw.engine.execution.state.governance import _persist_review_record
+
+        terminal_review_record = None
+        try:
+            _, _, terminal_review_record = await _persist_review_record(
+                rt,
+                task_runtime=rt.task_runtime,
+                review=kernel.last_review or ReviewResult(()),
+                evidence_ledger=state.ledger.evidence_ledger,
+                decision=decision,
+            )
+        except Exception:
+            # 审计留痕失败不能取代内核已经作出的终态裁决；否则预算/阻断
+            # 回合会卡在异常路径，连统一清理和 Done/Error 都无法发出。
+            # COMPLETE/REPAIR 路径不经过这里，仍向调用方暴露持久化失败。
+            import logging
+
+            logging.getLogger(__name__).exception(
+                "completion_terminal_review_persist_failed session_id=%s code=%s",
+                rt.request.session_id,
+                decision.code,
+            )
+        delivery_review = (
+            terminal_review_record
+            if decision.code == TerminalReason.BLOCKED_NO_PROGRESS
+            else None
+        )
+        await _terminal.terminate(
+            rt,
+            state,
+            decision.code,
+            message=delivery_review.reason if delivery_review is not None else None,
+            review_decision_id=delivery_review.decision_id if delivery_review else None,
+        )
         return decision
     if decision.verdict == "RESTART":
         if event.site == "all_blocked":
@@ -197,6 +236,22 @@ async def should_continue(
                 getattr(rt.deps.config, "run_loop", None) if hasattr(rt.deps, "config") else None
             ),
         )
+        from prismclaw.engine.execution.dispatch.call_handling import observe_progress_turn
+
+        progress_guidance = observe_progress_turn(
+            rt.tool_loop_state,
+            calls=(
+                _parsed
+                if len(response.tool_calls) == 1
+                else parse_tool_calls(response.tool_calls)
+            ),
+            results=state.last_tool_results,
+            original_fingerprints=state.original_result_fingerprints,
+        )
+        if progress_guidance:
+            state.pending_messages.append(
+                {"role": "user", "content": progress_guidance},
+            )
         rt.state_machine.update_tool_loop_state(rt.tool_loop_state)
 
         if loop_outcome.action == "warn" and loop_outcome.guidance is not None:

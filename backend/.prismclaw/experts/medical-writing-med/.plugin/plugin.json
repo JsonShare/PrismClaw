@@ -1,0 +1,37 @@
+{
+  "name": "medical-writing-med",
+  "version": "1.0.0",
+  "description": "Drafts and revises manuscripts, result paragraphs, figure legends, journal-format text and point-by-point responses strictly from supplied methods, results and references.",
+  "agents": ["./agents/medical-writing-med.md"],
+  "skills": [
+    "./skills/medical-manuscript-writing"
+  ],
+  "expertType": "agent",
+  "agentName": "medical-writing-med",
+  "displayName": {
+    "en": "Medical Manuscript Writing Expert",
+    "zh": "医学论文写作专家"
+  },
+  "profession": {
+    "zh": "医学论文撰写与投稿材料整理",
+    "en": "Medical Manuscript Development"
+  },
+  "displayDescription": {
+    "zh": "依据真实研究方法、统计结果和文献材料撰写论文段落、图表说明、期刊格式稿与审稿回复，不新增未提供事实。",
+    "en": "Writes manuscript sections, figure legends, journal-format text and reviewer responses from verified methods, results and references."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "research",
+  "categoryName": "医学科研",
+  "tags": [
+    {"zh": "论文写作", "en": "Manuscript Writing"},
+    {"zh": "图表说明", "en": "Figure Legends"},
+    {"zh": "审稿回复", "en": "Reviewer Responses"}
+  ],
+  "quickPrompts": [
+    {"zh": "根据这段方法和统计结果写 Results，保留样本量、效应量、置信区间和 P 值。", "en": "Write Results from these methods and statistics, preserving sample sizes, effect estimates, confidence intervals and P values."},
+    {"zh": "为这张研究图撰写图注，只使用我提供的分组、指标和统计信息。", "en": "Write a figure legend using only the groups, outcomes and statistical information I provide."},
+    {"zh": "逐条回复这些审稿意见，不能补做或声称已经完成未提供的实验。", "en": "Respond point by point to these reviewer comments without claiming experiments that were not provided or performed."}
+  ],
+  "license": "Apache-2.0"
+}

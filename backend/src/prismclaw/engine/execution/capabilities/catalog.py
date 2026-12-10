@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from prismclaw.engine.toolkit.registry.governance import resolve_registry_tool_governance
@@ -52,6 +53,7 @@ class AgentCatalogEntry:
     expert_name: str | None = None
     origin: str | None = None
     expert_description: str | None = None
+    expert_root: Path | None = None
 
 
 @dataclass(slots=True)
@@ -175,11 +177,45 @@ class RuntimeCatalog:
         entries.sort(key=lambda item: item.name)
         return entries
 
-    def get_agent_entry(self, agent_name: str) -> AgentCatalogEntry | None:
-        for entry in self.agent_entries:
-            if entry.name == agent_name:
-                return entry
-        return None
+    def get_agent_entry(
+        self,
+        agent_name: str,
+        *,
+        expert_name: str | None = None,
+    ) -> AgentCatalogEntry | None:
+        """Resolve canonical ``owner:agent`` or a unique bare agent ID.
+
+        Expert descriptors use qualified canonical IDs, while team manifests
+        and dispatch arguments use the local Agent ID.  ``expert_name`` scopes
+        bare lookup to the active package so repeated role IDs across teams do
+        not become ambiguous or cross package boundaries.
+        """
+        exact = [entry for entry in self.agent_entries if entry.name == agent_name]
+        if expert_name is not None:
+            own_exact = [entry for entry in exact if entry.expert_name == expert_name]
+            if len(own_exact) == 1:
+                return own_exact[0]
+            if len(own_exact) > 1:
+                return None
+        if len(exact) == 1:
+            return exact[0]
+        if len(exact) > 1 or ":" in agent_name:
+            return None
+        candidates = [
+            entry for entry in self.agent_entries
+            if entry.name.rsplit(":", 1)[-1] == agent_name
+        ]
+        if expert_name is not None:
+            own = [entry for entry in candidates if entry.expert_name == expert_name]
+            if len(own) == 1:
+                return own[0]
+            if len(own) > 1:
+                return None
+        if len(candidates) != 1:
+            return None
+        # 唯一的外团条目也返回，让团队守卫产生明确的 ownership 拒绝；
+        # 不代表该条目可用于当前团队执行。
+        return candidates[0]
 
     def count_agent_entries(self) -> int:
         return len(self.agent_entries)

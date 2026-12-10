@@ -1,0 +1,57 @@
+{
+  "name": "medical-evidence-med",
+  "version": "1.0.0",
+  "description": "Analyzes only user-provided, readable and verifiable guidelines or literature, binds clinical claims to exact source locations, preserves applicability and conflicts, and does not claim access to a guideline knowledge base.",
+  "agents": [
+    "./agents/medical-evidence-med.md"
+  ],
+  "skills": [
+    "./skills/clinical-evidence"
+  ],
+  "expertType": "agent",
+  "agentName": "medical-evidence-med",
+  "displayName": {
+    "en": "Medical Evidence Retrieval Expert",
+    "zh": "医学证据检索专家"
+  },
+  "profession": {
+    "zh": "指南文献核对与临床证据分析",
+    "en": "Guideline Verification & Clinical Evidence Analysis"
+  },
+  "displayDescription": {
+    "zh": "分析用户提供且可核对的指南或文献，逐句绑定来源与适用条件；当前未接入知识库，不承诺全库检索。",
+    "en": "Analyzes user-supplied, verifiable guidelines or literature with claim-level citations and applicability; no connected knowledge base or corpus-wide search is claimed."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "clinical",
+  "tags": [
+    {
+      "zh": "用户文献分析",
+      "en": "Supplied-source Analysis"
+    },
+    {
+      "zh": "原文定位",
+      "en": "Source Location"
+    },
+    {
+      "zh": "证据冲突并列",
+      "en": "Conflicting Evidence"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我会提供一份指南片段，请据此回答临床问题，并列明原文位置、适用条件和推荐等级；未载明的信息不要补写。",
+      "en": "I will provide a guideline excerpt. Answer my clinical question from it with exact source locations, applicability and recommendation strength; do not fill in missing metadata."
+    },
+    {
+      "zh": "核对这两篇文献对同一问题的结论，分别列出人群、条件、证据等级和冲突，不要合并成唯一结论。",
+      "en": "Compare these two documents on the same question, listing populations, conditions, evidence levels and conflicts separately; do not merge them into one conclusion."
+    },
+    {
+      "zh": "我没有提供来源资料。请说明能否回答某指南的具体推荐；无法核验时直接说明，不要编造机构、年份、页码或引文。",
+      "en": "I have not supplied sources. Explain whether you can answer a specific guideline recommendation; if it cannot be verified, say so and do not invent organizations, years, pages or citations."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "临床诊疗"
+}

@@ -1,7 +1,7 @@
 {
   "name": "tcm-classics",
   "version": "1.0.0",
-  "description": "Retrieves and explains the five TCM classics from Ni Haixia's lecture corpus; study and reference only, never a prescription.",
+  "description": "Retrieves classical TCM passages and explains their textual meaning and formula-pattern context from the bundled lecture-derived corpus, distinguishing quotation from interpretation; no individualized pattern differentiation, prescriptions, dosages or medical advice.",
   "agents": [
     "./agents/tcm-classics.md"
   ],
@@ -19,41 +19,41 @@
     "zh": "中医典籍专家"
   },
   "profession": {
-    "zh": "中医经典文献研读",
-    "en": "Traditional Chinese Medicine Classics"
+    "zh": "中医经典检索与文献解释",
+    "en": "TCM Classical Text Retrieval"
   },
   "displayDescription": {
-    "zh": "检索《黄帝内经》《伤寒论》《金匮要略》《神农本草经》及针灸经络条文，仅供学习参考，不开方不下医嘱。",
-    "en": "Retrieves and explains the five TCM classics from Ni Haixia's lecture corpus; study and reference only, never a prescription."
+    "zh": "检索中医典籍原文与讲义，标注出处并解释方证语境，不作个体化辨证、开方或剂量建议。",
+    "en": "Retrieves five classical TCM sources with in-package chapter locators and separates source text, lectures and commentary; textual and formula-pattern context only, without individualized assessment or prescriptions."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "经典条文",
-      "en": "Classical Texts"
+      "zh": "典籍出处",
+      "en": "Textual Sources"
     },
     {
-      "zh": "六经辨证",
-      "en": "Six-Channel Pattern"
+      "zh": "原文解释",
+      "en": "Passage Interpretation"
     },
     {
-      "zh": "经方方证",
-      "en": "Formula Patterns"
+      "zh": "方证语境",
+      "en": "Formula-Pattern Context"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "《伤寒论》里太阳病中风证的主治方是什么？讲一下桂枝汤的方义。",
-      "en": "What is the principal formula for taiyang wind-stroke in the Shanghan Lun?"
+      "zh": "检索《黄帝内经》中五味入脏的相关原文，注明篇名并区分原文与讲义解释。",
+      "en": "Find passages about the five flavours entering the organs in Huangdi Neijing, with chapter names and a clear split between source text and lecture interpretation."
     },
     {
-      "zh": "《黄帝内经》里五味各入哪一脏、各走什么、五脏病各忌什么味？",
-      "en": "In the Huangdi Neijing, which organ does each of the five flavours enter, what does each course through, and what does each organ avoid?"
+      "zh": "解释《伤寒论》一条原文的字面含义和方证语境，不给针对个人的处方或剂量。",
+      "en": "Explain a Shanghan Lun passage and its formula-pattern context, without a personalized prescription or dosage."
     },
     {
-      "zh": "《金匮要略》里胸痹的辨治思路是什么？",
-      "en": "How does the Jingui Yaolue approach chest impediment (xiongbi)?"
+      "zh": "对比《金匮要略》某段原文与倪海厦讲义的说法，分别标出出处和不同观点。",
+      "en": "Compare a Jingui Yaolue passage with Ni Haixia's lecture, labeling sources and distinguishing differing viewpoints."
     }
   ],
   "license": "Apache-2.0",

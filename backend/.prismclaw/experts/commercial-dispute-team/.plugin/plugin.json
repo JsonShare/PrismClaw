@@ -1,0 +1,189 @@
+{
+  "name": "commercial-dispute-team",
+  "version": "1.0.0",
+  "description": "Independent eight-seat commercial dispute team for contract, equity and trade conflicts, evidence, research, strategy, procedure, drafting and adversarial review.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "dispute-lead",
+  "teamInfo": {
+    "leadAgent": "dispute-lead",
+    "memberAgents": [
+      "case-counsel",
+      "evidence-counsel",
+      "research-counsel",
+      "strategy-counsel",
+      "procedure-counsel",
+      "drafting-counsel",
+      "adversarial-review-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/dispute-lead.md",
+    "./agents/case-counsel.md",
+    "./agents/evidence-counsel.md",
+    "./agents/research-counsel.md",
+    "./agents/strategy-counsel.md",
+    "./agents/procedure-counsel.md",
+    "./agents/drafting-counsel.md",
+    "./agents/adversarial-review-counsel.md"
+  ],
+  "skills": [
+    "./skills/dispute-orchestration",
+    "./skills/case-reconstruction",
+    "./skills/evidence-matrix",
+    "./skills/authority-research",
+    "./skills/dispute-strategy-options",
+    "./skills/procedure-deadline-control",
+    "./skills/commercial-dispute-drafting",
+    "./skills/adversarial-review"
+  ],
+  "displayName": {
+    "zh": "商事争议解决专家团",
+    "en": "Commercial Dispute Resolution Team"
+  },
+  "profession": {
+    "zh": "商事争议解决专家团",
+    "en": "Commercial Dispute Resolution Team"
+  },
+  "displayDescription": {
+    "zh": "面向企业商事合同、股权与贸易争议，统筹事实证据、检索策略、程序期限、文书起草及反方复核。",
+    "en": "For corporate contract, equity and trade disputes, coordinating facts and evidence, research, strategy, deadlines, drafting and adversarial review."
+  },
+  "avatar": "avatars/team.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "商事争议",
+      "en": "Commercial Disputes"
+    },
+    {
+      "zh": "证据与策略",
+      "en": "Evidence & Strategy"
+    },
+    {
+      "zh": "诉讼仲裁",
+      "en": "Litigation & Arbitration"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "根据合同、交付和沟通记录重建时间线，分析我方请求、对方抗辩和补证优先级。",
+      "en": "Reconstruct the timeline from contracts, delivery and communications, then assess claims, defenses and evidence priorities."
+    },
+    {
+      "zh": "对方已起诉，请检查管辖、答辩、保全、鉴定和举证期限，并安排文书与反方复核。",
+      "en": "The other side has sued. Review jurisdiction, answer, preservation, appraisal and evidence deadlines, then coordinate drafting and red-team review."
+    },
+    {
+      "zh": "比较诉讼、仲裁、和解与执行方案的成本、周期和回款风险，保留未核验依据。",
+      "en": "Compare litigation, arbitration, settlement and enforcement options by cost, timing and recovery risk, with unverified authorities flagged."
+    }
+  ],
+  "members": [
+    {
+      "id": "dispute-lead",
+      "displayName": {
+        "zh": "争议统筹专家",
+        "en": "Dispute Coordination Expert"
+      },
+      "profession": {
+        "zh": "争议分诊、期限、分工与交付控制",
+        "en": "Triage, Deadlines, Delegation & Delivery"
+      },
+      "avatar": "avatars/dispute-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "case-counsel",
+      "displayName": {
+        "zh": "案情分析专家",
+        "en": "Case Analysis Expert"
+      },
+      "profession": {
+        "zh": "主体关系、交易结构、时间线与争点",
+        "en": "Parties, Transactions, Timelines & Issues"
+      },
+      "avatar": "avatars/case-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "evidence-counsel",
+      "displayName": {
+        "zh": "证据分析专家",
+        "en": "Evidence Analysis Expert"
+      },
+      "profession": {
+        "zh": "证据目录、三性、证明目的、缺口与质证",
+        "en": "Evidence Matrix, Admissibility, Gaps & Cross-Examination"
+      },
+      "avatar": "avatars/evidence-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "research-counsel",
+      "displayName": {
+        "zh": "法律检索专家",
+        "en": "Legal Research Expert"
+      },
+      "profession": {
+        "zh": "请求权基础、效力、类案与裁判分歧",
+        "en": "Claims, Authority Validation & Case Comparison"
+      },
+      "avatar": "avatars/research-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "strategy-counsel",
+      "displayName": {
+        "zh": "争议策略专家",
+        "en": "Dispute Strategy Expert"
+      },
+      "profession": {
+        "zh": "请求抗辩、管辖保全、和解与多方案比较",
+        "en": "Claims, Defenses, Forum, Settlement & Scenarios"
+      },
+      "avatar": "avatars/strategy-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "procedure-counsel",
+      "displayName": {
+        "zh": "程序管理专家",
+        "en": "Procedure Management Expert"
+      },
+      "profession": {
+        "zh": "立案送达、保全鉴定、庭审执行与期限",
+        "en": "Filing, Service, Preservation, Appraisal, Trial & Enforcement"
+      },
+      "avatar": "avatars/procedure-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "drafting-counsel",
+      "displayName": {
+        "zh": "法律文书专家",
+        "en": "Legal Drafting Expert"
+      },
+      "profession": {
+        "zh": "诉讼仲裁、质证、保全与执行文书",
+        "en": "Pleadings, Evidence, Preservation & Enforcement Drafts"
+      },
+      "avatar": "avatars/drafting-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "adversarial-review-counsel",
+      "displayName": {
+        "zh": "反方复核专家",
+        "en": "Adversarial Review Expert"
+      },
+      "profession": {
+        "zh": "对方与裁判者视角的独立攻击复核",
+        "en": "Opposing-Party & Judicial Perspective Review"
+      },
+      "avatar": "avatars/adversarial-review-counsel.png",
+      "role": "member"
+    }
+  ]
+}

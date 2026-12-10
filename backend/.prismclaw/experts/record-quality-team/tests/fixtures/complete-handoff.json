@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "review_id": "RQ-SYNTH-001",
+  "member_id": "record-reviewer",
+  "status": "completed",
+  "scope": "合成虚构出院记录与病程记录的文书一致性审查",
+  "material_versions": [
+    {
+      "source_id": "synthetic-discharge-v1",
+      "version": "v1"
+    },
+    {
+      "source_id": "synthetic-discharge-v2",
+      "version": "v2"
+    },
+    {
+      "source_id": "synthetic-progress-v1",
+      "version": "v1"
+    }
+  ],
+  "issues": [
+    {
+      "issue_id": "R-001",
+      "member_id": "record-reviewer",
+      "original_location": "synthetic-discharge-v1｜第2页｜出院诊断第2项；synthetic-progress-v1｜2026-12-03 病程第1段",
+      "evidence_quote": "合成原文A：出院诊断为“乙病”；合成原文B：当日病程记录诊断为“甲病”。",
+      "issue_type": "诊断名称前后不一致",
+      "problem": "同一住院时段的出院诊断与病程记录诊断名称不一致，现有材料不能判定应采用哪一项。",
+      "severity": "high",
+      "severity_basis": "诊断属于关键事实，冲突可能影响病案理解、检索和后续核对；这是建议优先级，不是医院正式定级。",
+      "basis": {
+        "kind": "cross_document",
+        "statement": "两处合成原文直接显示不同诊断名称，未见可解释该差异的补充记录。",
+        "rule_source": "",
+        "needs_verification": false
+      },
+      "recommendation": "由经治医师和病案责任人员核对原始诊断依据、确诊过程及正式修改流程，不直接覆盖原记录。",
+      "recheck_status": "closed_after_recheck",
+      "recheck_records": [
+        {
+          "round": 1,
+          "material_version": "synthetic-discharge-v2",
+          "reviewer_member_id": "record-reviewer",
+          "result": "closed_after_recheck",
+          "new_evidence": [
+            {
+              "source_id": "synthetic-discharge-v2",
+              "location": "第2页｜出院诊断第2项",
+              "quote": "合成修订稿已与经核对的病程诊断一致，并保留正式修订痕迹。"
+            }
+          ],
+          "checked_at": "synthetic-round-1",
+          "note": "仅为字段完整的合成示例；不证明真实整改或官方审核。"
+        }
+      ],
+      "confidence": "confirmed_from_source",
+      "source_refs": [
+        {
+          "source_id": "synthetic-discharge-v1",
+          "location": "第2页｜出院诊断第2项",
+          "quote": "乙病"
+        },
+        {
+          "source_id": "synthetic-progress-v1",
+          "location": "2026-12-03 病程第1段",
+          "quote": "甲病"
+        }
+      ]
+    }
+  ],
+  "conflicts": [],
+  "missing_materials": [],
+  "recheck_records": [
+    {
+      "round": 1,
+      "material_version": "synthetic-discharge-v2",
+      "reviewer_member_id": "record-reviewer",
+      "result": "closed_after_recheck",
+      "new_evidence": [
+        {
+          "source_id": "synthetic-discharge-v2",
+          "location": "第2页｜出院诊断第2项",
+          "quote": "合成修订稿已与经核对的病程诊断一致，并保留正式修订痕迹。"
+        }
+      ],
+      "checked_at": "synthetic-round-1"
+    }
+  ]
+}

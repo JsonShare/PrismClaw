@@ -4,7 +4,7 @@
 
 ## 职责概述
 
-技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能调用名保持裸名，注册表与 API 身份使用 `qualified_id(owner, name)`（`owner:name`，基础技能为裸名），跨包同名不会互相覆盖。发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），检索与激活共同消费当前 `Scope` 派生的 `SkillView`，避免把全部技能正文塞进系统提示。系统通过 workflow compliance 机制确保实际调用序列与声明的 `declared_invoke_sequence` 一致，并通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。
+技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能调用名保持裸名，注册表与 API 身份使用 `qualified_id(owner, name)`（`owner:name`，基础技能为裸名），跨包同名不会互相覆盖。发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），检索与激活共同消费当前 `Scope` 派生的 `SkillView`，避免把全部技能正文塞进系统提示。系统通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。此前基于正文正则推断 `declared_invoke_sequence` 并比对实际调用序列的机制已删除：它既未接入生产终止路径，也会从普通箭头和英文叙述中产生伪技能名，不能作为遵从度证据。
 
 ## 架构总览
 
@@ -22,21 +22,20 @@
 │  ┌─────────────────────────▼─────────────────────────────────┐  │
 │  │              SkillRuntime (技能运行时核心)                  │  │
 │  │  build_skill_execution() → SkillExecutionStrategy           │  │
-│  │  invoke() → compute_workflow_compliance() → 执行            │  │
+│  │  invoke() → execute_skill_execution() → 执行                │  │
 │  └──┬──────────┬──────────┬──────────┬──────────┬────────────┘  │
 │     │          │          │          │          │                │
 │     ▼          ▼          ▼          ▼          ▼                │
 │  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐             │
-│  │Compli│  │Profil│  │DocIn │  │Preloa│  │Agent │              │
-│  │ance  │  │eLoad │  │line  │  │d     │  │Adapt │              │
-│  │合规  │  │er    │  │引用  │  │Build │  │er    │              │
-│  │检查  │  │档案  │  │内嵌  │  │7.5K  │  │Sk→Ag │              │
+│  │Profil│  │DocIn │  │Agent │                                │
+│  │eLoad │  │line  │  │Adapt │                                │
+│  │er    │  │引用  │  │er    │                                │
+│  │档案  │  │内嵌  │  │Sk→Ag │                                │
 │  └──────┘  └──────┘  └──────┘  └──────┘  └──────┘              │
 │                                                                 │
 │  激活流程: SkillDispatch → SkillRuntime.build()                  │
 │           → resolve instructions (fs/expert/MCP)                 │
-│           → ProfileLoader + DocInline + Preload                  │
-│           → Compliance(declared vs actual)                       │
+│           → ProfileLoader + DocInline                            │
 │           → execute (inline / fork / subagent)                   │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -53,15 +52,11 @@
 resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析）
     → ensure body loaded (渐进式披露：frontmatter-only → full body)
     → resolve instructions (区分 filesystem/expert vs MCP)
-    → expert profile（从专家包 PLUGIN.md 合并）
-    → preload + profile (子技能预加载 + 上下文构建)
+    → expert profile (从当前包根合并)
     → SkillExecutionStrategy
 ```
 
-**`invoke()`** — 入口函数，含 workflow compliance 计算：
-- 执行技能策略
-- 调用 `compute_workflow_compliance()` 对比 declared vs actual
-- 记录 `InvokedSkillState`
+**`invoke()`** — 构建并执行 inline 技能策略；`InvokedSkillState` 由工具结果后处理阶段记录。生产 `activate_skill` 走 `build_skill_execution()` 与 `RuntimeControlArtifact`，不经过 `invoke()` 的审计分支。
 
 **`_resolve_instructions()`** — 指令解析策略：
 
@@ -82,24 +77,13 @@ resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析
 
 **`ContextInjection`** 数据类：封装技能上下文注入信息。
 
-### 3. Workflow Compliance (`compliance.py`)
-
-**`compute_workflow_compliance()`** — declared vs actual 序列比对：
-
-| 输出字段 | 含义 |
-|----------|------|
-| `missing` | 声明但未实际调用的工具 |
-| `extra` | 实际调用但未声明的工具 |
-| `order_match` | 调用顺序是否匹配 |
-| `compliance_ratio` | 合规比率（0.0~1.0） |
-
-### 4. Profile Loader (`profile_loader.py`)
+### 3. Profile Loader (`profile_loader.py`)
 
 **`_load_expert_profile()`** — 读取专家包级别的运行配置文档：
 
-路径：`~/.prismclaw/assets/experts/<expert>/PLUGIN.md`（回退 `README.md`）
+路径：当前技能所属已注册专家包根目录下的 `PLUGIN.md`（回退 `plugin.md` / `README.md`）。运行时使用 descriptor 的真实 `root_path`，不会按专家名去全局 assets 或仓库中猜测第二个包根。
 
-### 5. Doc Inline (`doc_inline.py`)
+### 4. Doc Inline (`doc_inline.py`)
 
 **`_inline_referenced_docs()`** — 扫描技能 body 中的引用路径并内嵌内容：
 
@@ -108,36 +92,24 @@ resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析
 | `doc_inline_min_chars` | 2500 | 单个引用文档内联预算（token 估算） |
 | `doc_inline_max_chars` | 7500 | 内联总预算（token 估算） |
 
-引用路径模式：`references/*.md`
+支持 Markdown 链接和反引号中的 `references/*.md`，也支持 `../../references/*.md` 这类先回到包根的相对路径。裸 `references/...` 先相对技能目录解析；技能本地不存在时，可回退到当前专家包根的同名路径（本地文件优先，全局技能不做此回退）。解析后必须仍位于本包内。缺失、超预算或越界路径会明确列出，不会把 `../../` 错误截断成技能目录下的 `references/`。通配符路径不自动展开，应由模型按具体主题选择实际文件后读取。
 
-### 6. Agent Adapter (`agent_adapter.py`)
+### 5. Agent Adapter (`agent_adapter.py`)
 
 将 SkillManifest 适配为 AgentManifest：
 
 - **`build_agent_manifest_from_skill()`** — 从 SkillManifest 构建 AgentManifest
 - **`derive_skill_agent_name()`** — 规范化技能 agent 名称
 
-### 7. Preload Builder (`_preload.py`)
-
-**`_build_preload_messages()`** — 渐进式预加载子技能内容：
-
-| 级别 | 策略 | 说明 |
-|------|------|------|
-| full | 完整内容 | 内容在预算内 |
-| partial | 部分内容 | 超预算截断 |
-| name listing | 仅名称 | 预算不足时降级 |
-
-**预算：** 默认 7,500 tokens（`agent.context.budget.subcaps.skill_preload`）
-
-### 8. Schema 合约 (`schema/services/skills.py`)
+### 6. Schema 合约 (`schema/services/skills.py`)
 
 核心合约类型：
 
 | 类型 | 关键字段 |
 |------|---------|
-| `SkillManifest` | `declared_invoke_sequence`, `pipeline_context` |
+| `SkillManifest` | `execution_mode`、`agent_config`、`pipeline_context` |
 | `SkillInvocation` | 单次技能调用记录 |
-| `SkillInvocationState` | `expert_name`, `invocation_context`, `is_workflow`, `declared_invoke_sequence`, `actual_invoke_sequence`, `compliance_result` |
+| `SkillInvocationState` | `identities[]`（每项含 `name` / `expert_name` / `origin`）、`invocation_context` |
 | `SkillExecutionStrategy` | 执行策略（inline / fork / subagent） |
 | `SkillSource` | `bundled` / `expert` / `mcp` / `project` / `personal` |
 
@@ -153,7 +125,7 @@ resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析
 
 `ToolContext.skill_view()` 以当前 `Scope`、目录条目和部署策略派生**单一** `surface`。派生顺序为部署过滤 → `tool_owners` / 专家 allowlist 过滤 → base 与跨包同名冲突裁决。只有一份 surface 是有意为之：用户侧（选择器、斜杠命令、chips）与模型侧（`skill_search`、自主激活）读同一份候选集，两侧不可能出现「一个能看见、一个看不见」的分叉。`skill_search` 与模型激活都只做 `resolve_in_scope()` 精确查找；不再存在后缀、包别名或 `_pick_entry` 旁路。跨包同名裸名不进入 surface，用户可用 qualified id 精确选择；MCP canonical 名与专家 qualified id 碰撞时拒绝歧义。
 
-会话内勾选走 `replace_session_skill_selection()`，上限 `MAX_SELECTED_SKILLS = 20`，结果写入 `SessionHeader.selected_skill_ids`，该字段只负责编辑器持久化与跨端同步。新用户 run 的唯一技能事实源是正文 chips：`chat_runner` 提取为 `RunRequest.designated_skills`，`RunPreparer` 显式交给 `build_session_scope()`，空列表也覆盖 header 旧选择；确认与恢复续跑才沿用 header。授权仍是**包级**——本轮技能所属包进入 `tool_owners`，不引入逐技能白名单，也不在 run 启动前二次 PUT。
+会话内勾选走 `replace_session_skill_selection()`，上限 `MAX_SELECTED_SKILLS = 20`，结果写入 `SessionHeader.selected_skill_ids`，该字段只负责编辑器持久化与跨端同步。新用户 run 的唯一技能选择来源是正文 chips：`chat_runner` 提取为 `RunRequest.designated_skills`，`RunPreparer` 显式交给 `build_session_scope()`，空列表也覆盖 header 旧选择；随后与交付合同一起写入 `TaskSpec`。确认与恢复续跑从持久 `TaskSpec.designated_skills` 重建，而不是读取 header 的当前值。授权仍是**包级**——本轮技能所属包进入 `tool_owners`，不引入逐技能白名单，也不在 run 启动前二次 PUT。
 
 PC 端可见技能在 `ChatInputBox` 里只计算一次（`visibleSkills`），`SkillSelector` 与 `/` 斜杠菜单（`AbilityMenu`）共用这一份结果：内置技能恒可见，专家技能仅在该专家被选中时可见。`SkillSelector` 内部不再保留「专家技能该不该显示」的判断，只做关键词过滤与分组——可见性规则只有一处，避免两个入口各写一套而出现分叉。这与 `tool_owners` 的可选范围一致：未被授权专家包的技能展示出来也只能选中后被拒，因此不提供全局浏览入口。
 
@@ -174,12 +146,10 @@ resolve instructions:
     ↓
 expert profile (profile_loader.py)
     ↓
-preload sub-skills (_preload.py, 7.5K token 预算)
-    ↓
 SkillExecutionStrategy 构建
 ```
 
-### 技能执行与合规检查流程
+### 技能执行与状态记录流程
 
 ```
 SkillRuntime.invoke()
@@ -190,11 +160,9 @@ SkillRuntime.invoke()
     ├── _apply_context_modifiers_from_results() → RuntimeControlArtifact 提取
     ├── _execute_skill_execution_strategys_from_results() → fork/subagent 执行
     └── _record_invoked_skill_from_runtime_control() → InvokedSkillState 记录
-    ↓
-compute_workflow_compliance():
-    declared_invoke_sequence vs actual_invoke_sequence
-    → missing / extra / order_match / compliance_ratio
 ```
+
+当前没有 declared-vs-actual 的 Workflow 合规评分；团队工作流是否按阶段执行，应以真实 `sub_agent` 调用、handoff 和最终产物验收，不能由正则字段推定。
 
 ## 对外接口
 
@@ -202,12 +170,10 @@ compute_workflow_compliance():
 |------|---------|------|
 | 技能构建 | `SkillRuntime.build_skill_execution()` | 构建技能执行策略 |
 | 技能执行 | `SkillRuntime.invoke()` | 执行技能 |
-| 合规检查 | `compute_workflow_compliance()` | declared vs actual 序列比对 |
 | 上下文修改 | `_apply_context_modifiers_from_results()` | 从工具结果提取技能上下文 |
 | 非内联执行 | `_execute_skill_execution_strategys_from_results()` | fork/subagent 模式执行 |
 | Agent 适配 | `build_agent_manifest_from_skill()` | Skill → Agent manifest 转换 |
 | 文档内嵌 | `_inline_referenced_docs()` | 引用文件内嵌到 body |
-| 预加载 | `_build_preload_messages()` | 子技能渐进式预加载 |
 | 技能检索 | `SkillDiscoveryRuntime.search()` | 在 `view.surface.by_name` 内按关键词检索 |
 | 视图派生 | `derive_skill_view()` / `ToolContext.skill_view()` | 由当前 Scope 派生唯一 `surface` |
 | 作用域激活 | `resolve_in_scope()` / `resolve_designated_in_scope()` | 模型与用户显式入口的精确解析 |
@@ -217,14 +183,11 @@ compute_workflow_compliance():
 
 ```
 skills/
-  ├── runtime.py → compliance.py, profile_loader.py, doc_inline.py,
-  │                _preload.py, agent_adapter.py
+  ├── runtime.py → profile_loader.py, doc_inline.py, agent_adapter.py
   ├── skill_dispatch.py → runtime.py (RuntimeControlArtifact 提取)
-  ├── compliance.py → (schema types)
-  ├── profile_loader.py → (filesystem read)
+  ├── profile_loader.py → (resolved package root)
   ├── doc_inline.py → (filesystem read, 2500/7500 token 预算)
   ├── agent_adapter.py → (schema types)
-  └── _preload.py → runtime.py (子技能内容获取)
 ```
 
 **外部依赖：**
@@ -240,5 +203,3 @@ skills/
 |--------|------|--------|------|
 | `doc_inline_min_chars` | `doc_inline.py`（`subcaps`） | 2500 | 单个引用文档内联预算（token 估算） |
 | `doc_inline_max_chars` | `doc_inline.py`（`subcaps`） | 7500 | 内联总预算（token 估算） |
-| `skill_preload` | `_preload.py`（`subcaps`） | 7500 | 子技能预加载 token 预算 |
-| `declared_invoke_sequence` | `SkillManifest` | — | 声明的工具调用序列 |

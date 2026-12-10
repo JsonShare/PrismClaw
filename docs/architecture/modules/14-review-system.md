@@ -66,6 +66,15 @@
 - docx 审查**不修改**原文件，而是生成带 tracked-changes 的审查产物
 - 策略按格式分派：text/code → `TextChange`，xlsx/pptx → `SpreadsheetChange`，docx → `DocxChange`
 
+## 提交定位与交付契约（`toolkit/office/review_delivery.py`）
+
+`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。定位状态按全文唯一命中决定：
+
+- DOCX 统计可定位正文段落与表格单元格段落的全部重叠命中；页眉页脚/文本框等返回 `unsupported_story`，跨段 quote 返回 `unsupported_cross_paragraph`。
+- PDF 与文本复用 `TextMap` 的 NFKC/空白/字素映射，按全部可提取文本页统计重叠命中。PDF source span 经 PDFium 文本索引转换映射到内部字符索引，再生成 QuadPoints；映射失败为 `geometry_unavailable`，扫描/图像-only PDF 为 `no_text_layer`。
+- 0/1/多命中分别为 `not_found` / `located` / `ambiguous`。只有唯一 quote 且实际编辑区间可完整映射时才生成 operation；insert 固定 before，不做整段替换或重叠合并。
+- 每条 finding 独立 skipped/applied，报告、意见书和审计保留 source SHA-256、实际状态与候选；单条失败不阻断其他合法意见。
+
 ## 核心组件
 
 ### ReviewRegistry (`registry.py`)

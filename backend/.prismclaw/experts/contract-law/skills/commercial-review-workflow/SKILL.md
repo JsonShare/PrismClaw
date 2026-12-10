@@ -11,7 +11,7 @@ delivery_contract: contract-review
 
 ## 执行契约
 
-本技能声明 `delivery_contract: contract-review`。审查结论**必须且只能**通过
+本技能只用于**已有可审查合同正文或附件**的实际审查，声明 `delivery_contract: contract-review`。没有合同正文时不得激活本技能；应由专家直接追问缺失材料，不挂载审查意见书门禁，也不生成空审查报告。进入本技能后，审查结论**必须且只能**通过
 `submit_review_findings` 工具提交；引擎负责生成交付物并校验终态。
 
 - 不要执行 bash、不要拼路径、不要手写 `findings.json`、不要调用 `present_files`。
@@ -23,12 +23,7 @@ delivery_contract: contract-review
 从任务文本读取 `输入方式`、`来源名称`、`我方立场`、`审查口径`、`合同类型`、`审阅人`。
 按合同标题与结构判断协议类型；任务文本已给出类型时直接采用，无需再次确认路由。
 
-`来源名称` 含扩展名，两种输入方式都适用：
-
-- 文件模式：优先使用本轮附件策略清单中的 `source_ref`（`att_...`）；它能唯一定位普通上传与 `inbox/.refs/` 引用文件。没有本轮清单时（粘贴文本物化件）改用 `source_name`。
-- 粘贴文本模式：物化件 `粘贴合同.md`，没有原件副本，使用 `source_name`。
-
-不要自行拼接 `inbox/.refs`、`sessions/<sid>` 或绝对路径，也不要为确认 `.refs` 是否存在而执行 `ls`。
+`来源名称` 只用于审查展示与意见引用，不是提交定位符。文件和粘贴文本都会作为本轮附件出现在策略清单中；提交时必须逐字使用所选文件对应的 `source_ref`（`att_...`）。禁止传 `source_name`、裸文件名或自行拼接路径，也不要为确认 `.refs` 是否存在而执行 `ls`。没有可用 `source_ref` 时停止提交并报告附件未恢复，不得猜测同名 inbox 文件。
 
 ### 2. 构造 findings
 
@@ -50,7 +45,7 @@ delivery_contract: contract-review
 | action | `original_text` | `recommended_text` | `comment` |
 |---|---|---|---|
 | `replace` | 可省略或留空，默认等于整个 `anchor.quote`；只替换局部时必须提供 quote 的精确子串 | 必填非空 | 可留空 |
-| `insert` | 必填非空（插入锚点，必须是 quote 的精确子串） | 必填非空（插入内容） | 可留空 |
+| `insert` | 必填非空（**前插锚点**，必须是 quote 内唯一可映射的精确子串） | 必填非空（插入内容，固定放在 original_text **之前**，不支持 after） | 可留空 |
 | `delete` | 可省略或留空，默认等于整个 `anchor.quote`；只删除局部时提供精确子串 | **必须留空** | 可留空 |
 | `comment` | **必须留空** | **必须留空** | 必填非空 |
 
@@ -67,7 +62,7 @@ delivery_contract: contract-review
 
 ```
 submit_review_findings({
-  "source_ref": "<本轮附件清单中的 att_...；粘贴文本模式改用 source_name>",
+  "source_ref": "<本轮附件清单中实际审查文件的 att_...>",
   "findings": [ ... ],
   "review": {
     "stance": "<我方立场>",

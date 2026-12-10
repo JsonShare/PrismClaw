@@ -228,8 +228,13 @@ class SubAgentExecutor:
         store = parent_ctx.task_runtime.parallel_task_store
 
         current_task_ctx = parent_ctx.task_runtime_ctx
+        handoff_enabled = bool(
+            getattr(manifest, "handoff_submission_enabled", False)
+        )
         resolved_task_id = task_id or current_task_ctx.parallel_task_id
-        if resolved_task_id is None and store is not None:
+        if resolved_task_id is None and (handoff_enabled or store is not None):
+            # handoff.task_id 是必填身份字段；没有并行任务存储的试点执行也
+            # 必须有真实 ID。其他成员保持原有的无 store 时不生成策略。
             resolved_task_id = new_parallel_task_id()
         if resolved_task_id is not None:
             parent_ctx.task_runtime.task_runtime = replace(
@@ -246,7 +251,9 @@ class SubAgentExecutor:
                 task_id=resolved_task_id,
                 agent_id=resolved_agent_id,
                 owner_session_id=parent_ctx.session_id,
+                root_run_id=parent_ctx.request_id or None,
                 source_call_id=call_id or None,
+                task_goal_preview=_task_goal_preview(task),
                 kind=kind,
                 status="scheduled",
                 run_id=run_id,
@@ -346,8 +353,9 @@ class SubAgentExecutor:
 
         outcome = result.outcome
         terminal_status: _TerminalStatus
-        if outcome == "success":
-            terminal_status = "completed"
+        if outcome in {"success", "delivery_incomplete", "handoff_rejected"}:
+            # delivery_* 是执行完成但交付缺失/被拒；保留独立 outcome，不伪装成业务成功。
+            terminal_status = "completed" if outcome == "success" else "failed"
         elif outcome == "budget_exhausted":
             # 触顶是「预算内跑到边界」，不是执行故障：run 记录仍记 completed，
             # 部分交付由进度终态 truncated 表达，不新增 run 状态枚举。
@@ -369,6 +377,28 @@ class SubAgentExecutor:
                 mode="python",
                 exclude_none=True,
             )
+            result_envelope = envelope.result_envelope
+            handoff = result_envelope.handoff if result_envelope is not None else None
+            if isinstance(handoff, dict):
+                # 状态视图只提取路由/缺口所需的小字段，不复制完整 handoff；
+                # 权威全文仍在 child handoff 记录和本投影的 envelope 中。
+                projection_payload["latest_handoff"] = {
+                    key: handoff.get(key)
+                    for key in (
+                        "handoff_id",
+                        "task_id",
+                        "stage",
+                        "status",
+                        "workflow",
+                        "to_agent",
+                        "missing_facts_or_files",
+                        "open_questions",
+                        "next_stage_questions",
+                    )
+                    if handoff.get(key) not in (None, "", [], {})
+                }
+            if result_envelope is not None and result_envelope.partial_reason:
+                projection_payload["partial_reason"] = result_envelope.partial_reason
 
         await self._finalize(
             store,
@@ -433,6 +463,14 @@ class SubAgentExecutor:
                 record.task_id,
                 exc_info=True,
             )
+
+
+def _task_goal_preview(task: str) -> str | None:
+    """Keep a bounded, single-line purpose for Lead-facing task status."""
+    compact = " ".join(str(task).split())
+    if not compact:
+        return None
+    return compact[:240] + ("…" if len(compact) > 240 else "")
 
 
 __all__ = ["SubAgentExecutor"]

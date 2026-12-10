@@ -122,18 +122,28 @@ def _tool_timeout_seconds(tool: Tool, default_s: float) -> float:
     return value if value > 0 else 0.0
 
 
-def _resolve_dispatch_timeout(tool: Tool, args: dict[str, Any], default_s: float) -> float:
-    """子代理分发超时：优先用 SubAgentTool 自身的解析（按 manifest 上限），
-    其余工具退回通用 ``tool_seconds``。仅 SubAgentTool 暴露
-    ``resolve_dispatch_timeout_seconds``，故对非子代理工具无副作用。
-    """
+def _resolve_dispatch_timeout(
+    tool: Tool,
+    args: dict[str, Any],
+    default_s: float,
+    context: ToolContext | None = None,
+) -> float:
+    """工具/子代理外层超时：自身配置与父运行剩余 hard deadline 取较小值。"""
+    from prismclaw.engine.execution.control.budget import capped_timeout_s
+
     resolver = getattr(tool, "resolve_dispatch_timeout_seconds", None)
     if callable(resolver):
         try:
-            return float(resolver(args))
+            timeout_s = float(resolver(args, context) if context is not None else resolver(args))
+        except TypeError:
+            timeout_s = float(resolver(args))
         except Exception:
             logger.warning("subagent.timeout_resolve_failed", exc_info=True)
-    return _tool_timeout_seconds(tool, default_s)
+            timeout_s = _tool_timeout_seconds(tool, default_s)
+    else:
+        timeout_s = _tool_timeout_seconds(tool, default_s)
+    deadline_at = getattr(context, "run_deadline_at", None) if context is not None else None
+    return capped_timeout_s(timeout_s, deadline_at)
 
 
 async def execute_tool_calls(
@@ -209,15 +219,10 @@ async def execute_preflighted_tool_calls(
     tool_calls: list[dict[str, Any]],
     context: ToolContext,
     *,
-    approved_calls: list[dict[str, Any]] | None = None,
-    denied_call_ids: dict[str, str] | None = None,
     default_tool_timeout_s: float = 120.0,
     subagent_max_parallel_per_turn: int = _SUBAGENT_PARALLEL_DEFAULT_LIMIT,
 ) -> list[ToolResult]:
     results: list[ToolResult | None] = [None] * len(tool_calls)
-
-    _denied_call_ids = dict(denied_call_ids or {})
-    _approved_calls = approved_calls or tool_calls
 
     # 工具归属门控：子代理循环无 before_tool_call 门控（见
     # _subagent_loop_runner.execute_tools），此处是本路径唯一的归属校验点。
@@ -225,39 +230,70 @@ async def execute_preflighted_tool_calls(
     _allowed_tool_owners = (
         context.session_scope.tool_owners if context.session_scope is not None else None
     )
-    if _allowed_tool_owners is not None:
-        for call in tool_calls:
-            call_id = call.get("id", "")
-            if not call_id or call_id in _denied_call_ids:
-                continue
-            _name = _function_name(call)
-            _reason = denied_owner_reason(
-                registry.get(_name) if _name else None, _allowed_tool_owners
-            )
-            if _reason is not None:
-                _denied_call_ids[call_id] = _reason
+    if context.callable_tools is None:
+        from prismclaw.engine.subagent.core._result_types import _coerce_skill_invocation
+        from prismclaw.engine.toolkit.registry.governance import (
+            resolve_registry_tool_governance,
+        )
 
+        turn_state = context.turn_state
+        if isinstance(turn_state, dict):
+            from prismclaw.engine.state.turn_state import TurnState
+
+            try:
+                turn_state = TurnState.model_validate(turn_state)
+            except ValueError:
+                turn_state = None
+        discovered_tools = (
+            turn_state.discovered_tool_names()
+            if turn_state is not None and hasattr(turn_state, "discovered_tool_names")
+            else None
+        )
+        skill_invocation = _coerce_skill_invocation(context.invoked_skill_state)
+        scope = context.session_scope
+        toolset = resolve_registry_tool_governance(
+            registry,
+            skill_invocation=skill_invocation,
+            discovered_tools=discovered_tools,
+            subagent_depth=context.subagent_depth,
+            headless=context.headless or context.subagent_depth > 0,
+            allowed_tool_owners=_allowed_tool_owners,
+            tool_surface=scope.tool_surface if scope is not None else None,
+        )
+        context.callable_tools = frozenset(toolset.callable_tools)
+    callable_tools = context.callable_tools
+    denied_by_index: dict[int, str] = {}
     for idx, call in enumerate(tool_calls):
-        call_id = call.get("id", "")
-        if call_id in _denied_call_ids:
-            results[idx] = _error(call_id, _denied_call_ids[call_id])
+        _name = _function_name(call)
+        if _name is None:
+            denied_by_index[idx] = "工具调用缺少函数名"
+            continue
+        if _allowed_tool_owners is not None:
+            _reason = denied_owner_reason(registry.get(_name), _allowed_tool_owners)
+            if _reason is not None:
+                denied_by_index[idx] = _reason
+                continue
+        tool = registry.get(_name)
+        canonical_name = tool.name if tool is not None else _name
+        if canonical_name not in callable_tools:
+            denied_by_index[idx] = f"工具 {_name!r} 不在当前轮可执行工具集中"
 
-    approved_call_tokens = {id(call) for call in _approved_calls}
-    approved_slots = [
-        (idx, call)
-        for idx, call in enumerate(tool_calls)
-        if id(call) in approved_call_tokens and call.get("id", "") not in _denied_call_ids
+    for idx, reason in denied_by_index.items():
+        results[idx] = _error(tool_calls[idx].get("id", ""), reason)
+
+    executable_slots = [
+        (idx, call) for idx, call in enumerate(tool_calls) if idx not in denied_by_index
     ]
 
-    if approved_slots:
+    if executable_slots:
         executed = await execute_tool_calls(
             registry,
-            [call for _, call in approved_slots],
+            [call for _, call in executable_slots],
             context,
             default_tool_timeout_s=default_tool_timeout_s,
             subagent_max_parallel_per_turn=subagent_max_parallel_per_turn,
         )
-        for (idx, _call), result in zip(approved_slots, executed, strict=True):
+        for (idx, _call), result in zip(executable_slots, executed, strict=True):
             results[idx] = result
 
     final: list[ToolResult] = []
@@ -465,7 +501,7 @@ async def _execute_subagent_with_failsoft(
 
     call_id = call.get("id", "")
     name = _function_name(call) or "sub_agent"
-    args = _function_args(call)
+    args = _function_args_for_execution(call)
     t0 = time.monotonic()
 
     def _log_end(status: str, detail: str | None = None) -> None:
@@ -493,7 +529,16 @@ async def _execute_subagent_with_failsoft(
         _log_end("not_registered")
         return _error(call_id, f"工具 {name!r} 未注册")
 
-    tool_timeout_s = _resolve_dispatch_timeout(tool, args, default_timeout_s)
+    from prismclaw.engine.execution.dispatch.tool_authorization import (
+        denied_execution_reason,
+    )
+
+    authorization_error = denied_execution_reason(registry, name, context)
+    if authorization_error is not None:
+        _log_end("denied_by_skill_policy")
+        return _error(call_id, authorization_error)
+
+    tool_timeout_s = _resolve_dispatch_timeout(tool, args, default_timeout_s, context)
 
     try:
         result = await run_with_timeout(
@@ -584,7 +629,7 @@ async def _dispatch_single(
 
     call_id = call.get("id", "")
     name = _function_name(call)
-    args = _function_args(call)
+    args = _function_args_for_execution(call)
     t0 = time.monotonic()
 
     def _log_end(status: str, detail: str | None = None) -> None:
@@ -616,6 +661,15 @@ async def _dispatch_single(
         _log_end("not_registered")
         return _error(call_id, f"工具 {name!r} 未注册")
 
+    from prismclaw.engine.execution.dispatch.tool_authorization import (
+        denied_execution_reason,
+    )
+
+    authorization_error = denied_execution_reason(registry, name, context)
+    if authorization_error is not None:
+        _log_end("denied_by_skill_policy")
+        return _error(call_id, authorization_error)
+
     # Pre-execution validation: if the tool defines a validate() method,
     # run it before execute(). This lets tools reject
     # hallucinated/fabricated arguments (e.g., non-existent skill names)
@@ -625,7 +679,7 @@ async def _dispatch_single(
         _log_end("invalid_args")
         return _error(call_id, validate_err)
 
-    tool_timeout_s = _resolve_dispatch_timeout(tool, args, default_timeout_s)
+    tool_timeout_s = _resolve_dispatch_timeout(tool, args, default_timeout_s, context)
 
     try:
         result = await run_with_timeout(
@@ -773,6 +827,22 @@ def _function_args(call: dict[str, Any]) -> dict[str, Any]:
     if isinstance(args, dict):
         return args
     return {}
+
+
+def _function_args_for_execution(call: dict[str, Any]) -> dict[str, Any]:
+    """Parse arguments and attach the dispatcher-owned transport call ID.
+
+    ``_call_id`` is runtime metadata consumed by built-in tools for result
+    correlation. It must not be added to ``function.arguments`` itself:
+    those arguments are persisted and shown to the model. The transport ID
+    wins over any model-supplied value so it cannot be used to fabricate
+    another invocation's idempotency scope.
+    """
+    args = dict(_function_args(call))
+    call_id = call.get("id", "")
+    if isinstance(call_id, str) and call_id:
+        args["_call_id"] = call_id
+    return args
 
 
 def _error(tool_call_id: str, message: str) -> ToolResult:

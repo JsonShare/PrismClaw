@@ -22,6 +22,8 @@ def resolve_in_scope(
     view: SkillView,
     ref: str,
 ) -> tuple[SkillManifest | None, str]:
+    if ref in view.surface.ambiguous_qualified_ids:
+        return None, f"skill_name_conflict:{ref}"
     manifest = view.surface.by_name.get(ref)
     if manifest is None:
         return None, f"skill_not_in_scope:{ref}"
@@ -30,34 +32,18 @@ def resolve_in_scope(
 
 def resolve_designated_in_scope(
     view: SkillView,
-    catalog: RuntimeCatalog,
     ref: str,
 ) -> tuple[SkillManifest | None, str]:
-    """将用户卡片 qualified id 精确映射到当前作用域内的同一技能。"""
-    # MCP canonical 名与专家 qualified id 同形且指向不同 manifest 时，
-    # 用户引用没有来源信息，必须拒绝，不能按字典覆盖顺序串用身份。
+    """解析用户显式选择；裸名遵守唯一/base 优先，qualified id 精确到 owner。"""
     if ref in view.surface.ambiguous_qualified_ids:
         return None, f"skill_name_conflict:{ref}"
-    # 无冲突时先查完整调用名，未命中才把冒号解释为专家 qualified id。
     direct = view.surface.by_name.get(ref)
     if direct is not None:
         return direct, ""
     if ":" not in ref:
         return None, f"skill_not_in_scope:{ref}"
-    owner, name = ref.split(":", 1)
-    entry = next(
-        (
-            candidate
-            for candidate in catalog.list_skill_entries()
-            if candidate.expert_name == owner and candidate.name == name
-        ),
-        None,
-    )
-    if entry is None:
-        return None, f"skill_not_in_scope:{ref}"
     manifest = view.surface.by_qualified_id.get(ref)
-    # 不能仅去前缀：base 或其他包同名时，必须拒绝串用别的 manifest。
-    if manifest is not entry.manifest:
+    if manifest is None:
         return None, f"skill_not_in_scope:{ref}"
     return manifest, ""
 
@@ -65,10 +51,13 @@ def resolve_designated_in_scope(
 def resolve_preload_in_scope(
     view: SkillView, ref: str, *, owner: str | None
 ) -> SkillManifest | None:
+    qid = qualified_id(owner, ref)
+    if qid in view.surface.ambiguous_qualified_ids:
+        return None
     if owner:
-        own = view.surface.by_qualified_id.get(qualified_id(owner, ref))
-        if own is not None:
-            return own
+        # An active expert package must resolve its own preloads.  Never fall
+        # back to a same-named skill from another package in the visible scope.
+        return view.surface.by_qualified_id.get(qid)
     return view.surface.by_name.get(ref)
 
 
@@ -100,7 +89,7 @@ def contracts_for_auto_activation(
     invocation = activation.artifact.skill_invocation
     if invocation is None or invocation.source != "user":
         return ()
-    manifest = view.surface.by_name.get(invocation.skill_name)
-    if manifest is None:
+    resolved_entry = activation.resolved_entry
+    if resolved_entry is None:
         return ()
-    return collect_contracts([manifest.delivery_contract])
+    return collect_contracts([resolved_entry.manifest.delivery_contract])

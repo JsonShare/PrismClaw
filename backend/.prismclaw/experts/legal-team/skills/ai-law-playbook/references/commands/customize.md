@@ -1,15 +1,15 @@
 ---
 name: aig-customize
-description: '引导式定制你的 AI 治理执业档案——更改某一项调整风险立场、升级联系人、用例登记册条目、供应商 AI
+description: '引导式定制你的 AI合规执业档案——更改某一项调整风险立场、升级联系人、用例登记册条目、供应商 AI
   立场、AI 政策承诺、影响评估内部风格或输出路径。当用户说"change my [thing]"、"update my profile"、"edit my
   config"、"tune my playbook"或"customize"时使用。
 
   '
 argument_hint: '[section name, or describe what you want to change]'
-category: AI治理
+category: AI合规
 ---
 
-# 自定义 AI 治理配置
+# 自定义 AI合规配置
 
 ## 显示可自定义项
 
@@ -21,7 +21,7 @@ category: AI治理
 - **人员** — 治理团队、AI 风险负责人、升级链、审批人
 - **用例登记册** — 已批准/有条件/从不条目，以及每条附加的条件
 - **AI 系统清单** — 每个系统在欧盟 AI 法案下的角色（提供者/部署者等）和层级。运行 `skills/ai-law-playbook/references/commands/ai-inventory.md` 使用专用编辑器。
-- **供应商 AI 治理** — 你的供应商 AI 剧本中的数据训练、责任、模型变更通知和其他立场
+- **供应商 AI合规** — 你的供应商 AI 剧本中的数据训练、责任、模型变更通知和其他立场
 - **AI 政策承诺** — 你的 AI 政策做出的公开或内部承诺，plugin 会交叉核对
 - **影响评估内部风格** — AIA 章节顺序、风险评分格式、利益相关者框架
 - **工作流** — 接收路径、输出格式、输出路径、政策监控审查节奏

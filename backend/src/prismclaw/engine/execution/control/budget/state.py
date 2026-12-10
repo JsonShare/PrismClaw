@@ -24,8 +24,8 @@ class LoopStateLike(Protocol):
 class BudgetState:
     """一次评估所需的消耗量快照。
 
-    ``started_at`` 是 run 起点的单调时钟；0 表示尚未初始化，由策略按
-    「从此刻起算」处理，不抛错也不改写。
+    ``started_at`` 是主 run 起点的 epoch 秒；0（以及旧版 monotonic 小值）
+    表示尚未初始化为可跨进程比较的墙钟，由策略按「从此刻起算」处理。
     """
 
     started_at: float = 0.0

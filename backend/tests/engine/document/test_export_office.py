@@ -42,7 +42,7 @@ def _large_document() -> dict[str, Any]:
 
 
 def test_large_document_uses_fixed_batches_not_one_process_per_paragraph(tmp_path: Path):
-    compiled = compile_document(parse_document(_large_document()), LIGHT)
+    commands = compile_document(parse_document(_large_document()), LIGHT)
     calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -52,12 +52,12 @@ def test_large_document_uses_fixed_batches_not_one_process_per_paragraph(tmp_pat
     cli = OfficeCLI("officecli", {}, tmp_path / "d.docx", tmp_path / "batch.json")
     with patch("prismclaw.engine.document.export.office.subprocess.run", side_effect=fake_run):
         cli.create()
-        batches = run_batches(cli, compiled.commands)
+        run_batches(cli, commands)
         cli.close()
         cli.validate()
 
-    expected_batches = math.ceil(len(compiled.commands) / 200)
-    assert batches == expected_batches
+    expected_batches = math.ceil(len(commands) / 200)
+    assert len([cmd for cmd in calls if "batch" in cmd]) == expected_batches
     assert len(calls) == expected_batches + 3  # create + N batch + close + validate
     assert len(calls) < 15
     assert len(calls) < 500

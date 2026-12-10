@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,18 @@ _INTERNAL_PARTS = frozenset({"_last_pwd", "_LAST_PWD", ".bash_state", ".work", "
 def _is_internal(rel: Path) -> bool:
     """相对路径含隐藏段或已知系统条目时视为非交付物。"""
     return any(part in _INTERNAL_PARTS or part.startswith(".") for part in rel.parts)
+
+
+def matches_delivery_pattern(path: str, pattern: str) -> bool:
+    """outbox 相对路径的分段 glob；``*`` 不得跨越目录。"""
+    path_parts = path.removeprefix("outbox/").split("/")
+    pattern_parts = pattern.removeprefix("outbox/").split("/")
+    if len(path_parts) != len(pattern_parts):
+        return False
+    return all(
+        fnmatch.fnmatchcase(part, pat)
+        for part, pat in zip(path_parts, pattern_parts, strict=True)
+    )
 
 
 @dataclass(frozen=True)
@@ -37,6 +50,10 @@ class ArtifactScanner:
 
     def __init__(self, workspace_root: str | Path | None) -> None:
         self._workspace_root = Path(workspace_root) if workspace_root is not None else None
+
+    @property
+    def workspace_root(self) -> Path | None:
+        return self._workspace_root
 
     def resolve(self, path: str, *, root: str | None = None) -> Path:
         normalized = path.replace("\\", "/")

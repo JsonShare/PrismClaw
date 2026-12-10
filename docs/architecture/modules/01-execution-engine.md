@@ -165,7 +165,7 @@ Session 初始化、TaskSpec 构建、Hook dispatch、ToolContext 构造、Recov
 | `LLMStreamRetry` | 需要重试 |
 | `LLMStreamNoResponse` | 无响应 |
 
-流式事件类型：`TextChunk`（即时正文推送，零缓冲）、`ReasoningChunk`、`HeartbeatEvent`、`IterationBoundary`（迭代切段信号）、`ToolCallStart`/`ToolCallEnd`、`Done`（含 `final_message` 全转录）、`ErrorEvent`（类型定义来自 `schema/content/streaming.py`）
+流式事件类型：`TextChunk`（即时正文推送，零缓冲）、`ReasoningChunk`、`HeartbeatEvent`、`IterationBoundary`（迭代切段信号）、`ToolCallStart`/`ToolCallEnd`、`Done`（仅终态信号与 usage/message id）、`ErrorEvent`（含可选 `review_decision_id`；类型定义来自 `schema/content/streaming.py`）
 
 错误处理策略：
 - `AgentTimeoutError` / idle timeout → retry
@@ -239,6 +239,15 @@ execute_tool_calls_for_turn()
 - `InvokedSkillState`, `ResumeBoundary`
 - `RequestAssemblySnapshot`, `SystemPromptSectionState`
 
+**持久化版本与授权状态**：
+- `RunSnapshot` 当前版本为 **15**；显式旧版本/缺必填字段的快照直接拒绝，不做旧会话迁移。`CompletionSnapshot` 持久化完整 `Criterion`（含 `scope/verifier`）、契约来源、修订号、一次性 `repair_used` 与后台 job 的 `job_id/run_id/session_id/status/notified`；同 task 才恢复完成契约，同 run 才恢复 job 对账，running job 恢复为 unknown。`TurnState` 当前为 `turn_state.v5`，`canonical_decision.v3` 与 `capability_decision_bundle.v3` 已删除无消费者的 provider capability 与重复摘要字段；嵌套状态及未知字段同样拒绝，缺省版本仅用于新对象默认构造，旧状态不再静默重置。
+- `TurnState.discovered_tool_ledger` 在工具结果压缩前合账；`replacement_state` 只通过 `freeze_replacement` 记录 seen 与冻结文本。每轮准备后的完整 turn state 回写 snapshot 与 `ToolContext`。
+- 每轮治理后的 canonical `callable_tools` 是执行授权唯一快照。主循环 gate、HITL、preflight、sub-agent 桶、StreamingExecutor 与子代理执行均在 validate/execute 前复核；子代理不继承父级授权快照或 discovery 账本。
+- `TaskSpec` 是任务输入的唯一持久位置，保存 `attachment_refs[{path,sha256}]`、`designated_skills` 与 `delivery_contracts`；当前消息的 `ref_id` 不持久化，`RunSnapshot` 不另存任务输入副本。`RunRequest.delivery_contracts` 仅是 preparer 构建/校验 TaskSpec 的启动期暂存值；运行时准则与 outbox 写门控只读 `CompletionState.delivery_contracts`。首次消费由 `CompletionKernel.ensure_base_contract()` 从 TaskSpec 构建，状态对象本身不依赖 reviewer。`CompletionState.repair_used` 是每个 run 仅一次修复机会的持久布尔状态，不是可配置额度；同 task/run 恢复后不得重置，再次停手进入最终收尾。`ToolContext.completion_reviewer` 由主 loop 装配，供主入口专用提交工具合并物理路径别名；子 loop 不使用该字段。恢复、确认与接管按 `active_context.task_id` 精确读取同一任务的严格 spec，缺失、task 冲突或损坏均 fail-closed；附件在模型与工具执行前重新做词法/no-follow、存在性、SHA 和工作区边界校验，分别报告 `attachment_missing`、`attachment_changed`、`attachment_unsafe`。拒绝确认只关闭旧任务，不读取原件或重建附件授权。
+- 完成门禁不再从自然语言猜测 `declared_targets`，也不把读取、审查或修改的输入自动变成必须重写的交付物。`artifact_set` 技能合同只消费 outbox 增量；`present_files` 与专用提交工具追加的 `exact_file` 是明确交付要求，只校验存在、非空及明确请求的格式/模板验收，允许展示既有文件。exact 义务在初始构建、动态追加和评审时按同一 `_physical_path` 身份合并绝对路径/会话虚拟路径别名，跨 session 与无效路径不合并、不丢弃；artifact_set glob 不做物理文件去重。模板回执按 task/session/run、最终物理路径和内容 SHA-256 匹配；普通恢复例外只放宽写入证据的 run 限制，不放宽模板回执。`discussion-sheet-v1` 还要求 `status=passed`、真实单页结果和完整必需 checks，并在评审时确认 LibreOffice 可执行；其他未定义语义检查清单的 verifier 不会凭任意 checks 通过。
+- 最终答复先经 `complete_no_tool_turn()` 落树并执行 context finalizer，成功后才调用 `finalize_completion_core()` 提交 `task.complete`；答复持久化失败不会产生 completed。步数接近上限或工具调用进入 `converge_tools` 阈值时，预算 advisory 提供真实剩余工具调用数；final turn 仍以 imperative 指令压制其他 advisory。预算耗尽/后台写入未决时的阶段答复只汇总当前 task/run 的工具计数、实际产物、最近评审 gaps，以及当前 run/session（含子 session）的未确认 write jobs，不复制长工具流水或其他 run 的 job。
+- `CompletionState.jobs` 是 detached bash job 的唯一完成状态，`BashTool` detach 时直接登记当前 run/session，父子 loop 共享同一引用。异步 `reconcile_jobs()` 在 `should_continue` 的预处理阶段执行，同步 `CompletionKernel.decide()` 不查询 runtime；预算不允许 I/O 时完全不查询。running/unknown 的 write job 独立阻断 `complete_verified`，running 不消耗 repair；只匹配相同 `run_id` 的当前 root session 及其 `#sub:` 后代，空归属或无关 session 不参与阻断。read job 不阻断。运行时状态块只在状态变化且尚未确认时注入，持久化引用不视为用户已读。
+
 **`RunStateMachine`**（`state_machine.py`）封装 RunState 操作：
 - `retry_counts_view()` — 重试计数视图
 - `record_retry()` — 记录重试
@@ -295,15 +304,23 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 | 顺序 | 条件 | 裁决 |
 |------|------|------|
-| 1 预算硬上限 | `BudgetPolicy`：步数 / 工具调用 / 墙钟耗尽（DECIDE 相位；工具耗尽让位给 prepare 安排的收尾轮） | `TERMINATE` |
+| 1 预算硬上限 | `BudgetPolicy`：步数 / 工具调用 / 墙钟耗尽（DECIDE 相位；工具耗尽让位给 prepare 安排的收尾轮）。`LoopState.started_at` 使用 epoch 秒并在同 run 恢复时保留，`started_at + hard_s` 是唯一绝对截止；`ToolContext.run_deadline_at` 只向子代理和工具分发传播剩余上限，不另建倒计时 | `TERMINATE` |
 | 2 非模型停止 | preflight / post 正常推进；`all_blocked` 且恢复额度未尽 | `PROCEED` / `RESTART` |
 | 3 全拒熔断 | `all_blocked` 且恢复链耗尽 | `TERMINATE`（全拒不可自愈） |
-| 4 无完成契约 | `contract is None` | `COMPLETE`（交付物是文本，机械侧无产物可核） |
-| 5 申报阻塞 | `declares_blocked` 且评审未通过 | 已有修复尝试或已产生交付物 → `TERMINATE`；否则 `REPAIR`（计入一次修复） |
-| 6 评审通过 | 交付契约满足 | `COMPLETE` |
-| 7 评审未通过 | advisory 首次 → `REPAIR`(advisory_nudge)，二次放行 `COMPLETE`；强制修复额度耗尽 → `TERMINATE`；否则 `REPAIR` |
+| 4 成员等待/阻塞 | 最新 accepted handoff 的等待未声明非空 `affected_outputs`，即无法证明只影响局部输出时，失败关闭为全局等待 | `TERMINATE(needs_user_input / blocked_member)`；已声明局部范围的等待只进入 manifest gaps，不阻断其他可推进输出。persistent 成员按稳定 `agent_id` 跨 task 取最新，one-shot 按独立 task/run，避免并行同角色互相清除 |
+| 5 未确认后台写入 | 有显式交付契约、`event.is_stop`，且当前 run 的 root 或 `root#sub:` 后代会话存在 running/unknown 写入作业 | `TERMINATE(blocked_background_job)`；其他 run/无关 session 的遗留作业不劫持本次任务，post 仍允许继续对账 |
+| 6 无完成契约 | `contract is None` 且无上述成员等待/阻塞；后台 job 只在状态/阶段答复中披露，不单独给普通问答新增产物门禁 | `COMPLETE(complete_open)`（遵循 document-delivery-hardening AC-10） |
+| 7 申报阻塞 | `declares_blocked` 且评审未通过 | 已有修复尝试或已产生交付物 → `TERMINATE`；否则 `REPAIR`（计入一次修复） |
+| 8 评审通过 | 交付契约满足 | `COMPLETE` |
+| 9 评审未通过 | 所有 criterion 均为 required；`unmet` 与 `unverifiable` 都不是通过。修复额度未耗尽 → `REPAIR`，耗尽 → `TERMINATE(blocked_no_progress)`，不存在 advisory 二次放行 |
 
 > 机械层与纠偏层的诊断信号（`frozen_call_defied` / `cycling_loop_streak` / `consecutive_errors` / 停滞连击）只作为**纠偏输入**，由 `after_tool_call` 节流后注入 guidance 回流执行内层；它们**不进入**终止判定。
+
+**`DeliveryManifest`（事实交付投影，不是第二套门禁）：** `execution/control/delivery_manifest.py` 在每次 `build_review_record()` 时，按当前 `task_id + request_id + session_id` 从 `EvidenceRecord` 构建清单，并随 `ReviewDecisionRecord.delivery_manifest` 持久化。`requested_items` 只来自当前显式 `CompletionContract`；`selected_members` 只来自真实 `sub_agent/subagent_control` 的 `delivery_facts`（该投影必须随 `EvidenceRecord` 持久化）；`final_artifact_refs` 同时收集 root 与 child 已验证/写入路径；`source_evidence_ids` 指向本 run 的来源证据。未执行的可选成员不会被列为缺员；完整团队报告的必需输出由外部验收规格（如 benchmark v2 `required_outputs`）按 agent/stage 和真实 execution/submission/artifact 判定，通用内核不硬编码法律领域名单。
+
+整体取值为 `needs_input | blocked | partial | complete_verified | open`。真实 handoff 的 `needs_user_input` 或 blocked 优先于文件契约通过；成员当前执行单元的 rejected、未提交、缺件、partial reason 或显式评审缺口使其成为 partial；历史派发的产物与来源仍保留，但旧拒绝/旧追问不会对最新状态做永久 OR。只有无上述信号且显式机械契约全部通过、内核未作出 `TERMINATE` 时才是 `complete_verified`；`COMPLETE` 以及契约已通过、等待最终答复的 `PROCEED/contract_satisfied_waiting_final` 均可保留该状态。预算等提前 `TERMINATE` 记为 `partial`，对应 review verdict 为 `terminated`（成员等待等阻断码为 `blocked`），不会伪装成完成；`terminal_reason` 只记录实际 `TERMINATE` 码，不记录普通 PROCEED 原因。没有显式契约时为 `open`；只有不存在 accepted/control 成员等待或阻塞的普通问答才按无契约规则 `COMPLETE(complete_open)`，不新增“必须交报告/全员到齐”或“后台必须无 job”的门禁；有交付契约时，当前 run 的未确认写入仍会阻断最终完成。post 工具回合若由内核终止，会先尝试持久化本次评审记录与 manifest；审计持久化失败只记录日志，不跳过统一终态清理。来源覆盖警告保留在 `gaps`，但不把已通过的文件项改判为法律质量合格。
+
+当前边界：自然语言中的“写一份报告”尚未在所有入口自动结构化为 `TaskSpec.delivery_contracts`，因此未声明的报告要求不会被猜测成硬门禁；清单已进入评审记录与 Lead 摘要，终端用户侧统一的“完成/部分完成/缺材料/阻塞”展示仍需接入。机械文件核验和来源取回均不证明法律论证、相关性、风险分级或结论正确。
 
 **失败归因（`ToolResult.error_origin`）：** MCP 传输/业务错误（adapter）与 sub-agent 整体失败（subagent/tool.py）打标 `external`；内置工具错误经 `tool_runtime.error_result(error_origin="internal")` 显式 internal；未打标按 internal 保守处理。external 失败不进 `recent_tool_signatures`（Check 2/2b 无信号）、不计 `consecutive_errors`（Check 3 只管 internal），只累计 `consecutive_external_errors` / `consecutive_external_same_signature` 供纠偏层区分「换源对抗中」与「死磕单一挂掉源」——科研数据源（CNKI 等）连续失败的合法重试不被误杀。
 
@@ -363,7 +380,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 结论：没有 Jinja / `{{ }}` 模板；系统提示正文不做占位符替换，所有变量由 Python 函数拼接；`${...}` 只处理 4 个路径变量（`PRISMCLAW_PLUGIN_ROOT` / `PRISMCLAW_PLUGIN_DATA` / `PRISMCLAW_USER_HOME` / `SKILL_DIR`）。
 
-**本轮附件引用目录**：`route_attachments_for_turn()` 对已通过工作区边界校验的文件生成 `AttachmentRef`（`ref_id`、工作区相对 `path`、模型可读 `model_path`、文件名、来源类型），经 `RunPreparer` 注入 `ToolContext.attachment_refs`。当前会话路径折叠为 `inbox/...`；跨会话路径保留 `sessions/<sid>/...`，读取仍由 `WorkspaceResolver` 授权。`inbox/.refs/` 只在文件复制接口实际执行后存在，不是会话标准子目录；提示只列出本轮真实引用，不让模型主动探测。需要精确选择原件的工具（如 `submit_review_findings`）优先消费 `source_ref`，文件名仅在唯一匹配时可用，同名多候选必须返回歧义。
+**本轮附件引用目录**：`route_attachments_for_turn()` 合并上传与 `@文件`，按工作区根相对词法路径生成 `AttachmentRef`（仅 `ref_id/path`，`name` 由路径派生），经 `RunPreparer` 注入 `ToolContext.attachment_refs`。canonical `resolve()` 仅用于边界检查与同文件去重，不覆盖原始词法路径，因此审查可在读取前拒绝符号链接。当前会话工具路径由 `attachment_tool_path()` 派生为 `inbox/...`；项目文件加 `project/`；跨会话保留 `sessions/<sid>/...`。根 `.refs/` 与 `inbox/.refs/` 是显式只读引用区，不是固定目录布局；提示只列出本轮真实引用，不让模型主动探测。`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、文件名或路径回退。
 
 **失败与降级**
 

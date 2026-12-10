@@ -46,6 +46,7 @@ export interface HandoffPayload {
   workspaceId?: string
   /** 核心只校验存在性，不解释语义 */
   expertId?: string | null
+  /** 显式指定的技能必须全部可用；目录加载失败或缺项时核心取消交接，不过滤后继续。 */
   skillIds?: string[]
   /** 为真时核心落地后走发送按钮同一链路直接发送；缺省为 false（仅预填）。未就绪时等待 WS ready。 */
   autoSend?: boolean
@@ -62,7 +63,7 @@ export type HandoffCompletion =
     }
   | {
       status: 'failed'
-      reason: 'skill-load-failed' | 'session-create-failed'
+      reason: 'expert-unavailable' | 'skill-load-failed' | 'session-create-failed'
     }
   | {
       status: 'cancelled'
@@ -72,6 +73,59 @@ export type HandoffCompletion =
 export interface HandoffResult {
   accepted: boolean
   reason?: string
+}
+
+export interface SkillCatalogPackage {
+  skills: Array<{ id: string }>
+}
+
+export type HandoffSkillValidation =
+  | { valid: true; skillIds: string[] }
+  | { valid: false; missingSkillIds: string[] }
+
+export interface HandoffExpertState {
+  expert_id: string | null
+  unavailable_reason?: string | null
+}
+
+export type HandoffExpertValidation =
+  | { valid: true }
+  | { valid: false; actualExpertId: string | null; reason: string | null }
+
+/**
+ * 域显式指定的技能是执行契约的一部分，不能过滤后静默继续。
+ * 例如合同审查依赖技能 frontmatter 激活交付契约；缺技能但仍建会话，
+ * 会让页面承诺的结构化交付与终态门禁一起消失。
+ */
+export function validateHandoffSkillIds(
+  requested: readonly string[],
+  packages: readonly SkillCatalogPackage[],
+): HandoffSkillValidation {
+  const skillIds = [...new Set(requested)]
+  const available = new Set(packages.flatMap((pkg) => pkg.skills.map((skill) => skill.id)))
+  const missingSkillIds = skillIds.filter((id) => !available.has(id))
+  return missingSkillIds.length > 0
+    ? { valid: false, missingSkillIds }
+    : { valid: true, skillIds }
+}
+
+/**
+ * POST /api/sessions 对无效 expert_id 有“降级标准模式”的推荐项兜底。
+ * 域 handoff 是显式执行路由，必须核对返回状态，不能沿用该静默降级。
+ */
+export function validateHandoffExpert(
+  requestedExpertId: string | null | undefined,
+  state: HandoffExpertState | undefined,
+): HandoffExpertValidation {
+  if (!requestedExpertId) return { valid: true }
+  if (state?.expert_id === requestedExpertId && !state.unavailable_reason) {
+    return { valid: true }
+  }
+  return {
+    valid: false,
+    actualExpertId: state?.expert_id ?? null,
+    reason: state?.unavailable_reason ?? null,
+  }
 }
 
 let pending: HandoffPayload | null = null

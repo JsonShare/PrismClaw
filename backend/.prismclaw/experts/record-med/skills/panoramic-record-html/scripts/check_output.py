@@ -262,6 +262,11 @@ def check_series(html: str, allow_empty: bool = False) -> None:
         else:
             fail("SERIES 数组为空，指标趋势视图会空白")
         return
+    if len(entries) == 1 and re.search(
+        r"t:\s*['\"]暂无可绘制趋势['\"][\s\S]*?pts:\s*\[\s*\]", body
+    ):
+        info("没有可绘制趋势，页面使用明确的空序列占位")
+        return
     pts_blocks = re.findall(r"pts:\s*\[((?:\[[^\]]*\],?\s*)+)\]", body)
     if len(pts_blocks) != len(entries):
         warn(f"SERIES 有 {len(entries)} 项，但只有 {len(pts_blocks)} 项解析到 pts 数据")
@@ -467,10 +472,31 @@ def _load_anchors() -> dict | None:
 
 
 def check_bodymap(html: str, require_pins: bool = True) -> None:
-    """人体图：性别、图片、针点坐标与病灶说明。"""
+    """人体图：病灶模式校验图片/针点；无病灶模式必须真正移除图卡并改单列。"""
     fig = re.search(r'<figure[^>]*class="figure-card"[^>]*>', html)
     if not fig:
-        fail("缺少人体图区块（.figure-card）")
+        if "record-page-mode=\"no-lesion\"" in html:
+            split = re.search(r'<div[^>]*class="([^"]*\bsplit\b[^"]*)"[^>]*>', html)
+            classes = split.group(1).split() if split else []
+            if "split--single" not in classes:
+                fail("no-lesion 页面必须在实际 .split 元素上保留 split--single 类")
+            if not re.search(
+                r"\.split--single\s*\{[^}]*grid-template-columns\s*:\s*"
+                r"minmax\(\s*0\s*,\s*1fr\s*\)[^}]*\}",
+                html,
+                re.S,
+            ):
+                fail("no-lesion 页面缺少有效的 .split--single 单列 CSS 规则")
+            if "split--single" in classes and split:
+                return
+        else:
+            fail(
+                "缺少人体图区块（.figure-card）；若非病灶/纯检查报告，"
+                "必须声明 record-page-mode=\"no-lesion\" 并使用 split--single"
+            )
+        return
+    if "record-page-mode=\"no-lesion\"" in html:
+        fail("声明 no-lesion 的页面不得保留空或非空 .figure-card；有病灶标注时应使用 lesion-map")
         return
     fig_block = re.search(r'<figure[^>]*class="figure-card".*?</figure>', html, re.S)
     inside = fig_block.group(0) if fig_block else ""

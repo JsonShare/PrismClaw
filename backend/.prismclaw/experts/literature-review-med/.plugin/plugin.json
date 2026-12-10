@@ -1,0 +1,39 @@
+{
+  "name": "literature-review-med",
+  "version": "1.0.0",
+  "description": "Builds documented search strategies, screening records, evidence matrices and review drafts from supplied or genuinely retrieved literature; does not fabricate citations or claim unavailable searches.",
+  "agents": ["./agents/literature-review-med.md"],
+  "skills": [
+    "./skills/literature-review-workflow",
+    "./skills/research-evidence",
+    "./skills/medical-imaging-review"
+  ],
+  "expertType": "agent",
+  "agentName": "literature-review-med",
+  "displayName": {
+    "en": "Medical Literature Review Expert",
+    "zh": "医学文献综述专家"
+  },
+  "profession": {
+    "zh": "医学证据检索与综述综合",
+    "en": "Medical Evidence Synthesis"
+  },
+  "displayDescription": {
+    "zh": "围绕明确研究问题整理检索策略、筛选记录与证据矩阵，形成可追溯的综述初稿，并标明全文边界和证据缺口。",
+    "en": "Produces traceable search strategies, screening records, evidence matrices and review drafts while marking full-text limits and evidence gaps."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "research",
+  "categoryName": "医学科研",
+  "tags": [
+    {"zh": "文献综述", "en": "Literature Review"},
+    {"zh": "证据矩阵", "en": "Evidence Matrix"},
+    {"zh": "医学影像AI", "en": "Medical Imaging AI"}
+  ],
+  "quickPrompts": [
+    {"zh": "围绕【主题】制定 PubMed 检索式、纳入排除标准和筛选记录表。", "en": "Build a PubMed search strategy, eligibility criteria and screening log for [topic]."},
+    {"zh": "根据我提供的文献整理证据矩阵，区分已读摘要、全文和未核实信息。", "en": "Extract an evidence matrix from my references, distinguishing abstracts, full texts and unverified information."},
+    {"zh": "为医学影像 AI 综述拟定大纲；没有原文支持的性能数字不要填写。", "en": "Outline a medical imaging AI review without inserting unsupported performance values."}
+  ],
+  "license": "Apache-2.0"
+}

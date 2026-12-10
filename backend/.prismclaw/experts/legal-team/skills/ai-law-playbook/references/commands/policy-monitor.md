@@ -7,7 +7,7 @@ description: '保持 AI 政策与实践同步——每周扫描已保存的 AIA�
   '
 argument_hint: '[describe a proposed new AI practice — or omit / use --sweep for crawl
   mode]'
-category: AI治理
+category: AI合规
 ---
 
 # /aig-policy-monitor

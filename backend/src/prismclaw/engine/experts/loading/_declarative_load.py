@@ -19,6 +19,10 @@ from prismclaw.engine.experts.loading._manifest_parse import (
     _resolve_canonical_manifest,
 )
 from prismclaw.engine.experts.loading.agent_loader import ExpertAgentLoader
+from prismclaw.engine.experts.loading.content_pipeline import (
+    apply_content_pipeline,
+    effective_remap_rules,
+)
 from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageError
 from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.identity import ExpertID
@@ -215,45 +219,6 @@ def _load_output_styles(path: Path, expert_namespace: str) -> dict[str, str]:
     return styles
 
 
-def _apply_content_pipeline(
-    body: str,
-    *,
-    install_path: Path,
-    expert_data_dir: Path,
-    skill_dir: Path | None,
-    effective_remap_rules: list[Any],
-    ensure_expert_data_dir: Callable[[], None],
-) -> str | None:
-    """公共 body 替换管道：path_remap → 变量替换。
-
-    返回处理后的 body，或 None 表示无需处理（既无 remap 也无变量占位符）。
-    """
-    from prismclaw.engine.experts.ingest.path_remap import (
-        apply_path_remap,
-    )
-    from prismclaw.engine.experts.manifest.substitution import (
-        PRISMCLAW_PLUGIN_DATA,
-        build_expert_variables,
-        substitute_variables,
-    )
-
-    data_dir_placeholder = "${" + PRISMCLAW_PLUGIN_DATA + "}"
-
-    remapped = apply_path_remap(body, effective_remap_rules)
-    if remapped == body and "${" not in body:
-        return None
-    if data_dir_placeholder in remapped:
-        ensure_expert_data_dir()
-    return substitute_variables(
-        remapped,
-        build_expert_variables(
-            expert_root=install_path,
-            expert_data_dir=expert_data_dir,
-            skill_dir=skill_dir,
-        ),
-    )
-
-
 def _build_manifest_and_capability(
     expert_id: ExpertID,
     install_path: Path,
@@ -302,15 +267,7 @@ def _build_manifest_and_capability(
     # 路径重映射两层：引擎默认 + 专家包声明。默认只覆盖最常见的裸写路径
     # ~/.prismclaw/ → ${PRISMCLAW_USER_HOME}/；专家包声明可以加更具体的
     # from 前缀覆盖或扩展它（专家包声明顺序决定优先级，更具体的 from 先跑）。
-    from prismclaw.engine.experts.ingest.path_remap import (
-        DEFAULT_REMAP_RULES,
-        parse_remap_rules,
-    )
-
-    # porting 是 ExpertManifest 的显式字段，直接属性访问。
-    own_porting = manifest.porting
-    own_remap_cfg = own_porting.get("remap") if isinstance(own_porting, dict) else None
-    effective_remap_rules = list(DEFAULT_REMAP_RULES) + parse_remap_rules(own_remap_cfg)
+    remap_rules = effective_remap_rules(manifest.porting)
 
     from prismclaw.engine.experts.loading.data_dir import get_expert_data_dir
 
@@ -360,7 +317,7 @@ def _build_manifest_and_capability(
             "expert_data_dir": str(expert_data_dir),
             "remap_rules": [
                 {"source_prefix": r.source_prefix, "target_prefix": r.target_prefix}
-                for r in effective_remap_rules
+                for r in remap_rules
             ],
         }
 
@@ -393,6 +350,23 @@ def _build_manifest_and_capability(
                 )
             )
 
+    # Agent 与技能/命令共用路径重映射和包根变量替换；否则提示词中的
+    # ${PRISMCLAW_PLUGIN_ROOT} 会原样进入主理人与成员上下文。
+    for agent in agents:
+        original_prompt = getattr(agent, "system_prompt", None)
+        if not isinstance(original_prompt, str) or not original_prompt:
+            continue
+        processed = apply_content_pipeline(
+            original_prompt,
+            install_path=install_path,
+            expert_data_dir=expert_data_dir,
+            skill_dir=None,
+            remap_rules=remap_rules,
+            ensure_expert_data_dir=_ensure_expert_data_dir,
+        )
+        if processed is not None:
+            agent.system_prompt = processed
+
     undeclared_skills = (
         _undeclared_skill_names(skills, declared_skill_paths) if manifest.skills is not None else []
     )
@@ -406,14 +380,14 @@ def _build_manifest_and_capability(
         else []
     )
     if undeclared_skills or undeclared_agents:
-        logger.warning(
-            "expert_capability_declaration_incomplete",
-            extra={
-                "audit": {
-                    "expert": expert_namespace,
-                    "undeclared_skills": undeclared_skills,
-                    "undeclared_agents": undeclared_agents,
-                }
+        raise ExpertError(
+            ExpertErrorCode.MANIFEST_INVALID,
+            "Manifest capability declarations do not match the only scan roots: "
+            f"undeclared skills={undeclared_skills}, agents={undeclared_agents}",
+            {
+                "field": "skills/agents",
+                "undeclared_skills": undeclared_skills,
+                "undeclared_agents": undeclared_agents,
             },
         )
 
@@ -422,12 +396,12 @@ def _build_manifest_and_capability(
         original_body = command.get("body")
         if not isinstance(original_body, str) or not original_body:
             continue
-        processed = _apply_content_pipeline(
+        processed = apply_content_pipeline(
             original_body,
             install_path=install_path,
             expert_data_dir=expert_data_dir,
             skill_dir=None,
-            effective_remap_rules=effective_remap_rules,
+            remap_rules=remap_rules,
             ensure_expert_data_dir=_ensure_expert_data_dir,
         )
         if processed is not None:

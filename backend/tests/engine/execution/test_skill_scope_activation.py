@@ -20,7 +20,7 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SkillDiscoveryRuntime,
 )
 from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
-from prismclaw.engine.execution.checkpoint import RunSnapshot
+from prismclaw.engine.execution.checkpoint import RunSnapshot, build_empty_run_snapshot
 from prismclaw.engine.execution.delivery.contracts import UnknownDeliveryContractError
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
 from prismclaw.engine.execution.loop.preparer import RunPreparer
@@ -46,6 +46,7 @@ from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolS
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
 from prismclaw.schema.services.skills import (
     SkillExecutionStrategy,
+    SkillIdentity,
     SkillInvocation,
     SkillInvocationState,
     SkillManifest,
@@ -104,10 +105,9 @@ class _RecordingSkillRuntime:
         self.resolved_entries.append(resolved_entry)
         return SkillExecutionStrategy(
             skill_name=invocation.skill_name,
-            expert_name=resolved_entry.expert_name,
             invocation_state=SkillInvocationState(
                 skill_name=invocation.skill_name,
-                expert_name=resolved_entry.expert_name,
+                identities=[SkillIdentity.from_entry(resolved_entry)],
                 is_active=True,
             ),
         )
@@ -117,6 +117,9 @@ def _activate_designated(
     context: ToolContext,
     runtime: _RecordingSkillRuntime,
     skill_name: str | list[str],
+    *,
+    persisted_contracts: tuple[str, ...] | None = None,
+    snapshot: RunSnapshot | None = None,
 ) -> SkillInvocationState | None:
     request = RunRequest(
         session_id="s",
@@ -126,7 +129,10 @@ def _activate_designated(
         designated_skills=[skill_name] if isinstance(skill_name, str) else skill_name,
         sandbox_policy=None,
     )
-    deps = SimpleNamespace(skill_runtime=runtime)
+    deps = SimpleNamespace(
+        skill_runtime=runtime,
+        tools=SimpleNamespace(names=lambda: [], get=lambda _name: None),
+    )
     preparer = RunPreparer(
         request,
         cast(AgentRunnerDeps, deps),
@@ -141,10 +147,11 @@ def _activate_designated(
                 request,
                 cast(AgentRunnerDeps, deps),
                 Path("/tmp"),
-                cast(RunSnapshot, SimpleNamespace()),
+                snapshot or build_empty_run_snapshot("s"),
                 context,
                 None,
                 [],
+                persisted_contracts=persisted_contracts,
             )
         )
 
@@ -193,21 +200,23 @@ def test_qualified_designated_id_activates_selected_owner_with_bare_invocation()
 
     assert state is not None
     assert state.skill_name == "draft"
-    assert state.expert_name == "writer"
+    assert [identity.expert_name for identity in state.identities] == ["writer"]
     assert runtime.resolved_entries == [entry]
 
 
-def test_qualified_designated_id_does_not_override_base_name_conflict() -> None:
+def test_qualified_designated_id_selects_owner_when_base_has_same_name() -> None:
     base = _entry("draft")
     package = _entry("draft", "writer")
     catalog = RuntimeCatalog(skill_entries=(base, package))
     context = _context(catalog, owners=frozenset({"writer"}))
     runtime = _RecordingSkillRuntime()
 
-    with pytest.raises(SkillActivationError) as exc_info:
-        _activate_designated(context, runtime, "writer:draft")
-    assert exc_info.value.error_code == "skill_not_in_scope:writer:draft"
-    assert runtime.resolved_entries == []
+    state = _activate_designated(context, runtime, "writer:draft")
+
+    assert state is not None
+    assert [identity.expert_name for identity in state.identities] == ["writer"]
+    assert runtime.resolved_entries == [package]
+    assert context.skill_view().surface.by_name["draft"] is base.manifest
 
 
 def test_mcp_canonical_name_is_not_parsed_as_expert_qualified_id() -> None:
@@ -234,7 +243,7 @@ def test_mcp_canonical_name_is_not_parsed_as_expert_qualified_id() -> None:
     assert runtime.resolved_entries == [entry]
 
 
-def test_mcp_and_expert_qualified_id_collision_is_rejected() -> None:
+def test_mcp_and_expert_qualified_id_collision_is_rejected(tmp_path: Path) -> None:
     mcp = _entry("server:prompt", source=SkillSource.MCP)
     expert = _entry("prompt", "server")
     catalog = RuntimeCatalog(skill_entries=(mcp, expert))
@@ -255,6 +264,30 @@ def test_mcp_and_expert_qualified_id_collision_is_rejected() -> None:
     assert designated_error.value.error_code == "skill_name_conflict:server:prompt"
     assert runtime.resolved_entries == []
 
+    with pytest.raises(SkillActivationError, match="skill_name_conflict:server:prompt"):
+        _try_auto_activate_skill(
+            user_message="server:prompt",
+            capability_catalog=catalog,
+            view=context.skill_view(),
+            workspace_path=str(tmp_path),
+        )
+
+
+def test_base_name_stays_available_with_multiple_owner_collisions() -> None:
+    base = _entry("shared")
+    alpha = _entry("shared", "alpha")
+    beta = _entry("shared", "beta")
+    view = _context(
+        RuntimeCatalog(skill_entries=(base, alpha, beta)),
+        owners=frozenset({"alpha", "beta"}),
+    ).skill_view()
+
+    assert view.surface.by_name["shared"] is base.manifest
+    assert view.surface.by_owner[None] == ("shared",)
+    assert "shared" not in view.surface.ambiguous_qualified_ids
+    assert view.surface.by_qualified_id["alpha:shared"] is alpha.manifest
+    assert view.surface.by_qualified_id["beta:shared"] is beta.manifest
+
 
 def test_qualified_designated_id_selects_the_requested_package_version() -> None:
     alpha = _entry("shared", "alpha")
@@ -271,8 +304,55 @@ def test_qualified_designated_id_selects_the_requested_package_version() -> None
 
     assert state is not None
     assert state.skill_name == "shared"
-    assert state.expert_name == "beta"
+    assert [identity.expert_name for identity in state.identities] == ["beta"]
     assert runtime.resolved_entries == [beta]
+
+
+def test_merge_deduplicates_by_identity_not_bare_name() -> None:
+    alpha = SkillIdentity(name="shared", expert_name="alpha", origin="expert")
+    beta = SkillIdentity(name="shared", expert_name="beta", origin="expert")
+    first = SkillInvocationState(skill_name="shared", identities=[alpha])
+    second = SkillInvocationState(skill_name="shared", identities=[beta])
+
+    merged = RunPreparer._merge_invocations(first, [second])
+    repeated = RunPreparer._merge_invocations(first, [first])
+
+    assert merged is not None
+    assert merged.skill_name == "shared"
+    assert merged.identities == [alpha, beta]
+    assert repeated is not None
+    assert repeated.identities == [alpha]
+
+
+def test_model_activation_distinguishes_same_name_owner(tmp_path: Path) -> None:
+    alpha = _entry("shared", "alpha")
+    beta = _entry("shared", "beta")
+    catalog = RuntimeCatalog(skill_entries=(alpha, beta))
+    context = _context(catalog, owners=frozenset({"alpha", "beta"}))
+    context.workspace_path = tmp_path
+    context.invoked_skill_state = {
+        "active_invocation": SkillInvocationState(
+            skill_name="shared",
+            identities=[SkillIdentity.from_entry(alpha)],
+            is_active=True,
+        )
+    }
+
+    switched = _model_activate(context, catalog, "beta:shared")
+    assert not switched.is_error
+    assert switched.runtime_control is not None
+
+    context.invoked_skill_state = {
+        "active_invocation": SkillInvocationState(
+            skill_name="shared",
+            identities=[SkillIdentity.from_entry(beta)],
+            is_active=True,
+        )
+    }
+    repeated = _model_activate(context, catalog, "beta:shared")
+    assert not repeated.is_error
+    assert repeated.runtime_control is None
+    assert "已处于激活状态" in repeated.content[0].text
 
 
 def test_same_turn_cross_package_name_conflict_is_rejected_before_activation() -> None:
@@ -437,6 +517,7 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
                 skill_name="manual",
                 task_context="manual",
                 source="user",
+                identity=SkillIdentity(name="manual"),
             ),
         ),
     )
@@ -487,6 +568,24 @@ def test_gesture_activation_collects_delivery_contract() -> None:
     assert contracts_for_auto_activation(context.skill_view(), gesture) == ("contract-review",)
 
 
+def test_gesture_contract_uses_exact_owner_when_bare_name_ambiguous() -> None:
+    alpha = _entry("review", "alpha", delivery_contract=None)
+    beta = _entry("review", "beta", delivery_contract="contract-review")
+    catalog = RuntimeCatalog(skill_entries=(alpha, beta))
+    context = _context(catalog, owners=frozenset({"alpha", "beta"}))
+
+    gesture = _try_auto_activate_skill(
+        user_message="/beta:review 审查合同",
+        capability_catalog=catalog,
+        view=context.skill_view(),
+        workspace_path=None,
+    )
+
+    assert gesture is not None
+    assert gesture.resolved_entry is beta
+    assert contracts_for_auto_activation(context.skill_view(), gesture) == ("contract-review",)
+
+
 def test_gesture_activation_without_contract_collects_nothing() -> None:
     entry = _entry("manual")
     catalog = RuntimeCatalog(skill_entries=(entry,))
@@ -514,6 +613,7 @@ def test_search_matched_activation_does_not_impose_contract() -> None:
                 skill_name="commercial-review-workflow",
                 task_context="帮我看看合同",
                 source="system",
+                identity=SkillIdentity(name="commercial-review-workflow"),
             )
         )
     )
@@ -534,3 +634,59 @@ def test_unknown_contract_from_activation_fails_loudly() -> None:
     assert gesture is not None
     with pytest.raises(UnknownDeliveryContractError):
         contracts_for_auto_activation(context.skill_view(), gesture)
+
+
+def test_recovery_keeps_persisted_contract_when_current_manifest_has_none() -> None:
+    entry = _entry("commercial-review-workflow")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+    request = RunRequest(
+        session_id="s",
+        workspace_id="w",
+        agent_id="a",
+        user_message="continue",
+        designated_skills=["commercial-review-workflow"],
+        sandbox_policy=None,
+    )
+    deps = SimpleNamespace(
+        skill_runtime=_RecordingSkillRuntime(),
+        tools=SimpleNamespace(names=lambda: [], get=lambda _name: None),
+    )
+    preparer = RunPreparer(
+        request, cast(AgentRunnerDeps, deps), tool_workspace_path=Path("/tmp")
+    )
+
+    with patch(
+        "prismclaw.engine.execution.loop.preparer.project_active_skill_invocation",
+        lambda **kwargs: None,
+    ):
+        asyncio.run(
+            preparer._activate_designated_skills(
+                request,
+                cast(AgentRunnerDeps, deps),
+                Path("/tmp"),
+                build_empty_run_snapshot("s"),
+                context,
+                None,
+                [],
+                persisted_contracts=("contract-review",),
+            )
+        )
+
+    assert request.delivery_contracts == ("contract-review",)
+
+
+def test_recovery_rejects_contract_removed_from_registry() -> None:
+    entry = _entry("commercial-review-workflow")
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+    runtime = _RecordingSkillRuntime()
+
+    with pytest.raises(SkillActivationError, match="unknown_delivery_contract"):
+        _activate_designated(
+            context,
+            runtime,
+            "commercial-review-workflow",
+            persisted_contracts=("removed-contract",),
+        )
+    assert runtime.resolved_entries == []

@@ -10,7 +10,7 @@ from prismclaw.engine.security.gate.types import ParallelTaskExtras, TaskRuntime
 from prismclaw.engine.security.sandbox.policy import SandboxPolicy
 from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.capability import EffectClass
-from prismclaw.schema.agent.data_types import TextBlock
+from prismclaw.schema.agent.data_types import AttachmentRef, TextBlock
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.content.content_types import (
     PersistenceArtifact,
@@ -59,10 +59,27 @@ class ToolContext:
 
     request_id: str = ""
     task_id: str = ""
+    # 父运行 hard deadline 的 epoch 秒派生值；None 表示父运行本身无硬上限。
+    # 随 deepcopy 传播，子代理和工具分发只能读取，不得各自重建倒计时。
+    run_deadline_at: float | None = None
+    # 父子 loop 共享的完成状态；不随 ToolContext 深拷贝或单独持久化。
+    completion_state: Any = None
+    # 与当前 loop 相同的路径规范化/证据评审器；仅用于追加物理路径义务。
+    completion_reviewer: Any = None
     task_spec: TaskSpec | None = None
     system_prompt_sections: Any = None
     invoked_skill_state: Any = None
+    # 当前轮治理后的 canonical 可执行工具集；None 仅用于尚未装配的测试上下文。
+    # 不持久化、不接受模型参数，子代理不得继承父级快照。
+    callable_tools: frozenset[str] | None = None
     should_break_after_results: bool = False
+    # 团队成员显式 handoff 提交状态；仅本次 child execution 有效，不持久化到父上下文。
+    handoff_submission_required: bool = False
+    handoff_submission_state: dict[str, Any] | None = None
+    handoff_task_goal: str = ""
+    # 本次 child run 的真实外部来源证明（SourceEvidence dump）。由子循环
+    # 填充、生命周期结果读取；不是模型可写参数，也不跨 persistent run 复用。
+    source_evidence: list[dict[str, Any]] = field(default_factory=list)
     # 任务阻塞申报意图（declare_blocked 写入、下一次 no-tool 回合消费）。
     # 运行级信号：子 agent 有独立循环与独立裁决，不继承父级意图。
     goal_block_intent: GoalBlockIntent | None = None
@@ -103,7 +120,7 @@ class ToolContext:
     active_skill_name: str | None = None
     invoked_skill_names: list[str] = field(default_factory=list)
     # 本轮已校验的附件引用（AttachmentRef）。仅当前 run 有效，可安全 deepcopy。
-    attachment_refs: tuple[Any, ...] = ()
+    attachment_refs: tuple[AttachmentRef, ...] = ()
     decision_ledger_tail: list[Any] = field(default_factory=list)
     headless: bool = False
     parent_session_id: str | None = None
@@ -113,6 +130,7 @@ class ToolContext:
     subagent_catalog: Any = None
     subagent_manifest: Any = None
     subagent_name: str | None = None
+    subagent_run_id: str = ""
     subagent_timed_out: bool = False
     session_store: Any = None
     subagent_progress_sink: Any = None
@@ -122,11 +140,11 @@ class ToolContext:
     channel: str = "web"
 
     # ── deepcopy 门控 ──
-    # 被 sub_agent 工具 deepcopy 时，必须排除所有运行时引用：
+    # 被 sub_agent 工具 deepcopy 时，必须排除不可复制的运行时引用：
     #   (1) 显式标为 runtime 的字段（下面 _DEEPCOPY_EXCLUDE）
     #   (2) 类型注解为 Any 且默认值为 None 的字段——这些是运行时注入的
-    #       TaskManager/MCP stdio 客户端/分布式锁等对象，含 Future/Lock/Task，
-    #       绝不能传给子 agent（子 agent 有独立运行时）
+    #       TaskManager/MCP stdio 客户端/分布式锁等对象，含 Future/Lock/Task。
+    # 父子循环共享的 runtime/hook 等引用由 SubAgentTool 显式回填。
     _DEEPCOPY_EXCLUDE = frozenset(
         {
             # 显式 asyncio / 线程对象
@@ -151,6 +169,7 @@ class ToolContext:
             "subagent_manifest",
             "goal_block_intent",
             "team_registry",
+            "completion_state",
         }
     )
 

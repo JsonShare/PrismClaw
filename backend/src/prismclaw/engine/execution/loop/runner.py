@@ -52,7 +52,7 @@ async def run_agent_stream(
     if isinstance(result, EarlyExit):
         async for event in result.events:
             yield event
-        result.runtime.terminated_by = TerminalReason.EARLY_EXIT
+        result.runtime.terminated_by = result.terminal_reason
         await run_teardown(result.runtime)
         return
 

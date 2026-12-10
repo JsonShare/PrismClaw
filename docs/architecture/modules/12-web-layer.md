@@ -218,7 +218,7 @@ async def _run_chat(state: ConnectionState, msg: ChatSendMessage):
     #    - ToolCallEnd: 工具执行结束 + 时间线更新
     #    - ToolApprovalRequest: 审批请求
     #    - HeartbeatEvent: 阶段心跳
-    #    - Done: final_message 取引擎终态轮（complete_no_tool_turn）+ chat.done
+    #    - Done: 仅作为终态信号，chat.done 携带 message_id/usage/aborted
     #    - ErrorEvent: 错误处理
     # 7. 输出文件收集 + 交付物确定
     # 8. 文件变更通知
@@ -226,7 +226,7 @@ async def _run_chat(state: ConnectionState, msg: ChatSendMessage):
 ```
 
 关键机制：
-- **正文 = 终态轮**：所有 `TextChunk` 即时推送 `chat.delta`（带 `segmentId`，零缓冲）。正文只呈现「运行结束时仍在进行的那一轮」的文本；轮次一旦结束（下一轮 `llm_start`）或出现工具调用，其文本即属过程过语，只进执行时间线。`Done` 的 `final_message` 直接取引擎 `complete_no_tool_turn` 落库的终态轮内容，Web 层不再把流式片段拼成第二条真相源。
+- **正文 = 终态轮 + 会话投影**：所有 `TextChunk` 即时推送 `chat.delta`（带 `segmentId`，零缓冲）。正文只呈现「运行结束时仍在进行的那一轮」的文本；轮次一旦结束（下一轮 `llm_start`）或出现工具调用，其文本即属过程过语，只进执行时间线。`chat.done` 不再携带正文，定稿正文、失败元数据与执行状态统一以 `/messages`、`/sync` 的展示投影为准。
 - **chat.done 指数退避**：覆盖 WS 短暂断开（退避序列 0.5, 1, 2, 4, 6, 8, 10, 15s，共 8 次）
 - **交付物确定策略**：优先 LLM 通过 `present_files` 主动声明的文件，并与本轮 `ArtifactScanner` 扫到的 `outbox/` 增量取交集（交集为空时退回声明列表）；未声明时以本轮 `outbox/` 增量兜底。最终一律按磁盘 `is_file()` 过滤，不存在的文件不进入 `event:outbox`。
 
@@ -435,7 +435,7 @@ def _install_tracing(app):           # OpenTelemetry 分布式追踪
               ToolCallStart → 时间线 step/orphan 卡片
               ToolCallEnd → 时间线更新 + SERVER_TASK_RUNTIME
               ReasoningChunk → 时间线推理增量
-              Done → SERVER_CHAT_DONE（final_message=引擎终态轮，指数退避重试）
+              Done → SERVER_CHAT_DONE（message_id/usage/aborted，指数退避重试）
                 → 输出文件收集 + SERVER_OUTBOX
                 → 文件变更 + SERVER_FILE_CHANGES
                 → 追问生成 + SERVER_QUESTIONS
@@ -501,8 +501,9 @@ POST /files/upload
 ```text
 业务域选择 File + 组装参数
   → submitHandoff({ files, workspaceId, expertId, skillIds, autoSend, onComplete })
-  → 核心校验技能
+  → 核心校验全部指定技能可用（缺项则取消，不过滤后继续）
   → 按目标 workspaceId 创建会话
+  → 核对返回的专家状态（显式路由被降级则删除空会话并取消）
   → 原子切换工作区 / 会话 / 预填
   → ChatArea 调用 POST /api/files/upload?workspace_id=<会话工作区>&session_id=<新会话>
   → 填充文本、专家、技能
@@ -514,45 +515,49 @@ POST /files/upload
 1. **先建会话，后上传**：上传查询参数必须带本会话 `session_id`，否则后端可能创建临时会话，文件与对话会话错配。
 2. **工作区同源**：上传的 `workspace_id`、会话绑定工作区、`chat.send` 的 `workspace_id` 必须一致；后端按会话工作区解析附件路径。
 3. **域不落盘**：业务域只做文件选择与本地校验，不调用上传接口、不保存上传三态、不拼装 `FileBlock.path`。
-4. **终态回传**：核心在 `committed` 时回传 `sessionId / workspaceId / title`；技能失败、建会话失败、上下文取消或被新交接取代时分别回传失败或取消终态，且只回调一次。
+4. **终态回传**：核心在 `committed` 时回传 `sessionId / workspaceId / title`；专家不可用、技能目录加载失败或任一指定技能缺失、建会话失败、上下文取消或被新交接取代时分别回传失败或取消终态，且只回调一次。显式 handoff 不沿用推荐问题的“专家无效则标准模式”降级。
 5. **取消清理**：等待技能或建会话期间上下文失效，旧交接不得继续提交；已创建但未提交的空会话必须删除。
-6. **协议分层**：handoff 使用 `files?: File[]`，不再保留旧 `attachments` 字段；消息协议中的 `AttachmentBlock[]` 仍由核心在发送时生成，两者不是同一层契约。
+6. **协议分层**：handoff 使用 `files?: File[]`，不再保留旧 `attachments` 字段；消息协议中的 `AttachmentBlock[]` 仍由核心在发送时生成，两者不是同一层契约。历史消息中的附件只从结构化 file/image blocks 展示与收集，不再解析旧“已上传附件”纯文本列表，也不兼容 `source_name` 选择附件。
 
 完整字段与前端时序见 [业务域分包标准范本 · §5.6](../biz_domain/domain-package-template.md)。
 
-### 合同审查最终交付物的落点与边界
+### 交付契约与产物门禁
 
-交付型技能在 SKILL.md frontmatter 声明 `delivery_contract`；引擎在 run 启动时解析契约名写入 `RunRequest.delivery_contracts`，终态由本层做结果导向门禁。业务域、HTTP/WS 路由与技能正文都不参与产物生成。
+交付型技能在 SKILL.md frontmatter 声明 `delivery_contract`；引擎在 run 启动时解析契约名，写入唯一持久输入 `TaskSpec.delivery_contracts`，再展开到 `RunRequest.delivery_contracts`，终态由完成门禁做结果导向校验。恢复与确认续跑只按持久 `TaskSpec` 校验并重建合同，不因当前技能 manifest 或会话 header 变化而改写原验收条件。契约定义通用的必需产物匹配规则、outbox 写策略和提交工具名，不包含具体业务 id、业务字段或文件生成逻辑。
 
 ```text
 技能声明 delivery_contract
-  → RunPreparer 收集契约名 → RunRequest.delivery_contracts
-  → 模型调用 submit_review_findings（唯一结论入口）
-  → 工具内部生成 audit_id / 校验 findings / 生成 outbox/<audit_id>/ 产物
-  → ArtifactScanner 增量扫描 → event:outbox → 右侧交付物面板
-  → chat.done 之前校验必需产物；不满足则 SERVER_ERROR(code=delivery_missing)
+  → RunPreparer 收集契约名 → TaskSpec / RunRequest.delivery_contracts
+  → Agent 按技能契约调用提交工具
+  → 工具校验业务输入并生成 outbox/<job_id>/ 产物
+  → ArtifactScanner 增量扫描 → event:outbox → 交付物面板
+  → CompletionKernel 统一验收并写 review_decision_record
+  → TERMINATE/blocked_no_progress → SERVER_ERROR(code=delivery_missing, review_decision_id?)
+  → /messages、/sync 投影 delivery_error（不新增持久消息）
 ```
 
 边界：
 
-1. **域不产产物**：`frontend/subpackages/legal/` 只做内容收集、参数组装与 handoff，不生成 Word/PDF、不建结果页、不轮询、不导出；任务文本带参数、来源名称与用户可见的交付期望（按输入方式派生，意见书为必需项），不代写工具编排与模型输出格式。
-2. **判断与执行分离**：LLM 只提交结构化 findings；`engine/toolkit/office/` 的 `submit_review_findings` 与 `review_delivery.deliver()` 负责锚点解析与落痕，原件以字节只读读入，产出后校验 SHA-256 未变。
-3. **结果导向门禁**：门禁只认本轮 `outbox/` 增量是否满足 `DeliveryContract.required_artifacts`（审查意见书为必需项），不认「是否调用过某工具」、不认模型声明；上一轮已存在的产物不计入本轮增量。
-4. **失败显式化**：无交付型技能的普通问答门禁完全不触发；契约未满足时发 `SERVER_ERROR(code=delivery_missing)`、`chat.done.aborted=true`，不发 `event:outbox`。`final_message` 置空仅影响 WS 帧（前端不消费，定稿正文来自 `sync` 的会话树投影），**不能撤回已落库的终态轮文本**；失败提示为本地消息，刷新后不持久。异常终止路径不触发门禁；持久化失败态属待裁决项，见方案文档 §12-9。
-5. **不进 PrismDoc 实体链**：产物为 `.docx`/`.pdf`/`.md`，不写 `.pdoc`，不触发 `materialize_prismdoc`。
-6. **Word 与 PDF 语义不等价**：`.docx` 是原生修订（`w:ins`/`w:del`，可接受/拒绝）；`.pdf` 为高亮 + 批注卡片（`/Highlight` + 配对 `/Popup`），无原生修订语义，必须向用户说明。
-7. **输入形式不写死**：文件模式落痕，粘贴文本（物化为 `粘贴合同.md`）只出审查意见书；`audit_id` 由工具内部生成，模型不可指定（工具结果会回显）。文件模式优先传本轮 `source_ref`；没有附件清单时（粘贴文本物化件）改传会话 inbox 下的 `source_name`，该路径被强制限制在本会话 inbox 内；`.refs` 与跨会话路径由附件目录解析，不允许模型自行拼物理路径。当前 `source_ref` 尚未覆盖恢复/确认继续与 `@文件` 引用，完整契约以 `.trae/specs/agent-reference-resolution/spec.md` 为准。
-8. **锚点与编辑范围分离**：`anchor.quote` 是唯一定位真源；`replace/delete` 的 `original_text` 可省略并默认等于整个 quote，`insert` 必须显式提供局部插入锚点。显式 `original_text` 与 quote 不一致时该条记为 `invalid_original_text`，quote 未命中/多命中分别记 `not_found/ambiguous`，均进入逐条 skipped 清单，不拒绝整批其他合法意见。当前 DOCX 的逐段计数、NFKC 映射和整段 operation 仍有已知缺陷，全文唯一性、精确 edit span、组合字符与 PDF 规范化尚未达到最终 SDD 验收要求。PDF 只落高亮、不消费 `original_text`，但同样必须保证全文唯一定位和正确页码/QuadPoints。
+1. **智能任务页与核心分工**：走 Agent 交付的页面只收集输入、组装参数并走 handoff；文件上传、会话、流式消息、产物扫描和交付面板由核心承载。纯业务功能或域内检索是否自建 API，由 `biz_domain/` 的跨域规范决定。
+2. **判断与执行分离**：Agent 负责需要语义理解的判断和结构化结论；确定性工具负责校验、定位、文件生成和审计记录。具体结论 schema、锚点规则和格式策略属于对应工具及业务域文档。
+3. **结果导向门禁**：门禁只认同 task 的有效产物证据是否满足 `DeliveryContract.required_artifacts`，不认“是否调用过某工具”或模型自己的交付声明。新 task 不得继承其他 task 的产物；恢复/确认续跑可合并同一 task 历史 evidence 中由真实 `wrote_paths` 记录的 outbox 文件与本次增量，避免重启后把本任务此前已生成的交付物误判为缺失。
+4. **outbox 写策略按契约声明**：`tool_exclusive_outbox=true` 时，结构化 `write` / `edit` 写 outbox 会被 dispatch 层拒绝，工作稿应写入 `tool_results/`；`submit_tool` 只提供拒绝提示中的工具名。该策略不全局强制，模型自产产物型契约可保持 outbox 可写。bash 重定向无法可靠拦截，仍由工作区规则约束。
+5. **失败显式化**：未声明交付契约、也未调用 `present_files` 的普通 run 不触发文件完成门禁；系统不再从自然语言路径猜测必须生成或修改哪些文件。完成内核判定 `TERMINATE/blocked_no_progress` 后，Web 将其映射为 `SERVER_ERROR(code=delivery_missing)`；仅在审查记录已持久化时携带 `review_decision_id`。失败不再通过 `chat.done.aborted` 表达，也不依赖 Web 二次扫描 outbox。
+6. **终态投影边界**：已流式输出的 assistant entry 不撤回。`/messages`、`/sync` 按 `(task_id, source_user_entry_id)` 读取最新审查记录，仅在 `TERMINATE + blocked_no_progress + verdict=blocked + 存在未满足准则` 时返回 `delivery_error`；`turn_order` 只负责显示排序，seq 继续负责增量同步。完全没有可挂靠 assistant 组时返回 `projection_only=true` 的 system 兜底项，该项不持久化、不占历史 offset、不计入 `message_count`。
+7. **动态激活的持久化边界**：启动时显式选择及自动激活得到的合同会持久化到 `TaskSpec`；运行中 `activate_skill` 产生的 `RuntimeControlArtifact.delivery_contracts` 只追加到 `CompletionState`，不会回写原 `TaskSpec`。同一 task/run 的 v14 快照会持久化已展开的 criteria、`delivery_contracts` 名称与 revision，因此恢复/确认续跑可恢复这些动态义务；新 task 仍只从自己的 `TaskSpec` 构建。搜索命中与命令身份不自动扩大验收范围。
+8. **PrismDoc 不是必经链路**：交付工具生成的文件是否进一步物化或进入 PrismDoc，由文件类型和通用物化规则决定；交付契约本身不要求写 `.pdoc`。
+
+各业务的具体输入、产物形态、结论 schema 与已知限制，放在对应业务域自己的 `docs/`，不在本节展开。
 
 ### PrismDoc Word 导出排版契约
 
 PrismDoc 屏幕 tokens 与 Word 打印主题共用唯一事实源 `scripts/compile/document-style.json`，由 `scripts/compile/document_style.py` 生成 `prismdoc-tokens.generated.css`、`export/theme.py` 和 `document/numbering.py`，禁止手改生成物。该契约只服务 PrismDoc 导出，不是 Agent 自由生成 Word 的全局运行时规范。
 
-当前导出中式版式：A4、四边 72pt；主标题方正小标宋简体 + Times New Roman 16pt 居中且无首行缩进；一级章节 SimHei 15pt、二级章节 SimHei 14pt；正文仿宋_GB2312 14pt、1.5 倍行距、段前后 0、两端对齐、首行缩进 28pt；标题统一墨色且不加粗。首行缩进同时写 `firstLineChars=200` 与 `firstLine=560`，兼容 Word 与 LibreOffice；自动列表不叠加正文首行缩进。
+当前导出中式版式：A4、四边 72pt；主标题方正小标宋简体 + Times New Roman 16pt 居中且无首行缩进；一级章节 SimHei 15pt、二级至六级章节 SimHei 14pt；正文仿宋_GB2312 14pt、1.5 倍行距、段前后 0、两端对齐、首行缩进 28pt；标题统一墨色且不加粗。H4–H6 保留独立 Heading4/5/6 样式与级别，不压成正文。首行缩进同时写 `firstLineChars=200` 与 `firstLine=560`，兼容 Word 与 LibreOffice；自动列表不叠加正文首行缩进。
 
-PrismDoc 导出不经过 Markdown 中转：`export/model.py` 将 JSONContent 解析为最小内容 IR，`export/compile.py` 直接生成段落、run、hyperlink、原生 numbering、checkbox SDT 和表格命令，`export/office.py` 按固定 200 条/批调用 OfficeCLI 并负责失败关闭与临时目录清理。保存后先执行 `officecli validate`，再由 `export/verify.py` 直接读取 `word/document.xml`、编号和超链接关系，逐块核对文本、段内换行、段落/表格结构、列表 start/level 和复选框状态；不一致即导出失败，不返回部分文件。
+PrismDoc 导出不经过 Markdown 中转：`export/model.py` 将 JSONContent 解析为最小内容 IR，`export/compile.py` 直接生成段落、run、hyperlink、原生 numbering、checkbox SDT 和表格命令，`export/office.py` 按固定 200 条/批调用 OfficeCLI 并负责失败关闭与临时目录清理。保存后先执行 `officecli validate`，再由 `export/verify.py` 直接读取 `word/document.xml`、编号和超链接关系，逐块核对文本、Tab/段内换行及其位置、链接文本区间与 URL/锚点、关键行内格式（粗体/斜体/删除线/下划线/代码底纹/高亮，含链接内层 run 格式）、段落对齐、未知段落样式、表格结构、列表 start/level/实例唯一性和复选框状态；不一致即导出失败，不返回部分文件。有序列表使用原生连续编号，只消费 `start` 与层级，不把编辑器展示用的 `item.number` 当作另一套编号事实源。已软删文稿与不存在文稿一样不可导出。
 
-表格单元格使用独立的紧凑段落格式，不套用正文首行缩进与 1.5 倍行距；只有显式 `tableHeader` 所在行设置重复标题。有序/无序/任务列表保留真实结构，任务复选框不是 `[ ]` 文本。图片因当前内容模型只有 `src/alt`、导出链不读取二进制，块级或行内图片均保留 `[图片：alt]` 可见占位并返回 `image`；`colspan/rowspan/colwidth` 无法保真几何结构，但单元格文字和段落保留，返回 `table_layout`。其余已支持格式不再误报降级，未知节点/mark、参差表格和超过 63 列等无法保持内容/结构的情况返回 `EXPORT_UNSUPPORTED_CONTENT`。手动导出通过 `X-PrismDoc-Export-Degraded` 暴露降级代码，前端在导出状态行显示；自动导出记录相同代码。
+表格单元格使用独立的紧凑段落格式，不套用正文首行缩进与 1.5 倍行距；只有显式 `tableHeader` 所在行设置重复标题。H4–H6、列表/引用中的代码块与引用段落、列表嵌套均保留；列表/引用中的表格或 HR、单元格内列表等复杂嵌套不做近似几何转换，明确返回 `EXPORT_UNSUPPORTED_CONTENT`。有序/无序/任务列表保留真实结构，任务复选框不是 `[ ]` 文本。图片因当前内容模型只有 `src/alt`、导出链不读取二进制，块级或行内图片均保留 `[图片：alt]` 可见占位并返回 `image`；`colspan/rowspan/colwidth` 无法保真几何结构，但单元格文字和段落保留，返回 `table_layout`。其余已支持格式不再误报降级，未知节点/mark、参差表格和超过 63 列等无法保持内容/结构的情况返回 `EXPORT_UNSUPPORTED_CONTENT`。手动导出通过 `X-PrismDoc-Export-Degraded` 暴露降级代码，前端在导出状态行显示；自动导出记录相同代码。
 
 **边界**：Agent 经 bash/officecli、领域脚本等自由生成的 Word 属于另一条链路，不由 PrismDoc 导出模块扫描或改写，也不经过 chat/run 生命周期的隐式后处理。两者可以采用相近的版式参数，但实现与发布节奏独立，禁止技能反向 import `prismclaw.engine.document.export`。
 

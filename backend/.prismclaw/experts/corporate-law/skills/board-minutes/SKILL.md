@@ -97,7 +97,7 @@ category: 公司法务
 | 股份有限公司特别决议 | 出席股东表决权2/3以上（公司法第106条）`[待核验]` | [章程规定] |
 | 董事会决议 | 过半数出席董事（公司法第108条第3款）`[待核验]` | [章程规定] |
 
-通过元典核查当前有效条款：`mcp__chineselaw__law_vector_search` 或 `mcp__chineselaw__clause_keyword_search` → `[元典·法规]`
+历史法规工具 `mcp__chineselaw__law_vector_search` 当前未接入且禁止调用，`mcp__chineselaw__clause_keyword_search` 同样禁止调用；两者均不得伪造法条检索结果。需要核验当前有效条款时，使用已配置且实际适用的 `china-law-mcp` 检索/引用解析工具；未取得实际结果的条款标记 `[未核查—需人工核验]`，不得标注为已核验。
 
 ---
 

@@ -158,6 +158,9 @@ if TYPE_CHECKING:
     from prismclaw.schema.content.streaming import (
         ToolClarifyRequest as ToolClarifyRequest,
     )
+    from prismclaw.schema.content.streaming import (
+        ExpertRecommendGateEvent as ExpertRecommendGateEvent,
+    )
 
 
 def __getattr__(name: str) -> object:
@@ -220,6 +223,7 @@ def __getattr__(name: str) -> object:
         "ReasoningChunk": ("prismclaw.schema.content.streaming", "ReasoningChunk"),
         "SubagentProgressBatch": ("prismclaw.schema.content.streaming", "SubagentProgressBatch"),
         "TextChunk": ("prismclaw.schema.content.streaming", "TextChunk"),
+        "ExpertRecommendGateEvent": ("prismclaw.schema.content.streaming", "ExpertRecommendGateEvent"),
         "ToolClarifyRequest": ("prismclaw.schema.content.streaming", "ToolClarifyRequest"),
         "ToolCallEnd": ("prismclaw.schema.content.streaming", "ToolCallEnd"),
         "ToolCallStart": ("prismclaw.schema.content.streaming", "ToolCallStart"),

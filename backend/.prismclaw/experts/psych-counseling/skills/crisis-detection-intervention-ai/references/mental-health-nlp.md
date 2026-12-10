@@ -1,5 +1,7 @@
 # Mental Health NLP Models
 
+> 未验证资料：下列模型、准确率、延迟、混淆矩阵和阈值均来自外部资料或演示，未在本产品数据集上复现，不代表实际危机识别能力。任何分类器都不能排除自伤、自杀或伤人风险，不能替代即时人工判断、危机热线、急救和专业评估；不得把这些数字用于质量宣传或风险保证。
+
 Comprehensive guide to NLP models for mental health crisis detection.
 
 ## Model Comparison (2024)

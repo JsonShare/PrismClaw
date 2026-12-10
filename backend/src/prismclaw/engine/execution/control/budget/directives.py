@@ -56,6 +56,13 @@ _FINAL_TURN_TEXT: dict[DirectiveAudience, str] = {
 
 _BUDGET_ADVISORY_TEXT = (
     '<system_directive scope="budget_advisory">\n'
+    "接近本轮处理上限，剩余工具调用 {tools_left} 次。立即停止非关键样式探索和新方向，"
+    "只保留提交/验收关键产物与最终答复所需动作；不要重复已完成的检查。\n"
+    "</system_directive>"
+)
+
+_BUDGET_ADVISORY_UNLIMITED_TEXT = (
+    '<system_directive scope="budget_advisory">\n'
     "接近本轮处理上限。优先收敛：不要开启新的探索方向，先交付已有证据支持的结论；"
     "确有必要时只补齐关键证据。\n"
     "</system_directive>"
@@ -84,11 +91,16 @@ def render(
 
     directives: list[Directive] = []
     if BudgetSignal.RUN_BUDGET_NEAR_LIMIT in decision.signals:
+        text = (
+            _BUDGET_ADVISORY_TEXT.format(tools_left=decision.tools_left)
+            if decision.tools_left is not None
+            else _BUDGET_ADVISORY_UNLIMITED_TEXT
+        )
         directives.append(
             Directive(
                 scope="budget_advisory",
                 strength=DirectiveStrength.ADVISORY,
-                text=_BUDGET_ADVISORY_TEXT,
+                text=text,
             )
         )
     if context_advisory:

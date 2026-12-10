@@ -115,6 +115,14 @@ async def test_list_status_send_replay_and_close() -> None:
         launch.parent_ctx,
     )
     assert not sent.is_error
+    assert sent.runtime_control is not None
+    followup_members = sent.runtime_control.delivery_facts["members"]
+    assert followup_members[0]["agent_id"] == agent_id
+    assert followup_members[0]["task_id"] == task_id
+    assert followup_members[0]["submission_status"] == "control_followup"
+    assert followup_members[0]["handoff_status"] is None
+    assert followup_members[0]["run_id"] == sent.metadata["agent"]["active_run_id"]
+    assert followup_members[0]["root_run_id"] == (launch.parent_ctx.request_id or None)
     message_id = sent.metadata["message_id"]
     await _wait_for_idle(service, session_id, agent_id, run_count=2)
 
@@ -204,6 +212,11 @@ async def test_interrupt_and_resume_through_control() -> None:
         launch.parent_ctx,
     )
     assert not resumed.is_error
+    assert resumed.runtime_control is not None
+    assert (
+        resumed.runtime_control.delivery_facts["members"][0]["run_id"]
+        == resumed.metadata["agent"]["active_run_id"]
+    )
     assert resumed.metadata["agent"]["active_run_id"] != spawned.run.run_id
     await _wait_for_idle(service, session_id, agent_id, run_count=2)
     assert executor.calls == 2
@@ -243,6 +256,7 @@ async def test_resume_definition_drift_surfaces_recovery_blocked() -> None:
         launch.parent_ctx,
     )
     assert blocked.is_error
+    assert blocked.runtime_control is None
     assert blocked.metadata["agent"]["status"] == "recovery_blocked"
     run = await service.records.get_run(session_id=session_id, run_id=spawned.run.run_id)
     assert run is not None and run.safe_boundary == "definition_changed"
@@ -386,6 +400,99 @@ async def test_list_rejects_task_id() -> None:
     )
     assert rejected.is_error
     assert "'task_id'" in rejected.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_list_and_status_include_only_current_root_run_tasks() -> None:
+    store, service, _executor, launch, tool, session_id = await _control_fixture()
+    parent = launch.parent_ctx
+    parent.request_id = "root-run-current"
+    parallel_store = parent.task_runtime.parallel_task_store
+    assert parallel_store is not None
+
+    async def append(task_id: str, *, root_run_id: str | None, status: str) -> None:
+        await parallel_store.append(
+            ParallelTaskRuntimeRecord(
+                task_id=task_id,
+                agent_id="ag:runtime-intake",
+                agent_name="intake-counsel",
+                owner_session_id=session_id,
+                root_run_id=root_run_id,
+                source_call_id=f"call-{task_id}",
+                task_goal_preview="核查借贷事实",
+                kind="subagent",
+                status=status,
+                run_id=f"child-run-{task_id}",
+                projection_payload={
+                    "outcome": "success",
+                    "subagent_envelope": {
+                        "submission_status": "accepted",
+                        "submission_attempts": 1,
+                        "handoff_id": f"H-{task_id}",
+                        "handoff_validation": {"status": "valid"},
+                        "artifact_validation": {
+                            "status": "missing",
+                            "missing": ["sessions/child/missing.md"],
+                        },
+                        "result_envelope": {
+                            "artifact_refs": ["sessions/child/missing.md"],
+                            "open_questions": ["缺少转账凭证"],
+                        },
+                    },
+                    "latest_handoff": {
+                        "status": "needs_user_input",
+                        "missing_facts_or_files": ["银行流水"],
+                    },
+                },
+            )
+        )
+
+    await append("pt:current", root_run_id="root-run-current", status="completed")
+    await append("pt:old", root_run_id="root-run-old", status="completed")
+    await append("pt:legacy", root_run_id=None, status="completed")
+
+    listed = await tool.execute(
+        {"_call_id": "list-current", "action": "list"},
+        parent,
+    )
+    assert not listed.is_error
+    tasks = listed.metadata["tasks"]
+    assert [task["task_id"] for task in tasks] == ["pt:current"]
+    task = tasks[0]
+    assert task["execution_status"] == "completed"
+    assert task["submission_status"] == "accepted"
+    assert task["submission_attempts"] == 1
+    assert task["handoff_id"] == "H-pt:current"
+    assert task["missing_artifacts"] == ["sessions/child/missing.md"]
+    assert task["open_questions"] == ["银行流水"]
+
+    filtered = await tool.execute(
+        {"_call_id": "list-filtered", "action": "list", "status": "idle"},
+        parent,
+    )
+    assert not filtered.is_error
+    assert filtered.metadata["tasks"] == []
+
+    status = await tool.execute(
+        {
+            "_call_id": "one-shot-status",
+            "action": "status",
+            "agent_id": "intake-counsel",
+            "task_id": "pt:current",
+        },
+        parent,
+    )
+    assert not status.is_error
+    assert status.metadata["agent"] is None
+    assert status.metadata["task"]["task_id"] == "pt:current"
+    assert "one-shot execution" in status.content[0].text
+
+    parent.request_id = None
+    without_root = await tool.execute(
+        {"_call_id": "list-no-root", "action": "list"},
+        parent,
+    )
+    assert without_root.metadata["tasks"] == []
 
 
 @pytest.mark.asyncio

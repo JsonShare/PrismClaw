@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronDown, Snowflake, Sparkles } from 'lucide-react'
 import { StepDetailList } from './StepDetailList'
 import { useCompletingTransition } from '../../hooks/chat/useCompletingTransition'
 import type { TimelineNode } from '../../types'
+import type { RunGate } from '../../stores/chat'
 import { buildStepRows, buildTimelineSummary } from '../../lib/chat/stepRows'
 
 /* ─── ExecutionTimeline（执行过程视图，2026-09-03 轻/重路径合并）──────────────
@@ -30,7 +31,7 @@ interface Props {
   /** 答案生成中已开始吐字（调用方 MessageBubble 传入）→ L1 显示「正在组织回答…」 */
   isNarrating?: boolean
   /** runGate：HITL 单一真相源。phase 已不承载 awaiting_clarification 语义 */
-  runGate?: 'awaiting_clarification' | 'awaiting_confirmation' | null
+  runGate?: RunGate
   /** 心跳秒表当前值（usePhaseClock 前端每秒推进），与 phase 配对（仅 L1 消费） */
   elapsedS?: number
   /** 重路径的外层间距（轻路径一律用更紧凑的内置间距 mb-3） */

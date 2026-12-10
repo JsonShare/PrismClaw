@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from shlex import quote as shell_quote
 from typing import Any
 
 from prismclaw.engine.toolkit.builtin.file_helpers import (
@@ -9,12 +10,12 @@ from prismclaw.engine.toolkit.builtin.file_helpers import (
     _ws_root,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
+from prismclaw.schema.agent.task_runtime import BackgroundJobState
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.env_types import CommandResult
 
 # ─── BashTool description & parameters 生成函数 ─────────────────────
-
 
 def _bash_description() -> str:
     """给 LLM 的 bash tool 描述（~350 tokens）。
@@ -31,8 +32,10 @@ def _bash_description() -> str:
         "      export PRISMCLAW_WORKSPACE=<workspace_root>\n"
         "      cd sessions/<session_id>/\n"
         "      export PRISMCLAW_CONTEXT_BLOCKS_DIR=$PWD/context_blocks\n"
+        "      export PRISMCLAW_REQUEST_ID=<current run/request id>\n"
         "      export PRISMCLAW_OUTBOX_DIR=$PWD/outbox\n"
         "      export PRISMCLAW_UPLOADS_DIR=$PWD/inbox\n"
+        "      export OFFICECLI_RESIDENT_FLUSH=each\n"
         "  • So CWD is always the session root at call start.\n"
         "\n"
         "**Reading archived context blocks** — when a block-ref tag says\n"
@@ -80,7 +83,7 @@ def _bash_parameters() -> dict[str, Any]:
                 "description": (
                     "How long to wait synchronously before detaching "
                     "(max 15000ms, default 15000). After this the process "
-                    "continues in background; a PID is returned."
+                    "continues in background; a job_id is returned."
                 ),
             },
             "timeout_seconds": {
@@ -193,6 +196,7 @@ class BashTool:
             _cd_cmd = ""
         _env_prefix = (
             f'export PRISMCLAW_WORKSPACE="$PWD" && '
+            f"export PRISMCLAW_REQUEST_ID={shell_quote(context.request_id or '')} && "
             f"{_cd_cmd}"
             f"mkdir -p {_mkdir_dirs} && "
             f"export PRISMCLAW_TMP_DIR={_tmp_dir} && "
@@ -208,6 +212,9 @@ class BashTool:
             f"export PYTHONPATH={_py_site}${{PYTHONPATH:+:$PYTHONPATH}} && "
             # Node:   让 require() 能找到全局 node_modules
             f"export NODE_PATH={_node_modules}${{NODE_PATH:+:$NODE_PATH}} && "
+            # bwrap --clearenv 之后仍由 shell 显式注入，确保跨 bash 调用落盘；
+            # 只设置 OfficeCLI 变量，不改变其他命令的错误探测语义。
+            "export OFFICECLI_RESIDENT_FLUSH=each && "
         )
         wrapped_command = f"{_env_prefix}{command}"
         # TODO GC 策略：全局 runtime 目录 ~/.prismclaw/runtime/ 会无限增长
@@ -235,18 +242,38 @@ class BashTool:
                 workspace_id=context.workspace_id,
                 workspace_root=_root,
                 workspace_tag=_tag,
+                session_id=context.session_id,
+                run_id=context.request_id,
+                tool_call_id=call_id,
             )
         except Exception as exc:
             return error_result(call_id, f"bash：运行时执行失败：{exc}")
 
         # 软超时 detach：进程不杀，由 runtime 注册硬超时杀手，返回后台任务。
         if isinstance(result, dict) and result.get("detached"):
-            pid = result.get("pid") or result.get("job_id")
+            job_id = result["job_id"]
+            completion_state = getattr(context, "completion_state", None)
+            if completion_state is not None:
+                completion_state.observe_job(
+                    BackgroundJobState(
+                        job_id=job_id,
+                        status="running",
+                        kind="read" if result.get("kind") == "read" else "write",
+                        run_id=context.request_id,
+                        session_id=context.session_id,
+                    )
+                )
             return text_result(
                 call_id,
-                f"[进程已转入后台运行]\n命令 `{command[:50]}...` "
-                f"执行时间超过 {blocking_budget_s}s，已移至后台继续运行。\n"
-                f"PID: {pid}\n如需停止，请使用系统进程管理（kill {pid}）。",
+                f"[命令已转入后台运行]\n命令 `{command[:50]}...` "
+                f"执行时间超过 {blocking_budget_s}s。\n"
+                f"job_id: {job_id}\n"
+                "不要重复执行同一写命令；系统会在后续上下文注入终态。"
+                "等待期间可做不依赖该文件的工作，不要打开或覆盖正在写入的目标。",
+                metadata={
+                    "job_id": job_id,
+                    "job_kind": str(result.get("kind") or "write"),
+                },
             )
 
         # 同步完成：直接格式化输出（output_bound 处理截断）。

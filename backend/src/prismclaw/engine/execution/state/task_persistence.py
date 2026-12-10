@@ -103,6 +103,20 @@ def evaluate_task_mutation(
             error_message=("任务条目尚未就绪；在条目解析成功前，运行时变更被阻断"),
         )
 
+    terminal_transitions = {
+        "task.complete": {"executing"},
+        "task.block": {"executing", "awaiting_confirmation"},
+    }
+    allowed_from = terminal_transitions.get(mutation.mutation_type)
+    if allowed_from is not None and task_runtime.state not in allowed_from:
+        return MutationDecision(
+            accepted=False,
+            reason_code="invalid_task_transition",
+            error_message=(
+                f"{mutation.mutation_type} 不允许从 {task_runtime.state} 状态迁移"
+            ),
+        )
+
     if mutation.mutation_type == "task.review.record":
         if review_decision is None:
             return MutationDecision(

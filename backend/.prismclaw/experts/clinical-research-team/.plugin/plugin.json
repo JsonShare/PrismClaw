@@ -1,0 +1,142 @@
+{
+  "name": "clinical-research-team",
+  "version": "1.0.0",
+  "description": "Clinical research protocol team producing reviewable protocol, statistical analysis plan, evidence and data feasibility opinions, and ethics material gap drafts.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "clinical-research-lead",
+  "teamInfo": {
+    "leadAgent": "clinical-research-lead",
+    "memberAgents": [
+      "evidence-synthesis",
+      "clinical-protocol",
+      "biostatistics-reviewer",
+      "ethics-reviewer"
+    ]
+  },
+  "agents": [
+    "./agents/clinical-research-lead.md",
+    "./agents/evidence-synthesis.md",
+    "./agents/clinical-protocol.md",
+    "./agents/biostatistics-reviewer.md",
+    "./agents/ethics-reviewer.md"
+  ],
+  "skills": [
+    "./skills/research-team-orchestration",
+    "./skills/research-delivery-contract",
+    "./skills/evidence-synthesis",
+    "./skills/clinical-protocol-design",
+    "./skills/biostatistics-data-feasibility",
+    "./skills/ethics-material-review"
+  ],
+  "displayName": {
+    "en": "Clinical Research Protocol Expert Team",
+    "zh": "临床研究方案专家团"
+  },
+  "profession": {
+    "en": "Clinical Research Protocol Expert Team",
+    "zh": "临床研究方案专家团"
+  },
+  "displayDescription": {
+    "zh": "围绕研究方案汇总证据、临床、统计与伦理材料意见，交付可复核草稿、数据可行性缺口及未决事项。",
+    "en": "A protocol team assembling evidence, clinical, statistical, data feasibility and ethics-material reviews into traceable drafts with open issues."
+  },
+  "avatar": "avatars/team.png",
+  "categoryId": "research",
+  "categoryName": "医学科研",
+  "tags": [
+    {
+      "zh": "研究方案",
+      "en": "Study Protocol"
+    },
+    {
+      "zh": "统计分析计划",
+      "en": "Statistical Analysis Plan"
+    },
+    {
+      "zh": "伦理材料",
+      "en": "Ethics Materials"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "评估这个研究设想的证据、临床、统计、数据和伦理缺口，给出最小下一步。",
+      "en": "Assess evidence, clinical, statistical, data and ethics gaps for this research idea and identify the minimum next steps."
+    },
+    {
+      "zh": "根据这份方案和数据字典制定统计分析计划，并判断现有数据能否支持主要终点。",
+      "en": "Create a statistical analysis plan from this protocol and data dictionary, and assess support for the primary endpoint."
+    },
+    {
+      "zh": "帮我核对这份研究的知情同意、招募与送审材料，列出版本矛盾和缺口。",
+      "en": "Check the consent, recruitment and submission materials for this study and list version conflicts and missing items."
+    }
+  ],
+  "members": [
+    {
+      "id": "clinical-research-lead",
+      "displayName": {
+        "en": "Research Coordination Expert",
+        "zh": "研究统筹专家"
+      },
+      "profession": {
+        "en": "Task coordination, conflict handling and synthesis",
+        "zh": "研究任务统筹、冲突处理与汇总"
+      },
+      "avatar": "avatars/clinical-research-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "evidence-synthesis",
+      "displayName": {
+        "en": "Evidence Synthesis Expert",
+        "zh": "证据综合专家"
+      },
+      "profession": {
+        "en": "Source verification, evidence matrices and gaps",
+        "zh": "证据检索记录、证据矩阵与缺口"
+      },
+      "avatar": "avatars/evidence-synthesis.png",
+      "role": "member"
+    },
+    {
+      "id": "clinical-protocol",
+      "displayName": {
+        "en": "Clinical Protocol Expert",
+        "zh": "临床方案专家"
+      },
+      "profession": {
+        "en": "Design, eligibility, endpoints and operational feasibility",
+        "zh": "研究设计、纳排终点与执行可行性"
+      },
+      "avatar": "avatars/clinical-protocol.png",
+      "role": "member"
+    },
+    {
+      "id": "biostatistics-reviewer",
+      "displayName": {
+        "en": "Medical Statistics Expert",
+        "zh": "医学统计专家"
+      },
+      "profession": {
+        "en": "Statistical analysis plan, sample size and data feasibility",
+        "zh": "统计分析计划、样本量与数据可行性"
+      },
+      "avatar": "avatars/biostatistics-reviewer.png",
+      "role": "member"
+    },
+    {
+      "id": "ethics-reviewer",
+      "displayName": {
+        "en": "Ethics Review Expert",
+        "zh": "伦理审查专家"
+      },
+      "profession": {
+        "en": "Consent, recruitment and submission-material gaps",
+        "zh": "知情同意、招募与送审材料缺口"
+      },
+      "avatar": "avatars/ethics-reviewer.png",
+      "role": "member"
+    }
+  ]
+}

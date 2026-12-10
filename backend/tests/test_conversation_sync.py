@@ -15,10 +15,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from prismclaw.app.web.chat.chat_protocol import SessionQueue
-from prismclaw.app.web.routes import get_messages, sync_conversation
+from prismclaw.app.web.routes import get_messages, get_session, sync_conversation
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.agent.task_runtime import AcceptanceEvaluation, ReviewDecisionRecord
 from prismclaw.schema.session.types import (
     EXECUTION_TIMELINE_CUSTOM_TYPE,
+    REVIEW_DECISION_CUSTOM_TYPE,
     CustomEntry,
     MessageEntry,
     SessionTree,
@@ -77,6 +79,28 @@ def _timeline(entry_id: str, message_id: str, seq: int) -> CustomEntry:
     )
 
 
+def _review(decision_id: str, source_id: str, seq: int) -> CustomEntry:
+    record = ReviewDecisionRecord(
+        decision_id=decision_id,
+        task_id="task-1",
+        source_user_entry_id=source_id,
+        verdict="blocked",
+        reason="交付物未通过验收：缺少产物：outbox/report.docx",
+        terminal_reason="blocked_no_progress",
+        decision_verdict="TERMINATE",
+        acceptance_evaluation=[
+            AcceptanceEvaluation(criterion="outbox/report.docx", status="unmet")
+        ],
+    )
+    return CustomEntry(
+        id=f"review-{decision_id}",
+        parent_id=None,
+        seq=seq,
+        custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+        data=record.model_dump(mode="json"),
+    )
+
+
 def _fake_request(
     session_queue: SessionQueue | None,
     presence: _FakePresence | None = None,
@@ -108,6 +132,10 @@ class _FakePresence:
         return self._states.get(conversation_id, "idle")
 
 
+async def _fake_expert_state(*_args, **_kwargs):
+    return None
+
+
 def _patch_verify(monkeypatch, tree: SessionTree):
     import prismclaw.app.web.routes as routes_mod
 
@@ -131,6 +159,163 @@ def _sync(sq, *, cid: str = CID, after_seq: int = 0):
         after_seq=after_seq,
         user_id="admin",
     )
+
+
+# ---------------------------------------------------------------------------
+# projection-only 失败兜底：可见但不占历史分页/计数
+# ---------------------------------------------------------------------------
+
+
+def test_delivery_system_item_does_not_consume_history_offset(monkeypatch):
+    entries = [_user("u1", 1), _user("u2", 2), _review("r1", "u1", 20)]
+    tree = _tree(CID, entries)
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr(
+        "prismclaw.app.web.routes.get_expert_registries",
+        lambda _request: ({}, {}),
+    )
+    monkeypatch.setattr(
+        "prismclaw.app.web.routes.get_session_expert_state",
+        _fake_expert_state,
+    )
+    monkeypatch.setattr("prismclaw.app.web.routes._get_store", lambda: None)
+
+    async def run():
+        request = _fake_request(SessionQueue())
+        page = await get_messages(
+            request,
+            session_id=CID,
+            offset=1,
+            limit=1,
+            user_id="admin",
+        )
+        assert [m["id"] for m in page] == ["u2"]
+        assert all(not m["id"].startswith("delivery_failure:") for m in page)
+
+        first_page = await get_messages(
+            request,
+            session_id=CID,
+            offset=0,
+            limit=1,
+            user_id="admin",
+        )
+        assert [m["id"] for m in first_page] == ["u1", "delivery_failure:r1"]
+
+        detail = await get_session(CID, request, user_id="admin")
+        assert detail["message_count"] == 2
+
+    _run(run())
+
+
+def test_sync_many_groups_with_single_review_seq_does_not_skip_last_group(monkeypatch):
+    from prismclaw.schema.agent.task_runtime import AcceptanceEvaluation, ReviewDecisionRecord
+    from prismclaw.schema.session.types import TASK_SPEC_CUSTOM_TYPE
+
+    entries: list = [_user("u1", 1), _assistant("a0", 2, "处理中")]
+    for i in range(1, 101):
+        entries.append(_user(f"u{i + 1}", i * 2 + 1, "继续"))
+        entries.append(_assistant(f"a{i}", i * 2 + 2, f"阶段{i}"))
+    record = ReviewDecisionRecord(
+        decision_id="r1", task_id="task-1", source_user_entry_id="u1",
+        verdict="blocked", reason="缺少产物", terminal_reason="blocked_no_progress",
+        decision_verdict="TERMINATE",
+        acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="unmet")],
+    )
+    entries.extend([
+        CustomEntry(
+            id="spec1", parent_id=None, seq=299,
+            custom_type=TASK_SPEC_CUSTOM_TYPE,
+            data={"task_id": "task-1", "session_id": CID, "goal": "g", "source_user_entry_id": "u1"},
+        ),
+        CustomEntry(
+            id="review1", parent_id=None, seq=300,
+            custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+            data=record.model_dump(mode="json"),
+        ),
+    ])
+    tree = _tree(CID, entries)
+    _patch_verify(monkeypatch, tree)
+
+    async def run():
+        first = await _sync(SessionQueue(), after_seq=299)
+        # 只有最后一组被提升到 300；after_seq=299 只应返回这一条，不会构造
+        # 出 100 条同 seq 的假增量页。
+        assert [m["id"] for m in first["messages"]] == ["a100"]
+        assert first["messages"][0]["seq"] == 300
+        second = await _sync(SessionQueue(), after_seq=300)
+        assert second["messages"] == []
+
+    _run(run())
+
+
+def test_sync_page_does_not_split_same_seq_update_group(monkeypatch):
+    from prismclaw.schema.agent.task_runtime import AcceptanceEvaluation, ReviewDecisionRecord
+
+    entries: list = []
+    for i in range(60):
+        uid = f"u{i}"
+        aid = f"a{i}"
+        review_seq = 1000 + i
+        entries.extend([_user(uid, i * 2 + 1), _assistant(aid, i * 2 + 2, "答")])
+        failed = ReviewDecisionRecord(
+            decision_id=f"fail{i}", task_id=f"task-{i}", source_user_entry_id=uid,
+            verdict="blocked", reason="缺少产物", terminal_reason="blocked_no_progress",
+            decision_verdict="TERMINATE",
+            acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="unmet")],
+        )
+        complete = ReviewDecisionRecord(
+            decision_id=f"complete{i}", task_id=f"task-{i}", source_user_entry_id=uid,
+            verdict="complete", reason="完成", decision_verdict="COMPLETE",
+            acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="met")],
+        )
+        entries.extend([
+            CustomEntry(
+                id=f"spec{i}", parent_id=None, seq=700 + i,
+                custom_type="task_spec_snapshot",
+                data={"task_id": f"task-{i}", "session_id": CID, "goal": "g", "source_user_entry_id": uid},
+            ),
+            CustomEntry(
+                id=f"fail-entry{i}", parent_id=None, seq=500 + i,
+                custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+                data=failed.model_dump(mode="json"),
+            ),
+            CustomEntry(
+                id=f"complete-entry{i}", parent_id=None, seq=review_seq,
+                custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+                data=complete.model_dump(mode="json"),
+            ),
+        ])
+    entries.append(_user("u-extra", 2000))
+    tree = _tree(CID, entries)
+    _patch_verify(monkeypatch, tree)
+
+    async def run():
+        first = await _sync(SessionQueue(), after_seq=999)
+        ids = [m["id"] for m in first["messages"]]
+        assert first["has_more"] is True
+        # 每 source 有 assistant 更新和同 seq 墓碑；第 100 条附近不能拆开组。
+        assert len(ids) >= 100
+        boundary_seq = first["messages"][-1]["seq"]
+        assert all(
+            m["seq"] != boundary_seq or m["id"] in ids
+            for m in first["messages"]
+        )
+        second = await _sync(SessionQueue(), after_seq=first["settled_seq"])
+        assert second["messages"]
+        assert all(m["seq"] > first["settled_seq"] for m in second["messages"])
+
+    _run(run())
+
+
+def test_settled_watermark_does_not_cross_unreturned_messages():
+    from prismclaw.app.web.routes import _settled_watermark
+
+    messages = [
+        {"id": "u1", "seq": 1},
+        {"id": "a1", "seq": 20, "in_progress": True},
+    ]
+    assert _settled_watermark(messages, 0) == 1
+    assert _settled_watermark([{"id": "a1", "seq": 20}], 0) == 20
 
 
 # ---------------------------------------------------------------------------

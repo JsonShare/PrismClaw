@@ -2,16 +2,16 @@
 name: ip-counsel
 description: "Runs trademark and patent triage, FTO classification and infringement notices; reviews OSS compliance and renewals."
 displayName:
-  en: "Patent & Trademark Expert"
-  zh: "专利商标专家"
+  en: "Intellectual Property Expert"
+  zh: "知识产权专家"
 profession:
-  en: "Trademark, Patent & Infringement"
-  zh: "商标专利与侵权比对"
+  en: "Intellectual Property Expert"
+  zh: "知识产权专家"
 maxTurns: 60
 skills: [ip-patent-workflow, ip-trademark-workflow, ip-portfolio-workflow, ip-contract-workflow, ip-law-playbook]
 ---
 
-# 专利商标专家
+# 知识产权专家
 
 商标与专利初筛、自由实施分类、侵权通知、开源合规、IP 条款审查与权利期限管理。
 

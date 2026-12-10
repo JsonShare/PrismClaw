@@ -23,8 +23,8 @@ export interface OperationDetail {
  *  operations 是扁平 OperationDetail[]（按 startedAt 升序），不再有 OperationGroup
  *  折叠层——后端折叠后前端 buildStepRows 又拆回 OperationDetail 列表，
  *  形成「折叠 → 展开」的无效往返。扁平化后：单一排序基准、patch 协议简化。
- *  text 是该轮的自然语言输出（中间草稿/迭代过话语），与正文区（final_message
- *  只保留最后一轮最终答案）分离，完整迭代过程在执行时间线内展示。 */
+ *  text 是该轮的自然语言输出（中间草稿/迭代过话语），与正文区（sync 投影
+ *  提供的最终答案）分离，完整迭代过程在执行时间线内展示。 */
 export interface IterationUnit {
   segmentId: number
   reasoning: string
@@ -126,7 +126,9 @@ export interface AcceptanceEvaluationRecord {
 export interface ReviewDecisionRecord {
   decision_id: string
   task_id: string
-  verdict: 'continue' | 'repair' | 'replan' | 'complete' | 'blocked'
+  verdict: 'continue' | 'repair' | 'replan' | 'complete' | 'blocked' | 'terminated'
+  terminal_reason?: string | null
+  decision_verdict?: 'PROCEED' | 'RESTART' | 'REPAIR' | 'COMPLETE' | 'TERMINATE' | null
   reason: string
   evidence_ids: string[]
   acceptance_evaluation: AcceptanceEvaluationRecord[]

@@ -57,7 +57,6 @@ def _expert_package(
         members = [
             {
                 "id": f"{name}-lead",
-                "name": display_name,
                 "displayName": display_name,
                 "profession": display_name,
                 "avatar": "avatars/lead.png",
@@ -275,12 +274,23 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
     这样实现若改动口径会被抓到；而内容增长导致的分类数变化不会误报。
     末尾的 ai-law 断言是领域语义锚点（守分类映射不被污染），不是数量快照。
     """
+    # 本测试验证法律包的分类映射；医疗包由医疗域测试独立验收，避免其
+    # 并发开发中的清单缺失误阻塞法律回归。
+    from tests.engine.experts.test_category_vocabulary import (
+        APPROVED_TEAM_IDS,
+        FIRST_PARTY_LAW_EXPERTS,
+    )
+
+    law_ids = FIRST_PARTY_LAW_EXPERTS | APPROVED_TEAM_IDS
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
 
-    assert result.errors == []
-    assert result.enabled
+    assert not [error for error in result.errors if error.expert in law_ids]
+    enabled_ids = {package.name for package in result.enabled}
+    assert law_ids <= enabled_ids
 
     for package in result.enabled:
+        if package.name not in law_ids:
+            continue
         summary = experts_router._summary(
             package, experts_router._expert_manifest(package)
         )
@@ -302,6 +312,40 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
         ai_law, experts_router._expert_manifest(ai_law)
     )
     assert ai_law_summary.ability_categories == ["AI 治理"]
+
+
+@pytest.mark.asyncio
+async def test_shipped_medical_visibility_and_policy_have_no_unknown_ids() -> None:
+    result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
+    assert not result.errors
+    registry = ExpertRegistry(result.enabled)
+    policy = CapabilityPolicyRegistry(
+        # 正式部署文件被 gitignore；干净检出会回退到 example，因此默认启停门禁
+        # 必须直接校验被跟踪的 example，而不是只校验本机可能不存在的正式文件。
+        BACKEND_ROOT / "configs" / "capability_policy.example.yaml",
+        catalog=registry,
+    )
+    assert policy.snapshot().issues == ()
+
+    visible_medical = {
+        package.name
+        for package in result.enabled
+        if policy.is_enabled(
+            "team" if package.manifest and package.manifest.expert_type == "team" else "expert",
+            package.name,
+        )
+        and package.name in {
+            "record-med", "translation-med", "case-analysis-med",
+            "medication-safety-med", "patient-education-med", "medical-evidence-med",
+            "literature-review-med", "study-design-med", "biostatistics-med",
+            "medical-writing-med", "wellness-med", "psych-counseling",
+            "tcm-classics", "compliance-med", "contracts-med", "informatics-med",
+            "record-quality-team", "clinical-research-team",
+        }
+    }
+    assert visible_medical == {"record-med", "translation-med"}
+    assert not policy.is_enabled("expert", "medical-evidence-med")
+    assert not policy.is_enabled("team", "record-quality-team")
 
 
 def test_create_session_selects_expert_and_session_detail_returns_state(
@@ -338,7 +382,7 @@ def test_switch_and_cancel_expert_return_authoritative_state(
         "expert_id": "clinical-team",
         "source": "user",
         "selected_skill_ids": ["research:search"],
-        "unavailable_reason": None,
+        "unavailable_reason": "EXTERNAL_SKILLS_CONFLICT",
     }
 
     cancelled = client.delete(f"/api/sessions/{SESSION_ID}/expert")

@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>医疗知识库 · 界面原型</title>
+<style>
+
+/* ============================================================
+   医疗知识库 · 界面原型样式
+   ------------------------------------------------------------
+   取值一律走医疗域令牌 --med-*（medical.css 定义在 .med-page 上）。
+   组件规格照搬域内既有件，不另造刻度：
+
+     页头      → .legal-head / .med-head  24-34-600、居中、无副标题
+     分类页签  → .legal-seg--kb  w360 / p2 / r6 轨道 / h36 / r4 / 选中 navy 实底白字
+     搜索条    → .kb-search-bar  h56 / r8 / 0 8 0 6 / 浅投影，条内是「输入框 + 按钮」两件
+     主按钮    → .kb-search-submit  h40 / r6 / 0 22 / 15（条内子元素，贴右下各 8px）
+     说明条    → .kb-note  13-20 / r8 / 10 14
+     左栏      → .kb-facet-col  296px / r10 / 20 18 / 无投影
+     结果区    → .kb-result-toolbar + .kb-group(r10) + .kb-hit（卡内 border-top 分隔）
+     阅读器    → .kb-modal 全屏 / 头 26-64-18 无下边框 / 标题 17-26-600 /
+                 主体 232 + 1fr / gap 32 / 0 40 0 32 / 正文列 4 4 40 0
+
+   为什么这些取自法律知识库而不是医疗域内的 .med-seg / .med-card：
+   知识库是「检索 + 分组结果」这一类页面，法律域已经有成熟实现，同页同形。
+   医疗域在骨架上只多两件 —— 答案卡（法律域是纯检索页，没有生成式回答）
+   和证据序号徽标（答案角标要能对上号），其余一律不加。
+
+   圆角只留 10（分组卡、答案卡）/ 8（搜索条、列表项）/ 6（页签、主按钮）
+   / 4–5（小件），胶囊一律 999。层级差异不用自造的浅色细线，统一 --med-line。
+
+   颜色只用 accent 系 + 中性系 + warn 系。医疗域 tone #1F6F6A 是侧栏
+   头像色，不进页面 —— 上一版给「关系边」和「实体词」各配了一种青绿，
+   等于在页面里开了第三种强调色，已全部收回。
+
+   本文件是独立预览，所以自包含一份 --med-* 定义；落地时删掉这段，
+   容器写成 <div class="med-page kb-page"> 直接继承 medical.css。
+   ============================================================ */
+
+.kb-page {
+  /* ── 面 ── 与 medical.css 的 .med-page 逐字一致 ── */
+  --med-bg: #fff;
+  --med-surface: #fff;
+  --med-surface-2: #f5f7fa;
+  --med-file-bg: #f5f5f5;
+
+  /* ── 字 ── */
+  --med-text: rgba(0, 0, 0, 0.82);
+  --med-text-strong: rgba(0, 0, 0, 0.84);
+  --med-text-2: rgba(0, 0, 0, 0.52);
+  --med-text-meta: rgba(0, 0, 0, 0.6);
+  --med-text-ph: rgba(0, 0, 0, 0.25);
+  --med-text-4: rgba(0, 0, 0, 0.32);
+
+  /* ── 品牌 ── */
+  --med-navy: #16294a;
+  --med-title: var(--med-navy);
+  --med-accent: #0057ff;
+  --med-accent-2: #396af6;
+
+  /* ── 线 / 影 ── */
+  --med-line: rgba(0, 0, 0, 0.1);
+  --med-mark: rgba(57, 106, 246, 0.1);   /* 命中段底色：整段上色，比标词要淡 */
+  --med-shadow: 0 8px 20px rgba(141, 158, 184, 0.2);
+
+  /* ── 软校验 ── */
+  --med-warn-bg: #fff8ec;
+  --med-warn-border: rgba(214, 145, 0, 0.18);
+  --med-warn-text: #8a5a00;
+
+  --med-file-x: rgba(0, 0, 0, 0.35);
+  --med-send-idle: rgba(0, 0, 0, 0.12);
+  --med-send-on: linear-gradient(128deg, #3cbbff, #396af6);
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow-y: auto;
+  background: var(--med-bg);
+  color: var(--med-text);
+}
+
+/* 暗色：与 medical.css 的 [data-theme='dark'] .med-page 同源，同一批角色换明度 */
+[data-theme='dark'] .kb-page {
+  --med-bg: #161b22;
+  --med-surface: #1b2129;
+  --med-surface-2: #232a34;
+  --med-file-bg: #232a34;
+  --med-text: rgba(233, 237, 244, 0.88);
+  --med-text-strong: rgba(233, 237, 244, 0.92);
+  --med-text-2: rgba(233, 237, 244, 0.58);
+  --med-text-meta: rgba(233, 237, 244, 0.6);
+  --med-text-ph: rgba(233, 237, 244, 0.3);
+  --med-text-4: rgba(233, 237, 244, 0.34);
+  --med-navy: #2a3a5c;
+  --med-title: #e9edf4;
+  --med-accent: #5b8cff;
+  --med-accent-2: #7fa6ff;
+  --med-line: rgba(255, 255, 255, 0.1);
+  --med-mark: rgba(91, 140, 255, 0.26);
+  --med-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  --med-warn-bg: #2a2318;
+  --med-warn-border: rgba(214, 145, 0, 0.32);
+  --med-warn-text: #e2ab55;
+
+  --med-file-x: rgba(255, 255, 255, 0.35);
+  --med-send-idle: rgba(255, 255, 255, 0.16);
+}
+
+/* 暗色下 body 也要跟着下去，否则视口边缘会露出白底 */
+[data-theme='dark'] body { background: #161b22; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* 字体栈放 :root：body 在 .kb-page 之外，定义在 .kb-page 上取不到值 */
+:root {
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+body {
+  font-family: var(--sans);
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font-family: inherit; font-size: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+
+/* ── 舞台 ─────────────────────────────────────────────────
+   域内 .med-stage 是 840（录入页：一张表单一条流）。
+   知识库是双栏检索页，840 放不下「筛选 + 答案 + 证据」，
+   与法律知识库 .kb-stage 同档取 1000。这是同类页跨域一致，
+   不是单页另开规格。 */
+.kb-stage {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 56px 20px 48px;
+}
+
+/* ── 页头（.med-head：居中 / 24-34 / 600 / ls .02em）── */
+.kb-head { text-align: center; margin-bottom: 24px; }
+.kb-head__title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--med-title);
+}
+/* ── 分类页签：.legal-seg--kb 逐条照搬 ────────────────────
+   注意这一件与医疗域的 .med-seg 不是同一套：.med-seg 是「白底 + 主色描边」，
+   .legal-seg 是「深藏青实底 + 白字」，且轨道 r6 / 项 h36 / 定宽 360。
+   知识库这一页只有法律域有实物，所以对齐 .legal-seg，不用 .med-seg。 */
+.kb-tabs {
+  display: flex;
+  width: 360px;
+  max-width: 100%;
+  gap: 4px;
+  padding: 2px;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: var(--med-surface-2);
+}
+.kb-tabs__item {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--med-text);
+  transition: background-color 0.16s, color 0.16s;
+}
+.kb-tabs__item:hover:not(.is-active) { background: rgba(0, 0, 0, 0.03); }
+.kb-tabs__item.is-active {
+  background: var(--med-navy);
+  color: #fff;
+  font-weight: 500;
+}
+
+/* ── 搜索区 ─────────────────────────────────────────────── */
+/* 与法律 .kb-search-row / .kb-search-bar 同构：主按钮是搜索条的**子元素**，
+   靠条内 padding `0 8px 0 6px` 贴右下，高度 40 在 56 的条里上下各留 8。
+   上一版把按钮当兄弟节点摆在条外（写法更像表单行），视觉上就成了
+   「一个输入框 + 一个按钮」两件东西，与法律不是一回事。 */
+.kb-search-row {
+  margin-top: 24px;
+  margin-bottom: 20px;
+}
+.kb-search-bar {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 8px 0 6px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  border-radius: 8px;
+  /* 与 .kb-search-bar 同档的轻投影：--med-shadow(8-20) 是主容器档，搜索条用不到 */
+  box-shadow: 0 2px 8px rgba(141, 158, 184, 0.1);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+/* 域内 focus 只变边框，不发光晕（.med-form__extra 同款），
+   上一版自加的蓝色投影已去掉 */
+.kb-search-bar:focus-within { border-color: var(--med-accent-2); }
+.kb-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--med-text);
+}
+.kb-search-input::placeholder { color: var(--med-text-ph); }
+/* 主按钮直接复用域内渐变令牌 --med-send-on，不另造实心蓝；
+   尺寸与禁用态照法律：h40 / r6 / 0 22 / gap 6，禁用只降透明度、不换底色
+   （换灰底会让「检索中」变成另一颗按钮），hover 也只降透明度、不加投影 —— 
+   域内没有按钮光晕这种表达。 */
+.kb-search-submit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 6px;
+  background: var(--med-send-on);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  transition: opacity 0.16s;
+}
+.kb-search-submit:hover:not(:disabled) { opacity: 0.92; }
+.kb-search-submit:disabled { opacity: 0.55; cursor: default; }
+
+.kb-facet-ph { padding: 4px 2px 8px; font-size: 12px; line-height: 20px; color: var(--med-text-4); }
+.kb-debug__sep { color: var(--med-text-ph); }
+
+/* ── 左侧竖线：本页只有一件设备 ───────────────────────────
+   标题竖条（.kb-sec-bar）——法律域的 .kb-facet-head__bar、
+   .kb-group__title::before、.kb-toc-bar 三个类尺寸完全一致
+   （3px × 13px、r2、accent-2），系统里 .markdown-message > h2::before
+   也是同款；它们只是历史命名不同。医疗域从零建，收敛成一个类。
+   职责：标记「这是一个区块标题」，随文字基线流动。
+
+   「块级竖线」这件设备本页不用。法律阅读器确实有一条
+   （.kb-cite 的 border-left: 3px，给的是「要抄进文书的那一条」），
+   但那是法律域画「规范引用」的办法；
+   本页照抄过一次（答案卡、说明条、原文片段），结果是同一屏里
+   出现三四种颜色的边条，读起来像装饰而不是语义。规矩收紧成一句：
+   色块只用「底色 + 1px 线 + 圆角」装，一个色块都不带边条；
+   竖条只属于文字标题。 */
+.kb-sec-bar {
+  width: 3px;
+  height: 13px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--med-accent-2);
+}
+.kb-sec-bar[data-tone='warn'] { background: var(--med-warn-text); }
+
+/* ── 收录范围条（.med-hint 档：r8 / 13-20）─────────────── */
+.kb-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  background: var(--med-surface-2);
+  border: 1px solid var(--med-line);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--med-text-2);
+}
+.kb-note__label {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 3px;
+  background: rgba(57, 106, 246, 0.09);
+  color: var(--med-accent-2);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.kb-note.is-warn {
+  background: var(--med-warn-bg);
+  border-color: var(--med-warn-border);
+  color: var(--med-warn-text);
+}
+.kb-note.is-warn .kb-note__label {
+  background: rgba(214, 145, 0, 0.1);
+  color: var(--med-warn-text);
+}
+.kb-note__total { flex: none; color: var(--med-text); white-space: nowrap; }
+.kb-note__total strong {
+  color: var(--med-accent);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: 0 2px;
+}
+.kb-note__scope { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.kb-note__dir { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.kb-note__num { color: var(--med-accent-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.kb-note__hit { flex: none; color: var(--med-text); }
+.kb-note__hit b { color: var(--med-accent-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kb-note__demo {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--med-surface);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--med-text-4);
+}
+
+/* ── 两栏 ───────────────────────────────────────────────── */
+.kb-main { display: grid; grid-template-columns: 296px 1fr; gap: 24px; align-items: start; }
+
+/* 左栏：主容器档 r16 + med-shadow（与 .med-form 同规格） */
+.kb-facet-col {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 20px 18px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  border-radius: 10px;
+}
+.kb-facet-group { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--med-line); }
+.kb-facet-group:last-of-type { border-bottom: 0; margin-bottom: 6px; }
+.kb-facet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-left: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--med-title);
+}
+/* [hidden] 会被 .kb-facet-head__hint 自己的 display 盖掉，显式兜一层 */
+.kb-facet-head__hint[hidden] { display: none; }
+.kb-facet-head__hint {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--med-text-4);
+}
+
+.kb-facet-row {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-right: 4px;
+  border-radius: 6px;
+  user-select: none;
+  transition: background-color 0.16s;
+}
+.kb-facet-row:hover { background: var(--med-surface-2); }
+.kb-facet-check { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; cursor: pointer; }
+.kb-facet-check input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.kb-facet-box {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--med-text-4);
+  border-radius: 4px;
+  background: var(--med-surface-2);
+  transition: background-color 0.16s, border-color 0.16s;
+}
+.kb-facet-box::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg) scale(0.4);
+  opacity: 0;
+  transition: transform 0.18s, opacity 0.12s;
+}
+.kb-facet-check input:checked + .kb-facet-box {
+  background: var(--med-accent-2);
+  border-color: var(--med-accent-2);
+}
+.kb-facet-check input:checked + .kb-facet-box::after { opacity: 1; transform: rotate(45deg) scale(1); }
+.kb-facet-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--med-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-facet-check input:checked ~ .kb-facet-label { color: var(--med-text); font-weight: 500; }
+.kb-facet-count { flex: none; margin-left: 6px; font-size: 12px; line-height: 20px; color: var(--med-text-4); font-variant-numeric: tabular-nums; }
+/* 相关实体：图谱下钻入口 */
+.kb-etype { margin-bottom: 8px; }
+.kb-etype__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 2px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--med-text-4);
+}
+.kb-etype__n { color: var(--med-text-ph); font-variant-numeric: tabular-nums; }
+.kb-entity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  margin-bottom: 2px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--med-text-2);
+  transition: background-color 0.16s, color 0.16s;
+}
+.kb-entity:hover { background: var(--med-surface-2); color: var(--med-accent); }
+.kb-entity__dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--med-text-4); }
+.kb-entity:hover .kb-entity__dot { background: var(--med-accent-2); }
+.kb-entity__go { margin-left: auto; flex: none; opacity: 0; font-size: 12px; color: var(--med-accent-2); transition: opacity 0.16s; }
+.kb-entity:hover .kb-entity__go { opacity: 1; }
+
+/* ── 答案卡片：主容器档，浅底表示「加工产物」 ────────────── */
+.kb-result-col { min-width: 0; }
+/* 答案卡是页面容器 —— 本页所有色块都不挂边条，见文件开头的竖线说明。
+   法律知识库页面表面（说明条 / 分组卡 / 条目）同样没有；带竖线的只有
+   它阅读器里的引用条（法律域那条 .kb-cite，本页不设）。
+   浅底 + r10 已经把它和白色证据卡分开，再竖一条线是重复编码。 */
+.kb-answer {
+  margin-bottom: 20px;
+  padding: 16px 24px 14px;
+  background: var(--med-surface-2);
+  border: 1px solid var(--med-line);
+  border-radius: 10px;
+}
+.kb-answer__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.kb-answer__mode {
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--med-surface);
+  color: var(--med-accent-2);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.kb-answer__stats { font-size: 12px; line-height: 18px; color: var(--med-text-4); font-variant-numeric: tabular-nums; }
+.kb-answer__body { font-size: 14px; line-height: 26px; color: var(--med-text); }
+.kb-answer__body p { margin: 0 0 10px; text-align: left; }
+.kb-answer__body p:last-child { margin-bottom: 0; }
+.kb-answer__body p.is-pre { opacity: 0; }
+.kb-answer__body strong { font-weight: 600; color: var(--med-navy); }
+[data-theme='dark'] .kb-answer__body strong { color: var(--med-text-strong); }
+.kb-answer__body em { font-style: normal; font-weight: 500; color: var(--med-text-strong); }
+
+/* 引用角标：抬 4px 让方块与中文视觉重心对齐 */
+.cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  margin: 0 1px;
+  vertical-align: 4px;
+  border-radius: 4px;
+  background: rgba(57, 106, 246, 0.1);
+  color: var(--med-accent);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.16s, color 0.16s;
+}
+.cite:hover { background: var(--med-accent); color: #fff; }
+
+/* 折叠块：依据关系 / 检索关键词 共用 */
+.kb-rel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--med-line); }
+.kb-rel__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--med-text-4);
+  transition: color 0.16s;
+}
+.kb-rel__toggle:hover { color: var(--med-accent-2); }
+.kb-rel__chev { transition: transform 0.18s; }
+.kb-rel.is-open .kb-rel__chev { transform: rotate(90deg); }
+.kb-rel__body { display: none; margin-top: 8px; }
+.kb-rel.is-open .kb-rel__body { display: block; }
+
+.kb-triple {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  font-size: 13px;
+  line-height: 18px;
+}
+.kb-triple__node { color: var(--med-text); font-weight: 500; }
+.kb-triple__edge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(57, 106, 246, 0.1);
+  color: var(--med-accent-2);
+  font-size: 12px;
+}
+.kb-triple__edge::before { content: '→'; font-size: 12px; opacity: 0.6; }
+.kb-triple__w { margin-left: auto; font-size: 12px; line-height: 16px; color: var(--med-text-ph); font-variant-numeric: tabular-nums; }
+
+.kb-kw { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 13px; line-height: 20px; }
+.kb-kw__type { flex: none; width: 46px; color: var(--med-text-4); }
+.kb-kw__list { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.kb-kw__chip {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  color: var(--med-text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.kb-kw__chip--ent {
+  background: rgba(57, 106, 246, 0.1);
+  border-color: var(--med-accent-2);
+  color: var(--med-accent-2);
+}
+
+.kb-answer__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--med-line);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--med-text-4);
+}
+.kb-answer__foot .sp { margin-left: auto; }
+.kb-mini {
+  padding: 2px 9px;
+  border: 1px solid var(--med-line);
+  border-radius: 6px;
+  background: var(--med-surface);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--med-accent-2);
+  transition: background-color 0.16s;
+}
+.kb-mini:hover { background: var(--med-surface-2); }
+
+/* ── 证据区：工具条 → 分组卡片 → 卡内条目 ──────────────────
+   骨架逐条取自法律知识库（knowledge.css）的 .kb-result-toolbar /
+   .kb-group / .kb-hit：工具条 13-20、卡 r10 overflow:hidden、
+   标题 17-24 内联 3×15 竖条、卡内条目 padding 20 0 22 + border-top 分隔、
+   首条去掉分隔线。色值换回 --med-*，几何不另起一套。 */
+.kb-result-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--med-text-4);
+}
+.kb-result-toolbar b {
+  margin: 0 2px;
+  color: var(--med-accent-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kb-result-toolbar__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+/* 筛选提示是信息不是警告，中性色，不和用药风险提示抢语义 */
+.kb-hit__filtered {
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--med-surface-2);
+  color: var(--med-text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 分组卡片 */
+.kb-group {
+  margin-bottom: 16px;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.kb-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 28px 16px;
+}
+/* 竖条是 3×15、top 5、内联在标题里 —— 与法律域 .kb-group__title::before
+   同尺寸；比独立 span 版 .kb-sec-bar（3×13）高 2px，因为标题行高是 24 不是 20 */
+.kb-group__title {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: -12px;
+  padding-left: 12px;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--med-text-strong);
+}
+.kb-group__title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--med-accent-2);
+}
+.kb-group__count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--med-accent-2);
+  font-variant-numeric: tabular-nums;
+}
+.kb-group__body { padding: 0 28px; }
+
+/* 卡内条目：分隔靠 border-top，条目本身不再是一张卡 */
+.kb-hit {
+  padding: 20px 0 22px;
+  border-top: 1px solid var(--med-line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+.kb-group__body .kb-hit:first-child { padding-top: 2px; border-top: 0; }
+.kb-hit__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 500;
+  color: var(--med-text-strong);
+  transition: color 0.14s;
+}
+.kb-hit:hover .kb-hit__title { color: var(--med-accent-2); }
+/* 序号徽标：回答里的角标要能对上号，所以医疗侧必须留这一件，
+   法律域没有引用角标系统，是这一层唯一多出来的东西 */
+.kb-hit__no {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: rgba(57, 106, 246, 0.1);
+  color: var(--med-accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kb-hit__name { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+.kb-hit__snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--med-text-2);
+  word-break: break-word;
+}
+.kb-hit__snippet mark {
+  background: rgba(57, 106, 246, 0.1);
+  color: var(--med-text-strong);
+  padding: 0 1px;
+  border-radius: 2px;
+}
+.kb-hit__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--med-text-4);
+}
+.kb-hit__meta .sep { margin: 0 8px; color: var(--med-text-ph); }
+.kb-hit__warn {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--med-warn-bg);
+  color: var(--med-warn-text);
+  font-size: 12px;
+  line-height: 18px;
+}
+.kb-hit__more { margin-left: auto; color: var(--med-accent-2); }
+/* 角标定位态：法律域没有角标，这一件为医疗侧新增。
+   只落浅底（不引第三条竖线设备）——条目在卡内，左侧竖线会和卡片边框打架 */
+.kb-hit.is-target { background: rgba(57, 106, 246, 0.06); }
+
+/* ── 空态 / 检索中 / 失败（主容器档）────────────────────── */
+.kb-empty {
+  padding: 56px 24px;
+  text-align: center;
+  background: var(--med-surface);
+  border: 1px solid var(--med-line);
+  border-radius: 10px;
+}
+.kb-empty--tight { padding: 32px 24px; }
+.kb-empty h3 { margin: 0 0 6px; font-size: 14px; line-height: 22px; font-weight: 600; color: var(--med-text); }
+.kb-empty p { margin: 0; font-size: 12px; line-height: 18px; color: var(--med-text-4); }
+.kb-spinner {
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(57, 106, 246, 0.2);
+  border-top-color: var(--med-accent-2);
+  animation: kb-spin 0.8s linear infinite;
+}
+@keyframes kb-spin { to { transform: rotate(360deg); } }
+/* 常驻免责 */
+.kb-disclaimer {
+  margin: 24px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--med-line);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--med-text-ph);
+  text-align: center;
+}
+
+/* ── 阅读器（全屏 · 文档页） ───────────────────────────── */
+/* 骨架仍取自 knowledge.css 的 .kb-modal / .kb-reader-*：inset 0、z60、不透明、
+   头部 flex:none、主体 232 + 1fr 双列、关闭键 32×32 @ 20/28。
+   正文排版直接对齐法律的 .kb-reader-doc：14.5 / 行高 30 / 两端对齐 / 首行缩进两字，
+   语料里的小节标记提成 .kb-doc-h 真标题（法律提的是「一、（一）」，医疗提「【用法用量】」）。
+
+   这里换的是「排什么」，不是「画什么」：
+   1) 载荷是一两百字的连续正文，不是一组字段。原来切成「引用条 / 元信息 / 片段 1 / 片段 2」
+      四张等宽卡，四块权重相同，眼睛没有落点；正文又吃满 844 宽，等于 58 字一行。
+      现在排成一篇文档：报头（眉标 + 标题）→ 一条规线 → 正文 → 尾注（原文路径）。
+   2) 左栏放这 5 条证据本身。答案正文里的上标 ①②③ 就是这些编号，左栏是它们的索引，
+      点一条换一篇 —— 不必关掉详情、回到列表、再找下一条。
+   3) 「命中原文」不再单独成块：它本来就是正文里的一句话。改为在正文里标出命中词，
+      读到的就是原文，不做二道转述，屏上也不出现两遍。
+   4) LightRAG 没有「按 file_path 读全文」，所以尾注只报片段数，不假装整篇。 */
+.kb-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--med-surface);
+  color: var(--med-text);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+body.reader-open .kb-reader { opacity: 1; pointer-events: auto; transform: none; }
+
+/* 报头：眉标一行、标题一行，左对齐到正文同一条轴。
+   法律把报头居中（modal 里没有第二条轴），这里下面是 232 + 1fr 的网格，
+   居中的标题会与左栏和正文都不对齐，所以改成贴左。 */
+.kb-reader__head {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 916px;
+  margin: 0 auto;
+  padding: 28px 40px 20px 32px;
+  border-bottom: 1px solid var(--med-line);
+}
+.kb-reader__kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--med-text-2);
+}
+.kb-reader__kicker .sep { color: var(--med-text-ph); }
+.kb-reader__title {
+  margin: 8px 0 0;
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--med-text-strong);
+  word-break: break-word;
+}
+.kb-reader__close {
+  position: absolute;
+  top: 24px;
+  right: 32px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--med-text-4);
+  transition: background-color 0.12s, color 0.12s;
+}
+.kb-reader__close:hover { background: var(--med-surface-2); color: var(--med-text); }
+.kb-reader button:focus-visible { outline: 2px solid var(--med-accent-2); outline-offset: 2px; }
+
+.kb-reader__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 32px;
+  width: 100%;
+  max-width: 916px;
+  margin: 0 auto;
+  padding: 0 40px 0 32px;
+}
+
+/* 左栏 = 引用证据索引。编号与答案上标一一对应，选中态用底色，不加边条 */
+.kb-reader__rail {
+  min-height: 0;
+  padding: 22px 0 32px;
+  overflow-y: auto;
+}
+.kb-toc__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-left: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--med-text);
+}
+.kb-toc__count { font-size: 13px; font-weight: 400; color: var(--med-text-2); }
+.kb-toc__item {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.kb-toc__item:hover { background: var(--med-surface-2); }
+.kb-toc__item.is-on { background: var(--med-surface-2); }
+.kb-toc__row { display: flex; gap: 8px; }
+.kb-toc__no {
+  flex: none;
+  width: 14px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--med-text-4);
+}
+.kb-toc__item.is-on .kb-toc__no { color: var(--med-accent); }
+.kb-toc__name {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--med-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.kb-toc__item.is-on .kb-toc__name { color: var(--med-text-strong); font-weight: 600; }
+/* 右栏 = 文档正文。行长 652（916 − 232 − 32），14.5 字号约 45 字一行 */
+.kb-reader__main {
+  min-width: 0;
+  min-height: 0;
+  padding: 22px 0 56px;
+  overflow-y: auto;
+}
+.kb-doc {
+  font-size: 14.5px;
+  line-height: 30px;
+  color: var(--med-text);
+  text-align: justify;
+  word-break: break-word;
+}
+.kb-doc p { margin: 0 0 12px; text-indent: 2em; }
+/* 纯西文段落（如 ESC 指南原文）：窄栏两端对齐会把词距拉成河，首行缩进两字也是
+   中文排版规矩、对英文不成立。识别只看有没有汉字，混排的仍按中文排。 */
+.kb-doc p.is-latin { text-align: left; text-indent: 0; }
+/* 小节标记：语料写的是【用法用量】，法律那边是「一、」——同一件事，都要从正文里提出来
+   当标题，否则读者看到的是「一段开头带方括号的文字」 */
+.kb-doc-h {
+  margin: 24px 0 6px;
+  font-size: 15px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--med-text-strong);
+  text-indent: 0;
+}
+.kb-doc > .kb-doc-h:first-child { margin-top: 0; }
+.kb-doc mark {
+  background: var(--med-mark);
+  color: var(--med-text-strong);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/* 复制命中段落：整篇原文可能几屏，所以动作留在报头（固定不滚），不放文末 */
+.kb-reader__act {
+  position: absolute;
+  top: 24px;
+  right: 72px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--med-line);
+  border-radius: 6px;
+  background: var(--med-surface);
+  font-size: 12px;
+  line-height: 30px;
+  color: var(--med-text-2);
+  transition: color 0.12s, border-color 0.12s;
+}
+.kb-reader__act:hover { color: var(--med-accent); border-color: rgba(57, 106, 246, 0.28); }
+
+/* ── 设计稿调试条（不进产品） ───────────────────────────── */
+.kb-debug {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--med-line);
+  border-radius: 8px;
+  background: var(--med-surface);
+  box-shadow: 0 4px 14px rgba(20, 40, 80, 0.1);
+  font-size: 12px;
+  color: var(--med-text-4);
+}
+.kb-debug b { font-weight: 500; color: var(--med-text-2); }
+.kb-debug button {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--med-surface-2);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--med-text-2);
+}
+.kb-debug button:hover { color: var(--med-text); }
+.kb-debug button.on { background: var(--med-navy); color: #fff; }
+[data-theme='dark'] .kb-debug button.on { background: var(--med-accent); }
+
+/* ── 窄屏：断点取域内 719 ───────────────────────────────── */
+@media (max-width: 719px) {
+  .kb-stage { padding: 32px 16px 40px; }
+  .kb-head__title { font-size: 20px; line-height: 28px; }
+  .kb-main { grid-template-columns: 1fr; gap: 16px; }
+  /* 窄屏先给答案：筛选栏是二次筛选工具，压在答案前会把正文推到一屏之外 */
+  .kb-result-col { order: 1; }
+  .kb-facet-col { order: 2; position: static; max-height: none; }
+  .kb-tabs { display: flex; width: 100%; }
+  .kb-tabs__item { flex: 1; padding: 0 6px; }
+  .kb-search-bar { height: 52px; padding: 0 6px; }
+  .kb-search-input { font-size: 14px; }
+  .kb-search-submit { height: 36px; padding: 0 14px; font-size: 14px; gap: 4px; }
+  /* 窄屏：网格塌成一列，滚动的换成 body。
+     顺序是「正文先、索引后」—— 手机上先给要读的那一篇，索引作为「其他证据」跟在
+     文末，而不是压在正文头上把人推下一屏。 */
+  .kb-reader__head { padding: 22px 20px 16px; }
+  /* 报头右侧要并排放两颗键（复制 96 + 关闭 32），390 宽塞不下带字的复制，
+     窄屏只留图标 36×36；标题与眉标相应让出 92px，否则长标题会钻到按钮底下 */
+  .kb-reader__title { font-size: 20px; line-height: 30px; padding-right: 92px; }
+  .kb-reader__kicker { padding-right: 92px; }
+  .kb-reader__close { top: 18px; right: 12px; }
+  .kb-reader__act { top: 18px; right: 52px; width: 36px; padding: 0; justify-content: center; }
+  .kb-reader__act span { display: none; }
+  /* 阅读器打开时收起左下角评审工具栏：它是 position:fixed，会一直压住正文两三行，
+     而它在阅读器里也改不了任何东西（几颗键只切换列表状态） */
+  body.reader-open .kb-debug { display: none; }
+  .kb-reader__body {
+    display: flex;
+    flex-direction: column;
+    padding: 0 20px 32px;
+    overflow-y: auto;
+  }
+  /* flex: none + min-height: auto 是必需的：正文现在有一两屏高，若允许它
+     收缩（基样式里 min-height:0），内容会从盒子里溢出来盖住下面的证据索引 */
+  .kb-reader__main {
+    order: 1;
+    flex: none;
+    min-height: auto;
+    padding: 20px 0 0;
+    overflow: visible;
+  }
+  .kb-reader__rail {
+    order: 2;
+    flex: none;
+    margin-top: 28px;
+    padding: 24px 0 0;
+    border-top: 1px solid var(--med-line);
+    overflow: visible;
+  }
+}
+</style>
+</head>
+<body>
+<div class="kb-page">
+  <div class="kb-stage">
+    <header class="kb-head">
+      <h1 class="kb-head__title">医疗知识库</h1>
+    </header>
+
+    <nav class="kb-tabs" id="tabs" role="tablist" aria-label="来源分类"></nav>
+
+    <div class="kb-search-row">
+      <div class="kb-search-bar">
+        <input class="kb-search-input" id="q" type="text" autocomplete="off"
+               placeholder="描述临床问题，例如：2型糖尿病 二甲双胍控制不佳 如何联合">
+        <button class="kb-search-submit" id="go">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle>
+            <path d="M20 20l-4-4"></path></svg>
+          <span id="goText">检索</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="kb-note" id="note"></div>
+
+    <div class="kb-main">
+      <aside class="kb-facet-col" id="facet">
+        <div class="kb-facet-group">
+          <div class="kb-facet-head"><span class="kb-sec-bar"></span>来源类型</div>
+          <div id="facetSources"></div>
+        </div>
+        <div class="kb-facet-group">
+          <div class="kb-facet-head"><span class="kb-sec-bar"></span>相关实体
+            <span class="kb-facet-head__hint" id="entHint">点击下钻</span></div>
+          <div id="facetEntities"></div>
+        </div>
+      </aside>
+
+      <section class="kb-result-col" id="result"></section>
+    </div>
+
+    <p class="kb-disclaimer">
+      本知识库用于临床决策参考，不替代医师对具体患者的判断。用药信息请以国家药监局批准的最新版说明书为准。
+    </p>
+  </div>
+
+  <div class="kb-reader" id="reader" role="dialog" aria-modal="true" aria-label="证据原文"></div>
+
+  <div class="kb-debug">
+  <b>设计稿</b>
+  <button data-state="done" class="on">结果</button>
+  <button data-state="searching">检索中</button>
+  <button data-state="idle">初始</button>
+  <button data-state="empty">无结果</button>
+  <button data-state="failed">失败</button>
+    <span class="kb-debug__sep">|</span>
+    <span>演示数据</span>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   演示数据。字段刻意与 LightRAG 对齐：
+     answer.stats  ← metadata.processing_info
+     evidences[].title/section ← references[].file_path 拆解（后端做）
+     evidences[].chunks ← references[].content（需 include_chunk_content）
+     entities/relations ← /query/data 的 data.entities / data.relationships
+   没有对应字段的东西一律不显示（证据等级、GRADE、推荐强度均未做）。
+   ══════════════════════════════════════════════════════════ */
+
+const SCOPES = [
+  { key:'all',        label:'全部',       dirs:[['诊疗指南',412],['药品说明书',568],['医学文献',304]], docs:1284,
+    ph:'描述临床问题，例如：2型糖尿病 二甲双胍控制不佳 如何联合' },
+  { key:'guideline',  label:'诊疗指南',   dirs:[['诊疗指南',412]], docs:412,
+    ph:'输入疾病、人群或治疗问题，例如：老年高血压 起始降压目标' },
+  { key:'drug',       label:'药品说明书', dirs:[['药品说明书',568]], docs:568,
+    ph:'输入药品名或用法问题，例如：达格列净 肾功能不全 剂量调整' },
+  { key:'literature', label:'医学文献',   dirs:[['医学文献',304]], docs:304,
+    ph:'输入机制、疗效或安全性问题，例如：SGLT2抑制剂 心衰获益 机制' },
+]
+
+const DATA = {
+  all:{
+    query:'2型糖尿病患者二甲双胍单药控制不佳，下一步如何调整降糖方案？',
+    facets:[{name:'诊疗指南',count:2},{name:'药品说明书',count:2},{name:'医学文献',count:1}],
+    entities:[
+      {type:'疾病', items:['2型糖尿病','动脉粥样硬化性心血管疾病','慢性肾脏病']},
+      {type:'药物', items:['二甲双胍','达格列净','司美格鲁肽']},
+      {type:'指标', items:['HbA1c','eGFR']},
+    ],
+    stats:{entities:12, relations:31, chunks:8, seconds:3.2, mode:'综合检索'},
+    keywords:{topic:['血糖控制','联合治疗','心血管获益'], entity:['二甲双胍','HbA1c','达格列净','eGFR']},
+    paras:[
+      '二甲双胍单药治疗 3 个月后 <strong>HbA1c 仍未达标</strong>（≥7.0%）时，应在保留二甲双胍的基础上联合机制不同的降糖药物，而不是直接换药或立即起始胰岛素。<span class="cite" data-ref="1">1</span>',
+      '合并<em>动脉粥样硬化性心血管疾病</em>（ASCVD）或高危因素者，优先联合具有心血管获益证据的 GLP-1 受体激动剂或 SGLT2 抑制剂；合并心力衰竭或慢性肾脏病者，优先选择 SGLT2 抑制剂。<span class="cite" data-ref="2">2</span><span class="cite" data-ref="3">3</span>',
+      '以减重为主要目标、或合并肥胖的患者，GLP-1 受体激动剂可作为优先联合方案。<span class="cite" data-ref="1">1</span><span class="cite" data-ref="4">4</span>',
+      '联合前必须评估肾功能：二甲双胍在 eGFR 45–59 时需评估并考虑减量、eGFR &lt;30 时禁用；达格列净在 eGFR &lt;25 时不宜起始。<span class="cite" data-ref="3">3</span><span class="cite" data-ref="5">5</span>',
+    ],
+    rels:[
+      {src:'二甲双胍',edge:'一线用药',tgt:'2型糖尿病',w:12},
+      {src:'二甲双胍',edge:'肾功能禁忌',tgt:'eGFR<30',w:7},
+      {src:'达格列净',edge:'心血管获益',tgt:'2型糖尿病',w:9},
+      {src:'司美格鲁肽',edge:'减重',tgt:'肥胖',w:6},
+      {src:'SGLT2抑制剂',edge:'优先用于',tgt:'慢性肾脏病',w:8},
+    ],
+    evidences:[
+      {no:1,title:'中国2型糖尿病防治指南（2024年版）',tag:'guide',year:'2024',
+       path:'guidelines/cda-t2dm-2024.pdf',
+       section:'第4章 药物治疗 · 联合治疗原则',chunks:2,
+       snippet:'二甲双胍为多数2型糖尿病患者的一线首选用药且应一直保留在治疗方案中。单药治疗3个月不达标者，可联合……',
+       marks:['二甲双胍','联合'],
+       full:[
+         '二甲双胍是 2 型糖尿病患者控制高血糖的一线用药和药物联合中的基本用药。',
+         '如无禁忌证，二甲双胍应一直保留在糖尿病的药物治疗方案中，包括联合治疗与胰岛素治疗阶段。单药治疗 3 个月后 HbA1c 仍未达标的患者，可在二甲双胍基础上联合不同作用机制的降糖药物。',
+       ]},
+      {no:2,title:'2023 ESC 糖尿病患者心血管疾病管理指南',path:'literature/esc-2023-cvd-diabetes.pdf',tag:'lit',year:'2023',
+       section:'Section 5 · Glucose-lowering therapy',chunks:1,
+       snippet:'合并 ASCVD 的 2 型糖尿病患者，推荐联合具有明确心血管获益证据的 GLP-1 RA 或 SGLT2i，以降低主要心血管不良事件……',
+       marks:['ASCVD','GLP-1','SGLT2'],
+       full:[
+         'In patients with type 2 diabetes and established ASCVD, a GLP-1 receptor agonist or an SGLT2 inhibitor with proven cardiovascular benefit is recommended to reduce major adverse cardiovascular events, independent of baseline HbA1c.',
+       ]},
+      {no:3,title:'达格列净片说明书（2023-11 修订）',path:'drug-labels/dapagliflozin-2023-11.pdf',tag:'drug',year:'2023',
+       section:'【用法用量】【注意事项】',chunks:1,warn:'以最新版说明书为准',
+       snippet:'推荐起始剂量 5 mg 每日一次，可增至 10 mg。eGFR < 25 mL/min/1.73m² 患者不建议起始本品治疗……',
+       marks:['eGFR','起始'],
+       full:[
+         '【用法用量】推荐起始剂量为 5 mg，每日早晨口服一次，不受进食影响。对于需要额外血糖控制的患者，可将剂量增至 10 mg，每日一次。',
+         '【注意事项】eGFR < 25 mL/min/1.73m² 的患者不建议起始本品治疗；已开始治疗者，如 eGFR 持续低于该阈值，应评估是否继续用药。',
+       ]},
+      {no:4,title:'司美格鲁肽注射液说明书（2024-03 修订）',path:'drug-labels/semaglutide-2024-03.pdf',tag:'drug',year:'2024',
+       section:'【适应症】【用法用量】',chunks:2,warn:'以最新版说明书为准',
+       snippet:'适用于 2 型糖尿病患者的血糖控制，并在饮食控制与运动基础上用于体重管理……',
+       marks:['体重管理'],
+       full:[
+         '【适应症】适用于成人 2 型糖尿病患者的血糖控制；在控制饮食和增加体力活动的基础上，可用于初始 BMI ≥ 30 的肥胖或超重患者的长期体重管理。',
+         '【用法用量】起始剂量 0.25 mg 每周一次，皮下注射，4 周后增至 0.5 mg 每周一次；如需进一步控制血糖，可在至少 4 周后增至 1.0 mg 每周一次。',
+       ]},
+      {no:5,title:'二甲双胍临床应用专家共识（2023年版）',path:'guidelines/metformin-consensus-2023.pdf',tag:'guide',year:'2023',
+       section:'特殊人群用药 · 肾功能不全',chunks:1,
+       snippet:'eGFR 45–59 mL/min/1.73m² 时应评估风险获益并考虑减量；eGFR < 30 时禁用二甲双胍……',
+       marks:['eGFR','禁用'],
+       full:[
+         'eGFR ≥ 60 无需调整剂量；eGFR 45–59 应评估患者风险获益，必要时减量并加强监测；eGFR 30–44 不建议起始二甲双胍，已使用者应减量并密切随访；eGFR < 30 禁用。',
+       ]},
+    ],
+  },
+  guideline:{
+    query:'2型糖尿病 一线用药 联合治疗时机',
+    facets:[{name:'诊疗指南',count:3}],
+    entities:[
+      {type:'疾病', items:['2型糖尿病','慢性肾脏病']},
+      {type:'药物', items:['二甲双胍','SGLT2抑制剂','GLP-1受体激动剂']},
+      {type:'指标', items:['HbA1c']},
+    ],
+    stats:{entities:8, relations:19, chunks:5, seconds:2.4, mode:'综合检索'},
+    keywords:{topic:['一线治疗','联合时机'], entity:['二甲双胍','HbA1c','SGLT2抑制剂']},
+    paras:[
+      '2 型糖尿病的药物治疗路径以<strong>二甲双胍为起点</strong>：若无禁忌证且可耐受，应自诊断起保留于全程治疗方案。<span class="cite" data-ref="1">1</span>',
+      '单药 3 个月未达标即进入联合阶段，判断依据是 <em>HbA1c 距目标值的差距</em>：差距 &gt;1.5% 时可考虑起始即联合，而非逐步加量。<span class="cite" data-ref="2">2</span>',
+      '联合方案按合并症分层：ASCVD 优先 GLP-1 RA 或 SGLT2i；心衰或 CKD 优先 SGLT2i；以减重为目标优先 GLP-1 RA。<span class="cite" data-ref="2">2</span><span class="cite" data-ref="3">3</span>',
+    ],
+    rels:[
+      {src:'二甲双胍',edge:'一线用药',tgt:'2型糖尿病',w:12},
+      {src:'HbA1c差值>1.5%',edge:'提示',tgt:'起始联合',w:5},
+      {src:'SGLT2抑制剂',edge:'优先用于',tgt:'慢性肾脏病',w:8},
+    ],
+    evidences:[
+      {no:1,title:'中国2型糖尿病防治指南（2024年版）',tag:'guide',year:'2024',
+       path:'guidelines/cda-t2dm-2024.pdf',
+       section:'第4章 药物治疗',chunks:2,
+       snippet:'二甲双胍为一线首选用药；如无禁忌证应一直保留在治疗方案中……',
+       marks:['一线'],
+       full:['二甲双胍是 2 型糖尿病患者控制高血糖的一线用药和药物联合中的基本用药。','如无禁忌证，二甲双胍应一直保留在糖尿病的药物治疗方案中，包括联合治疗与胰岛素治疗阶段。']},
+      {no:2,title:'成人2型糖尿病基础胰岛素临床应用共识',path:'guidelines/basal-insulin-consensus-2023.pdf',tag:'guide',year:'2023',
+       section:'起始联合的时机',chunks:1,
+       snippet:'HbA1c 高于目标值 1.5% 以上者，可考虑起始即采用联合治疗……',
+       marks:['1.5%'],
+       full:['对于 HbA1c 高于个体化目标值 1.5% 以上的患者，可考虑起始即采用两种或以上作用机制互补的降糖药物联合治疗，以更快达标并减少低血糖风险。']},
+      {no:3,title:'中国成人糖尿病肾脏病临床诊疗指南',path:'guidelines/dkd-2023.pdf',tag:'guide',year:'2023',
+       section:'合并 CKD 的降糖治疗',chunks:2,
+       snippet:'合并 CKD 的 2 型糖尿病患者，优先选择具有肾脏保护证据的 SGLT2 抑制剂……',
+       marks:['CKD','SGLT2'],
+       full:['合并慢性肾脏病的 2 型糖尿病患者，在二甲双胍基础上优先联合具有肾脏保护证据的 SGLT2 抑制剂。','eGFR 显著下降者需同步调整二甲双胍剂量并加强随访。']},
+    ],
+  },
+  drug:{
+    query:'达格列净 用法用量 肾功能不全 剂量调整',
+    facets:[{name:'药品说明书',count:2},{name:'诊疗指南',count:1}],
+    entities:[
+      {type:'药物', items:['达格列净','二甲双胍']},
+      {type:'指标', items:['eGFR','HbA1c']},
+      {type:'人群', items:['肾功能不全患者']},
+    ],
+    stats:{entities:6, relations:11, chunks:3, seconds:1.8, mode:'聚焦实体'},
+    keywords:{topic:['剂量调整'], entity:['达格列净','eGFR']},
+    paras:[
+      '达格列净<strong>推荐起始剂量 5 mg，每日一次</strong>，晨服、不受进食影响；需要额外血糖控制者可增至 10 mg 每日一次。<span class="cite" data-ref="1">1</span>',
+      '肾功能是剂量决策的关键：<em>eGFR &lt; 25 mL/min/1.73m²</em> 不建议起始；已用药者 eGFR 持续低于该值应评估是否继续。<span class="cite" data-ref="1">1</span><span class="cite" data-ref="2">2</span>',
+      '以上为说明书信息，实际处方须核对患者当前 eGFR、容量状态与合并用药，并以国家药监局批准的最新版说明书为准。<span class="cite" data-ref="3">3</span>',
+    ],
+    rels:[
+      {src:'达格列净',edge:'起始剂量',tgt:'5mg 每日一次',w:4},
+      {src:'达格列净',edge:'肾功能限制',tgt:'eGFR<25',w:6},
+      {src:'达格列净',edge:'心血管获益',tgt:'2型糖尿病',w:9},
+    ],
+    evidences:[
+      {no:1,title:'达格列净片说明书（2023-11 修订）',tag:'drug',year:'2023',
+       section:'【用法用量】【注意事项】',chunks:2,warn:'以最新版说明书为准',
+       snippet:'推荐起始剂量 5 mg 每日一次，可增至 10 mg。eGFR < 25 不建议起始……',
+       marks:['5 mg','eGFR'],
+       full:['【用法用量】推荐起始剂量为 5 mg，每日早晨口服一次，不受进食影响。对于需要额外血糖控制的患者，可将剂量增至 10 mg，每日一次。','【注意事项】eGFR < 25 mL/min/1.73m² 的患者不建议起始本品治疗；已开始治疗者，如 eGFR 持续低于该阈值，应评估是否继续用药。']},
+      {no:2,title:'SGLT2抑制剂临床应用专家共识（2024）',path:'guidelines/sglt2-consensus-2024.pdf',tag:'guide',year:'2024',
+       section:'特殊人群 · 肾功能不全',chunks:1,
+       snippet:'eGFR 低于 25 时降糖获益有限，且酮症风险升高，需重新评估用药……',
+       marks:['酮症'],
+       full:['eGFR 低于 25 mL/min/1.73m² 时，SGLT2 抑制剂的降糖作用显著减弱，且正常血糖酮症酸中毒风险升高，应重新评估是否继续用药。']},
+      {no:3,title:'国家药监局说明书修订公告（2023年第X号）',path:'drug-labels/nmpa-notice-2023.pdf',tag:'drug',year:'2023',
+       section:'修订内容',chunks:1,warn:'以最新版说明书为准',
+       snippet:'修订【注意事项】中肾功能相关表述，明确 eGFR 分层……',
+       marks:['肾功能'],
+       full:['本次修订对【注意事项】中肾功能相关表述进行了统一，明确按 eGFR 分层给出用药建议，并要求在治疗期间定期监测肾功能。']},
+    ],
+  },
+  literature:{
+    query:'SGLT2抑制剂 心力衰竭 获益机制',
+    facets:[{name:'医学文献',count:3}],
+    entities:[
+      {type:'药物', items:['SGLT2抑制剂','达格列净','恩格列净']},
+      {type:'疾病', items:['心力衰竭','2型糖尿病']},
+      {type:'机制', items:['利钠利尿','心肌代谢重构']},
+    ],
+    stats:{entities:9, relations:24, chunks:6, seconds:2.9, mode:'主题概览'},
+    keywords:{topic:['心脏保护机制'], entity:['SGLT2抑制剂','心力衰竭','酮体']},
+    paras:[
+      'SGLT2 抑制剂在<strong>射血分数降低的心力衰竭</strong>中显示出一致获益，且该获益在合并与不合并 2 型糖尿病的人群中均存在，提示机制不完全依赖降糖。<span class="cite" data-ref="1">1</span>',
+      '主流解释集中在三点：<em>渗透性利尿减轻容量负荷</em>、改善心肌能量代谢与酮体利用、以及降低肾小球内压带来的肾脏保护。<span class="cite" data-ref="2">2</span><span class="cite" data-ref="3">3</span>',
+      '需要注意的是，机制研究多为假说驱动，临床决策仍应以结局试验与指南推荐为依据。',
+    ],
+    rels:[
+      {src:'SGLT2抑制剂',edge:'降低',tgt:'心衰住院风险',w:14},
+      {src:'SGLT2抑制剂',edge:'机制',tgt:'渗透性利尿',w:7},
+      {src:'SGLT2抑制剂',edge:'机制',tgt:'改善心肌代谢',w:6},
+    ],
+    evidences:[
+      {no:1,title:'DAPA-HF 试验：达格列净在射血分数降低心衰中的疗效',path:'literature/dapa-hf-2019.pdf',tag:'lit',year:'2019',
+       section:'Results · Primary outcome',chunks:2,
+       snippet:'达格列净组主要复合终点风险显著低于安慰剂组，获益在合并与不合并糖尿病者中一致……',
+       marks:['主要复合终点','一致'],
+       full:['Dapagliflozin reduced the risk of worsening heart failure or cardiovascular death among patients with heart failure and a reduced ejection fraction, regardless of the presence or absence of diabetes.']},
+      {no:2,title:'SGLT2抑制剂心脏保护机制的研究进展（综述）',path:'literature/sglt2-mechanism-2023.pdf',tag:'lit',year:'2023',
+       section:'机制部分',chunks:2,
+       snippet:'钠水潴留减少、心肌酮体利用增加与心肌纤维化改善被认为共同参与心脏保护……',
+       marks:['心肌酮体','纤维化'],
+       full:['目前认为 SGLT2 抑制剂的心脏保护作用由多种机制共同参与：增加尿钠排泄以降低前负荷、提高心肌对酮体的利用效率、减轻心肌纤维化与炎症反应。','上述机制多来自动物模型与探索性生物标志物研究，尚未形成直接的因果链条。']},
+      {no:3,title:'EMPA-KIDNEY：恩格列净与肾脏病进展',path:'literature/empa-kidney-2023.pdf',tag:'lit',year:'2023',
+       section:'Discussion',chunks:2,
+       snippet:'肾脏保护作用可能与肾小球内压下降及管球反馈恢复有关……',
+       marks:['肾小球内压'],
+       full:['The kidney-protective effect is hypothesized to result from reduced intraglomerular pressure via restoration of tubuloglomerular feedback, together with natriuresis and improved tubular oxygenation.']},
+    ],
+  },
+}
+
+/* ── 原文全文 ──
+   evidances 里的 full[] 只是检索回传的 chunk（一到两段），片段之外就没有了。
+   详情页要「能直接看原文」，就得有一份比 chunk 长的正文：按标题索引，
+   同一份文件在不同 scope 下共用一份，避免同一段话抄两遍。
+   约束：full[] 里每一句必须在这里逐字出现（脚本内已校验），否则高亮落空。
+   【小节名】开头的那一块会被提成 .kb-doc-h 标题。 */
+const DOCS = {
+  '中国2型糖尿病防治指南（2024年版）':[
+    '【4.1 生活方式干预】',
+    '饮食、运动、体重管理、戒烟与心理干预是 2 型糖尿病治疗的基础，应贯穿于全部治疗阶段。生活方式干预不能达标者，应及时启动药物治疗，不建议以延长生活方式干预时间的方式推迟用药。',
+    '【4.2 药物治疗原则】',
+    '二甲双胍是 2 型糖尿病患者控制高血糖的一线用药和药物联合中的基本用药。',
+    '如无禁忌证，二甲双胍应一直保留在糖尿病的药物治疗方案中，包括联合治疗与胰岛素治疗阶段。单药治疗 3 个月后 HbA1c 仍未达标的患者，可在二甲双胍基础上联合不同作用机制的降糖药物。联合方案的选择应综合考虑合并症、低血糖风险、体重影响、药物可及性与患者意愿。',
+    '【4.3 联合治疗的分层选择】',
+    '合并动脉粥样硬化性心血管疾病或其高危因素者，无论 HbA1c 是否达标，均建议在二甲双胍基础上联合具有心血管获益证据的 GLP-1 受体激动剂或 SGLT2 抑制剂。',
+    '合并心力衰竭（尤其是射血分数降低者）或慢性肾脏病者，优先联合 SGLT2 抑制剂；不耐受或存在禁忌时，可考虑 GLP-1 受体激动剂。',
+    '以减重为主要治疗目标、或合并超重与肥胖者，可优先考虑 GLP-1 受体激动剂或具有较强减重作用的联合方案。',
+    '【4.4 治疗过程中的监测】',
+    '启动或调整降糖方案后，建议每 3 个月检测一次 HbA1c，直至达标；达标后可每 6 个月检测一次。联合治疗阶段应同时监测低血糖发生情况、体重变化与肾功能。',
+    '【4.5 特殊人群】',
+    '老年患者应放宽血糖目标，优先选择低血糖风险低的药物；合并慢性肾脏病者按 eGFR 分层调整剂量；围手术期与急性疾病期间应重新评估用药方案。',
+  ],
+  '2023 ESC 糖尿病患者心血管疾病管理指南':[
+    '【5. Glucose-lowering therapy】',
+    'Metformin remains the usual first-line glucose-lowering agent in most patients with type 2 diabetes, but it should not delay the introduction of agents with proven cardiovascular benefit in patients at high cardiovascular risk.',
+    'In patients with type 2 diabetes and established ASCVD, a GLP-1 receptor agonist or an SGLT2 inhibitor with proven cardiovascular benefit is recommended to reduce major adverse cardiovascular events, independent of baseline HbA1c.',
+    'In patients with type 2 diabetes and heart failure or chronic kidney disease, an SGLT2 inhibitor is recommended to reduce the risk of heart failure hospitalisation and kidney disease progression.',
+    'Combination therapy with a GLP-1 receptor agonist and an SGLT2 inhibitor may be considered in patients who remain above their individualised glycaemic target despite monotherapy.',
+    '【5.1 Safety considerations】',
+    'Renal function should be assessed before initiation and periodically thereafter. Metformin should be reviewed when eGFR falls below 45 mL/min/1.73 m² and stopped below 30 mL/min/1.73 m². SGLT2 inhibitors may be continued at a lower eGFR for cardiovascular and renal indications, according to the individual product label.',
+    'Patients should be advised about the symptoms of ketoacidosis and about sick-day rules, including temporary discontinuation during acute illness or prolonged fasting.',
+  ],
+  '达格列净片说明书（2023-11 修订）':[
+    '【药品名称】',
+    '通用名称：达格列净片。商品名称：安达唐。英文名称：Dapagliflozin Tablets。',
+    '【适应症】',
+    '用于 2 型糖尿病成人患者，在饮食和运动基础上改善血糖控制。',
+    '用于射血分数降低的心力衰竭成人患者，降低心血管死亡和心力衰竭住院的风险。',
+    '用于慢性肾脏病成人患者，降低持续性 eGFR 下降、终末期肾病、心血管死亡和心力衰竭住院的风险。',
+    '【用法用量】',
+    '推荐起始剂量为 5 mg，每日早晨口服一次，不受进食影响。对于需要额外血糖控制的患者，可将剂量增至 10 mg，每日一次。',
+    '【注意事项】',
+    'eGFR < 25 mL/min/1.73m² 的患者不建议起始本品治疗；已开始治疗者，如 eGFR 持续低于该阈值，应评估是否继续用药。',
+    '本品可导致血容量不足、低血压与酮症酸中毒，其中酮症酸中毒可在血糖正常时发生。出现恶心、呕吐、腹痛、乏力等症状时应检测血酮并暂停用药。',
+    '【禁忌】',
+    '对本品活性成分或任何辅料过敏者禁用。',
+    '【特殊人群用药】',
+    '不建议在妊娠中晚期使用；哺乳期妇女不推荐使用。65 岁及以上患者无需根据年龄调整剂量，但应结合肾功能评估。',
+    '【药物相互作用】',
+    '与胰岛素或胰岛素促泌剂合用时，低血糖风险增加，必要时应降低后者剂量。与利尿剂合用可加重血容量不足。',
+  ],
+  '司美格鲁肽注射液说明书（2024-03 修订）':[
+    '【药品名称】',
+    '通用名称：司美格鲁肽注射液。英文名称：Semaglutide Injection。',
+    '【适应症】',
+    '适用于成人 2 型糖尿病患者的血糖控制；在控制饮食和增加体力活动的基础上，可用于初始 BMI ≥ 30 的肥胖或超重患者的长期体重管理。',
+    '【用法用量】',
+    '起始剂量 0.25 mg 每周一次，皮下注射，4 周后增至 0.5 mg 每周一次；如需进一步控制血糖，可在至少 4 周后增至 1.0 mg 每周一次。',
+    '本品应于每周固定时间给药，可在一天中任意时间注射，无需根据进餐时间调整。漏用时可于 5 天内尽快补用。',
+    '【不良反应】',
+    '常见胃肠道反应，包括恶心、腹泻、呕吐、便秘与腹痛，多在治疗初期出现，随用药时间延长逐渐减轻。少数患者可出现胆囊疾病、胰腺炎与糖尿病视网膜病变并发症。',
+    '【禁忌】',
+    '甲状腺髓样癌个人史或家族史者、2 型多发性内分泌腺瘤综合征患者禁用。',
+    '【特殊人群用药】',
+    '重度肾功能不全患者无需调整剂量，但胃肠道反应所致脱水可能加重肾功能损害，应加强监测。',
+  ],
+  '二甲双胍临床应用专家共识（2023年版）':[
+    '【药理特点】',
+    '二甲双胍主要通过抑制肝糖异生、改善外周组织对胰岛素的敏感性而降低血糖，单用不增加低血糖风险，不增加体重，是 2 型糖尿病治疗的基础用药。',
+    '【肾功能不全患者的使用】',
+    'eGFR ≥ 60 无需调整剂量；eGFR 45–59 应评估患者风险获益，必要时减量并加强监测；eGFR 30–44 不建议起始二甲双胍，已使用者应减量并密切随访；eGFR < 30 禁用。',
+    '【其他特殊人群】',
+    '肝功能不全者应避免使用。急性疾病、脱水、缺氧状态、使用碘化造影剂前后应暂停二甲双胍，待肾功能稳定后恢复。长期使用应定期监测维生素 B12 水平。',
+    '【药物相互作用】',
+    '与碘化造影剂联用可能增加乳酸酸中毒风险；与乙醇同用可加重乳酸代谢障碍，治疗期间应避免大量饮酒。',
+    '【不良反应】',
+    '主要为胃肠道反应，包括腹泻、恶心、腹胀与食欲下降，多出现在治疗初期，随餐服用或从小剂量起始可减轻。乳酸酸中毒罕见但可致命。',
+    '【剂型与服用方法】',
+    '普通片建议餐中或餐后服用以减轻胃肠道反应；缓释片每日一次、晚餐时服用，依从性更好。两种剂型降糖效力相当。',
+  ],
+  '成人2型糖尿病基础胰岛素临床应用共识':[
+    '【起始联合的判断依据】',
+    '降糖方案的选择应以患者当前的 HbA1c 与个体化目标值之间的差距为依据，而不仅看是否已用至最大剂量。',
+    '对于 HbA1c 高于个体化目标值 1.5% 以上的患者，可考虑起始即采用两种或以上作用机制互补的降糖药物联合治疗，以更快达标并减少低血糖风险。',
+    '【基础胰岛素的起始时机】',
+    '口服降糖药足量、联合治疗 3 个月后 HbA1c 仍不达标者，应起始基础胰岛素。起始剂量可按 0.1–0.2 U/kg 计算，根据空腹血糖每 3 天调整一次。',
+    '【低血糖的防范】',
+    '联合胰岛素促泌剂或胰岛素治疗时，应加强血糖监测并评估低血糖风险，必要时减少促泌剂剂量。老年、肾功能不全与独居患者应放宽血糖目标。',
+    '【剂量调整方案】',
+    '起始后每 3 天根据空腹血糖调整 2–4 U，直至空腹血糖达标；若出现夜间低血糖，应减量并复查凌晨 3 时血糖。',
+    '【何时转诊】',
+    '反复低血糖、血糖波动大、合并妊娠或严重并发症者，应转诊至内分泌专科，由专科医师制定个体化方案。',
+  ],
+  '中国成人糖尿病肾脏病临床诊疗指南':[
+    '【筛查与诊断】',
+    '2 型糖尿病患者应在确诊时即进行尿白蛋白/肌酐比值（UACR）与 eGFR 评估，此后每年至少复查一次。UACR ≥ 30 mg/g 或 eGFR < 60 mL/min/1.73m² 持续 3 个月以上，可诊断糖尿病肾脏病。',
+    '【降糖治疗】',
+    '合并慢性肾脏病的 2 型糖尿病患者，在二甲双胍基础上优先联合具有肾脏保护证据的 SGLT2 抑制剂。',
+    'eGFR 显著下降者需同步调整二甲双胍剂量并加强随访。',
+    '【血压与血脂管理】',
+    '血压控制目标建议为 < 130/80 mmHg，首选 ACEI 或 ARB；合并白蛋白尿者应使用最大耐受剂量。血脂管理以降低 LDL-C 为首要目标。',
+    '【随访】',
+    '建议每 3–6 个月复查 UACR 与 eGFR，评估肾脏病进展速度，并同步评估心血管风险与用药依从性。',
+    '【心血管风险的协同管理】',
+    '糖尿病肾脏病患者的心血管风险显著升高，除降糖与降压外，应同时评估他汀使用、抗血小板指征与吸烟状况，并纳入同一次随访。',
+  ],
+  'SGLT2抑制剂临床应用专家共识（2024）':[
+    '【作用机制】',
+    'SGLT2 抑制剂通过抑制肾近端小管对葡萄糖的重吸收、增加尿糖排泄而降低血糖，其作用不依赖胰岛素分泌，单用不增加低血糖风险。',
+    '【肾功能与用药决策】',
+    'eGFR 低于 25 mL/min/1.73m² 时，SGLT2 抑制剂的降糖作用显著减弱，且正常血糖酮症酸中毒风险升高，应重新评估是否继续用药。',
+    '用于心力衰竭或慢性肾脏病时，可在更低的 eGFR 水平下继续使用，但需结合具体药品说明书与患者耐受性判断。',
+    '【安全性监测】',
+    '用药初期可出现 eGFR 轻度下降，多为血流动力学改变所致，通常可恢复，不应据此停药。围手术期、长时间禁食或严重感染时应暂停用药。',
+    '【适用人群与选择】',
+    '合并动脉粥样硬化性心血管疾病、心力衰竭或慢性肾脏病者，无论 HbA1c 是否达标，均可从 SGLT2 抑制剂获益。以减重为首要目标者，其减重幅度弱于 GLP-1 受体激动剂，不宜作为首选。',
+    '【联合用药】',
+    '与二甲双胍、GLP-1 受体激动剂或胰岛素联合使用时不增加低血糖风险；与胰岛素或促泌剂联用时应评估低血糖风险并酌情减量。',
+    '【患者教育】',
+    '应告知患者保持足量饮水、注意会阴部清洁，出现尿路或生殖道感染症状时及时就诊；计划手术或需长时间禁食时应提前停药。',
+  ],
+  '国家药监局说明书修订公告（2023年第X号）':[
+    '【修订依据】',
+    '根据国家药品不良反应监测中心对 SGLT2 抑制剂相关酮症酸中毒与肾功能不良事件的评估结果，对相关品种说明书中的肾功能表述进行统一修订。',
+    '【修订内容】',
+    '本次修订对【注意事项】中肾功能相关表述进行了统一，明确按 eGFR 分层给出用药建议，并要求在治疗期间定期监测肾功能。',
+    '【实施要求】',
+    '各持有人应在规定期限内完成说明书与标签的修订，并向省级药品监督管理部门备案。修订后首次生产的药品不得继续使用原说明书。',
+    '【临床提示】',
+    '医疗机构在处方前应核对最新版说明书；对已在使用中的患者，应在下一次随访时按新版分层建议重新评估。',
+    '【涉及品种】',
+    '本次修订涉及国内已上市的全部 SGLT2 抑制剂单方与复方制剂，包括达格列净、恩格列净、卡格列净与艾托格列净。',
+    '【施行时间】',
+    '自公告发布之日起 6 个月后施行。此前已生产的药品可继续流通使用至有效期届满。',
+  ],
+  'DAPA-HF 试验：达格列净在射血分数降低心衰中的疗效':[
+    '【Background】',
+    'Whether dapagliflozin is effective in patients with heart failure and a reduced ejection fraction, with or without diabetes, was uncertain.',
+    '【Methods】',
+    'In this randomised, double-blind trial, 4744 patients with NYHA class II–IV heart failure and an ejection fraction of 40% or less were assigned to receive dapagliflozin 10 mg once daily or placebo, in addition to recommended therapy.',
+    '【Results】',
+    'Dapagliflozin reduced the risk of worsening heart failure or cardiovascular death among patients with heart failure and a reduced ejection fraction, regardless of the presence or absence of diabetes.',
+    'Over a median of 18.2 months, the primary composite outcome occurred in 16.3% of patients in the dapagliflozin group and 21.2% in the placebo group (hazard ratio 0.74; 95% CI 0.65 to 0.85).',
+    '【Conclusions】',
+    'Among patients with heart failure and a reduced ejection fraction, the risk of worsening heart failure or cardiovascular death was lower with dapagliflozin than with placebo, irrespective of the presence or absence of diabetes.',
+  ],
+  'SGLT2抑制剂心脏保护机制的研究进展（综述）':[
+    '【血流动力学机制】',
+    'SGLT2 抑制剂增加尿钠与水的排泄，降低心脏前负荷与心室壁应力；同时通过恢复管球反馈降低肾小球内压，减少蛋白尿。',
+    '【心肌能量代谢】',
+    '目前认为 SGLT2 抑制剂的心脏保护作用由多种机制共同参与：增加尿钠排泄以降低前负荷、提高心肌对酮体的利用效率、减轻心肌纤维化与炎症反应。',
+    '酮体作为心肌的高效燃料，在心力衰竭状态下可部分替代脂肪酸氧化，提高单位氧耗下的 ATP 产量。',
+    '【证据局限】',
+    '上述机制多来自动物模型与探索性生物标志物研究，尚未形成直接的因果链条。',
+    '机制研究多为假说驱动，临床决策仍应以结局试验与指南推荐为依据。',
+    '【临床转化的争议】',
+    '若心脏保护主要来自血流动力学改善，则获益应在用药早期出现；但多项试验显示获益随时间累积，提示代谢与抗纤维化机制可能同时参与。',
+    '【小结】',
+    '现有证据支持多机制共同作用的解释，但各机制的相对权重仍不清楚。未来研究需借助更特异的生物标志物与机制性试验加以区分。',
+  ],
+  'EMPA-KIDNEY：恩格列净与肾脏病进展':[
+    '【Background】',
+    'Empagliflozin has been shown to reduce the risk of kidney disease progression in patients with type 2 diabetes and chronic kidney disease, but data in a broader population were limited.',
+    '【Methods】',
+    'In this double-blind trial, 6609 participants with chronic kidney disease were assigned to empagliflozin 10 mg once daily or placebo.',
+    '【Results】',
+    'Over a median follow-up of 2.0 years, progression of kidney disease or cardiovascular death occurred in 13.1% of the empagliflozin group and 16.9% of the placebo group.',
+    '【Discussion】',
+    'The kidney-protective effect is hypothesized to result from reduced intraglomerular pressure via restoration of tubuloglomerular feedback, together with natriuresis and improved tubular oxygenation.',
+    'Empagliflozin reduced the risk of kidney disease progression and cardiovascular events consistently across subgroups, including participants without diabetes.',
+  ],
+}
+
+/* ── 状态 ── */
+let state = {
+  scope:'all',
+  mode:'mix',
+  state:'done',     // done | searching | empty | failed
+  query:'',
+  data:null,
+  openRels:false,
+  sources:new Set(),   // 来源筛选，空集 = 不过滤
+  seq:0,
+}
+
+const el = (id) => document.getElementById(id)
+const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+
+/* ── 渲染：tabs ── */
+function renderTabs(){
+  el('tabs').innerHTML = SCOPES.map(s =>
+    `<button class="kb-tabs__item${s.key===state.scope?' is-active':''}"
+       role="tab" aria-selected="${s.key===state.scope}" data-scope="${s.key}">${s.label}</button>`
+  ).join('')
+}
+
+/* ── 渲染：说明条 ── */
+function renderNote(){
+  const sc = SCOPES.find(s=>s.key===state.scope)
+  if(state.state==='failed'){
+    el('note').className='kb-note is-warn'
+    el('note').innerHTML = `<span class="kb-note__label">检索未完成</span>
+      本次没有取回任何结果。`
+    return
+  }
+  el('note').className='kb-note'
+  const d = state.data
+  const hit = d && state.state==='done'
+    ? `<span class="kb-note__hit">本次命中 <b>${d.stats.entities}</b> 个实体、
+        <b>${d.stats.relations}</b> 条关系，取回 ${d.stats.chunks} 段原文</span>`
+    : state.state==='empty'
+      ? `<span class="kb-note__hit">本次未取回任何文档</span>`
+      : ''
+  el('note').innerHTML = `
+    <span class="kb-note__label">收录范围</span>
+    <span class="kb-note__total">共 <strong>${sc.docs.toLocaleString()}</strong> 份文档</span>
+    <span class="kb-note__scope">${sc.dirs.map(([name,n])=>{
+      return `<span class="kb-note__dir">${name}<span class="kb-note__num">${n.toLocaleString()}</span></span>`
+    }).join('')}</span>
+    ${hit}
+    <span class="kb-note__demo">演示数据</span>`
+}
+
+/* ── 渲染：左栏 ── */
+function renderFacet(){
+  const d = state.data
+  el('entHint').hidden = !(d && state.state==='done')
+  if(!d || state.state!=='done'){
+    /* 两个分组各说各的对象：来源那组不该出现「实体」字样，反之亦然。
+       初始态各写各的；检索中 / 无结果 / 失败三种状态，两处都只说「这里为什么空」。 */
+    const t = state.state==='searching' ? '检索中…'
+      : state.state==='empty' ? '本次未取回文档'
+      : state.state==='failed' ? '检索未完成'
+      : ''
+    el('facetSources').innerHTML = `<div class="kb-facet-ph">${t || '检索后显示来源分布'}</div>`
+    el('facetEntities').innerHTML = `<div class="kb-facet-ph">${t || '检索后显示相关实体'}</div>`
+    return
+  }
+  el('facetSources').innerHTML = d.facets.map((f,i)=>`
+    <div class="kb-facet-row">
+      <label class="kb-facet-check">
+        <input type="checkbox" data-src="${esc(f.name)}" ${state.sources.has(f.name)?'checked':''}>
+        <span class="kb-facet-box"></span>
+        <span class="kb-facet-label">${f.name}</span>
+      </label>
+      <span class="kb-facet-count">(${f.count})</span>
+    </div>`).join('')
+
+  el('facetEntities').innerHTML = d.entities.map(g=>`
+    <div class="kb-etype">
+      <div class="kb-etype__head">${g.type}<span class="kb-etype__n">${g.items.length}</span></div>
+      ${g.items.map(n=>`
+        <button class="kb-entity" data-entity="${esc(n)}">
+          <span class="kb-entity__dot"></span>${esc(n)}<span class="kb-entity__go">检索 →</span>
+        </button>`).join('')}
+    </div>`).join('')
+}
+
+/* ── 渲染：右栏 ── */
+function renderResult(){
+  const col = el('result')
+  const d = state.data
+
+  if(state.state==='idle'){
+    col.innerHTML = `<div class="kb-empty">
+      <h3>用一句话问临床问题</h3>
+      <p>例如「二甲双胍控制不佳如何联合」「达格列净肾功能不全怎么调量」</p></div>`
+    return
+  }
+  if(state.state==='empty'){
+    col.innerHTML = `<div class="kb-empty">
+      <h3>没有检索到可引用的内容</h3>
+      <p>知识图谱在当前分类下没有匹配到文档。可换用具体药名或指标重问，
+         或把分类切回「全部」再试。</p></div>`
+    return
+  }
+  if(state.state==='searching'){
+    col.innerHTML = `<div class="kb-empty">
+      <div class="kb-spinner"></div>
+      <h3>正在检索知识图谱…</h3>
+      <p>提取关键词 → 召回实体与关系 → 重排原文片段</p></div>`
+    return
+  }
+  if(state.state==='failed'){
+    col.innerHTML = `<div class="kb-empty">
+      <h3>知识库服务没有响应</h3>
+      <p>稍后重试，或换用更短的关键词。若持续失败，请联系管理员。</p></div>`
+    return
+  }
+  if(!d){
+    col.innerHTML = `<div class="kb-empty"><h3>输入问题开始检索</h3>
+      <p>答案会逐句标注来源，点角标可定位到原文</p></div>`
+    return
+  }
+
+  const paras = d.paras.map((p,i)=>
+    `<p data-para="${i}" class="is-pre">${p}</p>`).join('')
+
+  col.innerHTML = `
+    <article class="kb-answer" id="answer">
+      <div class="kb-answer__head">
+        <span class="kb-answer__mode">${d.stats.mode}</span>
+        <span class="kb-answer__stats">
+          ${d.stats.entities} 实体 · ${d.stats.relations} 关系 · ${d.stats.chunks} 段原文 · ${d.stats.seconds}s
+        </span>
+      </div>
+      <div class="kb-answer__body" id="answerBody">${paras}</div>
+      <div class="kb-rel${state.openRels?' is-open':''}" id="relBlock">
+        <button class="kb-rel__toggle" id="relToggle">
+          <span class="kb-sec-bar" aria-hidden="true"></span>
+          <svg class="kb-rel__chev" width="12" height="12" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M9 6l6 6-6 6"></path></svg>
+          依据关系（${d.rels.length} 条）
+        </button>
+        <div class="kb-rel__body">
+          ${d.rels.map(r=>`<div class="kb-triple">
+            <span class="kb-triple__node">${esc(r.src)}</span>
+            <span class="kb-triple__edge">${esc(r.edge)}</span>
+            <span class="kb-triple__node">${esc(r.tgt)}</span>
+            <span class="kb-triple__w">weight ${r.w}</span>
+          </div>`).join('')}
+        </div>
+      </div>
+      ${kwBlock(d)}
+      <div class="kb-answer__foot">
+        <span>由模型基于 ${d.stats.chunks} 段原文生成，请核对引用后使用</span>
+        <span class="sp"></span>
+        <button class="kb-mini" id="copyAnswer">复制回答</button>
+      </div>
+    </article>
+
+    <div id="evBox">${evidenceHtml()}</div>`
+
+  // 逐段显现，模拟生成过程
+  const ps = [...col.querySelectorAll('[data-para]')]
+  ps.forEach((p,i)=>{
+    setTimeout(()=>{
+      p.classList.remove('is-pre')
+      p.style.animation=`kb-fade-up .42s ease both`
+      p.style.opacity=1
+    }, 120 + i*230)
+  })
+}
+
+function tagLabel(t){ return t==='guide'?'诊疗指南':t==='drug'?'药品说明书':'医学文献' }
+
+/**
+ * 检索关键词。LightRAG 的 metadata.keywords 分高层（主题）与低层（实体），
+ * 展开给用户看是为了让召回可解释 —— 为什么这几段被选中，而不是别段。
+ */
+function kwBlock(d){
+  const kw = d.keywords || {}
+  const topic = kw.topic || []
+  const entity = kw.entity || []
+  if(!topic.length && !entity.length) return ''
+  return `<div class="kb-rel" id="kwBlock">
+    <button class="kb-rel__toggle" id="kwToggle">
+      <span class="kb-sec-bar" aria-hidden="true"></span>
+      <svg class="kb-rel__chev" width="12" height="12" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M9 6l6 6-6 6"></path></svg>
+      检索关键词（${topic.length + entity.length}）
+    </button>
+    <div class="kb-rel__body">
+      <div class="kb-kw"><span class="kb-kw__type">主题词</span>
+        <span class="kb-kw__list">${topic.map(x=>`<span class="kb-kw__chip">${esc(x)}</span>`).join('')}</span></div>
+      <div class="kb-kw"><span class="kb-kw__type">实体词</span>
+        <span class="kb-kw__list">${entity.map(x=>`<span class="kb-kw__chip kb-kw__chip--ent">${esc(x)}</span>`).join('')}</span></div>
+    </div>
+  </div>`
+}
+
+/**
+ * 证据区。来源筛选只作用在这里，不重写答案 ——
+ * 答案已按全部证据生成，换个筛选就换答案等于骗人。
+ */
+function evidenceHtml(){
+  const d = state.data
+  const all = d.evidences
+  const list = state.sources.size ? all.filter(e=>state.sources.has(tagLabel(e.tag))) : all
+  const hidden = all.length - list.length
+  const bar = `
+    <div class="kb-result-toolbar">
+      <span class="kb-result-toolbar__left">
+        共 <b>${list.length}</b> 份证据，分 <b>${groupsOf(list).length}</b> 组
+        ${hidden>0?`<span class="kb-hit__filtered">已按来源筛选，隐藏 ${hidden} 份</span>`:''}
+      </span>
+      <span>检索耗时 <b>${d.stats.seconds}</b> 秒</span>
+    </div>`
+  if(!list.length){
+    return bar + `<div class="kb-empty kb-empty--tight">
+      <h3>当前筛选下没有证据</h3><p>取消左侧来源勾选即可查看全部证据</p></div>`
+  }
+  return bar + groupsOf(list).map(g=>`
+    <div class="kb-group">
+      <div class="kb-group__head">
+        <div class="kb-group__title">${g.name}<span class="kb-group__count">（${g.rows.length}）</span></div>
+      </div>
+      <div class="kb-group__body">
+        ${g.rows.map(e=>`
+          <div class="kb-hit" data-ev="${e.no}" id="ev-${e.no}">
+            <div class="kb-hit__title">
+              <span class="kb-hit__no">${e.no}</span>
+              <span class="kb-hit__name">${esc(e.title)}</span>
+            </div>
+            <div class="kb-hit__snippet">${markText(e.snippet, e.marks)}</div>
+            <div class="kb-hit__meta">
+              <span>${e.year} 年</span><span class="sep">|</span>
+              <span>${esc(e.section)}</span><span class="sep">|</span>
+              <span>${e.chunks} 段原文</span>
+              ${e.warn?`<span class="kb-hit__warn">${e.warn}</span>`:''}
+              <span class="kb-hit__more">查看全文</span>
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('')
+}
+
+/* 证据按来源类型分组：左栏筛的就是这个维度，分组跟着走，两处口径一致。
+   顺序固定 指南→说明书→文献，筛选后空组直接不渲染（不留空壳卡片） */
+const TAG_ORDER = ['guide','drug','lit']
+function groupsOf(list){
+  return TAG_ORDER
+    .map(t=>({name:tagLabel(t), rows:list.filter(e=>e.tag===t)}))
+    .filter(g=>g.rows.length)
+}
+
+function renderEvidenceOnly(){
+  const box = document.getElementById('evBox')
+  if(!box) return
+  box.innerHTML = evidenceHtml()
+  bindEvidence()
+}
+
+function bindEvidence(){
+  document.querySelectorAll('#evBox .kb-hit').forEach(card=>{
+    card.onclick = ()=> openReader(Number(card.dataset.ev))
+  })
+}
+function markText(text, marks){
+  let out = esc(text)
+  ;(marks||[]).forEach(m=>{
+    out = out.split(esc(m)).join(`<mark>${esc(m)}</mark>`)
+  })
+  return out
+}
+
+/* ── 检索 ── */
+function runSearch(q, scope, mode){
+  const seq = ++state.seq
+  state.scope = scope
+  state.mode = mode
+  state.query = q
+  state.state = 'searching'
+  state.data = null
+  state.openRels = false
+  state.sources = new Set()
+  renderTabs(); renderNote(); renderFacet(); renderResult()
+  el('goText').textContent='检索中'
+  el('go').disabled = true
+
+  setTimeout(()=>{
+    if(seq !== state.seq) return
+    const src = DATA[scope] || DATA.all
+    state.data = { ...src, stats:{...src.stats, mode: mode==='mix'?'综合检索':mode==='local'?'聚焦实体':'主题概览'} }
+    state.state = 'done'
+    renderNote(); renderFacet(); renderResult()
+    el('goText').textContent='检索'
+    el('go').disabled = false
+    bindResult()
+  }, 900)
+}
+
+function bindResult(){
+  const col = el('result')
+  col.querySelectorAll('.cite').forEach(c=>{
+    c.onclick = (ev)=>{
+      ev.stopPropagation()
+      const no = c.dataset.ref
+      const target = document.getElementById('ev-'+no)
+      if(!target){
+        // 角标指向的证据被来源筛选藏了。这里先解除筛选再定位，
+        // 不能点了没反应 —— 那是假交互。
+        state.sources.clear()
+        renderFacet(); renderEvidenceOnly()
+        document.getElementById('ev-'+no)?.scrollIntoView({behavior:'smooth',block:'center'})
+        return
+      }
+      target.scrollIntoView({behavior:'smooth',block:'center'})
+      col.querySelectorAll('.kb-hit').forEach(x=>x.classList.remove('is-target'))
+      target.classList.add('is-target')
+      setTimeout(()=>target.classList.remove('is-target'), 1600)
+    }
+  })
+  bindEvidence()
+  const rt = document.getElementById('relToggle')
+  if(rt) rt.onclick = ()=>{
+    state.openRels = !state.openRels
+    document.getElementById('relBlock').classList.toggle('is-open', state.openRels)
+  }
+  const kt = document.getElementById('kwToggle')
+  if(kt) kt.onclick = ()=> document.getElementById('kwBlock').classList.toggle('is-open')
+  const cp = document.getElementById('copyAnswer')
+  if(cp) cp.onclick = ()=>{
+    const text = [...col.querySelectorAll('#answerBody p')].map(p=>p.textContent).join('\n')
+    navigator.clipboard?.writeText(text)
+    cp.textContent='已复制'
+    setTimeout(()=>cp.textContent='复制回答', 1400)
+  }
+}
+
+/* ── 阅读器 ── */
+/* 正文 = 该文件的原文（按标题在 DOCS 里查；evidences 只带检索回传的 chunk）。
+   命中的那几段在文内用 mark 标出 —— 读者看到的是原文，同时知道模型读到的是哪几段。
+   【用法用量】这类小节标记提成真标题；纯西文段落不套中文两端对齐与缩进。 */
+/* 小节名上限 40：英文小节名（【5.1 Safety considerations】）比中文长，24 会把它们漏成正文 */
+function stripHead(t){ return String(t).replace(/^【[^】]{1,40}】\s*/, '') }
+
+function docHtml(blocks, hits){
+  const hitTexts = (hits || []).map(stripHead).filter(Boolean)
+  return (blocks || []).map(raw=>{
+    const m = /^【([^】]{1,40})】\s*([\s\S]*)$/.exec(raw)
+    const head = m ? `<h3 class="kb-doc-h">${esc(m[1])}</h3>` : ''
+    const txt = m ? m[2] : raw
+    let body = esc(txt)
+    if (!body.trim()) return head          // 只写了小节名的那一块，别再吐一个空段落
+    hitTexts.forEach(h=>{
+      const t = esc(h)
+      if (body.indexOf(t) > -1) body = body.split(t).join(`<mark>${t}</mark>`)
+    })
+    const cls = /[\u4e00-\u9fff]/.test(txt) ? '' : ' class="is-latin"'
+    return `${head}<p${cls}>${body}</p>`
+  }).join('')
+}
+
+/* 眉标：来源类型 | 年份 | 命中段数。
+   现在是整篇原文，所以不再说「摘录几段」；要交代的是「这篇里有几段被引用了」，
+   它同时也是正文里那几处 mark 的图例。
+   文档内位置（第4章 / 【用法用量】）不再放眉标：小节名在正文里就是标题，
+   章节号对读者没有定位价值 —— 他要找的是那一段，不是那一章。 */
+function kickerHtml(e){
+  return [tagLabel(e.tag), e.year, `命中 ${e.full.length} 段`]
+    .map((x, i)=> i ? `<span class="sep">|</span><span>${x}</span>` : `<span>${x}</span>`)
+    .join('')
+}
+
+function openReader(no){
+  const d = state.data
+  if(!d) return
+  const list = d.evidences
+  const e = list.find(x=>x.no===no)
+  if(!e) return
+  el('reader').innerHTML = `
+    <div class="kb-reader__head">
+      <div class="kb-reader__kicker">${kickerHtml(e)}</div>
+      <h2 class="kb-reader__title">${esc(e.title)}</h2>
+      <button class="kb-reader__act" id="copyDoc" aria-label="复制命中段落" title="复制命中段落">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+          <path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg>
+        <span>复制</span>
+      </button>
+      <button class="kb-reader__close" id="readerClose" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <div class="kb-reader__body">
+      <nav class="kb-reader__rail" aria-label="引用证据">
+        <div class="kb-toc__head"><span class="kb-sec-bar" aria-hidden="true"></span>引用证据<span class="kb-toc__count">（${list.length}）</span></div>
+        ${list.map(x=>`
+          <button type="button" class="kb-toc__item${x.no===e.no?' is-on':''}"${x.no===e.no?' aria-current="true"':''} data-goto="${x.no}">
+            <span class="kb-toc__row">
+              <span class="kb-toc__no">${x.no}</span>
+              <span class="kb-toc__name">${esc(x.title)}</span>
+            </span>
+          </button>`).join('')}
+      </nav>
+      <div class="kb-reader__main" id="readerMain">
+        <div class="kb-doc">${docHtml(DOCS[e.title] || e.full, e.full)}</div>
+      </div>
+    </div>`
+  document.body.classList.add('reader-open')
+  document.getElementById('readerClose').onclick = closeReader
+  el('reader').querySelectorAll('[data-goto]').forEach(b=>{
+    b.onclick = ()=>{
+      const n = Number(b.dataset.goto)
+      if(n === e.no) return
+      openReader(n)
+    }
+  })
+  const cd = document.getElementById('copyDoc')
+  if (cd) cd.onclick = () => {
+    navigator.clipboard?.writeText((e.full || []).join('\n\n'))
+    const t = cd.querySelector('span')
+    t.textContent = '已复制'
+    setTimeout(() => { t.textContent = '复制' }, 1400)
+  }
+  /* 从头读，不滚到命中处：原先滚到第一个 mark 是为了「一打开就看见被引的那句」，
+     但代价是正文从句子中间起头，读者以为文件坏了。命中段本来就在第一屏内
+     （正文只有一两屏），淡色底一眼就能看到，不需要用滚动去抢这一下。 */
+}
+
+function closeReader(){ document.body.classList.remove('reader-open') }
+
+/* ── 事件 ── */
+el('tabs').addEventListener('click', e=>{
+  const b = e.target.closest('[data-scope]')
+  if(!b) return
+  const next = b.dataset.scope
+  if(next===state.scope) return
+  const q = (el('q').value||'').trim() || (DATA[next]?.query ?? '')
+  el('q').value = q
+  runSearch(q, next, state.mode)
+})
+
+el('go').onclick = ()=>{
+  const q = (el('q').value||'').trim()
+  if(!q){ el('q').focus(); return }
+  runSearch(q, state.scope, state.mode)
+}
+
+el('q').addEventListener('keydown', e=>{
+  if(e.key==='Enter'){ e.preventDefault(); el('go').click() }
+})
+
+el('facet').addEventListener('click', e=>{
+  const b = e.target.closest('[data-entity]')
+  if(!b) return
+  const name = b.dataset.entity
+  el('q').value = name
+  runSearch(name, state.scope, 'local')
+})
+
+el('facet').addEventListener('change', e=>{
+  const cb = e.target.closest('input[data-src]')
+  if(!cb) return
+  if(cb.checked) state.sources.add(cb.dataset.src)
+  else state.sources.delete(cb.dataset.src)
+  renderEvidenceOnly()
+})
+
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape') closeReader()
+})
+
+document.querySelectorAll('.kb-debug [data-state]').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('.kb-debug [data-state]').forEach(x=>x.classList.remove('on'))
+    b.classList.add('on')
+    const s = b.dataset.state
+    if(s==='done'){
+      state.state='done'
+      state.data = state.data || { ...DATA[state.scope], stats:{...DATA[state.scope].stats} }
+      renderNote(); renderFacet(); renderResult(); bindResult()
+    } else if(s==='searching'){ runSearch(state.query||DATA[state.scope].query, state.scope, state.mode) }
+    else {
+      if(s==='idle'){ el('q').value=''; state.query='' }
+      state.state = s
+      renderNote(); renderFacet(); renderResult()
+    }
+  }
+})
+
+/* ── 启动 ──
+   支持深链，方便评审直接打开某个状态：
+     ?scope=drug&mode=local   指定分类与检索方式
+     ?rel=1                   展开「依据关系」
+     ?ev=2                    打开第 2 条证据的阅读器
+     ?s=searching|empty|failed 直接进对应状态 */
+const params = new URLSearchParams(location.search)
+
+/* 评审用：?still=1 关掉全部过渡与动画。截图/逐帧比对时，淡入会把画面冻结在
+   中间态（无头浏览器尤其明显），加这个开关可拿到稳定的最终帧。 */
+if(params.get('theme')) document.documentElement.dataset.theme = params.get('theme')
+
+if(params.get('still')){
+  const st=document.createElement('style')
+  st.textContent='*,*::before,*::after{transition:none!important;animation:none!important}'
+  document.head.appendChild(st)
+}
+const bootScope = params.get('scope') || 'all'
+const bootMode = params.get('mode') || 'mix'
+const bootQuery = params.get('q') || (DATA[bootScope] || DATA.all).query
+const bootState = params.get('s')
+const bootRel = params.get('rel') === '1'
+const bootEv = params.get('ev')
+
+renderTabs()
+el('q').value = bootQuery
+runSearch(bootQuery, bootScope, bootMode)
+
+setTimeout(()=>{
+  if(bootRel){
+    state.openRels = true
+    document.getElementById('relBlock')?.classList.add('is-open')
+  }
+  if(bootState && bootState !== 'done'){
+    if(bootState==='idle'){ el('q').value=''; state.query='' }
+    state.state = bootState
+    document.querySelectorAll('.kb-debug [data-state]').forEach(x=>{
+      x.classList.toggle('on', x.dataset.state===bootState)
+    })
+    renderNote(); renderFacet(); renderResult()
+  }
+  if(params.get('kw') === '1') document.getElementById('kwBlock')?.classList.add('is-open')
+  if(params.get('src')){
+    params.get('src').split(',').forEach(x=>state.sources.add(x))
+    renderFacet(); renderEvidenceOnly()
+  }
+  if(bootEv) openReader(Number(bootEv))
+}, 1200)
+
+</script>
+
+<style>
+/* 答案段落淡入（只在渲染时用，放在这里避免影响主体阅读） */
+@keyframes kb-fade-up{
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:none}
+}
+</style>
+</body>
+</html>

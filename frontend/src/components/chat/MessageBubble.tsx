@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, Clock, CornerDownRight, Copy, Download, FileText, Loader2, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { AlertCircle, Check, ChevronRight, Clock, CornerDownRight, Copy, Download, FileText, Loader2, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react'
 import type { ContentBlock, FileBlock, ImageBlock, Message, ReferenceSource } from '../../types'
 import MarkdownRenderer, { RichMarkdown } from './MarkdownRenderer'
 import ReferenceSources from './ReferenceSources'
 import { renderMarkdownToHtml } from '../../lib/render/markdown-export'
+import { RefreshIcon } from '../icons/SystemIcons'
 import SystemMessage from './SystemMessage'
 import ErrorBubble from './ErrorBubble'
 import {
   basename,
-  extractLegacyUploadedAttachmentText,
+  displayedFileAttachments,
   isSystemNoteText,
-  mergeDisplayedFileAttachments,
   splitAttachmentContent,
   type UploadedAttachmentDisplay,
 } from '../../lib/chat/attachments'
@@ -20,6 +20,7 @@ import { outputDownloadUrl } from '../../lib/file/outputFiles'
 import ExecutionTimeline from './ExecutionTimeline'
 import { isReadOnlyTimeline } from '../../lib/chat/timelineClassify'
 import type { HeartbeatPayload } from '../../types'
+import type { RunGate } from '../../stores/chat'
 import FileIcon from '../file/FileIcon'
 import InlineChips from './InlineChips'
 import { hasMarkers, markersToReadable } from '../../lib/chat/inputMarkers'
@@ -30,7 +31,7 @@ interface Props {
   isStreaming?: boolean
   phase?: HeartbeatPayload | null
   /** runGate: HITL 单一真相源（传给 ExecutionTimeline 取代 phase.state 语义） */
-  runGate?: 'awaiting_clarification' | 'awaiting_confirmation' | null
+  runGate?: RunGate
   /** 心跳秒表当前值（usePhaseClock，前端每秒推进）；与 phase 配对传递 */
   elapsedS?: number
   followupQuestions?: string[]
@@ -774,13 +775,10 @@ export default function MessageBubble({
   const [isDownloadingAll, setIsDownloadingAll] = useState(false)
   const [downloadAllError, setDownloadAllError] = useState<string | null>(null)
 
-  const { text, attachments, files } = splitAttachmentContent(message.content)
-  const uploaded = useMemo(() => (isUser ? extractLegacyUploadedAttachmentText(text) : { text, attachments: [] as UploadedAttachmentDisplay[] }), [isUser, text])
-  const displayText = isUser ? uploaded.text : text
-  const uploadAttachments = isUser ? uploaded.attachments : []
+  const { text: displayText, attachments, files } = splitAttachmentContent(message.content)
   const referenceSources = message.metadata?.referenceSources ?? []
 
-  const fileAttachments = useMemo(() => mergeDisplayedFileAttachments(files, uploadAttachments), [files, uploadAttachments])
+  const fileAttachments = useMemo(() => displayedFileAttachments(files), [files])
   const renderedAttachments = useMemo<Array<UploadedAttachmentDisplay | (typeof attachments)[number]>>(() => {
     if (!isUser) return attachments
     const normalizedFiles = new Map(fileAttachments.map((file) => [file.path, file] as const))
@@ -793,18 +791,14 @@ export default function MessageBubble({
       const normalized = normalizedFiles.get(attachment.path)
       if (normalized) ordered.push(normalized)
     }
-    const seenPaths = new Set(ordered.filter((item) => 'path' in item).map((item) => item.path))
-    for (const legacy of uploadAttachments) {
-      if (!seenPaths.has(legacy.path)) ordered.push(legacy)
-    }
     return ordered
-  }, [attachments, fileAttachments, isUser, uploadAttachments])
+  }, [attachments, fileAttachments, isUser])
 
   // assistant 消息结构（F7 后）：
   // - content（displayText）：流式期间来自 selectAnswerText（当前未结束轮次，
   //   即终态候选）；回合结束后由 sync 返回的权威消息提供（chat.done 不再合成正文）；
   //   reload 时由后端 _build_display_messages 取最后一条非空 assistant（引擎终态轮）。
-  //   不再读 final_message.content。
+  //   不再从 done 事件直接取正文。
   // - timeline：承载执行过程（步骤 + 工具调用），toolCalls/subagents/fileChanges
   //   统一归于此，不再单独展示。渲染权重按 isReadOnlyTimeline 自适应（见渲染处）。
 
@@ -1029,14 +1023,14 @@ export default function MessageBubble({
                 hasMarkers(displayText) ? (
                   // 正文含内联卡片（技能/专家/文件）：按标记分段渲染成卡片 + 文字，
                   // 普通文本消息仍走 Markdown 渲染，避免丢失原有排版。
-                  <div className="whitespace-pre-wrap break-words text-[length:var(--fs-md)] font-medium leading-[1.75] text-[var(--c-text)]">
+                  <div className="whitespace-pre-wrap break-words text-[length:var(--chat-body-size)] font-medium leading-[1.75] text-[var(--c-text-chat)]">
                     <InlineChips text={displayText} />
                   </div>
                 ) : (
-                  <MarkdownRenderer content={displayText} className="break-words text-[length:var(--fs-md)] font-medium leading-[1.75] text-[var(--c-text)]" threadId={conversationId} workspaceId={workspaceId} />
+                  <MarkdownRenderer content={displayText} className="break-words font-medium leading-[1.75] text-[var(--c-text)]" threadId={conversationId} workspaceId={workspaceId} />
                 )
               ) : (
-                <div className="text-[length:var(--fs-md)] leading-[1.9] text-[var(--c-text)]">
+                <div className="text-[length:var(--chat-body-size)] leading-[1.9] text-[var(--c-text)]">
                   {/* timeline 与正文共存（流式吐字 + 执行过程同时可见）。
                       渲染权重 = isReadOnlyTimeline(message.timeline)：纯 read/search
                       → light（紧凑内联）；含思考/写入/技能/失败 → heavy（含完成行与
@@ -1062,8 +1056,26 @@ export default function MessageBubble({
                   {displayText.length > 0 ? (
                     // 流式与终态由 ChatArea 的轮次级展示 key 保持同一组件身份；
                     // 本层不再按 message.id 二次 key，避免定稿交接时卸载整棵 Markdown DOM。
-                    <div className="break-words px-1">
+                    <div className="assistant-markdown-body break-words px-1">
                       <RichMarkdown content={displayText} streaming={isStreaming} threadId={conversationId} workspaceId={workspaceId} />
+                    </div>
+                  ) : null}
+
+                  {!isStreaming && message.metadata?.deliveryError ? (
+                    <div
+                      className="mt-3 flex items-start gap-2 rounded-[var(--radius-md)] border border-[var(--c-error)]/35 bg-[var(--c-error)]/5 px-3 py-2.5 text-[length:var(--fs-sm)] text-[var(--c-danger)]"
+                      data-delivery-decision-id={message.metadata.deliveryError.decisionId}
+                    >
+                      <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                      <div className="min-w-0 flex-1 break-words leading-relaxed">
+                        {message.metadata.deliveryError.message}
+                      </div>
+                      {onRetry ? (
+                        <button type="button" className="btn btn-sm btn-ghost shrink-0 -mr-2" onClick={onRetry}>
+                          <RefreshIcon size={12} />
+                          重试
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
 
@@ -1314,7 +1326,7 @@ export default function MessageBubble({
                                      hover:bg-[var(--c-surface-2)]/60 hover:shadow-[var(--shadow-hover)] active:scale-[0.995] transition-all cursor-pointer
                                      disabled:opacity-60 disabled:cursor-default"
                         >
-                          <span className="text-[length:var(--fs-md)] leading-relaxed text-[var(--c-text)]">{q}</span>
+                          <span className="text-[length:var(--chat-body-size)] leading-relaxed text-[var(--c-text)]">{q}</span>
                           <ChevronRight size={14} className="text-[var(--c-text-secondary)]/60 shrink-0" />
                         </button>
                       ))}

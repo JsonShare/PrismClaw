@@ -1,7 +1,7 @@
 ---
 name: docket-watcher
 description: 扫描活跃案件组合中的法院案卷，拉取新提交文件，计算候选截止日期，与每个案件的历史记录和待办事项交叉核对，并生成案卷状态报告（由主 Agent 按需调用，可通过 schedule 工具定时触发）。触发语："watch the docket"、"any new filings"、"docket check"、"what's due"。
-allowed_tools: [read, grep, glob, write, "yuandian:*"]
+allowed_tools: [read, grep, glob, write]
 ---
 
 # 案卷监控 Agent

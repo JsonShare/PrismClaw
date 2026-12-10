@@ -30,9 +30,9 @@ Three pure functions:
                               same model as before). Pure: given same state +
                               same args → same snapshot bytes.
 
-This projection is the **sole source of truth** for trajectory audit data
-after the Phase 0' 解耦 refactor. The old `TrajectoryAggregator` wrapper
-was removed in earlier cleanup passes (see trajectory/__init__.py).
+This projection is the sole source of truth for trajectory audit data.
+Lifecycle state and record contracts live in ``schema/trajectory``; this module
+only applies bus events to an immutable projection state.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Fix D: llm_provider inference from model name.
+# llm_provider inference from model name.
 #
 # bus_events.LLMResponseReceived deliberately does NOT carry llm_provider
 # (provider is resolved inside LiteLLMClient via resolve_credentials, which the
@@ -339,7 +339,7 @@ def _apply_iteration_finished(
     # The projector layer is still SURFACED in the snapshot for diagnosis;
     # it just doesn't count toward gap status.
     #
-    # Fix F note: projector_appended_msg_count (messages injected via
+    # projector_appended_msg_count (messages injected via
     # appended_messages_override) is also informational — it's 0 when
     # the user's message enters via the assemble layer rather than the
     # override path, which is the common case for fresh-turn chats.
@@ -367,7 +367,7 @@ def _apply_turn_finished(
     # without an explicit SessionIterationFinished for the in-flight iter).
     #
     # NOTE: This is the *expected* teardown path for the last iteration of a
-    # turn when Fix E's turn-finished callback failed to publish an explicit
+    # turn when the turn-finished callback failed to publish an explicit
     # SessionIterationFinished. It is NOT an anomaly orphan, so we do NOT
     # bump state.orphan_count — that counter tracks only anomaly orphans
     # (case 1: iter N+1 start preempts still-pending iter N via
@@ -465,7 +465,7 @@ def _apply_projector_output(
         r.projector_msg_roles = tuple(e.msg_roles)
         r.projector_head = tuple(e.head)
         r.projector_tail = tuple(e.tail)
-        # Fix F: surface appended_msg_count so the panel can show
+        # Surface appended_msg_count so the panel can show
         # "history=0 + appended=N → total N" instead of misleading "0".
         r.projector_appended_msg_count = e.appended_msg_count
         # actual content previews
@@ -565,10 +565,9 @@ def _apply_llm_response(
     s: TrajectoryProjectionState,
     ev: evmod.LLMResponseReceived,
 ) -> TrajectoryProjectionState:
-    """成功路径: 填充 pending 的 9 个响应字段 + packer_final_model (v1.0 bug fix).
+    """成功路径: 填充响应字段、实际模型和 provider。
 
-    Fix D: 同时按 model 前缀推断 llm_provider (设计契约要求 — 详见
-    bus_events.LLMResponseReceived docstring 与 _infer_llm_provider).
+    provider 不在事件层传递，由消费者按 model 前缀推断；无法识别时保持 None。
     """
     from prismclaw.engine.trajectory.metrics import (
         Stage,
@@ -582,7 +581,7 @@ def _apply_llm_response(
 
         def up(r: RequestAuditRecord, e: evmod.LLMResponseReceived) -> None:
             r.llm_model = e.model
-            # Fix D: provider 不在事件层 (runner 看不到 _resolve_credentials
+            # provider 不在事件层 (runner 看不到 _resolve_credentials
             # 解析结果), 由消费者按 model 前缀推断. 失败时保持 None.
             _inferred = _infer_llm_provider(e.model)
             if _inferred is not None:
@@ -595,9 +594,8 @@ def _apply_llm_response(
             r.usage_reasoning_tokens = e.usage_reasoning_tokens
             r.ttft_ms = int(e.ttft_ms) if e.ttft_ms is not None else None
             r.total_ms = int(e.total_ms) if e.total_ms is not None else None
-            # fix v1.0 bug: packer_final_model 从未被 PackerFinalDone 填充
-            # (PackerFinalDone 事件本身没有 model 字段), 一直是空字符串.
-            # 用 LLM 响应的 model 字段顺手补上, 让审计记录可看到实际使用的
+            # PackerFinalDone 事件本身没有 model 字段，因此用 LLM 响应的
+            # model 补上 packer_final_model，让审计记录可看到实际使用的
             # 模型 (与 llm_model 同值, 但消费者可能从 packer_final_*
             # 字段组读取, 所以两个地方都要有).
             r.packer_final_model = e.model
@@ -614,7 +612,7 @@ def _apply_llm_failure(
 ) -> TrajectoryProjectionState:
     """失败路径: 填充 pending 的 finish_reason='error' + error 信息.
 
-    Fix D: 失败路径也按 model 前缀推断 llm_provider, 与成功路径一致.
+    失败路径也按 model 前缀推断 llm_provider，与成功路径一致。
     """
     from prismclaw.engine.trajectory.metrics import (
         Stage,
@@ -634,7 +632,7 @@ def _apply_llm_failure(
             r.finish_reason = "error"
             r.error = e.error_code or None  # RequestAuditRecord.error 字段
             r.error_stack = e.error_message or None
-            r.packer_final_model = e.model  # v1.0 bug fix (see above)
+            r.packer_final_model = e.model
             # usage 字段在失败时不填 (litellm 失败时无 usage 返回)
             r.ttft_ms = int(e.ttft_ms) if e.ttft_ms is not None else None
             r.total_ms = int(e.total_ms) if e.total_ms is not None else None

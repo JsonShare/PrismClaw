@@ -20,6 +20,7 @@ The caller (``run_agent_stream``) retains responsibility for:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -72,6 +73,9 @@ class LLMStreamError:
     """
 
     error_event: ErrorEvent
+    # 失败前已收到的可见正文；只用于落 partial assistant 消息，不表示完成。
+    partial_text: str = ""
+    phase: str = "waiting_llm"
 
 
 @dataclass
@@ -120,6 +124,21 @@ class PipelineParams:
 # Outcome holder — mutable container for the async generator to write its
 # final result into, since Python async generators cannot return a value.
 # ---------------------------------------------------------------------------
+
+
+def _stream_error(
+    error_code: str,
+    message: str,
+    *,
+    text_parts: list[str],
+    phase: str = "generating",
+) -> LLMStreamError:
+    """构造终态错误，同时保留失败前已经收到的可见正文。"""
+    return LLMStreamError(
+        error_event=ErrorEvent(error_code=error_code, message=message),
+        partial_text="".join(text_parts),
+        phase=phase,
+    )
 
 
 class _OutcomeHolder:
@@ -174,11 +193,13 @@ async def call_llm_stream_with_outcome(
 
     response: LLMResponse | None = None
 
+    from prismclaw.engine.execution.control.budget import elapsed_seconds
+
+    def _run_elapsed() -> float:
+        return max(0.0, elapsed_seconds(params.run_started))
+
     def _run_timed_out() -> bool:
-        return (
-            params.run_deadline_s > 0
-            and (time.monotonic() - params.run_started) > params.run_deadline_s
-        )
+        return params.run_deadline_s > 0 and _run_elapsed() > params.run_deadline_s
 
     for attempt in range(params.max_idle_retries + 1):
         text_parts: list[str] = []
@@ -195,7 +216,7 @@ async def call_llm_stream_with_outcome(
                 conv_id=request.session_id,
                 phase="waiting_llm",
                 iteration=rt.iteration,
-                elapsed_s=time.monotonic() - params.run_started,
+                elapsed_s=_run_elapsed(),
             )
             stream_iter = deps.llm.stream(
                 request=preflight.packed_request,
@@ -206,9 +227,13 @@ async def call_llm_stream_with_outcome(
                 abort_event=abort_event,
             )
             # 单请求墙钟硬上限 cap_s（预算派生）；cap_s 未设时回退到剩余 run 时间。
-            _request_deadline = (
-                params.cap_s if params.cap_s and params.cap_s > 0 else (params.remaining_run or 0.0)
-            )
+            if params.cap_s and params.cap_s > 0:
+                _request_deadline = params.cap_s
+            elif params.remaining_run is not None:
+                # 0/负数不能传给 iterate_with_deadline：那里 0 表示无上限。
+                _request_deadline = max(1e-6, params.remaining_run)
+            else:
+                _request_deadline = 0.0
             guarded_iter = iterate_with_deadline(
                 stream_iter,
                 deadline_s=_request_deadline,
@@ -219,13 +244,10 @@ async def call_llm_stream_with_outcome(
                 if _run_timed_out():
                     # 预算墙钟耗尽：用专用码与 provider/idle 超时区分，
                     # 供上层落 budget_seconds 终态而非 DONE。
-                    _outcome.outcome = LLMStreamError(
-                        error_event=ErrorEvent(
-                            error_code="budget_timeout",
-                            message=(
-                                f"run exceeded {params.run_deadline_s}s hard deadline during stream"
-                            ),
-                        ),
+                    _outcome.outcome = _stream_error(
+                        "budget_timeout",
+                        f"run exceeded {params.run_deadline_s}s hard deadline during stream",
+                        text_parts=text_parts,
                     )
                     return
                 if is_abort_set(abort_event):
@@ -235,11 +257,10 @@ async def call_llm_stream_with_outcome(
                         rt.iteration,
                         len(text_parts),
                     )
-                    _outcome.outcome = LLMStreamError(
-                        error_event=ErrorEvent(
-                            error_code="aborted",
-                            message="run aborted during llm stream",
-                        ),
+                    _outcome.outcome = _stream_error(
+                        "aborted",
+                        "run aborted during llm stream",
+                        text_parts=text_parts,
                     )
                     return
                 if chunk.reasoning_delta:
@@ -290,7 +311,7 @@ async def call_llm_stream_with_outcome(
                         conv_id=request.session_id,
                         phase="generating",
                         iteration=rt.iteration,
-                        elapsed_s=time.monotonic() - params.run_started,
+                        elapsed_s=_run_elapsed(),
                     )
                 _hb_last_chunk_at = time.monotonic()
                 _hb_detail = _heartbeat_decision(
@@ -310,7 +331,7 @@ async def call_llm_stream_with_outcome(
                     yield HeartbeatEvent(
                         phase="generating",
                         detail=_hb_detail,
-                        elapsed_s=time.monotonic() - params.run_started,
+                        elapsed_s=_run_elapsed(),
                     )
 
             # ── Assemble response ──
@@ -388,8 +409,10 @@ async def call_llm_stream_with_outcome(
             )
             # cap_s（预算墙钟）耗尽用专用码；idle 超时仍为 timeout。
             _code = "budget_timeout" if te.kind == "run" else "timeout"
-            _outcome.outcome = LLMStreamError(
-                error_event=ErrorEvent(error_code=_code, message=str(te)),
+            _outcome.outcome = _stream_error(
+                _code,
+                str(te),
+                text_parts=text_parts,
             )
             return
 
@@ -404,10 +427,22 @@ async def call_llm_stream_with_outcome(
                 llm_start=_llm_start,
                 first_token_at=_first_token_at_local,
             )
-            _outcome.outcome = LLMStreamError(
-                error_event=ErrorEvent(error_code="aborted", message="run aborted during llm call"),
+            _outcome.outcome = _stream_error(
+                "aborted",
+                "run aborted during llm call",
+                text_parts=text_parts,
             )
             return
+
+        except asyncio.CancelledError:
+            # 外壳取消不能丢掉已经流出的正文；outcome 供上层落 partial 后，
+            # 仍原样传播取消，不能把取消伪装成一次正常 LLM 终态。
+            _outcome.outcome = _stream_error(
+                "cancelled",
+                "llm stream cancelled",
+                text_parts=text_parts,
+            )
+            raise
 
         except LLMError as exc:
             if (
@@ -463,8 +498,10 @@ async def call_llm_stream_with_outcome(
                 llm_start=_llm_start,
                 first_token_at=_first_token_at_local,
             )
-            _outcome.outcome = LLMStreamError(
-                error_event=ErrorEvent(error_code=exc.code, message=str(exc)),
+            _outcome.outcome = _stream_error(
+                exc.code,
+                str(exc),
+                text_parts=text_parts,
             )
             return
 

@@ -4,7 +4,7 @@ description: 从发布的模型政策起草律所 AI 使用政策，适配你的
   AI 政策"、"我们需要 AI 政策"、"构建 AI 使用政策"、"我们律所需要 GenAI 政策"或类似请求以生成首个内部 AI 政策草稿时使用。
 argument_hint: '[optional — scope hint, e.g. ''firm-wide'', ''legal team only'', ''update
   existing'']'
-category: AI治理
+category: AI合规
 ---
 
 # /policy-starter

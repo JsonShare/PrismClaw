@@ -16,13 +16,14 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import copy
+import logging
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from prismclaw.app.auth.auth import get_current_user
@@ -50,18 +51,19 @@ from prismclaw.engine.document import (
     utc_now,
 )
 from prismclaw.engine.document.apply import NODE_ID_ATTR
-from prismclaw.engine.document.store import DOC_ID_RE
-from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
 from prismclaw.engine.document.export import to_docx
 from prismclaw.engine.document.export.model import UnsupportedContentError
+from prismclaw.engine.document.store import DOC_ID_RE
+from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
+from prismclaw.lib.office.convert import ConvertError, convert_bytes
 from prismclaw.schema.document import (
     DOCUMENT_SCHEMA_VERSION,
     DocEventActor,
     DocQuote,
     DocumentEnvelope,
     NodePatch,
+    PrismDoc,
 )
-from prismclaw.lib.office.convert import ConvertError, convert_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +140,46 @@ def _store(docs_root: Path, doc_id: str) -> DocumentStore:
     if not DOC_ID_RE.fullmatch(doc_id):
         raise HTTPException(status_code=422, detail="invalid docId")
     return DocumentStore(docs_root / doc_id)
+
+
+def _ts_key(raw: str) -> float:
+    """``updatedAt`` → 可比较数值。
+
+    ``utc_now()`` 走 ``isoformat()``，微秒恰为 0 时会省掉小数段
+    （``…12:00:00Z``）。按字符串比大小，"Z"(0x5A) > "."(0x2E)，会把整秒
+    那份排到同一秒内更晚的一份之后 —— 解析后再比；解析失败退化为最小。
+    """
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return float("-inf")
+
+
+def _find_by_source(docs_root: Path, source_path: str) -> PrismDoc | None:
+    """按 ``sourcePath`` 反查最新一份 active 文稿；同路径多份时取 updatedAt 最新。
+
+    只读 meta.json，不碰 events / 正文：单个会话的文稿数与轮次数同量级，扫描
+    成本可忽略。坏 meta 直接跳过，不因一份脏数据让整个查询 500。
+    """
+    try:
+        entries = list(docs_root.iterdir())
+    except OSError:
+        return None
+    best: PrismDoc | None = None
+    best_ts = float("-inf")
+    for entry in entries:
+        if not entry.is_dir() or not DOC_ID_RE.fullmatch(entry.name):
+            continue
+        try:
+            meta = DocumentStore(entry).read_meta()
+        except DocumentError:
+            continue
+        if meta.state != "active" or meta.sourcePath != source_path:
+            continue
+        ts = _ts_key(meta.updatedAt)
+        if best is None or ts > best_ts:
+            best, best_ts = meta, ts
+    return best
 
 
 async def _emit(
@@ -266,6 +308,33 @@ async def create_document_endpoint(
         "batch": batch.model_dump(by_alias=True),
         "degraded": degraded,
     }
+
+
+@documents_router.get("/sessions/{session_id}/documents/by-source")
+async def find_document_by_source(
+    session_id: str,
+    request: Request,
+    path: str = Query(min_length=1, max_length=400),
+    user_id: str = Depends(get_current_user),
+) -> dict[str, Any]:
+    """按 outbox 产出路径反查文稿（「我的文件」预览 / 导出入口）。
+
+    ``path`` 是 outbox 内相对路径，与 ``PrismDoc.sourcePath`` 同口径；文件被
+    移出 outbox 或文稿已归档时返回 404，由前端退回只读 Markdown 渲染。
+
+    **必须声明在 ``GET /documents/{doc_id}`` 之前**：FastAPI 按注册顺序匹配，
+    否则 ``by-source`` 会被当成 docId 吃掉，永远走不到这里。
+    """
+    docs_root, _ = await _docs_root(
+        request=request, session_id=session_id, user_id=user_id
+    )
+    meta = await asyncio.to_thread(_find_by_source, docs_root, path)
+    if meta is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "DOC_NOT_FOUND", "message": "该文件没有对应的可编辑文稿"},
+        )
+    return {"doc": meta.model_dump(by_alias=True)}
 
 
 @documents_router.get("/sessions/{session_id}/documents/{doc_id}")
@@ -517,12 +586,14 @@ async def export_document(
     request: Request,
     user_id: str = Depends(get_current_user),
 ) -> Response:
-    """结构化节点 → 真 OOXML →（可选）PDF；soffice 缺失不静默降级。"""
+    """结构化节点 → 真 OOXML →（可选）PDF；转换失败不返回伪成功文件。"""
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
     )
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
+    if meta.state != "active":
+        raise HTTPException(status_code=404, detail={"code": "DOC_NOT_FOUND", "docId": meta.id})
     content = await _call(store.read_content)
     try:
         docx_bytes, degraded = await _call(to_docx, content, theme=body.theme)

@@ -26,10 +26,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import regex
+
 from prismclaw.engine.toolkit.office.docx_review_native import (
     build_docx_review_artifact,
     read_docx_agent_text,
 )
+from prismclaw.schema.agent.review_errors import ReviewError
 
 if TYPE_CHECKING:
     # 仅用于类型标注：pypdf 在函数内延迟导入，模块级导入会拖慢启动。
@@ -37,6 +40,9 @@ if TYPE_CHECKING:
 
 _SEVERITIES = frozenset({"high", "medium", "low"})
 _PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
+_PARA_DISPLAY_PREFIX_RE = re.compile(
+    r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?"
+)
 _HIGHLIGHT_COLORS = {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"}
 _SEVERITY_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 # 半透明：实色块在中文合同里会被读作「删除／否决」，且吃掉客户手写空间。
@@ -84,26 +90,106 @@ _ACTION_RULES: dict[str, dict[str, tuple[str, ...]]] = {
 _EDIT_ACTIONS = frozenset({"replace", "insert", "delete"})
 _STATUS_LABELS = {
     "not_found": "原文片段未在原件中命中",
-    "invalid_original_text": "original_text 不是 anchor.quote 的子串，已跳过该条编辑",
-    "ambiguous": "原文片段在原件中多处命中，无法唯一定位",
+    "invalid_original_text": "original_text 不是 anchor.quote 内唯一且可完整映射的编辑子串",
+    "ambiguous": "原文片段或实际编辑区间多处命中/相互重叠，无法唯一定位",
     "no_text_layer": "原件无可提取文本层（扫描件）",
-    "unsupported": "该动作在此输入形式下不产生落痕；具体建议见意见书",
+    "geometry_unavailable": "已定位但无可用几何，未生成高亮",
+    "bridge_failed": "修订桥执行失败，该条未生成落痕",
+    "unsupported_story": "原文位于当前不支持自动修订的页眉页脚、文本框或其他 story",
+    "unsupported_cross_paragraph": "quote 跨段落，当前不支持跨段修订",
+    "unsupported": "当前格式或引用边界不支持该落痕动作；具体建议见意见书",
 }
-_DELIVERY_NOTES = {
-    "docx": (
-        "原件为 Word：可落痕产物是原生审阅修订版，可接受/拒绝。"
-        "修订桥不生成 Word 批注，批注类意见见意见书。"
-    ),
-    "pdf": "原件为 PDF：可落痕产物是高亮与批注卡片版，不具备原生修订语义，无法接受/拒绝。",
-    "md": "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
-    "txt": "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
-}
-# 产物形态：PDF 无原生修订语义，落的是高亮；docx 是原生修订；粘贴文本无产物。
-_ARTIFACT_KINDS = {"pdf": "highlight", "docx": "revision", "md": "none", "txt": "none"}
 
 
 class FindingsError(ValueError):
     """findings 契约不满足，或原件无法用于落痕。"""
+
+
+@dataclass(frozen=True)
+class TextMap:
+    """按 Unicode 字素建立 normalized 文本到原文区间的映射。
+
+    一个字素是不可拆分的编辑单元。NFKC 可能把多个码点合成一个字素
+    （``e + U+0301``），也可能把一个字素展开成多个字符（``ﬁ``、``㈱``）；
+    因此映射必须以整字素为单位，不能逐码点 normalize 后猜测边界。
+    """
+
+    normalized: str
+    unit_ids: tuple[int, ...]
+    source_spans: tuple[tuple[int, int], ...]
+
+    @classmethod
+    def build(cls, text: str) -> TextMap:
+        parts: list[str] = []
+        unit_ids: list[int] = []
+        source_spans: list[tuple[int, int]] = []
+        graphemes = list(regex.finditer(r"\X", text))
+        first = 0
+        last = len(graphemes)
+        # quote 的首尾空白不承担区分度；编辑范围的首尾空白由 _edit_span
+        # 根据 original_text 单独扩展，避免规范化时被静默丢弃。
+        while first < last and graphemes[first].group().isspace():
+            first += 1
+        while last > first and graphemes[last - 1].group().isspace():
+            last -= 1
+        for match in graphemes[first:last]:
+            raw = match.group()
+            folded = "".join(
+                char for char in unicodedata.normalize("NFKC", raw) if not char.isspace()
+            )
+            if not folded:
+                continue
+            unit_id = len(source_spans)
+            parts.append(folded)
+            unit_ids.extend([unit_id] * len(folded))
+            source_spans.append((match.start(), match.end()))
+        return cls("".join(parts), tuple(unit_ids), tuple(source_spans))
+
+    def source_span(self, start: int, end: int) -> tuple[int, int] | None:
+        """映射完整字素区间；切在 NFKC 展开单元内部时拒绝。"""
+        if start < 0 or end > len(self.unit_ids) or start >= end:
+            return None
+        first_unit, last_unit = self.unit_ids[start], self.unit_ids[end - 1]
+        if start > 0 and self.unit_ids[start - 1] == first_unit:
+            return None
+        if end < len(self.unit_ids) and self.unit_ids[end] == last_unit:
+            return None
+        return self.source_spans[first_unit][0], self.source_spans[last_unit][1]
+
+    def find_all(
+        self, needle: str, start: int = 0, end: int | None = None
+    ) -> list[tuple[int, int]]:
+        """返回区间内全部重叠的 normalized 命中。"""
+        if not needle:
+            return []
+        limit = len(self.normalized) if end is None else end
+        hits: list[tuple[int, int]] = []
+        index = self.normalized.find(needle, start, limit)
+        while index >= 0:
+            hits.append((index, index + len(needle)))
+            index = self.normalized.find(needle, index + 1, limit)
+        return hits
+
+
+def _normalize(text: str) -> str:
+    return TextMap.build(text).normalized
+
+
+@dataclass(frozen=True)
+class TextHit:
+    """一个 story 内的 quote 命中；source_span 为 None 表示切开了完整字素。"""
+
+    paragraph: dict[str, str]
+    source_span: tuple[int, int] | None
+    normalized_span: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class DocumentText:
+    """可定位段落，以及未纳入 paraId 定位的 story 文本。"""
+
+    paragraphs: list[dict[str, str]]
+    unsupported_texts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -114,154 +200,372 @@ class DeliveryRequest:
     findings: dict[str, Any]
     outbox: Path
     report: Path
+    source_path: str
+    source_ref: str = ""
     author: str = "PrismClaw 合同审查"
-
-
-def _normalize_with_map(text: str) -> tuple[str, list[int]]:
-    """NFKC + 去空白，并记录每个规范化字符对应的原文字符下标。"""
-    chars: list[str] = []
-    positions: list[int] = []
-    for raw_index, ch in enumerate(text):
-        for normalized_ch in unicodedata.normalize("NFKC", ch):
-            if normalized_ch.isspace():
-                continue
-            chars.append(normalized_ch)
-            positions.append(raw_index)
-    return "".join(chars), positions
-
-
-def _normalize(text: str) -> str:
-    return _normalize_with_map(text)[0]
 
 
 def validate_findings(payload: object) -> dict[str, Any]:
     """校验结构化 findings；``anchor`` 必须是含 ``quote`` 的对象。"""
     if not isinstance(payload, dict):
         raise FindingsError("findings 顶层必须是对象")
+    if payload.get("schema_version") != "2":
+        version = payload.get("schema_version")
+        raise FindingsError(
+            f"不支持的 findings schema_version={version!r}；当前仅接受 '2'，不兼容 v1。"
+        )
     missing = _TOP_FIELDS - payload.keys()
     if missing:
         raise FindingsError(f"findings 缺少顶层字段: {', '.join(sorted(missing))}")
+    unknown = payload.keys() - _TOP_FIELDS
+    if unknown:
+        raise FindingsError(f"findings 含未知顶层字段: {', '.join(sorted(unknown))}")
     if not isinstance(payload["findings"], list):
         raise FindingsError("findings 必须是数组")
+    if not isinstance(payload["source"], dict):
+        raise FindingsError("source 必须是对象")
+    if not isinstance(payload["review"], dict) or not isinstance(payload["summary"], dict):
+        raise FindingsError("review/summary 必须是对象")
 
     seen: set[str] = set()
     for index, finding in enumerate(payload["findings"]):
         label = f"findings[{index}]"
         if not isinstance(finding, dict):
             raise FindingsError(f"{label} 必须是对象")
+        finding_label = f"{label}(id={finding.get('id', '<missing>')!r})"
         finding.setdefault("original_text", "")
         missing = _FINDING_FIELDS - finding.keys()
         if missing:
-            raise FindingsError(f"{label} 缺少字段: {', '.join(sorted(missing))}")
+            raise FindingsError(f"{finding_label} 缺少字段: {', '.join(sorted(missing))}")
         for field in _TEXT_FIELDS:
             if field == "original_text" and finding[field] is None:
                 finding[field] = ""
             if not isinstance(finding[field], str):
-                raise FindingsError(f"{label}.{field} 必须是字符串")
+                raise FindingsError(f"{finding_label}.{field} 必须是字符串")
         if not finding["id"] or finding["id"] in seen:
             raise FindingsError(f"{label}.id 为空或重复: {finding['id']!r}")
+        if str(finding["id"]).startswith("__"):
+            raise FindingsError(f"{label}.id 使用保留前缀 '__': {finding['id']!r}")
         seen.add(finding["id"])
         if finding["severity"] not in _SEVERITIES:
-            raise FindingsError(f"{label}.severity 必须是 high|medium|low")
+            raise FindingsError(f"{finding_label}.severity 必须是 high|medium|low")
         action = finding["action"]
         rules = _ACTION_RULES.get(action)
         if rules is None:
-            raise FindingsError(f"{label}.action 必须是 replace|delete|insert|comment")
+            raise FindingsError(
+                f"{finding_label}.action 必须是 replace|delete|insert|comment"
+            )
         if not isinstance(finding["verified"], bool):
-            raise FindingsError(f"{label}.verified 必须是布尔值")
+            raise FindingsError(f"{finding_label}.verified 必须是布尔值")
         if not finding["verified"] and not finding["verification_note"]:
-            raise FindingsError(f"{label} 未核验时必须提供 verification_note")
+            raise FindingsError(f"{finding_label} 未核验时必须提供 verification_note")
 
         anchor = finding["anchor"]
         if not isinstance(anchor, dict) or not isinstance(anchor.get("quote"), str):
-            raise FindingsError(f"{label}.anchor 必须是含字符串 quote 的对象")
+            raise FindingsError(f"{finding_label}.anchor 必须是含字符串 quote 的对象")
         if not anchor["quote"].strip():
-            raise FindingsError(f"{label}.anchor.quote 不能为空")
+            raise FindingsError(f"{finding_label}.anchor.quote 不能为空")
 
         # 按 action 语义校验编辑字段：必填项不可为空，留空项不可有值。
         for field in rules["required_nonempty"]:
             if not finding[field].strip():
-                raise FindingsError(f"{label}.{action} 动作必须提供非空的 {field}")
+                raise FindingsError(f"{finding_label}.{action} 动作必须提供非空的 {field}")
         for field in rules["must_be_empty"]:
             if finding[field].strip():
-                raise FindingsError(f"{label}.{action} 动作的 {field} 必须留空")
+                raise FindingsError(f"{finding_label}.{action} 动作的 {field} 必须留空")
 
         if action in {"replace", "delete"} and not finding["original_text"].strip():
             # 模型只需提供唯一锚点；默认编辑范围就是整个 quote，避免复制时
             # 多字、少字或改空白导致整批 findings 被拒。
-            finding["original_text"] = anchor["quote"]
+            finding["original_text"] = anchor["quote"].strip()
         # original_text 与 quote 不一致不再在写 job 前拒绝整批；由格式解析器
         # 把该条标为 invalid_original_text，其他合法意见仍能生成交付物。
     return payload
 
 
-def _read_paragraphs(base_bytes: bytes) -> list[dict[str, str]]:
-    """一次读取原件，得到修订桥的官方 paraId → 段落文本映射。"""
+def _read_paragraphs(base_bytes: bytes) -> DocumentText:
+    """读取修订桥可定位的正文/表格段落，并检测桥未暴露的 story。
+
+    桥的 agent text 只包含带 paraId 的正文段落。为避免把“未读到”误判为
+    全文唯一，直接检查 DOCX 包中的页眉页脚、文本框、脚注尾注等独立 story。
+    """
     paragraphs: list[dict[str, str]] = []
-    for line in read_docx_agent_text(base_bytes).text.splitlines():
+    text = read_docx_agent_text(base_bytes).text
+    for line in text.splitlines():
         match = _PARA_RE.match(line)
         if match:
-            paragraphs.append({"id": match.group(1).strip(), "text": match.group(2)})
-    return paragraphs
+            paragraph_text = _PARA_DISPLAY_PREFIX_RE.sub("", match.group(2), count=1)
+            paragraphs.append({"id": match.group(1).strip(), "text": paragraph_text})
+    return DocumentText(
+        paragraphs=paragraphs,
+        unsupported_texts=_docx_unsupported_texts(base_bytes),
+    )
 
 
-def _invalid_original_text(finding: dict[str, Any]) -> bool:
-    if (
-        finding["action"] not in _EDIT_ACTIONS
-        or not finding["original_text"]
-        or not finding["anchor"]["quote"]
-    ):
+def _docx_unsupported_texts(base_bytes: bytes) -> tuple[str, ...]:
+    """提取当前 paraId 定位未覆盖 story 的非空段落文本。"""
+    import zipfile
+    from xml.etree import ElementTree as ET
+
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    story_prefixes = (
+        "word/header", "word/footer", "word/footnotes", "word/endnotes",
+        "word/comments",
+    )
+    texts: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(base_bytes)) as archive:
+            for name in archive.namelist():
+                if name.startswith(story_prefixes):
+                    roots = [ET.fromstring(archive.read(name))]
+                elif name == "word/document.xml":
+                    root = ET.fromstring(archive.read(name))
+                    # 文本框嵌套在正文 XML 中，但桥的段落映射不保证覆盖它。
+                    roots = [node for node in root.iter(f"{w}txbxContent")]
+                else:
+                    continue
+                for root in roots:
+                    for paragraph in root.iter(f"{w}p"):
+                        text = "".join(node.text or "" for node in paragraph.iter(f"{w}t"))
+                        if text.strip():
+                            texts.append(text)
+    except (zipfile.BadZipFile, ET.ParseError, KeyError) as exc:
+        raise FindingsError("DOCX 包结构无效，无法确认 quote 定位范围") from exc
+    return tuple(texts)
+
+
+def _find_text_hits(
+    quote: str, paragraphs: list[dict[str, str]]
+) -> list[TextHit]:
+    """收集所有段落中的全部重叠命中，绝不为每段只保留第一次。"""
+    if not quote:
+        return []
+    hits: list[TextHit] = []
+    for paragraph in paragraphs:
+        mapper = TextMap.build(paragraph["text"])
+        for start, end in mapper.find_all(quote):
+            hits.append(
+                TextHit(paragraph, mapper.source_span(start, end), (start, end))
+            )
+    return hits
+
+
+def _cross_paragraph_quote(quote: str, paragraphs: list[dict[str, str]]) -> bool:
+    """仅在没有段内命中时，判断 quote 是否只存在于跨段拼接中。"""
+    if not quote or len(paragraphs) < 2:
         return False
-    return _normalize(finding["original_text"]) not in _normalize(finding["anchor"]["quote"])
+    chunks = [_normalize(paragraph["text"]) for paragraph in paragraphs]
+    boundaries: set[int] = set()
+    total = 0
+    for chunk in chunks[:-1]:
+        total += len(chunk)
+        boundaries.add(total)
+    joined = "".join(chunks)
+    start = joined.find(quote)
+    while start >= 0:
+        end = start + len(quote)
+        if any(start < boundary < end for boundary in boundaries):
+            return True
+        start = joined.find(quote, start + 1)
+    return False
 
 
-def _resolve_docx(finding: dict[str, Any], paragraphs: list[dict[str, str]]) -> dict[str, Any]:
-    """按 anchor.quote 在段落文本中的唯一命中定位。
+def _resolve_hit_status(
+    hits: list[TextHit], unsupported_hits: list[TextHit]
+) -> tuple[str, TextHit | None]:
+    """所有 story 的命中统一计数；只有唯一且可映射的正文命中可编辑。"""
+    total = len(hits) + len(unsupported_hits)
+    if total > 1:
+        return ("ambiguous" if hits else "unsupported_story"), None
+    if unsupported_hits:
+        return "unsupported_story", None
+    if not hits:
+        return "not_found", None
+    hit = hits[0]
+    if hit.source_span is None:
+        return "unsupported", None
+    return "located", hit
 
-    ``clause`` 是给人看的条款号，不是修订桥的 paraId；定位唯一真源是
-    ``anchor.quote``，在多个段落命中即判歧义，绝不猜测位置。
-    """
+
+def _outer_space_counts(text: str) -> tuple[int, int]:
+    graphemes = list(regex.finditer(r"\X", text))
+    leading = 0
+    for match in graphemes:
+        if not match.group().isspace():
+            break
+        leading += 1
+    trailing = 0
+    for match in reversed(graphemes[leading:]):
+        if not match.group().isspace():
+            break
+        trailing += 1
+    return leading, trailing
+
+
+def _quote_source_span(quote: str, hit: TextHit) -> tuple[int, int] | None:
+    """恢复 quote 核心及其声明的首尾空白在原文中的完整范围。"""
+    if hit.source_span is None:
+        return None
+    leading, trailing = _outer_space_counts(quote)
+    return _extend_space(
+        hit.paragraph["text"], *hit.source_span, leading, trailing, strict=False
+    )
+
+
+def _extend_space(
+    paragraph: str,
+    start: int,
+    end: int,
+    leading: int,
+    trailing: int,
+    *,
+    strict: bool = True,
+) -> tuple[int, int] | None:
+    """扩展首尾空白；strict=False 时仅扩展实际存在的 quote 外层空白。"""
+    graphemes = list(regex.finditer(r"\X", paragraph))
+    starts = {match.start(): index for index, match in enumerate(graphemes)}
+    ends = {match.end(): index for index, match in enumerate(graphemes)}
+    start_index = starts.get(start)
+    end_index = ends.get(end)
+    if start_index is None or end_index is None:
+        return None
+    for _ in range(leading):
+        if start_index == 0 or not graphemes[start_index - 1].group().isspace():
+            if strict:
+                return None
+            break
+        start_index -= 1
+    for _ in range(trailing):
+        if end_index + 1 >= len(graphemes) or not graphemes[end_index + 1].group().isspace():
+            if strict:
+                return None
+            break
+        end_index += 1
+    return graphemes[start_index].start(), graphemes[end_index].end()
+
+
+def _resolve_edit_span(
+    original: str, hit: TextHit, quote_span: tuple[int, int]
+) -> tuple[str, tuple[int, int] | None]:
+    """返回编辑状态与原文 span，并恢复 original_text 的显式首尾空白。"""
+    if hit.source_span is None:
+        return "invalid_original_text", None
+    paragraph = hit.paragraph["text"]
+    mapper = TextMap.build(paragraph)
+    normalized = _normalize(original)
+    candidates = mapper.find_all(normalized, *hit.normalized_span)
+    if not candidates:
+        return "invalid_original_text", None
+    if len(candidates) > 1:
+        return "ambiguous", None
+    core_span = mapper.source_span(*candidates[0])
+    if core_span is None:
+        return "invalid_original_text", None
+
+    leading, trailing = _outer_space_counts(original)
+    if leading or trailing:
+        extended = _extend_space(paragraph, *core_span, leading, trailing)
+        if extended is None:
+            return "invalid_original_text", None
+        core_span = extended
+    if core_span[0] < quote_span[0] or core_span[1] > quote_span[1]:
+        return "invalid_original_text", None
+    return "located", core_span
+
+
+def _resolve_docx(finding: dict[str, Any], document: DocumentText) -> dict[str, Any]:
+    """全文命中集合决定状态；只有恰好一个 hit 才产生 paraId/span。"""
     quote = _normalize(finding["anchor"]["quote"])
-    matches = [para for para in paragraphs if _normalize(para["text"]).count(quote) == 1]
-    invalid_edit = bool(matches) and _invalid_original_text(finding)
     item: dict[str, Any] = {
         "id": finding["id"],
         "finding": finding,
         "para_id": None,
         "paragraph_text": None,
-        "status": "no_text_layer" if not paragraphs else "not_found",
+        "status": "no_text_layer" if not document.paragraphs else "not_found",
+        "hit_count": 0,
     }
-    if len(matches) > 1:
-        item["status"] = "ambiguous"
-    elif len(matches) == 1:
-        item["para_id"] = matches[0]["id"]
-        item["paragraph_text"] = matches[0]["text"]
-        paragraph = matches[0]["text"]
-        normalized_para, char_map = _normalize_with_map(paragraph)
-        quote_start = normalized_para.find(quote)
-        item["quote_span"] = (
-            char_map[quote_start],
-            char_map[quote_start + len(quote) - 1] + 1,
-        )
-        if invalid_edit:
+    multiline = "\n" in finding["anchor"]["quote"] or "\r" in finding["anchor"]["quote"]
+    hits = _find_text_hits(quote, document.paragraphs)
+    unsupported_paragraphs = [
+        {"id": "", "text": text} for text in document.unsupported_texts
+    ]
+    unsupported_hits = _find_text_hits(quote, unsupported_paragraphs)
+    item["hit_count"] = len(hits) + len(unsupported_hits)
+    status, hit = _resolve_hit_status(hits, unsupported_hits)
+    if status == "not_found":
+        if multiline:
+            status = "unsupported_cross_paragraph"
+        elif not document.paragraphs and not unsupported_paragraphs:
+            status = "no_text_layer"
+        elif _cross_paragraph_quote(quote, document.paragraphs):
+            status = "unsupported_cross_paragraph"
+        elif _cross_paragraph_quote(quote, unsupported_paragraphs):
+            status = "unsupported_story"
+    item["status"] = status
+    if hit is None:
+        return item
+
+    quote_span = _quote_source_span(finding["anchor"]["quote"], hit)
+    item.update(
+        para_id=hit.paragraph["id"],
+        paragraph_text=hit.paragraph["text"],
+        quote_span=quote_span,
+    )
+    if finding["action"] in _EDIT_ACTIONS:
+        if quote_span is None:
             item["status"] = "invalid_original_text"
-        else:
-            item["status"] = "located"
+            return item
+        edit_status, edit_span = _resolve_edit_span(
+            finding["original_text"], hit, quote_span
+        )
+        if edit_status != "located" or edit_span is None:
+            item["status"] = edit_status
+            return item
+        item["edit_span"] = edit_span
+    item["status"] = "located"
     return item
 
 
 def _quad_from_hit(textpage: object, index: int, count: int) -> list[float]:
-    """把命中区间的字符按行合成 QuadPoints（左上/右上/左下/右下，每 quad 8 数）。"""
-    rows: list[tuple[float, list[tuple[float, float, float, float]]]] = []
+    """把命中区间的字符按行合成 QuadPoints（左上/右上/左下/右下，每 quad 8 数）。
+
+    分段只看相邻可见字符：倾斜基线逐字漂移，用「与行首差」会把一行越切
+    越碎；同基线但中间隔开大空隙（分栏）则必须断开。空格的字形框往往
+    退化成一条零高细线，只能作为水平邻接证据，不能刷新垂直基准。
+    """
+    segments: list[list[tuple[float, float, float, float]]] = []
+    previous: tuple[float, float, float, float] | None = None
     for char_index in range(index, index + count):
         left, bottom, right, top = textpage.get_charbox(char_index)
-        existing = next((r for r in rows if abs(r[0] - bottom) < 3), None)
-        if existing is None:
-            rows.append((bottom, [(left, bottom, right, top)]))
+        if right <= left:
+            continue
+        if previous is None:
+            if top > bottom:
+                segments.append([(left, bottom, right, top)])
+                previous = (left, bottom, right, top)
+            continue
+
+        prev_left, prev_bottom, prev_right, prev_top = previous
+        # 以字高而非字宽作为阈值：窄字形（l/i）会让「两字宽」误把正常词距
+        # 判成分栏，而分栏空隙通常是数十个字形宽。
+        height = max(prev_top - prev_bottom, top - bottom, 1.0)
+        adjacent = left - prev_right <= 1.2 * height
+        if top - bottom < 0.3 * height:
+            # 空格等退化字形：仅当水平相邻且垂直中心接近时并入当前段。
+            if adjacent and abs((bottom + top) - (prev_bottom + prev_top)) <= 1.2 * height:
+                segments[-1].append((left, bottom, right, top))
+            continue
+
+        # 相邻字符的垂直中心接近即视为同一行；基线倾斜逐步漂移也在容差内。
+        same_row = abs((bottom + top) - (prev_bottom + prev_top)) <= 1.2 * height
+        if adjacent and same_row:
+            segments[-1].append((left, bottom, right, top))
         else:
-            existing[1].append((left, bottom, right, top))
+            segments.append([(left, bottom, right, top)])
+        previous = (left, bottom, right, top)
+
     quad: list[float] = []
-    for _, parts in sorted(rows, key=lambda r: r[0], reverse=True):
+    for parts in sorted(segments, key=lambda s: max(p[3] for p in s), reverse=True):
         x0 = min(part[0] for part in parts)
         x1 = max(part[2] for part in parts)
         y0 = min(part[1] for part in parts)
@@ -270,20 +574,50 @@ def _quad_from_hit(textpage: object, index: int, count: int) -> list[float]:
     return quad
 
 
+def _pdf_text_index(text: str, code_point_index: int) -> int:
+    """PDFium text indices count UTF-16 code units, unlike Python."""
+    return len(text[:code_point_index].encode("utf-16-le")) // 2
+
+
+def _pdf_char_span(
+    textpage: object, text: str, start: int, end: int
+) -> tuple[int, int] | None:
+    """Map extracted-text indices to PDFium's internal character array."""
+    from pypdfium2.raw import FPDFText_GetCharIndexFromTextIndex
+
+    raw = textpage.raw  # type: ignore[attr-defined]
+    first = FPDFText_GetCharIndexFromTextIndex(raw, _pdf_text_index(text, start))
+    last = FPDFText_GetCharIndexFromTextIndex(
+        raw, _pdf_text_index(text, max(start, end - 1))
+    )
+    if first < 0 or last < first:
+        return None
+    return first, last - first + 1
+
+
 def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     import pypdfium2
 
-    pdf = pypdfium2.PdfDocument(base_bytes)
     try:
-        textpages = []
+        pdf = pypdfium2.PdfDocument(base_bytes)
+    except pypdfium2.PdfiumError as exc:
+        # 报成「校验 findings」会让用户照着错的方向反复改输入。
+        raise FindingsError("原件无法解析（PDF 损坏、加密或不是 PDF）") from exc
+    try:
+        page_maps: list[tuple[object, str, TextMap]] = []
         has_text = False
         for page_index in range(len(pdf)):
             textpage = pdf[page_index].get_textpage()
-            textpages.append(textpage)
+            text = textpage.get_text_range()
+            mapper = TextMap.build(text)
+            page_maps.append((textpage, text, mapper))
             has_text = has_text or textpage.count_chars() > 0
 
+        normalized_quotes = [
+            _normalize(finding["anchor"]["quote"]) for finding in findings
+        ]
         items: list[dict[str, Any]] = []
-        for finding in findings:
+        for finding, quote in zip(findings, normalized_quotes, strict=True):
             item: dict[str, Any] = {
                 "id": finding["id"],
                 "finding": finding,
@@ -291,33 +625,42 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                 "page": None,
                 "quad_points": [],
                 "status": "no_text_layer" if not has_text else "not_found",
+                "hit_count": 0,
             }
             matches: list[dict[str, Any]] = []
-            for page_index, textpage in enumerate(textpages):
-                searcher = textpage.search(finding["anchor"]["quote"])
-                while True:
-                    hit = searcher.get_next()
-                    if not hit:
-                        break
-                    index, count = hit
+            for page_index, (textpage, page_text, mapper) in enumerate(page_maps):
+                for start, end in mapper.find_all(quote):
+                    source_span = mapper.source_span(start, end)
+                    char_span = (
+                        _pdf_char_span(textpage, page_text, *source_span)
+                        if source_span is not None
+                        else None
+                    )
+                    if char_span is None:
+                        matches.append(
+                            {"page": page_index, "quad_points": [], "mapping_failed": True}
+                        )
+                        continue
+                    index, count = char_span
                     matches.append(
                         {
                             "page": page_index,
                             "quad_points": _quad_from_hit(textpage, index, count),
+                            "mapping_failed": False,
                         }
                     )
+            item["hit_count"] = len(matches)
             if len(matches) == 1:
                 match = matches[0]
-                if match["quad_points"]:
-                    item.update(match)
+                if match.get("mapping_failed"):
+                    item["status"] = "geometry_unavailable"
+                elif match["quad_points"]:
+                    item["page"] = match["page"]
+                    item["quad_points"] = match["quad_points"]
                     item["para_id"] = str(match["page"])
-                    item["status"] = (
-                        "invalid_original_text" if _invalid_original_text(finding) else "located"
-                    )
+                    item["status"] = "located"
                 else:
-                    # 命中但几何为空：判为未定位，由汇总便签披露，
-                    # 而不是让 build 在 min() 上抛异常打崩整单。
-                    item["status"] = "not_found"
+                    item["status"] = "geometry_unavailable"
             elif matches:
                 item["status"] = "ambiguous"
             items.append(item)
@@ -337,20 +680,20 @@ def _resolve_text(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dic
         text = base_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise FindingsError(f"文本原件不是 UTF-8: {exc}") from exc
-    normalized = _normalize(text)
+    mapper = TextMap.build(text)
+    normalized = mapper.normalized
     items: list[dict[str, Any]] = []
     for finding in findings:
+        hit_count = 0
         if not normalized:
             status = "no_text_layer"
         else:
             quote = _normalize(finding["anchor"]["quote"])
-            hits = normalized.count(quote) if quote else 0
-            if hits == 0:
+            hit_count = len(mapper.find_all(quote))
+            if hit_count == 0:
                 status = "not_found"
-            elif hits > 1:
+            elif hit_count > 1:
                 status = "ambiguous"
-            elif _invalid_original_text(finding):
-                status = "invalid_original_text"
             else:
                 status = "unsupported"
         items.append(
@@ -359,6 +702,7 @@ def _resolve_text(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dic
                 "finding": finding,
                 "para_id": None,
                 "status": status,
+                "hit_count": hit_count,
             }
         )
     return items
@@ -372,107 +716,105 @@ def _require_format(fmt: str) -> _Format:
     return handler
 
 
-def merge_same_paragraph(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """同一 paraId 的多条 finding 合并成一次 suggest_change（桥禁止重复 ref）。
+def build_docx_operations(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """一条有效 finding 对应一个精确修订，同段按原文位置倒序执行。
 
-    docx 修订桥只产生 ``w:ins`` / ``w:del``，不生成 Word 批注；``comment``
-    类意见统一列于审查意见书。合并时把这类 item 回写为 ``unsupported``，
-    使 items 的 status 始终是「最终落痕结果」的唯一真源，统计不得谎报。
+    每个 search 只是 actual edit span，不包含 anchor quote 的上下文。
+    桥没有 occurrence/offset 参数，因此 search 必须在段内唯一；重叠编辑
+    无法独立提交，相关条目标 ambiguous，不影响无关 finding。
     """
-    groups: dict[str, list[dict[str, Any]]] = {}
+    candidates: list[tuple[int, int, dict[str, Any]]] = []
     for item in items:
         if item["status"] != "located":
             continue
-        groups.setdefault(str(item["para_id"]), []).append(item)
-
-    merged: list[dict[str, Any]] = []
-    for para_id, group_items in groups.items():
-        for item in group_items:
-            if item["finding"]["action"] not in _EDIT_ACTIONS:
-                item["status"] = "unsupported"
-        editable = [item for item in group_items if item["status"] == "located"]
-        group: dict[str, Any] = {
-            "op": "suggest_change",
-            "ref": para_id,
-            "status": "located",
-            "search": None,
-            "replaceWith": None,
-        }
-        if not editable:
-            group["status"] = "unsupported"
-            merged.append(group)
+        action = item["finding"]["action"]
+        if action == "comment":
+            item["status"] = "unsupported"
             continue
+        span = item.get("edit_span")
+        if span is None:
+            item["status"] = "invalid_original_text"
+            continue
+        candidates.append((*span, item))
+    candidates.sort(
+        key=lambda entry: (str(entry[2]["para_id"]), entry[0], entry[1], entry[2]["id"])
+    )
 
-        spans: list[tuple[int, int, dict[str, Any]]] = []
-        for item in editable:
-            finding = item["finding"]
-            text = item["paragraph_text"]
-            normalized_text, char_map = _normalize_with_map(text)
-            original = _normalize(finding["original_text"])
-            quote_start, quote_end = item.get("quote_span", (0, len(text)))
-            # 在已唯一定位的 quote 内查找编辑范围；同一段其他位置的相同
-            # 短语不能成为替换目标。
-            norm_quote_start = len(_normalize(text[:quote_start]))
-            norm_quote_end = norm_quote_start + len(_normalize(text[quote_start:quote_end]))
-            local = normalized_text.find(original, norm_quote_start, norm_quote_end)
-            if local < 0:
-                item["status"] = "invalid_original_text"
-                spans = []
+    conflicted: set[str] = set()
+    for index, (start, end, item) in enumerate(candidates):
+        para_id = item["para_id"]
+        for other_start, other_end, other in candidates[index + 1 :]:
+            if other["para_id"] != para_id:
+                continue
+            if other_start >= end:
                 break
-            start = char_map[local]
-            end = char_map[local + len(original) - 1] + 1
-            spans.append((start, end, item))
-        spans.sort(key=lambda span: span[0])
-        conflict = not spans or any(
-            current[0] < previous[1] or current[0] == previous[0]
-            for previous, current in zip(spans, spans[1:], strict=False)
-        )
-        if conflict:
-            group["status"] = "ambiguous"
-            for item in editable:
-                item["status"] = "ambiguous"
-            merged.append(group)
-            continue
+            if start < other_end:
+                conflicted.update((item["id"], other["id"]))
 
-        text = editable[0]["paragraph_text"]
-        # 同一 paraId 下可能有多个不同 anchor；修订桥一次替换整个段落区间，
-        # 因此 search 必须覆盖从最前 anchor 到最后 anchor 的并集，不能只取
-        # 第一条 quote 后丢掉其他 finding 的前后文。
-        quote_starts = [item.get("quote_span", (spans[0][0], spans[-1][1]))[0] for item in editable]
-        quote_ends = [item.get("quote_span", (spans[0][0], spans[-1][1]))[1] for item in editable]
-        search_start, search_end = min(quote_starts), max(quote_ends)
-        pieces: list[str] = []
-        cursor = search_start
-        for start, end, item in spans:
-            finding = item["finding"]
-            pieces.append(text[cursor:start])
-            if finding["action"] == "delete":
-                replacement = ""
-            elif finding["action"] == "insert":
-                replacement = finding["recommended_text"] + text[start:end]
-            else:
-                replacement = finding["recommended_text"]
-            pieces.append(replacement)
-            cursor = end
-        pieces.append(text[cursor:search_end])
-        group["search"] = text[search_start:search_end]
-        group["replaceWith"] = "".join(pieces)
-        merged.append(group)
-    return merged
+    planned: list[tuple[str, int, int, dict[str, Any]]] = []
+    for start, end, item in candidates:
+        finding = item["finding"]
+        if item["id"] in conflicted:
+            item["status"] = "ambiguous"
+            continue
+        text = item["paragraph_text"]
+        search = text[start:end]
+        if len(TextMap.build(text).find_all(_normalize(search))) != 1:
+            item["status"] = "ambiguous"
+            continue
+        if finding["action"] == "insert":
+            operation = {"op": "insert_before", "ref": item["para_id"],
+                          "search": search, "insertText": finding["recommended_text"],
+                          "findingId": item["id"]}
+        else:
+            replace_with = "" if finding["action"] == "delete" else finding["recommended_text"]
+            operation = {"op": "suggest_change", "ref": item["para_id"],
+                         "search": search, "replaceWith": replace_with,
+                         "findingId": item["id"]}
+        planned.append((str(item["para_id"]), start, end, operation))
+
+    planned.sort(key=lambda entry: (entry[0], -entry[1], -entry[2]))
+    return [operation for _, _, _, operation in planned]
 
 
 def build_docx_deliverable(
-    base_bytes: bytes, groups: list[dict[str, Any]], author: str
+    base_bytes: bytes, operations: list[dict[str, Any]], author: str
 ) -> bytes | None:
-    """在原件副本上生成 Word 原生修订；无可落痕项时不调用桥。"""
-    operations = [
-        {key: group[key] for key in ("op", "ref", "search", "replaceWith")}
-        for group in groups
-        if group["status"] == "located" and group["search"] is not None
-    ]
+    """在原件副本上生成 Word 原生修订；无可执行 operation 时不调用桥。"""
     if not operations:
         return None
     return build_docx_review_artifact(base_bytes, operations, author=author).review_docx_bytes
+
+
+def _build_docx_isolated(
+    base_bytes: bytes, items: list[dict[str, Any]], author: str
+) -> bytes | None:
+    """在同一文档上逐条应用，并按本次成功 finding 判定是否产生交付物。"""
+    operations = build_docx_operations(items)
+    if not operations:
+        return None
+    by_id = {item["id"]: item for item in items}
+    try:
+        result = build_docx_review_artifact(
+            base_bytes, operations, author=author, collect_failures=True
+        )
+    except ReviewError as exc:
+        for operation in operations:
+            target = by_id[operation["findingId"]]
+            target["status"] = "bridge_failed"
+            target["error"] = str(exc)
+        return None
+    for failure in result.operation_failures:
+        target = by_id[failure["findingId"]]
+        target["status"] = "bridge_failed"
+        target["error"] = failure["error"]
+    applied_ids = set(result.applied_finding_ids)
+    for operation in operations:
+        finding_id = operation["findingId"]
+        if finding_id not in applied_ids and by_id[finding_id]["status"] == "located":
+            by_id[finding_id]["status"] = "bridge_failed"
+            by_id[finding_id]["error"] = "桥未确认该 operation 产生修订"
+    return result.review_docx_bytes if applied_ids else None
 
 
 def _annotation_rect(quad: list[float]) -> tuple[float, float, float, float]:
@@ -481,17 +823,12 @@ def _annotation_rect(quad: list[float]) -> tuple[float, float, float, float]:
 
 
 def _suggestion_text(finding: dict[str, Any]) -> str:
-    """不带「建议：」前缀的建议内容，供 PDF 卡片与意见书共用。
-
-    必须按 action 分支：``_ACTION_RULES`` 强制 delete 的 recommended_text 为空，
-    直接取字段会渲染成空的「建议：」。返回值不再自带「改为：」之类的动词，
-    否则拼上前缀会变成「建议：改为：14 days」这种双冒号病句。
-    """
+    """不带「建议：」前缀的建议内容，供 PDF 卡片与意见书共用。"""
     action = finding["action"]
     if action == "delete":
-        return "删除本句"
+        return "删除指定原文"
     if action == "insert":
-        return f"增加「{finding['recommended_text']}」"
+        return f"在指定原文前增加「{finding['recommended_text']}」"
     if action == "replace":
         return str(finding["recommended_text"])
     return str(finding["comment"])
@@ -544,14 +881,26 @@ def _popup_rect(
     width: float = 220.0,
     min_height: float = 110.0,
     gap: float = 4.0,
+    margin: float = 12.0,
 ) -> tuple[float, float, float, float]:
-    """弹窗紧贴高亮，避免阅读器把卡片丢到页边后拉一条长引线。"""
+    """弹窗紧贴高亮，避免阅读器把卡片丢到页边后拉一条长引线。
+
+    高亮锚点可能本身就落在 CropBox 之外（被裁剪的隐藏文字），仅靠「翻到
+    左侧」救不回来；因此宽度先按页宽收缩，最后必须把矩形夹回页内。
+    """
     left, bottom, right, top = box
-    height = max(min_height, highlight[3] - highlight[1])
+    page_width = max(right - left - 2 * margin, 1.0)
+    page_height = max(top - bottom - 2 * margin, 1.0)
+    width = min(width, page_width)
+    height = min(max(min_height, highlight[3] - highlight[1]), page_height)
+
     x0 = highlight[2] + gap
-    if x0 + width > right - 12:
-        x0 = max(left + 12, highlight[0] - gap - width)
-    y0 = max(bottom + 12, min(highlight[3], top - 12) - height)
+    if x0 + width > right - margin:
+        x0 = highlight[0] - gap - width
+    x0 = min(max(x0, left + margin), right - margin - width)
+
+    y0 = max(bottom + margin, min(highlight[3], top - margin) - height)
+    y0 = min(max(y0, bottom + margin), top - margin - height)
     return (x0, y0, x0 + width, y0 + height)
 
 
@@ -576,7 +925,10 @@ def build_pdf_deliverable(
         TextStringObject,
     )
 
-    located = [item for item in items if item["status"] == "located" and item.get("quad_points")]
+    def drawable(item: dict[str, Any]) -> bool:
+        return item["status"] == "located" and bool(item.get("quad_points"))
+
+    located = [item for item in items if drawable(item)]
     if not located:
         return None
 
@@ -609,6 +961,8 @@ def build_pdf_deliverable(
         # 必须 FloatObject：NumberObject 会把 0.4 截断成 0，高亮整片消失。
         annot[NameObject("/CA")] = FloatObject(_HIGHLIGHT_OPACITY)
         annot[NameObject("/Contents")] = TextStringObject(note)
+        # pypdf 的 markup 注释不写 /Type；ISO 32000-1 表 164 把 /Annot 标为必需。
+        annot[NameObject("/Type")] = NameObject("/Annot")
         subject = f"AI 辅助审查 · {_SEVERITY_LABELS[finding['severity']]} · {finding['clause']}"
         annot[NameObject("/Subj")] = TextStringObject(subject)
         # /NM 是审计对账键：apply_report 的 items[].id 靠它与 PDF 注释对应。
@@ -629,9 +983,14 @@ def build_pdf_deliverable(
         writer.add_annotation(page_number=item["page"], annotation=popup)
 
     skipped = [
-        f"{item['id']}：{_STATUS_LABELS.get(item['status'], item['status'])}"
+        f"{item['id']}："
+        + (
+            "已定位但无可用几何，未生成高亮"
+            if item["status"] == "located" and not item.get("quad_points")
+            else _STATUS_LABELS.get(item["status"], item["status"])
+        )
         for item in items
-        if item["status"] != "located"
+        if not drawable(item)
     ]
     if skipped:
         page = writer.pages[0]
@@ -639,10 +998,12 @@ def build_pdf_deliverable(
             rect=_corner_icon_rect(_page_box(page), rotation=int(page.rotation or 0)),
             text="未能精确定位的意见（详见《审查意见书》）：\n" + "\n".join(skipped),
             open=False,
+            flags=4,
         )
-        # pypdf 的 Text 不接受 printing= 参数，且只认 flags（写出的是非标准
-        # /Flags，阅读器不识别）。必须直接写 /F，否则打印件上看不到这条披露。
+        # 打印位必须落在标准键 /F 上：pypdf 的 Text 会把 flags 写成非标准
+        # /Flags，阅读器不认；同时补 /Type，否则注释字典不符合 ISO 32000-1。
         summary[NameObject("/F")] = NumberObject(4)
+        summary[NameObject("/Type")] = NameObject("/Annot")
         summary[NameObject("/NM")] = TextStringObject("__skipped_summary__")
         summary[NameObject("/Subj")] = TextStringObject("未能定位的意见")
         if author:
@@ -655,16 +1016,12 @@ def build_pdf_deliverable(
 
 
 def _resolve_docx_items(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    paragraphs = _read_paragraphs(base_bytes)
-    return [_resolve_docx(finding, paragraphs) for finding in findings]
+    document = _read_paragraphs(base_bytes)
+    return [_resolve_docx(finding, document) for finding in findings]
 
 
 def _build_docx(base_bytes: bytes, items: list[dict[str, Any]], author: str) -> bytes | None:
-    return build_docx_deliverable(base_bytes, merge_same_paragraph(items), author)
-
-
-def _build_pdf(base_bytes: bytes, items: list[dict[str, Any]], author: str) -> bytes | None:
-    return build_pdf_deliverable(base_bytes, items, author=author)
+    return _build_docx_isolated(base_bytes, items, author)
 
 
 def _no_deliverable(base_bytes: bytes, items: list[dict[str, Any]], author: str) -> bytes | None:
@@ -677,14 +1034,46 @@ class _Format:
     resolve: Callable[[bytes, list[dict[str, Any]]], list[dict[str, Any]]]
     build: Callable[[bytes, list[dict[str, Any]], str], bytes | None]
     suffix: str
+    delivery_note: str
+    artifact_kind: str
 
 
 _FORMATS: dict[str, _Format] = {
-    "docx": _Format(_resolve_docx_items, _build_docx, "_审阅修订版.docx"),
-    "pdf": _Format(_resolve_pdf, _build_pdf, "_审阅批注版.pdf"),
-    "md": _Format(_resolve_text, _no_deliverable, ""),
-    "txt": _Format(_resolve_text, _no_deliverable, ""),
+    "docx": _Format(
+        _resolve_docx_items, _build_docx, "_审阅修订版.docx",
+        "原件为 Word：可落痕产物是原生审阅修订版，可接受/拒绝。"
+        "修订桥不生成 Word 批注，批注类意见见意见书。",
+        "revision",
+    ),
+    "pdf": _Format(
+        _resolve_pdf, build_pdf_deliverable, "_审阅批注版.pdf",
+        "原件为 PDF：可落痕产物是高亮与批注卡片版，不具备原生修订语义，无法接受/拒绝。",
+        "highlight",
+    ),
+    "md": _Format(
+        _resolve_text, _no_deliverable, "",
+        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
+        "none",
+    ),
+    "txt": _Format(
+        _resolve_text, _no_deliverable, "",
+        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
+        "none",
+    ),
 }
+
+
+def _delivery_failure_note(report: dict[str, Any]) -> list[str]:
+    failed = [item for item in report["items"] if item["status"] == "bridge_failed"]
+    if not failed:
+        return []
+    if report["artifact_kind"] == "none":
+        return [
+            "",
+            "**本次修订/高亮全部失败，未生成落痕产物；"
+            "请勿把本意见书当作已完成修改的文件。**",
+        ]
+    return ["", f"**{len(failed)} 项落痕失败；产物只包含已确认成功的修改，失败项未写入。**"]
 
 
 def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> str:
@@ -693,10 +1082,11 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
         "",
         "## 结论",
         "",
-        _DELIVERY_NOTES[report["format"]],
+        _require_format(report["format"]).delivery_note,
         "",
         f"共审查 {report['total']} 项；落痕 {report['applied_inline']} 项，"
         f"批注 {report['applied_comment']} 项，跳过 {report['skipped']} 项。",
+        *_delivery_failure_note(report),
         "",
         "## 逐条意见",
     ]
@@ -717,7 +1107,7 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
         [
             "",
             "## 来源",
-            f"- 原件 SHA-256：`{report['source_sha256']}`",
+            f"- 原件 SHA-256：`{report['source']['sha256']}`",
         ]
     )
     if report.get("artifact_sha256"):
@@ -736,7 +1126,8 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
     skipped_items = [item for item in report["items"] if item["status"] != "located"]
     for item in skipped_items:
         label = _STATUS_LABELS.get(item["status"], item["status"])
-        lines.append(f"- {item['id']}：{label}")
+        error = f"；原因：{item['error']}" if item.get("error") else ""
+        lines.append(f"- {item['id']}：{label}{error}")
     if not skipped_items:
         lines.append("- 无")
     lines.extend(
@@ -757,6 +1148,20 @@ def write_apply_report(report_path: str | Path, report: dict[str, Any]) -> None:
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _report_item(item: dict[str, Any]) -> dict[str, Any]:
+    """审计只持久化报告消费者需要的定位与错误，不复制 finding 全文。"""
+    return {
+        "id": item["id"],
+        "status": item["status"],
+        "error": item.get("error", ""),
+        "hit_count": item.get("hit_count", 0),
+        "para_id": item.get("para_id"),
+        "page": item.get("page"),
+        "quote_span": list(item["quote_span"]) if item.get("quote_span") else None,
+        "edit_span": list(item["edit_span"]) if item.get("edit_span") else None,
+    }
+
+
 def deliver(request: DeliveryRequest) -> dict[str, Any]:
     payload = validate_findings(request.findings)
     source_path = Path(request.source)
@@ -764,44 +1169,62 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
     before_sha = hashlib.sha256(source).hexdigest()
     fmt = source_path.suffix.lower().lstrip(".")
     handler = _require_format(fmt)
+    source_identity = {
+        "ref": request.source_ref,
+        "path": request.source_path,
+        "name": source_path.name,
+        "sha256": before_sha,
+    }
+    # source 身份只接受服务端解析结果，丢弃模型/旧生产者塞入的重复或陈旧字段。
+    payload["source"] = source_identity
 
     items = handler.resolve(source, payload["findings"])
-    deliverable = handler.build(source, items, request.author)
+    try:
+        deliverable = handler.build(source, items, request.author)
+    except ReviewError as exc:
+        for item in items:
+            if item["status"] == "located":
+                item["status"] = "bridge_failed"
+                item["error"] = str(exc)
+        deliverable = None
 
     applied_inline = sum(
-        item["status"] == "located" and item["finding"]["action"] in _EDIT_ACTIONS for item in items
+        item["status"] == "located" and item["finding"]["action"] in _EDIT_ACTIONS
+        for item in items
     )
     applied_comment = sum(
-        item["status"] == "located" and item["finding"]["action"] == "comment" for item in items
+        item["status"] == "located" and item["finding"]["action"] == "comment"
+        for item in items
     )
     skipped = sum(item["status"] != "located" for item in items)
+    if len(items) != applied_inline + applied_comment + skipped:
+        raise FindingsError("落痕统计不守恒")
     report: dict[str, Any] = {
-        "source_sha256": before_sha,
+        "schema_version": "2",
+        "source": source_identity,
         "format": fmt,
-        "artifact_kind": _ARTIFACT_KINDS[fmt],
+        "artifact_kind": handler.artifact_kind if deliverable is not None else "none",
         "total": len(items),
         "applied_inline": applied_inline,
         "applied_comment": applied_comment,
         "skipped": skipped,
-        "items": [
-            {"id": item["id"], "status": item["status"], "para_id": item["para_id"]}
-            for item in items
-        ],
+        "items": [_report_item(item) for item in items],
     }
-    if report["total"] != applied_inline + applied_comment + skipped:
-        raise FindingsError("落痕统计不守恒")
 
     outbox = Path(request.outbox)
     outbox.mkdir(parents=True, exist_ok=True)
     stem = source_path.stem
     if deliverable is not None:
         (outbox / (stem + handler.suffix)).write_bytes(deliverable)
-        # 产物指纹：客户质疑「这一条是不是没落痕」时，用它确认文件未被替换。
         report["artifact_sha256"] = hashlib.sha256(deliverable).hexdigest()
     (outbox / (stem + "_审查意见书.md")).write_text(
         render_opinion(payload["findings"], report), encoding="utf-8"
     )
     write_apply_report(request.report, report)
+    # findings 是实际归档输入；服务端派生的 original_text/source SHA 也必须落盘。
+    Path(request.report).parent.joinpath("findings.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     if hashlib.sha256(source_path.read_bytes()).hexdigest() != before_sha:
         raise FindingsError("原件在审阅过程中发生变化")

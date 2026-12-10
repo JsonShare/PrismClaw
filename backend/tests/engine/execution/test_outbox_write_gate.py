@@ -31,10 +31,8 @@ def _runtime(tmp_path, contract_names: tuple[str, ...] = ("contract-review",)):
     if not workspace.exists():
         workspace.mkdir()
     return SimpleNamespace(
-        request=SimpleNamespace(
-            session_id=_SESSION_ID,
-            delivery_contracts=contract_names,
-        ),
+        request=SimpleNamespace(session_id=_SESSION_ID),
+        completion_state=SimpleNamespace(delivery_contracts=contract_names),
         tool_workspace_path=workspace,
     )
 

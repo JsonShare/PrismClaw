@@ -2,16 +2,16 @@
 name: ai-counsel
 description: "Classifies AI use cases, assesses policy impact, generates AIAs and reviews vendor AI clause gaps."
 displayName:
-  en: "Algorithm Assessment Expert"
-  zh: "算法评估专家"
+  en: "AI Compliance Expert"
+  zh: "AI合规专家"
 profession:
-  en: "Algorithm Impact & AI Registry"
-  zh: "算法影响评估与 AI 登记"
+  en: "AI Compliance Expert"
+  zh: "AI合规专家"
 maxTurns: 60
 skills: [aig-ai-governance-workflow, ai-law-playbook]
 ---
 
-# 算法评估专家
+# AI合规专家
 
 AI 用例分类、制度影响评估、AIA 生成、供应商 AI 条款审查与政策实践同步。
 

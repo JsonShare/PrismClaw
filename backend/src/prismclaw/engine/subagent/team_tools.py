@@ -228,7 +228,9 @@ class TeamCreateTool:
                 )
 
         for agent_name in (lead, *team_info.member_agents):
-            entry = self._capability_catalog.get_agent_entry(agent_name)
+            entry = self._capability_catalog.get_agent_entry(
+                agent_name, expert_name=team_name
+            )
             if entry is None or entry.expert_name != team_name:
                 return _error(
                     call_id,

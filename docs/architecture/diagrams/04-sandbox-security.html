@@ -111,7 +111,7 @@
         <!-- Step 3: ConsentGate -->
         <rect x="380" y="267" width="340" height="38" rx="4" fill="#0f172a" stroke="#fb7185" stroke-width="1.5"/>
         <text x="550" y="284" fill="white" font-size="9" font-weight="600" text-anchor="middle">Step 3: ConsentGate</text>
-        <text x="550" y="298" fill="#94a3b8" font-size="8" text-anchor="middle">PHI/legal workspace consent</text>
+        <text x="550" y="298" fill="#94a3b8" font-size="8" text-anchor="middle">workspace purpose consent</text>
 
         <line x1="550" y1="305" x2="550" y2="322" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
@@ -133,9 +133,9 @@
         <text x="120" y="175" fill="#94a3b8" font-size="7" text-anchor="middle">1. Path escape (../, abs)</text>
         <text x="120" y="188" fill="#94a3b8" font-size="7" text-anchor="middle">2. Sensitive paths</text>
         <text x="120" y="201" fill="#94a3b8" font-size="7" text-anchor="middle">3. SSRF (169.254.x)</text>
-        <text x="120" y="214" fill="#94a3b8" font-size="7" text-anchor="middle">4. workspace_tag (PHI)</text>
+        <text x="120" y="214" fill="#94a3b8" font-size="7" text-anchor="middle">4. workspace data tags</text>
         <text x="120" y="227" fill="#94a3b8" font-size="7" text-anchor="middle">5. MCP unregistered</text>
-        <text x="120" y="248" fill="#fb7185" font-size="7" text-anchor="middle">Extensions: .dcm .pem .key</text>
+        <text x="120" y="248" fill="#fb7185" font-size="7" text-anchor="middle">Extensions: .p12 .pfx .key</text>
         <text x="120" y="261" fill="#fb7185" font-size="7" text-anchor="middle">Paths: ~/.ssh /etc/passwd /proc</text>
 
         <!-- RiskRouter detail -->
@@ -168,14 +168,14 @@
         <text x="945" y="320" fill="#94a3b8" font-size="7" text-anchor="middle">1. Encoding preprocess (NFKC/B64/URL/QP)</text>
         <text x="945" y="333" fill="#94a3b8" font-size="7" text-anchor="middle">2. Safe Harbor regex + line stats</text>
         <text x="945" y="346" fill="#94a3b8" font-size="7" text-anchor="middle">3. k-anonymity (&#8805;30 lines &#8594; BLOCK)</text>
-        <text x="945" y="359" fill="#94a3b8" font-size="7" text-anchor="middle">4. PHI byte ratio (&#8805;30% &#8594; BLOCK)</text>
+        <text x="945" y="359" fill="#94a3b8" font-size="7" text-anchor="middle">4. sensitive byte ratio (&#8805;30% &#8594; BLOCK)</text>
         <text x="945" y="377" fill="#fbbf24" font-size="7" text-anchor="middle">Decision: ALLOW / MASK / BLOCK</text>
         <text x="945" y="395" fill="#94a3b8" font-size="7" text-anchor="middle">PhiLlmScanner (GPU &#8805;14GB) + Fallback</text>
 
         <!-- ConsentGate -->
         <rect x="820" y="420" width="250" height="80" rx="6" fill="#0f172a" stroke="#fb7185" stroke-width="1.5"/>
         <text x="945" y="440" fill="white" font-size="10" font-weight="600" text-anchor="middle">ConsentGate</text>
-        <text x="945" y="457" fill="#94a3b8" font-size="7" text-anchor="middle">HIPAA 164.508 / GDPR Art.6</text>
+        <text x="945" y="457" fill="#94a3b8" font-size="7" text-anchor="middle">purpose-based consent policy</text>
         <text x="945" y="470" fill="#94a3b8" font-size="7" text-anchor="middle">check() / grant() / revoke()</text>
         <text x="945" y="483" fill="#94a3b8" font-size="7" text-anchor="middle">ConsentRecord + TTL + purpose consistency</text>
         <text x="945" y="496" fill="#fb7185" font-size="7" text-anchor="middle">No declared purpose &#8594; deny</text>
@@ -215,8 +215,8 @@
         <!-- AggregateGuard -->
         <rect x="530" y="430" width="270" height="60" rx="6" fill="#0f172a" stroke="#fb7185" stroke-width="1"/>
         <text x="665" y="448" fill="#fb7185" font-size="9" font-weight="600" text-anchor="middle">SessionAggregateGuard</text>
-        <text x="665" y="463" fill="#94a3b8" font-size="7" text-anchor="middle">Aggregate: phi_rows(25/50) emails(20/40)</text>
-        <text x="665" y="476" fill="#94a3b8" font-size="7" text-anchor="middle">prescriptions(15/30) net_bytes(50/100MB)</text>
+        <text x="665" y="463" fill="#94a3b8" font-size="7" text-anchor="middle">Aggregate counters + thresholds</text>
+        <text x="665" y="476" fill="#94a3b8" font-size="7" text-anchor="middle">defined by workspace security policy</text>
 
         <!-- EnvStrip / Crypto row -->
         <rect x="30" y="640" width="240" height="70" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1"/>
@@ -299,8 +299,8 @@
         </div>
         <ul>
           <li>&#8226; 4-step scan: preprocess &#8594; regex &#8594; k-anon &#8594; byte ratio</li>
-          <li>&#8226; k-anonymity: &#8805;30 PHI rows &#8594; BLOCK</li>
-          <li>&#8226; PHI byte ratio: &#8805;30% outbound &#8594; BLOCK</li>
+          <li>&#8226; k-anonymity: &#8805;30 sensitive rows &#8594; BLOCK</li>
+          <li>&#8226; sensitive byte ratio: &#8805;30% outbound &#8594; BLOCK</li>
         </ul>
       </div>
     </div>

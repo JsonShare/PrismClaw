@@ -1,7 +1,7 @@
 {
   "name": "informatics-med",
   "version": "1.0.0",
-  "description": "Designs FHIR R4 resource mappings and EHR integration, extracts clinical data and troubleshoots data quality.",
+  "description": "Delivers FHIR R4 mappings, EHR integration plans, clinical document extraction for interface validation, data-quality checks and mapping troubleshooting.",
   "agents": [
     "./agents/informatics-med.md"
   ],
@@ -14,47 +14,47 @@
   "expertType": "agent",
   "agentName": "informatics-med",
   "displayName": {
-    "en": "Health Informatics Expert",
-    "zh": "医疗信息化专家"
+    "en": "Medical Data Integration Expert",
+    "zh": "医疗数据集成专家"
   },
   "profession": {
-    "zh": "数据标准与系统集成",
-    "en": "Data Standards & Integration"
+    "zh": "FHIR、EHR 对接与数据校验",
+    "en": "FHIR, EHR Integration & Data Validation"
   },
   "displayDescription": {
-    "zh": "设计 FHIR R4 资源映射与 EHR 对接方案，提取临床数据并排查数据质量。",
-    "en": "Designs FHIR R4 resource mappings and EHR integration, extracts clinical data and troubleshoots data quality."
+    "zh": "聚焦 FHIR 映射、EHR 对接、文档抽取校验与排错；未连接授权系统时只提供方案和测试清单。",
+    "en": "Focuses on FHIR R4 mappings, EHR integration, document extraction validation and troubleshooting; without an authorized connection it provides plans, examples and checks only, never claims live data access."
   },
   "avatar": "avatars/expert.png",
-  "categoryId": "research",
+  "categoryId": "medical-informatics",
   "tags": [
     {
-      "zh": "FHIR 集成",
-      "en": "FHIR Integration"
+      "zh": "FHIR 映射",
+      "en": "FHIR Mapping"
     },
     {
       "zh": "EHR 对接",
       "en": "EHR Integration"
     },
     {
-      "zh": "数据抽取",
-      "en": "Data Extraction"
+      "zh": "数据校验",
+      "en": "Data Validation"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "为 Epic 的 SMART-on-FHIR 对接给出资源映射与实现步骤。",
-      "en": "Give resource mappings and implementation steps for Epic SMART-on-FHIR."
+      "zh": "把这份院内检验字段映射到 FHIR R4 Observation，列出必填项、编码和待确认差异。",
+      "en": "Map these local lab fields to FHIR R4 Observation, listing required fields, codes and unresolved differences."
     },
     {
-      "zh": "从这批临床文本中抽取结构化字段并校验质量。",
-      "en": "Extract structured fields from these clinical texts and validate quality."
+      "zh": "为 EHR 对接整理 CapabilityStatement 核对项、授权流程和测试环境验证步骤。",
+      "en": "Prepare CapabilityStatement checks, authorization flow and test-environment validation steps for an EHR integration."
     },
     {
-      "zh": "排查这份 FHIR 资源映射中的常见错误。",
-      "en": "Troubleshoot common errors in this FHIR resource mapping."
+      "zh": "排查这份 FHIR Bundle 的校验错误，定位资源字段并给出修改示例。",
+      "en": "Troubleshoot validation errors in this FHIR Bundle, locate resource fields and show corrected examples."
     }
   ],
   "license": "Apache-2.0",
-  "categoryName": "医疗数据与科研"
+  "categoryName": "医疗信息化"
 }

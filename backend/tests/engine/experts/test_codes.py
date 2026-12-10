@@ -12,14 +12,13 @@ def test_expert_error_codes_match_spec_without_duplicates() -> None:
         "EXPERT_PROMPT_TOO_LONG",
         "SKILL_SELECTION_LIMIT",
         "SKILL_TOOL_UNRESOLVED",
+        "EXTERNAL_SKILLS_CONFLICT",
         "TEAM_REGISTRY_UNAVAILABLE",
-        "EXPERT_FORBIDDEN",
         "MANIFEST_AGENT_TOOLS_FORBIDDEN",
         "MANIFEST_AGENT_TOO_LONG",
         "MANIFEST_INVALID",
         "MANIFEST_EXPERT_DEPENDS_ON_EXPERT",
         "MANIFEST_EXPERT_HAS_HOOKS_OR_MCP",
-        "BUILTIN_REGISTRY_LOAD_FAILED",
         "MODULE_DISABLED",
         "STATE_UNKNOWN_MODULE",
         "STATE_KIND_MISMATCH",
@@ -27,9 +26,9 @@ def test_expert_error_codes_match_spec_without_duplicates() -> None:
     }
 
     members = ExpertErrorCode.__members__
-    assert len(members) == 21
+    assert len(members) == 20
     assert set(members) == expected
-    assert len(set(members.values())) == 21
+    assert len(set(members.values())) == 20
     assert all(code.value == name for name, code in members.items())
 
     # 枚举是唯一事实源，不允许再沉淀同名的模块级字符串常量

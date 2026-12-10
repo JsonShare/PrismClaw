@@ -10,7 +10,7 @@ import {
 import { FolderIcon, UploadIcon } from '../icons/SystemIcons'
 import { PrimaryButton } from '../ui/PrimaryButton'
 import { HairlineDivider } from '../ui/HairlineDivider'
-import type { Workspace } from '../../types'
+import { DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, type Workspace } from '../../types'
 
 interface ServerWorkspaceManagerProps {
   workspaceId?: string
@@ -106,7 +106,7 @@ function WorkspaceMenuItem({
         title={title}
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
       >
-        <span className="shrink-0">{icon}</span>
+        <span className="flex shrink-0 items-center justify-center">{icon}</span>
         <span
           className={`min-w-0 flex-1 truncate text-[length:var(--fs-sm)] ${
             isActive
@@ -169,7 +169,10 @@ export default function ServerWorkspaceManager({
     () => workspaces.find((w) => w.id === workspaceId),
     [workspaces, workspaceId],
   )
-  const displayName = currentWorkspace?.name || (workspaceId && workspaceId !== 'default' ? workspaceId : '默认工作区')
+  // 默认工作区是内置项：即使外部数据带回了 name='default' 也不显示原始 id
+  const displayName = workspaceId === DEFAULT_WORKSPACE_ID
+    ? DEFAULT_WORKSPACE_NAME
+    : (currentWorkspace?.name || workspaceId || DEFAULT_WORKSPACE_NAME)
 
   useEffect(() => {
     if (!open) return
@@ -270,7 +273,7 @@ export default function ServerWorkspaceManager({
     void onUploadFiles?.(files)
   }, [closeAll, onUploadFiles])
 
-  const nonDefaultWorkspaces = workspaces.filter((w) => w.id !== 'default')
+  const nonDefaultWorkspaces = workspaces.filter((w) => w.id !== DEFAULT_WORKSPACE_ID)
 
   return (
     <div ref={wrapperRef} className="relative inline-flex">
@@ -299,12 +302,12 @@ export default function ServerWorkspaceManager({
               <div className="space-y-0.5">
                 {/* 默认工作区 */}
                 <WorkspaceMenuItem
-                  name="默认工作区"
+                  name={DEFAULT_WORKSPACE_NAME}
                   icon={<FolderIcon size={16} className="text-[var(--c-text-secondary)]/70" />}
-                  isActive={workspaceId === 'default'}
+                  isActive={workspaceId === DEFAULT_WORKSPACE_ID}
                   showSync={!!onUploadFiles}
-                  onSelect={() => handleSelect('default')}
-                  onSync={() => handleSync('default')}
+                  onSelect={() => handleSelect(DEFAULT_WORKSPACE_ID)}
+                  onSync={() => handleSync(DEFAULT_WORKSPACE_ID)}
                 />
                 {/* 其他工作区 */}
                 {nonDefaultWorkspaces.map((w) => (

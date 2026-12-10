@@ -19,6 +19,9 @@ class AgentManifest(BaseModel):
 
     preload_skills: list[str] = Field(default_factory=list, alias="skills")
 
+    # 灰度开关：成员使用 submit_handoff 提交阶段结果；不开启时沿用旧最终 envelope。
+    handoff_submission_enabled: bool = Field(default=False, alias="handoffSubmission")
+
     system_prompt: str = ""
 
     @field_validator("name")

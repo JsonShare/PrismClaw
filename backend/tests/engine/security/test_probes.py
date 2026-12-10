@@ -16,7 +16,10 @@ def _write(root: Path, relative: str, content: str = "x") -> None:
 
 
 def _task_spec(goal: str) -> TaskSpec:
-    return TaskSpec(task_id="t1", session_id="s1", goal=goal)
+    return TaskSpec(
+        task_id="t1", session_id="s1", goal=goal,
+        attachment_refs=[], designated_skills=[], delivery_contracts=[],
+    )
 
 
 def _signal_codes(result) -> list[str]:
@@ -83,6 +86,64 @@ def test_path_extraction_ignores_urls_and_versions() -> None:
     assert _extract_workspace_paths("见 https://github.com/a/b/blob/main/README.md") == []
     assert _extract_workspace_paths("版本 v1.2.3 与 Python 3.11") == []
     assert _extract_workspace_paths("调用 os.path.join") == []
+
+
+def test_workspace_paths_remain_security_mentions_not_completion_targets() -> None:
+    from prismclaw.engine.security.gate.probes import _extract_workspace_paths
+
+    message = (
+        "请读取 inbox/report.md，生成 outbox/summary.html，"
+        "然后运行 check_output.py 校验；最后修改 src/app.ts。"
+    )
+
+    assert _extract_workspace_paths(message) == [
+        "inbox/report.md",
+        "outbox/summary.html",
+        "check_output.py",
+        "src/app.ts",
+    ]
+
+
+async def test_initial_task_spec_persists_preflight_without_guessing_outputs(
+    tmp_path: Path,
+) -> None:
+    from prismclaw.engine.security.gate.governance import build_initial_task_spec
+    from prismclaw.schema.agent.session import SessionHeader
+    from prismclaw.schema.session.types import SessionTree
+
+    tree = SessionTree(
+        header=SessionHeader(id="session-1", workspace_id="default", agent_id="agent-1")
+    )
+    message = (
+        "生成 outbox/report.html，然后运行 check_output.py；"
+        "读取 inbox/input.md 但不要修改它。"
+    )
+
+    spec = await build_initial_task_spec(
+        session_id="session-1",
+        user_message=message,
+        tree=tree,
+        workspace_path=tmp_path,
+    )
+
+    assert spec.preflight_probe is not None
+    assert "check_output.py" in spec.preflight_probe.mentioned_paths
+    assert "inbox/input.md" in spec.preflight_probe.mentioned_paths
+    restored = TaskSpec.model_validate(spec.model_dump(mode="json"))
+    assert restored.preflight_probe == spec.preflight_probe
+
+
+def test_task_spec_source_user_entry_survives_serialization() -> None:
+    spec = _task_spec("生成讨论单").model_copy(
+        update={"source_user_entry_id": "user-entry-1"}
+    )
+
+    restored = TaskSpec.model_validate(spec.model_dump(mode="json"))
+
+    assert restored.source_user_entry_id == "user-entry-1"
+    legacy_payload = spec.model_dump(mode="json")
+    legacy_payload.pop("source_user_entry_id")
+    assert TaskSpec.model_validate(legacy_payload).source_user_entry_id == ""
 
 
 def test_preflight_without_workspace(tmp_path: Path) -> None:

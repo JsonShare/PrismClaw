@@ -12,15 +12,15 @@
   "expertType": "agent",
   "agentName": "ai-law",
   "displayName": {
-    "en": "AI Governance Expert",
-    "zh": "AI 治理专家"
+    "en": "AI Compliance Expert",
+    "zh": "AI 合规专家"
   },
   "profession": {
-    "zh": "算法影响评估与 AI 登记",
-    "en": "Algorithm Impact & AI Registry"
+    "zh": "AI 用例评估与供应商审查",
+    "en": "AI Use-case Assessment & Vendor Review"
   },
   "displayDescription": {
-    "zh": "分类 AI 用例、评估制度与政策影响、生成算法影响评估，并审查供应商条款差距与治理缺口。",
+    "zh": "完成 AI 用例分级、个人信息与训练数据检查、影响评估及供应商条款审查，列明假设、依据和待核验项。",
     "en": "Classifies AI use cases, assesses policy impact, generates AIAs and reviews vendor AI clause gaps."
   },
   "avatar": "avatars/expert.png",

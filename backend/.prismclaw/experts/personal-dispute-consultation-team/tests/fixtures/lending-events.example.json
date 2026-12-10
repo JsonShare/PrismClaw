@@ -1,0 +1,34 @@
+{
+  "currency": "CNY",
+  "valuation_date": "2026-12-08",
+  "annual_rate": "0.06",
+  "day_count": 365,
+  "include_start": true,
+  "include_end": false,
+  "allocation": "interest_first",
+  "rounding": {
+    "money_quantum": "0.01",
+    "mode": "ROUND_HALF_UP",
+    "interest_scope": "per_segment"
+  },
+  "events": [
+    {
+      "date": "2025-01-10",
+      "type": "disbursement",
+      "amount": "100000.00",
+      "note": "示例：实际转账交付待凭证核实"
+    },
+    {
+      "date": "2025-07-10",
+      "type": "repayment",
+      "amount": "6000.00",
+      "note": "示例：先息后本只是显式算术分支，不是法律抵充结论"
+    },
+    {
+      "date": "2026-02-10",
+      "type": "repayment",
+      "amount": "10000.00",
+      "note": "示例：不得据此推定双方约定或案件事实"
+    }
+  ]
+}

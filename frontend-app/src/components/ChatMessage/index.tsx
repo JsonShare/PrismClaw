@@ -165,6 +165,29 @@ export function ChatMessage({
     )
   }
 
+  if (message.role === 'system') {
+    const text = contentToText(message.content)
+    if (message.id.startsWith('delivery_failure:')) {
+      return (
+        <View
+          className='msg msg-ai'
+          data-delivery-decision-id={message.id.slice('delivery_failure:'.length)}
+        >
+          <View className='msg-main'>
+            <View className='msg-error msg-delivery-error'>
+              <Text>{text}</Text>
+            </View>
+          </View>
+        </View>
+      )
+    }
+    return (
+      <View className='msg-system'>
+        <Text>{text}</Text>
+      </View>
+    )
+  }
+
   if (message.role === 'error') {
     return (
       <View className='msg msg-ai'>
@@ -218,6 +241,14 @@ export function ChatMessage({
         {message.metadata?.interrupted ? (
           <View className='msg-stopped'>
             <Text>已中断</Text>
+          </View>
+        ) : null}
+        {message.metadata?.deliveryError ? (
+          <View
+            className='msg-error msg-delivery-error'
+            data-delivery-decision-id={message.metadata.deliveryError.decisionId}
+          >
+            <Text>{message.metadata.deliveryError.message}</Text>
           </View>
         ) : null}
         {outputFiles.length > 0 ? (

@@ -88,7 +88,7 @@ async def guard_dispatch(
             caller=caller,
             reason="the team lead cannot spawn itself",
         )
-    if entry is None or entry.name != agent_name:
+    if entry is None or entry.name.rsplit(":", 1)[-1] != agent_name:
         raise TeamGuardError(
             TeamErrorCode.TEAM_MEMBER_UNKNOWN,
             team_name=team_name,
@@ -96,7 +96,7 @@ async def guard_dispatch(
             caller=caller,
             reason="agent_name must exactly match a team member ID",
         )
-    if (
+    if not getattr(entry, "trusted_internal", False) and (
         entry.expert_name != registration.expert_package
         or agent_name not in registration.members
     ):

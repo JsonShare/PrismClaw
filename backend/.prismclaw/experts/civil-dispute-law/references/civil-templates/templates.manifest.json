@@ -1,0 +1,616 @@
+{
+  "schema_version": "1",
+  "generator": "scripts/build_template_catalog.py",
+  "package": "civil-dispute-law",
+  "template_count": 39,
+  "markdown_count": 39,
+  "docx_count": 30,
+  "groups": [
+    {
+      "id": "01-民间借贷",
+      "name": "01-民间借贷",
+      "template_count": 9,
+      "description": "借贷合意、交付流水、担保、还款对账、催告、借贷起诉与支付令。"
+    },
+    {
+      "id": "02-侵权损害",
+      "name": "02-侵权损害",
+      "template_count": 3,
+      "description": "普通人身/财产损害、赔偿清单、侵权起诉状和损失计算。"
+    },
+    {
+      "id": "03-物权与相邻共有",
+      "name": "03-物权与相邻共有",
+      "template_count": 3,
+      "description": "返还原物、排除妨害、相邻关系、占有、共有事实与协商履行。"
+    },
+    {
+      "id": "04-消费争议",
+      "name": "04-消费争议",
+      "template_count": 6,
+      "description": "消费协商投诉、起诉、退货退款及惩罚性赔偿审查。"
+    },
+    {
+      "id": "05-通用程序",
+      "name": "05-通用程序",
+      "template_count": 18,
+      "description": "民事起诉/答辩/上诉、证据、鉴定、管辖、保全、调解确认与执行。"
+    }
+  ],
+  "files": [
+    {
+      "path": "01-民间借贷/保证合同（连带责任保证）.md",
+      "source": "01-民间借贷/保证合同（连带责任保证）.md",
+      "sha256": "b28f9503f767093f6e23ede8b187d6724b23627bcc689a23b9b54ac5881af0e3",
+      "category": "01-民间借贷",
+      "title": "保证合同（连带责任保证）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/保证合同（连带责任保证）.docx"
+    },
+    {
+      "path": "01-民间借贷/借据（借条）.md",
+      "source": "01-民间借贷/借据（借条）.md",
+      "sha256": "b44501acf7e12689f28a1d710a74ae09ebaf2f85d0568e41c302b349428eb518",
+      "category": "01-民间借贷",
+      "title": "借据（借条）",
+      "doc_type": "商事合同",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/借据（借条）.docx"
+    },
+    {
+      "path": "01-民间借贷/借款合同（企业·民间借贷）.md",
+      "source": "01-民间借贷/借款合同（企业·民间借贷）.md",
+      "sha256": "0c080cd8704a59810eca914acd818997fdd31586ef92c9b729752d80d5273745",
+      "category": "01-民间借贷",
+      "title": "借款合同（企业/民间借贷）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/借款合同（企业·民间借贷）.docx"
+    },
+    {
+      "path": "01-民间借贷/催告函（催款函）.md",
+      "source": "01-民间借贷/催告函（催款函）.md",
+      "sha256": "c66710d7684bac2c7ba19978c3dd7a60c3918673deb9f622125850610038da5f",
+      "category": "01-民间借贷",
+      "title": "催告函（催款函）",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/催告函（催款函）.docx"
+    },
+    {
+      "path": "01-民间借贷/抵押合同（不动产·动产）.md",
+      "source": "01-民间借贷/抵押合同（不动产·动产）.md",
+      "sha256": "51dfa705910702c9fbd3680c364bd0bcf9d215dd70e32192446148d9aaee38fe",
+      "category": "01-民间借贷",
+      "title": "抵押合同（不动产/动产）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/抵押合同（不动产·动产）.docx"
+    },
+    {
+      "path": "01-民间借贷/支付令申请书.md",
+      "source": "01-民间借贷/支付令申请书.md",
+      "sha256": "a2ba5074f5386df5c692836b6f4354b0cce42d6f0143e3d89151c4b514da1d72",
+      "category": "01-民间借贷",
+      "title": "支付令申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/支付令申请书.docx"
+    },
+    {
+      "path": "01-民间借贷/民间借贷利息与还款抵扣计算表.md",
+      "source": "01-民间借贷/民间借贷利息与还款抵扣计算表.md",
+      "sha256": "7c1a7efa2382b665c293e08c9b205241e4002595acb6fd3e6152daada856df2d",
+      "category": "01-民间借贷",
+      "title": "民间借贷利息与还款抵扣计算表",
+      "doc_type": "计算表",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "01-民间借贷/民间借贷纠纷起诉状（要素式）.md",
+      "source": "01-民间借贷/民间借贷纠纷起诉状（要素式）.md",
+      "sha256": "386d80c35579c69b3fde87802cbf2d4c9f7accf043c8aac4b724540ac3a91a18",
+      "category": "01-民间借贷",
+      "title": "民间借贷纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/民间借贷纠纷起诉状（要素式）.docx"
+    },
+    {
+      "path": "01-民间借贷/还款协议（债务确认与分期）.md",
+      "source": "01-民间借贷/还款协议（债务确认与分期）.md",
+      "sha256": "170fe6753464ed8734e8da0a9d5221888ebf5b10f12c7e9feb9330eb1ad0b4bb",
+      "category": "01-民间借贷",
+      "title": "还款协议（债务确认与分期）",
+      "doc_type": "协议",
+      "source_corpus": "法律文书模板",
+      "docx": "01-民间借贷/还款协议（债务确认与分期）.docx"
+    },
+    {
+      "path": "02-侵权损害/人身损害赔偿清单.md",
+      "source": "02-侵权损害/人身损害赔偿清单.md",
+      "sha256": "de8155128186627e417168c2b1322592db2fdf3967a3c844c69724f7bc764135",
+      "category": "02-侵权损害",
+      "title": "人身损害赔偿清单",
+      "doc_type": "清单",
+      "source_corpus": "legal-docs-cn-master",
+      "docx": "02-侵权损害/人身损害赔偿清单.docx"
+    },
+    {
+      "path": "02-侵权损害/侵权损害赔偿起诉状（要素式）.md",
+      "source": "02-侵权损害/侵权损害赔偿起诉状（要素式）.md",
+      "sha256": "27b71c9566ae033e4a2807998a0d7decd6bac79c0b92dbc2461f3d4315c7ee59",
+      "category": "02-侵权损害",
+      "title": "侵权损害赔偿起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "02-侵权损害/财产损失与赔偿计算表.md",
+      "source": "02-侵权损害/财产损失与赔偿计算表.md",
+      "sha256": "8bbe45c6ee4a34886c9945f36c4dd8af3626388f5a0e481964a6078f6b11cd31",
+      "category": "02-侵权损害",
+      "title": "财产损失与赔偿计算表",
+      "doc_type": "计算表",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "03-物权与相邻共有/排除妨害及协商履行确认书.md",
+      "source": "03-物权与相邻共有/排除妨害及协商履行确认书.md",
+      "sha256": "597b9670873ef546214240da4893e131ec78bf0f93dd348e07e3c56bf6e88ae5",
+      "category": "03-物权与相邻共有",
+      "title": "排除妨害及协商履行确认书",
+      "doc_type": "协议",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "03-物权与相邻共有/物权保护纠纷起诉状（要素式）.md",
+      "source": "03-物权与相邻共有/物权保护纠纷起诉状（要素式）.md",
+      "sha256": "8a6fcc198097f0df70e727e2e62263b414e8b1f5f2c9472ef393d61c34d29d83",
+      "category": "03-物权与相邻共有",
+      "title": "物权保护纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "03-物权与相邻共有/相邻关系及共有事实清单.md",
+      "source": "03-物权与相邻共有/相邻关系及共有事实清单.md",
+      "sha256": "c159e01415b4e2aa39a9693e596697f164dac44469d6af92688975a98f79d4d7",
+      "category": "03-物权与相邻共有",
+      "title": "相邻关系及共有事实清单",
+      "doc_type": "事实清单",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "04-消费争议/买卖合同.md",
+      "source": "04-消费争议/买卖合同.md",
+      "sha256": "f82b2622b410beef68be6d777b4eec4590e21f9309e9d2ff2f51c82b1c330646",
+      "category": "04-消费争议",
+      "title": "买卖合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master",
+      "docx": "04-消费争议/买卖合同.docx"
+    },
+    {
+      "path": "04-消费争议/买卖合同纠纷起诉状（要素式）.md",
+      "source": "04-消费争议/买卖合同纠纷起诉状（要素式）.md",
+      "sha256": "8097142e7ebf6e722ecc454b5aca3e967beef6ef136293b6d9ffbced990ea38e",
+      "category": "04-消费争议",
+      "title": "买卖合同纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板",
+      "docx": "04-消费争议/买卖合同纠纷起诉状（要素式）.docx"
+    },
+    {
+      "path": "04-消费争议/消费争议起诉状（要素式）.md",
+      "source": "04-消费争议/消费争议起诉状（要素式）.md",
+      "sha256": "33d608e9251ebe12d9d92d1584e814e5cd5608163d4127c3c8e05a1866e02652",
+      "category": "04-消费争议",
+      "title": "消费争议起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "04-消费争议/消费投诉与协商函.md",
+      "source": "04-消费争议/消费投诉与协商函.md",
+      "sha256": "b86bb6971f49b85981de3dab9b70d8ab7e90e07575074f7a102c3630135c203a",
+      "category": "04-消费争议",
+      "title": "消费投诉与协商函",
+      "doc_type": "函件",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "04-消费争议/解除合同通知函.md",
+      "source": "04-消费争议/解除合同通知函.md",
+      "sha256": "fc8b81161769fded087418292ceffec2540f5803e3d69fbb26a284170c58663c",
+      "category": "04-消费争议",
+      "title": "解除合同通知函",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板",
+      "docx": "04-消费争议/解除合同通知函.docx"
+    },
+    {
+      "path": "04-消费争议/退货退款及赔偿计算表.md",
+      "source": "04-消费争议/退货退款及赔偿计算表.md",
+      "sha256": "259a1e52f58d0e47b6f8832570b34bd97949ed73b2136ac0a80738cd430fd25f",
+      "category": "04-消费争议",
+      "title": "退货退款及赔偿计算表",
+      "doc_type": "计算表",
+      "source_corpus": "本包补写",
+      "docx": null
+    },
+    {
+      "path": "05-通用程序/先予执行申请书.md",
+      "source": "05-通用程序/先予执行申请书.md",
+      "sha256": "1818701fcc1b8fe6b8f3ae642a2dcd96d96631dd994a1623163f7baf97a73dbb",
+      "category": "05-通用程序",
+      "title": "先予执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/先予执行申请书.docx"
+    },
+    {
+      "path": "05-通用程序/司法确认调解协议申请书.md",
+      "source": "05-通用程序/司法确认调解协议申请书.md",
+      "sha256": "33b03ae4408b6c690b54d5e85e6d06946bb5fe40c623b41dbb29a8809dc74482",
+      "category": "05-通用程序",
+      "title": "司法确认调解协议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/司法确认调解协议申请书.docx"
+    },
+    {
+      "path": "05-通用程序/司法鉴定申请书.md",
+      "source": "05-通用程序/司法鉴定申请书.md",
+      "sha256": "bf20c15c3568465be941a71acb2ba3ca329203016d3e7077b6dca83684b72821",
+      "category": "05-通用程序",
+      "title": "司法鉴定申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/司法鉴定申请书.docx"
+    },
+    {
+      "path": "05-通用程序/延期举证申请书.md",
+      "source": "05-通用程序/延期举证申请书.md",
+      "sha256": "d13622f045ed58b1b4859f7dd072f08bf77b344f1dc88fb48108643bf5ef5fef",
+      "category": "05-通用程序",
+      "title": "延期举证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全",
+      "docx": "05-通用程序/延期举证申请书.docx"
+    },
+    {
+      "path": "05-通用程序/强制执行申请书.md",
+      "source": "05-通用程序/强制执行申请书.md",
+      "sha256": "9c19fe4184df0ccd655d830c20aca985f10df2d1446e66d711c2380d72a47938",
+      "category": "05-通用程序",
+      "title": "强制执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/强制执行申请书.docx"
+    },
+    {
+      "path": "05-通用程序/恢复执行申请书.md",
+      "source": "05-通用程序/恢复执行申请书.md",
+      "sha256": "a9caf6d7637a4550ad00ecf5cef7d31c5aa19db19808214d49b633740cab72b7",
+      "category": "05-通用程序",
+      "title": "恢复执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master",
+      "docx": "05-通用程序/恢复执行申请书.docx"
+    },
+    {
+      "path": "05-通用程序/撤诉申请书.md",
+      "source": "05-通用程序/撤诉申请书.md",
+      "sha256": "90bcea49a93e0929f5274e4450401e117512305ed574569902cd438d40162bcb",
+      "category": "05-通用程序",
+      "title": "撤诉申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/撤诉申请书.docx"
+    },
+    {
+      "path": "05-通用程序/民事上诉状.md",
+      "source": "05-通用程序/民事上诉状.md",
+      "sha256": "f2ac149b78a1293df5b499d829b1e0fff74afd8c6f76462be709d3352a925d93",
+      "category": "05-通用程序",
+      "title": "民事上诉状",
+      "doc_type": "上诉状",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/民事上诉状.docx"
+    },
+    {
+      "path": "05-通用程序/民事答辩状.md",
+      "source": "05-通用程序/民事答辩状.md",
+      "sha256": "75b8e05df30efad10d92b259f201e002a4d45412f1cb74b3be4f0817b1614bda",
+      "category": "05-通用程序",
+      "title": "民事答辩状",
+      "doc_type": "答辩状",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/民事答辩状.docx"
+    },
+    {
+      "path": "05-通用程序/民事起诉状.md",
+      "source": "05-通用程序/民事起诉状.md",
+      "sha256": "5ac006a358820baeb5a36e85f85b4ffbe8423894d6aefff5cd39acbd6e93a486",
+      "category": "05-通用程序",
+      "title": "民事起诉状",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/民事起诉状.docx"
+    },
+    {
+      "path": "05-通用程序/管辖权异议申请书.md",
+      "source": "05-通用程序/管辖权异议申请书.md",
+      "sha256": "c099c77e3f5ed28367075408077dec03907084bfb3a20f41223849aa3f43e1b8",
+      "category": "05-通用程序",
+      "title": "管辖权异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全",
+      "docx": "05-通用程序/管辖权异议申请书.docx"
+    },
+    {
+      "path": "05-通用程序/缓交（减交、免交）诉讼费申请书.md",
+      "source": "05-通用程序/缓交（减交、免交）诉讼费申请书.md",
+      "sha256": "de03c4ee47802a4dc0c6bc6585eacaffda9d5071130675e4d886eaad9d056ca1",
+      "category": "05-通用程序",
+      "title": "缓交（减交、免交）诉讼费申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/缓交（减交、免交）诉讼费申请书.docx"
+    },
+    {
+      "path": "05-通用程序/证据清单.md",
+      "source": "05-通用程序/证据清单.md",
+      "sha256": "0249e077a1bbf4b90e70913e7f4b7752a3e090ec86a36c0c10dc21c5803afd4c",
+      "category": "05-通用程序",
+      "title": "证据清单",
+      "doc_type": "证据清单",
+      "source_corpus": "自编补全",
+      "docx": "05-通用程序/证据清单.docx"
+    },
+    {
+      "path": "05-通用程序/证据目录.md",
+      "source": "05-通用程序/证据目录.md",
+      "sha256": "284656ba7bd67d055f24fe199a00e7ed546e14f35580038bfbc551d57b002bb2",
+      "category": "05-通用程序",
+      "title": "证据目录",
+      "doc_type": "证据材料",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/证据目录.docx"
+    },
+    {
+      "path": "05-通用程序/诉中证据保全申请书.md",
+      "source": "05-通用程序/诉中证据保全申请书.md",
+      "sha256": "4ba069818078e03c549c774bb30a3e467e13dd88f280065242c7295e5996bf1a",
+      "category": "05-通用程序",
+      "title": "诉中证据保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全",
+      "docx": "05-通用程序/诉中证据保全申请书.docx"
+    },
+    {
+      "path": "05-通用程序/诉中财产保全申请书.md",
+      "source": "05-通用程序/诉中财产保全申请书.md",
+      "sha256": "67c49ea12babfd66eb8d86794c3295bbe1790311ce03d10d64525f4df56eda83",
+      "category": "05-通用程序",
+      "title": "诉中财产保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全",
+      "docx": "05-通用程序/诉中财产保全申请书.docx"
+    },
+    {
+      "path": "05-通用程序/诉前财产保全申请书.md",
+      "source": "05-通用程序/诉前财产保全申请书.md",
+      "sha256": "3a57949af74d23633b94765164a90a6af5e2d10e26aaeac2034c239c655539df",
+      "category": "05-通用程序",
+      "title": "诉前财产保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/诉前财产保全申请书.docx"
+    },
+    {
+      "path": "05-通用程序/调查取证申请书.md",
+      "source": "05-通用程序/调查取证申请书.md",
+      "sha256": "4cf00c126ea3711ce2955a88df9163bfe3fcf89f209830ced1403ae739974eb3",
+      "category": "05-通用程序",
+      "title": "调查取证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板",
+      "docx": "05-通用程序/调查取证申请书.docx"
+    }
+  ],
+  "docx_files": [
+    {
+      "path": "01-民间借贷/保证合同（连带责任保证）.docx",
+      "markdown": "01-民间借贷/保证合同（连带责任保证）.md",
+      "category": "01-民间借贷",
+      "sha256": "b1d04bc4930cfffd99d0310368bafd96921c996d26d11b4acad4e2556a323e28"
+    },
+    {
+      "path": "01-民间借贷/借据（借条）.docx",
+      "markdown": "01-民间借贷/借据（借条）.md",
+      "category": "01-民间借贷",
+      "sha256": "7d00acc5382412484b9cdf8892c2da79de2dc21d671d5215b1ae86994a313df8"
+    },
+    {
+      "path": "01-民间借贷/借款合同（企业·民间借贷）.docx",
+      "markdown": "01-民间借贷/借款合同（企业·民间借贷）.md",
+      "category": "01-民间借贷",
+      "sha256": "cd26ab76f6611295dfe093f675cb8ed1ac7b26217474213e4e0241508a409865"
+    },
+    {
+      "path": "01-民间借贷/催告函（催款函）.docx",
+      "markdown": "01-民间借贷/催告函（催款函）.md",
+      "category": "01-民间借贷",
+      "sha256": "b1a73efc160405f046ba32b7a2d3ce270654332d908308f73e97c7762f48f413"
+    },
+    {
+      "path": "01-民间借贷/抵押合同（不动产·动产）.docx",
+      "markdown": "01-民间借贷/抵押合同（不动产·动产）.md",
+      "category": "01-民间借贷",
+      "sha256": "cdba56ddbb0bdfe1e1c8c2a015c41a618d1e96e40dc9ee46db43d675b6a1f51e"
+    },
+    {
+      "path": "01-民间借贷/支付令申请书.docx",
+      "markdown": "01-民间借贷/支付令申请书.md",
+      "category": "01-民间借贷",
+      "sha256": "fa02699f5c9867e5c3d3a5d0262c9f9b3d2dd1df26f702ce57cd6b63a1db0120"
+    },
+    {
+      "path": "01-民间借贷/民间借贷纠纷起诉状（要素式）.docx",
+      "markdown": "01-民间借贷/民间借贷纠纷起诉状（要素式）.md",
+      "category": "01-民间借贷",
+      "sha256": "340e58fcc319a08117866de30c03b9770fb108c13c2b9a09588f353ab73cce1c"
+    },
+    {
+      "path": "01-民间借贷/还款协议（债务确认与分期）.docx",
+      "markdown": "01-民间借贷/还款协议（债务确认与分期）.md",
+      "category": "01-民间借贷",
+      "sha256": "bebd8e2101b934575199fe9729b57c6908aef2c876b771c85c9f7a6c48d5dd9c"
+    },
+    {
+      "path": "02-侵权损害/人身损害赔偿清单.docx",
+      "markdown": "02-侵权损害/人身损害赔偿清单.md",
+      "category": "02-侵权损害",
+      "sha256": "769f26761910e08cad3f366728673ca71ba7945aea003ae72ad06610e5e63223"
+    },
+    {
+      "path": "04-消费争议/买卖合同.docx",
+      "markdown": "04-消费争议/买卖合同.md",
+      "category": "04-消费争议",
+      "sha256": "75a159b9d839b5d62d121b24702eb840b2fee0cdaf3d8199025e0b378a7fe28d"
+    },
+    {
+      "path": "04-消费争议/买卖合同纠纷起诉状（要素式）.docx",
+      "markdown": "04-消费争议/买卖合同纠纷起诉状（要素式）.md",
+      "category": "04-消费争议",
+      "sha256": "a55f867bdcedda0699fbafea82422b20f69f72491fda4d1e16b1018abc176309"
+    },
+    {
+      "path": "04-消费争议/解除合同通知函.docx",
+      "markdown": "04-消费争议/解除合同通知函.md",
+      "category": "04-消费争议",
+      "sha256": "47a15843563b7c4a828eb730a46ae39052dbf3f86b943cf8b653a8cb1a3373a9"
+    },
+    {
+      "path": "05-通用程序/先予执行申请书.docx",
+      "markdown": "05-通用程序/先予执行申请书.md",
+      "category": "05-通用程序",
+      "sha256": "f27ccc63886d67397182bd63d4a4b0c248ad6d4ff9272d16cd0b970cf0c4e7a1"
+    },
+    {
+      "path": "05-通用程序/司法确认调解协议申请书.docx",
+      "markdown": "05-通用程序/司法确认调解协议申请书.md",
+      "category": "05-通用程序",
+      "sha256": "9d3e592fd226e90eef1539d64aeed85c2e1201827b8fbc2f1cd6a009868d5540"
+    },
+    {
+      "path": "05-通用程序/司法鉴定申请书.docx",
+      "markdown": "05-通用程序/司法鉴定申请书.md",
+      "category": "05-通用程序",
+      "sha256": "6c49a92ed4c31fafdfbe90aa0f33231d121b5abab8a248563f0956668aade120"
+    },
+    {
+      "path": "05-通用程序/延期举证申请书.docx",
+      "markdown": "05-通用程序/延期举证申请书.md",
+      "category": "05-通用程序",
+      "sha256": "fb57a4bfedd0a013ec95f2c54c16f41a4969aabaebe3e2943554955e34311cb5"
+    },
+    {
+      "path": "05-通用程序/强制执行申请书.docx",
+      "markdown": "05-通用程序/强制执行申请书.md",
+      "category": "05-通用程序",
+      "sha256": "9c032186dacc21c95db17846e5bbb2fff1ac9b3cb533c2dae38c449b7a7058e2"
+    },
+    {
+      "path": "05-通用程序/恢复执行申请书.docx",
+      "markdown": "05-通用程序/恢复执行申请书.md",
+      "category": "05-通用程序",
+      "sha256": "d4d8081ca67bf9a4b67392735987bc53c48c87e783aca3600e7fa1f877c8e08a"
+    },
+    {
+      "path": "05-通用程序/撤诉申请书.docx",
+      "markdown": "05-通用程序/撤诉申请书.md",
+      "category": "05-通用程序",
+      "sha256": "a64d50d1d69718a80c6217430ac0b9811942ccd80eefb8807932093b9c7f9d2e"
+    },
+    {
+      "path": "05-通用程序/民事上诉状.docx",
+      "markdown": "05-通用程序/民事上诉状.md",
+      "category": "05-通用程序",
+      "sha256": "d0a14a9ee0c25b6c22b2564bdbf99a31abeacfac30ec5281a5b56cc9520d178d"
+    },
+    {
+      "path": "05-通用程序/民事答辩状.docx",
+      "markdown": "05-通用程序/民事答辩状.md",
+      "category": "05-通用程序",
+      "sha256": "321252294234f7981cc213d476bbc19b687cc51a0226dbeb8cc20dac90b37007"
+    },
+    {
+      "path": "05-通用程序/民事起诉状.docx",
+      "markdown": "05-通用程序/民事起诉状.md",
+      "category": "05-通用程序",
+      "sha256": "8a4e85518d535df9af93a3fdc945a16ada008a0107d762d89419ad348301bf7c"
+    },
+    {
+      "path": "05-通用程序/管辖权异议申请书.docx",
+      "markdown": "05-通用程序/管辖权异议申请书.md",
+      "category": "05-通用程序",
+      "sha256": "7b3f1c2d1e16f3e99f4e6a1c4f4e2544eb887acc65af9e8a55330ba998c73d7f"
+    },
+    {
+      "path": "05-通用程序/缓交（减交、免交）诉讼费申请书.docx",
+      "markdown": "05-通用程序/缓交（减交、免交）诉讼费申请书.md",
+      "category": "05-通用程序",
+      "sha256": "f311bf171c2f1599154880c944e3df2d0d4f8923a031cf23c5991afc01da4a46"
+    },
+    {
+      "path": "05-通用程序/证据清单.docx",
+      "markdown": "05-通用程序/证据清单.md",
+      "category": "05-通用程序",
+      "sha256": "47ed7947aa390fbfad82db82210e568a83f188c12da213bb07cfc03af78c18fd"
+    },
+    {
+      "path": "05-通用程序/证据目录.docx",
+      "markdown": "05-通用程序/证据目录.md",
+      "category": "05-通用程序",
+      "sha256": "915c3f0d244008785e5682842528292f5bf46993fcf08d6c2ef386f2f7b75c33"
+    },
+    {
+      "path": "05-通用程序/诉中证据保全申请书.docx",
+      "markdown": "05-通用程序/诉中证据保全申请书.md",
+      "category": "05-通用程序",
+      "sha256": "f5be767ee2270bd422fa413bf597c920efa61fd47815ddbe86f6fc22e1d24454"
+    },
+    {
+      "path": "05-通用程序/诉中财产保全申请书.docx",
+      "markdown": "05-通用程序/诉中财产保全申请书.md",
+      "category": "05-通用程序",
+      "sha256": "6a49150f1fcfd113001c961f228ed22fbe3c1df5d8864c56db5041692e29b29f"
+    },
+    {
+      "path": "05-通用程序/诉前财产保全申请书.docx",
+      "markdown": "05-通用程序/诉前财产保全申请书.md",
+      "category": "05-通用程序",
+      "sha256": "8d9606e2e76e959d2d5386852ae39e43b2f703942fbc7dcdf8afd3258ad13b2d"
+    },
+    {
+      "path": "05-通用程序/调查取证申请书.docx",
+      "markdown": "05-通用程序/调查取证申请书.md",
+      "category": "05-通用程序",
+      "sha256": "0cd3bc7ae7f1ebb47715bc65dec0277e5b3d9633fcc59ce037a8082d2b0bf052"
+    }
+  ],
+  "source_note": "复制资产保留原 source_corpus/source_path/source_docx_sha256 作为构建期来源记录；运行时只读取本包文件，不依赖来源目录。新补写模板标记为本包补写、待法律核验。",
+  "review_note": "模板未经逐件现行法核验，不得将来源登记或占位符视为法律意见；正式使用前须核对事实、法条、地方标准和法院要求。"
+}

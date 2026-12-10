@@ -32,6 +32,7 @@ from prismclaw.engine.subagent.core._result_types import SettledSubagentToolSurf
 from prismclaw.engine.subagent.core._subagent_loop_runner import run_subagent_turn_loop
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.content.content_types import TextBlock, ToolResult
+from prismclaw.schema.llm.errors import LLMError, LLMErrorCode
 
 MANIFEST = SimpleNamespace(name="charter")
 
@@ -46,9 +47,11 @@ class MockResponse:
         tool_calls: list | None = None,
         input_tokens: int = 10,
         output_tokens: int = 5,
+        finish_reason: str | None = "stop",
     ):
         self.text = text
         self.tool_calls = tool_calls or []
+        self.finish_reason = finish_reason
         self.usage = SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens)
 
 
@@ -67,6 +70,7 @@ class MockLLM:
                 "system": request.system,
                 "model": model,
                 "n_tools": len(tools or []),
+                "timeout_s": kw.get("timeout"),
             }
         )
         if self._delay_s:
@@ -161,14 +165,14 @@ def _sub_ctx(**kw) -> ToolContext:
     )
 
 
-def _surface(names: tuple[str, ...] = ("noop",)) -> SettledSubagentToolSurface:
+def _surface(names: tuple[str, ...] = ("read",)) -> SettledSubagentToolSurface:
     return SettledSubagentToolSurface(
         visible_tool_names=names,
         callable_tool_names=names,
     )
 
 
-def _tc(call_id: str, name: str = "noop", args: dict | None = None) -> dict:
+def _tc(call_id: str, name: str = "read", args: dict | None = None) -> dict:
     return {
         "id": call_id,
         "type": "function",
@@ -218,7 +222,7 @@ async def test_natural_completion(max_turns: int) -> None:
             MockResponse(text="all done", input_tokens=20, output_tokens=7),
         ]
     )
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     messages = [{"role": "user", "content": "go"}]
 
     outcome, turns, usage = await _run(harness, messages=messages, max_turns=max_turns)
@@ -230,10 +234,108 @@ async def test_natural_completion(max_turns: int) -> None:
     assert [m["role"] for m in messages] == ["user", "assistant", "tool", "assistant"]
     assert messages[1]["tool_calls"] == [_tc("tc1")]
     assert messages[2]["tool_call_id"] == "tc1"
-    assert "[mock noop]" in str(messages[2]["content"])
+    assert "[mock read]" in str(messages[2]["content"])
     assert messages[3]["content"] == "all done"
     # 工具 schema 全程传入
     assert all(c["n_tools"] == 1 for c in llm.calls)
+
+
+@pytest.mark.asyncio
+async def test_enabled_handoff_member_gets_one_delivery_correction_then_fails() -> None:
+    llm = MockLLM(
+        [
+            MockResponse(text="first unsupported final answer"),
+            MockResponse(text="second unsupported final answer"),
+        ]
+    )
+    harness = LoopHarness(
+        llm,
+        MockToolRegistry([MockTool("read"), MockTool("submit_handoff")]),
+    )
+    harness._manifest = SimpleNamespace(  # type: ignore[attr-defined]
+        name="charter",
+        handoff_submission_enabled=True,
+    )
+    ctx = _sub_ctx()
+
+    outcome, turns, _usage = await _run(harness, sub_ctx=ctx, llm=llm)
+
+    assert outcome == "delivery_incomplete"
+    assert turns == 2
+    assert len(llm.calls) == 2
+    correction = llm.calls[1]["messages"][-1]
+    assert correction["role"] == "user"
+    assert correction["content"].startswith(
+        '<system_directive scope="delivery_correction">'
+    )
+    assert "没有任何工具调用" in correction["content"]
+    assert llm.calls[1]["n_tools"] == 2
+
+
+@pytest.mark.asyncio
+async def test_delivery_correction_is_skipped_when_last_turn_is_budget_bound() -> None:
+    llm = MockLLM([MockResponse(text="plain answer without handoff")])
+    harness = LoopHarness(
+        llm,
+        MockToolRegistry([MockTool("read"), MockTool("submit_handoff")]),
+    )
+    harness._manifest = SimpleNamespace(  # type: ignore[attr-defined]
+        name="charter",
+        handoff_submission_enabled=True,
+    )
+    ctx = _sub_ctx()
+
+    outcome, turns, _usage = await _run(
+        harness,
+        sub_ctx=ctx,
+        llm=llm,
+        max_turns=1,
+    )
+
+    assert outcome == "delivery_incomplete"
+    assert turns == 1
+    assert len(llm.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_rejected_submission_terminates_as_handoff_rejected() -> None:
+    llm = MockLLM(
+        [
+            MockResponse(tool_calls=[_tc("submit-bad", "submit_handoff", {})]),
+        ]
+    )
+    harness = LoopHarness(
+        llm,
+        MockToolRegistry([MockTool("read"), MockTool("submit_handoff")]),
+    )
+
+    async def execute_reject(_args: dict[str, Any], context: ToolContext) -> ToolResult:
+        context.handoff_submission_state = {
+            "attempts": 2,
+            "accepted": None,
+            "terminal": "rejected",
+            "call_ids": ["submit-1", "submit-2"],
+        }
+        context.should_break_after_results = True
+        return ToolResult(
+            tool_call_id="submit-2",
+            content=[TextBlock(text="invalid")],
+            is_error=True,
+        )
+
+    harness._tools._tools["submit_handoff"].execute = execute_reject  # type: ignore[method-assign]
+    harness._manifest = SimpleNamespace(  # type: ignore[attr-defined]
+        name="charter",
+        handoff_submission_enabled=True,
+    )
+    ctx = _sub_ctx()
+    ctx.handoff_submission_required = True
+
+    outcome, turns, _usage = await _run(harness, sub_ctx=ctx, llm=llm)
+
+    assert outcome == "handoff_rejected"
+    assert turns == 1
+    assert len(llm.calls) == 1
 
 
 # ── 2. budget_exhausted ──────────────────────────────────────────────────────
@@ -243,7 +345,7 @@ async def test_natural_completion(max_turns: int) -> None:
 async def test_budget_exhausted() -> None:
     recorder = ProgressRecorder()
     llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(4)])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     messages = [{"role": "user", "content": "go"}]
     sub_ctx = _sub_ctx(subagent_progress_emitter=recorder)
 
@@ -286,7 +388,7 @@ async def test_final_turn_directive_on_last_turns() -> None:
     第 1 轮即 turns_left=1，final_turn 从第 1 轮起注入。
     """
     llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(3)])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     messages = [{"role": "user", "content": "go"}]
 
     outcome, _turns, _usage = await _run(harness, messages=messages, max_turns=2, llm=llm)
@@ -294,6 +396,7 @@ async def test_final_turn_directive_on_last_turns() -> None:
     assert outcome == "budget_exhausted"
     assert len(llm.calls) == 2
     assert all("final_turn" in c["system"] for c in llm.calls)
+    assert all(c["n_tools"] == 0 for c in llm.calls)
     # 指令只进 system：messages 里没有被追加的 user 消息
     user_msgs = [m for m in messages if m["role"] == "user"]
     assert len(user_msgs) == 1
@@ -304,7 +407,7 @@ async def test_final_turn_directive_on_last_turns() -> None:
 async def test_near_limit_advisory_before_final_turn() -> None:
     """90% 预算处注入收敛 advisory；进入最后一轮后由 final_turn 取代。"""
     llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(24)])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
 
     outcome, turns, _usage = await _run(harness, max_turns=20, llm=llm)
 
@@ -321,7 +424,7 @@ async def test_near_limit_advisory_before_final_turn() -> None:
 async def test_small_budget_final_turn_suppresses_near_limit() -> None:
     """小预算下 0.9 阈值与最后一轮重叠：final_turn 压制 advisory，不叠加。"""
     llm = MockLLM([MockResponse(tool_calls=[_tc(f"tc{i}")]) for i in range(14)])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
 
     outcome, turns, _usage = await _run(harness, max_turns=12, llm=llm)
 
@@ -340,7 +443,7 @@ async def test_small_budget_final_turn_suppresses_near_limit() -> None:
 @pytest.mark.asyncio
 async def test_abort_before_llm() -> None:
     llm = MockLLM([MockResponse(text="never")])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     sub_ctx = _sub_ctx()
     sub_ctx.abort.set()
 
@@ -357,7 +460,7 @@ async def test_abort_before_llm() -> None:
 @pytest.mark.asyncio
 async def test_deadline_timeout() -> None:
     llm = MockLLM([MockResponse(text="slow")], delay_s=0.5)
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
 
     outcome, turns, usage = await _run(harness, timeout_s=0.05)
 
@@ -379,7 +482,7 @@ async def test_loop_top_deadline_exhausted_second_iteration() -> None:
         llm,
         MockToolRegistry(
             [
-                MockTool("noop", execute_fn=lambda args: _sleep_then_text(0.25)),
+                MockTool("read", execute_fn=lambda args: _sleep_then_text(0.25)),
             ]
         ),
     )
@@ -396,6 +499,92 @@ def _sleep_then_text(_args: dict) -> str:
     return "[slow tool]"
 
 
+class _CapTimeoutThenFinalLLM(MockLLM):
+    def __init__(self) -> None:
+        super().__init__([])
+        self.finalization_calls = 0
+
+    async def complete(self, *, request, model, tools, abort_event, **kw):  # noqa: ANN001, ANN003, ANN201
+        if "finalization" not in request.system:
+            self.calls.append({"system": request.system, "n_tools": len(tools or [])})
+            raise TimeoutError
+        self.finalization_calls += 1
+        self.calls.append(
+            {
+                "system": request.system,
+                "n_tools": len(tools or []),
+                "max_output_tokens": request.max_output_tokens,
+                "timeout_s": request.timeout_s,
+            }
+        )
+        return MockResponse(text='{"summary":"partial","handoff":null}')
+
+
+@pytest.mark.asyncio
+async def test_cap_timeout_allows_one_tool_free_short_finalization() -> None:
+    llm = _CapTimeoutThenFinalLLM()
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
+
+    outcome, turns, _usage = await _run(harness, timeout_s=30.0, llm=llm)
+
+    assert outcome == "success"
+    assert turns == 1
+    assert llm.finalization_calls == 1
+    assert len(llm.calls) == 2
+    assert llm.calls[0]["n_tools"] == 1
+    assert llm.calls[-1]["n_tools"] == 0
+    assert llm.calls[-1]["max_output_tokens"] == 1600
+    assert llm.calls[-1]["timeout_s"] > 0
+    assert "finalization" in llm.calls[-1]["system"]
+
+
+class _TruncatedFinalLLM(_CapTimeoutThenFinalLLM):
+    async def complete(self, *, request, model, tools, abort_event, **kw):  # noqa: ANN001, ANN003, ANN201, ANN202
+        if "finalization" not in request.system:
+            self.calls.append({"system": request.system, "n_tools": len(tools or [])})
+            raise TimeoutError
+        self.finalization_calls += 1
+        return MockResponse(text='{"summary":"truncated', finish_reason="length")
+
+
+@pytest.mark.asyncio
+async def test_truncated_finalization_is_timeout_not_success() -> None:
+    llm = _TruncatedFinalLLM()
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
+
+    outcome, _turns, _usage = await _run(harness, timeout_s=30.0, llm=llm)
+
+    assert outcome == "timeout"
+    assert llm.finalization_calls == 1
+
+
+class _LLMTimeoutThenFinalLLM(_CapTimeoutThenFinalLLM):
+    async def complete(self, *, request, model, tools, abort_event, **kw):  # noqa: ANN001, ANN003, ANN201, ANN202
+        if "finalization" not in request.system:
+            self.calls.append({"system": request.system, "n_tools": len(tools or [])})
+            raise LLMError(LLMErrorCode.TIMEOUT, "provider timed out")
+        return await super().complete(
+            request=request,
+            model=model,
+            tools=tools,
+            abort_event=abort_event,
+            **kw,
+        )
+
+
+@pytest.mark.asyncio
+async def test_wrapped_llm_timeout_also_allows_short_finalization() -> None:
+    llm = _LLMTimeoutThenFinalLLM()
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
+
+    outcome, turns, _usage = await _run(harness, timeout_s=30.0, llm=llm)
+
+    assert outcome == "success"
+    assert turns == 1
+    assert llm.finalization_calls == 1
+    assert len(llm.calls) == 2
+
+
 # ── 5. 工具执行抛异常 ─────────────────────────────────────────────────────────
 
 
@@ -407,7 +596,7 @@ async def test_tool_exception_becomes_error_result() -> None:
             MockResponse(text="recovered"),
         ]
     )
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop", raise_exc=RuntimeError("boom"))]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read", raise_exc=RuntimeError("boom"))]))
     messages = [{"role": "user", "content": "go"}]
 
     outcome, turns, usage = await _run(harness, messages=messages, llm=llm)
@@ -431,7 +620,7 @@ async def test_unregistered_tool_becomes_error_result() -> None:
             MockResponse(text="ok then"),
         ]
     )
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     messages = [{"role": "user", "content": "go"}]
 
     outcome, turns, usage = await _run(harness, messages=messages, llm=llm)
@@ -454,7 +643,7 @@ async def test_should_break_after_results() -> None:
             MockResponse(text="never reached"),
         ]
     )
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     sub_ctx = _sub_ctx(should_break_after_results=True)
 
     outcome, turns, usage = await _run(harness, sub_ctx=sub_ctx)
@@ -476,7 +665,7 @@ async def test_progress_event_sequence() -> None:
             MockResponse(text="done"),
         ]
     )
-    tools = MockToolRegistry([MockTool("med__read")])
+    tools = MockToolRegistry([MockTool("read"), MockTool("med__read")])
     harness = LoopHarness(llm, tools)
     sub_ctx = _sub_ctx(subagent_progress_emitter=recorder)
 
@@ -517,7 +706,7 @@ async def test_abort_mid_loop_after_completed_turn() -> None:
         return "[abort trigger]"
 
     # dispatch 走 harness 注册表（self._tools），abort 副作用工具必须放这里
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop", execute_fn=_set_abort)]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read", execute_fn=_set_abort)]))
 
     outcome, turns, usage = await _run(harness, sub_ctx=sub_ctx, llm=llm)
 
@@ -537,7 +726,7 @@ async def test_no_usage_accumulates_zero() -> None:
         ]
     )
     llm._responses[1].usage = None
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
 
     outcome, turns, usage = await _run(harness, llm=llm)
 
@@ -550,7 +739,7 @@ async def test_llm_exception_emits_failed_terminal() -> None:
     """LLM 调用抛裸异常：终态 failed 后原样上抛。"""
     recorder = ProgressRecorder()
     llm = MockLLM([ValueError("llm exploded")])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     sub_ctx = _sub_ctx(subagent_progress_emitter=recorder)
 
     with pytest.raises(ValueError, match="llm exploded"):
@@ -564,7 +753,7 @@ async def test_cancelled_error_emits_aborted_terminal() -> None:
     """LLM 调用被取消：终态 aborted 后上抛 CancelledError。"""
     recorder = ProgressRecorder()
     llm = MockLLM([asyncio.CancelledError()])
-    harness = LoopHarness(llm, MockToolRegistry([MockTool("noop")]))
+    harness = LoopHarness(llm, MockToolRegistry([MockTool("read")]))
     sub_ctx = _sub_ctx(subagent_progress_emitter=recorder)
 
     with pytest.raises(asyncio.CancelledError):

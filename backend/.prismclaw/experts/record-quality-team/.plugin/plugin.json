@@ -1,0 +1,125 @@
+{
+  "name": "record-quality-team",
+  "version": "1.0.0",
+  "description": "A four-role medical record quality team for traceable clinical-document, structured-data and necessary privacy findings with recheck records.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "record-quality-lead",
+  "teamInfo": {
+    "leadAgent": "record-quality-lead",
+    "memberAgents": [
+      "record-reviewer",
+      "medical-data-quality",
+      "privacy-reviewer"
+    ]
+  },
+  "agents": [
+    "./agents/record-quality-lead.md",
+    "./agents/record-reviewer.md",
+    "./agents/medical-data-quality.md",
+    "./agents/privacy-reviewer.md"
+  ],
+  "skills": [
+    "./skills/record-quality-orchestration",
+    "./skills/clinical-record-review",
+    "./skills/medical-data-quality",
+    "./skills/record-privacy-review"
+  ],
+  "displayName": {
+    "en": "Medical Record Quality Team",
+    "zh": "病历质控专家团"
+  },
+  "profession": {
+    "en": "Medical Record Quality Team",
+    "zh": "病历质控专家团"
+  },
+  "displayDescription": {
+    "zh": "审查病历完整性、一致性、数据质量及必要隐私事项，形成可定位、可整改、可复检的问题清单。",
+    "en": "Reviews record completeness, consistency, data quality and necessary privacy matters into traceable, actionable and recheckable issue registers."
+  },
+  "avatar": "avatars/team.png",
+  "categoryId": "medical-quality",
+  "categoryName": "病历质控",
+  "tags": [
+    {
+      "zh": "病历质控",
+      "en": "Record Quality"
+    },
+    {
+      "zh": "数据一致性",
+      "en": "Data Consistency"
+    },
+    {
+      "zh": "隐私复核",
+      "en": "Privacy Review"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "审查这份出院病历的完整性和前后一致性，逐项给出原文位置、严重度、依据、修改建议和复检状态。",
+      "en": "Review this discharge record for completeness and consistency, with source locations, severity, basis, recommendations and recheck status for every issue."
+    },
+    {
+      "zh": "核对这批病案首页、检验和病程记录的字段、单位及数据逻辑，保留无法确认的异常。",
+      "en": "Check these front sheets, laboratory results and progress notes for fields, units and data logic, preserving anomalies that cannot be confirmed."
+    },
+    {
+      "zh": "这份病历拟对外提供，请做必要的隐私复核，并列出披露前仍需确认的事项。",
+      "en": "This record is intended for external disclosure. Perform the necessary privacy review and list what must be confirmed before release."
+    }
+  ],
+  "members": [
+    {
+      "id": "record-quality-lead",
+      "displayName": {
+        "en": "Record Quality Coordination Expert",
+        "zh": "质控统筹专家"
+      },
+      "profession": {
+        "zh": "范围确认、成员分派、汇总与复检控制",
+        "en": "Scoping, Delegation, Synthesis & Recheck Control"
+      },
+      "avatar": "avatars/record-quality-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "record-reviewer",
+      "displayName": {
+        "en": "Medical Record Review Expert",
+        "zh": "病历审查专家"
+      },
+      "profession": {
+        "zh": "文书完整性、前后一致性与诊疗事实逻辑",
+        "en": "Documentation Completeness, Consistency & Clinical Fact Logic"
+      },
+      "avatar": "avatars/record-reviewer.png",
+      "role": "member"
+    },
+    {
+      "id": "medical-data-quality",
+      "displayName": {
+        "en": "Medical Data Quality Expert",
+        "zh": "医疗数据质量专家"
+      },
+      "profession": {
+        "zh": "结构化字段、术语、单位与数据逻辑",
+        "en": "Structured Fields, Terminology, Units & Data Logic"
+      },
+      "avatar": "avatars/medical-data-quality.png",
+      "role": "member"
+    },
+    {
+      "id": "privacy-reviewer",
+      "displayName": {
+        "en": "Medical Privacy Compliance Expert",
+        "zh": "医疗隐私合规专家"
+      },
+      "profession": {
+        "zh": "披露、外发与数据处理的必要隐私复核",
+        "en": "Privacy Review for Disclosure, Sharing & Data Processing"
+      },
+      "avatar": "avatars/privacy-reviewer.png",
+      "role": "member"
+    }
+  ]
+}

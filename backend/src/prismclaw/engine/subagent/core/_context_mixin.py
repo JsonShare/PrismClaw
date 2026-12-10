@@ -6,6 +6,7 @@ import logging
 import uuid
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.execution.control.budget import BudgetConfig
 from prismclaw.engine.subagent.core._instance_base import _InstanceBase
 from prismclaw.engine.subagent.core.constants import TIMEOUT_HARD_CEILING_S
 from prismclaw.engine.subagent.core.contract import (
@@ -52,8 +53,10 @@ class ContextMixin(_InstanceBase):
             session_id=sub_session_id,
             subagent_depth=self._parent_ctx.subagent_depth + 1,
             subagent_name=self._manifest.name,
+            subagent_run_id=self._run_id,
             subagent_manifest=self._manifest,
             parent_session_id=self._parent_ctx.session_id,
+            completion_state=self._parent_ctx.completion_state,
         )
 
     def _resolve_model(self) -> str:
@@ -69,14 +72,32 @@ class ContextMixin(_InstanceBase):
         raise RuntimeError(f"sub-agent {self._manifest.name!r}: no model resolved")
 
     def _resolve_timeout(self) -> float:
-        # fork 是主流程的延续分支，与主流程同受「进度驱动终止」哲学约束——
-        # 不施加墙钟上限（对齐主流程禁用 run_seconds / max_iterations 的决定）。
-        # 时长兜底由 max_turns + 父级 abort 承担；非 fork 的孤立派生子代理仍按
-        # manifest / 默认 timeout_seconds 封顶，避免挂死。
+        # fork 不另设独立固定时限，但父运行 hard deadline 仍是绝对上限；
+        # 非 fork 的孤立派生子代理按 manifest / 默认 timeout_seconds 封顶。
+        from prismclaw.engine.execution.control.budget import remaining_seconds
+
         if getattr(self, "_is_fork", False):
-            return 0.0
+            parent_deadline = getattr(self._parent_ctx, "run_deadline_at", None)
+            if parent_deadline is None:
+                return 0.0
+            return max(1e-6, remaining_seconds(parent_deadline) or 0.0)
         configured = self._manifest.timeout_seconds or self._settings.default_timeout_seconds
-        return min(configured, TIMEOUT_HARD_CEILING_S)
+        timeout_s = min(configured, TIMEOUT_HARD_CEILING_S) if configured and configured > 0 else 0.0
+        parent_deadline = getattr(self._parent_ctx, "run_deadline_at", None)
+        if parent_deadline is not None:
+            remaining = max(1e-6, remaining_seconds(parent_deadline) or 0.0)
+            timeout_s = remaining if timeout_s <= 0 else min(timeout_s, remaining)
+        return timeout_s
+
+    def _resolve_budget(self) -> BudgetConfig:
+        """步数配置沿用 fork/manifest；墙钟只取自身与父剩余的较小值。"""
+        max_turns = None
+        if not getattr(self, "_is_fork", False):
+            max_turns = self._manifest.max_turns or self._settings.default_max_turns
+        return BudgetConfig.from_manifest(
+            max_turns=max_turns,
+            timeout_seconds=self._resolve_timeout(),
+        )
 
     async def _collect_memory_injection(
         self,

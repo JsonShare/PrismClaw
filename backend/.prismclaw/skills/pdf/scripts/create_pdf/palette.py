@@ -212,7 +212,6 @@ SYSTEM_FALLBACK = {
 # SourceHanSerifCN and ZhuqueFangsong are shipped locally with TrueType outlines.
 # Typst registers them by font directory at render time (see render_body_typst_native.py).
 _FONTS_ROOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
-# _FONTS_ROOT_DIR = "/usr/share/fonts/truetype/dumate/"
 _CJK_FONTS_DIR = os.path.join(_FONTS_ROOT_DIR, "SourceHanSerifCN")
 _FANGSONG_DIR = os.path.join(_FONTS_ROOT_DIR, "fangsong")
 

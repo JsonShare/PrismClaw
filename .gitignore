@@ -16,7 +16,6 @@ venv/
 htmlcov/
 
 .vscode/
-.opencode/
 openspec/
 DailyWork/
 .sisyphus/
@@ -53,8 +52,6 @@ deploy/configs/*.yaml
 deploy/.env
 mcp_servers/web-search-mcp/.env
 
-# 含凭据的域配置
-backend/src/subpackages/science/configs/science.json
 .tmp/
 
 # 真实医疗报告与解析结果（含患者隐私，禁止提交）
@@ -71,10 +68,6 @@ backend/.prismclaw/cache/
 backend/cache/
 backend/.prismclaw/skills/*/.prismclaw/
 
-.dumate/
-.trae/
-.workbuddy/
-.trae-html-share-packages/
 .vite/
 
 # 构建时自动生成的域映射（每次构建时由 domains-registry.mjs 生成）
@@ -83,11 +76,6 @@ backend/src/subpackages/*/_manifest_generated.py
 backend/src/prismclaw_*/_manifest_generated.py
 scripts/compile/out/.domains.env
 
-# 医疗域上传原件（域自有存储，非工作区）
-var/
-
-# science 域本地运行态：知网登录 cookie / HTTP 会话副本（含登录凭证，禁止提交）
-.scholar-kit/
 
 # 本地调试产物
 .screenshots/
@@ -98,3 +86,8 @@ frontend/test-results/
 /.tmp-pytest/
 
 deploy/dist/
+
+.tmp-review-c1c3/
+.workbuddy/
+.trae/
+.trae-html-share-packages/

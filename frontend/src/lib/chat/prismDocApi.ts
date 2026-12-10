@@ -59,6 +59,19 @@ export function getDocument(token: string | null, sessionId: string, docId: stri
   )
 }
 
+/**
+ * 「我的文件」入口：outbox 相对路径 → 对应文稿实体。
+ *
+ * 右栏手里有 docId，我的文件只有磁盘路径；服务端按 ``PrismDoc.sourcePath``
+ * 反查，查不到（文件被移出 outbox / 文稿已归档）抛 404，由调用方退回只读渲染。
+ */
+export function findDocumentBySource(token: string | null, sessionId: string, sourcePath: string) {
+  return request<{ doc: PrismDoc }>(
+    `${docBase(sessionId)}/by-source?path=${encodeURIComponent(sourcePath)}`,
+    { headers: authHeaders(token) },
+  )
+}
+
 export function commitDocument(
   token: string | null, sessionId: string, docId: string,
   body: { baseRevision: number; patches: NodePatch[]; actor: 'user' | 'ai' | 'revert'; batchId?: string | null },
@@ -136,11 +149,11 @@ export function parseExportDegraded(header: string | null): string[] {
 /** 同步返回字节流与显式降级代码；调用方负责 objectURL 释放。 */
 export async function exportDocument(
   token: string | null, sessionId: string, docId: string,
-  format: 'docx' | 'pdf', theme: 'light' | 'dark' = 'light',
+  theme: 'light' | 'dark' = 'light',
 ): Promise<DocumentExportResult> {
   const res = await fetch(`${docBase(sessionId)}/${encodeURIComponent(docId)}/export`, {
     method: 'POST', headers: authHeaders(token),
-    body: JSON.stringify({ format, theme }),
+    body: JSON.stringify({ format: 'docx', theme }),
   })
   if (!res.ok) {
     let detail: unknown = null

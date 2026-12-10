@@ -7,7 +7,7 @@ import { ElementGrid } from '../components/ElementGrid'
 import { ModeTabs } from '../components/ModeTabs'
 import { SlotField } from '../components/SlotField'
 import type { ElementGroupKey } from '../data/element'
-import { LEGAL_EXPERT_ID, skillIdsFor } from '../data/expert'
+import { expertIdFor, skillIdsFor } from '../data/expert'
 import { DOC_TEMPLATES, expandTemplate, hasTemplate, templateSlots } from '../data/templates'
 import { FREE_DRAFT_DOC, type TraditionalCategory } from '../data/traditional'
 import { assembleElementText, assembleFromTemplate, emptySlots, missingKeySlots } from '../lib/assemble'
@@ -249,8 +249,8 @@ export function DraftPage() {
         domainKey: 'legal',
         text: finalText,
         files,
-        expertId: LEGAL_EXPERT_ID,
-        skillIds: skillIdsFor(mode, docType),
+        expertId: expertIdFor(docType, mode, elementPick),
+        skillIds: skillIdsFor(mode, docType, elementPick),
         // 起草页是明确的执行意图：落地新任务页后直接发送，不再要求用户二次点击。
         // 核心消费 prefill 后走与发送按钮同一个 submit（架构规范 §5.6）。
         autoSend: true,
@@ -268,6 +268,7 @@ export function DraftPage() {
     [
       attachments,
       docType,
+      elementPick,
       focusSlot,
       mode,
       sendBlockReason,

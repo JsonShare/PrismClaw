@@ -69,3 +69,15 @@ async def test_plain_structured_content_yields_no_reference_artifact() -> None:
     assert tool_result.reference_artifact is None
     assert tool_result.ui_artifact is None
     assert tool_result.content[0].text == "hello"
+
+
+async def test_dispatcher_call_id_is_stripped_before_remote_call() -> None:
+    result = mcp_types.CallToolResult(content=[mcp_types.TextContent(type="text", text="ok")])
+    adapter = _make_adapter(result)
+
+    await adapter.execute(
+        {"query": "medical evidence", "_call_id": "call-local"},
+        SimpleNamespace(tool_call_id="call-local"),
+    )
+
+    adapter.group.call_tool.assert_awaited_once_with("search", {"query": "medical evidence"})

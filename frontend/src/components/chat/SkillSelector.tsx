@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, LoaderCircle, Search } from 'lucide-react'
 import { monogram } from './monogram'
 
@@ -18,6 +19,13 @@ export interface SkillSelectorProps {
   /** 已按当前专家作用域过滤好的可见技能。 */
   skills: SkillCatalogItem[]
   loading: boolean
+  /**
+   * 浮层定位：置于滚动容器内（如定时任务弹窗）时开 true，面板 portal 到 body
+   * 并用 fixed 定位，避免被 overflow-y-auto 裁切。默认 false 保持咨询框的绝对定位。
+   */
+  floating?: boolean
+  /** floating 时的定位覆盖（由宿主按锚点按钮位置计算） */
+  floatingStyle?: React.CSSProperties
 }
 
 /** 分组的唯一来源是「是否内置」：专家技能在前，内置技能在后。 */
@@ -25,7 +33,7 @@ const isBasePackage = (pluginName: string) => pluginName === 'base'
 const groupOrder = (pluginName: string) => (isBasePackage(pluginName) ? 1 : 0)
 
 export default function SkillSelector({
-  open, onClose, selected, onChange, skills, loading,
+  open, onClose, selected, onChange, skills, loading, floating = false, floatingStyle,
 }: SkillSelectorProps) {
   const [query, setQuery] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
@@ -55,15 +63,9 @@ export default function SkillSelector({
       .sort((a, b) => groupOrder(a.pluginName) - groupOrder(b.pluginName))
   }, [filtered])
 
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open, onClose])
-
+  // 关闭时机由宿主统一负责（面板已 portal 到 body，宿主是唯一同时掌握主菜单与
+  // 子面板开关状态的一方）。再挂一份「点面板外就关」的监听，点 ➕ 菜单里的另一项
+  // 会先被本组件判成外部点击，与宿主的展开动作互相打断。
   useEffect(() => {
     if (!open) return
     setQuery('')
@@ -78,12 +80,16 @@ export default function SkillSelector({
 
   if (!open) return null
 
-  return (
+  const panel = (
     <div
       ref={panelRef}
-      className="overlay-panel absolute left-[248px] bottom-full z-50 mb-2 flex w-[360px] flex-col
-       overflow-hidden rounded-[var(--radius-card)]"
-      style={{ maxWidth: 'calc(100vw - 24rem)', maxHeight: 'min(26rem, calc(100vh - 6rem))' }}
+      data-floating-panel={floating ? '' : undefined}
+      className={`overlay-panel flex w-[360px] flex-col overflow-hidden rounded-[var(--radius-card)] ${
+        floating
+          ? 'fixed z-[60]'
+          : 'absolute left-[248px] bottom-full z-50 mb-2'
+      }`}
+      style={{ maxWidth: 'calc(100vw - 24px)', maxHeight: 'min(26rem, calc(100vh - 6rem))', ...(floating ? floatingStyle : undefined) }}
     >
       <div className="shrink-0 px-3 pb-2 pt-3">
         <div className="relative">
@@ -159,4 +165,6 @@ export default function SkillSelector({
       </div>
     </div>
   )
+
+  return floating ? createPortal(panel, document.body) : panel
 }

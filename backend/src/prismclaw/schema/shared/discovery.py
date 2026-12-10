@@ -1,24 +1,9 @@
-"""Shared discovery helpers used by both skill discovery and sub-agent discovery.
+"""Shared directory scanning and frontmatter helpers for capability discovery.
 
-Extracted in change ``add-subagent-system`` (tasks.md §0) so the same scan +
-frontmatter parsing logic powers both:
-
-- ``backend/src/prismclaw/bootstrap/skills/discovery.py`` (skills, looking for ``SKILL.md`` per dir)
-- ``backend/src/prismclaw/core/agent/subagent/registry.py`` (sub-agents, parsing ``<name>.md``
-  files at the directory's top level — different layout, same primitives)
-
-Behavior of the original module-private helpers is preserved verbatim; only the
-shape is generalized:
-
-- ``_extract_frontmatter`` is moved verbatim from ``skills/parser.py`` (still
-  raises ``SkillParseError`` for backward compat with skill tests).
-- ``_scan_directory`` is generalized from a ``list[SkillManifest]`` return into
-  a generic ``list[T]`` with a caller-supplied ``parse`` callable, and the
-  hard-coded ``SKILL.md`` filename becomes a ``manifest_filename`` parameter
-  (still defaulting to ``SKILL.md`` so the skills call site does not change
-  semantics). Sub-agent discovery uses a different layout (manifest at the
-  top level, name from filename) and is therefore expected to use a thin
-  wrapper rather than calling ``_scan_directory`` directly.
+Skill discovery looks for ``SKILL.md`` at directory leaves. Expert, agent and
+skill loaders reuse ``_extract_frontmatter`` so YAML parsing and error handling
+stay consistent. ``_scan_directory_v2`` is generic over the parsed manifest type
+and accepts a caller-supplied parser and manifest filename.
 """
 
 from __future__ import annotations
@@ -58,7 +43,7 @@ T = TypeVar("T")
 
 
 def _is_valid_entry_name(entry_name: str) -> bool:
-    if entry_name.startswith(".") and entry_name not in {".claude"}:
+    if entry_name.startswith("."):
         return False
     return entry_name not in _BLOCKED_NAMES
 

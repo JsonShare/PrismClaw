@@ -8,9 +8,7 @@ import FileIcon from '../file/FileIcon'
 import PlusMenu from './PlusMenu'
 import type { PlusMenuAction } from './PlusMenu'
 import SkillSelector from './SkillSelector'
-import type { SkillCatalogItem } from './SkillSelector'
 import PluginSelector, { expertLocalizedText } from './PluginSelector'
-import type { ExpertCatalogItem } from './PluginSelector'
 import AbilityMenu from './AbilityMenu'
 import type { AbilityMenuHandle, AbilityPick } from './AbilityMenu'
 import ContextPicker from './ContextPicker'
@@ -38,7 +36,15 @@ import {
   useSessionStore,
 } from '../../stores/session'
 import { EXPERT_UNAVAILABLE_TEXT, useExpertSelection } from '../../hooks/chat/useExpertSelection'
+import { useExpertCatalog, useSkillCatalog } from '../../hooks/chat/useCatalogs'
 import iconSend from '../../images/other_icon/send.png'
+
+// ➕ 浮层的几何常量。宽度必须与 PlusMenu(w-[240px]) / SkillSelector、PluginSelector
+// (w-[360px]) 保持一致——宿主按它们算飞出方向与夹紧位置，写错就只剩半个面板。
+const MENU_WIDTH = 240
+const SUB_PANEL_WIDTH = 360
+const POPOVER_GAP = 8
+const VIEWPORT_EDGE = 12
 
 function formatAttachmentMeta(file: File): string {
   const rawName = file?.name || ''
@@ -195,64 +201,47 @@ export default function ChatInputBox({
   const collapseTimer = useRef<number | null>(null)
   const abilityRef = useRef<AbilityMenuHandle>(null)
   const contextRefRef = useRef<ContextPickerHandle>(null)
+  const plusBtnRef = useRef<HTMLButtonElement>(null)
+  /**
+   * ➕ 菜单 / 技能 / 专家三个面板一律 portal 到 body + fixed 定位。
+   *
+   * 它们原本是输入卡内部的 absolute 子元素（`bottom-full`），而卡片自身带着更高的
+   * 层（输入区、占位文本都在同层之上），结果是面板下半截被输入框盖住——「技能 /
+   * 专家」菜单只剩上半截能看。portal 出去就没有这个竞争关系。
+   *
+   * **主菜单与右侧飞出必须各用一套坐标**：两者共用同一个 left/bottom 时会精确互相
+   * 覆盖，屏幕上只剩最上面那个（技能面板压住菜单，且菜单下半截被输入卡切掉）。
+   * 子面板贴主菜单右缘飞出；右侧放不下就翻到主菜单左侧，最后才夹到视口边。
+   */
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({})
+  const [subStyle, setSubStyle] = useState<React.CSSProperties>({})
+  const anchorPopovers = useCallback(() => {
+    const rect = plusBtnRef.current?.getBoundingClientRect()
+    if (!rect) return
+    // 底边贴在**整张输入卡的上沿**上方 8px。不能按 ➕ 按钮顶边算：按钮在卡片内部，
+    // 那样面板下半截会压在输入区上（截图里「面板被输入框压住」的另一半成因）。
+    // 横向仍以 ➕ 为锚，菜单从按钮正上方飞出。
+    const cardTop = formRef.current?.getBoundingClientRect().top ?? rect.top
+    const bottom = window.innerHeight - cardTop + POPOVER_GAP
+    const menuLeft = Math.max(
+      VIEWPORT_EDGE,
+      Math.min(rect.left, window.innerWidth - MENU_WIDTH - VIEWPORT_EDGE),
+    )
+    setMenuStyle({ left: menuLeft, top: 'auto', bottom })
+    const toRight = menuLeft + MENU_WIDTH + POPOVER_GAP
+    const subLeft =
+      toRight + SUB_PANEL_WIDTH <= window.innerWidth - VIEWPORT_EDGE
+        ? toRight
+        : Math.max(VIEWPORT_EDGE, menuLeft - SUB_PANEL_WIDTH - POPOVER_GAP)
+    setSubStyle({ left: subLeft, top: 'auto', bottom })
+  }, [])
 
   const activeConvId = useSessionStore((s) => s.activeConvId)
   const sessionKey = activeConvId ?? DRAFT_SESSION_KEY
   const expertState = useSessionStore((s) => s.expertStates[sessionKey] ?? EMPTY_EXPERT_STATE)
   const selectedSkillIds = expertState.selected_skill_ids
-  const [experts, setExperts] = useState<ExpertCatalogItem[]>([])
-  const [skills, setSkills] = useState<SkillCatalogItem[]>([])
-  const [expertsLoading, setExpertsLoading] = useState(false)
-  const [skillsLoading, setSkillsLoading] = useState(false)
-
-  useEffect(() => {
-    if (!abilitiesEnabled || !token) return
-    let cancelled = false
-    setExpertsLoading(true)
-    void (async () => {
-      try {
-        const res = await fetch(apiUrl('/api/experts'), { headers: { Authorization: `Bearer ${token}` } })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = await res.json() as ExpertCatalogItem[]
-        if (!cancelled) setExperts(Array.isArray(data) ? data : [])
-      } catch {
-        if (!cancelled) setExperts([])
-      } finally {
-        if (!cancelled) setExpertsLoading(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [abilitiesEnabled, token])
-
-  useEffect(() => {
-    if (!abilitiesEnabled || !token) return
-    let cancelled = false
-    setSkillsLoading(true)
-    void (async () => {
-      try {
-        const res = await fetch(apiUrl('/api/skills'), { headers: { Authorization: `Bearer ${token}` } })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const packages = await res.json() as Array<{
-          expert_name: string
-          skills: Array<{ id: string; name: string; name_zh?: string | null; description?: string }>
-        }>
-        if (!cancelled) {
-          setSkills(packages.flatMap((pkg) => pkg.skills.map((skill) => ({
-            id: skill.id,
-            name: skill.name,
-            nameZh: skill.name_zh ?? null,
-            description: skill.description ?? '',
-            pluginName: pkg.expert_name,
-          }))))
-        }
-      } catch {
-        if (!cancelled) setSkills([])
-      } finally {
-        if (!cancelled) setSkillsLoading(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [abilitiesEnabled, token])
+  const { experts, loading: expertsLoading } = useExpertCatalog(abilitiesEnabled, token)
+  const { skills, loading: skillsLoading, loaded: skillsLoaded } = useSkillCatalog(abilitiesEnabled, token)
 
   const selectedExpert = experts.find((expert) => expert.id === expertState.expert_id)
   const expertName = expertState.expert_id
@@ -358,12 +347,16 @@ export default function ChatInputBox({
     setPlusMenuOpen(false)
   }, [onFilePicked])
 
-  // 点击工具栏（含主菜单 + 任意右侧飞出子面板）外部时，整体收起
+  // 点击工具栏（含主菜单 + 任意右侧飞出子面板）外部时，整体收起。
+  // portal 出去的浮层已经不在 toolbarRef 的 DOM 子树里，只看 contains() 会把
+  // 「点面板里的项」判成点外部，面板当场全关——因此浮层自身也算内部。
   useEffect(() => {
     const anyOpen = plusMenuOpen || skillPanelOpen || pluginPanelOpen || contextFlyoutOpen
     if (!anyOpen) return
     const handler = (e: MouseEvent) => {
-      if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
+      const target = e.target
+      if (target instanceof Element && target.closest('[data-floating-panel]')) return
+      if (toolbarRef.current && !toolbarRef.current.contains(target as Node)) {
         setPlusMenuOpen(false)
         setSkillPanelOpen(false)
         setPluginPanelOpen(false)
@@ -374,8 +367,10 @@ export default function ChatInputBox({
     return () => document.removeEventListener('mousedown', handler)
   }, [plusMenuOpen, skillPanelOpen, pluginPanelOpen, contextFlyoutOpen])
 
-  // 悬浮离开工具栏区域（菜单 + 右侧飞出）后延迟收起子面板；重新进入则取消。
-  // 菜单/飞出均为该容器的 DOM 后代，指针在两者之间移动不会触发 leave，因此不会误关。
+  // 悬浮离开工具栏区域后延迟收起子面板；重新进入则取消。
+  // 浮层已 portal 到 body，指针从 ➕ / 菜单项移向浮层时必然先触发一次 leave，
+  // 此时若直接收起，飞出面板会在鼠标还没落上去时就消失（「面板一闪而过」）。
+  // 因此到点时再确认一次指针是否停在任一浮层内，停着就不收。
   const cancelCollapse = useCallback(() => {
     if (collapseTimer.current) {
       window.clearTimeout(collapseTimer.current)
@@ -386,6 +381,7 @@ export default function ChatInputBox({
   const scheduleCollapse = useCallback(() => {
     cancelCollapse()
     collapseTimer.current = window.setTimeout(() => {
+      if (document.querySelector('[data-floating-panel]:hover')) return
       setSkillPanelOpen(false)
       setPluginPanelOpen(false)
       setContextFlyoutOpen(false)
@@ -428,14 +424,23 @@ export default function ChatInputBox({
   }, [trigger, editorRef])
 
   // 专家选择 / 取消与「专家·技能」页弹窗共用同一份实现（含草稿态、串行队列、版本号）
-  const { selectExpert, cancelExpert } = useExpertSelection(token)
+  const { selectExpert, cancelExpert, pruneSkillsForExpert: pruneSkills } = useExpertSelection(token)
+  // 所有专家切换入口共用同一份技能清理事务；目录未加载成功时不清空选择。
+  const pruneSkillsForExpert = useCallback(
+    (expertId: string | null) => pruneSkills(expertId, skills, skillsLoaded),
+    [pruneSkills, skills, skillsLoaded],
+  )
   const handleExpertPanelPick = useCallback((expertId: string) => {
-    void selectExpert(expertId)
-  }, [selectExpert])
+    void pruneSkillsForExpert(expertId).then((ok) => {
+      if (ok) void selectExpert(expertId)
+    })
+  }, [pruneSkillsForExpert, selectExpert])
 
   const handleExpertCancel = useCallback(() => {
-    void cancelExpert()
-  }, [cancelExpert])
+    void pruneSkillsForExpert(null).then((ok) => {
+      if (ok) void cancelExpert()
+    })
+  }, [pruneSkillsForExpert, cancelExpert])
 
   const handleSkillToggle = useCallback((skillId: string) => {
     if (!activeConvId) {
@@ -640,7 +645,9 @@ export default function ChatInputBox({
           <div className={`flex items-center justify-between ${toolbarPadClass} pt-1 pb-3`}>
           {abilitiesEnabled && (
             <div className="relative flex items-center" ref={toolbarRef} onMouseEnter={cancelCollapse} onMouseLeave={scheduleCollapse}>
-            <button type="button" onClick={() => { dismissTrigger(); setPlusMenuOpen((p) => !p); setSkillPanelOpen(false); setPluginPanelOpen(false); setContextFlyoutOpen(false) }} disabled={isUploading || isStreaming || isClarifying}
+            {/* 打开面板时先收起按钮自身的悬浮提示：tooltip 是 z-60 的 portal，
+                会压在 z-50 的面板上，把首项的图标/文字盖掉一截。 */}
+            <button type="button" ref={plusBtnRef} onClick={() => { hideTip(); dismissTrigger(); const next = !plusMenuOpen; if (next) anchorPopovers(); setPlusMenuOpen(next); setSkillPanelOpen(false); setPluginPanelOpen(false); setContextFlyoutOpen(false) }} disabled={isUploading || isStreaming || isClarifying}
               className="btn btn-circle btn-ghost"
               data-state={anySubPanelOpen ? 'accent' : undefined}
               aria-label="添加" onMouseEnter={(e) => showTip(e, '添加', true)} onMouseLeave={hideTip}><Plus size={18} strokeWidth={2} /></button>
@@ -686,6 +693,8 @@ export default function ChatInputBox({
               open={plusMenuOpen}
               onAction={handlePlusAction}
               onClose={() => setPlusMenuOpen(false)}
+              floating
+              floatingStyle={menuStyle}
               // 悬浮到别的项时立即收起已展开的飞出面板，避免「鼠标已经移到引用文件、专家面板还挂着」
               onHoverItem={(action) => {
                 if (action !== 'expert') setPluginPanelOpen(false)
@@ -702,8 +711,8 @@ export default function ChatInputBox({
               maxSelect={maxRefFiles}
               onConfirm={(items) => onAddRefs?.(items)}
             />
-            <SkillSelector open={skillPanelOpen} onClose={() => setSkillPanelOpen(false)} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={visibleSkills} loading={skillsLoading} />
-            <PluginSelector open={pluginPanelOpen} onClose={() => setPluginPanelOpen(false)} selected={expertState.expert_id} onChange={handleExpertPanelPick} experts={experts} loading={expertsLoading} token={token} />
+            <SkillSelector open={skillPanelOpen} onClose={() => setSkillPanelOpen(false)} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={visibleSkills} loading={skillsLoading} floating floatingStyle={subStyle} />
+            <PluginSelector open={pluginPanelOpen} onClose={() => setPluginPanelOpen(false)} selected={expertState.expert_id} onChange={handleExpertPanelPick} experts={experts} loading={expertsLoading} token={token} floating floatingStyle={subStyle} />
             <ContextPicker
               open={contextFlyoutOpen}
               onClose={() => setContextFlyoutOpen(false)}

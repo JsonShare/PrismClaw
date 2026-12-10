@@ -10,7 +10,7 @@ export const MAX_SIZE = 50 * 1024 * 1024
 /** 用户可选文件白名单；粘贴文本物化的 粘贴合同.md 由页面构造，不经过此校验。 */
 export const ALLOWED_EXT: readonly string[] = ['docx', 'pdf']
 export const MAX_TEXT_CHARS = 200000
-/** 粘贴文本物化后的原件名：业务域与提交工具共用的来源名称。 */
+/** 粘贴文本物化后的展示文件名；提交定位使用上传后生成的 source_ref。 */
 export const TEXT_SOURCE_NAME = '粘贴合同.md'
 
 export type SourceKind = 'file' | 'text'

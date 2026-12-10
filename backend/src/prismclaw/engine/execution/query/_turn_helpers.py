@@ -32,6 +32,7 @@ from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolS
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout, TaskProfile
 from prismclaw.schema.llm.request import PackedLLMRequest
 from prismclaw.schema.llm.types import LLMUsage
+from prismclaw.schema.services.skills import SkillIdentity
 
 if TYPE_CHECKING:
     from prismclaw.engine.compression.ports import ContextRuntimePorts
@@ -84,9 +85,7 @@ def _try_auto_activate_skill(
     if gesture_match is not None:
         skill_ref = gesture_match.group(1)
         task_context = (gesture_match.group(2) or "").strip()
-        manifest, error_code = resolve_designated_in_scope(
-            view, capability_catalog, skill_ref
-        )
+        manifest, error_code = resolve_designated_in_scope(view, skill_ref)
         if manifest is None:
             logger.warning("skill_auto_activate: %s", error_code)
             raise SkillActivationError(error_code)
@@ -109,12 +108,17 @@ def _try_auto_activate_skill(
                     skill_name=skill_name,
                     task_context=task_context or f"Activate skill {skill_name}",
                     source="user",
+                    identity=SkillIdentity.from_entry(resolved_entry),
                 ),
             ),
             resolved_entry=resolved_entry,
         )
 
     # --- Path 2: single search match ---
+    if user_message.strip() in view.surface.ambiguous_qualified_ids:
+        raise SkillActivationError(
+            f"skill_name_conflict:{user_message.strip()}"
+        )
     if workspace_path is None:
         return None
     try:
@@ -131,6 +135,8 @@ def _try_auto_activate_skill(
             skill_ref = matches[0].name
             manifest, error_code = resolve_in_scope(view, skill_ref)
             if manifest is None:
+                if error_code.startswith("skill_name_conflict:"):
+                    raise SkillActivationError(error_code)
                 logger.warning("skill_auto_activate: %s", error_code)
                 return None
             resolved_entry = entry_for_manifest(capability_catalog, manifest)
@@ -147,10 +153,13 @@ def _try_auto_activate_skill(
                         skill_name=skill_name,
                         task_context=user_message.strip(),
                         source="system",
+                        identity=SkillIdentity.from_entry(resolved_entry),
                     ),
                 ),
                 resolved_entry=resolved_entry,
             )
+    except SkillActivationError:
+        raise
     except Exception:
         logger.debug("skill_auto_activate: search-based resolution failed", exc_info=True)
 
@@ -162,7 +171,9 @@ def _try_auto_activate_skill(
 # ---------------------------------------------------------------------------
 
 
-def _build_runtime_status_blocks(context: AgentRunnerDeps) -> list[ContextBlock]:
+def _build_runtime_status_blocks(
+    context: AgentRunnerDeps, *, completion_state: Any = None
+) -> list[ContextBlock]:
     """Build runtime status blocks for auto-injection at turn start.
 
     Replaces the deleted jobs/task_status/follow_up_status tools by injecting
@@ -216,7 +227,54 @@ def _build_runtime_status_blocks(context: AgentRunnerDeps) -> list[ContextBlock]
     except Exception:
         logger.debug("_build_runtime_status_blocks: follow_up injection failed", exc_info=True)
 
-    # 2. Goal status (from session_state.goals if present)
+    # 2. Detached bash jobs：仅在状态变化后注入一次；不恢复已删除的 jobs 工具。
+    if completion_state is not None:
+        jobs = [job for job in completion_state.jobs.values() if not job.notified]
+        if jobs:
+            from prismclaw.schema.shared.sanitize_injection import (
+                sanitize_before_context_injection,
+            )
+
+            visible_jobs = jobs[:8]
+            lines = ["<background_jobs>"]
+            for job in visible_jobs:
+                exit_code = "" if job.exit_code is None else f" exit_code={job.exit_code}"
+                lines.append(
+                    f'<job id="{job.job_id}" status="{job.status}" '
+                    f'kind="{job.kind}"{exit_code}>'
+                )
+                if job.status == "running":
+                    lines.append("仍在执行；不要重复启动同一写入，也不要把它当作已完成。")
+                elif job.status == "unknown":
+                    lines.append("运行时无法确认结果；产物是否完整未知，完成前必须核查。")
+                elif job.status in {"failed", "timeout"}:
+                    lines.append("命令未成功结束；不得把目标文件视为已验收产物。")
+                if job.stderr_tail:
+                    safe_tail, _ = sanitize_before_context_injection(
+                        job.stderr_tail[-400:], layer="L3", source="background_job"
+                    )
+                    lines.append(f"stderr: {safe_tail[:400]}")
+                lines.append("</job>")
+            lines.append("</background_jobs>")
+            job_text = "\n".join(lines)
+            est = len(job_text) // 4
+            if total_tokens + est <= budget_cap:
+                blocks.append(
+                    context_block(
+                        name="runtime_bash_jobs",
+                        content=job_text,
+                        truncatable=True,
+                        priority="high",
+                        stability="volatile",
+                        metadata={
+                            "source_kind": "runtime_status",
+                            "job_ids": [job.job_id for job in visible_jobs],
+                        },
+                    )
+                )
+                total_tokens += est
+
+    # 3. Goal status (from session_state.goals if present)
     session_state = getattr(context, "session_state", None)
     if session_state is None:
         session_state = getattr(

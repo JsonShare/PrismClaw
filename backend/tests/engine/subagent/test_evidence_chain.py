@@ -713,6 +713,10 @@ def test_r20_full_evidence_chain_e2e():
     # ---- Step 6: render_task_envelope 包含 confidence_assessment ----
     task_text = render_task_envelope("Check DrugA-DrugB interaction", snapshot)
     assert "confidence_assessment" in task_text
+    assert "summary 必须是可直接汇总的自包含短摘要" in task_text
+    assert "open_questions" in task_text
+    assert "不得把已经给出的实质内容只留在工具调用或过程消息中" in task_text
+    assert "将 handoff 作为独立的 JSON 对象填写" in task_text
 
     # ---- 额外验证: render_result_envelope_handover ----
     handover = render_result_envelope_handover(merged_envelope)

@@ -17,7 +17,9 @@ channel renderers, so no channel can assert content it never received.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -25,6 +27,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from prismclaw.engine.toolkit.file.workspace import (
+    WorkspaceBoundaryError,
+    WorkspaceResolver,
+    assert_no_path_symlink,
+    attachment_tool_path,
+    hash_file_sha256,
+    resolve_attachment_path,
+)
 from prismclaw.engine.toolkit.office.document_reader import (
     DOC_FORMATS,
     IMAGE_MIME_BY_EXT,
@@ -36,12 +46,13 @@ from prismclaw.engine.toolkit.office.document_reader import (
     parse_page,
     structured_office_images,
 )
-from prismclaw.schema.agent.data_types import FileBlock, ImageBlock, TextBlock
-from prismclaw.schema.shared.model_path import to_model_path
+from prismclaw.infra.workspace_paths import session_dir_in
+from prismclaw.schema.agent.data_types import AttachmentRef, FileBlock, ImageBlock, TextBlock
+from prismclaw.schema.agent.task_types import AttachmentManifestEntry
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.office.document_reader import DocLike
-from prismclaw.schema.config.config import ContextBudgetConfig
+from prismclaw.schema.config.config import ContextBudgetConfig, WorkspaceConfig
 
 logger = logging.getLogger(__name__)
 
@@ -102,22 +113,6 @@ def _compute_attachment_char_budget(context_budget: ContextBudgetConfig | None =
         return _ATTACHMENT_CHAR_BUDGET_FALLBACK
 
 
-@dataclass(frozen=True, slots=True)
-class AttachmentRef:
-    """本轮已通过工作区边界校验的文件引用。
-
-    ``ref_id`` 只在当前 run 的工具上下文中使用；``path`` 是工作区相对路径，
-    ``model_path`` 是模型可直接传给 read 的会话虚拟路径。二者都不包含机密或
-    宿主机绝对路径。跨会话引用只允许读，不改变源文件归属。
-    """
-
-    ref_id: str
-    path: str
-    model_path: str
-    name: str
-    kind: Literal["upload", "reference", "legacy"] = "upload"
-
-
 @dataclass
 class AttachmentRoutingDecision:
     """Resolved attachment plan for one user turn.
@@ -154,17 +149,11 @@ def _image_display(block: ImageBlock) -> ImageBlock:
 
 
 def _workspace_target(rel_path: str, workspace_path: Path) -> Path | None:
-    """payload 路径 → 工作区内真实路径；越界（``..`` / 绝对路径 / 外链符号链接）返回 None。
-
-    附件路径来自客户端 payload，必须在此边界收敛：否则可以把工作区外的任意文件
-    读进模型上下文或送去 OCR。上传管线写盘时已保证相对路径，这里做读取侧同等校验。
-    """
+    """客户端附件路径 → 已校验的工作区目标；无效或越界返回 None。"""
     try:
-        root = workspace_path.resolve()
-        target = (root / rel_path).resolve()
-    except (OSError, RuntimeError):
+        return resolve_attachment_path(workspace_path, rel_path)
+    except (WorkspaceBoundaryError, OSError, RuntimeError):
         return None
-    return target if target == root or root in target.parents else None
 
 
 def normalize_attachment_blocks(
@@ -182,14 +171,23 @@ def normalize_attachment_blocks(
     for item in raw_attachments:
         if isinstance(item, ImageBlock):
             source_path = item.source_path
-            if source_path and _workspace_target(source_path, workspace_path):
-                ordered.append(item)
-                images.append(item)
+            target = (
+                _workspace_target(source_path, workspace_path)
+                if source_path
+                else None
+            )
+            if target is not None:
+                physical_path = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
+                ordered.append(item.model_copy(update={"source_path": physical_path}))
+                images.append(ordered[-1])
             continue
         if isinstance(item, FileBlock):
-            if _workspace_target(item.path, workspace_path):
-                ordered.append(item)
-                files.append(item)
+            target = _workspace_target(item.path, workspace_path)
+            if target is not None:
+                physical_path = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
+                normalized_item = item.model_copy(update={"path": physical_path})
+                ordered.append(normalized_item)
+                files.append(normalized_item)
             continue
         if not isinstance(item, dict):
             continue
@@ -198,12 +196,13 @@ def normalize_attachment_blocks(
             source_path = item.get("source_path")
             # 图片一律按工作区路径定位（主模型不收图片，OCR 与 `read` 的图片分支都需要
             # path）；无 path / 越界的 payload 无法被任何通道使用，直接忽略。
-            if (
-                isinstance(source_path, str)
-                and source_path.strip()
-                and _workspace_target(source_path.strip(), workspace_path)
-            ):
-                sp = source_path.strip()
+            target = (
+                _workspace_target(source_path.strip(), workspace_path)
+                if isinstance(source_path, str) and source_path.strip()
+                else None
+            )
+            if target is not None:
+                sp = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
                 mime_type = item.get("mime_type")
                 img = ImageBlock(
                     type="image",
@@ -215,11 +214,13 @@ def normalize_attachment_blocks(
                 ordered.append(img)
         elif item_type == "file":
             path = item.get("path")
-            if (
-                isinstance(path, str)
-                and path.strip()
-                and _workspace_target(path.strip(), workspace_path)
-            ):
+            target = (
+                _workspace_target(path.strip(), workspace_path)
+                if isinstance(path, str) and path.strip()
+                else None
+            )
+            if target is not None:
+                physical_path = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
                 name = item.get("name")
                 mime_type = item.get("mime_type")
                 size_bytes = item.get("size_bytes")
@@ -228,7 +229,7 @@ def normalize_attachment_blocks(
                 )
                 fb = FileBlock(
                     type="file",
-                    path=path.strip(),
+                    path=physical_path,
                     name=name.strip() if isinstance(name, str) else "",
                     mime_type=resolved_mime_type,
                     size_bytes=size_bytes if isinstance(size_bytes, int) else None,
@@ -246,47 +247,100 @@ def _message_mentions_uploaded_files(user_message: str) -> bool:
     return _WORKSPACE_FILE_PATH_RE.search(text) is not None
 
 
-def _attachment_model_path(path: str, *, session_id: str = "") -> str:
-    """当前会话路径可折叠为 inbox/...；跨会话路径必须保留 sessions/<sid>。"""
-    if session_id and path.startswith("sessions/"):
-        from prismclaw.infra.workspace_paths import session_dir_name
-
-        parts = path.split("/", 2)
-        if len(parts) == 3 and parts[1] != session_dir_name(session_id):
-            return path
-    return to_model_path(path)
-
-
 def _attachment_references(
-    files: Sequence[FileBlock], *, referenced_paths: set[str], session_id: str = ""
+    files: Sequence[FileBlock],
+    *,
+    referenced_paths: Sequence[str],
+    workspace_path: Path,
+    session_root: Path | None,
 ) -> tuple[AttachmentRef, ...]:
-    """从已校验的文件块生成稳定的本轮引用目录。"""
-    import hashlib
-
+    """合并上传与 @文件，按真实路径去重；无效 @路径不生成可选 ref。"""
+    candidates = [block.path for block in files]
+    candidates.extend(referenced_paths)
+    if not candidates:
+        return ()
     refs: list[AttachmentRef] = []
     seen: set[str] = set()
-    for index, block in enumerate(files, start=1):
-        if block.path in seen:
+    for raw_path in dict.fromkeys(path.strip() for path in candidates if path.strip()):
+        try:
+            source = resolve_attachment_path(workspace_path, raw_path)
+        except (WorkspaceBoundaryError, OSError):
             continue
-        seen.add(block.path)
-        model_path = _attachment_model_path(block.path, session_id=session_id)
-        digest = hashlib.sha256(block.path.encode("utf-8")).hexdigest()[:12]
-        kind = (
-            "reference"
-            if "/.refs/" in f"/{block.path}" or block.path.startswith(".refs/")
-            else "legacy"
-            if block.path in referenced_paths
-            else "upload"
+        if not source.is_file():
+            continue
+        try:
+            canonical = source.resolve().relative_to(workspace_path.resolve()).as_posix()
+        except ValueError:
+            continue
+        parts = Path(canonical).parts
+        if len(parts) >= 3 and parts[0] == "sessions" and parts[2] == "outbox":
+            # 会话 outbox 是交付输出区，不能作为源附件；项目内同名目录不受影响。
+            continue
+        if canonical in seen:
+            continue
+        seen.add(canonical)
+        lexical_path = source.relative_to(
+            Path(os.path.abspath(workspace_path))
+        ).as_posix()
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+        refs.append(
+            AttachmentRef(
+                ref_id=f"att_{len(refs) + 1}_{digest}", path=lexical_path
+            )
         )
-        ref = AttachmentRef(
-            ref_id=f"att_{index}_{digest}",
-            path=block.path,
-            model_path=model_path,
-            name=block.name or Path(block.path).name,
-            kind=kind,
-        )
-        refs.append(ref)
     return tuple(refs)
+
+
+def build_attachment_manifest(
+    refs: Sequence[AttachmentRef], workspace_path: Path
+) -> list[AttachmentManifestEntry]:
+    return [
+        AttachmentManifestEntry.from_ref(
+            ref, hash_file_sha256(workspace_path / ref.path)
+        )
+        for ref in refs
+    ]
+
+
+def restore_attachment_refs(
+    entries: Sequence[AttachmentManifestEntry],
+    *,
+    workspace_path: Path,
+    session_root: Path | None,
+) -> tuple[AttachmentRef, ...]:
+    """从持久身份重建当前 run 的 ref；缺失或变更均禁止继续执行。"""
+    restored: list[AttachmentRef] = []
+    for index, entry in enumerate(entries, start=1):
+        source = workspace_path / entry.path
+        try:
+            assert_no_path_symlink(workspace_path, entry.path)
+        except WorkspaceBoundaryError as exc:
+            raise AttachmentRestoreError("attachment_unsafe", entry.path) from exc
+        if not source.is_file():
+            raise AttachmentRestoreError("attachment_missing", entry.path)
+        if hash_file_sha256(source) != entry.sha256:
+            raise AttachmentRestoreError("attachment_changed", entry.path)
+        try:
+            candidate = attachment_tool_path(
+                AttachmentRef(ref_id=f"restore_{index}", path=entry.path),
+                workspace_path,
+                session_root,
+            )
+            WorkspaceResolver(WorkspaceConfig()).resolve_within(
+                workspace_path, candidate, session_root=session_root
+            )
+        except (WorkspaceBoundaryError, ValueError) as exc:
+            raise AttachmentRestoreError("attachment_missing", entry.path) from exc
+        digest = hashlib.sha256(entry.path.encode("utf-8")).hexdigest()[:12]
+        restored.append(AttachmentRef(ref_id=f"att_{index}_{digest}", path=entry.path))
+    return tuple(restored)
+
+
+class AttachmentRestoreError(RuntimeError):
+    def __init__(self, code: str, path: str) -> None:
+        self.code = code
+        self.path = path
+        super().__init__(f"{code}: {path}")
 
 
 def _attachment_policy(
@@ -294,14 +348,20 @@ def _attachment_policy(
     has_image_attachments: bool,
     has_file_attachments: bool,
     user_message: str,
+    workspace_path: Path,
     references: Sequence[AttachmentRef] = (),
+    session_root: Path | None = None,
 ) -> str | None:
     """系统通道：附件相关约束（工具路由已在 system_prompt 的静态段，不重复）。
 
     只写三条约束：未内联内容必须先取后述、意图优先级、图片路由是设计而非
     模型能力限制。完整性由渲染层的事实陈述承担，此处不做任何完整性断言。
     """
-    has_uploaded_files = has_file_attachments or _message_mentions_uploaded_files(user_message)
+    has_uploaded_files = (
+        has_file_attachments
+        or bool(references)
+        or _message_mentions_uploaded_files(user_message)
+    )
     if not has_image_attachments and not has_uploaded_files:
         return None
     return "\n".join(
@@ -322,7 +382,7 @@ def _attachment_policy(
                 [
                     "本轮可用文件引用（需要 source_ref 的工具必须逐字使用）：",
                     *[
-                        f"- `{ref.ref_id}` → `{ref.model_path}`（{ref.name}，{ref.kind}）"
+                        _reference_choice(ref, workspace_path, session_root)
                         for ref in references
                     ],
                 ]
@@ -333,9 +393,30 @@ def _attachment_policy(
     )
 
 
+def _reference_choice(
+    ref: AttachmentRef,
+    workspace_path: Path,
+    session_root: Path | None,
+) -> str:
+    tool_path = attachment_tool_path(ref, workspace_path, session_root)
+    return f"- `{ref.ref_id}` → `{tool_path}`（{ref.name}）"
+
+
+def _is_cross_session_source(source_rel_path: str, session_root: Path | None) -> bool:
+    if session_root is None:
+        return False
+    parts = Path(source_rel_path).parts
+    return (
+        len(parts) >= 2
+        and parts[0] == "sessions"
+        and parts[1] != session_root.name
+    )
+
+
 def _extract_file_blocks(
     fb: FileBlock,
     workspace_path: Path,
+    session_root: Path | None = None,
 ) -> Sequence[TextBlock | ImageBlock | FileBlock]:
     """抽取单个文件附件的预览内容块。
 
@@ -359,29 +440,34 @@ def _extract_file_blocks(
             return [fb]
 
         raw = full_path.read_bytes()
+        # 跨会话原件只读：预览不得把抽取图片写进源会话 context_blocks。
+        # 正文仍可预览；需要图片时由当前会话的显式 read 流程处理。
+        persist_images = not _is_cross_session_source(fb.path, session_root)
+        parse_workspace = workspace_path if persist_images else None
         if ext in STRUCTURED_OFFICE_FORMATS:
             from prismclaw.engine.review.changes.office_engines import read_office_text
 
             fmt = STRUCTURED_OFFICE_FORMATS[ext]
             text = read_office_text(raw, fmt)
             out: list[TextBlock | ImageBlock] = [TextBlock(type="text", text=text)]
-            # 纯图片的 xlsx/pptx 锚点文本为空，但仍要给出内嵌图引用：
-            # 否则模型只看到「无内容文件」，看不到里面的图片。
-            for block in structured_office_images(
-                raw, fmt, workspace_path=workspace_path, source_rel_path=fb.path
-            ):
-                out.append(_block_to_attachment_block(block))
+            if persist_images:
+                # 纯图片的 xlsx/pptx 锚点文本为空，但仍要给出内嵌图引用：
+                # 否则模型只看到「无内容文件」，看不到里面的图片。
+                for block in structured_office_images(
+                    raw, fmt, workspace_path=workspace_path, source_rel_path=fb.path
+                ):
+                    out.append(_block_to_attachment_block(block))
             return out
 
         fmt = DOC_FORMATS[ext]
-        doc = open_doc(raw, fmt, workspace_path=workspace_path, source_rel_path=fb.path)
+        doc = open_doc(raw, fmt, workspace_path=parse_workspace, source_rel_path=fb.path)
         try:
             total = page_count(doc, fmt)
             limit = min(total, _ATTACHMENT_PREVIEW_PAGES)
             blocks = _collect_blocks(
                 doc,
                 pages=range(1, limit + 1),
-                workspace_path=workspace_path,
+                workspace_path=parse_workspace,
                 source_rel=fb.path,
             )
         finally:
@@ -396,7 +482,7 @@ def _collect_blocks(
     doc: DocLike,
     *,
     pages: range,
-    workspace_path: Path,
+    workspace_path: Path | None,
     source_rel: str,
 ) -> list[TextBlock | ImageBlock]:
     """把预览页的文档块投影为附件通道使用的 TextBlock / ImageBlock。"""
@@ -436,6 +522,7 @@ def _block_to_attachment_block(block: Block) -> TextBlock | ImageBlock:
 def _preprocess_file_attachments(
     file_blocks: list[FileBlock],
     workspace_path: Path,
+    session_root: Path | None,
 ) -> dict[str, Sequence[TextBlock | ImageBlock | FileBlock]]:
     """Preprocess file attachments in parallel using ThreadPoolExecutor.
 
@@ -450,7 +537,8 @@ def _preprocess_file_attachments(
 
     with ThreadPoolExecutor(max_workers=_THREAD_POOL_MAX_WORKERS) as executor:
         future_to_block = {
-            executor.submit(_extract_file_blocks, fb, workspace_path): fb for fb in file_blocks
+            executor.submit(_extract_file_blocks, fb, workspace_path, session_root): fb
+            for fb in file_blocks
         }
         for future in as_completed(future_to_block):
             fb = future_to_block[future]
@@ -594,22 +682,6 @@ class AttachmentProjection:
         return sum(entry.chars for entry in self.entries)
 
 
-def _count_images(
-    ordered: list[FileBlock | ImageBlock],
-    extracted_map: dict[str, Sequence[Any]],
-) -> int:
-    """统计图片总数（顶层图片 + 文档内嵌图片）。
-
-    必须与 project_blocks 的遍历口径一致（同一 path 重复出现时按出现次数计），
-    否则引用里的 "第 i/total" 会出现 i > total。
-    """
-    total = 0
-    for block in ordered:
-        parts = (block,) if isinstance(block, ImageBlock) else extracted_map.get(block.path, ())
-        total += sum(1 for part in parts if isinstance(part, ImageBlock))
-    return total
-
-
 def _image_ocr_text(block: ImageBlock) -> TextBlock:
     """图片 OCR 文本的内联视图（带文件名标签，便于对应用户所说的“第 N 张”）。"""
     label = f"[图片: {Path(block.source_path or 'unknown').name}]"
@@ -619,6 +691,9 @@ def _image_ocr_text(block: ImageBlock) -> TextBlock:
 def project_blocks(
     ordered: list[FileBlock | ImageBlock],
     extracted_map: dict[str, Sequence[Any]],
+    *,
+    workspace_path: Path | None = None,
+    session_root: Path | None = None,
 ) -> AttachmentProjection:
     """附件投影流水线：ordered + extracted_map → AttachmentProjection。
 
@@ -626,16 +701,35 @@ def project_blocks(
     文档的多块内容聚合到同一 unit，内嵌图片按文档顺序参与统一序号。
     kind 由“是否真有可内联内容”派生，不做额外状态标记。
     """
-    total_images = _count_images(ordered, extracted_map)
+    def display_path(path: str) -> str | None:
+        if workspace_path is None:
+            return path
+        try:
+            source = Path(path)
+            if source.is_absolute():
+                source = source.relative_to(workspace_path.resolve())
+            probe = AttachmentRef(ref_id="display", path=source.as_posix())
+            return attachment_tool_path(probe, workspace_path, session_root)
+        except (ValueError, OSError, WorkspaceBoundaryError):
+            # 文档可能引用工作区外的图片；它不是可选附件，也不能生成 read 路径。
+            return None
+
     entries: list[AttachmentUnit] = []
     image_index = 0
     ocr_images = 0
 
+    def next_image_index() -> int:
+        nonlocal image_index
+        image_index += 1
+        return image_index
+
     for block in ordered:
         if isinstance(block, ImageBlock):
-            image_index += 1
+            source_path = block.source_path or ""
+            resolved_path = display_path(source_path) or Path(source_path).name
+            current_index = next_image_index()
             unit = AttachmentUnit(
-                path=block.source_path or "", kind="image", image_index=image_index
+                path=resolved_path, kind="image", image_index=current_index
             )
             unit.display_blocks.append(_image_display(block))
             if block.text:
@@ -646,24 +740,32 @@ def project_blocks(
             entries.append(unit)
             continue
 
-        unit = AttachmentUnit(path=block.path, kind="document")
+        unit = AttachmentUnit(
+            path=display_path(block.path) or block.name or Path(block.path).name,
+            kind="document",
+        )
         for extracted in extracted_map.get(block.path, ()):
             if isinstance(extracted, ImageBlock):
-                image_index += 1
                 # 文档内嵌图片只进 llm 通道（模型经 read_image 引用 / OCR 内联），
                 # 不进 display：展示须与「用户实际上传」一致——用户传的是一份文件，
                 # 而非它内部抽取出的若干图片，气泡里重复铺开属于冗余泄漏。
+                image_path = (
+                    display_path(extracted.source_path)
+                    if extracted.source_path
+                    else None
+                )
+                if image_path is None:
+                    # 外部/不可映射资源不计数、不编号，也不产生虚假 read 引用。
+                    continue
+                current_index = next_image_index()
                 if extracted.text:
                     ocr_block = _image_ocr_text(extracted)
                     unit.content_blocks.append(ocr_block)
                     unit.chars += len(ocr_block.text)
                     ocr_images += 1
-                    if extracted.source_path:
-                        unit.image_refs.append(
-                            (extracted.source_path, image_index, len(ocr_block.text))
-                        )
-                elif extracted.source_path:
-                    unit.image_refs.append((extracted.source_path, image_index, 0))
+                    unit.image_refs.append((image_path, current_index, len(ocr_block.text)))
+                else:
+                    unit.image_refs.append((image_path, current_index, 0))
             elif isinstance(extracted, TextBlock):
                 if not extracted.text.strip():
                     # 空文本不是内容（如纯图片 pptx）：不让空块占位，按未提取处理
@@ -701,14 +803,14 @@ def project_blocks(
 
     return AttachmentProjection(
         entries=entries,
-        image_total=total_images,
+        image_total=image_index,
         ocr_image_count=ocr_images,
     )
 
 
 def _image_reference_note(path: str, index: int, total: int, *, chars: int) -> str:
     """图片引用 note：序号 + 真实 path + read + 未内联原因（压缩后仍自足）。"""
-    display = to_model_path(path)
+    display = path
     name = Path(display).name if display else "image"
     reason = f"OCR 文本（{chars} 字符）未内联" if chars else "无可用 OCR 文本"
     return (
@@ -732,7 +834,7 @@ def _reference_lines(
                 _image_reference_note(unit.path, unit.image_index, image_total, chars=unit.chars)
             )
         elif unit.kind == "document":
-            display = to_model_path(unit.path)
+            display = unit.path
             if unit.content_blocks:
                 lines.append(
                     f"[Document {display} — 已提取 {unit.chars} 字符，但本轮未内联；"
@@ -742,7 +844,7 @@ def _reference_lines(
                 lines.append(f"[Document {display} — 未提取到文本；请见下方图片引用。]")
         else:
             lines.append(
-                f"[File {to_model_path(unit.path)} — 未提取到文本；"
+                f"[File {unit.path} — 未提取到文本；"
                 "请用 read 工具读取该路径以查看内容。]"
             )
     lines.extend(
@@ -845,6 +947,7 @@ def route_attachments_for_turn(
     context_budget: ContextBudgetConfig | None = None,
     display_user_message: str | None = None,
     referenced_files: Sequence[str] = (),
+    restored_references: Sequence[AttachmentRef] | None = None,
     session_id: str = "",
 ) -> AttachmentRoutingDecision:
     """Resolve the backend attachment route for a single turn.
@@ -865,6 +968,8 @@ def route_attachments_for_turn(
     ``workspace_path`` is required for document preprocessing.
     """
 
+    session_root = session_dir_in(workspace_path, session_id) if session_id else None
+
     # 1. Normalize（越界路径在此丢弃）
     normalized = normalize_attachment_blocks(raw_attachments, workspace_path)
     ordered_attachments = normalized.ordered
@@ -873,7 +978,9 @@ def route_attachments_for_turn(
     # 2. Preprocess file attachments (documents) — OOM 预检在 _extract_file_blocks 内
     extracted_map: dict[str, Sequence[TextBlock | ImageBlock | FileBlock]] = {}
     if has_file_attachments:
-        extracted_map = _preprocess_file_attachments(normalized.files, workspace_path)
+        extracted_map = _preprocess_file_attachments(
+            normalized.files, workspace_path, session_root
+        )
 
     # 3. 批量 OCR 用户直接上传的图片（文档内嵌图不自动外发）
     ocr_results = _batch_ocr_attachments(
@@ -885,10 +992,21 @@ def route_attachments_for_turn(
     _apply_ocr_to_blocks(normalized.images, ocr_results)
 
     # 5. 投影：状态只算一次（附件为单元，display/content 同时产出）
-    projection = project_blocks(ordered_attachments, extracted_map)
-    referenced_paths = set(referenced_files or [])
-    references = _attachment_references(
-        normalized.files, referenced_paths=referenced_paths, session_id=session_id
+    projection = project_blocks(
+        ordered_attachments,
+        extracted_map,
+        workspace_path=workspace_path,
+        session_root=session_root,
+    )
+    references = (
+        tuple(restored_references)
+        if restored_references is not None
+        else _attachment_references(
+            normalized.files,
+            referenced_paths=referenced_files,
+            workspace_path=workspace_path,
+            session_root=session_root,
+        )
     )
 
     # 6. 预算：渲染前一次性决定 llm 通道模式（不做渲染后重建）
@@ -918,7 +1036,9 @@ def route_attachments_for_turn(
             has_image_attachments=projection.image_total > 0,
             has_file_attachments=has_file_attachments,
             user_message=user_message,
+            workspace_path=workspace_path,
             references=references,
+            session_root=session_root,
         ),
         references=references,
         # 本轮以引用形式交给 read_image 的图片数（内联模式下已带 OCR 的不计）

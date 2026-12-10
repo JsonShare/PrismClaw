@@ -115,6 +115,37 @@ class KbUnavailableError(RuntimeError):
     """MCP 实例不可达。页面据此提示「知识库服务未启动」，而不是报 500。"""
 
 
+KB_ERROR_HTTP_STATUS = {
+    "act_not_found": 404,
+    "article_not_found": 404,
+    "ambiguous_act": 409,
+    "ambiguous_article": 409,
+    "invalid_argument": 422,
+    "act_required": 422,
+    "whole_act": 422,
+    "upstream_error": 422,
+    "timeout": 504,
+    "unavailable": 503,
+}
+
+
+class KbToolError(RuntimeError):
+    """A structured MCP tool failure with a stable domain status."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: str = "upstream_error",
+        candidates: list[str] | None = None,
+        resolution: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.candidates = candidates or []
+        self.resolution = resolution
+
+
 async def _call_tool(tool: str, args: dict[str, Any], timeout_s: float) -> dict[str, Any]:
     """调一次 MCP 工具，返回 structuredContent。
 
@@ -137,9 +168,14 @@ async def _call_tool(tool: str, args: dict[str, Any], timeout_s: float) -> dict[
                     async with ClientSession(read, write) as session:
                         await session.initialize()
                         result = await session.call_tool(tool, args)
-    except TimeoutError as exc:
+    except (TimeoutError, httpx2.TimeoutException) as exc:
         raise TimeoutError(f"检索超时（>{int(timeout_s)} 秒）") from exc
-    except (OSError, ConnectionError) as exc:
+    except (
+        OSError,
+        ConnectionError,
+        httpx2.NetworkError,
+        httpx2.ProtocolError,
+    ) as exc:
         # 面向用户的文案不带地址 / 端口 / 传输方式：页面只说明「服务暂时不可用」，
         # 排查所需的 url 与底层异常留在日志里。
         logger.warning("kb mcp unreachable url=%s: %s", url, exc)
@@ -158,8 +194,26 @@ async def _call_tool(tool: str, args: dict[str, Any], timeout_s: float) -> dict[
             if text:
                 detail = text
                 break
-        # MCP 的「超时被拦」也走 is_error，要和真正的网络故障区分开
-        raise RuntimeError(detail or f"MCP 工具 {tool} 返回错误")
+        structured = dict(result.structured_content or {})
+        error = structured.get("error")
+        if isinstance(error, dict):
+            resolution = error.get("resolution")
+            resolution = resolution if isinstance(resolution, dict) else None
+            candidates = (
+                [str(item) for item in resolution.get("candidates", [])]
+                if resolution is not None
+                and isinstance(resolution.get("candidates"), list)
+                else []
+            )
+            raise KbToolError(
+                str(error.get("message") or detail or f"MCP 工具 {tool} 返回错误"),
+                status=str(error.get("status") or "upstream_error"),
+                candidates=candidates,
+                resolution=resolution,
+            )
+        raise KbToolError(
+            detail or f"MCP 工具 {tool} 返回错误", status="upstream_error"
+        )
 
     return dict(result.structured_content or {})
 

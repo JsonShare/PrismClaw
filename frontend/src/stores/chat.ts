@@ -9,6 +9,7 @@ import type {
 } from '../types'
 import { nextTimelineState } from '../lib/chat/timelineSync'
 import type { TimelineFrame } from '../lib/chat/timelineSync'
+import { removeSettledDeliveryErrors, sortMessagesForDisplay } from '../lib/chat/messageOrder'
 
 export interface OutboxItem {
   id: string
@@ -47,18 +48,60 @@ export interface ConvState {
   // 纪元——心跳帧到达前界面就应计数，若以 phaseAt 为纪元则该窗口内秒表恒为 0。
   runStartedAt: number | null
   // ════ HITL 人机交互状态 —— 单一真相源 ════
-  // runGate: run 是否被阻塞等待用户输入。取代 phase.state 的 awaiting_clarification/
-  // awaiting_confirmation 语义，clarifyRequest / confirmation 降级为对应 gate 的 payload。
-  // 所有写入 clarifyRequest 的路径必须同步设置 runGate='awaiting_clarification'；
-  // 所有清空 clarifyRequest 的路径必须同步设置 runGate=null。store 层保证一致性，
-  // 消灭"清 clarifyRequest 忘清 phase"类补丁。
-  runGate: 'awaiting_clarification' | 'awaiting_confirmation' | null
+  // runGate: run 是否被阻塞等待用户输入。取代 phase.state 的 awaiting_* 语义，
+  // clarifyRequest / expertGate 降级为对应 gate 的 payload。
+  // runGate 由 resolveRunGate 统一派生，写入 payload 后一律调用它。
+  runGate: RunGate
   // AskUserQuestion 人机交互：执行中途暂停时，后端经 tool.clarify_request
   // 注入的待回答提问与提交凭据。仅当 runGate === 'awaiting_clarification' 时有效。
   clarifyRequest: {
     approvalId: string
     toolCallId: string
     questions: Array<Record<string, unknown>>
+  } | null
+  // 专家推荐门控 payload：本轮需用户从候选中选择专家，决策前不得进入下一轮。
+  // runGate 由 resolveRunGate 派生；clearLive 只清叠加层，payload 保留因此 gate 仍有效。
+  // 只由用户决策 / 超时过期 / 新门控覆盖三种事件清除。
+  expertGate: {
+    entryId: string
+    clientMessageId: string | null
+    text: string
+    /** 首轮原始附件；无附件时为空数组。刷新恢复拿不到原始对象，只能是 []。 */
+    attachments: AttachmentBlock[]
+    candidates: Array<{
+      id: string
+      kind: string
+      name: string
+      description: string
+      scenarios: string[]
+      priority: number
+      /** 头像 URL（包内文件的 HTTP 地址）；缺失时卡片回落为字母块。 */
+      avatar_url?: string
+    }>
+    status: 'pending' | 'dismissed' | 'error'
+    errorCode?: string
+    // 30s 视觉倒计时终点，到 0 只降级弱提示，不发请求、不清 gate。
+    countdownEndsAt: number
+    // 30min 真实过期线，由 entry.timestamp + GATE_TTL_MS 得出。
+    expiresAt: number
+  } | null
+  // 门控降级后的弱推荐：同一条 user 消息、同一批候选，但不再阻断输入。
+  // 到点自动放行（后端定时器）、点「跳过」、以及服务端 release 后到达的
+  // chat.start 都会把 expertGate 降级到这里；点候选 ＝ 选中该专家（影响后续
+  // 轮次，本轮已在跑），选完即清。
+  //
+  // 生命周期：实例属于 entryId 那一条 user 消息，只有两个出口，且落到同一状态
+  // （expertHint = null，不碰门控 / 不改选中专家 / 不写持久化）：
+  //  ① 用户点末尾的 × —— 手动关闭这一条，不是永久静音，下一轮仍可被推荐；
+  //  ② 会话里最后一条 user 消息不再是 entryId（用户没选就发了新消息）——自动移除，
+  //     判据与时机见 hooks/chat/useExpertGate.ts。
+  expertHint: {
+    entryId: string
+    // 归属消息的客户端 id。前端乐观消息先以客户端 id 入列，服务端 entry 到达后
+    // 才由 applySettledMessages 原地 re-key 成 entryId——两个 id 在 re-key 前后
+    // 交替出现，只认其中一个会把「刚点完跳过」误判成「用户已经发了新消息」。
+    clientMessageId: string | null
+    candidates: NonNullable<ConvState['expertGate']>['candidates']
   } | null
   // clarifySession: 用户在 ClarifyCard 内的选择态（selectedAnswers / currentQuestionIndex）。
   // 上提到 store 让刷新后能恢复半完成的选择流程。与 clarifyRequest 同生命周期——
@@ -100,6 +143,22 @@ export interface ConvState {
   // timeline 复活到已定稿 assistant 消息下方——层次错乱）。仅前端本地时钟，
   // 不做跨端时钟比较；窗口短（见 hydrateRun 守卫），误拦由后端周期快照自愈。
   lastSettledAt: number | null
+}
+
+export type RunGate = 'awaiting_clarification' | 'awaiting_confirmation' | 'awaiting_expert_selection' | null
+
+/**
+ * runGate 是唯一真相源，值由当前 payload 派生，禁止各处手写条件。
+ * 优先级即阻断顺序：澄清未答 → 专家未选 → 风险未确认。三者都是「run 停在原地等用户」，
+ * 前端任何地方要判断「在等用户」都必须读 runGate，不得再从 task.state 二次派生。
+ */
+function resolveRunGate(
+  conv: Pick<ConvState, 'clarifyRequest' | 'expertGate' | 'activeTaskRuntime'>,
+): RunGate {
+  if (conv.clarifyRequest) return 'awaiting_clarification'
+  if (conv.expertGate) return 'awaiting_expert_selection'
+  if (conv.activeTaskRuntime?.task?.state === 'awaiting_confirmation') return 'awaiting_confirmation'
+  return null
 }
 
 // ── 从 localStorage 恢复未读状态 ──
@@ -155,8 +214,10 @@ function ensureConv(convStates: Record<string, ConvState>, convId: string): Conv
     phase: null,
     phaseAt: null,
     runStartedAt: null,
-    runGate: null,
+    runGate: resolveRunGate({ clarifyRequest: null, expertGate: null, activeTaskRuntime: null }),
     clarifyRequest: null,
+    expertGate: null,
+    expertHint: null,
     clarifySession: null,
     clarifiedMsgIds: [],
     isStreaming: false,
@@ -187,8 +248,8 @@ interface ChatActions {
   // ── 消息操作（convId 第一参数）──
   // opts.settledSeq 仅用于首次历史加载：把权威水位对齐到服务端已返回的最大 seq。
   setMessages: (convId: string, messages: Message[], opts?: { settledSeq?: number }) => void
-  // 增量补差：user 消息按 clientMessageId 原地 re-key；合并后全表按 seq 排序
-  // （无 seq 的本地消息在尾部），推进水位，绝不触碰流式叠加层。
+  // 增量补差：user 消息按 clientMessageId 原地 re-key；合并后按 turnOrder
+  // 恢复跨轮位置，同轮按 seq 稳定排序；水位只由 seq 推进。
   applySettledMessages: (convId: string, messages: Message[], settledSeq: number) => void
   setHistoryStatus: (convId: string, status: ConvState['historyStatus']) => void
   appendMessage: (convId: string, message: Message) => void
@@ -211,6 +272,12 @@ interface ChatActions {
   resetExecutionState: (convId: string) => void
   appendDelta: (convId: string, delta: string, segmentId?: number) => void
   setClarifyRequest: (convId: string, req: ConvState['clarifyRequest']) => void
+  setExpertGate: (convId: string, gate: ConvState['expertGate']) => void
+  clearExpertGate: (convId: string) => void
+  // 门控 → 弱推荐：清掉阻断态（runGate 随之释放），候选挪到输入框上方的一行。
+  // 到点降级与「跳过」都走这里；已选用其中一位时用 clearExpertGate 直接丢弃。
+  downgradeExpertGate: (convId: string) => void
+  clearExpertHint: (convId: string) => void
   setClarifySession: (convId: string, session: ConvState['clarifySession']) => void
   markMsgClarified: (convId: string, msgId: string) => void
   setQueued: (convId: string, queued: boolean, position?: number) => void
@@ -260,7 +327,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const conv = ensureConv(state.convStates, convId)
       const nextConv: ConvState = {
         ...conv,
-        messages,
+        messages: sortMessagesForDisplay(messages),
         // opts 存在才写水位：历史回填之外的调用（如 history_reset 清空）自行传 0。
         ...(opts?.settledSeq !== undefined ? { settledSeq: opts.settledSeq } : {}),
         lastAccessAt: Date.now(),
@@ -275,15 +342,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   applySettledMessages: (convId, messages, settledSeq) =>
     set((state) => {
       const conv = ensureConv(state.convStates, convId)
-      const indexById = new Map(conv.messages.map((m, i) => [m.id, i]))
+      const tombstoneIds = new Set(
+        messages.filter((m) => m.projectionTombstone).map((m) => m.id),
+      )
+      const nextMessages = conv.messages.filter((m) => !tombstoneIds.has(m.id))
+      // 墓碑会改变数组下标，必须在删除之后重建全部索引。
+      const indexById = new Map(nextMessages.map((m, i) => [m.id, i]))
       // 本地乐观提问按 clientMessageId 建索引：服务端 user 消息首次出现时原地
       // re-key（换成服务端 id + seq），避免同一提问在列表里出现两个气泡。
       const indexByClientId = new Map<string, number>()
-      conv.messages.forEach((m, i) => {
+      nextMessages.forEach((m, i) => {
         if (m.clientMessageId) indexByClientId.set(m.clientMessageId, i)
       })
-      const nextMessages = [...conv.messages]
       for (const message of messages) {
+        if (message.projectionTombstone) continue
         const localIdx = message.clientMessageId
           ? indexByClientId.get(message.clientMessageId)
           : undefined
@@ -318,15 +390,28 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           }
         }
       }
-      // 顺序唯一真相 = seq；没有 seq 的本地消息（乐观提问/错误提示）固定在尾部。
-      const ordered = nextMessages
-        .map((m, i) => ({ m, i }))
-        .sort((a, b) => {
-          const sa = a.m.seq ?? Number.POSITIVE_INFINITY
-          const sb = b.m.seq ?? Number.POSITIVE_INFINITY
-          return sa === sb ? a.i - b.i : sa - sb
-        })
-        .map(({ m }) => m)
+      const dedupedMessages = removeSettledDeliveryErrors(nextMessages, messages)
+      const newestSystemFailure = new Map<number, { id: string; seq: number }>()
+      for (const m of dedupedMessages) {
+        if (
+          m.role !== 'system'
+          || !m.id.startsWith('delivery_failure:')
+          || m.turnOrder === undefined
+        ) continue
+        const seq = m.seq ?? 0
+        const prev = newestSystemFailure.get(m.turnOrder)
+        if (!prev || seq >= prev.seq) newestSystemFailure.set(m.turnOrder, { id: m.id, seq })
+      }
+      const finalMessages = dedupedMessages.filter((m) => {
+        if (
+          m.role !== 'system'
+          || !m.id.startsWith('delivery_failure:')
+          || m.turnOrder === undefined
+        ) return true
+        return newestSystemFailure.get(m.turnOrder)?.id === m.id
+      })
+      // turnOrder 是跨轮显示键；seq 只决定同轮内的稳定顺序和同步水位。
+      const ordered = sortMessagesForDisplay(finalMessages)
       const nextConv: ConvState = {
         ...conv,
         messages: ordered,
@@ -544,29 +629,29 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // 后端在 LLM 输出文本前会先发送 task.runtime 和 task.timeline
       // （推理、工具调用），如果在 chat.delta 时清空它们会导致执行过程丢失。
       // 这些字段在 clearLive（sync 确认 idle）时统一清理。
-      // runGate 切换：进入 executing/generating 期 → HITL gate 必然已解除
-      // （AskUserQuestion 续跑后 chat.start 不重发，续跑事件流的第一个 delta
-      // 就应该触发 initStreaming，此时 runGate 仍可能卡在 await_clarification——
-      // 所以必须在这里显式清）。
+      // expertGate 的生命周期只由三处负责：chat.start 帧、用户决策、30s 倒计时。
+      // 这里绝不能清——initStreaming 由第一条 delta 触发，而门控帧与 delta 谁先到
+      // 没有保证；一旦在这里置 null，刚到达的候选卡会在几十毫秒内凭空消失，
+      // 表现为「专家推荐没几秒就没了」，且 30s 倒计时形同虚设。
+      const nextConv: ConvState = {
+        ...conv,
+        streamingText: '',
+        currentStreamingSegmentId: 0,
+        phase: null,
+        phaseAt: null,
+        // 本轮计时纪元：只在进入 streaming 的那一次记下（上面的 isStreaming 守卫
+        // 保证多 delta 场景不重置），供 usePhaseClock 从任务发起时刻起计数。
+        runStartedAt: Date.now(),
+        clarifyRequest: null,
+        clarifySession: null,
+        isStreaming: true,
+        isQueued: false,
+        queuePosition: 0,
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...conv,
-            streamingText: '',
-            currentStreamingSegmentId: 0,
-            phase: null,
-            phaseAt: null,
-            // 本轮计时纪元：只在进入 streaming 的那一次记下（上面的 isStreaming 守卫
-            // 保证多 delta 场景不重置），供 usePhaseClock 从任务发起时刻起计数。
-            runStartedAt: Date.now(),
-            runGate: null,
-            clarifyRequest: null,
-            clarifySession: null,
-            isStreaming: true,
-            isQueued: false,
-            queuePosition: 0,
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
     }),
@@ -610,56 +695,55 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const phase: HeartbeatPayload | null = run.phase
         ? { state: run.phase as HeartbeatPayload['state'], elapsedS: 0 }
         : null
+      const nextConv: ConvState = {
+        ...base,
+        isStreaming: true,
+        streamingText: run.streaming_text ?? '',
+        // 恢复实时正文归属：否则首个 delta 会被误判为「换段」而丢弃半段正文。
+        currentStreamingSegmentId: run.streaming_segment ?? 0,
+        timeline: (run.timeline_nodes ?? []) as TimelineNode[],
+        // 后端无有效 runtime 投影时返回空对象 {}，此处归一为 null 以信守
+        // `TaskRuntimeProjection | null` 契约（消费方虽多为可选链，不因 {} 崩溃）。
+        activeTaskRuntime:
+          run.task_runtime && Object.keys(run.task_runtime).length > 0
+            ? (run.task_runtime as TaskRuntimeProjection)
+            : null,
+        activeTaskRuntimeEventSeq: 0,
+        activeTaskRuntimeIdempotencyKey: null,
+        phase,
+        phaseAt: run.phase_at ?? null,
+        // 计时纪元：优先沿用本 conv 已有的 run-start（initStreaming 记下的真值）；
+        // 仅在缺失时（刷新/重连后的全新 convState）才取后端 phase 起始 epoch 或当下。
+        // 不能无条件取 phase_at——否则 phase 窗口周期下发的 run.snapshot 会把执行
+        // 秒表每次都重置到 phase 起点（握手回归）。
+        runStartedAt: base.runStartedAt ?? (run.phase_at ?? Date.now()),
+        // 澄清快照重建：后端 pending_clarification 非空说明 run 正因
+        // AskUserQuestion 暂停等待作答（等待无超时，仅用户提交恢复）。
+        // 刷新/重连/切菜单回来后必须凭 approvalId/toolCallId 重建提交凭据，
+        // 否则提问卡片消失、run 永久卡死在等待；已作答/作废时后端置 null。
+        // clarifySession：同 approvalId 时保留用户半完成的选择态（run.snapshot 每 15s
+        // 到达一次，不能每次都清）；新请求到达时（approvalId 变了）才重置。
+        clarifyRequest: run.clarification
+          ? {
+              approvalId: run.clarification.approval_id,
+              toolCallId: run.clarification.tool_call_id,
+              questions: Array.isArray(run.clarification.questions)
+                ? run.clarification.questions
+                : [],
+            }
+          : null,
+        clarifySession: run.clarification
+          && base.clarifyRequest?.approvalId === run.clarification.approval_id
+            ? base.clarifySession ?? { selectedAnswers: {}, currentQuestionIndex: 0 }
+            : null,
+        isQueued: false,
+        queuePosition: 0,
+        lastAccessAt: Date.now(),
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...base,
-            isStreaming: true,
-            streamingText: run.streaming_text ?? '',
-            // 恢复实时正文归属：否则首个 delta 会被误判为「换段」而丢弃半段正文。
-            currentStreamingSegmentId: run.streaming_segment ?? 0,
-            timeline: (run.timeline_nodes ?? []) as TimelineNode[],
-            // 后端无有效 runtime 投影时返回空对象 {}，此处归一为 null 以信守
-            // `TaskRuntimeProjection | null` 契约（消费方虽多为可选链，不因 {} 崩溃）。
-            activeTaskRuntime:
-              run.task_runtime && Object.keys(run.task_runtime).length > 0
-                ? (run.task_runtime as TaskRuntimeProjection)
-                : null,
-            activeTaskRuntimeEventSeq: 0,
-            activeTaskRuntimeIdempotencyKey: null,
-            phase,
-            phaseAt: run.phase_at ?? null,
-            // 计时纪元：优先沿用本 conv 已有的 run-start（initStreaming 记下的真值）；
-            // 仅在缺失时（刷新/重连后的全新 convState）才取后端 phase 起始 epoch 或当下。
-            // 不能无条件取 phase_at——否则 phase 窗口周期下发的 run.snapshot 会把执行
-            // 秒表每次都重置到 phase 起点（握手回归）。
-            runStartedAt: base.runStartedAt ?? (run.phase_at ?? Date.now()),
-            // 澄清快照重建：后端 pending_clarification 非空说明 run 正因
-            // AskUserQuestion 暂停等待作答（等待无超时，仅用户提交恢复）。
-            // 刷新/重连/切菜单回来后必须凭 approvalId/toolCallId 重建提交凭据，
-            // 否则提问卡片消失、run 永久卡死在等待；已作答/作废时后端置 null。
-            // runGate 同步重建：clarifyRequest 非空 → runGate='awaiting_clarification'。
-            // clarifySession：同 approvalId 时保留用户半完成的选择态（run.snapshot 每 15s
-            // 到达一次，不能每次都清）；新请求到达时（approvalId 变了）才重置。
-            clarifyRequest: run.clarification
-              ? {
-                  approvalId: run.clarification.approval_id,
-                  toolCallId: run.clarification.tool_call_id,
-                  questions: Array.isArray(run.clarification.questions)
-                    ? run.clarification.questions
-                    : [],
-                }
-              : null,
-            runGate: run.clarification ? 'awaiting_clarification' : null,
-            clarifySession: run.clarification
-              && base.clarifyRequest?.approvalId === run.clarification.approval_id
-                ? base.clarifySession ?? { selectedAnswers: {}, currentQuestionIndex: 0 }
-                : null,
-            isQueued: false,
-            queuePosition: 0,
-            lastAccessAt: Date.now(),
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
     }),
@@ -678,33 +762,47 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   resetExecutionState: (convId) =>
     set((state) => {
       const conv = ensureConv(state.convStates, convId)
+      // chat.start = 新 run 启动 → 所有 HITL gate 必然关闭。门控若还挂着候选，
+      // 说明这一轮是服务端到点自动放行的（本地倒计时可能被后台标签页节流，
+      // 迟于这一刻），候选降级为弱推荐而不是丢掉；没有门控时沿用已有弱条，
+      // 它的失效由 useExpertGate 按「所属消息是否仍是最后一条」判定。
+      const gate = conv.expertGate
+      const nextConv: ConvState = {
+        ...conv,
+        // 清执行过程残留
+        timeline: [],
+        streamingText: '',
+        currentStreamingSegmentId: 0,
+        activeTaskRuntime: null,
+        activeTaskRuntimeEventSeq: 0,
+        activeTaskRuntimeIdempotencyKey: null,
+        phase: null,
+        phaseAt: null,
+        // 重置计时纪元
+        runStartedAt: Date.now(),
+        clarifyRequest: null,
+        expertGate: null,
+        // 有门控就以它为准降级，否则沿用已有弱条（见上方注释）。
+        expertHint:
+          gate && gate.candidates.length > 0
+            ? {
+                entryId: gate.entryId,
+                clientMessageId: gate.clientMessageId,
+                candidates: gate.candidates,
+              }
+            : conv.expertHint,
+        clarifySession: null,
+        // 进入 streaming（chat.start 意味着新任务已启动）
+        isStreaming: true,
+        isQueued: false,
+        queuePosition: 0,
+        // 新回合启动：解除收尾防复活窗口，放行本回合的快照帧
+        lastSettledAt: null,
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...conv,
-            // 清执行过程残留
-            timeline: [],
-            streamingText: '',
-            currentStreamingSegmentId: 0,
-            activeTaskRuntime: null,
-            activeTaskRuntimeEventSeq: 0,
-            activeTaskRuntimeIdempotencyKey: null,
-            phase: null,
-            phaseAt: null,
-            // 重置计时纪元
-            runStartedAt: Date.now(),
-            // chat.start = 新 run 启动 → HITL gate 必然关闭
-            runGate: null,
-            clarifyRequest: null,
-            clarifySession: null,
-            // 进入 streaming（chat.start 意味着新任务已启动）
-            isStreaming: true,
-            isQueued: false,
-            queuePosition: 0,
-            // 新回合启动：解除收尾防复活窗口，放行本回合的快照帧
-            lastSettledAt: null,
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
     }),
@@ -733,25 +831,90 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     set((state) => {
       const conv = state.convStates[convId]
       if (!conv) return state
-      // runGate 是单一真相源：
-      //   - 写入 clarifyRequest → runGate='awaiting_clarification'
-      //   - 清空 clarifyRequest  → runGate=null（取代旧的 resetPhase 补丁）
       // clarifySession 同生命周期：新请求到达时同步初始化为空，
       // 用户选择态在 useClarifyFlow 内更新、runGate 切走时自动清。
+      const nextConv: ConvState = {
+        ...conv,
+        clarifyRequest: req,
+        clarifySession: req
+          ? { selectedAnswers: {}, currentQuestionIndex: 0 }
+          : null,
+        // phase 保留——它承载 executing/generating 进度语义，不是 HITL gate。
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...conv,
-            clarifyRequest: req,
-            runGate: req ? 'awaiting_clarification' : null,
-            clarifySession: req
-              ? { selectedAnswers: {}, currentQuestionIndex: 0 }
-              : null,
-            // phase 保留——它承载 executing/generating 进度语义，不是 HITL gate。
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
+    }),
+
+  // 专家门控写入：门控帧可能早于任何 chat.start 到达（刷新恢复路径），故 ensureConv。
+  // 新门控到达即整体覆盖旧门控，runGate 由 resolveRunGate 统一派生。
+  setExpertGate: (convId, gate) =>
+    set((state) => {
+      const conv = ensureConv(state.convStates, convId)
+      const nextConv: ConvState = {
+        ...conv,
+        expertGate: gate,
+        lastAccessAt: Date.now(),
+      }
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
+        },
+      }
+    }),
+
+  clearExpertGate: (convId) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      if (!conv || !conv.expertGate) return state
+      const nextConv: ConvState = { ...conv, expertGate: null }
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
+        },
+      }
+    }),
+
+  downgradeExpertGate: (convId) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      const gate = conv?.expertGate
+      if (!conv || !gate) return state
+      // 候选为空（刷新恢复路径：历史消息只留 pending 标记）时没有可推荐的东西，
+      // 降级即清空——留一个空条只会让人以为界面坏了。
+      const nextConv: ConvState = {
+        ...conv,
+        expertGate: null,
+        expertHint:
+          gate.candidates.length > 0
+            ? {
+                entryId: gate.entryId,
+                clientMessageId: gate.clientMessageId,
+                candidates: gate.candidates,
+              }
+            : null,
+      }
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
+        },
+      }
+    }),
+
+  // 弱推荐条的唯一出口：手动点 ×、发送新消息后自动移除、选中专家后收尾三条路径
+  // 都走这里，保证落到的状态完全一致（只置 null，幂等）。任何一条路径另写一份
+  // 清理逻辑，迟早会出现「关掉了但还是拦着」或「移除了却留下残留字段」。
+  clearExpertHint: (convId) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      if (!conv || !conv.expertHint) return state
+      return { convStates: { ...state.convStates, [convId]: { ...conv, expertHint: null } } }
     }),
 
   // clarifySession: 用户在 ClarifyCard 内的选择态更新。与 clarifyRequest 独立
@@ -810,16 +973,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       ) {
         return state
       }
+      // runGate 依赖 activeTaskRuntime（确认态由 task.state 派生），因此这是
+      // activeTaskRuntime 的写入点之一，必须同帧重算，否则确认态永远不会上屏。
+      const nextConv: ConvState = {
+        ...conv,
+        activeTaskRuntime: projection,
+        activeTaskRuntimeEventSeq: eventSeq,
+        activeTaskRuntimeIdempotencyKey: idempotencyKey,
+        lastAccessAt: Date.now(),
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...conv,
-            activeTaskRuntime: projection,
-            activeTaskRuntimeEventSeq: eventSeq,
-            activeTaskRuntimeIdempotencyKey: idempotencyKey,
-            lastAccessAt: Date.now(),
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
     }),
@@ -862,28 +1028,30 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const conv = state.convStates[convId]
       if (!conv) return state
       // 只清叠加层，保留 messages / settledSeq / outbox —— 定稿内容已在权威层。
+      // expertGate 是有意保留的 HITL payload：sync idle 只清叠加层，
+      // runGate 仍由 payload 派生为 awaiting_expert_selection，卡片保持可作答。
+      const nextConv: ConvState = {
+        ...conv,
+        streamingText: '',
+        currentStreamingSegmentId: 0,
+        phase: null,
+        phaseAt: null,
+        runStartedAt: null,
+        clarifyRequest: null,
+        clarifySession: null,
+        isStreaming: false,
+        isQueued: false,
+        queuePosition: 0,
+        activeTaskRuntime: null,
+        activeTaskRuntimeEventSeq: 0,
+        activeTaskRuntimeIdempotencyKey: null,
+        timeline: [],
+        lastSettledAt: Date.now(),
+      }
       return {
         convStates: {
           ...state.convStates,
-          [convId]: {
-            ...conv,
-            streamingText: '',
-            currentStreamingSegmentId: 0,
-            phase: null,
-            phaseAt: null,
-            runStartedAt: null,
-            runGate: null,
-            clarifyRequest: null,
-            clarifySession: null,
-            isStreaming: false,
-            isQueued: false,
-            queuePosition: 0,
-            activeTaskRuntime: null,
-            activeTaskRuntimeEventSeq: 0,
-            activeTaskRuntimeIdempotencyKey: null,
-            timeline: [],
-            lastSettledAt: Date.now(),
-          },
+          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
     }),

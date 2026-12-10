@@ -63,9 +63,9 @@
 | `http_get(url, tier)` | HTTP GET 代理 |
 | `mcp_spawn(server_name, transport, args, env)` | 启动 MCP 服务器 |
 | `mcp_call(server_name, tool_name, arguments)` | 调用 MCP 工具 |
-| `job_status(pid)` / `job_kill(pid)` / `list_jobs()` | 后台任务管理 |
+| `job_status(job_id, workspace_root, run_id, session_id)` / `job_kill(...)` / `list_jobs(workspace_root)` | 按 job_id 与 workspace/run/session 作用域管理后台任务 |
 
-后台任务模型：`_JobEntry`（pid、command、proc、stdout_path、stderr_path、pump_tasks、started_at）
+后台任务模型：`BackgroundJob`（随机 `job_id`、内部 host pid、command、proc、输出文件、pump/wait/watch/timeout tasks、归属与终态）。PID 不再是跨层身份，也不遍历其他 executor 查找进程。stdout/stderr 由独立 pump 持续落盘，leader 退出后等待输出泵排空；进程组使用 `start_new_session=True` 与 `killpg`，leader 退出后给同组后代最多 1 秒宽限，仍不退出则标记 `unknown` 并取消等待，避免无限对账。终态与输出保留到 ack 后 TTL 或默认 1 小时。
 
 ### Runtime-Agent 服务端 (`agent/server.py`)
 
@@ -75,8 +75,8 @@ FastAPI 应用，每个工作区容器运行一个实例。端点：
 |------|------|------|
 | `/bash` | POST | 执行 bash |
 | `/bash/jobs` | GET | 列出后台任务 |
-| `/bash/jobs/{pid}` | GET | 后台任务状态 |
-| `/bash/jobs/{pid}/kill` | POST | 杀掉后台任务 |
+| `/bash/jobs/{job_id}` | GET | 后台任务状态（校验 workspace/run/session 归属） |
+| `/bash/jobs/{job_id}/kill` | POST | 终止运行中的后台任务组 |
 | `/read` | POST | 读取文件 |
 | `/write` | POST | 写入文件 |
 | `/write_stream` | POST | 分片流式写入 |
@@ -92,13 +92,13 @@ FastAPI 应用，每个工作区容器运行一个实例。端点：
 | `/archive/list` | GET | 列出归档 |
 | `/health` | GET | 健康检查 |
 
-安全中间件：`verify_hmac_middleware` — 除 `/health` 外所有请求需通过 HMAC-SHA256 签名校验 + workspace_id 匹配
+安全中间件：`verify_hmac_middleware` — 除 `/health` 外所有请求需通过 HMAC v2 校验；签名覆盖 key version、HTTP method、path、raw query 与 body，并匹配 workspace_id。workspace/run/session 过滤用于防止请求级误用，不等同于最终用户鉴权。
 
 ### WorkspaceRuntimeClient (`client.py`)
 
 HTTP 通信层，工具与 Runtime-Agent 之间的桥梁：
 
-- HMAC-SHA256 签名：`v{key_version}:sha256-hmac-body`
+- HMAC-SHA256 v2 签名：`v2:{key_version}:{hmac(method + path + raw_query + body)}`
 - 按 `workspace_kind` 路由到不同 Agent URL（`_agent_urls` 映射表）
 - 支持分片流式写入：begin → chunk[] → finish，512KB 字节分片
 - UTF-8 安全切片：`_cut_utf8_safe()` 确保文本模式分片在字符边界截断
@@ -131,7 +131,7 @@ HTTP 通信层，工具与 Runtime-Agent 之间的桥梁：
 ```
 Tool.bash("ls -la")
   → WorkspaceRuntimeClient.bash(command, tier=STANDARD)
-    → _sign(body) → HMAC-SHA256 签名
+    → _sign(method, path, raw_query, body) → HMAC v2 签名
     → _post("/bash", payload, workspace_kind)
       → httpx.AsyncClient.post → Runtime-Agent
         → verify_hmac_middleware 校验
@@ -141,7 +141,7 @@ Tool.bash("ls -la")
           → BwrapPolicy.wrap_bash_command(command, sandbox_ctx)
           → asyncio.create_subprocess_exec(executable, *args)
           → 软超时内: return {exit_code, stdout, stderr}
-          → 软超时: detach → _JobEntry → 硬超时杀手
+          → 软超时: detach → BackgroundJob + 输出泵/进程组看门狗 → 硬超时杀手
 ```
 
 ### 分片流式写入流
@@ -189,9 +189,9 @@ docker compose up
 | `mcp_spawn(server_name, ...)` | `dict` | 启动 MCP 服务器 |
 | `mcp_call(server_name, tool_name, ...)` | `dict` | 调用 MCP 工具 |
 | `archive_create(name)` | `dict` | 创建归档 |
-| `list_jobs()` | `list[dict]` | 列出后台任务 |
-| `job_status(pid)` | `dict \| None` | 查询任务状态 |
-| `job_kill(pid)` | `bool` | 杀掉任务 |
+| `list_jobs(*, workspace_root, run_id, session_id="")` | `list[dict]` | 列出当前 workspace/run/session 的后台任务；不删除待消费结果 |
+| `job_status(job_id, *, workspace_root, run_id, session_id="")` | `dict \| None` | 按随机 job_id 与归属查询；跨作用域不可见 |
+| `job_kill(job_id, *, workspace_root, run_id, session_id="")` | `bool` | 终止 running 任务的 host 进程组 |
 | `health()` | `bool` | 健康检查 |
 
 ## 依赖关系

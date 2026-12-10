@@ -96,7 +96,7 @@ frontend/subpackages/demo/
 
 | 文件 | 作用 |
 |---|---|
-| `frontend/subpackages/<domain>/recommended-queries.json` | 首页空态「试一试」的域内案例，结构 `{ "groups": [{ "title", "items": [{ "title", "prompt", "expertId?" }] }] }`。`items` 可带可选 `expertId`（值为专家包名，如 `record-med`、`clinical-med`）：用户点击该条时核心会经 `useExpertSelection` 自动选中对应专家（无会话写草稿态、有会话串行写服务端），未选专家时作用域为 `none`、专家包技能对模型不可见。编译期由 `domains-registry.mjs` 注入 `DOMAIN_SUGGESTIONS_MAP`；缺失时该域回落核心默认池 `frontend/src/data/defaultSuggestions.json`。 |
+| `frontend/subpackages/<domain>/recommended-queries.json` | 首页空态「试一试」的域内案例，结构 `{ "groups": [{ "title", "items": [{ "title", "prompt", "expertId?" }] }] }`。`items` 可带可选 `expertId`（值为已注册的专家包名）：用户点击该条时核心会经 `useExpertSelection` 自动选中对应专家（无会话写草稿态、有会话串行写服务端），未选专家时作用域为 `none`、专家包技能对模型不可见。编译期由 `domains-registry.mjs` 注入 `DOMAIN_SUGGESTIONS_MAP`；缺失时该域回落核心默认池 `frontend/src/data/defaultSuggestions.json`。 |
 
 前端不放 `node_modules` 之外的构建配置、不放独立路由库、不放全局主题覆盖。
 
@@ -372,7 +372,7 @@ export default WorkbenchPage
 // frontend/src/domains/handoff.ts —— 核心拥有，与 nav-bus 同构（模块级状态 + 订阅）
 export type HandoffCompletion =
   | { status: 'committed'; sessionId: string; workspaceId: string; title: string }
-  | { status: 'failed'; reason: 'skill-load-failed' | 'session-create-failed' }
+  | { status: 'failed'; reason: 'expert-unavailable' | 'skill-load-failed' | 'session-create-failed' }
   | { status: 'cancelled'; reason: 'superseded' | 'context-changed' }
 
 export interface HandoffPayload {
@@ -380,8 +380,8 @@ export interface HandoffPayload {
   text: string                      // 已组装好的纯文本，核心不改写
   files?: File[]                    // 域已选好、尚未落盘的文件；核心负责上传
   workspaceId?: string              // 目标任务工作区；缺省 = 当前工作区
-  expertId?: string | null          // 目标专家
-  skillIds?: string[]               // 预选技能 id
+  expertId?: string | null          // 目标专家；显式 handoff 不可用时取消，不降级标准模式
+  skillIds?: string[]               // 显式预选技能；全部必须可用，缺项取消而不过滤后继续
   autoSend?: boolean                // 为真时落地后直接发送；缺省 false（仅预填）
   onComplete?: (result: HandoffCompletion) => void // 可选终态回调
 }
@@ -477,7 +477,7 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 | 结果校验失败 | 业务记录标记待处理，保留核心结果引用 |
 | 重复提交 | 按 `client_request_id` 返回同一结果 |
 
-日志要求：业务动作记录 `domain`、`action`、`target_id`、`operator`、`core_session_id`（如涉及核心任务）。禁止在日志中输出完整病历、当事人身份信息等敏感原文。
+日志要求：业务动作记录 `domain`、`action`、`target_id`、`operator`、`core_session_id`（如涉及核心任务）。禁止在日志中输出业务敏感原文、个人信息和完整输入内容；排障优先使用脱敏摘要、字段计数或关联 ID。
 
 ---
 

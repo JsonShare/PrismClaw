@@ -44,6 +44,10 @@ export interface Message {
   timestamp: number
   // 服务端事件 seq（历史/增量消息才有）。sync 用水位判断补差，本地乐观消息无此字段。
   seq?: number
+  /** 所属 user 轮次在 tree.order 中的位置；只用于显示排序，不参与 sync 水位。 */
+  turnOrder?: number
+  /** /sync 清除墓碑：按 id 删除旧的非持久失败提示，不渲染为空消息。 */
+  projectionTombstone?: boolean
   // 服务端 user entry 携带的客户端标识：sync 首次回传该 user 消息时，客户端把
   // 本地乐观气泡（id === clientMessageId）原地 re-key 为服务端 id + seq。
   clientMessageId?: string
@@ -115,6 +119,13 @@ export interface MessageMetadata {
   /** SessionTree document_ref 回放：文稿引用（4 个标量，不含正文） */
   documentRefs?: DocumentRef[]
   interrupted?: boolean
+  /** 完成内核持久化的交付失败；只在终态为 blocked_no_progress 时存在。 */
+  deliveryError?: DeliveryError | null
+}
+
+export interface DeliveryError {
+  decisionId: string
+  message: string
 }
 
 export interface QuestionOption {
@@ -143,6 +154,10 @@ export interface Workspace {
   name: string
   trusted?: boolean
 }
+
+/** 内置默认工作区：id 与显示名由系统固定，不接受外部数据覆盖。 */
+export const DEFAULT_WORKSPACE_ID = 'default'
+export const DEFAULT_WORKSPACE_NAME = '默认工作区'
 
 /* ─── WebSocket Protocol ─── */
 
@@ -263,7 +278,6 @@ export interface WSServerChatDone {
   type: 'chat.done'
   conversation_id: string
   data: {
-    final_message: Message | string
     message_id?: string
     aborted?: boolean
     usage?: { input?: number; output?: number; cache_read?: number }
@@ -391,6 +405,30 @@ export interface WSServerToolClarifyRequest {
   }
 }
 
+export interface WSServerExpertRecommendGate {
+  type: 'expert.recommend_gate'
+  conversation_id: string
+  data: {
+    session_id: string
+    message_entry_id: string
+    text: string
+    /** 首轮原始附件：门控重发必须原样回传，否则用户上传的图片/文件会丢失。 */
+    attachments?: AttachmentBlock[]
+    /** 候选专家：后端恒下发头像 URL（`/api/experts/<id>/avatar`），需附加 `_token`。 */
+    candidates: Array<{
+      id: string
+      kind: string
+      name: string
+      description: string
+      scenarios: string[]
+      priority: number
+      avatar_url?: string
+    }>
+    client_message_id?: string | null
+    timeout_s?: number
+  }
+}
+
 export interface SubagentProgressItem {
   sub_session_id: string
   subagent_name: string
@@ -420,7 +458,8 @@ export interface WSServerPing {
 
 export interface WSServerError {
   type: 'error'
-  data: { code?: string; message: string }
+  conversation_id?: string | null
+  data: { code?: string; message: string; review_decision_id?: string }
 }
 
 /** executing 期心跳：仅刷新前端看门狗静默计时，不携带数据（broadcaster 每 15s 推一帧）。 */
@@ -462,6 +501,7 @@ export type WSServerMessage =
   | WSServerRunSnapshot
   | WSServerRunKeepalive
   | WSServerToolClarifyRequest
+  | WSServerExpertRecommendGate
   | WSServerPing
   | WSServerError
   | WSExpertStateChanged

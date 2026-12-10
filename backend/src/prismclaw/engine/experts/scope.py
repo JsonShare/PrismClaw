@@ -153,17 +153,23 @@ def build_session_scope(
     if rejection is not None:
         return rejection
 
-    tool_owners: set[str] = set()
     if expert_package is not None:
-        tool_owners.add(expert_package.name)
-    tool_owners.update(
-        _selected_skill_owners(
+        rejection = _expert_skill_selection_rejection(
+            expert_package,
+            expert_registry,
+            policy_snapshot,
+            selected_skill_ids=_selected_skill_ids(header, selected_skill_ids),
+        )
+        if rejection is not None:
+            return Scope(kind="rejected", reject=rejection)
+        tool_owners = {expert_package.name}
+    else:
+        tool_owners = _selected_skill_owners(
             header,
             expert_registry,
             policy_snapshot,
             selected_skill_ids=selected_skill_ids,
         )
-    )
 
     if expert_package is None:
         # 用户未选专家才是全量，这不是降级路径。
@@ -230,6 +236,70 @@ def _lead_allowlist(expert: ExpertPackage) -> frozenset[str]:
     return frozenset(lead.preload_skills) if lead is not None else frozenset()
 
 
+def _selected_skill_ids(
+    header: SessionHeader, selected_skill_ids: Iterable[str] | None
+) -> set[str]:
+    """本轮显式技能快照；None 仅表示沿用会话持久化投影。"""
+    return set(
+        header.selected_skill_ids if selected_skill_ids is None else selected_skill_ids
+    )
+
+
+def _expert_skill_selection_rejection(
+    expert: ExpertPackage,
+    registry: ExpertRegistry,
+    snapshot: CapabilityPolicySnapshot,
+    *,
+    selected_skill_ids: set[str],
+) -> RejectInfo | None:
+    """Validate persisted chips without conflating MCP namespaces with experts.
+
+    Only skill IDs declared by a loaded expert package have a known expert
+    owner.  Unknown/MCP IDs are left to skill activation, which resolves their
+    actual runtime source.  Disabled known selections must not disappear as
+    "no owner"; they would otherwise make the session look usable while the
+    requested skill is silently omitted.
+    """
+    declared_by_owner: dict[str, set[str]] = {}
+    for package in registry.list_experts():
+        declared_by_owner[package.name] = set(_qualified_skill_ids(package))
+
+    external_owners = {
+        owner
+        for owner, declared in declared_by_owner.items()
+        if owner != expert.name and selected_skill_ids & declared
+    }
+    if external_owners:
+        return RejectInfo(
+            code=ExpertErrorCode.EXTERNAL_SKILLS_CONFLICT,
+            expert_id=expert.name,
+            reason=(
+                "当前专家会话只能使用本专家包技能，不能同时使用其他专家包技能："
+                + "、".join(sorted(external_owners))
+                + "。请取消这些技能选择后重新发起。"
+            ),
+        )
+
+    own_declared = declared_by_owner.get(expert.name, set())
+    for skill_id in sorted(selected_skill_ids):
+        if ":" not in skill_id or skill_id.partition(":")[0] != expert.name:
+            continue
+        if skill_id not in own_declared:
+            return RejectInfo(
+                code=ExpertErrorCode.EXPERT_NOT_FOUND,
+                expert_id=expert.name,
+                reason=f"当前专家包已不包含所选技能：{skill_id}，请取消后重新发起。",
+            )
+        state = snapshot.states.get(("skill", skill_id))
+        if state is not None and not state.enabled:
+            return RejectInfo(
+                code=ExpertErrorCode.MODULE_DISABLED,
+                expert_id=expert.name,
+                reason=f"所选技能已被管理员禁用：{skill_id}",
+            )
+    return None
+
+
 def _selected_skill_owners(
     header: SessionHeader,
     registry: ExpertRegistry,
@@ -237,8 +307,8 @@ def _selected_skill_owners(
     *,
     selected_skill_ids: Iterable[str] | None,
 ) -> set[str]:
-    """本轮显式技能快照所属包；None 仅表示沿用会话持久化投影。"""
-    selected = set(header.selected_skill_ids if selected_skill_ids is None else selected_skill_ids)
+    """无专家会话中，本轮启用的专家技能快照所属包。"""
+    selected = _selected_skill_ids(header, selected_skill_ids)
     if not selected:
         return set()
     owners: set[str] = set()
@@ -247,7 +317,13 @@ def _selected_skill_owners(
         if state is not None and not state.enabled:
             continue
         declared = set(_qualified_skill_ids(expert))
-        if selected & declared:
+        enabled = {
+            skill_id
+            for skill_id in selected & declared
+            if (skill_state := snapshot.states.get(("skill", skill_id))) is None
+            or skill_state.enabled
+        }
+        if enabled:
             owners.add(expert.name)
     return owners
 

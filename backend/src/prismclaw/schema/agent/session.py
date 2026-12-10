@@ -113,6 +113,8 @@ class SessionHeader(BaseModel):
     last_user_prompt_expert_selection: str | None = None
     expert_activation_source: str | None = None
     selected_skill_ids: list[str] = Field(default_factory=list)
+    expert_recommend_opt_out: bool = False
+    expert_recommend_skip_count: int = 0
 
 
 class SessionHistorySummary(BaseModel):
@@ -153,6 +155,7 @@ class MessageEntry(SessionEntryBase):
     # 服务端 user entry 与客户端乐观气泡据此对齐：客户端收到带该值的 user
     # 消息时原地 re-key，而不是再追加一个重复气泡。
     client_message_id: str | None = None
+    pending_expert_gate: bool = False
 
     @property
     def interrupted(self) -> bool:

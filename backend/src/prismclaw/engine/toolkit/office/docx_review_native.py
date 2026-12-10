@@ -31,7 +31,9 @@ class SuggestedDocxChange:
     op: str
     ref: str
     search: str
-    replace_with: str
+    replace_with: str = ""
+    insert_text: str = ""
+    finding_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -47,9 +49,11 @@ class BuildDocxReviewArtifactResult:
     insertions: int
     deletions: int
     note: str
+    operation_failures: tuple[dict[str, str], ...] = ()
+    applied_finding_ids: tuple[str, ...] = ()
 
 
-_SUPPORTED_DOCX_NATIVE_OPS = frozenset({"suggest_change"})
+_SUPPORTED_DOCX_NATIVE_OPS = frozenset({"suggest_change", "insert_before"})
 
 
 _sha256hex = sha256hex
@@ -100,7 +104,6 @@ def normalize_docx_suggested_changes(
 
     para_ids = _build_docx_para_id_map(base_bytes)
     normalized: list[SuggestedDocxChange] = []
-    seen_refs: set[str] = set()
 
     for operation in operations:
         if not isinstance(operation, dict):
@@ -114,29 +117,34 @@ def normalize_docx_suggested_changes(
             )
         if not ref:
             raise UnsupportedDocxChangeError("docx operation ref is required")
-        if ref in seen_refs:
-            raise UnsupportedDocxChangeError(
-                f"duplicate docx ref in one batch is not allowed: {ref}"
-            )
-        seen_refs.add(ref)
         if ref not in para_ids:
             raise UnsupportedDocxChangeError(f"docx paraId not found: {ref}")
         search = operation.get("search")
-        replace_with = operation.get("replaceWith")
-        if not isinstance(search, str):
+        if not isinstance(search, str) or not search:
             raise UnsupportedDocxChangeError(
-                f"docx suggest_change requires string search for {ref}"
+                f"docx {op} requires non-empty string search for {ref}"
             )
-        if not isinstance(replace_with, str):
+        replace_with = operation.get("replaceWith", "")
+        insert_text = operation.get("insertText", "")
+        if op == "suggest_change" and not isinstance(replace_with, str):
             raise UnsupportedDocxChangeError(
                 f"docx suggest_change requires string replaceWith for {ref}"
             )
+        if op == "insert_before" and (
+            not isinstance(insert_text, str) or not insert_text
+        ):
+            raise UnsupportedDocxChangeError(
+                f"docx insert_before requires non-empty string insertText for {ref}"
+            )
+        finding_id = str(operation.get("findingId") or "")
         normalized.append(
             SuggestedDocxChange(
                 op=op,
                 ref=ref,
                 search=search,
                 replace_with=replace_with,
+                insert_text=insert_text,
+                finding_id=finding_id,
             )
         )
 
@@ -215,8 +223,9 @@ def build_docx_review_artifact(
     operations: list[dict[str, Any]],
     *,
     author: str = "PrismClaw Agent",
+    collect_failures: bool = False,
 ) -> BuildDocxReviewArtifactResult:
-    """Build a tracked-changes `.docx` artifact from official suggest_change ops."""
+    """Build tracked changes; by default any failed operation fails the batch."""
     normalized_changes = normalize_docx_suggested_changes(base_bytes, operations)
 
     node = shutil.which("node")
@@ -234,6 +243,8 @@ def build_docx_review_artifact(
             "ref": change.ref,
             "search": change.search,
             "replaceWith": change.replace_with,
+            "insertText": change.insert_text,
+            "findingId": change.finding_id,
         }
         for change in normalized_changes
     ]
@@ -283,7 +294,21 @@ def build_docx_review_artifact(
         review_docx_bytes = output_path.read_bytes()
 
     pending_changes = int(bridge_payload.get("pending_changes") or 0)
-    if pending_changes <= 0:
+    operation_failures = tuple(
+        failure
+        for failure in bridge_payload.get("operation_failures", [])
+        if isinstance(failure, dict)
+    )
+    applied_finding_ids = tuple(
+        str(finding_id) for finding_id in bridge_payload.get("applied_finding_ids", [])
+    )
+    if operation_failures and not collect_failures:
+        details = "; ".join(
+            f"{failure.get('findingId') or failure.get('ref')}: {failure.get('error')}"
+            for failure in operation_failures
+        )
+        raise DocxReviewEngineGapError(f"docx operation failed: {details}")
+    if pending_changes <= 0 and not operation_failures:
         raise UnsupportedDocxChangeError("docx review artifact contains no pending tracked changes")
 
     return BuildDocxReviewArtifactResult(
@@ -293,4 +318,6 @@ def build_docx_review_artifact(
         insertions=int(bridge_payload.get("insertions") or 0),
         deletions=int(bridge_payload.get("deletions") or 0),
         note=str(bridge_payload.get("note") or ""),
+        operation_failures=operation_failures,
+        applied_finding_ids=applied_finding_ids,
     )

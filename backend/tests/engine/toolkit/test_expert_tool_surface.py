@@ -38,6 +38,7 @@ _BASE_TOOL_NAMES = frozenset(
         "tool_search",
         "memory",
         "submit_review_findings",
+        "submit_discussion_sheet",
     }
 )
 

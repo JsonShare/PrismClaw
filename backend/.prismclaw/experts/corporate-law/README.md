@@ -1,42 +1,15 @@
-# 公司法专家
+# 公司股权专家
 
-运行尽调、表格审查与披露时间表，起草董事会文件并跟踪实体合规。
+处理股东合作、股权比例、出资与代持、章程、分红、股权转让、股东退出、公司决议和实体合规。
 
-## 类型
+- 类型：Agent 型（`expertType: agent`）
+- Agent：`agents/corporate-law.md`
+- 技能：`board-minutes`、`commercial-review-workflow`、`corporate-governance-workflow`、`corporate-law-playbook`
+- 模板：本包 `references/templates/`，由中心库按商事合同、企业函件和委托授权分类编译；运行时不读取中心目录或其他专家包。
+- 头像：`avatars/expert.png`
 
-Agent 型（单个 AI 专家），expertType = agent。
+## 边界
 
-## 来源
+收购、投资入股、完整数据室尽调、交易谈判和交割不属于本包交付承诺，由用户另行选择并购交易专家。本包不保留运行时跨包调用或旧并购流程兼容入口。
 
-独立专家包，与其他专家平级。
-
-## 能力
-
-- 尽调问题抽取：从资料室材料抽取问题，按主题与严重度归类并保留引用。
-- 表格化审查：按披露表列格式输出带引用的逐项审查结论。
-- 治理文件起草：董事会同意、书面同意、会议纪要与重大合同附表。
-- 交割与实体合规：生成交割检查清单并跟踪各辖区实体合规期限。
-
-## 使用示例
-
-- 对【目标公司】做交割前法律尽调，输出问题清单与披露时间表。
-- 按内部格式起草这份董事会同意与会议纪要。
-- 列出各实体今年到期的合规申报与截止日。
-
-## 包结构
-
-- `agents/corporate-law.md`：专家定义
-- `skills/corporate-law-playbook/`：执业资料与流程参考（原根级 references 已折叠至此）
-- `skills/`：7 个技能（`ai-tool-handoff`、`board-minutes`、`corporate-governance-workflow`、`corporate-law-playbook`、`corporate-ma-workflow`、`deal-team-summary`、`tabular-review`）
-- `skills/corporate-law-playbook/references/commands/`：原命令流程
-- `skills/corporate-law-playbook/references/subagents/`：原始子代理
-- `avatars/expert.png`：专家头像
-- `LICENSE`：源插件许可证
-
-## 注意事项
-
-- 治理文件须标明为公司内部草稿，需董事/授权签署人确认。
-
-## 命令说明
-
-原命令保存在 `skills/corporate-law-playbook/references/commands/`，仅作流程参考，不注册为 系统注册命令。
+所有公司治理文件均为草稿，须结合公司类型、章程、现行公司法和登记要求由执业律师复核。

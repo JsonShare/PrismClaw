@@ -378,7 +378,6 @@
   width: var(--cr-field-width);
   border: 1px solid var(--legal-line);
   border-radius: 6px;
-  background: var(--legal-surface);
   font-family: inherit;
   font-size: 13px;
   line-height: 20px;
@@ -387,7 +386,13 @@
   transition: border-color 0.16s, box-shadow 0.16s;
 }
 
+/* 输入框保留面底；下拉只留边框，不给底色（与全站 select 口径一致） */
+.cr-page .cr-inp {
+  background: var(--legal-surface);
+}
+
 .cr-page .cr-sel {
+  background: transparent;
   cursor: pointer;
 }
 

@@ -1,0 +1,60 @@
+schema_version: "1.0"
+deal_id: "[交易代号]"
+dataroom_version: "[V# / 截止时间]"
+missing_files:
+  - missing_id: "MF-001"
+    request_item: "[请求清单编号及文件]"
+    entity_and_period: "[主体 / 期间]"
+    status: "not_provided"  # not_provided | referenced_but_absent | unreadable | superseded | partial
+    affected_issue_ids: []
+    potential_impact: ""
+    severity: "待核实"
+    priority: "high"  # blocking | high | medium | low
+    question_to_requestor: ""
+    requested_owner: "[卖方/目标/其他]"
+contradictions:
+  - contradiction_id: "CT-001"
+    topic: ""
+    source_a: {"source_id": "", "locator": "", "version": "", "statement": ""}
+    source_b: {"source_id": "", "locator": "", "version": "", "statement": ""}
+    affected_issue_ids: []
+    unresolved_question: ""
+conditions_precedent:
+  - cp_id: "CP-001"
+    source: "proposed"  # agreement | proposed | legal_requirement_unverified
+    agreement_locator: ""
+    description: ""
+    affected_issue_ids: []
+    responsible_party: ""
+    required_evidence: ""
+    depends_on: []
+    target_date: ""
+    status: "not_started"  # not_started | in_progress | waiting_third_party | waiting_authority | received_pending_review | satisfied_subject_to_attorney | waived_or_amended | not_applicable
+    blocking: true
+    waiver_rights: ""
+    failure_consequence: ""
+    attorney_review: true
+closing_deliverables:
+  - deliverable_id: "CD-001"
+    item: ""
+    source_locator: ""
+    responsible_party: ""
+    evidence: ""
+    status: "not_started"
+    target_date: ""
+post_closing_remediation:
+  - action_id: "PCI-001"
+    issue_id: ""
+    action: ""
+    owner_suggestion: ""
+    target_date: ""
+    verification_evidence: ""
+    consequence_if_incomplete: ""
+    linked_escrow_or_indemnity: ""
+    status: "proposed"
+external_specialist_referrals:
+  - referral_id: "EXT-001"
+    specialty: "[会计/税务/估值/技术鉴定/网络安全/环境/其他]"
+    reason: ""
+    question_for_specialist: ""
+    legal_findings_relying_on_it: []

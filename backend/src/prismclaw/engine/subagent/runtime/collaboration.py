@@ -144,11 +144,14 @@ class SubagentCollaborationService:
         request_id: str,
         background: bool = False,
     ) -> SubagentSpawnOutcome:
+        # Persistence calls this opaque id request_id for historical reasons;
+        # callers must supply the stable spawn key, never parent call_id/index.
+        spawn_key = request_id
         _ensure_parent_scope_usable(launch)
         owner_session_id = launch.parent_ctx.session_id
         agent_id = _deterministic_agent_id(
             owner_session_id,
-            request_id,
+            spawn_key,
             launch.manifest.name,
         )
         lock = self._lock_for(agent_id)
@@ -168,7 +171,7 @@ class SubagentCollaborationService:
                     workspace_id=launch.parent_ctx.workspace_id,
                     task=task,
                     context_snapshot=launch.context_snapshot,
-                    request_id=request_id,
+                    request_id=spawn_key,
                     run_id=initial_run_id,
                     title=f"Subagent {launch.manifest.name}",
                 )
@@ -190,54 +193,102 @@ class SubagentCollaborationService:
                     launch,
                     task=task,
                     lifecycle=lifecycle,
-                    request_id=request_id,
+                    spawn_key=spawn_key,
                 )
                 persistence = await self._load_persistence(agent)
 
             run = await self._active_run(agent)
+            latest = None
+            if run is None:
+                latest = await self._latest_run(agent)
+                if latest is not None and latest.status in _ACTIVE_RUN_STATUSES:
+                    # 即使 agent 投影的 active_run_id 滞后，也不能再启动一个 Run。
+                    run = latest
             if run is not None:
                 handle_to_wait = self._handles.get(agent_id)
-            elif agent.status == "closed" or not persistence.get_unacked_user_messages():
-                run = await self._latest_run(agent)
             else:
-                if agent.status in {"interrupted", "recovery_blocked"}:
-                    # 未决工具副作用必须先评估；spawn 不能绕过 resume 直接重启，
-                    # 否则 IN_PROGRESS 的写入调用可能被再次分发。
-                    if agent.status == "recovery_blocked":
-                        raise SubagentCollaborationError(
-                            f"agent {agent_id!r} is recovery_blocked; "
-                            "resolve it via subagent_control.resume"
-                        )
-                    assessment = await assess_and_repair_recovery(persistence)
-                    if assessment.blocked:
-                        await self._block_recovery(
-                            agent,
-                            await self._latest_run(agent),
-                            "; ".join(assessment.reasons),
-                        )
-                        raise SubagentCollaborationError(
-                            f"agent {agent_id!r} has unresolved tool effects; "
-                            "resolve it via subagent_control.resume with confirm_recovery"
-                        )
-                    agent = await self._append_agent(
-                        agent,
-                        status="idle",
-                        active_run_id=None,
+                if agent.status == "recovery_blocked":
+                    raise SubagentCollaborationError(
+                        f"agent {agent_id!r} is recovery_blocked; "
+                        "resolve it via subagent_control.resume"
                     )
-                handle = await self._start_run(
-                    agent,
-                    launch,
-                    persistence,
-                    run_id=initial_run_id,
-                    background=background,
-                )
-                handle_to_wait = handle
-                if background:
-                    await self._schedule(handle)
+                if latest is not None and latest.status in {"succeeded", "failed"}:
+                    if latest.status == "succeeded" or (latest.attempt or 1) >= 2:
+                        run = latest
+                    else:
+                        handle = await self._start_run(
+                            agent,
+                            launch,
+                            persistence,
+                            run_id=initial_run_id,
+                            resumed_from_run_id=latest.run_id,
+                            background=background,
+                        )
+                        handle_to_wait = handle
+                        if background:
+                            await self._schedule(handle)
+                        else:
+                            handle.started = True
+                            execute_here = True
+                        run = handle.run
+                elif latest is not None and latest.status in {"cancelled", "interrupted"}:
+                    # 取消/中断不是可自动重试的普通失败；但未决工具副作用仍须
+                    # 先评估，必要时升级为 recovery_blocked，不能直接放行。
+                    if latest.status == "interrupted":
+                        assessment = await assess_and_repair_recovery(persistence)
+                        if assessment.blocked:
+                            await self._block_recovery(
+                                agent,
+                                latest,
+                                "; ".join(assessment.reasons),
+                            )
+                            raise SubagentCollaborationError(
+                                f"agent {agent_id!r} has unresolved tool effects; "
+                                "resolve it via subagent_control.resume with confirm_recovery"
+                            )
+                    run = latest
+                elif agent.status == "closed" or not persistence.get_unacked_user_messages():
+                    # 兼容没有 Run 记录的历史 agent；不得据此重跑已有终态。
+                    run = latest
                 else:
-                    handle.started = True
-                    execute_here = True
-                run = handle.run
+                    if agent.status in {"interrupted", "recovery_blocked"}:
+                        # 未决工具副作用必须先评估；spawn 不能绕过 resume 直接重启，
+                        # 否则 IN_PROGRESS 的写入调用可能被再次分发。
+                        if agent.status == "recovery_blocked":
+                            raise SubagentCollaborationError(
+                                f"agent {agent_id!r} is recovery_blocked; "
+                                "resolve it via subagent_control.resume"
+                            )
+                        assessment = await assess_and_repair_recovery(persistence)
+                        if assessment.blocked:
+                            await self._block_recovery(
+                                agent,
+                                latest,
+                                "; ".join(assessment.reasons),
+                            )
+                            raise SubagentCollaborationError(
+                                f"agent {agent_id!r} has unresolved tool effects; "
+                                "resolve it via subagent_control.resume with confirm_recovery"
+                            )
+                        agent = await self._append_agent(
+                            agent,
+                            status="idle",
+                            active_run_id=None,
+                        )
+                    handle = await self._start_run(
+                        agent,
+                        launch,
+                        persistence,
+                        run_id=initial_run_id,
+                        background=background,
+                    )
+                    handle_to_wait = handle
+                    if background:
+                        await self._schedule(handle)
+                    else:
+                        handle.started = True
+                        execute_here = True
+                    run = handle.run
 
         if background:
             return await self._spawn_outcome(
@@ -252,6 +303,17 @@ class SubagentCollaborationService:
                 await handle_to_wait.completion.wait()
             if handle_to_wait.error is not None:
                 raise handle_to_wait.error
+        elif run is not None and run.status in _ACTIVE_RUN_STATUSES:
+            # 另一个 worker/进程持有执行权，本进程没有可等待的 asyncio handle。
+            # 等待同一持久化 Run 落终态，绝不启动重复执行。
+            while True:
+                await asyncio.sleep(0.05)
+                current = await self.records.get_run(
+                    session_id=owner_session_id,
+                    run_id=run.run_id,
+                )
+                if current is None or current.status not in _ACTIVE_RUN_STATUSES:
+                    break
         return await self._spawn_outcome(
             owner_session_id,
             agent_id,
@@ -259,7 +321,7 @@ class SubagentCollaborationService:
             result=handle_to_wait.result if handle_to_wait else None,
         )
 
-    async def send(
+    async def send_message(
         self,
         *,
         session_id: str,
@@ -267,7 +329,9 @@ class SubagentCollaborationService:
         content: str,
         request_id: str | None = None,
         launch: SubagentRunLaunch | None = None,
-    ) -> tuple[AgentSessionRecord, str]:
+    ) -> tuple[AgentSessionRecord, str, bool]:
+        """Send a follow-up and return whether this was an idempotent replay."""
+
         async with self._lock_for(agent_id):
             agent = await self._owned_agent(session_id, agent_id)
             if agent.lifecycle != "persistent":
@@ -278,6 +342,7 @@ class SubagentCollaborationService:
             resolved_request_id = request_id or f"send:{uuid.uuid4()}"
             message_id = _deterministic_message_id(agent_id, resolved_request_id)
             existing = _find_message(persistence, message_id=message_id)
+            replayed = existing is not None
             if existing is not None:
                 if existing.content != content:
                     raise SubagentConflictError(
@@ -295,7 +360,25 @@ class SubagentCollaborationService:
                     entry_id=f"submsg:{uuid.uuid5(uuid.NAMESPACE_URL, message_id).hex}",
                 )
             agent = await self._reconcile_locked(agent, launch=launch)
-            return agent, message_id
+            return agent, message_id, replayed
+
+    async def send(
+        self,
+        *,
+        session_id: str,
+        agent_id: str,
+        content: str,
+        request_id: str | None = None,
+        launch: SubagentRunLaunch | None = None,
+    ) -> tuple[AgentSessionRecord, str]:
+        agent, message_id, _replayed = await self.send_message(
+            session_id=session_id,
+            agent_id=agent_id,
+            content=content,
+            request_id=request_id,
+            launch=launch,
+        )
+        return agent, message_id
 
     async def interrupt(
         self,
@@ -406,15 +489,33 @@ class SubagentCollaborationService:
                 force_run=True,
             )
 
-    async def status(self, *, session_id: str, agent_id: str) -> dict[str, Any]:
+    async def status(
+        self,
+        *,
+        session_id: str,
+        agent_id: str,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
         agent = await self._owned_agent(session_id, agent_id)
         runs = await self.records.list_runs(session_id=session_id, agent_id=agent_id)
         active = await self._active_run(agent)
         latest = active or (runs[-1] if runs else None)
+        requested_run = None
+        if run_id:
+            requested_run = next((run for run in runs if run.run_id == run_id), None)
+            if requested_run is None:
+                raise SubagentCollaborationError(
+                    f"run {run_id!r} was not found for subagent {agent_id!r}"
+                )
         persistence = await self._load_persistence(agent)
         return {
             "agent": agent.model_dump(mode="json"),
-            "run": latest.model_dump(mode="json") if latest else None,
+            # 指定 task 时，顶层 run 必须属于该 task；latest/active 单独保留，
+            # 避免旧 task 查询被静默替换成另一次 Run 的状态。
+            "run": (requested_run or latest).model_dump(mode="json")
+            if (requested_run or latest) is not None
+            else None,
+            "active_run": active.model_dump(mode="json") if active else None,
             "unacked_message_count": len(persistence.get_unacked_user_messages()),
         }
 
@@ -815,14 +916,14 @@ class SubagentCollaborationService:
         *,
         task: str,
         lifecycle: AgentLifecycle,
-        request_id: str,
+        spawn_key: str,
     ) -> None:
         if agent.lifecycle != lifecycle:
-            raise SubagentConflictError("request_id was already used with another lifecycle")
+            raise SubagentConflictError("spawn_key was already used with another lifecycle")
         previous_manifest = agent.definition_snapshot.get("manifest")
         current_manifest = build_definition_snapshot(launch)["manifest"]
         if previous_manifest != current_manifest:
-            raise SubagentConflictError("request_id was already used with another agent definition")
+            raise SubagentConflictError("spawn_key was already used with another agent definition")
         persistence = await self._load_persistence(agent)
         snapshot = (
             SubagentContextSnapshot(task_goal=task)
@@ -834,9 +935,9 @@ class SubagentCollaborationService:
             if not isinstance(entry, MessageEntry) or entry.role != "user":
                 continue
             metadata = entry.metadata or {}
-            if metadata.get("kind") == "task" and metadata.get("request_id") == request_id:
+            if metadata.get("kind") == "task" and metadata.get("request_id") == spawn_key:
                 if entry.content != expected:
-                    raise SubagentConflictError("request_id was already used with another task")
+                    raise SubagentConflictError("spawn_key was already used with another task")
                 return
         raise SubagentConflictError("spawn request has no matching initial task")
 
@@ -1007,12 +1108,12 @@ def _json_safe(value: object) -> dict[str, Any]:
     return normalized
 
 
-def _deterministic_agent_id(session_id: str, request_id: str, agent_name: str) -> str:
-    if not request_id:
+def _deterministic_agent_id(session_id: str, spawn_key: str, agent_name: str) -> str:
+    if not spawn_key:
         return new_agent_id()
     value = uuid.uuid5(
         uuid.NAMESPACE_URL,
-        f"prismclaw:subagent:{session_id}:{request_id}:{agent_name}",
+        f"prismclaw:subagent:{session_id}:{spawn_key}:{agent_name}",
     )
     return f"ag:{value}"
 

@@ -1,12 +1,12 @@
 ---
 name: regulatory-law-playbook
-name_zh: 监管政策专家执业资料
+name_zh: 监管合规专家执业资料
 description: >
   本包的执业资料索引：命令流程、执业档案模板、子代理参考定义、台账模板、MCP 配置记录与领域文档，按主题按需读取。触发条件：需要查阅政策库与重要性阈值、内规差异响应流程、监管来文处理规则或信息源目录时。不适用于直接产出结论——具体交付走 regulatory-monitor-workflow、regulatory-policy-workflow 与 gap-surfacer。命令仅作流程参考，不注册为斜杠命令。
-category: 监管政策专家
+category: 监管合规专家
 ---
 
-# 监管政策专家 · 执业资料
+# 监管合规专家 · 执业资料
 
 本 skill 提供编排总览与直调路由。
 

@@ -3,17 +3,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
-
-
-class ProviderCapabilityProfile(BaseModel):
-    schema_version: str = Field(default="provider_capability.v1")
-    provider_name: str | None = None
-    llm_provider: str | None = None
-    supports_structured_context_extension: bool = False
-    supports_tool_search: bool = False
-    supports_deferred_tools: bool = False
-    header_placement_policy: str = Field(default="inline")
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ToolGovernanceState(BaseModel):
@@ -215,7 +205,6 @@ def build_canonical_decision_state_from_bundle(
     bundle: "CapabilityDecisionBundle",
 ) -> "CanonicalDecisionState":
     return CanonicalDecisionState(
-        provider_capability_profile=bundle.provider_capability_profile.model_copy(deep=True),
         tool_governance_state=bundle.tool_governance.model_copy(deep=True),
         sandbox_policy_decision=bundle.sandbox_policy.model_copy(deep=True),
     )
@@ -263,10 +252,9 @@ class RequestAssemblyManifest(BaseModel):
 
 
 class CapabilityDecisionBundle(BaseModel):
-    schema_version: str = Field(default="capability_decision_bundle.v2")
-    provider_capability_profile: ProviderCapabilityProfile = Field(
-        default_factory=ProviderCapabilityProfile
-    )
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str = Field(default="capability_decision_bundle.v3")
     tool_governance: ToolGovernanceState = Field(default_factory=ToolGovernanceState)
     sandbox_policy: SandboxPolicyDecision = Field(default_factory=SandboxPolicyDecision)
     memory_hint_policy: MemoryHintPolicy = Field(default_factory=MemoryHintPolicy)
@@ -277,7 +265,6 @@ class CapabilityDecisionBundle(BaseModel):
     def from_contract(
         cls,
         *,
-        provider_capability_profile: ProviderCapabilityProfile,
         tool_governance: ToolGovernanceState,
         sandbox_policy: SandboxPolicyDecision,
         memory_hint_policy: MemoryHintPolicy,
@@ -286,7 +273,6 @@ class CapabilityDecisionBundle(BaseModel):
         normalized_memory_hint_policy = _normalize_memory_hint_policy(memory_hint_policy)
         normalized_fork_policy = _normalize_fork_policy(fork_policy)
         bundle = cls(
-            provider_capability_profile=provider_capability_profile.model_copy(deep=True),
             tool_governance=tool_governance.model_copy(deep=True),
             sandbox_policy=sandbox_policy.model_copy(deep=True),
             memory_hint_policy=normalized_memory_hint_policy,
@@ -294,9 +280,6 @@ class CapabilityDecisionBundle(BaseModel):
         )
         bundle.decision_digest = _build_policy_digest(
             {
-                "provider_capability_profile": bundle.provider_capability_profile.model_dump(
-                    mode="json"
-                ),
                 "tool_governance": bundle.tool_governance.model_dump(mode="json"),
                 "sandbox_policy": bundle.sandbox_policy.model_dump(mode="json"),
                 "memory_hint_policy": bundle.memory_hint_policy.model_dump(mode="json"),
@@ -307,23 +290,17 @@ class CapabilityDecisionBundle(BaseModel):
 
 
 class CanonicalDecisionState(BaseModel):
-    schema_version: str = Field(default="canonical_decision.v2")
-    cache_baseline_id: str = Field(default="")
-    tool_pool_id: str = Field(
-        default="",
-        description="Legacy field name; stores the canonical tool schema fingerprint.",
-    )
-    prepared_turn_digest: str = Field(default="")
-    replacement_state_digest: str | None = None
-    provider_capability_profile: ProviderCapabilityProfile = Field(
-        default_factory=ProviderCapabilityProfile
-    )
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str = Field(default="canonical_decision.v3")
     tool_governance_state: ToolGovernanceState = Field(default_factory=ToolGovernanceState)
     sandbox_policy_decision: SandboxPolicyDecision = Field(default_factory=SandboxPolicyDecision)
     policy_latches: dict[str, Any] = Field(default_factory=dict)
 
 
 class ReplacementState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     schema_version: str = Field(default="replacement_state.v1")
     seen_ids: set[str] = Field(default_factory=set)
     replacements: dict[str, str] = Field(default_factory=dict)
@@ -335,11 +312,12 @@ class ReplacementState(BaseModel):
         if source_id:
             self.seen_ids.add(source_id)
 
-    def freeze_replacement(self, source_id: str, replacement_text: str) -> None:
-        if not source_id or not replacement_text:
+    def freeze_replacement(self, source_id: str, replacement_text: str | None) -> None:
+        if not source_id:
             return
         self.seen_ids.add(source_id)
-        self.replacements[source_id] = replacement_text
+        if replacement_text is not None:
+            self.replacements[source_id] = replacement_text
 
     def get_frozen_replacement(self, source_id: str) -> str | None:
         return self.replacements.get(source_id)
@@ -447,17 +425,15 @@ class ToolDiscoveryLedger(BaseModel):
 
 
 class TurnState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     """
     Canonical turn state for PrismClaw.
     Any state affecting request construction (discovered tools, replacement freezes,
     projection logs, policy latches) must be included here.
     """
 
-    schema_version: str = Field(default="turn_state.v4")
-    tool_pool_id: str = Field(
-        default="",
-        description="Legacy field name; stores the canonical tool schema fingerprint.",
-    )
+    schema_version: str = Field(default="turn_state.v5")
     discovered_tool_ledger: ToolDiscoveryLedger = Field(default_factory=ToolDiscoveryLedger)
     replacement_state: ReplacementState = Field(default_factory=ReplacementState)
     policy_latches: dict[str, Any] = Field(default_factory=dict)
@@ -482,6 +458,15 @@ class TurnState(BaseModel):
 
     def discovered_tool_names(self) -> set[str]:
         return self.discovered_tool_ledger.canonical_name_set()
+
+
+def record_tool_discoveries(turn_state: TurnState, results: list[Any]) -> None:
+    """Merge successful tool discovery deltas before result rendering/compaction."""
+    for result in results:
+        delta = result.state_delta if not result.is_error else None
+        if delta is None or delta.delta_type != "tool_discoveries":
+            continue
+        turn_state.discovered_tool_ledger.add_records(delta.tool_discoveries)
 
 
 def _sorted_unique_strings(values: list[str] | set[str] | tuple[str, ...]) -> list[str]:
@@ -569,19 +554,16 @@ def resolve_capability_decision_bundle(
         if bundle.decision_digest:
             return bundle.model_copy(deep=True)
         return CapabilityDecisionBundle.from_contract(
-            provider_capability_profile=state.canonical_decision_state.provider_capability_profile,
             tool_governance=state.canonical_decision_state.tool_governance_state,
             sandbox_policy=state.canonical_decision_state.sandbox_policy_decision,
             memory_hint_policy=MemoryHintPolicy.from_manifest(state.request_assembly_manifest),
             fork_policy=ForkPolicyDecision.from_manifest(state.request_assembly_manifest),
         )
     if isinstance(state, dict):
-        try:
-            restored = TurnState.model_validate(state)
-        except Exception:
-            return CapabilityDecisionBundle()
-        return resolve_capability_decision_bundle(restored)
-    return CapabilityDecisionBundle()
+        return resolve_capability_decision_bundle(TurnState.model_validate(state))
+    if state is None:
+        return CapabilityDecisionBundle()
+    raise TypeError(f"unsupported turn state type: {type(state).__name__}")
 
 
 def restore_replacement_state(
@@ -590,22 +572,15 @@ def restore_replacement_state(
     if isinstance(state, ReplacementState):
         return ReplacementState.model_validate(state.model_dump(mode="json"))
     if isinstance(state, dict):
-        if not any(key in state for key in ("schema_version", "seen_ids", "replacements")):
-            legacy_replacements = {
-                source_id: replacement_text
-                for source_id, replacement_text in state.items()
-                if isinstance(source_id, str)
-                and source_id
-                and isinstance(replacement_text, str)
-                and replacement_text
-            }
-            if legacy_replacements:
-                return ReplacementState(
-                    seen_ids=set(legacy_replacements),
-                    replacements=legacy_replacements,
-                )
+        version = state.get("schema_version")
+        if version not in (None, "replacement_state.v1") or not any(
+            key in state for key in ("schema_version", "seen_ids", "replacements")
+        ):
+            raise ValueError(f"unsupported replacement state schema version: {version!r}")
         return ReplacementState.model_validate(state)
-    return ReplacementState()
+    if state is None:
+        return ReplacementState()
+    raise TypeError(f"unsupported replacement state type: {type(state).__name__}")
 
 
 def clone_replacement_state(

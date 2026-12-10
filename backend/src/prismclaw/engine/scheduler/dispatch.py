@@ -73,6 +73,8 @@ class RedisSchedulerDispatchQueue:
                 "user_id": job.user_id,
                 "workspace_id": job.workspace_id,
                 "fired_at": str(job.fired_at),
+                # Redis xadd 不接受 None：未选专家时写空串，解析侧映射回 None。
+                "expert_id": str(job.expert_id or ""),
             },
         )
 
@@ -165,6 +167,14 @@ class RedisSchedulerDispatchQueue:
                 v = fields[key]
                 return v.decode() if isinstance(v, bytes) else str(v)
 
+            def _optional(key: str) -> str | None:
+                # 新增字段：旧消息没有该键，必须用 .get() 兼容；空串 = 未选专家。
+                v = fields.get(key)
+                if v is None:
+                    return None
+                s = v.decode() if isinstance(v, bytes) else str(v)
+                return s or None
+
             return SchedulerDispatchJob(
                 run_id=_s("run_id"),
                 task_id=_s("task_id"),
@@ -173,6 +183,7 @@ class RedisSchedulerDispatchQueue:
                 user_id=_s("user_id"),
                 workspace_id=_s("workspace_id"),
                 fired_at=float(_s("fired_at") or "0"),
+                expert_id=_optional("expert_id"),
             )
         except Exception:
             logger.warning("scheduler.dispatch.parse_error", extra={"msg_id": str(msg_id)})

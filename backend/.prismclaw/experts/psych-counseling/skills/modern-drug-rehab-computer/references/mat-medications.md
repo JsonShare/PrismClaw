@@ -1,5 +1,7 @@
 # Medication-Assisted Treatment (MAT) Deep Dive
 
+> 教育性资料边界：以下药物名称、机制、研究数字和“成功率”均为外部讲义内容，可能过时或依赖特定人群与研究条件，本包未核验、未复现，也不代表对任何个体的疗效承诺。不得据此启动、停用、替换或调整药物，不提供剂量或戒断方案；用药问题须由有成瘾专科资质的医师评估。出现疑似过量、严重戒断或意识异常时优先联系急救。
+
 ## Overview
 
 MAT combines FDA-approved medications with counseling and behavioral therapies. It's evidence-based, reduces mortality by up to 50%, and is considered the gold standard for opioid use disorder treatment.

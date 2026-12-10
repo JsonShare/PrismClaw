@@ -108,7 +108,7 @@ def _record_to_params(record: RequestAuditRecord) -> dict[str, Any]:
         "projector_msg_roles": _to_jsonb(list(record.projector_msg_roles)),
         "projector_head": _to_jsonb(list(record.projector_head)),
         "projector_tail": _to_jsonb(list(record.projector_tail)),
-        # Fix F: appended msg count (messages injected downstream via
+        # Appended message count (messages injected downstream via
         # appended_messages_override). Stored as INTEGER NOT NULL DEFAULT 0.
         "projector_appended_msg_count": record.projector_appended_msg_count,
         # actual content previews

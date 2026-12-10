@@ -1,0 +1,60 @@
+{
+  "name": "civil-dispute-law",
+  "version": "1.0.0",
+  "description": "Handles common PRC civil disputes in private lending, tort, property and consumer matters, including intake, evidence, calculations, negotiation, litigation, preservation and enforcement drafts.",
+  "agents": [
+    "./agents/civil-dispute-law.md"
+  ],
+  "skills": [
+    "./skills/civil-dispute-playbook",
+    "./skills/civil-intake-evidence",
+    "./skills/civil-claim-calculation",
+    "./skills/civil-litigation-procedure"
+  ],
+  "expertType": "agent",
+  "agentName": "civil-dispute-law",
+  "displayName": {
+    "en": "Common Civil Disputes Expert",
+    "zh": "常见民事纠纷专家"
+  },
+  "profession": {
+    "zh": "借贷、侵权、物权与消费争议处理",
+    "en": "Lending, Tort, Property & Consumer Disputes"
+  },
+  "displayDescription": {
+    "zh": "聚焦借贷、侵权、物权与消费纠纷，梳理事实证据，计算利息赔偿，生成协商、诉讼、保全及执行文书草稿。",
+    "en": "Analyzes lending, tort, property and consumer disputes, organizes evidence, calculates claims, and drafts negotiation, litigation, preservation and enforcement documents."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "civil-family",
+  "categoryName": "民事与家事",
+  "tags": [
+    {
+      "zh": "民间借贷",
+      "en": "Private Lending"
+    },
+    {
+      "zh": "损害赔偿",
+      "en": "Damages"
+    },
+    {
+      "zh": "物权消费",
+      "en": "Property & Consumer"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "整理这笔借款的交付、还款和利息，并计算截至今天的尚欠金额。",
+      "en": "Reconcile loan disbursements and repayments, then calculate the outstanding balance through today."
+    },
+    {
+      "zh": "按侵权事实列出要件、证据缺口、赔偿项目和管辖时效风险。",
+      "en": "Map tort elements, evidence gaps, damages and limitation or jurisdiction risks."
+    },
+    {
+      "zh": "为这起消费退货纠纷起草协商函和起诉状草稿。",
+      "en": "Draft a negotiation letter and complaint for this consumer return dispute."
+    }
+  ],
+  "license": "Apache-2.0"
+}

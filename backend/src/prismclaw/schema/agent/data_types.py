@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Literal
 
 from pydantic import BaseModel
@@ -59,7 +61,31 @@ class FileBlock(BaseModel):
 ContentBlock = TextBlock | ImageBlock | FileBlock
 
 
+@dataclass(frozen=True, slots=True)
+class AttachmentRef:
+    """当前消息可选择的工作区文件；ref_id 不承诺跨消息或恢复稳定。"""
+
+    ref_id: str
+    path: str
+
+    def __post_init__(self) -> None:
+        path = PurePosixPath(self.path)
+        if (
+            not self.path
+            or "\\" in self.path
+            or path.is_absolute()
+            or ".." in path.parts
+            or self.path != path.as_posix()
+        ):
+            raise ValueError("AttachmentRef.path 必须是规范的工作区相对 POSIX 路径")
+
+    @property
+    def name(self) -> str:
+        return PurePosixPath(self.path).name
+
+
 __all__ = [
+    "AttachmentRef",
     "CacheStrategySnapshot",
     "TextBlock",
     "ImageBlock",

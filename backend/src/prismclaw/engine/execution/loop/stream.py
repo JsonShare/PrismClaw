@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import time as _time
@@ -66,10 +67,12 @@ async def stream_llm(
         )
         return
 
+    from prismclaw.engine.execution.control.budget import clock_now_for_origin
+
     _decision = rt.budget_policy.evaluate(
         BudgetState.of(rt.run_state.loop_state),
         phase=BudgetPhase.STREAM,
-        now=_time.monotonic(),
+        now=clock_now_for_origin(rt.run_started),
     )
     _cap_s = _decision.per_call_cap_s or 0.0
 
@@ -97,9 +100,24 @@ async def stream_llm(
         is_last_turn=_decision.last_turn,
     )
     holder = _OutcomeHolder()
-    async for event in call_llm_stream_with_outcome(rt, _pipeline_params, _outcome=holder):
-        yield event
+    try:
+        async for event in call_llm_stream_with_outcome(rt, _pipeline_params, _outcome=holder):
+            yield event
+    except asyncio.CancelledError:
+        state.llm_outcome = holder.outcome
+        await _persist_partial_text(rt, holder.outcome)
+        # 这是外壳/调用方取消，不是 BudgetPolicy 的 hard_seconds 裁决；
+        # 不调用 terminate 写 budget_seconds，也不伪装成完成。
+        from prismclaw.engine.execution.control.kernel import TerminalReason
+
+        rt.terminated_by = TerminalReason.ABORTED
+        raise
     state.llm_outcome = holder.outcome
+
+    if isinstance(holder.outcome, LLMStreamError):
+        # context_overflow 可能压缩后重发；恢复成功前不落失败草稿。
+        if holder.outcome.error_event.error_code != "context_overflow":
+            await _persist_partial_text(rt, holder.outcome)
 
     # 流内墙钟超时只产出 ErrorEvent，不经内核裁决，agent_loop 会直接
     # yield 它并 return。若不在此处补终态副作用，terminated_by 会停在 DONE
@@ -125,6 +143,16 @@ async def stream_llm(
                 message=rt.terminal_messages.get(_budget_code),
                 terminated_by=TerminalReason(_budget_code),
             )
+        elif _wire_code == "aborted":
+            from prismclaw.engine.execution.loop import terminal as _terminal
+
+            await _terminal.terminate(
+                rt,
+                state,
+                "aborted",
+                message=rt.terminal_messages.get("aborted"),
+                terminated_by=TerminalReason.ABORTED,
+            )
 
     # ── 上下文溢出恢复：只重试一次 ──
     # provider_resolver.classify_error 把 prompt-too-long 归为 context_overflow。
@@ -138,6 +166,7 @@ async def stream_llm(
                 rt.overflow_recovered = True
                 state.llm_outcome = LLMStreamRetry(reason="compression_restart")
                 return
+            await _persist_partial_text(rt, holder.outcome)
 
     if isinstance(holder.outcome, LLMStreamResult):
         state.llm_response = holder.outcome.response
@@ -183,6 +212,55 @@ async def stream_llm(
                     ),
                     tools_tokens=_pt.tools_wire_tokens,
                 )
+
+
+async def _persist_partial_text(rt: LoopRuntime, outcome: Any) -> None:
+    """把失败前已收到的正文落为未完成 assistant 消息，绝不标记 complete。
+
+    流式 TextChunk 已实时发给客户端，这里只补持久化，不重新 yield，避免重复。
+    持久化失败只记录日志，不覆盖原始 LLM 错误或阻断唯一终态收敛。
+    """
+    text = str(getattr(outcome, "partial_text", "") or "").strip()
+    if not text or rt.tree is None:
+        return
+    try:
+        from prismclaw.engine.execution.dispatch.response_handling import (
+            append_assistant_response,
+        )
+        from prismclaw.engine.execution.loop.tree_writer import _append
+
+        error_event = getattr(outcome, "error_event", None)
+        error_code = getattr(error_event, "error_code", "llm_error")
+        if error_code == "budget_timeout":
+            timeout_source = "kernel_budget"
+            terminal_reason = "budget_seconds"
+        elif error_code == "timeout":
+            timeout_source = "provider_or_idle"
+            terminal_reason = "timeout"
+        elif error_code in {"aborted", "cancelled"}:
+            timeout_source = "cancellation"
+            terminal_reason = "aborted"
+        else:
+            timeout_source = "llm_error"
+            terminal_reason = error_code
+        await append_assistant_response(
+            deps=rt.deps,
+            tree=rt.tree,
+            append_entry=_append,
+            text=text,
+            metadata={
+                "complete": False,
+                "interrupted": True,
+                "partial": True,
+                "status": "partial",
+                "phase": getattr(outcome, "phase", "generating"),
+                "error_code": error_code,
+                "timeout_source": timeout_source,
+                "terminal_reason": terminal_reason,
+            },
+        )
+    except Exception:
+        logger.warning("persist_partial_text failed", exc_info=True)
 
 
 # ---------------------------------------------------------------------------

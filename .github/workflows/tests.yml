@@ -20,7 +20,7 @@ jobs:
       - name: Install backend
         run: pip install -e .
       # 专家包回归闸门：基线 identity、提示词契约（禁用工具字面量）、
-      # v2 分类词表（11 类）、引用完整性。专家包分类/契约改动全部由此兜底。
+      # v2 分类词表（14 类）、引用完整性。专家包分类/契约改动全部由此兜底。
       - name: Run expert package tests
         run: python -m pytest tests/engine/experts -q
 
@@ -47,6 +47,30 @@ jobs:
       - name: Run persistence and review delivery tests
         run: python -m pytest tests/persistence/test_sql_runner.py tests/engine/toolkit/test_review_delivery.py
 
+  backend-prismdoc-export:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install backend and test deps
+        run: pip install -e . pytest pytest-asyncio
+      - name: Install OfficeCLI
+        working-directory: .
+        env:
+          TARGETARCH: amd64
+          OFFICECLI_VERSION: v1.0.163
+        run: sh deploy/scripts/install-officecli.sh
+      - name: Run document and export API tests
+        run: python -m pytest tests/engine/document tests/app/web/test_prismdoc_export.py -q
+      - name: Check generated document theme
+        run: python ../scripts/compile/document_style.py --check
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -72,6 +96,10 @@ jobs:
         run: npx tsc -b --noEmit
       - name: Markdown AST tests
         run: npm run test:markdown-ast
+      - name: Domain handoff and expert routing tests
+        run: node --test tests/domain-handoff.test.mjs tests/legal-expert-routing.test.mjs
+      - name: PrismDoc state and export tests
+        run: node --test tests/prismdoc-state.test.mjs tests/prismdoc-export.test.mjs
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
       - name: Run e2e

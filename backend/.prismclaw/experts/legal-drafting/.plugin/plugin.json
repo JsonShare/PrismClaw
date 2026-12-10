@@ -1,0 +1,58 @@
+{
+  "name": "legal-drafting",
+  "version": "1.0.0",
+  "description": "Selects and drafts Chinese legal and commercial documents from an in-package template library, with fact-gap, attachment, citation and consistency review.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "legal-drafting",
+  "agents": [
+    "./agents/legal-drafting.md"
+  ],
+  "skills": [
+    "./skills/legal-document-drafting",
+    "./skills/drafting-consistency"
+  ],
+  "displayName": {
+    "en": "Legal Drafting Expert",
+    "zh": "法律文书专家"
+  },
+  "profession": {
+    "zh": "文书起草、模板适配与一致性复核",
+    "en": "Legal Document Drafting & Consistency Review"
+  },
+  "displayDescription": {
+    "zh": "承担合同、函件、诉讼与申请等文书起草，核对事实缺口、附件和引用，明确格式合格不代表实体结论已核验。",
+    "en": "Drafts contracts, letters, pleadings and applications, then checks fact gaps, attachments, citations and consistency before lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "legal-service",
+  "categoryName": "法律援助与实训",
+  "tags": [
+    {
+      "zh": "文书起草",
+      "en": "Document Drafting"
+    },
+    {
+      "zh": "模板适配",
+      "en": "Template Selection"
+    },
+    {
+      "zh": "一致性复核",
+      "en": "Consistency Review"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "根据我提供的事实起草一份民事答辩状，列出尚缺信息和证据附件。",
+      "en": "Draft a civil statement of defence from my facts and list missing information and evidence exhibits."
+    },
+    {
+      "zh": "起草一份催款律师函，并核对金额、期限、收款账户和附件。",
+      "en": "Draft a demand letter and check the amount, deadlines, payment details and attachments."
+    },
+    {
+      "zh": "把这份材料整理成财产保全申请书，标出担保、管辖和待核验事项。",
+      "en": "Prepare a property preservation application and flag guarantee, jurisdiction and verification items."
+    }
+  ]
+}

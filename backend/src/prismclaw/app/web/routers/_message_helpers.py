@@ -15,7 +15,9 @@ from typing import Any
 from urllib.parse import quote
 
 from prismclaw.schema.agent.session import MessageEntry
+from prismclaw.schema.agent.task_runtime import ReviewDecisionRecord
 from prismclaw.schema.session import SessionTree
+from prismclaw.schema.session.types import REVIEW_DECISION_CUSTOM_TYPE, CustomEntry
 from prismclaw.schema.shared.path_sanitizer import redact_server_paths
 from prismclaw.schema.shared.reference_block import strip_reference_block
 from prismclaw.schema.shared.tool_markup import strip_tool_markup
@@ -308,16 +310,93 @@ def _coerce_tool_arguments(args: object) -> dict[str, Any]:
     return {}
 
 
+def _latest_reviews_by_source(
+    tree: SessionTree,
+) -> tuple[
+    dict[tuple[str, str], tuple[ReviewDecisionRecord, int]],
+    dict[tuple[str, str], str],
+    dict[tuple[str, str], int],
+    dict[tuple[str, str], int],
+]:
+    """扫描当前分支的裁决记录，按 ``(task_id, source_user_entry_id)`` 聚合。
+
+    返回四元组：每 key 最新裁决与其 seq、最近一次交付失败的 decision id、
+    该失败的 seq、以及每 key 最近一次 ``TERMINATE`` 裁决的 seq。
+    """
+    latest: dict[tuple[str, str], tuple[ReviewDecisionRecord, int]] = {}
+    last_failure: dict[tuple[str, str], str] = {}
+    last_failure_seq: dict[tuple[str, str], int] = {}
+    terminal_review_seq: dict[tuple[str, str], int] = {}
+    branch_ids = {entry.id for entry in tree.get_branch()}
+    for entry in tree.entries.values():
+        # 早期/测试桩 custom entry 可能没有接 parent 链；None 视为根级记录。
+        # 有明确 parent_id 且不在当前 leaf 分支上的记录仍然排除。
+        if entry.id not in branch_ids and entry.parent_id is not None:
+            continue
+        if not isinstance(entry, CustomEntry) or entry.custom_type != REVIEW_DECISION_CUSTOM_TYPE:
+            continue
+        try:
+            record = ReviewDecisionRecord.model_validate(entry.data)
+        except ValueError:
+            continue
+        source_id = record.source_user_entry_id
+        if not source_id or not record.task_id:
+            continue
+        key = (record.task_id, source_id)
+        previous = latest.get(key)
+        if previous is None or entry.seq >= previous[1]:
+            latest[key] = (record, entry.seq)
+        if record.decision_verdict == "TERMINATE":
+            terminal_review_seq[key] = max(entry.seq, terminal_review_seq.get(key, 0))
+        if _is_delivery_failure(record) and entry.seq >= last_failure_seq.get(key, -1):
+            last_failure[key] = record.decision_id
+            last_failure_seq[key] = entry.seq
+
+    return latest, last_failure, last_failure_seq, terminal_review_seq
+
+
+def _is_delivery_failure(record: ReviewDecisionRecord) -> bool:
+    return (
+        record.decision_verdict == "TERMINATE"
+        and record.terminal_reason == "blocked_no_progress"
+        and record.verdict == "blocked"
+        and any(item.status != "met" for item in record.acceptance_evaluation)
+    )
+
+
+def _prune_early_delivery_errors(messages: list[dict[str, Any]]) -> None:
+    """同一 task/source 下只保留最后一个 assistant 组的终态失败。"""
+    by_review: dict[tuple[str, str], list[int]] = {}
+    for idx, m in enumerate(messages):
+        if m.get("role") != "assistant" or not m.get("delivery_error"):
+            continue
+        review_key = m.get("_review_key")
+        if isinstance(review_key, tuple) and len(review_key) == 2:
+            by_review.setdefault(review_key, []).append(idx)
+
+    for indices in by_review.values():
+        for idx in indices[:-1]:
+            messages[idx].pop("delivery_error", None)
+
+    for m in messages:
+        m.pop("_review_key", None)
+
+
 def _build_display_messages(
     tree: SessionTree,
     *,
     review_utils: dict[str, Callable[..., object]] | None = None,
     retain_ids: set[str] | None = None,
+    include_tombstones: bool = False,
 ) -> list[dict[str, Any]]:
     """把会话树投影为展示消息。
 
     ``retain_ids``：正文为空、无 tool_calls 也必须保留的 assistant entry
     （挂着 execution_timeline 等元数据）。不传则维持"不可见即丢弃"。
+
+    ``include_tombstones``：仅 ``/sync`` 使用的清除信号。装配消息已不再携带
+    失败时，用同 id 的空墓碑让客户端删掉此前显示的 system 兜底项；``/messages``
+    不传，因为它按整页替换，不需要增量清除。
     """
     # 附件 URL 需要 workspace_id 才能拼出后端 /api/files/raw 地址；从 tree.header
     # 直接取（缺省 None 时不附加 file_url，向后兼容无 header 的测试桩）。
@@ -334,6 +413,66 @@ def _build_display_messages(
             continue
         tool_result_by_call_id[entry.tool_call_id] = _content_to_text(entry.content)
 
+    task_by_source: dict[str, str] = {}
+    task_spec_seq_by_source: dict[str, int] = {}
+    branch_ids = {entry.id for entry in tree.get_branch()}
+    for entry in tree.entries.values():
+        if entry.id not in branch_ids and entry.parent_id is not None:
+            continue
+        if not (
+            isinstance(entry, CustomEntry)
+            and entry.custom_type == "task_spec_snapshot"
+        ):
+            continue
+        data = entry.data or {}
+        tid = data.get("task_id")
+        sid = data.get("source_user_entry_id")
+        if not (isinstance(tid, str) and tid and isinstance(sid, str) and sid):
+            continue
+        if entry.seq >= task_spec_seq_by_source.get(sid, -1):
+            task_spec_seq_by_source[sid] = entry.seq
+            task_by_source[sid] = tid
+
+    all_reviews, last_failure_by_key, failure_seq_by_key, terminal_seq_by_key = (
+        _latest_reviews_by_source(tree)
+    )
+    source_tasks: dict[str, list[str]] = {}
+    for tid, sid in all_reviews:
+        source_tasks.setdefault(sid, []).append(tid)
+
+    # 每个 source 只投影其最新 task 的裁决；旧 task 的失败不得在同轮再生成
+    # 一条游离 system 错误。无 task_spec 的异常树仅在 task 唯一时允许无歧义回退。
+    selected_keys: set[tuple[str, str]] = set()
+    for sid, tids in source_tasks.items():
+        current_tid = task_by_source.get(sid)
+        if current_tid is not None:
+            selected_keys.add((current_tid, sid))
+        elif len(tids) == 1:
+            selected_keys.add((tids[0], sid))
+    latest_reviews = {
+        key: value for key, value in all_reviews.items() if key in selected_keys
+    }
+
+    def review_for(
+        source_id: str | None,
+        task_id: str | None,
+    ) -> tuple[ReviewDecisionRecord, int] | None:
+        if not source_id or source_id not in user_turn_positions:
+            # missing 标记、已分叉/不属于当前消息分支的 source 只保留审计意义，
+            # 不做消息级猜测挂载。
+            return None
+        if task_id:
+            return latest_reviews.get((task_id, source_id))
+        task_ids = source_tasks.get(source_id, [])
+        if len(task_ids) == 1:
+            return latest_reviews.get((task_ids[0], source_id))
+        return None
+
+    user_turn_positions: dict[str, int] = {}
+    for index, entry_id in enumerate(tree.order):
+        turn_entry = tree.entries.get(entry_id)
+        if isinstance(turn_entry, MessageEntry) and turn_entry.role == "user":
+            user_turn_positions[turn_entry.id] = index
     out: list[dict[str, Any]] = []
     pending_tool_calls: list[dict[str, Any]] = []
     # 正文 = 完整转录（含中间迭代的自然语言过程说明）；
@@ -348,9 +487,27 @@ def _build_display_messages(
     # 展示消息聚合了多条 entry，增量对账需要"这组里最新的那次触碰"，
     # 因此与 tool_calls 同生命周期地追踪组内最大 seq，flush 时一并落盘。
     pending_assistant_seq: int = 0
-    # 追踪上一条 user 消息的 epoch ms，供 flush_assistant 回填 durationMs
-    # （与前端 useChatSocket 实时口径一致：assistant_ts − last_user_ts）。
+    # 追踪上一条 user 消息的 epoch ms 与 entry id，供 duration 和交付失败归属。
     last_user_ts_ms: int | None = None
+    last_user_entry_id: str | None = None
+    active_task_id: str | None = None
+    active_task_source_id: str | None = None
+    pending_assistant_source_id: str | None = None
+    pending_assistant_task_id: str | None = None
+    pending_review_key: tuple[str, str] | None = None
+    # user entry seq → 该 user 之前最近一次终态审查 seq。用于区分“同一 task
+    # 的 steering 追问”和“上一任务已终结后的新 user run”。
+    terminal_review_seq_by_source: dict[str, int] = {}
+    latest_review_seq_by_source: dict[str, int] = {}
+    for (task_id, source_id), seq in terminal_seq_by_key.items():
+        if task_id == task_by_source.get(source_id):
+            terminal_review_seq_by_source[source_id] = max(
+                seq, terminal_review_seq_by_source.get(source_id, 0)
+            )
+    for (_task_id, source_id), (_record, seq) in latest_reviews.items():
+        latest_review_seq_by_source[source_id] = max(
+            seq, latest_review_seq_by_source.get(source_id, 0)
+        )
 
     def flush_assistant() -> None:
         nonlocal \
@@ -360,12 +517,17 @@ def _build_display_messages(
             pending_assistant_id, \
             pending_assistant_ts, \
             pending_assistant_interrupted, \
-            pending_assistant_seq
+            pending_assistant_seq, \
+            pending_assistant_source_id, \
+            pending_assistant_task_id, \
+            pending_review_key
+        delivery_review = review_for(pending_assistant_source_id, pending_assistant_task_id)
         if (
             not pending_assistant_text_parts
             and not pending_tool_calls
-            # 正文为空但挂着元数据（时间线/交付物）的回合必须出条，作为挂靠点。
+            # 正文为空但挂着元数据或失败 review 的回合必须出条，作为状态挂靠点。
             and not (retain_ids is not None and pending_assistant_id in retain_ids)
+            and not (delivery_review is not None and _is_delivery_failure(delivery_review[0]))
         ):
             pending_tool_calls = []
             pending_assistant_text_parts = []
@@ -374,6 +536,9 @@ def _build_display_messages(
             pending_assistant_ts = None
             pending_assistant_interrupted = False
             pending_assistant_seq = 0
+            pending_assistant_source_id = None
+            pending_assistant_task_id = None
+            pending_review_key = None
             return
         # 正文 = 最后一条非空的自然语言答复（单一真相源）。
         # 中间迭代的过语已由 timeline projector._segment_texts 收集并在灰框展示，
@@ -386,13 +551,33 @@ def _build_display_messages(
             if part.strip():
                 content = part
                 break
+        latest_review = delivery_review
+        review = latest_review[0] if latest_review is not None else None
+        # review seq 先暂存，等全树投影完成后只提升该 key 的最后一个展示组，
+        # 避免 100+ 中间组共享同一 seq 导致 /sync 同 seq 分页丢项。
+        payload_review_seq = latest_review[1] if latest_review is not None else None
+        # 审计归属用 task/source；显示位置跟随 assistant 实际所在的最近 user 轮，
+        # 因此 steering 后的回答仍排在 steering 位置，不会被挪回原始提问。
+        display_turn_id = last_user_entry_id or pending_assistant_source_id or ""
+        turn_order = user_turn_positions.get(display_turn_id, 0)
         payload: dict[str, Any] = {
             "id": pending_assistant_id,
             "role": "assistant",
             "content": content,
             "timestamp": pending_assistant_ts,
             "seq": pending_assistant_seq,
+            "turn_order": turn_order,
+            "_review_seq": payload_review_seq,
+            "_base_seq": pending_assistant_seq,
         }
+        if review is not None and pending_review_key is not None:
+            payload["_review_key"] = pending_review_key
+        if review is not None and _is_delivery_failure(review):
+            payload["source_user_entry_id"] = pending_assistant_source_id
+            payload["delivery_error"] = {
+                "decision_id": review.decision_id,
+                "message": review.reason,
+            }
         # 回填执行时长：assistant 消息时间戳 − 触发它的 user 消息时间戳。
         # 与 useChatSocket.chat.done 口径一致；实时场景 metadata 由前端写入，
         # 刷新重放场景由后端在此兜底，保证 durationMs 不丢失。
@@ -452,6 +637,9 @@ def _build_display_messages(
         pending_assistant_ts = None
         pending_assistant_interrupted = False
         pending_assistant_seq = 0
+        pending_assistant_source_id = None
+        pending_assistant_task_id = None
+        pending_review_key = None
 
     for entry in ordered:
         if not isinstance(entry, MessageEntry):
@@ -487,7 +675,22 @@ def _build_display_messages(
             ):
                 continue
             flush_assistant()
+            # 新 user 若位于上一 task 终态审查之后，是新 run 边界，不能继承
+            # 旧 active task；审查之前的 steering user 才继续沿用原 task。
+            previous_terminal_seq = (
+                terminal_review_seq_by_source.get(active_task_source_id or "")
+                if active_task_source_id is not None
+                else None
+            )
+            if (
+                previous_terminal_seq is not None
+                and entry.seq > previous_terminal_seq
+                and latest_review_seq_by_source.get(active_task_source_id or "", 0) <= entry.seq
+            ):
+                active_task_id = None
+                active_task_source_id = None
             last_user_ts_ms = _iso_to_ms(entry.timestamp)
+            last_user_entry_id = entry.id
             out.append(
                 {
                     "id": entry.id,
@@ -495,14 +698,29 @@ def _build_display_messages(
                     "content": sanitized_content,
                     "timestamp": entry.timestamp,
                     "seq": entry.seq,
+                    "turn_order": user_turn_positions.get(entry.id, 0),
                     # 客户端乐观气泡的标识：客户端据此把本地消息 re-key 为
                     # 服务端 entry（id + seq），避免同一提问出现两个气泡。
                     "client_message_id": entry.client_message_id,
+                    "pending_expert_gate": entry.pending_expert_gate,
                 }
             )
             continue
 
         if entry.role == "assistant":
+            if last_user_entry_id in task_by_source:
+                active_task_source_id = last_user_entry_id
+                active_task_id = task_by_source[last_user_entry_id]
+            pending_assistant_source_id = active_task_source_id or last_user_entry_id
+            pending_assistant_task_id = active_task_id
+            if pending_assistant_task_id is None and pending_assistant_source_id is not None:
+                candidates = source_tasks.get(pending_assistant_source_id, [])
+                if len(candidates) == 1:
+                    pending_assistant_task_id = candidates[0]
+                    active_task_id = candidates[0]
+                    active_task_source_id = pending_assistant_source_id
+            if pending_assistant_source_id is not None and pending_assistant_task_id is not None:
+                pending_review_key = (pending_assistant_task_id, pending_assistant_source_id)
             # 记录元数据（末迭代覆盖中间迭代，id/ts 指向最后一个 assistant entry）
             pending_assistant_id = entry.id
             pending_assistant_ts = entry.timestamp
@@ -520,4 +738,86 @@ def _build_display_messages(
             continue
 
     flush_assistant()
+
+    # 每个 key 的最后展示组必须获得最新 review seq；若失败承载组随后迁移，
+    # 旧组也要获得同一 seq，才能通过 /sync 删除它上面的旧 delivery_error。
+    last_group_index_by_key: dict[tuple[str, str], int] = {}
+    for idx, message in enumerate(out):
+        key = message.get("_review_key")
+        if isinstance(key, tuple) and len(key) == 2:
+            last_group_index_by_key[key] = idx
+    for key, idx in last_group_index_by_key.items():
+        review_seq = out[idx].get("_review_seq")
+        if not isinstance(review_seq, int):
+            continue
+        out[idx]["seq"] = max(int(out[idx].get("seq") or 0), review_seq)
+        failure_seq = failure_seq_by_key.get(key)
+        if failure_seq is not None:
+            # 失败发生时的承载组：原始消息 seq 不超过失败事件 seq 的最后一组。
+            # 不能提升所有当前同 key 组，否则又回到 100 项共享 seq 的问题。
+            earlier = [
+                i for i, message in enumerate(out[: idx + 1])
+                if message.get("_review_key") == key
+                and int(message.get("_base_seq") or 0) <= failure_seq
+            ]
+            if earlier and earlier[-1] != idx:
+                old_idx = earlier[-1]
+                out[old_idx]["seq"] = max(int(out[old_idx].get("seq") or 0), review_seq)
+
+    # 同一 task/source 的中间 assistant 组不保留终态失败；只留最后承载组。
+    _prune_early_delivery_errors(out)
+
+    # source user 后没有任何可展示 assistant/tool 组时，提供非持久系统失败项。
+    # 已有 assistant 组的失败由 delivery_error 附着，不重复生成。
+    attached_review_ids = {
+        message.get("delivery_error", {}).get("decision_id")
+        for message in out
+        if message.get("role") == "assistant" and message.get("delivery_error")
+    }
+    for (task_id, source_id), (review, review_seq) in latest_reviews.items():
+        if source_id not in user_turn_positions:
+            # 无法关联到当前消息分支的旧/跨分支记录不做游离提示。
+            continue
+        turn_order = user_turn_positions[source_id]
+        if not _is_delivery_failure(review):
+            failed_decision_id = last_failure_by_key.get((task_id, source_id))
+            if not include_tombstones or not failed_decision_id:
+                continue
+            # 无 assistant 组时，REPAIR/COMPLETE 会让旧 system 兜底消失。
+            # 同 id 的清除墓碑让 /sync 和移动端能删掉已显示的旧项；它不占
+            # 历史 offset、不计 message_count，也不进入模型上下文。
+            failed_decision_id = last_failure_by_key[(task_id, source_id)]
+            out.append(
+                {
+                    "id": f"delivery_failure:{failed_decision_id}",
+                    "role": "system",
+                    "content": "",
+                    "timestamp": None,
+                    "seq": review_seq,
+                    "turn_order": turn_order,
+                    "source_user_entry_id": source_id,
+                    "task_id": task_id,
+                    "projection_only": True,
+                    "projection_tombstone": True,
+                }
+            )
+            continue
+        if review.decision_id in attached_review_ids:
+            continue
+        out.append(
+            {
+                "id": f"delivery_failure:{review.decision_id}",
+                "role": "system",
+                "content": review.reason,
+                "timestamp": None,
+                "seq": review_seq,
+                "turn_order": turn_order,
+                "source_user_entry_id": source_id,
+                "task_id": task_id,
+                "projection_only": True,
+            }
+        )
+    for message in out:
+        message.pop("_review_seq", None)
+        message.pop("_base_seq", None)
     return out

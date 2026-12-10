@@ -19,15 +19,15 @@ import type { DocumentQuotePreview } from '../../lib/chat/prismDocApi'
 // ---------------------------------------------------------------------------
 
 /** 默认预留 1.5 行正文高度，随字号/行高/上下内边距自适应；超过 MAX_HEIGHT 后滚动 */
-const MIN_LINES = 1.5
+const DEFAULT_MIN_LINES = 1.5
 const MAX_HEIGHT = 400
 
-function minHeightOf(el: HTMLElement): number {
+function minHeightOf(el: HTMLElement, minLines: number): number {
   const cs = getComputedStyle(el)
   const fontSize = parseFloat(cs.fontSize) || 14
   const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.5
   const padding = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-  return Math.round(padding + lineHeight * MIN_LINES)
+  return Math.round(padding + lineHeight * minLines)
 }
 
 export interface RichInputHandle {
@@ -47,13 +47,18 @@ export interface RichInputProps {
   disabled?: boolean
   className: string
   onChange: (value: string) => void
-  onSubmit: () => void
-  /** 光标前文本变化（触发面板据此解析 `/` `@`） */
-  onCaretChange: (textBeforeCaret: string) => void
+  /** submitOnEnter=false 的宿主（如定时任务弹窗）不需要提交回调。 */
+  onSubmit?: () => void
+  /** 空内容时预留的最小行数，默认 1.5；多行录入场景（定时任务执行内容）传 4 */
+  minLines?: number
+  /** 默认 true：普通 Enter 提交（聊天框语义）；false 时普通 Enter 换行，供多行文本场景使用 */
+  submitOnEnter?: boolean
+  /** 光标前文本变化（触发面板据此解析 `/` `@`）；无触发面板的宿主可不传。 */
+  onCaretChange?: (textBeforeCaret: string) => void
   /** 键盘事件优先给宿主处理（`/` `@` 面板导航、Esc）；返回 true 表示已消费 */
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => boolean
-  /** 剪贴板里的文件交给宿主上传 */
-  onPasteFiles: (files: File[]) => void
+  /** 剪贴板里的文件交给宿主上传；不支持附件的宿主可不传。 */
+  onPasteFiles?: (files: File[]) => void
   /** 技能卡片的鼠标 / 键盘删除统一交给宿主写入会话状态 */
   onChipRemove?: (chip: ChipRef) => void
   /**
@@ -157,18 +162,15 @@ function createChipEl(chip: ChipRef, getQuoteLoader: () => QuoteLoader | null): 
   el.innerHTML = '<span class="input-chip-label"></span>' + chipIconHtml(chip)
   const label = el.querySelector('.input-chip-label')
   if (label) label.textContent = chipLabel(chip)
-  if (chip.kind !== 'file') {
+  // 三类 chip 统一交互：静止显示图标，悬浮时图标原位换成 ×（与已选专家胶囊一致）。
+  // 文件 chip 之前没有删除按钮，这里补齐；它和 doc 一样只删 marker，不惊动选择状态。
+  {
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'input-chip-remove'
     remove.dataset.chipRemove = ''
-    // 技能与段落引用是不同实体：沿用「移除技能」的既有可访问名，doc 才叫「移除引用」。
-    remove.setAttribute(
-      'aria-label',
-      chip.kind === 'skill'
-        ? `移除技能 ${chipLabel(chip)}`
-        : `移除引用 ${chipLabel(chip)}`,
-    )
+    const verb = chip.kind === 'skill' ? '移除技能' : chip.kind === 'doc' ? '移除引用' : '移除文件'
+    remove.setAttribute('aria-label', `${verb} ${chipLabel(chip)}`)
     remove.textContent = '×'
     el.appendChild(remove)
   }
@@ -284,7 +286,7 @@ function textLengthBeforePoint(root: HTMLElement, node: Node, offset: number): n
 }
 
 const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput(
-  { value, placeholder, disabled = false, className, onChange, onSubmit, onCaretChange, onKeyDown, onPasteFiles, onChipRemove, loadQuotePreview },
+  { value, placeholder, disabled = false, className, onChange, onSubmit, submitOnEnter = true, minLines = DEFAULT_MIN_LINES, onCaretChange, onKeyDown, onPasteFiles, onChipRemove, loadQuotePreview },
   ref,
 ) {
   const editorRef = useRef<HTMLDivElement>(null)
@@ -318,9 +320,9 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     if (!el) return
     el.style.height = 'auto'
     const scrollH = el.scrollHeight
-    el.style.height = `${Math.min(Math.max(scrollH, minHeightOf(el)), MAX_HEIGHT)}px`
+    el.style.height = `${Math.min(Math.max(scrollH, minHeightOf(el, minLines)), MAX_HEIGHT)}px`
     el.style.overflowY = scrollH > MAX_HEIGHT ? 'auto' : 'hidden'
-  }, [])
+  }, [minLines])
 
   /** 光标前文本（触发识别口径：卡片按空格计，见 serializeForTrigger） */
   const caretTextBefore = useCallback((el: HTMLElement, range: Range): string => {
@@ -360,7 +362,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     const range = currentRange(el)
     if (!range) return
     lastRangeRef.current = range.cloneRange()
-    onCaretChangeRef.current(caretTextBefore(el, range))
+    onCaretChangeRef.current?.(caretTextBefore(el, range))
   }, [caretTextBefore, currentRange])
 
   const emit = useCallback(() => {
@@ -646,8 +648,8 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     if (e.key === 'Enter') {
       if (e.repeat) return
       e.preventDefault()
-      if (e.shiftKey) insertLineBreak()
-      else onSubmitRef.current()
+      if (e.shiftKey || submitOnEnter === false) insertLineBreak()
+      else onSubmitRef.current?.()
       return
     }
     if (e.key === 'Backspace' && removeAdjacentChip('backward')) {
@@ -657,7 +659,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     if (e.key === 'Delete' && removeAdjacentChip('forward')) {
       e.preventDefault()
     }
-  }, [insertLineBreak, removeAdjacentChip])
+  }, [insertLineBreak, removeAdjacentChip, submitOnEnter])
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
     const dt = e.clipboardData
@@ -671,7 +673,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     }
     // 粘贴内容一律按纯文本写入，杜绝外部 HTML 污染正文结构
     e.preventDefault()
-    if (files.length > 0) onPasteFilesRef.current(files)
+    if (files.length > 0) onPasteFilesRef.current?.(files)
     const text = dt.getData('text/plain').replace(/\r\n?/g, '\n')
     if (!text) return
     const sel = window.getSelection()
@@ -713,13 +715,13 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
       onClick={(e) => {
         const remove = (e.target as HTMLElement).closest('[data-chip-remove]')
         const chipEl = remove?.closest('[data-chip]') as HTMLElement | null
-        if (!chipEl || chipEl.dataset.kind === 'file') return
+        if (!chipEl) return
         e.preventDefault()
         if (chipEl.dataset.kind === 'skill') {
           onChipRemoveRef.current?.({ kind: 'skill', value: chipEl.dataset.value ?? '' })
         } else {
-          // doc 卡片是本地引用，直接删 DOM，不惊动技能选择状态
-          removeChip('doc', chipEl.dataset.value ?? '')
+          // doc / file 卡片都是本地 marker，直接删 DOM，不惊动外部选择状态
+          removeChip(chipEl.dataset.kind as ChipKind, chipEl.dataset.value ?? '')
         }
       }}
       onKeyDown={handleKeyDown}

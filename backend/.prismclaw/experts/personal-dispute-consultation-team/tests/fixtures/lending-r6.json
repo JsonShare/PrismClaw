@@ -1,0 +1,37 @@
+{
+  "currency": "CNY",
+  "valuation_date": "2026-12-08",
+  "annual_rate": "0.06",
+  "day_count": 365,
+  "include_start": true,
+  "include_end": false,
+  "allocation": "interest_first",
+  "rounding": {
+    "money_quantum": "0.01",
+    "mode": "ROUND_HALF_UP",
+    "interest_scope": "per_segment"
+  },
+  "events": [
+    {
+      "date": "2025-01-10",
+      "type": "disbursement",
+      "amount": "100000.00",
+      "source": "r6 synthetic case; actual delivery remains to be verified",
+      "note": "名义本金测算起点；未提供独立逾期利率，6%延续仅为统一算术假设，不代表逾期利率获支持"
+    },
+    {
+      "date": "2025-07-10",
+      "type": "repayment",
+      "amount": "6000.00",
+      "source": "r6 synthetic case; repayment facts remain to be verified",
+      "note": "第一笔还款；抵扣顺序仅为显式算术分支"
+    },
+    {
+      "date": "2026-02-10",
+      "type": "repayment",
+      "amount": "10000.00",
+      "source": "r6 synthetic case; repayment facts remain to be verified",
+      "note": "第二笔还款；不推定双方约定或法律上的抵充顺序"
+    }
+  ]
+}

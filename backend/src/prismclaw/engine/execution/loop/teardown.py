@@ -85,29 +85,32 @@ async def run_teardown(rt: LoopRuntime) -> None:
             )
 
         # ── R2 遥测 ──
-        _r2_goal_unachieved = 1.0 if rt.terminated_by != TerminalReason.DONE else 0.0
-        emit("turn.goal.unachieved", _r2_goal_unachieved, kind="gauge")
+        # 门控轮没有 iteration / LLM / 工具调用，这些 0 是结构性零值而非观测值，
+        # 混入 goal/loop 直方图只会稀释分布，因此整段跳过（不改判据）。
+        if rt.terminated_by is not TerminalReason.EXPERT_GATE:
+            _r2_goal_unachieved = 1.0 if rt.terminated_by != TerminalReason.DONE else 0.0
+            emit("turn.goal.unachieved", _r2_goal_unachieved, kind="gauge")
 
-        _r2_breaches = detect_constraint_breaches(
-            task_spec=rt.initial_task_spec,
-            review_decision=rt.latest_review_decision,
-        )
-        emit("turn.constraint.breach", float(len(_r2_breaches)), kind="gauge")
+            _r2_breaches = detect_constraint_breaches(
+                task_spec=rt.initial_task_spec,
+                review_decision=rt.latest_review_decision,
+            )
+            emit("turn.constraint.breach", float(len(_r2_breaches)), kind="gauge")
 
-        emit("turn.loop.outcome", 1.0, kind="counter", labels={"reason_code": rt.terminated_by})
-        _r2_steps = float(_perf.llm_calls) if _perf is not None else 0.0
-        emit("turn.loop.steps", _r2_steps, kind="histogram")
+            emit("turn.loop.outcome", 1.0, kind="counter", labels={"reason_code": rt.terminated_by})
+            _r2_steps = float(_perf.llm_calls) if _perf is not None else 0.0
+            emit("turn.loop.steps", _r2_steps, kind="histogram")
 
-        logger.info(
-            (
-                "R2 turn-loop telemetry: iterations=%s "
-                "goal_unachieved=%s constraint_breach=%s terminated_by=%s"
-            ),
-            rt.iteration,
-            bool(_r2_goal_unachieved),
-            len(_r2_breaches),
-            rt.terminated_by,
-        )
+            logger.info(
+                (
+                    "R2 turn-loop telemetry: iterations=%s "
+                    "goal_unachieved=%s constraint_breach=%s terminated_by=%s"
+                ),
+                rt.iteration,
+                bool(_r2_goal_unachieved),
+                len(_r2_breaches),
+                rt.terminated_by,
+            )
 
         # ── Skill invocation 清理 ──
         rt.active_skill_invocation = await cleanup_preservation_runtime_on_terminal_exit(

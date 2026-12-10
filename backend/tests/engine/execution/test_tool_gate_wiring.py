@@ -17,6 +17,7 @@ import asyncio
 from types import SimpleNamespace
 
 from prismclaw.engine.execution.dispatch.call_handling import ParsedToolCall
+from prismclaw.engine.execution.control.kernel import CompletionState
 from prismclaw.engine.execution.loop.tools import gate_tool_call
 from prismclaw.engine.execution.loop.types import BeforeToolCallContext
 from prismclaw.infra.workspace_paths import session_dir_name
@@ -43,9 +44,9 @@ def _runtime(monkeypatch, tmp_path, contracts=("contract-review",)):
     return SimpleNamespace(
         request=SimpleNamespace(
             session_id=_SESSION_ID,
-            delivery_contracts=contracts,
             workspace_tag=None,
         ),
+        completion_state=CompletionState(delivery_contracts=contracts),
         tool_workspace_path=workspace,
         run_state=SimpleNamespace(loop_state=SimpleNamespace(tool_calls_spent=0)),
         tool_loop_state=SimpleNamespace(),

@@ -167,6 +167,7 @@ class ExtensionManager:
                     origin=SkillSource.EXPERT.value,
                     manifest=copied_agent,
                     expert_description=descriptor.expert_description,
+                    expert_root=descriptor.root_path,
                 )
             )
 

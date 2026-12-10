@@ -93,15 +93,23 @@ class InProcessRuntimeClient:
         workspace_id: str | None = None,
         workspace_root: str | None = None,
         workspace_tag: object | None = None,
+        session_id: str = "",
+        run_id: str = "",
+        tool_call_id: str = "",
     ) -> CommandResult | dict[str, Any]:
         """执行 bash。返回 CommandResult（同步）或 detached dict（后台）。"""
         soft = soft_timeout if soft_timeout is not None else (timeout_seconds or 30)
+        root = str(Path(workspace_root).resolve()) if workspace_root else None
         data = await self._executor_for(workspace_root).bash(
             command,
             tier=SandboxTier(tier),
             soft_timeout=int(soft),
             hard_timeout=int(hard_timeout) if hard_timeout is not None else None,
             workspace_tag=workspace_tag,
+            workspace_root=root,
+            session_id=session_id,
+            run_id=run_id,
+            tool_call_id=tool_call_id,
         )
         if data.get("detached"):
             return data
@@ -341,38 +349,52 @@ class InProcessRuntimeClient:
 
     async def list_jobs(
         self,
+        *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> list[dict[str, Any]]:
-        return self._executor_for(workspace_root).list_jobs()
+        root = str(Path(workspace_root).resolve())
+        return self._executor_for(root).list_jobs(
+            workspace_root=root, run_id=run_id, session_id=session_id
+        )
 
     async def job_status(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+        ack: bool = False,
     ) -> dict[str, Any] | None:
-        # pid 在 OS 内唯一，跨所有 executor 查找
-        for exe in self._executors.values():
-            st = exe.job_status(pid)
-            if st is not None:
-                return st
-        if self._default_root:
-            return self._executor_for(self._default_root).job_status(pid)
-        return None
+        root = str(Path(workspace_root).resolve())
+        return self._executor_for(root).job_status(
+            job_id,
+            workspace_root=root,
+            run_id=run_id,
+            session_id=session_id,
+            ack=ack,
+        )
 
     async def job_kill(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> bool:
-        return any(exe.job_kill(pid) for exe in self._executors.values())
+        root = str(Path(workspace_root).resolve())
+        return self._executor_for(root).job_kill(
+            job_id, workspace_root=root, run_id=run_id, session_id=session_id
+        )
 
     # ── 归档（进程内模式不支持 Docker，均为 no-op）──────────────────
 

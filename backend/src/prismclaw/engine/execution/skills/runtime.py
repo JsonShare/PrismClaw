@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import difflib
 import logging
 from collections.abc import Callable
@@ -13,21 +12,19 @@ from prismclaw.engine.execution.capabilities.catalog import (
     SkillResolution,
 )
 from prismclaw.engine.execution.capabilities.view import SkillView
-from prismclaw.engine.execution.skills._preload import _build_preload_messages
 from prismclaw.engine.execution.skills.agent_adapter import (
     agent_manifest_to_skill_payload,
     build_agent_manifest_from_skill,
 )
-from prismclaw.engine.execution.skills.compliance import compute_workflow_compliance
 from prismclaw.engine.execution.skills.doc_inline import _inline_referenced_docs
 from prismclaw.engine.execution.skills.expert_utils import _resolve_expert_name
 from prismclaw.engine.execution.skills.profile_loader import _load_expert_profile
 from prismclaw.engine.experts.registry.descriptors import SkillDescriptor
 from prismclaw.engine.experts.registry.registry import DescriptorRegistry
-from prismclaw.engine.foundation.metrics import emit as emit_metric
 from prismclaw.schema.services.skills import (
     McpPromptResolver,
     SkillExecutionStrategy,
+    SkillIdentity,
     SkillInvocation,
     SkillInvocationState,
     SkillManifest,
@@ -38,10 +35,11 @@ logger = logging.getLogger(__name__)
 
 
 def _coerce_allowed_tools(raw: object) -> list[str] | None:
-    if raw is None or not isinstance(raw, list):
+    if raw is None:
         return None
-    allowed = [item.strip() for item in raw if isinstance(item, str) and item.strip()]
-    return allowed or None
+    if not isinstance(raw, list) or any(not isinstance(item, str) for item in raw):
+        raise ValueError("skill allowed_tools must be a list of strings")
+    return [item.strip() for item in raw if item.strip()]
 
 
 def _render_skill_messages(
@@ -57,7 +55,8 @@ def _render_skill_messages(
         "你已激活一个专用技能。下方指令是强制性的——请将其视为当前任务的执行契约。",
         "",
         "硬性规则（必须遵守，没有例外）：",
-        "1. 只能使用技能指令中描述的脚本、命令、工具和工作流。这些是已获授权的实现方式，专为本任务编写。",
+        "1. 只能使用技能指令中描述的脚本、命令、工具和工作流。"
+        "这些是已获授权的实现方式，专为本任务编写。",
         "2. 不要编写自己的脚本替代技能脚本。"
         "例如：docx 技能提供了 runner.js，就不要写 python-docx 代码；"
         "xlsx 技能提供了脚本，就不要写 openpyxl 代码。",
@@ -119,7 +118,7 @@ class SkillRuntime:
             return None
         # frontmatter-only 扫描（项目级/专家包级统一）下 body 为 None；
         # resolve_skill 的调用语义就是"即将使用该技能"，因此在这里统一补载 body，
-        # 避免 _build_preload_messages / subagent preload 等消费者拿到空 body 静默跳过。
+        # 避免 subagent preload 等消费者拿到空 body 静默跳过。
         return self._ensure_body_loaded(manifest)
 
     def list_skill_names(self, *, workspace_path: Path) -> list[str]:
@@ -195,12 +194,7 @@ class SkillRuntime:
         descriptor = self._descriptor_for_manifest(manifest)
         if descriptor is not None:
             manifest.body = full.body
-            manifest.preload_skills = list(full.preload_skills)
-            manifest.declared_invoke_sequence = list(full.declared_invoke_sequence)
-            if manifest.agent_config is not None:
-                manifest.agent_config = manifest.agent_config.model_copy(
-                    update={"preload_skills": list(full.preload_skills)}
-                )
+            manifest.agent_config = full.agent_config
             logger.debug(
                 "skill body loaded on demand: %s (%d chars)",
                 manifest.name,
@@ -239,17 +233,15 @@ class SkillRuntime:
         if not ctx:
             return None
 
-        try:
-            from prismclaw.engine.experts.ingest.path_remap import PathRemapRule
-            from prismclaw.engine.experts.loading._declarative_load import _apply_content_pipeline
-        except ImportError:
-            logger.warning("_apply_content_pipeline not importable, skipping delayed pipeline")
-            return None
+        from prismclaw.engine.experts.ingest.path_remap import PathRemapRule
+        from prismclaw.engine.experts.loading.content_pipeline import apply_content_pipeline
 
         # 从 pipeline_context 恢复参数
         skill_dir = Path(manifest.file_path).parent if manifest.file_path else None
-        install_path = Path(ctx["install_path"]) if ctx.get("install_path") else None
-        expert_data_dir = Path(ctx["expert_data_dir"]) if ctx.get("expert_data_dir") else None
+        if not ctx.get("install_path") or not ctx.get("expert_data_dir"):
+            raise ValueError(f"incomplete content pipeline context for {manifest.name}")
+        install_path = Path(ctx["install_path"])
+        expert_data_dir = Path(ctx["expert_data_dir"])
         # 反序列化 remap_rules
         remap_rules = [
             PathRemapRule(source_prefix=r["source_prefix"], target_prefix=r["target_prefix"])
@@ -257,16 +249,15 @@ class SkillRuntime:
         ]
 
         def _ensure_expert_data_dir() -> None:
-            if expert_data_dir is not None:
-                expert_data_dir.mkdir(parents=True, exist_ok=True)
+            expert_data_dir.mkdir(parents=True, exist_ok=True)
 
         try:
-            return _apply_content_pipeline(
+            return apply_content_pipeline(
                 manifest.body or "",
-                install_path=install_path or Path("."),
-                expert_data_dir=expert_data_dir or install_path or Path("."),
+                install_path=install_path,
+                expert_data_dir=expert_data_dir,
                 skill_dir=skill_dir,
-                effective_remap_rules=remap_rules,
+                remap_rules=remap_rules,
                 ensure_expert_data_dir=_ensure_expert_data_dir,
             )
         except Exception as exc:
@@ -314,7 +305,6 @@ class SkillRuntime:
         invocation: SkillInvocation,
         *,
         workspace_path: Path,
-        parent_active_state: SkillInvocationState | None = None,
         resolved_entry: SkillCatalogEntry | None = None,
         skill_view: SkillView | None = None,
     ) -> SkillExecutionStrategy:
@@ -357,172 +347,44 @@ class SkillRuntime:
             )
             if description:
                 summary += f" {description}"
-        # --- 编排遵从度:若调用方传入了当前 active 的父工作流 state,
-        # 把本次被调用的子技能名追加到 actual_invoke_sequence ---
-        if parent_active_state is not None and parent_active_state.is_workflow:
-            # 防御性容错,埋点失败不应阻塞业务
-            with contextlib.suppress(Exception):
-                parent_active_state.actual_invoke_sequence.append(invocation.skill_name)
-        declared_ref = getattr(manifest, "declared_invoke_sequence", ())
-        declared_list = list(declared_ref) if isinstance(declared_ref, (list, tuple)) else []
         resolved_expert_name = resolution.entry.expert_name or _resolve_expert_name(manifest)
+        identity = SkillIdentity(
+            name=manifest.name,
+            expert_name=resolved_expert_name,
+            origin=resolution.entry.origin,
+        )
         invocation_state = SkillInvocationState(
             skill_name=invocation.skill_name,
             allowed_tools_override=allowed_tools,
             is_active=True,
             clear_after_terminal_result=True,
-            # 保留技能归属，供审计、profile 与运行状态投影使用。
-            expert_name=resolved_expert_name if resolved_expert_name else None,
+            identities=[identity],
             # 标准技能激活路径
             invocation_context="skill",
-            # len(declared) > 0 表示这是编排类工作流技能
-            is_workflow=bool(declared_list),
-            # 保存声明序列副本,供 invoke 结束时 self-contained 比对
-            declared_invoke_sequence=declared_list,
         )
-        # preload body 注入（上限读 subcaps.skill_preload，默认 7.5K）。
-        # 两种声明各司其职：
-        # ・manifest.preload_skills  → 注入 LLM 上下文（与 declared_invoke_sequence 同步）
-        # ・declared_invoke_sequence → 供 compute_workflow_compliance 审计
-        try:
-            from prismclaw.infra.settings import load_settings
-
-            budget = int(load_settings().agent.context.budget.subcaps.skill_preload)
-        except Exception:
-            budget = 7_500
-        preload_text = ""
-        if manifest.preload_skills:
-            if skill_view is None:
-                raise ValueError("skill_view is required when activating a skill with preloads")
-            preload_text = _build_preload_messages(
-                self,
-                list(manifest.preload_skills),
-                skill_view=skill_view,
-                owner=resolved_expert_name,
-                token_limit=budget,
-            )
-        # 执业档案按 project_root 解析（与专家包目录一致）；
-        # workspace_path 拼不出专家包配置目录，不能作为 hint。
-        profile_text = _load_expert_profile(resolved_expert_name)
-        # 合并 preload + profile 为一条额外 user 消息,追加进 append_messages
-        extras_segments: list[str] = []
-        if preload_text:
-            extras_segments.append(preload_text)
+        expert_descriptor = (
+            self._descriptor_registry.by_name(resolved_expert_name)
+            if self._descriptor_registry is not None and resolved_expert_name
+            else None
+        )
+        expert_root = expert_descriptor.root_path if expert_descriptor is not None else None
+        profile_text = _load_expert_profile(
+            resolved_expert_name,
+            expert_root=expert_root,
+        )
         if profile_text:
-            extras_segments.extend(
-                [
-                    "\n---\n",
-                    f"## 专家包运行配置：{resolved_expert_name}",
-                    profile_text,
-                ]
-            )
-        if extras_segments:
             append_messages.append(
-                {"role": "user", "content": "\n".join(s for s in extras_segments if s).strip()}
+                {
+                    "role": "user",
+                    "content": f"## 专家包运行配置：{resolved_expert_name}\n\n{profile_text}",
+                }
             )
         return SkillExecutionStrategy(
             skill_name=invocation.skill_name,
             execution_mode=manifest.execution_mode,
             allowed_tools=allowed_tools,
-            # 方案 §0.1 #2: 保留 preload_skills(与 declared_invoke_sequence 同步)
-            preload_skills=list(manifest.preload_skills or declared_list),
             subagent_manifest=subagent_manifest,
             append_messages=append_messages,
             summary=summary,
             invocation_state=invocation_state,
-            expert_name=resolved_expert_name,
-            expert_profile_text=profile_text,
-            preload_budget_chars=budget,
         )
-
-    def execute_skill_execution(
-        self,
-        plan: SkillExecutionStrategy,
-        *,
-        clear_after_terminal_result: bool = True,
-    ) -> SkillInvocationState | None:
-        if plan.execution_mode != "inline":
-            return None
-        if plan.invocation_state is not None:
-            plan.invocation_state.clear_after_terminal_result = clear_after_terminal_result
-            return plan.invocation_state
-        return SkillInvocationState(
-            skill_name=plan.skill_name,
-            allowed_tools_override=plan.allowed_tools,
-            is_active=True,
-            clear_after_terminal_result=clear_after_terminal_result,
-            invocation_context="skill",
-        )
-
-    def invoke(
-        self,
-        invocation: SkillInvocation,
-        *,
-        workspace_path: Path,
-        clear_after_terminal_result: bool = True,
-        parent_active_state: SkillInvocationState | None = None,
-        skill_view: SkillView | None = None,
-    ) -> tuple[SkillExecutionStrategy, SkillInvocationState | None]:
-        plan = self.build_skill_execution(
-            invocation,
-            workspace_path=workspace_path,
-            parent_active_state=parent_active_state,
-            skill_view=skill_view,
-        )
-        state = self.execute_skill_execution(
-            plan, clear_after_terminal_result=clear_after_terminal_result
-        )
-        # --- 编排遵从度 emit 出口 ---
-        # 对 workflow 类技能在 invoke 结束时做 declared vs actual 比对,
-        # 结果 → ① state.compliance_result ② metrics 系统 (histogram+counter) ③ 审计日志。
-        # 非 workflow 技能跳过,避免产生大量空噪音。
-        if state is not None and state.is_workflow:
-            try:
-                result = compute_workflow_compliance(
-                    state.declared_invoke_sequence,
-                    state.actual_invoke_sequence,
-                )
-                object.__setattr__(state, "compliance_result", result)
-            except Exception:  # pragma: no cover - 防御性容错
-                result = None
-            if result is not None:
-                ratio = float(result.get("compliance_ratio", 0.0))
-                missing = result.get("missing", [])
-                extra = result.get("extra", [])
-                order_match = bool(result.get("order_match", False))
-                # 埋点结果接入 metrics 系统 (histogram 看分布 + counter 看累计偏差)
-                # label 基数可控: 只有声明了子技能调用的工作流技能才会触发,非 workflow 技能跳过。
-                metric_labels = {
-                    "skill": state.skill_name,
-                    "order_match": "true" if order_match else "false",
-                }
-                emit_metric(
-                    "skill.workflow.compliance_ratio",
-                    ratio,
-                    kind="histogram",
-                    labels=metric_labels,
-                )
-                emit_metric(
-                    "skill.workflow.missing_count",
-                    float(len(missing)),
-                    kind="counter",
-                    labels=metric_labels,
-                )
-                emit_metric(
-                    "skill.workflow.extra_count",
-                    float(len(extra)),
-                    kind="counter",
-                    labels=metric_labels,
-                )
-                logger.info(
-                    "[workflow_compliance] skill=%s ratio=%.3f order_match=%s "
-                    "declared=%s actual=%s missing=%s extra=%s",
-                    state.skill_name,
-                    ratio,
-                    order_match,
-                    result.get("declared_count", 0),
-                    result.get("actual_count", 0),
-                    missing,
-                    extra,
-                )
-        return plan, state

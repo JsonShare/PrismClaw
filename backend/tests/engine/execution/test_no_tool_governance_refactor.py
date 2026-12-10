@@ -28,7 +28,12 @@ from prismclaw.engine.execution.checkpoint.models import (
 from prismclaw.engine.execution.checkpoint.state_machine import RunStateMachine
 from prismclaw.engine.execution.control.artifacts import ArtifactScanner
 from prismclaw.engine.execution.control.budget import BudgetConfig, BudgetPolicy
-from prismclaw.engine.execution.control.completion import CompletionReviewer
+from prismclaw.engine.execution.control.completion import (
+    CompletionReviewer,
+    Criterion,
+    CriterionOutcome,
+    ReviewResult,
+)
 from prismclaw.engine.execution.control.kernel import (
     CompletionKernel,
     CompletionState,
@@ -37,6 +42,7 @@ from prismclaw.engine.execution.control.kernel import (
     TerminalReason,
 )
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
+from prismclaw.engine.execution.state import governance as governance_mod
 from prismclaw.engine.execution.state.governance import (
     build_partial_answer,
     evaluate_no_tool_governance,
@@ -45,7 +51,11 @@ from prismclaw.engine.state.tool_loop_state import ToolLoopState
 from prismclaw.engine.task_profile.service import TaskResponsePolicy
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.schema.agent.session import SessionHeader
-from prismclaw.schema.agent.task_runtime import EvidenceRecord
+from prismclaw.schema.agent.task_runtime import (
+    BackgroundJobState,
+    EvidenceRecord,
+    TaskRuntimeState,
+)
 from prismclaw.schema.session.types import SessionTree
 
 # ---------------------------------------------------------------------------
@@ -149,42 +159,121 @@ def test_finalization_hint_terminates_with_budget_tool_calls_without_contract(
 
 
 def test_build_partial_answer_is_nonempty_for_empty_inputs() -> None:
-    out = build_partial_answer(tree=_tree(), evidence_ledger=[], task_id="t1")
+    out = build_partial_answer(tree=_tree(), evidence_ledger=[], task_id="t1", run_id="run-1", session_id="s1",
+        completion_state=CompletionState())
 
     assert out.strip()
     assert "阶段性结论" in out
     assert "尚无已记录的工具调用" in out
-    assert "暂无已确认事实" in out
+    assert "Fact Sheet 暂无条目" in out
+    assert "尚无已记录的产物路径" in out
 
 
 def test_build_partial_answer_folds_evidence_paths() -> None:
-    host_path = "/home/alice/sessions/s1/outbox/report.md"
+    physical_path = "sessions/s1/outbox/report.md"
     evidence = EvidenceRecord(
         evidence_id="e1",
         task_id="t1",
+        run_id="run-1",
         tool_name="write_file",
         status="ok",
-        wrote_paths=[host_path],
+        wrote_paths=[physical_path],
     )
 
-    out = build_partial_answer(tree=_tree(), evidence_ledger=[evidence], task_id="t1")
+    out = build_partial_answer(
+        tree=_tree(), evidence_ledger=[evidence], task_id="t1",
+        run_id="run-1", session_id="s1", completion_state=CompletionState(),
+    )
 
-    # 只暴露模型可见的虚拟路径，宿主绝对路径不得泄漏
     assert "outbox/report.md" in out
-    assert host_path not in out
-    assert "/home/alice" not in out
-    assert "write_file" in out
+    assert physical_path not in out
+    assert "write_file：成功 1 次，失败 0 次" in out
+
+
+def test_build_partial_answer_excludes_other_run_artifacts() -> None:
+    current = EvidenceRecord(
+        evidence_id="e-current", task_id="t1", run_id="run-new",
+        tool_name="submit_discussion_sheet", status="ok",
+        wrote_paths=["sessions/s1/outbox/new.docx"],
+    )
+    old = EvidenceRecord(
+        evidence_id="e-old", task_id="t1", run_id="run-old",
+        tool_name="bash", status="ok", wrote_paths=["sessions/s1/outbox/old.docx"],
+    )
+
+    out = build_partial_answer(
+        tree=_tree(), evidence_ledger=[current, old], task_id="t1",
+        run_id="run-new", session_id="s1", completion_state=CompletionState(),
+    )
+
+    assert "new.docx" in out
+    assert "old.docx" not in out
+    assert "submit_discussion_sheet：成功 1 次" in out
+
+
+def test_build_partial_answer_excludes_unattributed_evidence_for_current_run() -> None:
+    unattributed = EvidenceRecord(
+        evidence_id="e-old", task_id="t1", run_id="",
+        tool_name="write", status="ok", wrote_paths=["sessions/s1/outbox/old.docx"],
+    )
+
+    out = build_partial_answer(
+        tree=_tree(), evidence_ledger=[unattributed], task_id="t1",
+        run_id="run-new", session_id="s1", completion_state=CompletionState(),
+    )
+
+    assert "old.docx" not in out
+    assert "本任务尚无已记录的工具调用" in out
 
 
 def test_build_partial_answer_sanitizes_fact_values_at_l3() -> None:
     tree = _tree()
     save_fact_sheet(tree, {"patient_contact": "alice@example.com", "status": "已确认"})
 
-    out = build_partial_answer(tree=tree, evidence_ledger=[], task_id="t1")
+    out = build_partial_answer(tree=tree, evidence_ledger=[], task_id="t1", run_id="run-1", session_id="s1",
+        completion_state=CompletionState())
 
     assert "[PHI_REDACTED_EMAIL]" in out
     assert "alice@example.com" not in out
     assert "已确认" in out  # 非 PHI 事实保留
+
+
+def test_partial_answer_lists_concrete_gap_and_current_jobs() -> None:
+    criterion = Criterion(
+        "template_verified", "sessions/s1/outbox/job/讨论单.docx",
+        scope="exact_file", verifier="discussion-sheet-v1",
+    )
+    state = CompletionState(
+        last_review=ReviewResult((CriterionOutcome(criterion, "unverifiable"),)),
+        jobs={
+            "job-1": BackgroundJobState(
+                job_id="job-1", status="unknown", kind="write",
+                run_id="run-1", session_id="s1",
+            ),
+            "job-old": BackgroundJobState(
+                job_id="job-old", status="running", kind="write",
+                run_id="run-old", session_id="s1",
+            ),
+        },
+    )
+
+    gaps = build_partial_answer(
+        tree=_tree(), evidence_ledger=[], task_id="t1",
+        run_id="run-1", session_id="s1", completion_state=state,
+    )
+    blocked = build_partial_answer(
+        tree=_tree(), evidence_ledger=[], task_id="t1",
+        run_id="run-1", session_id="s1", completion_state=state,
+        reason_code=TerminalReason.BLOCKED_BACKGROUND_JOB,
+    )
+
+    assert "最近完成评审：存在未满足项" in gaps
+    assert "verification_unavailable" in gaps
+    assert "outbox/job/讨论单.docx" in gaps
+    assert "sessions/s1/outbox" not in gaps
+    assert "job-1：unknown（write）" in blocked
+    assert "job-old" not in blocked
+    assert "后台写入仍在执行或运行时失联" in blocked
 
 
 # ---------------------------------------------------------------------------
@@ -212,6 +301,17 @@ def test_frozen_tool_name_normalization_matches_llm_schema_name() -> None:
 # ---------------------------------------------------------------------------
 # 5. 终态语义 + 结构化日志：集成路径（stub 掉落盘，不伪造裁决）
 # ---------------------------------------------------------------------------
+
+
+async def _stub_review_persistence(
+    rt: LoopRuntime,
+    *,
+    task_runtime: TaskRuntimeState,
+    review: ReviewResult,
+    evidence_ledger: list[EvidenceRecord],
+    decision: object = None,
+) -> tuple[TaskRuntimeState, list[str], None]:
+    return task_runtime, [], None
 
 
 async def test_governance_budget_hint_terminal_semantics(
@@ -259,7 +359,7 @@ async def test_governance_budget_hint_terminal_semantics(
                 retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1)
             )
         ),
-        request=SimpleNamespace(session_id="s1", task_id="t1"),
+        request=SimpleNamespace(session_id="s1", task_id="t1", request_id="run-1"),
         state_machine=machine,
         tool_loop_state=ToolLoopState(frozen_tools={"ns:write"}),
         run_state=state,
@@ -267,14 +367,18 @@ async def test_governance_budget_hint_terminal_semantics(
         tree=_tree(),
         evidence_ledger=[],
         tool_ctx=SimpleNamespace(goal_block_intent=None),
+        hotpath=SimpleNamespace(observe=lambda *args, **kwargs: None),
     )
 
+    kernel = _kernel(tmp_path)
+    rt.completion_state = kernel.state
+    monkeypatch.setattr(governance_mod, "_persist_review_record", _stub_review_persistence)
     with caplog.at_level(logging.INFO):
         result = await evaluate_no_tool_governance(
             rt,
             response=SimpleNamespace(text=_DSML_WITH_SENTINEL, tool_calls=[]),
             event=LoopEvent(site="preflight", iteration=0, is_stop=True),
-            kernel=_kernel(tmp_path),
+            kernel=kernel,
             response_policy=response_policy,
             prepared_turn=prepared_turn,
             total_input_tokens=0,
@@ -303,3 +407,61 @@ async def test_governance_budget_hint_terminal_semantics(
     assert "tools_available=False" in caplog.text
     assert "finalization_hint=budget_exhausted" in caplog.text
     assert _SENTINEL not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_final_answer_persistence_failure_skips_completion_finalize(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = RunState(session_id="s1")
+    rt = LoopRuntime(
+        deps=SimpleNamespace(config=SimpleNamespace(retry=SimpleNamespace())),
+        request=SimpleNamespace(session_id="s1", request_id="run-1"),
+        state_machine=RunStateMachine(state),
+        tool_loop_state=ToolLoopState(),
+        run_state=state,
+        task_runtime=SimpleNamespace(task_id="t1"),
+        tree=_tree(),
+        evidence_ledger=[],
+        tool_ctx=SimpleNamespace(goal_block_intent=None),
+        hotpath=SimpleNamespace(observe=lambda *args, **kwargs: None),
+    )
+    prepared_turn = SimpleNamespace(
+        tools_for_llm=[],
+        query_loop_state=SimpleNamespace(
+            query_view=SimpleNamespace(source_messages=SimpleNamespace(messages=[]))
+        ),
+    )
+    response_policy = TaskResponsePolicy(
+        reasoning_retry_limit=0, empty_retry_limit=0, tool_markup_retry_limit=0
+    )
+
+    async def fail_append(*args: object, **kwargs: object) -> None:
+        raise OSError("answer store unavailable")
+
+    finalized: list[str] = []
+
+    async def fail_if_finalized(*args: object, **kwargs: object) -> None:
+        finalized.append("called")
+
+    monkeypatch.setattr("prismclaw.engine.execution.loop.tree_writer._append", fail_append)
+    monkeypatch.setattr(governance_mod, "finalize_completion_core", fail_if_finalized)
+    monkeypatch.setattr(governance_mod, "_persist_review_record", _stub_review_persistence)
+    kernel = _kernel(tmp_path)
+    rt.completion_state = kernel.state
+
+    with pytest.raises(OSError, match="answer store unavailable"):
+        await evaluate_no_tool_governance(
+            rt,
+            response=SimpleNamespace(text="这是完整的最终答复，内容足够长。", tool_calls=[]),
+            event=LoopEvent(site="preflight", iteration=0, is_stop=True),
+            kernel=kernel,
+            response_policy=response_policy,
+            prepared_turn=prepared_turn,
+            total_input_tokens=0,
+            total_output_tokens=0,
+            total_cache_creation_tokens=0,
+            total_cache_read_tokens=0,
+        )
+
+    assert finalized == []

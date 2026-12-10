@@ -5,6 +5,14 @@
 """
 
 from prismclaw.engine.execution.control.budget.config import BudgetConfig
+from prismclaw.engine.execution.control.budget.deadline import (
+    absolute_deadline,
+    capped_timeout_s,
+    clock_now_for_origin,
+    elapsed_seconds,
+    is_epoch_origin,
+    remaining_seconds,
+)
 from prismclaw.engine.execution.control.budget.decision import (
     BudgetDecision,
     BudgetPhase,
@@ -28,6 +36,12 @@ __all__ = [
     "BudgetSignal",
     "BudgetState",
     "BudgetStopReason",
+    "absolute_deadline",
+    "capped_timeout_s",
+    "clock_now_for_origin",
+    "elapsed_seconds",
+    "is_epoch_origin",
+    "remaining_seconds",
     "Directive",
     "DirectiveAudience",
     "DirectiveStrength",

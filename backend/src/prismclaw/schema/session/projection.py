@@ -150,8 +150,17 @@ class TaskProjection:
             self._tree.get_branch(), TASK_RUNTIME_CUSTOM_TYPE, TaskRuntimeState
         )
 
-    def get_latest_task_spec(self) -> TaskSpec | None:
-        return _find_latest_custom_model(self._tree.get_branch(), TASK_SPEC_CUSTOM_TYPE, TaskSpec)
+    def get_task_specs(self, *, strict: bool = False) -> list[TaskSpec]:
+        # 恢复/接管传 strict，避免跳过损坏事件后回退到旧任务输入；普通展示
+        # 仍允许忽略不可解析的可选投影，不能让整个会话同步失败。
+        return _collect_custom_models(
+            self._tree.get_branch(), TASK_SPEC_CUSTOM_TYPE, TaskSpec, strict=strict
+        )
+
+    def get_latest_task_spec(self, *, strict: bool = False) -> TaskSpec | None:
+        return _find_latest_custom_model(
+            self._tree.get_branch(), TASK_SPEC_CUSTOM_TYPE, TaskSpec, strict=strict
+        )
 
     def get_evidence_ledger(self) -> list[EvidenceRecord]:
         return _collect_custom_models(
@@ -472,20 +481,31 @@ def _message_entry_to_dict(
     return msg
 
 
+def _invalid_custom_model(custom_type: str, entry: SessionEntry) -> ValueError:
+    entry_id = getattr(entry, "id", "<unknown>")
+    return ValueError(f"会话事件 {entry_id} 的 {custom_type} 数据无效，拒绝静默回退")
+
+
 def _collect_custom_models[TModel: BaseModel](
     branch: list[SessionEntry],
     custom_type: str,
     model_cls: type[TModel],
+    *,
+    strict: bool = False,
 ) -> list[TModel]:
     models: list[TModel] = []
     for entry in branch:
         if not isinstance(entry, CustomEntry) or entry.custom_type != custom_type:
             continue
         if not isinstance(entry.data, dict):
+            if strict:
+                raise _invalid_custom_model(custom_type, entry)
             continue
         try:
             models.append(model_cls.model_validate(entry.data))
         except Exception:
+            if strict:
+                raise _invalid_custom_model(custom_type, entry) from None
             continue
     return models
 
@@ -494,15 +514,21 @@ def _find_latest_custom_model[TModel: BaseModel](
     branch: list[SessionEntry],
     custom_type: str,
     model_cls: type[TModel],
+    *,
+    strict: bool = False,
 ) -> TModel | None:
     for entry in reversed(branch):
         if not isinstance(entry, CustomEntry) or entry.custom_type != custom_type:
             continue
         if not isinstance(entry.data, dict):
+            if strict:
+                raise _invalid_custom_model(custom_type, entry)
             continue
         try:
             return model_cls.model_validate(entry.data)
         except Exception:
+            if strict:
+                raise _invalid_custom_model(custom_type, entry) from None
             continue
     return None
 

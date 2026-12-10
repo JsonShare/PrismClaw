@@ -25,6 +25,8 @@ category: 法律诊所
 案件、客户、进度、待办跨学期 handoff。
 → `skills/legal-clinic-playbook/references/commands/semester-handoff.md`
 
+律所/咨询管理类表格与协作协议见 `~/.prismclaw/assets/experts/legal-clinic/references/templates/index.md` 的“律所与咨询管理”分类；营销话术只作业务参考，不作为法律文书或督导结论。
+
 若场景模糊，先向用户澄清匹配哪一分支，不要盲跳步骤。
 
 ---

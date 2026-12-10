@@ -12,8 +12,9 @@
   - BwrapPolicy / SandboxPolicy 执行层校验（路径/网络/进程隔离）；
   - 路径解析以 ``workspace_root`` 为基准，杜绝相对路径误解析到进程 cwd。
 
-后台任务：``bash(background=True)`` 返回 job_id（=OS pid），由调用方注册；
-``job_status`` / ``job_kill`` / ``list_jobs`` 提供与 ``jobs`` 工具一致的接口。
+后台任务：软超时后返回随机 ``job_id``；PID 仅是 runtime 内部信息。
+``job_status`` / ``job_kill`` / ``list_jobs`` 按 workspace 边界和 run 过滤，
+终态输出保留到结果确认或 TTL 到期。
 """
 
 from __future__ import annotations
@@ -25,8 +26,10 @@ import itertools
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
+import signal
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,7 +45,7 @@ from prismclaw.engine.security.gate.routing.risk_router import (
     get_tool_safety_meta,
 )
 from prismclaw.engine.security.gate.routing.rule_gate import RuleGate
-from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+from prismclaw.engine.security.sandbox.policy import BASH_COMMAND_PREFIX, SandboxPolicy
 from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
 from prismclaw.schema.content.workspace import SandboxTier
 
@@ -93,18 +96,34 @@ def _resolve_persisted_reference_alias(path: Path) -> Path | None:
 
 
 @dataclass
-class _JobEntry:
-    """后台任务记录。"""
+class BackgroundJob:
+    """detached bash 的唯一运行时记录；job_id 是跨层标识，pid 仅限内部。"""
 
+    job_id: str
     pid: int
     command: str
     proc: asyncio.subprocess.Process
     job_dir: Path
     stdout_path: Path
     stderr_path: Path
-    started_at: float = field(default_factory=time.time)
-    # 流式写入任务（把 proc 的输出落盘）
+    workspace_root: str
+    started_at: float = field(default_factory=time.monotonic)
+    session_id: str = ""
+    run_id: str = ""
+    tool_call_id: str = ""
+    kind: str = "write"
+    status: str = "running"
+    exit_code: int | None = None
+    finished_at: float | None = None
+    result_acked: bool = False
+    kill_reason: str = ""
+    group_wait_started_at: float | None = None
+    expires_at: float | None = None
     pump_tasks: list[asyncio.Task[None]] = field(default_factory=list)
+    wait_task: asyncio.Task[int] | None = None
+    watch_task: asyncio.Task[None] | None = None
+    timeout_task: asyncio.Task[None] | None = None
+    done: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
 
 
 class RuntimeExecutor:
@@ -129,7 +148,7 @@ class RuntimeExecutor:
         # 静态能力根（只读）：唯一来源见 security/sandbox/roots.py
         self._readonly_roots: tuple[Path, ...] = runtime_readonly_roots()
         self._rule_gate = RuleGate()
-        self._jobs: dict[int, _JobEntry] = {}
+        self._jobs: dict[str, BackgroundJob] = {}
         self._mcp_processes: dict[str, asyncio.subprocess.Process] = {}
         self._mcp_request_counter = itertools.count(1)
 
@@ -219,17 +238,20 @@ class RuntimeExecutor:
         hard_timeout: int | None = None,
         workspace_root: str | None = None,
         workspace_tag: object | None = None,
+        session_id: str = "",
+        run_id: str = "",
+        tool_call_id: str = "",
     ) -> dict[str, Any]:
         """执行 bash 命令。
 
-        行为（与原 host 端 BashTool 一致）：
-          - 软超时（``soft_timeout``）内完成 → 同步返回结果；
-          - 超过软超时 → **不杀进程**，detach 为后台任务并返回 job_id（pid）；
-          - 硬超时（``hard_timeout``）到达 → 杀掉后台任务。
+        行为：
+          - 软超时内完成 → 读取已排空的输出文件并同步返回；
+          - 超过软超时 → 不杀进程，detach 为后台 job 并返回随机 ``job_id``；
+          - 硬超时从进程创建开始计时，到点杀 host 进程组。
 
         返回：
           - 同步：``{"exit_code", "stdout", "stderr", "timed_out", "tier_used"}``
-          - 后台：``{"detached": True, "job_id": pid, "pid": pid}``
+          - 后台：``{"detached": True, "job_id": str}``
         """
         try:
             root = self._request_root(workspace_root)
@@ -277,7 +299,22 @@ class RuntimeExecutor:
             workspace_root=effective_workspace,
             sandbox_tier=tier,
         )
+        from prismclaw.infra.workspace_paths import work_dir
 
+        job_id = f"job_{secrets.token_hex(12)}"
+        job_dir = work_dir(root, "run", "jobs") / job_id
+        try:
+            job_dir.mkdir(parents=True, exist_ok=False)
+        except OSError as exc:
+            return {
+                "exit_code": -1,
+                "stdout": "",
+                "stderr": f"job directory creation failed: {exc}",
+                "timed_out": False,
+                "tier_used": tier.value,
+            }
+
+        started_at = time.monotonic()
         try:
             if self._sandbox_policy is not None:
                 # BwrapPolicy: 内核级隔离
@@ -287,18 +324,20 @@ class RuntimeExecutor:
                     *args,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
+                    start_new_session=True,
                 )
             else:
                 # 无沙箱策略（PassthroughPolicy）: 直接执行
                 proc = await asyncio.create_subprocess_exec(
-                    "/bin/sh",
-                    "-c",
+                    *BASH_COMMAND_PREFIX,
                     command,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     cwd=effective_workspace,
+                    start_new_session=True,
                 )
         except OSError as exc:
+            shutil.rmtree(job_dir, ignore_errors=True)
             return {
                 "exit_code": -1,
                 "stdout": "",
@@ -307,132 +346,268 @@ class RuntimeExecutor:
                 "tier_used": tier.value,
             }
 
+        entry = BackgroundJob(
+            job_id=job_id,
+            pid=proc.pid,
+            command=command,
+            proc=proc,
+            job_dir=job_dir,
+            stdout_path=job_dir / "stdout",
+            stderr_path=job_dir / "stderr",
+            workspace_root=str(root),
+            started_at=started_at,
+            session_id=session_id,
+            run_id=run_id,
+            tool_call_id=tool_call_id,
+            kind="write" if self._command_may_write(command) else "read",
+        )
+        entry.pump_tasks = [
+            asyncio.create_task(self._pump(proc.stdout, entry.stdout_path)),
+            asyncio.create_task(self._pump(proc.stderr, entry.stderr_path)),
+        ]
+        entry.wait_task = asyncio.create_task(proc.wait())
+        entry.watch_task = asyncio.create_task(self._watch_job(entry))
+        remaining = (
+            None
+            if hard_timeout is None
+            else max(0.0, hard_timeout - (time.monotonic() - started_at))
+        )
+        if remaining is not None:
+            entry.timeout_task = asyncio.create_task(self._hard_timeout_killer(entry, remaining))
+
         try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=soft_timeout)
-            return {
-                "exit_code": proc.returncode or 0,
-                "stdout": stdout.decode("utf-8", errors="replace"),
-                "stderr": stderr.decode("utf-8", errors="replace"),
-                "timed_out": False,
+            await asyncio.wait_for(asyncio.shield(entry.done.wait()), timeout=soft_timeout)
+            assert entry.watch_task is not None
+            await entry.watch_task
+            result = {
+                "exit_code": entry.exit_code if entry.exit_code is not None else -1,
+                "stdout": self._read_output(entry.stdout_path),
+                "stderr": self._read_output(entry.stderr_path),
+                "timed_out": entry.status == "timeout",
                 "tier_used": tier.value,
             }
+            if entry.timeout_task is not None:
+                entry.timeout_task.cancel()
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return result
         except TimeoutError:
-            # 软超时：detach 为后台任务（不杀进程），注册硬超时杀手
-            from prismclaw.infra.workspace_paths import work_dir
+            self._jobs[job_id] = entry
+            return {"detached": True, "job_id": job_id, "kind": entry.kind}
+        except asyncio.CancelledError:
+            # 调用方取消等待不等于子进程应被遗弃；保留句柄供后续对账。
+            self._jobs[job_id] = entry
+            raise
 
-            job_dir = work_dir(root, "run", "jobs") / str(proc.pid)
-            job_dir.mkdir(parents=True, exist_ok=True)
-            stdout_path = job_dir / "stdout"
-            stderr_path = job_dir / "stderr"
-            entry = _JobEntry(
-                pid=proc.pid,
-                command=command,
-                proc=proc,
-                job_dir=job_dir,
-                stdout_path=stdout_path,
-                stderr_path=stderr_path,
-            )
-            entry.pump_tasks = [
-                asyncio.create_task(self._pump(proc.stdout, stdout_path)),
-                asyncio.create_task(self._pump(proc.stderr, stderr_path)),
-            ]
-            self._jobs[proc.pid] = entry
-            if hard_timeout is not None and hard_timeout > soft_timeout:
-                asyncio.create_task(
-                    self._hard_timeout_killer(proc, hard_timeout - soft_timeout, proc.pid)
-                )
-            return {"detached": True, "job_id": proc.pid, "pid": proc.pid}
+    @staticmethod
+    def _command_may_write(command: str) -> bool:
+        # 任意 shell 无法可靠证明只读。只放行不含控制符、重定向、命令替换或
+        # 危险参数的简单读取命令；管道、复合命令、find -delete 等均按 write。
+        return re.match(
+            r"^\s*(?:ls|cat|head|tail|grep|wc|stat|file)\b"
+            r"[^;<>&|`$()\n\r]*$",
+            command,
+        ) is None
 
-    async def _hard_timeout_killer(
-        self, proc: asyncio.subprocess.Process, delay: float, pid: int
-    ) -> None:
+    @staticmethod
+    def _signal_group(proc: asyncio.subprocess.Process, sig: int) -> None:
         try:
-            await asyncio.sleep(delay)
-            if proc.returncode is None:
-                proc.kill()
-        except (ProcessLookupError, PermissionError, OSError):
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
             pass
+        except OSError:
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+
+    @staticmethod
+    def _group_alive(proc: asyncio.subprocess.Process) -> bool:
+        """PGID 可能晚于 leader 退出仍存活；kill0 不回收、不发信号。"""
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except OSError as exc:
+            return exc.errno != 3  # ESRCH
+        return True
+
+    async def _hard_timeout_killer(self, job: BackgroundJob, delay: float) -> None:
+        await asyncio.sleep(delay)
+        if job.status == "running" and self._group_alive(job.proc):
+            job.kill_reason = "timeout"
+            self._signal_group(job.proc, signal.SIGKILL)
+
+    async def _watch_job(self, job: BackgroundJob) -> None:
+        """等输出泵排空；leader 退出后只给进程组有限收口时间。
+
+        同组 zombie 可能让 killpg(0) 持续成功，PGID 也可能被复用，因此不能把
+        “组仍存在”变成无界等待。超过宽限期仍存在则 unknown，并禁止迟到 kill。
+        """
+        group_unverified = False
+        try:
+            assert job.wait_task is not None
+            job.exit_code = await job.wait_task
+            while self._group_alive(job.proc):
+                now = time.monotonic()
+                if job.group_wait_started_at is None:
+                    job.group_wait_started_at = now
+                if now - job.group_wait_started_at >= 1.0:
+                    group_unverified = True
+                    break
+                await asyncio.sleep(0.03)
+            if group_unverified:
+                for pump in job.pump_tasks:
+                    pump.cancel()
+            pumps = await asyncio.gather(*job.pump_tasks, return_exceptions=True)
+            if group_unverified or any(isinstance(item, BaseException) for item in pumps):
+                job.status = "unknown"
+            elif job.kill_reason:
+                job.status = job.kill_reason
+            else:
+                job.status = "completed" if job.exit_code == 0 else "failed"
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            job.status = "unknown"
         finally:
-            self._retire_job(pid)
+            job.finished_at = time.monotonic()
+            job.expires_at = job.finished_at + 3600
+            if job.timeout_task is not None and not job.timeout_task.done():
+                job.timeout_task.cancel()
+            job.done.set()
 
     @staticmethod
     async def _pump(stream: asyncio.StreamReader | None, path: Path) -> None:
         if stream is None:
             return
+        with path.open("wb") as f:
+            async for chunk in stream:
+                f.write(chunk)
+
+    @staticmethod
+    def _read_output(path: Path) -> str:
         try:
-            with path.open("wb") as f:
-                async for chunk in stream:
-                    f.write(chunk)
-        except Exception:
-            pass
+            return path.read_text(errors="replace")
+        except OSError:
+            return ""
 
     # ── 后台任务管理 ──────────────────────────────────────────────────
 
-    def _retire_job(self, pid: int) -> None:
-        """任务结束后回收内存记录与 ``run/jobs/<pid>`` 磁盘目录。
-
-        stdout/stderr 只在任务存活期间有意义（``job_status`` 会读它们）；
-        完成后条目不对外可见，文件不该继续占盘。
-        """
-        entry = self._jobs.pop(pid, None)
+    def _retire_job(self, job_id: str) -> None:
+        """仅在结果确认或 TTL 到期后清理记录和输出目录。"""
+        entry = self._jobs.pop(job_id, None)
         if entry is None:
             return
-        for task in entry.pump_tasks:
-            task.cancel()
+        for task in (*entry.pump_tasks, entry.wait_task, entry.watch_task, entry.timeout_task):
+            if task is not None and not task.done():
+                task.cancel()
         shutil.rmtree(entry.job_dir, ignore_errors=True)
 
-    def job_status(self, pid: int) -> dict[str, Any] | None:
-        entry = self._jobs.get(pid)
+    def _scoped_root(self, workspace_root: str) -> Path | None:
+        try:
+            return self._request_root(workspace_root)
+        except ValueError:
+            return None
+
+    def _get_job(
+        self,
+        job_id: str,
+        *,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+    ) -> BackgroundJob | None:
+        root = self._scoped_root(workspace_root)
+        if root is None or not run_id:
+            return None
+        self._expire_jobs()
+        entry = self._jobs.get(job_id)
+        if entry is None or entry.workspace_root != str(root):
+            return None
+        if entry.run_id != run_id or (session_id and entry.session_id != session_id):
+            return None
+        return entry
+
+    def _expire_jobs(self) -> None:
+        now = time.monotonic()
+        expired = [
+            job_id for job_id, job in self._jobs.items()
+            if job.expires_at is not None and job.expires_at <= now
+        ]
+        for job_id in expired:
+            self._retire_job(job_id)
+
+    def job_status(
+        self,
+        job_id: str,
+        *,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+        ack: bool = False,
+    ) -> dict[str, Any] | None:
+        entry = self._get_job(
+            job_id, workspace_root=workspace_root, run_id=run_id, session_id=session_id
+        )
         if entry is None:
             return None
-        done = entry.proc.returncode is not None
-        status = "Completed" if done else "Running"
-        extra: dict[str, Any] = {}
-        if done:
-            extra["exit_code"] = entry.proc.returncode
-        try:
-            extra["stdout_tail"] = (
-                entry.stdout_path.read_text(errors="replace")[-2000:]
-                if entry.stdout_path.exists()
-                else ""
-            )
-            extra["stderr_tail"] = (
-                entry.stderr_path.read_text(errors="replace")[-2000:]
-                if entry.stderr_path.exists()
-                else ""
-            )
-            extra["stdout_file"] = str(entry.stdout_path)
-            extra["stderr_file"] = str(entry.stderr_path)
-        except Exception:
-            pass
+        if ack and entry.status != "running":
+            entry.result_acked = True
+            entry.expires_at = time.monotonic() + 60
         return {
-            "pid": pid,
+            "job_id": entry.job_id,
+            "status": entry.status,
+            "kind": entry.kind,
+            "exit_code": entry.exit_code,
             "command": entry.command,
-            "status": status,
-            **extra,
+            "stdout_tail": self._read_output(entry.stdout_path)[-2000:],
+            "stderr_tail": self._read_output(entry.stderr_path)[-2000:],
+            "result_acked": entry.result_acked,
         }
 
-    def job_kill(self, pid: int) -> bool:
-        entry = self._jobs.get(pid)
-        if entry is None or entry.proc.returncode is not None:
+    def job_kill(
+        self,
+        job_id: str,
+        *,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+    ) -> bool:
+        entry = self._get_job(
+            job_id, workspace_root=workspace_root, run_id=run_id, session_id=session_id
+        )
+        if entry is None or entry.status != "running" or not self._group_alive(entry.proc):
             return False
-        try:
-            entry.proc.kill()
-        except OSError:
-            return False
+        entry.kill_reason = "failed"
+        self._signal_group(entry.proc, signal.SIGKILL)
         return True
 
-    def list_jobs(self) -> list[dict[str, Any]]:
-        out = []
-        # 快照后再遍历：_retire_job 会从 _jobs 中删除条目。
-        for pid, entry in list(self._jobs.items()):
-            done = entry.proc.returncode is not None
-            # 已完成的清理
-            if done:
-                self._retire_job(pid)
-                continue
-            out.append({"pid": pid, "command": entry.command, "status": "Running"})
-        return out
+    def list_jobs(
+        self,
+        *,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+    ) -> list[dict[str, Any]]:
+        root = self._scoped_root(workspace_root)
+        if root is None or not run_id:
+            return []
+        self._expire_jobs()
+        return [
+            {
+                "job_id": entry.job_id,
+                "status": entry.status,
+                "kind": entry.kind,
+                "run_id": entry.run_id,
+                "tool_call_id": entry.tool_call_id,
+                "command": entry.command,
+            }
+            for entry in self._jobs.values()
+            if entry.workspace_root == str(root)
+            and entry.run_id == run_id
+            and (not session_id or entry.session_id == session_id)
+        ]
 
     # ── 文件读取 ──────────────────────────────────────────────────────
 

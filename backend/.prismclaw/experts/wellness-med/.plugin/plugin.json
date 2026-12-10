@@ -1,24 +1,15 @@
 {
   "name": "wellness-med",
   "version": "1.0.0",
-  "description": "Aggregates sleep, nutrition, fitness and constitution data into health reports and extracts medical entities; no diagnosis.",
+  "description": "Summarizes user-provided sleep, nutrition, fitness and weight records into trend reports with data gaps, limitations and lifestyle suggestions; no diagnosis, clinical nutrition prescription, rehabilitation assessment or weight-loss prescription.",
   "agents": [
     "./agents/wellness-med.md"
   ],
   "skills": [
-    "./skills/emergency-card",
-    "./skills/family-health-analyzer",
     "./skills/fitness-analyzer",
-    "./skills/medical-entity-extractor",
-    "./skills/mental-health-analyzer",
     "./skills/nutrition-analyzer",
-    "./skills/rehabilitation-analyzer",
     "./skills/sleep-analyzer",
-    "./skills/tcm-constitution-analyzer",
-    "./skills/weightloss-analyzer",
-    "./skills/travel-health-analyzer",
-    "./skills/occupational-health-analyzer",
-    "./skills/speech-pathology-ai"
+    "./skills/weightloss-analyzer"
   ],
   "expertType": "agent",
   "agentName": "wellness-med",
@@ -27,41 +18,41 @@
     "zh": "健康管理专家"
   },
   "profession": {
-    "zh": "生活方式与康复管理",
-    "en": "Lifestyle & Rehabilitation"
+    "zh": "睡眠、营养、运动与体重管理",
+    "en": "Sleep, Nutrition, Fitness & Weight Management"
   },
   "displayDescription": {
-    "zh": "汇总睡眠、营养、运动与体质数据生成健康报告，抽取医学实体并给出改善建议，不替代医师诊断。",
-    "en": "Aggregates sleep, nutrition, fitness and constitution data into health reports and extracts medical entities; no diagnosis."
+    "zh": "汇总睡眠、营养、运动与体重记录，输出趋势、数据缺口及生活方式建议，不替代诊断或减重处方。",
+    "en": "Turns sleep, nutrition, fitness and weight records into bounded trend summaries and lifestyle suggestions, with gaps and limitations; no diagnosis or prescriptions."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "健康报告",
-      "en": "Health Report"
+      "zh": "健康趋势",
+      "en": "Health Trends"
     },
     {
-      "zh": "慢病随访",
-      "en": "Chronic Care"
+      "zh": "生活方式",
+      "en": "Lifestyle"
     },
     {
-      "zh": "急救信息卡",
-      "en": "Emergency Card"
+      "zh": "体重管理",
+      "en": "Weight Management"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "根据这份睡眠与营养数据生成结构化健康分析报告。",
-      "en": "Generate a structured health report from this sleep and nutrition data."
+      "zh": "根据这份睡眠和饮食记录，生成趋势摘要，标出数据缺口和不能推断的结论。",
+      "en": "Summarize trends in these sleep and diet records, marking data gaps and unsupported conclusions."
     },
     {
-      "zh": "从这段健康描述中抽取医学实体并整理成清单。",
-      "en": "Extract medical entities from this health description."
+      "zh": "分析这份运动记录的频率、时长和强度变化，给出循序渐进的生活方式建议。",
+      "en": "Analyze frequency, duration and intensity trends in this workout log and suggest gradual lifestyle adjustments."
     },
     {
-      "zh": "整理一份含过敏与基础病的急救信息卡草稿。",
-      "en": "Draft an emergency card with allergies and baseline conditions."
+      "zh": "根据这些体重和腰围记录整理变化趋势；信息不足时先列出需要补充的字段。",
+      "en": "Summarize these weight and waist-measurement trends; list missing fields before calculating when data is insufficient."
     }
   ],
   "license": "Apache-2.0",

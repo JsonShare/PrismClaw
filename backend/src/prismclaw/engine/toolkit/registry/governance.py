@@ -47,7 +47,7 @@ _UNIVERSAL_TOOLS = frozenset(
         # 委派是平台级能力：任何技能都可能需要拆解并行任务，
         # 被 skill 的 allowed_tools 白名单屏蔽会让任务无法完成。
         "sub_agent",
-        # 交付型技能的结论提交入口：不应被技能 allowed_tools 白名单屏蔽。
+        # 合同审查提交入口：不应被技能 allowed_tools 白名单屏蔽。
         "submit_review_findings",
     }
 )
@@ -553,7 +553,8 @@ def resolve_registry_tool_governance(
             skill_invocation.allowed_tools_override,
             allowed_tool_owners=allowed_tool_owners,
         )
-        if skill_invocation is not None and skill_invocation.allowed_tools_override
+        if skill_invocation is not None
+        and skill_invocation.allowed_tools_override is not None
         else None
     )
     return (governance or ToolGovernance()).resolve(
@@ -682,3 +683,21 @@ def normalize_registry_tool_names(
             ", ".join(out_of_scope),
         )
     return normalized
+
+
+def normalize_skill_allowed_tools(
+    registry: ToolRegistry,
+    raw_names: list[str] | None,
+    *,
+    allowed_tool_owners: frozenset[str] | set[str] | None,
+) -> list[str] | None:
+    """None 表示未声明限制；[] 表示显式空白名单，二者不可合并。"""
+    if raw_names is None:
+        return None
+    return sorted(
+        normalize_registry_tool_names(
+            registry,
+            raw_names,
+            allowed_tool_owners=allowed_tool_owners,
+        )
+    )

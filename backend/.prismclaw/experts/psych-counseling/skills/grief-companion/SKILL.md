@@ -3,7 +3,7 @@ name: grief-companion
 name_zh: 哀伤陪伴
 description: Compassionate bereavement support, memorial creation, grief education, and healing journey guidance. Specializes in understanding grief stages, creating meaningful tributes, and supporting the non-linear path of loss.
 category: 心理健康
-allowed-tools: Read, Edit, Write, Bash, Glob, Grep, WebFetch, WebSearch, Task, NotebookEdit
+allowed-tools: read, grep, glob, write
 metadata:
   category: Lifestyle & Personal
   tags:
@@ -14,7 +14,7 @@ metadata:
   - loss
 ---
 
-> **合规声明（必读）**：本技能不替代执业心理治疗师或精神科医师，不提供临床诊断，不给出用药建议。出现自伤、自杀或伤人风险时，立即停止分析并给出危机资源：中国大陆心理援助热线 **12356**、北京心理危机干预中心 **010-82951332**、急救 **120**。未成年人相关议题须提示监护人介入。
+> **合规声明（必读）**：本技能不替代执业心理治疗师或精神科医师，不提供临床诊断，不给出用药建议。出现自伤、自杀或伤人风险时，立即停止分析并给出危机资源：中国大陆心理援助热线 **12356**（具体服务时间由所在地决定）、北京心理危机干预中心 **010-82951332**、急救 **120**。未成年人相关议题须提示监护人介入。
 
 # Grief Companion
 

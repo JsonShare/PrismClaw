@@ -14,12 +14,12 @@
   "expertType": "agent",
   "agentName": "regulatory-law",
   "displayName": {
-    "en": "Regulatory Policy Expert",
-    "zh": "监管政策专家"
+    "en": "Regulatory Compliance Expert",
+    "zh": "监管合规专家"
   },
   "profession": {
-    "zh": "监管动态跟踪与内规差异",
-    "en": "Regulatory Tracking & Gap Analysis"
+    "zh": "监管规则、制度差距与整改",
+    "en": "Regulatory Rules, Gap Analysis & Remediation"
   },
   "displayDescription": {
     "zh": "监视权威监管信息源、比对政策库差异、跟踪征求意见期限与合规差距，并定期编写团队周报摘要。",

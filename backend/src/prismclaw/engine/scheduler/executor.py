@@ -21,6 +21,8 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.experts.codes import ExpertError
+from prismclaw.engine.experts.selection import select_session_expert
 from prismclaw.schema.scheduler.scheduler import SchedulerDispatchJob
 from prismclaw.schema.scheduler.scheduler import SchedulerStoreProtocol as SchedulerStore
 from prismclaw.schema.session.ids import build_web_session_key
@@ -185,7 +187,53 @@ class ScheduledRunExecutor:
             agent_id="default",
             title=job.task_name,
         )
-        return str(created.header.id)
+        session_id = str(created.header.id)
+        await self._bind_expert(job, session_id)
+        return session_id
+
+    async def _bind_expert(self, job: SchedulerDispatchJob, session_id: str) -> None:
+        """在 run_chat 之前把任务绑定的专家写入 session header。
+
+        执行作用域从 ``header.expert_id`` 推导，这里是唯一注入点。专家下架 /
+        策略禁用时降级为普通 chat，不让定时任务失败；运行时尚未装配依赖同理。
+        其余异常（例如绑定实现自身的 bug）照常抛出，不伪装成失效。
+        """
+        expert_id = job.expert_id
+        if not expert_id:
+            return
+
+        def skipped(reason: str) -> None:
+            logger.info(
+                "scheduled_task.expert_skipped",
+                extra={
+                    "run_id": job.run_id,
+                    "task_id": job.task_id,
+                    "session_id": session_id,
+                    "expert_id": expert_id,
+                    "reason": reason,
+                },
+            )
+
+        web_deps = getattr(self._app.state, "web_deps", None)
+        expert = getattr(getattr(web_deps, "runner_deps", None), "expert", None)
+        builtin = getattr(expert, "expert_registry", None)
+        states = getattr(expert, "capability_policy_registry", None)
+        # session_store 属于 app.state.runner_deps，与 web_deps.runner_deps 是两个对象
+        session_store = getattr(getattr(self._app.state, "runner_deps", None), "session_store", None)
+        if not (builtin and states and session_store):
+            skipped("runtime_not_ready")
+            return
+
+        try:
+            await select_session_expert(
+                session_id,
+                expert_id,
+                session_store=session_store,
+                expert_registry=builtin,
+                capability_policy_registry=states,
+            )
+        except ExpertError as exc:
+            skipped(exc.code.value)
 
     async def _notify(self, user_id: str, event_type: str, data: dict[str, Any]) -> None:
         if self._broadcast:

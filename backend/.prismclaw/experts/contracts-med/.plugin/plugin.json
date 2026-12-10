@@ -1,7 +1,7 @@
 {
   "name": "contracts-med",
   "version": "1.0.0",
-  "description": "Answers questions on medical and vendor agreements with clause-by-clause interpretation and source citations.",
+  "description": "Reviews healthcare procurement, service and clinical agreements clause by clause with verbatim source locations, risk explanations, privacy open questions and items requiring confirmation.",
   "agents": [
     "./agents/contracts-med.md"
   ],
@@ -12,45 +12,45 @@
   "expertType": "agent",
   "agentName": "contracts-med",
   "displayName": {
-    "en": "Medical Contracts Expert",
-    "zh": "医疗合同专家"
+    "en": "Medical Contract Review Expert",
+    "zh": "医疗合同审查专家"
   },
   "profession": {
-    "zh": "供应商合同与临床协议",
-    "en": "Vendor & Clinical Agreements"
+    "zh": "医疗采购、服务与临床协议审查",
+    "en": "Healthcare Contract Review"
   },
   "displayDescription": {
-    "zh": "医疗合同审查：对医疗与采购协议逐条解读并给原文引用、风险提示；隐私评级由合规专家承接。",
-    "en": "Answers questions on medical and vendor agreements with clause-by-clause interpretation and source citations."
+    "zh": "逐条审查医疗采购、服务与临床协议，标注原文位置、风险及待确认事项，隐私问题只列复核要点。",
+    "en": "Independently reviews healthcare and vendor agreements with clause locations, risks and open questions; privacy matters are flagged for confirmation without external handoff."
   },
   "avatar": "avatars/expert.png",
   "categoryId": "med-contracts",
   "tags": [
     {
-      "zh": "合同问答",
-      "en": "Contract Q&A"
+      "zh": "条款定位",
+      "en": "Clause Citations"
     },
     {
-      "zh": "溯源引用",
-      "en": "Source Citation"
+      "zh": "风险清单",
+      "en": "Risk Register"
     },
     {
-      "zh": "批量扫描",
-      "en": "Batch Scan"
+      "zh": "待确认事项",
+      "en": "Open Questions"
     }
   ],
   "quickPrompts": [
     {
-      "zh": "这份医疗合同的关键条款有哪些？逐条标注原文位置。",
-      "en": "What are the key clauses in this medical contract? Cite the source for each."
+      "zh": "审查这份医疗采购合同的关键条款，逐条给出原文位置、风险和待确认问题。",
+      "en": "Review key clauses in this medical procurement agreement, with source locations, risks and open questions for each."
     },
     {
-      "zh": "批量扫描这几份采购合同，列出异常条款。",
-      "en": "Scan these vendor agreements and list unusual clauses."
+      "zh": "批量扫描这几份服务协议，列出责任、续约、终止和数据条款的异常。",
+      "en": "Scan these service agreements for unusual liability, renewal, termination and data clauses."
     },
     {
-      "zh": "解释这条责任限制条款，并提示需确认的问题。",
-      "en": "Explain this liability limitation clause and flag open questions."
+      "zh": "解释这条责任限制条款，列出原文依据、适用条件和签署前需确认的问题。",
+      "en": "Explain this liability-limitation clause with textual support, conditions and questions to resolve before signing."
     }
   ],
   "license": "Apache-2.0",

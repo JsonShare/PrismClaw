@@ -1,0 +1,30 @@
+schema_version: "1.0"
+# 以下 H-EXAMPLE/T-EXAMPLE 仅用于离线结构示例；真实 submit_handoff 由运行时覆盖。
+handoff_id: "H-EXAMPLE-001"
+task_id: "T-EXAMPLE"
+from_agent: "dispute-lead"
+to_agent: "case-counsel"
+status: "in_progress"
+task_goal: ""
+workflow: "single_member"
+stage: "intake"
+confirmed_facts: []
+assumptions: []
+missing_facts_or_files: []
+issues: []
+claims: []
+evidence: []
+sources: []
+analysis: []
+risks: []
+options: []
+actions: []
+unverified_items: []
+attorney_review_items: []
+conflicts_or_disagreements: []
+next_stage_questions: []
+execution:
+  member_status: "not_run"
+  retrieval_status: "not_attempted"
+  # retry_count 仅在有真实派发/重试记录时填写；未知则省略。
+stage_payload: {}

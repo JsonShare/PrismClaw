@@ -38,6 +38,36 @@ MCPClientManager（每个进程一个实例，五个 Mixin 合成）
         └─ McpNetworkAcl   fail-closed 域名白名单
 ```
 
+## 中国法引用解析（`mcp_servers/china-law-mcp`）
+
+`china-law-mcp` 在 vendor handler 外安装请求级引用适配，不修改 `vendor/`：
+
+- `resolve_citation` 接受单个 `citation` 或批量 `citations`，逐条返回 `status/path/act/article/branch/candidates/reason/corpus/jurisdiction/pin/as_of`。批量超限显式 `truncated/partial`；请求内按 pin+act+article 及 act 文件/标题索引去重，deadline 同步到 vendor 查询。
+- `read_law`、`provision_history`、`compare_dates`、`who_wrote`、`applies_to_case`、`case_check`、`check_precedent` 等单 path 入口共享同一解析结果；canonical path 原样传递。`find_provision` 不做引用短路，query/jurisdiction/offset/max_results/page 全部保持上游搜索与分页语义。
+- 单文档 path 的 `act_not_found/article_not_found/ambiguous_*/invalid_argument` 等抛出 vendor `UserError`，MCP `isError=true`，并在 `structuredContent.error.resolution` 保留稳定状态与 candidates。批量 `resolve_citation` 的单条失败仍是逐项结果，整批协议调用本身可成功。
+- 法律知识域将 not found 映射 404、ambiguous 映射 409、输入错误（含 `whole_act`：整篇 act 不能按条定位）映射 422、timeout/unavailable 映射 504/503，未知上游状态为 502；日期无生效版本是成功读取后的 `text=null/why/in_force=false`，不得混同为“法条不存在”。
+
+### 来源取回证据（`SourceEvidence`）
+
+`execution/control/source_evidence.py` 只从**真实工具调用**的参数与结构化响应生成记录；模型在 handoff 中填写的 `source_id/verified_original` 不会自动成为证据。主循环在结果压缩前提取，child loop 在原始工具结果上提取，避免大响应被替换成持久化引用后丢失访问范围。
+
+成功且有实质内容的响应生成 `SourceEvidence`，包含 root EvidenceRecord 关联、可选 child run/session/tool call、request/response SHA-256、`retrieved_at`、locator、单一 `access_scope`、分页/覆盖标志和有界 caveats。`SourceAttempt` 单独记录 `success/denied/error/timeout/no_hit`，失败不生成伪收据。正文不复制进证据模型，响应哈希也不等于正文快照；原始内容仍以工具结果/会话持久化策略为准，快照被清理后不能据此重建全文。child 与 root 的两类记录通过显式 `record_type` 传输并按调用身份去重。
+
+分级必须保守：
+
+| 工具/响应 | 允许的含义 | 不得声称 |
+| --- | --- | --- |
+| `resolve_citation` | `citation_location_only`，原始 citation 与 canonical candidates | 已读条文、全文核验或结论正确 |
+| `find_provision/search_law/list_provisions` | `search_result_rows`，命中路径、标题、分页 | 已阅读全文、相关、全面检索 |
+| `read_law` 且响应确有 `text` | `provision_excerpt`，本次实际返回文本 | 整部法律完整、历史适用正确 |
+| `read_law(include_text=false)` 或无 text | `metadata_only` | 已核验原文 |
+| 明确外部 web/fetch/search 服务，或结果行含实际 HTTP(S) URL | 网页检索或取回的有界来源线索 | 本地 `skill_search/tool_search` 是 web；内部 LightRAG 是外部网页 |
+| LightRAG 等明确内部知识库 | `unknown` 访问范围及 `references[].file_path` 等内部文档定位 | 外部网页、已读全文或跨库检索完整 |
+
+远端自报 `search_evidence.mode=web_search` 不能单独作为 web 归类依据；非白名单 server 必须有实际 HTTP(S) 结果 URL。child 与 root 使用同一提取规则，child 身份保留在记录中，不把模型投影升级为更高访问范围。
+
+`access_scope=full_text` 只在真实响应明确给出文件夹/多文件计数完整且未截断等条件成立时使用；单条款、搜索摘要和定位记录不能升级为全文。`coverage_incomplete` 保留如“999 个 corpus 中仅搜索 1 个、998 个未搜索”的限制。覆盖警告进入 caveats，并汇入 `DeliveryManifest.gaps`。这些记录只证明真实取回过程，不证明语料真实、法条现行有效、裁判真实、引用相关或法律结论正确；法律效力与命题支持状态属于法律领域台账和人工复核，不属于 `SourceEvidence`。
+
 ## 核心组件
 
 ### MCPClientManager（`engine/mcp/client_manager.py`）
@@ -86,7 +116,7 @@ MCP 工具到 PrismClaw Tool Protocol 的桥接适配器。
   - McpError 连接丢失检测：code in {-32000, -32099}
   - OSError broken pipe 检测：errno in {EPIPE, ECONNRESET, EBADF}
   - 内容转换：`_convert_content_block()`（TextContent→TextBlock, ImageContent→ImageBlock, AudioContent→文本标记, EmbeddedResource/ResourceLink→文本引用）
-  - 结构化内容：`structuredContent.file_change` → UiArtifact(file_changes)
+  - 结构化内容：`structuredContent.file_change` → UiArtifact(file_changes)；dict 形式同时放入 `ToolResult.source_response`，该字段 `exclude=True`，仅供当前进程在结果压缩前提取来源证明，不进入 metadata、用户可见投影或 checkpoint
   - 运行时观察：`_note_result()` → `runtime_observer.note_tool_result()`
 - **校验**：remote_tool.name 不允许包含 `:`（与命名空间分隔符冲突）
 
@@ -237,15 +267,11 @@ MCP 配置模型；运行期 `McpSettings` 由 `ConnectorRegistry.settings()` �
 `make mcp-scan` 重生成，`make mcp-check` 做漂移校验。
 
 容器化规范：`python -m <pkg> --transport http --port <port>` + `GET /health` + `/mcp` 端点。
-stdio-only 的上游（`china-law-mcp` 的 vendor server）由 `china_law_mcp/bridge.py` 用
-mcp SDK 的 lowlevel `Server` 代理成 streamable-http。上游 import 后由自有
-`citation_router.install()` 包装工具，不修改 `vendor/`：中文数字条号与法律名
-先经 `citations.py` 做确定性解析，唯一命中真实文件后才改写 `read_law` 等工具的
-`path` 或将 `find_provision` 结果置顶；歧义和未收录返回候选/原因，不猜测路径。
-另注册 `resolve_citation` 供 Agent 显式解析引用；法律知识域当前经 `read_law`
-间接复用路径解析，尚未单独调用 `resolve_citation` 或结构化消费其失败状态，
-该错误映射属于后续验收项。普通检索、合法 canonical path 与其他法域请求应保持
-上游原行为（分页与错误契约仍需按 SDD 复核）。
+对只支持 stdio 的上游，可在独立 MCP 服务内增加 streamable-http bridge；对上游工具的
+适配应放在该服务自有模块中，通过包装 handler 或注册新工具实现，不直接修改 `vendor/`。
+这类适配器负责确定性的参数归一、外部标识到真实资源路径的解析，以及歧义和未命中的
+结构化反馈；普通查询、合法 canonical path 和无关请求应保持上游原行为。具体连接器的
+业务解析规则、工具列表和验收状态归对应 MCP 服务及业务域文档，不在本模块展开。
 
 `web-search-mcp` 归属 compose 的 `mcp` profile，由两个变量组合出三种部署形态：
 

@@ -29,14 +29,14 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        // Run the full Chromium build (shipped by `npx playwright install chromium`)
-        // instead of chromium-headless-shell, so E2E does not depend on a second
-        // browser download / version match and stays closer to what users run.
-        channel: 'chromium',
+        // 默认运行 `npx playwright install chromium` 的完整 Chromium，而非
+        // chromium-headless-shell；本机缺少对应版本时可设 PLAYWRIGHT_CHANNEL=chrome
+        // 复用已安装的 Google Chrome，不改变 CI/团队默认通道。
+        channel: process.env.PLAYWRIGHT_CHANNEL || 'chromium',
       },
     },
   ],
-  webServer: {
+  webServer: process.env.E2E_BASE_URL ? undefined : {
     // cwd 固定为 frontend 根，避免「从仓库根执行 --config」时找不到 package.json
     command: 'npm run build && npm run preview -- --port 4173',
     cwd: frontendRoot,

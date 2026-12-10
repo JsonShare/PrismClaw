@@ -41,7 +41,6 @@ DocumentErrorCode = Literal[
     "DOC_NOT_FOUND",
     "DOC_QUOTE_FORBIDDEN",
     "DOC_QUOTE_EXPIRED",
-    "EXPORT_DEGRADED",
 ]
 
 JSONNode = dict[str, Any]

@@ -28,8 +28,14 @@ async function readError(res: Response): Promise<string> {
   const text = await res.text().catch(() => '')
   if (!text) return `HTTP ${res.status}`
   try {
-    const data = JSON.parse(text) as { detail?: string }
-    return data.detail || text.slice(0, 200)
+    const data = JSON.parse(text) as {
+      detail?: string | { message?: string; code?: string }
+    }
+    if (typeof data.detail === 'string') return data.detail
+    if (data.detail && typeof data.detail.message === 'string') {
+      return data.detail.message
+    }
+    return text.slice(0, 200)
   } catch {
     return text.slice(0, 200)
   }

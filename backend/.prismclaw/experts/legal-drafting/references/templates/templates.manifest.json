@@ -1,0 +1,2134 @@
+{
+  "generator": "scripts/compile/legal_templates.py",
+  "package": "legal-drafting",
+  "groups": [
+    "个人债务",
+    "企业函件",
+    "刑事",
+    "劳动用工",
+    "商事合同",
+    "委托授权",
+    "婚姻家庭",
+    "律所与咨询管理",
+    "执行与保全",
+    "民事诉讼",
+    "法律报告",
+    "特殊程序",
+    "程序申请",
+    "行政诉讼"
+  ],
+  "template_count": 117,
+  "docx_count": 117,
+  "legacy_count": 0,
+  "files": [
+    {
+      "path": "个人债务/个人债务·破产申请指导.md",
+      "source": "个人债务/个人债务·破产申请指导.md",
+      "sha256": "180feb40575c1ee75e506a318bf896e1576ecaaa47e538814298063afe3e2864",
+      "source_sha256": "180feb40575c1ee75e506a318bf896e1576ecaaa47e538814298063afe3e2864",
+      "category": "个人债务",
+      "title": "个人债务/破产申请指导",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/债务催收应对指南.md",
+      "source": "个人债务/债务催收应对指南.md",
+      "sha256": "947dbea649deb1b8d117331443cdcb80bad94375b89221d908127c54db2c2f62",
+      "source_sha256": "947dbea649deb1b8d117331443cdcb80bad94375b89221d908127c54db2c2f62",
+      "category": "个人债务",
+      "title": "债务催收应对指南",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/债务重组方案建议书.md",
+      "source": "个人债务/债务重组方案建议书.md",
+      "sha256": "0a77b66738ff7821cb5edf0b284fe8b599d940802897828c58e2e21e190a0cca",
+      "source_sha256": "0a77b66738ff7821cb5edf0b284fe8b599d940802897828c58e2e21e190a0cca",
+      "category": "个人债务",
+      "title": "债务重组方案建议书",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/催收暴力投诉材料.md",
+      "source": "个人债务/催收暴力投诉材料.md",
+      "sha256": "355296db135049ea127c435199c9f4d49a8c84f94eb9bcfcb12665830136e618",
+      "source_sha256": "355296db135049ea127c435199c9f4d49a8c84f94eb9bcfcb12665830136e618",
+      "category": "个人债务",
+      "title": "催收暴力投诉材料",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/关于客户信用卡案件刑事报案策略的法律分析报告.md",
+      "source": "个人债务/关于客户信用卡案件刑事报案策略的法律分析报告.md",
+      "sha256": "6012d8cb917ce2e97c03ff12e042058c29ed016dbab1b32fd07e9934592be66a",
+      "source_sha256": "6012d8cb917ce2e97c03ff12e042058c29ed016dbab1b32fd07e9934592be66a",
+      "category": "个人债务",
+      "title": "关于客户信用卡案件刑事报案策略的法律分析报告",
+      "doc_type": "报告",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/征信异议申请书.md",
+      "source": "个人债务/征信异议申请书.md",
+      "sha256": "0e705156288868039187a04fe0c10f41a72ffb430f47e441d5e04104f6497f7f",
+      "source_sha256": "0e705156288868039187a04fe0c10f41a72ffb430f47e441d5e04104f6497f7f",
+      "category": "个人债务",
+      "title": "征信异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/网贷·信用卡逾期协商方案书.md",
+      "source": "个人债务/网贷·信用卡逾期协商方案书.md",
+      "sha256": "aa5b8a64d9d373c593db22cf45ab66ad16bc3cead4e7d9f989f4a92e728b1593",
+      "source_sha256": "aa5b8a64d9d373c593db22cf45ab66ad16bc3cead4e7d9f989f4a92e728b1593",
+      "category": "个人债务",
+      "title": "网贷/信用卡逾期协商方案书",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/解除限制消费令申请书.md",
+      "source": "个人债务/解除限制消费令申请书.md",
+      "sha256": "13e6a20f56cfe9552045e00a4e021c7ab2f1519e25e93a38d64628dad7e4244d",
+      "source_sha256": "13e6a20f56cfe9552045e00a4e021c7ab2f1519e25e93a38d64628dad7e4244d",
+      "category": "个人债务",
+      "title": "解除限制消费令申请书",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/还款能力证明文件清单.md",
+      "source": "个人债务/还款能力证明文件清单.md",
+      "sha256": "bb1c74907c4a8c858ccb510f6a3013959965f7edd1313e2b69c1cdb9a684cb9b",
+      "source_sha256": "bb1c74907c4a8c858ccb510f6a3013959965f7edd1313e2b69c1cdb9a684cb9b",
+      "category": "个人债务",
+      "title": "还款能力证明文件清单",
+      "doc_type": "清单",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/银行信用卡协商还款操作指南.md",
+      "source": "个人债务/银行信用卡协商还款操作指南.md",
+      "sha256": "a2313e1a1f393a96fde1960e5a3b6080e8524069eb43882a392bb99f8f94af11",
+      "source_sha256": "a2313e1a1f393a96fde1960e5a3b6080e8524069eb43882a392bb99f8f94af11",
+      "category": "个人债务",
+      "title": "银行信用卡协商还款操作指南",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "个人债务/银行协商技能包—速查索引.md",
+      "source": "个人债务/银行协商技能包—速查索引.md",
+      "sha256": "845887c8be325982fd24ae03548d5fc2b0a87680ec6a95e108a006893aeb4f51",
+      "source_sha256": "845887c8be325982fd24ae03548d5fc2b0a87680ec6a95e108a006893aeb4f51",
+      "category": "个人债务",
+      "title": "银行协商技能包 — 速查索引",
+      "doc_type": "个人债务",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "企业函件/企业询证函.md",
+      "source": "企业函件/企业询证函.md",
+      "sha256": "ca754b7a848c945daf580350f3532446b51022f8171fa3128f631dc741bba777",
+      "source_sha256": "ca754b7a848c945daf580350f3532446b51022f8171fa3128f631dc741bba777",
+      "category": "企业函件",
+      "title": "企业询证函",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/催告函（催款函）.md",
+      "source": "企业函件/催告函（催款函）.md",
+      "sha256": "d5b3b75cd48f5acd577ec3afb1da53e6d9aba2888852d7720ddcec5150a9991e",
+      "source_sha256": "d5b3b75cd48f5acd577ec3afb1da53e6d9aba2888852d7720ddcec5150a9991e",
+      "category": "企业函件",
+      "title": "催告函（催款函）",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/异议复函.md",
+      "source": "企业函件/异议复函.md",
+      "sha256": "e776c21ab4cad92e75ea5247f79b14dede8f8923df003c3391a39b6bc930dcce",
+      "source_sha256": "e776c21ab4cad92e75ea5247f79b14dede8f8923df003c3391a39b6bc930dcce",
+      "category": "企业函件",
+      "title": "异议复函",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/律师函.md",
+      "source": "企业函件/律师函.md",
+      "sha256": "6c7ba3caefda7f67ecefb0445e182f1647fb01897447b0589dcba6559460e868",
+      "source_sha256": "6c7ba3caefda7f67ecefb0445e182f1647fb01897447b0589dcba6559460e868",
+      "category": "企业函件",
+      "title": "律师函",
+      "doc_type": "律师函",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/承诺函.md",
+      "source": "企业函件/承诺函.md",
+      "sha256": "c10a2fcb7d0638785be219b59457bc37c6c0510412a12f493fdc0885713b4676",
+      "source_sha256": "c10a2fcb7d0638785be219b59457bc37c6c0510412a12f493fdc0885713b4676",
+      "category": "企业函件",
+      "title": "承诺函",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/解除合同通知函.md",
+      "source": "企业函件/解除合同通知函.md",
+      "sha256": "41f2662f79e5b9c8573d8047dd0f73138a05f5d773fd95234494bd504d7e7659",
+      "source_sha256": "41f2662f79e5b9c8573d8047dd0f73138a05f5d773fd95234494bd504d7e7659",
+      "category": "企业函件",
+      "title": "解除合同通知函",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "企业函件/财务对账函（汇总式·附确认回执）.md",
+      "source": "企业函件/财务对账函（汇总式·附确认回执）.md",
+      "sha256": "e194288dfb3c98930899a5a82ab53cc45cc0c856b2b0bc342cbdf066def88ae7",
+      "source_sha256": "e194288dfb3c98930899a5a82ab53cc45cc0c856b2b0bc342cbdf066def88ae7",
+      "category": "企业函件",
+      "title": "财务对账函（汇总式·附确认回执）",
+      "doc_type": "函件",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "刑事/刑事控告书.md",
+      "source": "刑事/刑事控告书.md",
+      "sha256": "b70fbe37ca0b843700fa8f533a693071cae062bfaa81134ddc5004d70608672a",
+      "source_sha256": "b70fbe37ca0b843700fa8f533a693071cae062bfaa81134ddc5004d70608672a",
+      "category": "刑事",
+      "title": "刑事控告书",
+      "doc_type": "刑事",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "刑事/刑事自诉状.md",
+      "source": "刑事/刑事自诉状.md",
+      "sha256": "ece5cd0cdb7779734ebd83d4fb336fd445dc8dcd5f0a7a31f4b55b484dd0362a",
+      "source_sha256": "ece5cd0cdb7779734ebd83d4fb336fd445dc8dcd5f0a7a31f4b55b484dd0362a",
+      "category": "刑事",
+      "title": "刑事自诉状",
+      "doc_type": "刑事",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "刑事/刑事附带民事起诉状.md",
+      "source": "刑事/刑事附带民事起诉状.md",
+      "sha256": "128a5478450c0dd91438afdc2ed0ddb08405c569fa12fd089974cf3cfc1098f5",
+      "source_sha256": "128a5478450c0dd91438afdc2ed0ddb08405c569fa12fd089974cf3cfc1098f5",
+      "category": "刑事",
+      "title": "刑事附带民事起诉状",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "刑事/取保候审申请书.md",
+      "source": "刑事/取保候审申请书.md",
+      "sha256": "8c7fcd28768725c78b7e052a1b42902502bfb3eef9803e182b1adf0655b4760e",
+      "source_sha256": "8c7fcd28768725c78b7e052a1b42902502bfb3eef9803e182b1adf0655b4760e",
+      "category": "刑事",
+      "title": "取保候审申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "刑事/辩护意见（辩护词）.md",
+      "source": "刑事/辩护意见（辩护词）.md",
+      "sha256": "7623025ef018edbbb04180e941f4fad040642c8e9477abbc409ef10c01c9362d",
+      "source_sha256": "7623025ef018edbbb04180e941f4fad040642c8e9477abbc409ef10c01c9362d",
+      "category": "刑事",
+      "title": "辩护意见（辩护词）",
+      "doc_type": "刑事",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "劳动用工/劳动争议起诉状（要素式）.md",
+      "source": "劳动用工/劳动争议起诉状（要素式）.md",
+      "sha256": "72c73c66e651123b64710a1e88326e050b211adb9ee244364a3d245c7e2560aa",
+      "source_sha256": "72c73c66e651123b64710a1e88326e050b211adb9ee244364a3d245c7e2560aa",
+      "category": "劳动用工",
+      "title": "劳动争议起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "劳动用工/劳动仲裁申请书.md",
+      "source": "劳动用工/劳动仲裁申请书.md",
+      "sha256": "fb382e9772615b097134e3a8a2a85496b44751a861353fb358a99279f7ee93f6",
+      "source_sha256": "fb382e9772615b097134e3a8a2a85496b44751a861353fb358a99279f7ee93f6",
+      "category": "劳动用工",
+      "title": "劳动仲裁申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "劳动用工/竞业限制协议.md",
+      "source": "劳动用工/竞业限制协议.md",
+      "sha256": "226ca2795a91a9daf510e8afe2a2061362e8b749f768fb8bbe4e2db7dd2b6c2d",
+      "source_sha256": "226ca2795a91a9daf510e8afe2a2061362e8b749f768fb8bbe4e2db7dd2b6c2d",
+      "category": "劳动用工",
+      "title": "竞业限制协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "劳动用工/经济补偿金计算说明.md",
+      "source": "劳动用工/经济补偿金计算说明.md",
+      "sha256": "7b3f5de48d5f5b8eeb3bbfd281de694da3676b6e27a7d6c0e68fefc42cb9a4ba",
+      "source_sha256": "7b3f5de48d5f5b8eeb3bbfd281de694da3676b6e27a7d6c0e68fefc42cb9a4ba",
+      "category": "劳动用工",
+      "title": "经济补偿金计算说明",
+      "doc_type": "劳动用工",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "劳动用工/解除劳动关系通知书.md",
+      "source": "劳动用工/解除劳动关系通知书.md",
+      "sha256": "fd5fa5e642c26cad178ca5406714e868deb290bd5727e00b0b5e2e9540afd65d",
+      "source_sha256": "fd5fa5e642c26cad178ca5406714e868deb290bd5727e00b0b5e2e9540afd65d",
+      "category": "劳动用工",
+      "title": "解除劳动关系通知书",
+      "doc_type": "通知函",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/买卖合同.md",
+      "source": "商事合同/买卖合同.md",
+      "sha256": "21268854394547dad570ca5b66e8046ac48df01b4ed8b6e37b6f079921d75435",
+      "source_sha256": "21268854394547dad570ca5b66e8046ac48df01b4ed8b6e37b6f079921d75435",
+      "category": "商事合同",
+      "title": "买卖合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/买卖合同纠纷起诉状（要素式）.md",
+      "source": "商事合同/买卖合同纠纷起诉状（要素式）.md",
+      "sha256": "7976e7525f6da1d8883f491ff6f5ce6449a1bbd12113fd6ac268112e9ee61c43",
+      "source_sha256": "7976e7525f6da1d8883f491ff6f5ce6449a1bbd12113fd6ac268112e9ee61c43",
+      "category": "商事合同",
+      "title": "买卖合同纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/保证合同（连带责任保证）.md",
+      "source": "商事合同/保证合同（连带责任保证）.md",
+      "sha256": "4a45859637d4bbe198a9bb5dc99585a1d61ce802adc50dca336ad2d1ec8e9fcb",
+      "source_sha256": "4a45859637d4bbe198a9bb5dc99585a1d61ce802adc50dca336ad2d1ec8e9fcb",
+      "category": "商事合同",
+      "title": "保证合同（连带责任保证）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/借据（借条）.md",
+      "source": "商事合同/借据（借条）.md",
+      "sha256": "49e73033ee5f70747ff760ee64b178eff49872e77a93af44949289553a9029bd",
+      "source_sha256": "49e73033ee5f70747ff760ee64b178eff49872e77a93af44949289553a9029bd",
+      "category": "商事合同",
+      "title": "借据（借条）",
+      "doc_type": "商事合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/借款合同（企业·民间借贷）.md",
+      "source": "商事合同/借款合同（企业·民间借贷）.md",
+      "sha256": "74df3fd8aea9b749523f09f32b36ee5cdf930523e966b55fbb8809e45db0e3d4",
+      "source_sha256": "74df3fd8aea9b749523f09f32b36ee5cdf930523e966b55fbb8809e45db0e3d4",
+      "category": "商事合同",
+      "title": "借款合同（企业/民间借贷）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/债权转让协议.md",
+      "source": "商事合同/债权转让协议.md",
+      "sha256": "05f0f78ebc25d41b8096645e426cbd4a454b047598ae9c648dd2067e8eb4d88c",
+      "source_sha256": "05f0f78ebc25d41b8096645e426cbd4a454b047598ae9c648dd2067e8eb4d88c",
+      "category": "商事合同",
+      "title": "债权转让协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/债权转让通知公告.md",
+      "source": "商事合同/债权转让通知公告.md",
+      "sha256": "480eb285f4b2694490c8d712c37a22d15ec5885e20b810e0659c1c1d3f4a4074",
+      "source_sha256": "480eb285f4b2694490c8d712c37a22d15ec5885e20b810e0659c1c1d3f4a4074",
+      "category": "商事合同",
+      "title": "债权转让通知公告",
+      "doc_type": "通知函",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/合伙企业合伙协议.md",
+      "source": "商事合同/合伙企业合伙协议.md",
+      "sha256": "71279107ba27f21e53c0671a3669251b54ea2c71f005b65a113af2c4113754eb",
+      "source_sha256": "71279107ba27f21e53c0671a3669251b54ea2c71f005b65a113af2c4113754eb",
+      "category": "商事合同",
+      "title": "合伙企业合伙协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/抵押合同（不动产·动产）.md",
+      "source": "商事合同/抵押合同（不动产·动产）.md",
+      "sha256": "2a0ee5ab7c7fc06e1e963b70dcd05a9fd141111d072ca03ce78e528fbf354136",
+      "source_sha256": "2a0ee5ab7c7fc06e1e963b70dcd05a9fd141111d072ca03ce78e528fbf354136",
+      "category": "商事合同",
+      "title": "抵押合同（不动产/动产）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/最高额保证合同.md",
+      "source": "商事合同/最高额保证合同.md",
+      "sha256": "0f620fd780a1fb036a5ff2b9895013217db5001a2eabdf259580c59d10679dda",
+      "source_sha256": "0f620fd780a1fb036a5ff2b9895013217db5001a2eabdf259580c59d10679dda",
+      "category": "商事合同",
+      "title": "最高额保证合同",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/法律顾问服务合同.md",
+      "source": "商事合同/法律顾问服务合同.md",
+      "sha256": "30d5479af4d2288e5f8cc1b80a62cd0b7490eeb4e0f18fd4b5f680205990ffea",
+      "source_sha256": "30d5479af4d2288e5f8cc1b80a62cd0b7490eeb4e0f18fd4b5f680205990ffea",
+      "category": "商事合同",
+      "title": "法律顾问服务合同",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "商事合同/质押合同（股权·应收账款）.md",
+      "source": "商事合同/质押合同（股权·应收账款）.md",
+      "sha256": "db1a56bc4952af6177bd11f8a79b1446bfc33608b8aaa43341aae58f13bdbb69",
+      "source_sha256": "db1a56bc4952af6177bd11f8a79b1446bfc33608b8aaa43341aae58f13bdbb69",
+      "category": "商事合同",
+      "title": "质押合同（股权/应收账款）",
+      "doc_type": "合同",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "商事合同/还款协议（债务确认与分期）.md",
+      "source": "商事合同/还款协议（债务确认与分期）.md",
+      "sha256": "44eda4e4c240950587a07bb3f8260976e2aca4ff2a5b77d3535ee526797feae9",
+      "source_sha256": "44eda4e4c240950587a07bb3f8260976e2aca4ff2a5b77d3535ee526797feae9",
+      "category": "商事合同",
+      "title": "还款协议（债务确认与分期）",
+      "doc_type": "协议",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/委托代理协议.md",
+      "source": "委托授权/委托代理协议.md",
+      "sha256": "1ce90676e5776832f5d9d935a6947f7a1ec1b9aff958b93434a2137b1177102c",
+      "source_sha256": "1ce90676e5776832f5d9d935a6947f7a1ec1b9aff958b93434a2137b1177102c",
+      "category": "委托授权",
+      "title": "委托代理协议",
+      "doc_type": "协议",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/委托风险告知书.md",
+      "source": "委托授权/委托风险告知书.md",
+      "sha256": "fc009aef61b41eb4191e4f50ba14d9da5e9395dfc92382ff521f104ceeb25352",
+      "source_sha256": "fc009aef61b41eb4191e4f50ba14d9da5e9395dfc92382ff521f104ceeb25352",
+      "category": "委托授权",
+      "title": "委托风险告知书",
+      "doc_type": "委托授权",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/授权委托书（一般事务）.md",
+      "source": "委托授权/授权委托书（一般事务）.md",
+      "sha256": "f993b8ca2dec68b96279cec931f680d8f1b95f7bce50503a200fb75b2674ca84",
+      "source_sha256": "f993b8ca2dec68b96279cec931f680d8f1b95f7bce50503a200fb75b2674ca84",
+      "category": "委托授权",
+      "title": "授权委托书（一般事务）",
+      "doc_type": "授权委托书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/授权委托书（诉讼）.md",
+      "source": "委托授权/授权委托书（诉讼）.md",
+      "sha256": "e34966ab1a1caae38ea3fc0cf689671428392b3c56e6b620aaa6dca6f7fed736",
+      "source_sha256": "e34966ab1a1caae38ea3fc0cf689671428392b3c56e6b620aaa6dca6f7fed736",
+      "category": "委托授权",
+      "title": "授权委托书（诉讼）",
+      "doc_type": "授权委托书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "婚姻家庭/夫妻债务划分协议书.md",
+      "source": "婚姻家庭/夫妻债务划分协议书.md",
+      "sha256": "61e3fc97700b43513958f850f4851712d684aafc1a7a23f36084b52f3d38b0c0",
+      "source_sha256": "61e3fc97700b43513958f850f4851712d684aafc1a7a23f36084b52f3d38b0c0",
+      "category": "婚姻家庭",
+      "title": "夫妻债务划分协议书",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "婚姻家庭/婚内财产协议.md",
+      "source": "婚姻家庭/婚内财产协议.md",
+      "sha256": "1fdaf4ec58d96a511a8475afca7b20beb52ca36ea2498b5efaed1ee1c00b8432",
+      "source_sha256": "1fdaf4ec58d96a511a8475afca7b20beb52ca36ea2498b5efaed1ee1c00b8432",
+      "category": "婚姻家庭",
+      "title": "婚内财产协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "婚姻家庭/婚前财产协议.md",
+      "source": "婚姻家庭/婚前财产协议.md",
+      "sha256": "2253959646230e69eb5e31ce8dc0ef690e0fe86f683f8e169d509d095529058f",
+      "source_sha256": "2253959646230e69eb5e31ce8dc0ef690e0fe86f683f8e169d509d095529058f",
+      "category": "婚姻家庭",
+      "title": "婚前财产协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "婚姻家庭/抚养权变更协议.md",
+      "source": "婚姻家庭/抚养权变更协议.md",
+      "sha256": "466df1caf12898c677edde8ce45202d9eadb632743e750d3c3a6f65ec8685eb5",
+      "source_sha256": "466df1caf12898c677edde8ce45202d9eadb632743e750d3c3a6f65ec8685eb5",
+      "category": "婚姻家庭",
+      "title": "抚养权变更协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "婚姻家庭/遗嘱（自书遗嘱模板）.md",
+      "source": "婚姻家庭/遗嘱（自书遗嘱模板）.md",
+      "sha256": "53682b9cb81441640eb9eacaae7f572568279075ac48154e8a6c872f1db1823c",
+      "source_sha256": "53682b9cb81441640eb9eacaae7f572568279075ac48154e8a6c872f1db1823c",
+      "category": "婚姻家庭",
+      "title": "遗嘱（自书遗嘱模板）",
+      "doc_type": "婚姻家庭",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/个人购买银行不良债权注意事项清单.md",
+      "source": "律所与咨询管理/个人购买银行不良债权注意事项清单.md",
+      "sha256": "7cec2725e2c22d3a41e9ca21e3f89809a235ee5b786e54d85eba12418ef06ab7",
+      "source_sha256": "7cec2725e2c22d3a41e9ca21e3f89809a235ee5b786e54d85eba12418ef06ab7",
+      "category": "律所与咨询管理",
+      "title": "个人购买银行不良债权注意事项清单",
+      "doc_type": "清单",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/收费标准说明.md",
+      "source": "律所与咨询管理/收费标准说明.md",
+      "sha256": "0de2a481cb6e46dd87252ad27ebc8221a7e36a971e0a245953aac7f23ab72a92",
+      "source_sha256": "0de2a481cb6e46dd87252ad27ebc8221a7e36a971e0a245953aac7f23ab72a92",
+      "category": "律所与咨询管理",
+      "title": "收费标准说明",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.md",
+      "source": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.md",
+      "sha256": "e03a34c15fa6d5376ae4240417b1ca4ab4b8ccc2151bc5981207ab6898471c5e",
+      "source_sha256": "e03a34c15fa6d5376ae4240417b1ca4ab4b8ccc2151bc5981207ab6898471c5e",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 NPL 催收 — 客户锁定策略与合同合规升级",
+      "doc_type": "合同",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.md",
+      "source": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.md",
+      "sha256": "f0e3df7a970ed4f561fe5888f7ee0310b7957b06e64ee487ea6722ab8d460a7a",
+      "source_sha256": "f0e3df7a970ed4f561fe5888f7ee0310b7957b06e64ee487ea6722ab8d460a7a",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 vs 律师 — 权限边界速查表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.md",
+      "source": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.md",
+      "sha256": "99da6f90428b7c2a334e78b93a9b61834045f595ba355ba95dac4ac2b35aac3d",
+      "source_sha256": "99da6f90428b7c2a334e78b93a9b61834045f595ba355ba95dac4ac2b35aac3d",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司 — 竞争优势与客户沟通话术大全",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.md",
+      "source": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.md",
+      "sha256": "c3c6646921adc45c51a6becb66bfc8951a8bf5bb9dd745a51888edbbef4251b0",
+      "source_sha256": "c3c6646921adc45c51a6becb66bfc8951a8bf5bb9dd745a51888edbbef4251b0",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司不良资产催收业务 — 全案服务资料包",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司与合作律师协作协议.md",
+      "source": "律所与咨询管理/法律咨询公司与合作律师协作协议.md",
+      "sha256": "cdaa9a83b160ae2bec5b40915ac2f08b71c174c27cf24ce8b5253c5f33b11fc5",
+      "source_sha256": "cdaa9a83b160ae2bec5b40915ac2f08b71c174c27cf24ce8b5253c5f33b11fc5",
+      "category": "律所与咨询管理",
+      "title": "法律咨询公司与合作律师协作协议",
+      "doc_type": "协议",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询客户档案表.md",
+      "source": "律所与咨询管理/法律咨询客户档案表.md",
+      "sha256": "3ece5372a5756f951695e2458123e7d7b855583a77d1ebc43414624bac0cbc3b",
+      "source_sha256": "3ece5372a5756f951695e2458123e7d7b855583a77d1ebc43414624bac0cbc3b",
+      "category": "律所与咨询管理",
+      "title": "法律咨询客户档案表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询服务记录表.md",
+      "source": "律所与咨询管理/法律咨询服务记录表.md",
+      "sha256": "318619dfe8b9609ea84023d3785622f9204a33b30030cd70512e32ef7af4a40d",
+      "source_sha256": "318619dfe8b9609ea84023d3785622f9204a33b30030cd70512e32ef7af4a40d",
+      "category": "律所与咨询管理",
+      "title": "法律咨询服务记录表",
+      "doc_type": "律所与咨询管理",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "执行与保全/先予执行申请书.md",
+      "source": "执行与保全/先予执行申请书.md",
+      "sha256": "31fe5bd8893b239c98976325f6bac7645248fc8e92ec835ad51822ff93cd1bbc",
+      "source_sha256": "31fe5bd8893b239c98976325f6bac7645248fc8e92ec835ad51822ff93cd1bbc",
+      "category": "执行与保全",
+      "title": "先予执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/强制执行异议申请书.md",
+      "source": "执行与保全/强制执行异议申请书.md",
+      "sha256": "943c805757cb6f440bc4b576d1cbd541250929980e62bd8cf58ca565987936cf",
+      "source_sha256": "943c805757cb6f440bc4b576d1cbd541250929980e62bd8cf58ca565987936cf",
+      "category": "执行与保全",
+      "title": "强制执行异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "执行与保全/强制执行申请书.md",
+      "source": "执行与保全/强制执行申请书.md",
+      "sha256": "163faa6839052f419d51507987988ec1af50b36af6e167bc2763e92e11323c7e",
+      "source_sha256": "163faa6839052f419d51507987988ec1af50b36af6e167bc2763e92e11323c7e",
+      "category": "执行与保全",
+      "title": "强制执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/执行复议申请书.md",
+      "source": "执行与保全/执行复议申请书.md",
+      "sha256": "e39c57490c92bb2e5e6423eccd88d325c4cf03ec38a7042bb842fabe01a6d57d",
+      "source_sha256": "e39c57490c92bb2e5e6423eccd88d325c4cf03ec38a7042bb842fabe01a6d57d",
+      "category": "执行与保全",
+      "title": "执行复议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/执行异议申请书.md",
+      "source": "执行与保全/执行异议申请书.md",
+      "sha256": "863fca7d9cbbdd1bb3c31b4f7fce6ba3346fda82a1cf94ba425a0f6ffb95c5bf",
+      "source_sha256": "863fca7d9cbbdd1bb3c31b4f7fce6ba3346fda82a1cf94ba425a0f6ffb95c5bf",
+      "category": "执行与保全",
+      "title": "执行异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/执行申请书（执行实施）.md",
+      "source": "执行与保全/执行申请书（执行实施）.md",
+      "sha256": "3a82f379bf9f26f2265387c8103809276031b8cfda4cb5182f5ca11428d8b737",
+      "source_sha256": "3a82f379bf9f26f2265387c8103809276031b8cfda4cb5182f5ca11428d8b737",
+      "category": "执行与保全",
+      "title": "执行申请书（执行实施）",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/行为保全申请书.md",
+      "source": "执行与保全/行为保全申请书.md",
+      "sha256": "9b6e11765ac4aa63e0e5c6e522b89d18b244022afcc1ef6c5a4b7c0c17e2dced",
+      "source_sha256": "9b6e11765ac4aa63e0e5c6e522b89d18b244022afcc1ef6c5a4b7c0c17e2dced",
+      "category": "执行与保全",
+      "title": "行为保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "执行与保全/诉中证据保全申请书.md",
+      "source": "执行与保全/诉中证据保全申请书.md",
+      "sha256": "0675786bae5578718a2e612bee6412c4e86e53ad4e7ed352448b8e1a2934b3d6",
+      "source_sha256": "0675786bae5578718a2e612bee6412c4e86e53ad4e7ed352448b8e1a2934b3d6",
+      "category": "执行与保全",
+      "title": "诉中证据保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "执行与保全/诉中财产保全申请书.md",
+      "source": "执行与保全/诉中财产保全申请书.md",
+      "sha256": "288c27dfd905df3b636d30ce6f8fb36ce73d8811c2b9757d1b2196ad3b15fb8e",
+      "source_sha256": "288c27dfd905df3b636d30ce6f8fb36ce73d8811c2b9757d1b2196ad3b15fb8e",
+      "category": "执行与保全",
+      "title": "诉中财产保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "执行与保全/诉前证据保全申请书.md",
+      "source": "执行与保全/诉前证据保全申请书.md",
+      "sha256": "f3923d0ca39db017dcf6aaa3f061aaac22728db2c46116b1e3146b1da176a066",
+      "source_sha256": "f3923d0ca39db017dcf6aaa3f061aaac22728db2c46116b1e3146b1da176a066",
+      "category": "执行与保全",
+      "title": "诉前证据保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "执行与保全/诉前财产保全申请书.md",
+      "source": "执行与保全/诉前财产保全申请书.md",
+      "sha256": "f372e85e1d1f31d5895e0d98a4ce32c0fbc302411d8531c0f6fccff04ca9cc54",
+      "source_sha256": "f372e85e1d1f31d5895e0d98a4ce32c0fbc302411d8531c0f6fccff04ca9cc54",
+      "category": "执行与保全",
+      "title": "诉前财产保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/人身损害赔偿清单.md",
+      "source": "民事诉讼/人身损害赔偿清单.md",
+      "sha256": "74b307a16745e672a2f95a5cd2902b1419a41fd86d1f5777edd82ea662805361",
+      "source_sha256": "74b307a16745e672a2f95a5cd2902b1419a41fd86d1f5777edd82ea662805361",
+      "category": "民事诉讼",
+      "title": "人身损害赔偿清单",
+      "doc_type": "清单",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "民事诉讼/变更申请执行人申请书.md",
+      "source": "民事诉讼/变更申请执行人申请书.md",
+      "sha256": "3aae138b43cc1bf94d5859c025d491f5956d566e38d0d25bc2ce2e3864d07894",
+      "source_sha256": "3aae138b43cc1bf94d5859c025d491f5956d566e38d0d25bc2ce2e3864d07894",
+      "category": "民事诉讼",
+      "title": "变更申请执行人申请书",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "民事诉讼/恢复执行申请书.md",
+      "source": "民事诉讼/恢复执行申请书.md",
+      "sha256": "7449dc2f92da719e09650a22981858ae016b80b953db765de9f12a0ce2f233aa",
+      "source_sha256": "7449dc2f92da719e09650a22981858ae016b80b953db765de9f12a0ce2f233aa",
+      "category": "民事诉讼",
+      "title": "恢复执行申请书",
+      "doc_type": "申请书",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "民事诉讼/撤诉申请书.md",
+      "source": "民事诉讼/撤诉申请书.md",
+      "sha256": "5785c56b6e93c72bebd7ff7995e1589fdf9b5c0a5fc4d5267f8351253269969b",
+      "source_sha256": "5785c56b6e93c72bebd7ff7995e1589fdf9b5c0a5fc4d5267f8351253269969b",
+      "category": "民事诉讼",
+      "title": "撤诉申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/机动车交通事故责任纠纷起诉状（要素式）.md",
+      "source": "民事诉讼/机动车交通事故责任纠纷起诉状（要素式）.md",
+      "sha256": "0b8898f296fdc5e763e3c3f817574ed119367d6eff4cc787a556f5f76f05ff43",
+      "source_sha256": "0b8898f296fdc5e763e3c3f817574ed119367d6eff4cc787a556f5f76f05ff43",
+      "category": "民事诉讼",
+      "title": "机动车交通事故责任纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民事上诉状.md",
+      "source": "民事诉讼/民事上诉状.md",
+      "sha256": "f4b51c58a4202be8735a740526d69b37c325c32bad0017ffb0aa25cb9060f37a",
+      "source_sha256": "f4b51c58a4202be8735a740526d69b37c325c32bad0017ffb0aa25cb9060f37a",
+      "category": "民事诉讼",
+      "title": "民事上诉状",
+      "doc_type": "上诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民事代理词（一审）.md",
+      "source": "民事诉讼/民事代理词（一审）.md",
+      "sha256": "12dfe6ef7588d5cda95b935b8a6feb4bbd4a54f9919dfd6ff7ec7a3360caf536",
+      "source_sha256": "12dfe6ef7588d5cda95b935b8a6feb4bbd4a54f9919dfd6ff7ec7a3360caf536",
+      "category": "民事诉讼",
+      "title": "民事代理词（一审）",
+      "doc_type": "代理词",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "民事诉讼/民事代理词（二审）.md",
+      "source": "民事诉讼/民事代理词（二审）.md",
+      "sha256": "45448d772fa0333025743bbeee734e105ffe57d1805cbe1e351cde0e7bce4587",
+      "source_sha256": "45448d772fa0333025743bbeee734e105ffe57d1805cbe1e351cde0e7bce4587",
+      "category": "民事诉讼",
+      "title": "民事代理词（二审）",
+      "doc_type": "代理词",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "民事诉讼/民事再审申请书.md",
+      "source": "民事诉讼/民事再审申请书.md",
+      "sha256": "155ac34a21d44a7acc37af321dea6463ac5a901bf3f7786d5b2aa0a6d0c62cd1",
+      "source_sha256": "155ac34a21d44a7acc37af321dea6463ac5a901bf3f7786d5b2aa0a6d0c62cd1",
+      "category": "民事诉讼",
+      "title": "民事再审申请书",
+      "doc_type": "再审申请",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民事反诉状.md",
+      "source": "民事诉讼/民事反诉状.md",
+      "sha256": "f1a6f8bf4f46f329cdd35cf27cb9668c5be2333c69c915bd5615c2d697c96c92",
+      "source_sha256": "f1a6f8bf4f46f329cdd35cf27cb9668c5be2333c69c915bd5615c2d697c96c92",
+      "category": "民事诉讼",
+      "title": "民事反诉状",
+      "doc_type": "反诉状",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "民事诉讼/民事答辩状.md",
+      "source": "民事诉讼/民事答辩状.md",
+      "sha256": "dae61b9c40733a1cf2f5dab66022aede170aed132f7860b6c7c618360c675c32",
+      "source_sha256": "dae61b9c40733a1cf2f5dab66022aede170aed132f7860b6c7c618360c675c32",
+      "category": "民事诉讼",
+      "title": "民事答辩状",
+      "doc_type": "答辩状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民事答辩状（二审）.md",
+      "source": "民事诉讼/民事答辩状（二审）.md",
+      "sha256": "9215c6d2eb33760f4688790ffb23fa23cd8b34de9a36f582404b07891e35bec2",
+      "source_sha256": "9215c6d2eb33760f4688790ffb23fa23cd8b34de9a36f582404b07891e35bec2",
+      "category": "民事诉讼",
+      "title": "民事答辩状（二审）",
+      "doc_type": "答辩状",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "民事诉讼/民事答辩状（要素式）.md",
+      "source": "民事诉讼/民事答辩状（要素式）.md",
+      "sha256": "341f7f29fe114ac8e785e1c2aa8a4ba5500e2982e1af3eaa32d74ed7e82aa8d4",
+      "source_sha256": "341f7f29fe114ac8e785e1c2aa8a4ba5500e2982e1af3eaa32d74ed7e82aa8d4",
+      "category": "民事诉讼",
+      "title": "民事答辩状（要素式）",
+      "doc_type": "答辩状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民事起诉状.md",
+      "source": "民事诉讼/民事起诉状.md",
+      "sha256": "5b726c3470da27a14e3af537c8480354f7838223c16cb7c41da47f122b1855c9",
+      "source_sha256": "5b726c3470da27a14e3af537c8480354f7838223c16cb7c41da47f122b1855c9",
+      "category": "民事诉讼",
+      "title": "民事起诉状",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/民间借贷纠纷起诉状（要素式）.md",
+      "source": "民事诉讼/民间借贷纠纷起诉状（要素式）.md",
+      "sha256": "5be50e55c88a6ec57f3488a50a5b2c8ed04c8f2309c9ee5a80c88fbfe7f5301a",
+      "source_sha256": "5be50e55c88a6ec57f3488a50a5b2c8ed04c8f2309c9ee5a80c88fbfe7f5301a",
+      "category": "民事诉讼",
+      "title": "民间借贷纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/破产债权申报书.md",
+      "source": "民事诉讼/破产债权申报书.md",
+      "sha256": "9ef9b76287e9029f46134293100690981dec60dea3710b98845029fc30a30dc2",
+      "source_sha256": "9ef9b76287e9029f46134293100690981dec60dea3710b98845029fc30a30dc2",
+      "category": "民事诉讼",
+      "title": "破产债权申报书",
+      "doc_type": "民事诉讼",
+      "source_corpus": "legal-docs-cn-master"
+    },
+    {
+      "path": "民事诉讼/离婚纠纷起诉状（要素式）.md",
+      "source": "民事诉讼/离婚纠纷起诉状（要素式）.md",
+      "sha256": "2caec603f07e6d9450f29d4278c222757e66474d0dd005774f74f54f9a236a49",
+      "source_sha256": "2caec603f07e6d9450f29d4278c222757e66474d0dd005774f74f54f9a236a49",
+      "category": "民事诉讼",
+      "title": "离婚纠纷起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/证据清单.md",
+      "source": "民事诉讼/证据清单.md",
+      "sha256": "e6fd77a8f8a98416d1f762134cd13de18ddd35fd20632bac950b3107f6c4416c",
+      "source_sha256": "e6fd77a8f8a98416d1f762134cd13de18ddd35fd20632bac950b3107f6c4416c",
+      "category": "民事诉讼",
+      "title": "证据清单",
+      "doc_type": "证据清单",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "民事诉讼/证据目录.md",
+      "source": "民事诉讼/证据目录.md",
+      "sha256": "d3a0570b414f36a1ade1456996ef424766d705b96f45e178faf25fcaeb5db32f",
+      "source_sha256": "d3a0570b414f36a1ade1456996ef424766d705b96f45e178faf25fcaeb5db32f",
+      "category": "民事诉讼",
+      "title": "证据目录",
+      "doc_type": "证据材料",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/调查取证申请书.md",
+      "source": "民事诉讼/调查取证申请书.md",
+      "sha256": "548ad8a3f380479efef930a4b50c080ecf52ca39d0c8830c512b411ed173b6b2",
+      "source_sha256": "548ad8a3f380479efef930a4b50c080ecf52ca39d0c8830c512b411ed173b6b2",
+      "category": "民事诉讼",
+      "title": "调查取证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "民事诉讼/财产保全申请书.md",
+      "source": "民事诉讼/财产保全申请书.md",
+      "sha256": "63a77ecb3a59cd8f1bcd002985bac6bd422de2ed64f9cb73e60fb4ad702bc652",
+      "source_sha256": "63a77ecb3a59cd8f1bcd002985bac6bd422de2ed64f9cb73e60fb4ad702bc652",
+      "category": "民事诉讼",
+      "title": "财产保全申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/合规审查意见.md",
+      "source": "法律报告/合规审查意见.md",
+      "sha256": "464ad08aa84574bb03895374addcc60dc4b214cc048d8b516d86eeef4606a9dc",
+      "source_sha256": "464ad08aa84574bb03895374addcc60dc4b214cc048d8b516d86eeef4606a9dc",
+      "category": "法律报告",
+      "title": "合规审查意见",
+      "doc_type": "法律报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/尽职调查报告.md",
+      "source": "法律报告/尽职调查报告.md",
+      "sha256": "dae792ae75452e14d3e713e1d11f073a055d63d81c1643ba73fbb7d1c07843a0",
+      "source_sha256": "dae792ae75452e14d3e713e1d11f073a055d63d81c1643ba73fbb7d1c07843a0",
+      "category": "法律报告",
+      "title": "尽职调查报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/律师工作报告.md",
+      "source": "法律报告/律师工作报告.md",
+      "sha256": "da195f261d0a9002773a0f1ba02209d6766ce492755df5a0f1afd06d7d6ee653",
+      "source_sha256": "da195f261d0a9002773a0f1ba02209d6766ce492755df5a0f1afd06d7d6ee653",
+      "category": "法律报告",
+      "title": "律师工作报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/案件分析报告.md",
+      "source": "法律报告/案件分析报告.md",
+      "sha256": "861e11b4b10944eaf1d48e0a919594b95d8a1b504dccc8a55be9a736a4802fda",
+      "source_sha256": "861e11b4b10944eaf1d48e0a919594b95d8a1b504dccc8a55be9a736a4802fda",
+      "category": "法律报告",
+      "title": "案件分析报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/民事法律意见书.md",
+      "source": "法律报告/民事法律意见书.md",
+      "sha256": "9af2dde569942af6d15bee0d6b3b4c573ff24a47070036fdc8089a817e3f9614",
+      "source_sha256": "9af2dde569942af6d15bee0d6b3b4c573ff24a47070036fdc8089a817e3f9614",
+      "category": "法律报告",
+      "title": "民事法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "法律报告/法律意见书.md",
+      "source": "法律报告/法律意见书.md",
+      "sha256": "d6f60361a8ccdd39d57d0e5ccdd4ff8c423168ad2a9329f335d4136e9b24a2c2",
+      "source_sha256": "d6f60361a8ccdd39d57d0e5ccdd4ff8c423168ad2a9329f335d4136e9b24a2c2",
+      "category": "法律报告",
+      "title": "法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/法律风险评估报告.md",
+      "source": "法律报告/法律风险评估报告.md",
+      "sha256": "f028081756a07b8720af4d0b75141de10befbd4eaf211309cf142a9d50ed9825",
+      "source_sha256": "f028081756a07b8720af4d0b75141de10befbd4eaf211309cf142a9d50ed9825",
+      "category": "法律报告",
+      "title": "法律风险评估报告",
+      "doc_type": "报告",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "法律报告/非诉法律意见书.md",
+      "source": "法律报告/非诉法律意见书.md",
+      "sha256": "6636b38396250bce8d2c7446f69429e49b0d179622870281886e69de1a587631",
+      "source_sha256": "6636b38396250bce8d2c7446f69429e49b0d179622870281886e69de1a587631",
+      "category": "法律报告",
+      "title": "非诉法律意见书",
+      "doc_type": "法律意见书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "特殊程序/公示催告申请书.md",
+      "source": "特殊程序/公示催告申请书.md",
+      "sha256": "d5a63dcb6ab0ee0d81512f95c121b09fad292a165fd5949fd5d7118435195d45",
+      "source_sha256": "d5a63dcb6ab0ee0d81512f95c121b09fad292a165fd5949fd5d7118435195d45",
+      "category": "特殊程序",
+      "title": "公示催告申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "特殊程序/司法确认调解协议申请书.md",
+      "source": "特殊程序/司法确认调解协议申请书.md",
+      "sha256": "a5cce5775f2f503b90757339ac8be675e58b2d0a3f2eb7d960fd6054adb2b3ee",
+      "source_sha256": "a5cce5775f2f503b90757339ac8be675e58b2d0a3f2eb7d960fd6054adb2b3ee",
+      "category": "特殊程序",
+      "title": "司法确认调解协议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "特殊程序/实现担保物权申请书.md",
+      "source": "特殊程序/实现担保物权申请书.md",
+      "sha256": "d6faf2b9009e60409b166b6b012cbd72f72d27650cf6222765fcde5625159c58",
+      "source_sha256": "d6faf2b9009e60409b166b6b012cbd72f72d27650cf6222765fcde5625159c58",
+      "category": "特殊程序",
+      "title": "实现担保物权申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "特殊程序/宣告失踪申请书.md",
+      "source": "特殊程序/宣告失踪申请书.md",
+      "sha256": "806af15c7637261f41b62002563088a0361521e5e98eb1730d263160d30ba11b",
+      "source_sha256": "806af15c7637261f41b62002563088a0361521e5e98eb1730d263160d30ba11b",
+      "category": "特殊程序",
+      "title": "宣告失踪申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "特殊程序/支付令申请书.md",
+      "source": "特殊程序/支付令申请书.md",
+      "sha256": "4d4f83c1224749e77d038419cf7d97a547965ba904769a24e4ebacdf5eb8c64b",
+      "source_sha256": "4d4f83c1224749e77d038419cf7d97a547965ba904769a24e4ebacdf5eb8c64b",
+      "category": "特殊程序",
+      "title": "支付令申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/司法鉴定申请书.md",
+      "source": "程序申请/司法鉴定申请书.md",
+      "sha256": "f30eb1ddfc2d8c87bbd3a4f631bb976f7c8b41363f5d027f429866e79dd2ab95",
+      "source_sha256": "f30eb1ddfc2d8c87bbd3a4f631bb976f7c8b41363f5d027f429866e79dd2ab95",
+      "category": "程序申请",
+      "title": "司法鉴定申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/回避申请书.md",
+      "source": "程序申请/回避申请书.md",
+      "sha256": "e642600d483b9e155ceeadbf899a59807e67c830c3f1381cc9f0817ce25b22ba",
+      "source_sha256": "e642600d483b9e155ceeadbf899a59807e67c830c3f1381cc9f0817ce25b22ba",
+      "category": "程序申请",
+      "title": "回避申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/延期举证申请书.md",
+      "source": "程序申请/延期举证申请书.md",
+      "sha256": "65c80371bcb6a65d8c6b84a17f9d525be712304c8c0d65e71bbb1d799748531d",
+      "source_sha256": "65c80371bcb6a65d8c6b84a17f9d525be712304c8c0d65e71bbb1d799748531d",
+      "category": "程序申请",
+      "title": "延期举证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "程序申请/查阅（复制）卷宗申请书.md",
+      "source": "程序申请/查阅（复制）卷宗申请书.md",
+      "sha256": "a34e7150347c694d4df55c73a2ada56f5eb0d69423ee1520675efb2bb42f1a13",
+      "source_sha256": "a34e7150347c694d4df55c73a2ada56f5eb0d69423ee1520675efb2bb42f1a13",
+      "category": "程序申请",
+      "title": "查阅（复制）卷宗申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/检察监督申请书.md",
+      "source": "程序申请/检察监督申请书.md",
+      "sha256": "a24645f2517881478b459c57acec0737d72f65d5519d266f1a7be67702d7c8ed",
+      "source_sha256": "a24645f2517881478b459c57acec0737d72f65d5519d266f1a7be67702d7c8ed",
+      "category": "程序申请",
+      "title": "检察监督申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/管辖权异议申请书.md",
+      "source": "程序申请/管辖权异议申请书.md",
+      "sha256": "5ca531846b50f166a729206ee1b75f0fd65f5854cf9df3a3a4c8b280dcf4d509",
+      "source_sha256": "5ca531846b50f166a729206ee1b75f0fd65f5854cf9df3a3a4c8b280dcf4d509",
+      "category": "程序申请",
+      "title": "管辖权异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "程序申请/缓交（减交、免交）诉讼费申请书.md",
+      "source": "程序申请/缓交（减交、免交）诉讼费申请书.md",
+      "sha256": "5441fbc97a059f8dc3cbea8cf5be1646bddc7b68c46297ba2a549f3d50add366",
+      "source_sha256": "5441fbc97a059f8dc3cbea8cf5be1646bddc7b68c46297ba2a549f3d50add366",
+      "category": "程序申请",
+      "title": "缓交（减交、免交）诉讼费申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/证人出庭作证申请书.md",
+      "source": "程序申请/证人出庭作证申请书.md",
+      "sha256": "5e96f6f563a9e87c5b281ec90eeec68627e5e34adb3a7ed83ac4c9f98791cabb",
+      "source_sha256": "5e96f6f563a9e87c5b281ec90eeec68627e5e34adb3a7ed83ac4c9f98791cabb",
+      "category": "程序申请",
+      "title": "证人出庭作证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政上诉状.md",
+      "source": "行政诉讼/行政上诉状.md",
+      "sha256": "4f7197df1171be29f6273da8bf4fde22235402567375f381f3e113c2906554b3",
+      "source_sha256": "4f7197df1171be29f6273da8bf4fde22235402567375f381f3e113c2906554b3",
+      "category": "行政诉讼",
+      "title": "行政上诉状",
+      "doc_type": "上诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政复议申请书.md",
+      "source": "行政诉讼/行政复议申请书.md",
+      "sha256": "0645c24e2f692628417b7345f15f83b0d7b003fb43664aceeb6d4d15fe9e0b80",
+      "source_sha256": "0645c24e2f692628417b7345f15f83b0d7b003fb43664aceeb6d4d15fe9e0b80",
+      "category": "行政诉讼",
+      "title": "行政复议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政答辩状.md",
+      "source": "行政诉讼/行政答辩状.md",
+      "sha256": "130f5d337f8a33da318c14daab8d4bd374969a4fcb6933dd471aea2a0f713990",
+      "source_sha256": "130f5d337f8a33da318c14daab8d4bd374969a4fcb6933dd471aea2a0f713990",
+      "category": "行政诉讼",
+      "title": "行政答辩状",
+      "doc_type": "答辩状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政起诉状.md",
+      "source": "行政诉讼/行政起诉状.md",
+      "sha256": "32af619c131d4e83433c0802b01051f6163dce2b66e452a2d03e0e85f4175c54",
+      "source_sha256": "32af619c131d4e83433c0802b01051f6163dce2b66e452a2d03e0e85f4175c54",
+      "category": "行政诉讼",
+      "title": "行政起诉状",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政起诉状（要素式）.md",
+      "source": "行政诉讼/行政起诉状（要素式）.md",
+      "sha256": "ab3c5821d6a786234c8112156618cf4b445826d052589d86962e1e0a6be38d20",
+      "source_sha256": "ab3c5821d6a786234c8112156618cf4b445826d052589d86962e1e0a6be38d20",
+      "category": "行政诉讼",
+      "title": "行政起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    }
+  ],
+  "docx_files": [
+    {
+      "path": "个人债务/个人债务·破产申请指导.docx",
+      "source": "个人债务/个人债务·破产申请指导.docx",
+      "sha256": "526b6dccc3348c05c36ccff22a0711fa1d20573930d520c3436516475b1aa8ba",
+      "source_sha256": "526b6dccc3348c05c36ccff22a0711fa1d20573930d520c3436516475b1aa8ba",
+      "category": "个人债务",
+      "markdown": "个人债务/个人债务·破产申请指导.md"
+    },
+    {
+      "path": "个人债务/债务催收应对指南.docx",
+      "source": "个人债务/债务催收应对指南.docx",
+      "sha256": "da71b16ccf3cec2c95f7155d06bc7074fd77c8a8c7dc591178f47a93fd3db0a0",
+      "source_sha256": "da71b16ccf3cec2c95f7155d06bc7074fd77c8a8c7dc591178f47a93fd3db0a0",
+      "category": "个人债务",
+      "markdown": "个人债务/债务催收应对指南.md"
+    },
+    {
+      "path": "个人债务/债务重组方案建议书.docx",
+      "source": "个人债务/债务重组方案建议书.docx",
+      "sha256": "11e0597958e77d1f26803eb88916d4b18a405c308cd4ca94a5bebe2fe877e29e",
+      "source_sha256": "11e0597958e77d1f26803eb88916d4b18a405c308cd4ca94a5bebe2fe877e29e",
+      "category": "个人债务",
+      "markdown": "个人债务/债务重组方案建议书.md"
+    },
+    {
+      "path": "个人债务/催收暴力投诉材料.docx",
+      "source": "个人债务/催收暴力投诉材料.docx",
+      "sha256": "903d22ce553691da289d2e1d9237868732673cbd84ed7e7d1fd59c355e67ab79",
+      "source_sha256": "903d22ce553691da289d2e1d9237868732673cbd84ed7e7d1fd59c355e67ab79",
+      "category": "个人债务",
+      "markdown": "个人债务/催收暴力投诉材料.md"
+    },
+    {
+      "path": "个人债务/关于客户信用卡案件刑事报案策略的法律分析报告.docx",
+      "source": "个人债务/关于客户信用卡案件刑事报案策略的法律分析报告.docx",
+      "sha256": "04889508f72c3068545fe803c51568a8717fce59aab5ac155d52beb8579acf9d",
+      "source_sha256": "04889508f72c3068545fe803c51568a8717fce59aab5ac155d52beb8579acf9d",
+      "category": "个人债务",
+      "markdown": "个人债务/关于客户信用卡案件刑事报案策略的法律分析报告.md"
+    },
+    {
+      "path": "个人债务/征信异议申请书.docx",
+      "source": "个人债务/征信异议申请书.docx",
+      "sha256": "c2d77e336ae443f0cdc57c83ae0098091c63f6d355dcd2f93037410dbe467fe7",
+      "source_sha256": "c2d77e336ae443f0cdc57c83ae0098091c63f6d355dcd2f93037410dbe467fe7",
+      "category": "个人债务",
+      "markdown": "个人债务/征信异议申请书.md"
+    },
+    {
+      "path": "个人债务/网贷·信用卡逾期协商方案书.docx",
+      "source": "个人债务/网贷·信用卡逾期协商方案书.docx",
+      "sha256": "bda2d07a8727bb66cd8d613617a593446ce18ebbdacbbb1bf2e9ff9505e94865",
+      "source_sha256": "bda2d07a8727bb66cd8d613617a593446ce18ebbdacbbb1bf2e9ff9505e94865",
+      "category": "个人债务",
+      "markdown": "个人债务/网贷·信用卡逾期协商方案书.md"
+    },
+    {
+      "path": "个人债务/解除限制消费令申请书.docx",
+      "source": "个人债务/解除限制消费令申请书.docx",
+      "sha256": "f0bfe17c35c8cba59785ebc8c8d79405852f0d08c09927147df952c9b771af3e",
+      "source_sha256": "f0bfe17c35c8cba59785ebc8c8d79405852f0d08c09927147df952c9b771af3e",
+      "category": "个人债务",
+      "markdown": "个人债务/解除限制消费令申请书.md"
+    },
+    {
+      "path": "个人债务/还款能力证明文件清单.docx",
+      "source": "个人债务/还款能力证明文件清单.docx",
+      "sha256": "aa11d880035ebd1b695bd28704aa99d6c1dccb654202caeeb11d3c39ad415b49",
+      "source_sha256": "aa11d880035ebd1b695bd28704aa99d6c1dccb654202caeeb11d3c39ad415b49",
+      "category": "个人债务",
+      "markdown": "个人债务/还款能力证明文件清单.md"
+    },
+    {
+      "path": "个人债务/银行信用卡协商还款操作指南.docx",
+      "source": "个人债务/银行信用卡协商还款操作指南.docx",
+      "sha256": "36d29161e093c1470ebc364c0403c5f5d4ecada21f7d73da81b3ed65c89dbe1c",
+      "source_sha256": "36d29161e093c1470ebc364c0403c5f5d4ecada21f7d73da81b3ed65c89dbe1c",
+      "category": "个人债务",
+      "markdown": "个人债务/银行信用卡协商还款操作指南.md"
+    },
+    {
+      "path": "个人债务/银行协商技能包—速查索引.docx",
+      "source": "个人债务/银行协商技能包—速查索引.docx",
+      "sha256": "e6605ee6aeb74071f814ee552315b1898d97225d5a21f0b969b03c37d9a05207",
+      "source_sha256": "e6605ee6aeb74071f814ee552315b1898d97225d5a21f0b969b03c37d9a05207",
+      "category": "个人债务",
+      "markdown": "个人债务/银行协商技能包—速查索引.md"
+    },
+    {
+      "path": "企业函件/企业询证函.docx",
+      "source": "企业函件/企业询证函.docx",
+      "sha256": "6b8a722702a04847d36fda9fb603fe17c5988d93f08f3eff97e44e3cc6182c8c",
+      "source_sha256": "6b8a722702a04847d36fda9fb603fe17c5988d93f08f3eff97e44e3cc6182c8c",
+      "category": "企业函件",
+      "markdown": "企业函件/企业询证函.md"
+    },
+    {
+      "path": "企业函件/催告函（催款函）.docx",
+      "source": "企业函件/催告函（催款函）.docx",
+      "sha256": "b1a73efc160405f046ba32b7a2d3ce270654332d908308f73e97c7762f48f413",
+      "source_sha256": "b1a73efc160405f046ba32b7a2d3ce270654332d908308f73e97c7762f48f413",
+      "category": "企业函件",
+      "markdown": "企业函件/催告函（催款函）.md"
+    },
+    {
+      "path": "企业函件/异议复函.docx",
+      "source": "企业函件/异议复函.docx",
+      "sha256": "64a756186f62c6e77d195ac1c89a5645360dcc8773e6b88bb8d022f0b4f8a4d1",
+      "source_sha256": "64a756186f62c6e77d195ac1c89a5645360dcc8773e6b88bb8d022f0b4f8a4d1",
+      "category": "企业函件",
+      "markdown": "企业函件/异议复函.md"
+    },
+    {
+      "path": "企业函件/律师函.docx",
+      "source": "企业函件/律师函.docx",
+      "sha256": "8c425714edef5f77829b44ebc4a5a440ea5e83621787a1db10fd964a98f0afaa",
+      "source_sha256": "8c425714edef5f77829b44ebc4a5a440ea5e83621787a1db10fd964a98f0afaa",
+      "category": "企业函件",
+      "markdown": "企业函件/律师函.md"
+    },
+    {
+      "path": "企业函件/承诺函.docx",
+      "source": "企业函件/承诺函.docx",
+      "sha256": "ce5c5b0b4f5bde84676a33341db9185edd57606e2e49487ab444025b864c6c5a",
+      "source_sha256": "ce5c5b0b4f5bde84676a33341db9185edd57606e2e49487ab444025b864c6c5a",
+      "category": "企业函件",
+      "markdown": "企业函件/承诺函.md"
+    },
+    {
+      "path": "企业函件/解除合同通知函.docx",
+      "source": "企业函件/解除合同通知函.docx",
+      "sha256": "47a15843563b7c4a828eb730a46ae39052dbf3f86b943cf8b653a8cb1a3373a9",
+      "source_sha256": "47a15843563b7c4a828eb730a46ae39052dbf3f86b943cf8b653a8cb1a3373a9",
+      "category": "企业函件",
+      "markdown": "企业函件/解除合同通知函.md"
+    },
+    {
+      "path": "企业函件/财务对账函（汇总式·附确认回执）.docx",
+      "source": "企业函件/财务对账函（汇总式·附确认回执）.docx",
+      "sha256": "3039579d8ca86b1ce1ad699258be04b126d5b1c11f40b5e64e270f9314dd758b",
+      "source_sha256": "3039579d8ca86b1ce1ad699258be04b126d5b1c11f40b5e64e270f9314dd758b",
+      "category": "企业函件",
+      "markdown": "企业函件/财务对账函（汇总式·附确认回执）.md"
+    },
+    {
+      "path": "刑事/刑事控告书.docx",
+      "source": "刑事/刑事控告书.docx",
+      "sha256": "2fbc3fbd910cd60d59d9e86516d20781098249f4cbdf7f125c6542f74a74e429",
+      "source_sha256": "2fbc3fbd910cd60d59d9e86516d20781098249f4cbdf7f125c6542f74a74e429",
+      "category": "刑事",
+      "markdown": "刑事/刑事控告书.md"
+    },
+    {
+      "path": "刑事/刑事自诉状.docx",
+      "source": "刑事/刑事自诉状.docx",
+      "sha256": "ded96b914622628c6244b0fe212af250d3197496e85227fafb33daf07748c483",
+      "source_sha256": "ded96b914622628c6244b0fe212af250d3197496e85227fafb33daf07748c483",
+      "category": "刑事",
+      "markdown": "刑事/刑事自诉状.md"
+    },
+    {
+      "path": "刑事/刑事附带民事起诉状.docx",
+      "source": "刑事/刑事附带民事起诉状.docx",
+      "sha256": "19738b04260fb911a5f2131aba76fe879c8167b4e1b6c7eece2db53d4dea572d",
+      "source_sha256": "19738b04260fb911a5f2131aba76fe879c8167b4e1b6c7eece2db53d4dea572d",
+      "category": "刑事",
+      "markdown": "刑事/刑事附带民事起诉状.md"
+    },
+    {
+      "path": "刑事/取保候审申请书.docx",
+      "source": "刑事/取保候审申请书.docx",
+      "sha256": "067873ad19a4bb0866b943620a4473de747476108fa181ba8f233abede450d1b",
+      "source_sha256": "067873ad19a4bb0866b943620a4473de747476108fa181ba8f233abede450d1b",
+      "category": "刑事",
+      "markdown": "刑事/取保候审申请书.md"
+    },
+    {
+      "path": "刑事/辩护意见（辩护词）.docx",
+      "source": "刑事/辩护意见（辩护词）.docx",
+      "sha256": "e1b58982b1dce0624d9f078cfcbebc78fd64caf4ab6da551303964d11e919172",
+      "source_sha256": "e1b58982b1dce0624d9f078cfcbebc78fd64caf4ab6da551303964d11e919172",
+      "category": "刑事",
+      "markdown": "刑事/辩护意见（辩护词）.md"
+    },
+    {
+      "path": "劳动用工/劳动争议起诉状（要素式）.docx",
+      "source": "劳动用工/劳动争议起诉状（要素式）.docx",
+      "sha256": "cd1856eee534b3b5bcd3d64a3a9514c770c4268211b2609e7244cb986b676533",
+      "source_sha256": "cd1856eee534b3b5bcd3d64a3a9514c770c4268211b2609e7244cb986b676533",
+      "category": "劳动用工",
+      "markdown": "劳动用工/劳动争议起诉状（要素式）.md"
+    },
+    {
+      "path": "劳动用工/劳动仲裁申请书.docx",
+      "source": "劳动用工/劳动仲裁申请书.docx",
+      "sha256": "c0c3ef76ef85b2f62c8ac19668eaea64084cf4ef8133d307d9e929ba62c2bce0",
+      "source_sha256": "c0c3ef76ef85b2f62c8ac19668eaea64084cf4ef8133d307d9e929ba62c2bce0",
+      "category": "劳动用工",
+      "markdown": "劳动用工/劳动仲裁申请书.md"
+    },
+    {
+      "path": "劳动用工/竞业限制协议.docx",
+      "source": "劳动用工/竞业限制协议.docx",
+      "sha256": "d046bf68f39b80b92085e8d3ad75335d19cc476bb9303ef6a82e212a9a87cd9e",
+      "source_sha256": "d046bf68f39b80b92085e8d3ad75335d19cc476bb9303ef6a82e212a9a87cd9e",
+      "category": "劳动用工",
+      "markdown": "劳动用工/竞业限制协议.md"
+    },
+    {
+      "path": "劳动用工/经济补偿金计算说明.docx",
+      "source": "劳动用工/经济补偿金计算说明.docx",
+      "sha256": "5f73645c3c4b82463230b398a2748076e6df3776f2c559b3b8e15171dd4928a3",
+      "source_sha256": "5f73645c3c4b82463230b398a2748076e6df3776f2c559b3b8e15171dd4928a3",
+      "category": "劳动用工",
+      "markdown": "劳动用工/经济补偿金计算说明.md"
+    },
+    {
+      "path": "劳动用工/解除劳动关系通知书.docx",
+      "source": "劳动用工/解除劳动关系通知书.docx",
+      "sha256": "490f83d39373167e3672ae9bcf075d5da873f74acc87cdd2930852185862256d",
+      "source_sha256": "490f83d39373167e3672ae9bcf075d5da873f74acc87cdd2930852185862256d",
+      "category": "劳动用工",
+      "markdown": "劳动用工/解除劳动关系通知书.md"
+    },
+    {
+      "path": "商事合同/买卖合同.docx",
+      "source": "商事合同/买卖合同.docx",
+      "sha256": "75a159b9d839b5d62d121b24702eb840b2fee0cdaf3d8199025e0b378a7fe28d",
+      "source_sha256": "75a159b9d839b5d62d121b24702eb840b2fee0cdaf3d8199025e0b378a7fe28d",
+      "category": "商事合同",
+      "markdown": "商事合同/买卖合同.md"
+    },
+    {
+      "path": "商事合同/买卖合同纠纷起诉状（要素式）.docx",
+      "source": "商事合同/买卖合同纠纷起诉状（要素式）.docx",
+      "sha256": "a55f867bdcedda0699fbafea82422b20f69f72491fda4d1e16b1018abc176309",
+      "source_sha256": "a55f867bdcedda0699fbafea82422b20f69f72491fda4d1e16b1018abc176309",
+      "category": "商事合同",
+      "markdown": "商事合同/买卖合同纠纷起诉状（要素式）.md"
+    },
+    {
+      "path": "商事合同/保证合同（连带责任保证）.docx",
+      "source": "商事合同/保证合同（连带责任保证）.docx",
+      "sha256": "b1d04bc4930cfffd99d0310368bafd96921c996d26d11b4acad4e2556a323e28",
+      "source_sha256": "b1d04bc4930cfffd99d0310368bafd96921c996d26d11b4acad4e2556a323e28",
+      "category": "商事合同",
+      "markdown": "商事合同/保证合同（连带责任保证）.md"
+    },
+    {
+      "path": "商事合同/借据（借条）.docx",
+      "source": "商事合同/借据（借条）.docx",
+      "sha256": "7d00acc5382412484b9cdf8892c2da79de2dc21d671d5215b1ae86994a313df8",
+      "source_sha256": "7d00acc5382412484b9cdf8892c2da79de2dc21d671d5215b1ae86994a313df8",
+      "category": "商事合同",
+      "markdown": "商事合同/借据（借条）.md"
+    },
+    {
+      "path": "商事合同/借款合同（企业·民间借贷）.docx",
+      "source": "商事合同/借款合同（企业·民间借贷）.docx",
+      "sha256": "cd26ab76f6611295dfe093f675cb8ed1ac7b26217474213e4e0241508a409865",
+      "source_sha256": "cd26ab76f6611295dfe093f675cb8ed1ac7b26217474213e4e0241508a409865",
+      "category": "商事合同",
+      "markdown": "商事合同/借款合同（企业·民间借贷）.md"
+    },
+    {
+      "path": "商事合同/债权转让协议.docx",
+      "source": "商事合同/债权转让协议.docx",
+      "sha256": "365f92dc786cffd6cf3e55d7844c39f1d617f7d1c9e00115a60ecbe78c0d56d7",
+      "source_sha256": "365f92dc786cffd6cf3e55d7844c39f1d617f7d1c9e00115a60ecbe78c0d56d7",
+      "category": "商事合同",
+      "markdown": "商事合同/债权转让协议.md"
+    },
+    {
+      "path": "商事合同/债权转让通知公告.docx",
+      "source": "商事合同/债权转让通知公告.docx",
+      "sha256": "d39d2e9a04ee8163b39fc27e385f33026919dfe7737f87f20cf682ae9dfa7712",
+      "source_sha256": "d39d2e9a04ee8163b39fc27e385f33026919dfe7737f87f20cf682ae9dfa7712",
+      "category": "商事合同",
+      "markdown": "商事合同/债权转让通知公告.md"
+    },
+    {
+      "path": "商事合同/合伙企业合伙协议.docx",
+      "source": "商事合同/合伙企业合伙协议.docx",
+      "sha256": "f02a8d56ce74607b8571ef35c2a6ac3a2e963ce9dd650da626ea534cef1c2630",
+      "source_sha256": "f02a8d56ce74607b8571ef35c2a6ac3a2e963ce9dd650da626ea534cef1c2630",
+      "category": "商事合同",
+      "markdown": "商事合同/合伙企业合伙协议.md"
+    },
+    {
+      "path": "商事合同/抵押合同（不动产·动产）.docx",
+      "source": "商事合同/抵押合同（不动产·动产）.docx",
+      "sha256": "cdba56ddbb0bdfe1e1c8c2a015c41a618d1e96e40dc9ee46db43d675b6a1f51e",
+      "source_sha256": "cdba56ddbb0bdfe1e1c8c2a015c41a618d1e96e40dc9ee46db43d675b6a1f51e",
+      "category": "商事合同",
+      "markdown": "商事合同/抵押合同（不动产·动产）.md"
+    },
+    {
+      "path": "商事合同/最高额保证合同.docx",
+      "source": "商事合同/最高额保证合同.docx",
+      "sha256": "3cb854dd09277a4f28ab97cd554843d7538b7f3d8955ada553d9c2e7c8fdaca3",
+      "source_sha256": "3cb854dd09277a4f28ab97cd554843d7538b7f3d8955ada553d9c2e7c8fdaca3",
+      "category": "商事合同",
+      "markdown": "商事合同/最高额保证合同.md"
+    },
+    {
+      "path": "商事合同/法律顾问服务合同.docx",
+      "source": "商事合同/法律顾问服务合同.docx",
+      "sha256": "1e5a9d64dd1a75500f2c95b892c2f4d36d7d5df925e3730e6ad452e200fd3be0",
+      "source_sha256": "1e5a9d64dd1a75500f2c95b892c2f4d36d7d5df925e3730e6ad452e200fd3be0",
+      "category": "商事合同",
+      "markdown": "商事合同/法律顾问服务合同.md"
+    },
+    {
+      "path": "商事合同/质押合同（股权·应收账款）.docx",
+      "source": "商事合同/质押合同（股权·应收账款）.docx",
+      "sha256": "f30ca6c2e0369456d0dc1ffdffebb8b9f78ac5916b3f0a57f5ae52f007f917d7",
+      "source_sha256": "f30ca6c2e0369456d0dc1ffdffebb8b9f78ac5916b3f0a57f5ae52f007f917d7",
+      "category": "商事合同",
+      "markdown": "商事合同/质押合同（股权·应收账款）.md"
+    },
+    {
+      "path": "商事合同/还款协议（债务确认与分期）.docx",
+      "source": "商事合同/还款协议（债务确认与分期）.docx",
+      "sha256": "bebd8e2101b934575199fe9729b57c6908aef2c876b771c85c9f7a6c48d5dd9c",
+      "source_sha256": "bebd8e2101b934575199fe9729b57c6908aef2c876b771c85c9f7a6c48d5dd9c",
+      "category": "商事合同",
+      "markdown": "商事合同/还款协议（债务确认与分期）.md"
+    },
+    {
+      "path": "委托授权/委托代理协议.docx",
+      "source": "委托授权/委托代理协议.docx",
+      "sha256": "10297cd8e07c3bacad8f256cbc69208820ce7091938b0ea7be05ffaf6e5d6b4c",
+      "source_sha256": "10297cd8e07c3bacad8f256cbc69208820ce7091938b0ea7be05ffaf6e5d6b4c",
+      "category": "委托授权",
+      "markdown": "委托授权/委托代理协议.md"
+    },
+    {
+      "path": "委托授权/委托风险告知书.docx",
+      "source": "委托授权/委托风险告知书.docx",
+      "sha256": "32e59e6988e1b2cf8f4d73d88aa9e7114ceb1861c8e57bfd407f769e9d90cf8e",
+      "source_sha256": "32e59e6988e1b2cf8f4d73d88aa9e7114ceb1861c8e57bfd407f769e9d90cf8e",
+      "category": "委托授权",
+      "markdown": "委托授权/委托风险告知书.md"
+    },
+    {
+      "path": "委托授权/授权委托书（一般事务）.docx",
+      "source": "委托授权/授权委托书（一般事务）.docx",
+      "sha256": "1addb9e890e8e5851997ad35b4a10a38c152febf0776f2129a01ac1a5e28e64a",
+      "source_sha256": "1addb9e890e8e5851997ad35b4a10a38c152febf0776f2129a01ac1a5e28e64a",
+      "category": "委托授权",
+      "markdown": "委托授权/授权委托书（一般事务）.md"
+    },
+    {
+      "path": "委托授权/授权委托书（诉讼）.docx",
+      "source": "委托授权/授权委托书（诉讼）.docx",
+      "sha256": "4374b01b45a13ad12d6fd1aa0b5bb6c12ee2f1a446079428220ce1567d5b7b1c",
+      "source_sha256": "4374b01b45a13ad12d6fd1aa0b5bb6c12ee2f1a446079428220ce1567d5b7b1c",
+      "category": "委托授权",
+      "markdown": "委托授权/授权委托书（诉讼）.md"
+    },
+    {
+      "path": "婚姻家庭/夫妻债务划分协议书.docx",
+      "source": "婚姻家庭/夫妻债务划分协议书.docx",
+      "sha256": "b5904608f00964acaea33bd0cd87e248deec2b4cdc15cbeed7bdca47559ff725",
+      "source_sha256": "b5904608f00964acaea33bd0cd87e248deec2b4cdc15cbeed7bdca47559ff725",
+      "category": "婚姻家庭",
+      "markdown": "婚姻家庭/夫妻债务划分协议书.md"
+    },
+    {
+      "path": "婚姻家庭/婚内财产协议.docx",
+      "source": "婚姻家庭/婚内财产协议.docx",
+      "sha256": "38eca570466d7f49b0db75049d0f5840add8e74987a6cc25ef2bdf30458cd27b",
+      "source_sha256": "38eca570466d7f49b0db75049d0f5840add8e74987a6cc25ef2bdf30458cd27b",
+      "category": "婚姻家庭",
+      "markdown": "婚姻家庭/婚内财产协议.md"
+    },
+    {
+      "path": "婚姻家庭/婚前财产协议.docx",
+      "source": "婚姻家庭/婚前财产协议.docx",
+      "sha256": "2e28d94fa36fc8d1c9e1b63ffb7d9e1b2361a4c3f481734cd4e2dfd099c298af",
+      "source_sha256": "2e28d94fa36fc8d1c9e1b63ffb7d9e1b2361a4c3f481734cd4e2dfd099c298af",
+      "category": "婚姻家庭",
+      "markdown": "婚姻家庭/婚前财产协议.md"
+    },
+    {
+      "path": "婚姻家庭/抚养权变更协议.docx",
+      "source": "婚姻家庭/抚养权变更协议.docx",
+      "sha256": "919f02d39cf88f4be771fb970b9f283547002e12d15ea333801b61038fb95da6",
+      "source_sha256": "919f02d39cf88f4be771fb970b9f283547002e12d15ea333801b61038fb95da6",
+      "category": "婚姻家庭",
+      "markdown": "婚姻家庭/抚养权变更协议.md"
+    },
+    {
+      "path": "婚姻家庭/遗嘱（自书遗嘱模板）.docx",
+      "source": "婚姻家庭/遗嘱（自书遗嘱模板）.docx",
+      "sha256": "ec9a786d0863a78c2543957fc132d6da00ba2d80b673494cfd5ad3b1fbedf9c7",
+      "source_sha256": "ec9a786d0863a78c2543957fc132d6da00ba2d80b673494cfd5ad3b1fbedf9c7",
+      "category": "婚姻家庭",
+      "markdown": "婚姻家庭/遗嘱（自书遗嘱模板）.md"
+    },
+    {
+      "path": "律所与咨询管理/个人购买银行不良债权注意事项清单.docx",
+      "source": "律所与咨询管理/个人购买银行不良债权注意事项清单.docx",
+      "sha256": "9d61b6962dc006147085fe4ca600bf1447a11536b06e01b05952af44f08ccdc0",
+      "source_sha256": "9d61b6962dc006147085fe4ca600bf1447a11536b06e01b05952af44f08ccdc0",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/个人购买银行不良债权注意事项清单.md"
+    },
+    {
+      "path": "律所与咨询管理/收费标准说明.docx",
+      "source": "律所与咨询管理/收费标准说明.docx",
+      "sha256": "dad611a69d332c6cfc7fd06ed27b6d8be07ce59baa592c3ea6c94b0f9d424691",
+      "source_sha256": "dad611a69d332c6cfc7fd06ed27b6d8be07ce59baa592c3ea6c94b0f9d424691",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/收费标准说明.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.docx",
+      "source": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.docx",
+      "sha256": "053b0c60edaa022950f05a6ab7e776ef4c3623519130a2e8fce63d5ad66f7b8b",
+      "source_sha256": "053b0c60edaa022950f05a6ab7e776ef4c3623519130a2e8fce63d5ad66f7b8b",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询公司NPL催收—客户锁定策略与合同合规升级.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.docx",
+      "source": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.docx",
+      "sha256": "016e13cf79d7c468e8cb0652ed80a97469b16622ed26bcec7c964560bac56a4c",
+      "source_sha256": "016e13cf79d7c468e8cb0652ed80a97469b16622ed26bcec7c964560bac56a4c",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询公司vs律师—权限边界速查表.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.docx",
+      "source": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.docx",
+      "sha256": "82dc1378586a3d089ae005ddd6c3dd3572de233f033931674743b87ff294c0dd",
+      "source_sha256": "82dc1378586a3d089ae005ddd6c3dd3572de233f033931674743b87ff294c0dd",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询公司—竞争优势与客户沟通话术大全.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.docx",
+      "source": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.docx",
+      "sha256": "442a32aa8a5de2b135b3dd75d5c6bf7dd2b2ca1646de84791e390dc087006242",
+      "source_sha256": "442a32aa8a5de2b135b3dd75d5c6bf7dd2b2ca1646de84791e390dc087006242",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询公司不良资产催收业务—全案服务资料包.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询公司与合作律师协作协议.docx",
+      "source": "律所与咨询管理/法律咨询公司与合作律师协作协议.docx",
+      "sha256": "4c3994801ec4fe1bb456eab5f6c14b4ff73fecc1d04422594142191c8133d3f8",
+      "source_sha256": "4c3994801ec4fe1bb456eab5f6c14b4ff73fecc1d04422594142191c8133d3f8",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询公司与合作律师协作协议.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询客户档案表.docx",
+      "source": "律所与咨询管理/法律咨询客户档案表.docx",
+      "sha256": "1c9343fae0baab448f0ba0e49938c3d4222e2c937a6be7651e795819ec8e6b78",
+      "source_sha256": "1c9343fae0baab448f0ba0e49938c3d4222e2c937a6be7651e795819ec8e6b78",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询客户档案表.md"
+    },
+    {
+      "path": "律所与咨询管理/法律咨询服务记录表.docx",
+      "source": "律所与咨询管理/法律咨询服务记录表.docx",
+      "sha256": "ec4311db3a2709c5eccc3a1b656298e30effc1b0bbc50f815277e84f10f89caa",
+      "source_sha256": "ec4311db3a2709c5eccc3a1b656298e30effc1b0bbc50f815277e84f10f89caa",
+      "category": "律所与咨询管理",
+      "markdown": "律所与咨询管理/法律咨询服务记录表.md"
+    },
+    {
+      "path": "执行与保全/先予执行申请书.docx",
+      "source": "执行与保全/先予执行申请书.docx",
+      "sha256": "f27ccc63886d67397182bd63d4a4b0c248ad6d4ff9272d16cd0b970cf0c4e7a1",
+      "source_sha256": "f27ccc63886d67397182bd63d4a4b0c248ad6d4ff9272d16cd0b970cf0c4e7a1",
+      "category": "执行与保全",
+      "markdown": "执行与保全/先予执行申请书.md"
+    },
+    {
+      "path": "执行与保全/强制执行异议申请书.docx",
+      "source": "执行与保全/强制执行异议申请书.docx",
+      "sha256": "88ad3c799ab880300f809b0a6d20b5b7fbb4f83fb142462d374b899dd12d1a11",
+      "source_sha256": "88ad3c799ab880300f809b0a6d20b5b7fbb4f83fb142462d374b899dd12d1a11",
+      "category": "执行与保全",
+      "markdown": "执行与保全/强制执行异议申请书.md"
+    },
+    {
+      "path": "执行与保全/强制执行申请书.docx",
+      "source": "执行与保全/强制执行申请书.docx",
+      "sha256": "9c032186dacc21c95db17846e5bbb2fff1ac9b3cb533c2dae38c449b7a7058e2",
+      "source_sha256": "9c032186dacc21c95db17846e5bbb2fff1ac9b3cb533c2dae38c449b7a7058e2",
+      "category": "执行与保全",
+      "markdown": "执行与保全/强制执行申请书.md"
+    },
+    {
+      "path": "执行与保全/执行复议申请书.docx",
+      "source": "执行与保全/执行复议申请书.docx",
+      "sha256": "8f8e02f06a21b24e75d89b64febe2e3faf52c65f888833694a245bf16593ab8e",
+      "source_sha256": "8f8e02f06a21b24e75d89b64febe2e3faf52c65f888833694a245bf16593ab8e",
+      "category": "执行与保全",
+      "markdown": "执行与保全/执行复议申请书.md"
+    },
+    {
+      "path": "执行与保全/执行异议申请书.docx",
+      "source": "执行与保全/执行异议申请书.docx",
+      "sha256": "dc6234c07511e94cda6dccb9cde54e7ed242d37ab9c76ec83a303494be0ce041",
+      "source_sha256": "dc6234c07511e94cda6dccb9cde54e7ed242d37ab9c76ec83a303494be0ce041",
+      "category": "执行与保全",
+      "markdown": "执行与保全/执行异议申请书.md"
+    },
+    {
+      "path": "执行与保全/执行申请书（执行实施）.docx",
+      "source": "执行与保全/执行申请书（执行实施）.docx",
+      "sha256": "b2da563fa2e23d7c76383855e0a526859cb228a20c8d0305475dbd4911775932",
+      "source_sha256": "b2da563fa2e23d7c76383855e0a526859cb228a20c8d0305475dbd4911775932",
+      "category": "执行与保全",
+      "markdown": "执行与保全/执行申请书（执行实施）.md"
+    },
+    {
+      "path": "执行与保全/行为保全申请书.docx",
+      "source": "执行与保全/行为保全申请书.docx",
+      "sha256": "9b4800e3e8ef44b3120158e118f3936e4e6ef983c6481f731886aa01331122fd",
+      "source_sha256": "9b4800e3e8ef44b3120158e118f3936e4e6ef983c6481f731886aa01331122fd",
+      "category": "执行与保全",
+      "markdown": "执行与保全/行为保全申请书.md"
+    },
+    {
+      "path": "执行与保全/诉中证据保全申请书.docx",
+      "source": "执行与保全/诉中证据保全申请书.docx",
+      "sha256": "f5be767ee2270bd422fa413bf597c920efa61fd47815ddbe86f6fc22e1d24454",
+      "source_sha256": "f5be767ee2270bd422fa413bf597c920efa61fd47815ddbe86f6fc22e1d24454",
+      "category": "执行与保全",
+      "markdown": "执行与保全/诉中证据保全申请书.md"
+    },
+    {
+      "path": "执行与保全/诉中财产保全申请书.docx",
+      "source": "执行与保全/诉中财产保全申请书.docx",
+      "sha256": "6a49150f1fcfd113001c961f228ed22fbe3c1df5d8864c56db5041692e29b29f",
+      "source_sha256": "6a49150f1fcfd113001c961f228ed22fbe3c1df5d8864c56db5041692e29b29f",
+      "category": "执行与保全",
+      "markdown": "执行与保全/诉中财产保全申请书.md"
+    },
+    {
+      "path": "执行与保全/诉前证据保全申请书.docx",
+      "source": "执行与保全/诉前证据保全申请书.docx",
+      "sha256": "95cf33e4109cac563b40d4256e6f3289e60ee47a62e68638f8193466314eb228",
+      "source_sha256": "95cf33e4109cac563b40d4256e6f3289e60ee47a62e68638f8193466314eb228",
+      "category": "执行与保全",
+      "markdown": "执行与保全/诉前证据保全申请书.md"
+    },
+    {
+      "path": "执行与保全/诉前财产保全申请书.docx",
+      "source": "执行与保全/诉前财产保全申请书.docx",
+      "sha256": "8d9606e2e76e959d2d5386852ae39e43b2f703942fbc7dcdf8afd3258ad13b2d",
+      "source_sha256": "8d9606e2e76e959d2d5386852ae39e43b2f703942fbc7dcdf8afd3258ad13b2d",
+      "category": "执行与保全",
+      "markdown": "执行与保全/诉前财产保全申请书.md"
+    },
+    {
+      "path": "民事诉讼/人身损害赔偿清单.docx",
+      "source": "民事诉讼/人身损害赔偿清单.docx",
+      "sha256": "769f26761910e08cad3f366728673ca71ba7945aea003ae72ad06610e5e63223",
+      "source_sha256": "769f26761910e08cad3f366728673ca71ba7945aea003ae72ad06610e5e63223",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/人身损害赔偿清单.md"
+    },
+    {
+      "path": "民事诉讼/变更申请执行人申请书.docx",
+      "source": "民事诉讼/变更申请执行人申请书.docx",
+      "sha256": "7848a723bad022cbf643516f433d40ad4c5ecba1882e4bbe72179ec11a66d4ac",
+      "source_sha256": "7848a723bad022cbf643516f433d40ad4c5ecba1882e4bbe72179ec11a66d4ac",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/变更申请执行人申请书.md"
+    },
+    {
+      "path": "民事诉讼/恢复执行申请书.docx",
+      "source": "民事诉讼/恢复执行申请书.docx",
+      "sha256": "d4d8081ca67bf9a4b67392735987bc53c48c87e783aca3600e7fa1f877c8e08a",
+      "source_sha256": "d4d8081ca67bf9a4b67392735987bc53c48c87e783aca3600e7fa1f877c8e08a",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/恢复执行申请书.md"
+    },
+    {
+      "path": "民事诉讼/撤诉申请书.docx",
+      "source": "民事诉讼/撤诉申请书.docx",
+      "sha256": "a64d50d1d69718a80c6217430ac0b9811942ccd80eefb8807932093b9c7f9d2e",
+      "source_sha256": "a64d50d1d69718a80c6217430ac0b9811942ccd80eefb8807932093b9c7f9d2e",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/撤诉申请书.md"
+    },
+    {
+      "path": "民事诉讼/机动车交通事故责任纠纷起诉状（要素式）.docx",
+      "source": "民事诉讼/机动车交通事故责任纠纷起诉状（要素式）.docx",
+      "sha256": "3d56684176b8be25427267ae86a703dcbdac7ba91edeefff462779f54e767a74",
+      "source_sha256": "3d56684176b8be25427267ae86a703dcbdac7ba91edeefff462779f54e767a74",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/机动车交通事故责任纠纷起诉状（要素式）.md"
+    },
+    {
+      "path": "民事诉讼/民事上诉状.docx",
+      "source": "民事诉讼/民事上诉状.docx",
+      "sha256": "d0a14a9ee0c25b6c22b2564bdbf99a31abeacfac30ec5281a5b56cc9520d178d",
+      "source_sha256": "d0a14a9ee0c25b6c22b2564bdbf99a31abeacfac30ec5281a5b56cc9520d178d",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事上诉状.md"
+    },
+    {
+      "path": "民事诉讼/民事代理词（一审）.docx",
+      "source": "民事诉讼/民事代理词（一审）.docx",
+      "sha256": "ab76a0953bc94069a4bf0ae096b3bc4969b81d9ff2fcbdf0dedbf6c98e5cd9bd",
+      "source_sha256": "ab76a0953bc94069a4bf0ae096b3bc4969b81d9ff2fcbdf0dedbf6c98e5cd9bd",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事代理词（一审）.md"
+    },
+    {
+      "path": "民事诉讼/民事代理词（二审）.docx",
+      "source": "民事诉讼/民事代理词（二审）.docx",
+      "sha256": "8e883d43e7c17504746ffe7784bf42ef6366e8219b609f45b145a9c3e6bd37ce",
+      "source_sha256": "8e883d43e7c17504746ffe7784bf42ef6366e8219b609f45b145a9c3e6bd37ce",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事代理词（二审）.md"
+    },
+    {
+      "path": "民事诉讼/民事再审申请书.docx",
+      "source": "民事诉讼/民事再审申请书.docx",
+      "sha256": "977ec096eab5562c1c81acdef8b0180089ef6f7e379b5f0c5d47cafa45894a19",
+      "source_sha256": "977ec096eab5562c1c81acdef8b0180089ef6f7e379b5f0c5d47cafa45894a19",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事再审申请书.md"
+    },
+    {
+      "path": "民事诉讼/民事反诉状.docx",
+      "source": "民事诉讼/民事反诉状.docx",
+      "sha256": "e0067c928c899fe95d9ad289a8e960df13f851f65f9efb9ddd07c35acd8bede1",
+      "source_sha256": "e0067c928c899fe95d9ad289a8e960df13f851f65f9efb9ddd07c35acd8bede1",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事反诉状.md"
+    },
+    {
+      "path": "民事诉讼/民事答辩状.docx",
+      "source": "民事诉讼/民事答辩状.docx",
+      "sha256": "321252294234f7981cc213d476bbc19b687cc51a0226dbeb8cc20dac90b37007",
+      "source_sha256": "321252294234f7981cc213d476bbc19b687cc51a0226dbeb8cc20dac90b37007",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事答辩状.md"
+    },
+    {
+      "path": "民事诉讼/民事答辩状（二审）.docx",
+      "source": "民事诉讼/民事答辩状（二审）.docx",
+      "sha256": "3d133d82966b4c2a72d5c231b29d4b8d5a52198355803f4ac449437a58ba0666",
+      "source_sha256": "3d133d82966b4c2a72d5c231b29d4b8d5a52198355803f4ac449437a58ba0666",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事答辩状（二审）.md"
+    },
+    {
+      "path": "民事诉讼/民事答辩状（要素式）.docx",
+      "source": "民事诉讼/民事答辩状（要素式）.docx",
+      "sha256": "88e5871a3ffa168a44addd51e31b7019311e755232a28036d2dc45106176199b",
+      "source_sha256": "88e5871a3ffa168a44addd51e31b7019311e755232a28036d2dc45106176199b",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事答辩状（要素式）.md"
+    },
+    {
+      "path": "民事诉讼/民事起诉状.docx",
+      "source": "民事诉讼/民事起诉状.docx",
+      "sha256": "8a4e85518d535df9af93a3fdc945a16ada008a0107d762d89419ad348301bf7c",
+      "source_sha256": "8a4e85518d535df9af93a3fdc945a16ada008a0107d762d89419ad348301bf7c",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民事起诉状.md"
+    },
+    {
+      "path": "民事诉讼/民间借贷纠纷起诉状（要素式）.docx",
+      "source": "民事诉讼/民间借贷纠纷起诉状（要素式）.docx",
+      "sha256": "340e58fcc319a08117866de30c03b9770fb108c13c2b9a09588f353ab73cce1c",
+      "source_sha256": "340e58fcc319a08117866de30c03b9770fb108c13c2b9a09588f353ab73cce1c",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/民间借贷纠纷起诉状（要素式）.md"
+    },
+    {
+      "path": "民事诉讼/破产债权申报书.docx",
+      "source": "民事诉讼/破产债权申报书.docx",
+      "sha256": "b908a1b19d608a5ad55618f33b42f065198cc2431d3232fd8e8f345da78739f2",
+      "source_sha256": "b908a1b19d608a5ad55618f33b42f065198cc2431d3232fd8e8f345da78739f2",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/破产债权申报书.md"
+    },
+    {
+      "path": "民事诉讼/离婚纠纷起诉状（要素式）.docx",
+      "source": "民事诉讼/离婚纠纷起诉状（要素式）.docx",
+      "sha256": "eba89abf6df26e99f9644417403ed42632f244315f10c6ddd2edd5236d4e44b1",
+      "source_sha256": "eba89abf6df26e99f9644417403ed42632f244315f10c6ddd2edd5236d4e44b1",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/离婚纠纷起诉状（要素式）.md"
+    },
+    {
+      "path": "民事诉讼/证据清单.docx",
+      "source": "民事诉讼/证据清单.docx",
+      "sha256": "47ed7947aa390fbfad82db82210e568a83f188c12da213bb07cfc03af78c18fd",
+      "source_sha256": "47ed7947aa390fbfad82db82210e568a83f188c12da213bb07cfc03af78c18fd",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/证据清单.md"
+    },
+    {
+      "path": "民事诉讼/证据目录.docx",
+      "source": "民事诉讼/证据目录.docx",
+      "sha256": "915c3f0d244008785e5682842528292f5bf46993fcf08d6c2ef386f2f7b75c33",
+      "source_sha256": "915c3f0d244008785e5682842528292f5bf46993fcf08d6c2ef386f2f7b75c33",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/证据目录.md"
+    },
+    {
+      "path": "民事诉讼/调查取证申请书.docx",
+      "source": "民事诉讼/调查取证申请书.docx",
+      "sha256": "0cd3bc7ae7f1ebb47715bc65dec0277e5b3d9633fcc59ce037a8082d2b0bf052",
+      "source_sha256": "0cd3bc7ae7f1ebb47715bc65dec0277e5b3d9633fcc59ce037a8082d2b0bf052",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/调查取证申请书.md"
+    },
+    {
+      "path": "民事诉讼/财产保全申请书.docx",
+      "source": "民事诉讼/财产保全申请书.docx",
+      "sha256": "89b00e4ea866a9d006bcbb0d6c313f64c1c801ed85d1183a5668fc083fe7876e",
+      "source_sha256": "89b00e4ea866a9d006bcbb0d6c313f64c1c801ed85d1183a5668fc083fe7876e",
+      "category": "民事诉讼",
+      "markdown": "民事诉讼/财产保全申请书.md"
+    },
+    {
+      "path": "法律报告/合规审查意见.docx",
+      "source": "法律报告/合规审查意见.docx",
+      "sha256": "06c45bbe47e179f5206123c45af8d2152535fa596cc6ce9b13632f264576584d",
+      "source_sha256": "06c45bbe47e179f5206123c45af8d2152535fa596cc6ce9b13632f264576584d",
+      "category": "法律报告",
+      "markdown": "法律报告/合规审查意见.md"
+    },
+    {
+      "path": "法律报告/尽职调查报告.docx",
+      "source": "法律报告/尽职调查报告.docx",
+      "sha256": "92ad0745f25f0073b309506251f6f6099e37560950f6471851f156d662bd440a",
+      "source_sha256": "92ad0745f25f0073b309506251f6f6099e37560950f6471851f156d662bd440a",
+      "category": "法律报告",
+      "markdown": "法律报告/尽职调查报告.md"
+    },
+    {
+      "path": "法律报告/律师工作报告.docx",
+      "source": "法律报告/律师工作报告.docx",
+      "sha256": "612b3aca2ec06edf50ec31b901226dbd9bf19a50c5fca160e36bdea3c6a481b7",
+      "source_sha256": "612b3aca2ec06edf50ec31b901226dbd9bf19a50c5fca160e36bdea3c6a481b7",
+      "category": "法律报告",
+      "markdown": "法律报告/律师工作报告.md"
+    },
+    {
+      "path": "法律报告/案件分析报告.docx",
+      "source": "法律报告/案件分析报告.docx",
+      "sha256": "804d5c7eeec10203ef982fbf769b5bab2554c0ae1184843c8b20f0264b5371ef",
+      "source_sha256": "804d5c7eeec10203ef982fbf769b5bab2554c0ae1184843c8b20f0264b5371ef",
+      "category": "法律报告",
+      "markdown": "法律报告/案件分析报告.md"
+    },
+    {
+      "path": "法律报告/民事法律意见书.docx",
+      "source": "法律报告/民事法律意见书.docx",
+      "sha256": "7ba58360f2dd909fcc25c16f8978f2a763504fcc6c78a273647269bbd382266a",
+      "source_sha256": "7ba58360f2dd909fcc25c16f8978f2a763504fcc6c78a273647269bbd382266a",
+      "category": "法律报告",
+      "markdown": "法律报告/民事法律意见书.md"
+    },
+    {
+      "path": "法律报告/法律意见书.docx",
+      "source": "法律报告/法律意见书.docx",
+      "sha256": "472d865b67617c9b82e63de88a2b8ebb3aeb85b5baba4d40b929373a4bfc6f1f",
+      "source_sha256": "472d865b67617c9b82e63de88a2b8ebb3aeb85b5baba4d40b929373a4bfc6f1f",
+      "category": "法律报告",
+      "markdown": "法律报告/法律意见书.md"
+    },
+    {
+      "path": "法律报告/法律风险评估报告.docx",
+      "source": "法律报告/法律风险评估报告.docx",
+      "sha256": "dd7a8a3305073c5dc4728ef42aed8bd8e00ea9b2e7c99ef55caf569674c22a7c",
+      "source_sha256": "dd7a8a3305073c5dc4728ef42aed8bd8e00ea9b2e7c99ef55caf569674c22a7c",
+      "category": "法律报告",
+      "markdown": "法律报告/法律风险评估报告.md"
+    },
+    {
+      "path": "法律报告/非诉法律意见书.docx",
+      "source": "法律报告/非诉法律意见书.docx",
+      "sha256": "529fd09a44d48480171e3ee69c4b24184d8cb8d8259e4fdbf235b5db5bb0e9d7",
+      "source_sha256": "529fd09a44d48480171e3ee69c4b24184d8cb8d8259e4fdbf235b5db5bb0e9d7",
+      "category": "法律报告",
+      "markdown": "法律报告/非诉法律意见书.md"
+    },
+    {
+      "path": "特殊程序/公示催告申请书.docx",
+      "source": "特殊程序/公示催告申请书.docx",
+      "sha256": "bc328fef1149233f8707eb3a651382e29236b92ad9f92fd3a41ab8103fa8dc28",
+      "source_sha256": "bc328fef1149233f8707eb3a651382e29236b92ad9f92fd3a41ab8103fa8dc28",
+      "category": "特殊程序",
+      "markdown": "特殊程序/公示催告申请书.md"
+    },
+    {
+      "path": "特殊程序/司法确认调解协议申请书.docx",
+      "source": "特殊程序/司法确认调解协议申请书.docx",
+      "sha256": "9d3e592fd226e90eef1539d64aeed85c2e1201827b8fbc2f1cd6a009868d5540",
+      "source_sha256": "9d3e592fd226e90eef1539d64aeed85c2e1201827b8fbc2f1cd6a009868d5540",
+      "category": "特殊程序",
+      "markdown": "特殊程序/司法确认调解协议申请书.md"
+    },
+    {
+      "path": "特殊程序/实现担保物权申请书.docx",
+      "source": "特殊程序/实现担保物权申请书.docx",
+      "sha256": "4a2daac5e71eb875200670c6b46d4b51f09c3b7124ae67663eb11f18f56169f0",
+      "source_sha256": "4a2daac5e71eb875200670c6b46d4b51f09c3b7124ae67663eb11f18f56169f0",
+      "category": "特殊程序",
+      "markdown": "特殊程序/实现担保物权申请书.md"
+    },
+    {
+      "path": "特殊程序/宣告失踪申请书.docx",
+      "source": "特殊程序/宣告失踪申请书.docx",
+      "sha256": "7e846ca9112e4125bed2644af449f9baad3a0778346745022bfd564946f3793b",
+      "source_sha256": "7e846ca9112e4125bed2644af449f9baad3a0778346745022bfd564946f3793b",
+      "category": "特殊程序",
+      "markdown": "特殊程序/宣告失踪申请书.md"
+    },
+    {
+      "path": "特殊程序/支付令申请书.docx",
+      "source": "特殊程序/支付令申请书.docx",
+      "sha256": "fa02699f5c9867e5c3d3a5d0262c9f9b3d2dd1df26f702ce57cd6b63a1db0120",
+      "source_sha256": "fa02699f5c9867e5c3d3a5d0262c9f9b3d2dd1df26f702ce57cd6b63a1db0120",
+      "category": "特殊程序",
+      "markdown": "特殊程序/支付令申请书.md"
+    },
+    {
+      "path": "程序申请/司法鉴定申请书.docx",
+      "source": "程序申请/司法鉴定申请书.docx",
+      "sha256": "6c49a92ed4c31fafdfbe90aa0f33231d121b5abab8a248563f0956668aade120",
+      "source_sha256": "6c49a92ed4c31fafdfbe90aa0f33231d121b5abab8a248563f0956668aade120",
+      "category": "程序申请",
+      "markdown": "程序申请/司法鉴定申请书.md"
+    },
+    {
+      "path": "程序申请/回避申请书.docx",
+      "source": "程序申请/回避申请书.docx",
+      "sha256": "31a644e7b3495c9dd7eb6b29e000cbf2fe7d76040064be47443f95e6d6657bd7",
+      "source_sha256": "31a644e7b3495c9dd7eb6b29e000cbf2fe7d76040064be47443f95e6d6657bd7",
+      "category": "程序申请",
+      "markdown": "程序申请/回避申请书.md"
+    },
+    {
+      "path": "程序申请/延期举证申请书.docx",
+      "source": "程序申请/延期举证申请书.docx",
+      "sha256": "fb57a4bfedd0a013ec95f2c54c16f41a4969aabaebe3e2943554955e34311cb5",
+      "source_sha256": "fb57a4bfedd0a013ec95f2c54c16f41a4969aabaebe3e2943554955e34311cb5",
+      "category": "程序申请",
+      "markdown": "程序申请/延期举证申请书.md"
+    },
+    {
+      "path": "程序申请/查阅（复制）卷宗申请书.docx",
+      "source": "程序申请/查阅（复制）卷宗申请书.docx",
+      "sha256": "a128fe5d4ea4a6c89eb36c956e11a2c4579b2b4246c8302dde4b8aeed081a1c2",
+      "source_sha256": "a128fe5d4ea4a6c89eb36c956e11a2c4579b2b4246c8302dde4b8aeed081a1c2",
+      "category": "程序申请",
+      "markdown": "程序申请/查阅（复制）卷宗申请书.md"
+    },
+    {
+      "path": "程序申请/检察监督申请书.docx",
+      "source": "程序申请/检察监督申请书.docx",
+      "sha256": "53a93f6577036c9bc14c53b0296dcf39b6396459d5d51a925cb57e068b9a9ce2",
+      "source_sha256": "53a93f6577036c9bc14c53b0296dcf39b6396459d5d51a925cb57e068b9a9ce2",
+      "category": "程序申请",
+      "markdown": "程序申请/检察监督申请书.md"
+    },
+    {
+      "path": "程序申请/管辖权异议申请书.docx",
+      "source": "程序申请/管辖权异议申请书.docx",
+      "sha256": "7b3f1c2d1e16f3e99f4e6a1c4f4e2544eb887acc65af9e8a55330ba998c73d7f",
+      "source_sha256": "7b3f1c2d1e16f3e99f4e6a1c4f4e2544eb887acc65af9e8a55330ba998c73d7f",
+      "category": "程序申请",
+      "markdown": "程序申请/管辖权异议申请书.md"
+    },
+    {
+      "path": "程序申请/缓交（减交、免交）诉讼费申请书.docx",
+      "source": "程序申请/缓交（减交、免交）诉讼费申请书.docx",
+      "sha256": "f311bf171c2f1599154880c944e3df2d0d4f8923a031cf23c5991afc01da4a46",
+      "source_sha256": "f311bf171c2f1599154880c944e3df2d0d4f8923a031cf23c5991afc01da4a46",
+      "category": "程序申请",
+      "markdown": "程序申请/缓交（减交、免交）诉讼费申请书.md"
+    },
+    {
+      "path": "程序申请/证人出庭作证申请书.docx",
+      "source": "程序申请/证人出庭作证申请书.docx",
+      "sha256": "9fcc76d1f2b9cfced3d8258d6c64b0454ee54c318c10b90be0ee59f645ec5463",
+      "source_sha256": "9fcc76d1f2b9cfced3d8258d6c64b0454ee54c318c10b90be0ee59f645ec5463",
+      "category": "程序申请",
+      "markdown": "程序申请/证人出庭作证申请书.md"
+    },
+    {
+      "path": "行政诉讼/行政上诉状.docx",
+      "source": "行政诉讼/行政上诉状.docx",
+      "sha256": "b004125c575c5f7f2b3013a2024ceb49b2331eb386fd665c4165a420252dc52e",
+      "source_sha256": "b004125c575c5f7f2b3013a2024ceb49b2331eb386fd665c4165a420252dc52e",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政上诉状.md"
+    },
+    {
+      "path": "行政诉讼/行政复议申请书.docx",
+      "source": "行政诉讼/行政复议申请书.docx",
+      "sha256": "521d482300f59bae2282085e20e3ccb33550233b242186eb9e58f526e62779d0",
+      "source_sha256": "521d482300f59bae2282085e20e3ccb33550233b242186eb9e58f526e62779d0",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政复议申请书.md"
+    },
+    {
+      "path": "行政诉讼/行政答辩状.docx",
+      "source": "行政诉讼/行政答辩状.docx",
+      "sha256": "caa1361ef5099eb99491d2500a442db6dedfa7db69d572be04eb736b0cc72136",
+      "source_sha256": "caa1361ef5099eb99491d2500a442db6dedfa7db69d572be04eb736b0cc72136",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政答辩状.md"
+    },
+    {
+      "path": "行政诉讼/行政起诉状.docx",
+      "source": "行政诉讼/行政起诉状.docx",
+      "sha256": "8bd7a39a232407d6f99c2eeb2bcf38bd62509ac830c5a81692a4fd9687d90af9",
+      "source_sha256": "8bd7a39a232407d6f99c2eeb2bcf38bd62509ac830c5a81692a4fd9687d90af9",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政起诉状.md"
+    },
+    {
+      "path": "行政诉讼/行政起诉状（要素式）.docx",
+      "source": "行政诉讼/行政起诉状（要素式）.docx",
+      "sha256": "7a02b6b4e88c4112b2e65c9c8d34d5522cd48a955ddb0823e9cdeb539a1ad548",
+      "source_sha256": "7a02b6b4e88c4112b2e65c9c8d34d5522cd48a955ddb0823e9cdeb539a1ad548",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政起诉状（要素式）.md"
+    }
+  ],
+  "legacy_templates": []
+}

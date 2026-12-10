@@ -37,6 +37,7 @@
 
 | 部分 | 选择器 | 说明 |
 |---|---|---|
+| 页面模式 | `<html record-page-mode>` | `lesion-map`：保留图卡且至少一个有效 `.pin`；`no-lesion`：删除整个 `.figure-card`，`.split` 同时加 `split--single`。不得声明 `no-lesion` 却保留空图卡 |
 | 性别 | `.figure-card[data-sex]` | `male` / `female`，必须与患者性别一致；图片按性别+主题四选一显示，其余隐藏 |
 | 图片 | `.bmap--male/.bmap--female` × `.bmap--light/.bmap--dark` | 模板已内联四张（男性 380×998、女性 380×1021），不要改尺寸比例 |
 | 针点 | `.pin` | 内联 `--x` / `--y` 百分比（相对图片框），取器官中心；点用 `--accent` 实心 |
@@ -75,7 +76,7 @@ python3 "<技能目录>/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全
 
 - 图：`.bmap` 的 `src` 是内联 `data:image/png`，按 `data-sex` × 主题四选一。
 - 名称与计数按 1.1 节口径：气泡 `.pin-lb` 贴在图上，图下不放任何文字。
-- 非胸部病例：删除整个 `.figure-card`，把 `.split` 的 `grid-template-columns` 改成 `minmax(0,1fr)`（模板没有 `split--single` 这个类）。
+- 非胸部/无定位病灶病例：删除整个 `.figure-card`，给 `.split` 增加 `split--single`；两份模板均提供 `.split--single{grid-template-columns:minmax(0,1fr)}`，不要只改类名而漏了样式。`<html>` 同时声明 `record-page-mode="no-lesion"`。
 
 ### 2.2 风险卡 `.risk`（3 张）
 
@@ -133,6 +134,7 @@ python3 "<技能目录>/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全
 - 筛选 `#tlFilter`：`.fchip` 的 `data-t` 只能是 `all/诊疗/影像/检验/用药/病理`，计数用 `<span class="c">(N)</span>`，与行数一致。
 - 行 `.tl-row`：按时间倒序；当前事件加 `cur`（实心节点）；连续同一天的第二条起加 `same`（隐藏重复日期）。
 - `data-t` 决定筛选命中，必须与标题旁 `.tag` 的类型一致。
+- 时间轴只放有明确原文依据的实际事件。“按常规送病理”“术后通常会用药”“应已复查”等常规流程或推测不能补成该患者的病理、用药、检验事件；报告未提供时写入 `missing_items`，也不能借用手术/出院日期作为缺失事件日期。
 
 ## 4 · 指标趋势 `#view-trend`
 

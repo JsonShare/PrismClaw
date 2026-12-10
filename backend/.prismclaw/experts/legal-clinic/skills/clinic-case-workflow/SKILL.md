@@ -17,6 +17,8 @@ category: 法律诊所
 按目标、受众、事实结构起草法律文书，并批量填写法院格式化文书与申请表格。
 → `skills/legal-clinic-playbook/references/commands/draft.md`
 
+中国法文书先查 `~/.prismclaw/assets/experts/legal-clinic/references/templates/index.md`：含民事诉讼、执行与保全、个人债务、婚姻家庭等模板；按索引读取本包正文。境外诊所流程示例不得替代中国法模板。
+
 **法律研究备忘录 Memo**
 Issues + Brief Answers + Discussion + Conclusion 结构 memo。
 → `skills/legal-clinic-playbook/references/commands/memo.md`

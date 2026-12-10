@@ -80,7 +80,6 @@ class IterationBoundary(BaseModel):
 
 class Done(BaseModel):
     type: Literal["done"] = "done"
-    final_message: str
     assistant_message_id: str | None = None
     usage: dict[str, int] = Field(default_factory=dict)
 
@@ -89,6 +88,7 @@ class ErrorEvent(BaseModel):
     type: Literal["error"] = "error"
     error_code: str
     message: str
+    review_decision_id: str | None = None
 
 
 class ToolClarifyRequest(BaseModel):
@@ -149,6 +149,19 @@ class SubagentProgressBatch(BaseModel):
     items: list[SubagentProgressItem] = Field(default_factory=list)
 
 
+class ExpertRecommendGateEvent(BaseModel):
+    type: Literal["expert_recommend_gate"] = "expert_recommend_gate"
+    session_id: str
+    message_entry_id: str
+    text: str                          # 门控消息的原文，随事件下发，消除对 sync 投影的竞态依赖
+    # 首轮请求的原始附件 wire 数据：门控在附件路由之前 early-return，重发时前端
+    # 必须原样回传，否则门控重发会静默丢掉用户上传的图片/文件。
+    attachments: list[dict] = Field(default_factory=list)
+    candidates: list[dict]
+    client_message_id: str | None = None
+    timeout_s: int = 30
+
+
 AgentEvent = (
     TextChunk
     | ReasoningChunk
@@ -159,5 +172,6 @@ AgentEvent = (
     | Done
     | ErrorEvent
     | ToolClarifyRequest
+    | ExpertRecommendGateEvent
     | SubagentProgressBatch
 )

@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
 from itertools import count
 from typing import Any
 
@@ -27,20 +26,20 @@ from .model import (
 from .theme import PrintTheme
 
 Command = dict[str, Any]
-_HEADING_STYLES = ("Heading1", "Heading2", "Heading3")
+_HEADING_STYLES = ("Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6")
 _CELL_FONT_SIZE = "10.5pt"
+_DISCUSSION_CELL_FONT_SIZE = "8pt"
+_DISCUSSION_COL_WIDTHS = (1440, 2700, 2700, 2160)  # 16% / 30% / 30% / 24%，总计 9000 twips。
+_DISCUSSION_NOTE_ROW_HEIGHT = "40pt"  # 3 个空行，合计至少 120pt。
 _CODE_FONT = "Consolas"
 _CODE_FILL = "F2F2F2"
 
 
-@dataclass(frozen=True)
-class CompiledDocument:
-    commands: tuple[Command, ...]
-    degraded: tuple[str, ...]
+CompiledDocument = tuple[Command, ...]
 
 
-def _run_props(run: Run) -> dict[str, Any]:
-    props: dict[str, Any] = {"text": run.text}
+def _format_props(run: Run) -> dict[str, Any]:
+    props: dict[str, Any] = {}
     if "bold" in run.marks:
         props["bold"] = "true"
     if "italic" in run.marks:
@@ -56,7 +55,12 @@ def _run_props(run: Run) -> dict[str, Any]:
     return props
 
 
+def _run_props(run: Run) -> dict[str, Any]:
+    return {"text": run.text, **_format_props(run)}
+
+
 def _append_inline(commands: list[Command], path: str, paragraph: Paragraph) -> None:
+    hyperlink_index = 0
     for part in paragraph.parts:
         if isinstance(part, Break):
             commands.append({
@@ -64,11 +68,18 @@ def _append_inline(commands: list[Command], path: str, paragraph: Paragraph) -> 
                 "props": {"text": "\v"},
             })
         elif part.href:
-            props = _run_props(part)
-            props.update(url=part.href)
+            hyperlink_index += 1
             commands.append({
-                "command": "add", "parent": path, "type": "hyperlink", "props": props,
+                "command": "add", "parent": path, "type": "hyperlink",
+                "props": {"text": part.text, "url": part.href},
             })
+            format_props = _format_props(part)
+            if format_props:
+                commands.append({
+                    "command": "set",
+                    "path": f"{path}/hyperlink[{hyperlink_index}]/r[1]",
+                    "props": format_props,
+                })
         else:
             commands.append({
                 "command": "add", "parent": path, "type": "run", "props": _run_props(part),
@@ -81,13 +92,18 @@ def _paragraph_props(
     *,
     in_table: bool = False,
     in_list: bool = False,
+    compact: bool = False,
 ) -> dict[str, Any]:
     style_map = {
         "heading1": "Heading1",
         "heading2": "Heading2",
         "heading3": "Heading3",
+        "heading4": "Heading4",
+        "heading5": "Heading5",
+        "heading6": "Heading6",
         "code": "CodeBlock",
         "quote": "Quote",
+        "discussion_compact": "DiscussionCompact",
         "body": "Normal",
     }
     props: dict[str, Any] = {"style": style_map[paragraph.style]}
@@ -97,7 +113,7 @@ def _paragraph_props(
         props.update(
             font=th.font_name,
             **{"font.ea": th.cjk_font_name},
-            size=_CELL_FONT_SIZE,
+            size=_DISCUSSION_CELL_FONT_SIZE if compact else _CELL_FONT_SIZE,
             lineSpacing="1x",
             spaceBefore="0pt",
             spaceAfter="0pt",
@@ -120,12 +136,15 @@ def _write_paragraph(
     *,
     in_table: bool = False,
     in_list: bool = False,
+    compact: bool = False,
+    keep_next: bool = False,
 ) -> None:
-    commands.append({
-        "command": "set",
-        "path": path,
-        "props": _paragraph_props(paragraph, th, in_table=in_table, in_list=in_list),
-    })
+    props = _paragraph_props(
+        paragraph, th, in_table=in_table, in_list=in_list, compact=compact,
+    )
+    if keep_next:
+        props["keepNext"] = "true"
+    commands.append({"command": "set", "path": path, "props": props})
     _append_inline(commands, path, paragraph)
 
 
@@ -176,6 +195,27 @@ def _write_list_item(
     return p_index
 
 
+def _numbering_templates(th: PrintTheme) -> list[Command]:
+    commands: list[Command] = []
+    for abstract_id, fmt in ((0, "chineseLegalSimplified"), (1, "bullet")):
+        props: dict[str, Any] = {
+            "id": abstract_id,
+            "type": "hybridMultilevel",
+        }
+        for level in range(9):
+            marker = f"%{level + 1}、" if fmt == "chineseLegalSimplified" and level == 0 else None
+            props.update({
+                f"level{level}.format": fmt,
+                f"level{level}.text": marker or ("•" if fmt == "bullet" else f"%{level + 1}."),
+                f"level{level}.indent": th.list_indent + level * th.list_level_indent,
+                f"level{level}.hanging": th.list_hanging,
+            })
+        commands.append({
+            "command": "add", "parent": "/numbering", "type": "abstractNum", "props": props,
+        })
+    return commands
+
+
 def _write_list(
     commands: list[Command],
     block: ListBlock,
@@ -187,21 +227,10 @@ def _write_list(
 ) -> int:
     num_id = next(num_ids)
     if not block.task:
-        fmt = "bullet" if not block.ordered else "chineseLegalSimplified"
-        text = "%1、" if block.ordered else "•"
-        props: dict[str, Any] = {
-            "id": num_id,
-            "format": fmt,
-            "text": text,
-            "type": "hybridMultilevel",
-            "indent": th.list_indent,
-            "hanging": th.list_hanging,
-        }
+        abstract_id = 1 if not block.ordered else 0
+        props: dict[str, Any] = {"id": num_id, "abstractNumId": abstract_id}
         if block.ordered:
-            if level == 0:
-                props["start"] = block.start
-            else:
-                props[f"startOverride.{level}"] = block.start
+            props[f"startOverride.{level}"] = block.start
         commands.append({"command": "add", "parent": "/numbering", "type": "num", "props": props})
     else:
         num_id = 0
@@ -219,6 +248,8 @@ def _write_cell(
     path: str,
     row_index: int,
     th: PrintTheme,
+    *,
+    compact: bool = False,
 ) -> None:
     fill = (
         th.table_header_fill if cell.header
@@ -227,13 +258,13 @@ def _write_cell(
     )
     commands.append({"command": "set", "path": path, "props": {"fill": fill}})
     first, *rest = cell.paragraphs
-    _write_paragraph(commands, f"{path}/p[1]", first, th, in_table=True)
+    _write_paragraph(commands, f"{path}/p[1]", first, th, in_table=True, compact=compact)
     for p_index, paragraph in enumerate(rest, 2):
         commands.append({
             "command": "add",
             "parent": path,
             "type": "paragraph",
-            "props": _paragraph_props(paragraph, th, in_table=True),
+            "props": _paragraph_props(paragraph, th, in_table=True, compact=compact),
         })
         _append_inline(commands, f"{path}/p[{p_index}]", paragraph)
 
@@ -241,27 +272,48 @@ def _write_cell(
 def _write_table(commands: list[Command], table: Table, table_index: int, th: PrintTheme) -> None:
     table_path = f"/body/tbl[{table_index}]"
     cols = len(table.rows[0].cells)
+    candidate_layout = table.layout == "discussion_candidates"
+    notes_layout = table.layout == "discussion_notes"
+    add_props: dict[str, Any] = {
+        "rows": len(table.rows), "cols": cols, "width": "100%", "layout": "fixed",
+    }
+    if candidate_layout:
+        if cols != 4:
+            raise ValueError("discussion_candidates layout requires exactly four columns")
+        add_props["colWidths"] = ",".join(str(width) for width in _DISCUSSION_COL_WIDTHS)
     commands.append({
-        "command": "add",
-        "parent": "/body",
-        "type": "table",
-        "props": {"rows": len(table.rows), "cols": cols, "width": "100%", "layout": "fixed"},
+        "command": "add", "parent": "/body", "type": "table", "props": add_props,
     })
-    commands.append({
-        "command": "set",
-        "path": table_path,
-        "props": {
-            "style": th.table_style,
-            "border.all": th.table_border,
-            "padding": th.table_padding,
-        },
-    })
+    table_props: dict[str, Any] = {
+        "style": th.table_style,
+        "border.all": th.table_border,
+        "padding": 60 if candidate_layout else th.table_padding,
+    }
+    commands.append({"command": "set", "path": table_path, "props": table_props})
     for row_index, row in enumerate(table.rows, 1):
         row_path = f"{table_path}/tr[{row_index}]"
-        if any(cell.header for cell in row.cells):
-            commands.append({"command": "set", "path": row_path, "props": {"header": "true"}})
+        row_props: dict[str, Any] = {}
+        header_row = any(cell.header for cell in row.cells)
+        if header_row:
+            row_props["header"] = "true"
+        if candidate_layout or notes_layout:
+            row_props["cantSplit"] = "true"
+        if notes_layout:
+            row_props["height"] = _DISCUSSION_NOTE_ROW_HEIGHT
+        if row_props:
+            commands.append({"command": "set", "path": row_path, "props": row_props})
         for cell_index, cell in enumerate(row.cells, 1):
-            _write_cell(commands, cell, f"{row_path}/tc[{cell_index}]", row_index, th)
+            cell_path = f"{row_path}/tc[{cell_index}]"
+            _write_cell(
+                commands, cell, cell_path, row_index, th, compact=candidate_layout,
+            )
+            if candidate_layout and header_row:
+                for p_index in range(1, len(cell.paragraphs) + 1):
+                    commands.append({
+                        "command": "set",
+                        "path": f"{cell_path}/p[{p_index}]",
+                        "props": {"keepNext": "true"},
+                    })
 
 
 def _styles_and_page(th: PrintTheme) -> list[Command]:
@@ -292,6 +344,15 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
             "parent": "/styles",
             "type": "style",
             "props": {"id": "Quote", "name": "quote", "type": "paragraph", "basedOn": "Normal"},
+        },
+        {
+            "command": "add",
+            "parent": "/styles",
+            "type": "style",
+            "props": {
+                "id": "DiscussionCompact", "name": "discussion compact",
+                "type": "paragraph", "basedOn": "Normal",
+            },
         },
         *[
             {
@@ -349,11 +410,29 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
                 "color": th.text,
             },
         },
+        {
+            "command": "set",
+            "path": "/styles/DiscussionCompact",
+            "props": {
+                "font": th.font_name,
+                "font.ea": th.cjk_font_name,
+                "size": "8pt",
+                "size.cs": "8pt",
+                "lineSpacing": "1x",
+                "spaceBefore": "0pt",
+                "spaceAfter": "2pt",
+                "firstLineIndent": "0pt",
+                "firstLineChars": 0,
+            },
+        },
     ]
     for style_id, size, title in (
         ("Heading1", th.heading_size, True),
         ("Heading2", th.heading2_size, False),
         ("Heading3", th.heading3_size, False),
+        ("Heading4", th.heading3_size, False),
+        ("Heading5", th.heading3_size, False),
+        ("Heading6", th.heading3_size, False),
     ):
         font, cjk = (
             (th.title_font_name, th.title_cjk_font_name)
@@ -387,7 +466,7 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
 
 
 def compile_document(document: ExportDocument, th: PrintTheme) -> CompiledDocument:
-    commands = _styles_and_page(th)
+    commands = [*_styles_and_page(th), *_numbering_templates(th)]
     p_index = 0
     table_index = 0
     num_ids = count(1000)
@@ -413,4 +492,16 @@ def compile_document(document: ExportDocument, th: PrintTheme) -> CompiledDocume
             })
         else:  # pragma: no cover - 类型系统已穷尽 Block
             raise TypeError(f"unsupported block: {type(block).__name__}")
-    return CompiledDocument(tuple(commands), document.degraded)
+    if document.footer:
+        commands.append({
+            "command": "add",
+            "parent": "/",
+            "type": "footer",
+            "props": {
+                "type": "default",
+                "text": document.footer,
+                "size": "8pt",
+                "align": "center",
+            },
+        })
+    return tuple(commands)

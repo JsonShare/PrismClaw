@@ -171,6 +171,103 @@ def record_tool_call_observation(
             state.recent_tool_signatures = state.recent_tool_signatures[-_SIGNATURE_HISTORY_LIMIT:]
 
 
+def observe_progress_turn(
+    state: ToolLoopState,
+    *,
+    calls: list[ParsedToolCall],
+    results: list[Any] | None,
+    original_fingerprints: dict[str, str] | None = None,
+    no_progress_warn_at: int = 3,
+) -> str | None:
+    """Observe semantic progress for a whole tool batch.
+
+    This complements the legacy one-signature doom-loop check: a batch may
+    contain several calls, and changed arguments can still return the same
+    empty/stale content. Only non-error content fingerprints and verified
+    side effects count. Returns bounded Lead/member guidance at the first
+    threshold; it never mutates terminal status or freezes a broad tool class.
+    """
+    from prismclaw.engine.execution.loop._loop_helpers import compute_result_fingerprint
+
+    by_call_id = {
+        str(getattr(result, "tool_call_id", "") or ""): result
+        for result in (results or [])
+    }
+    fingerprints: list[str] = []
+    made_side_effect = False
+    for call in calls:
+        result = by_call_id.get(call.call_id)
+        if result is None:
+            continue
+        is_error = bool(getattr(result, "is_error", False))
+        if not is_error:
+            fingerprint = (original_fingerprints or {}).get(call.call_id)
+            if fingerprint is None:
+                fingerprint = compute_result_fingerprint(result)
+            if fingerprint:
+                fingerprints.append(fingerprint)
+        if is_error:
+            continue
+        if call.name in {"write", "edit"}:
+            # These built-ins return file metadata only after the mutation.
+            metadata = getattr(result, "metadata", None)
+            if isinstance(metadata, dict) and metadata.get("file_path"):
+                made_side_effect = True
+        if call.name == "present_files":
+            control = getattr(result, "runtime_control", None)
+            if control is not None and getattr(control, "declared_files", None):
+                made_side_effect = True
+        if call.name == "submit_handoff":
+            metadata = getattr(result, "metadata", None)
+            submission = metadata.get("submission") if isinstance(metadata, dict) else None
+            if isinstance(submission, dict) and submission.get("status") == "accepted":
+                made_side_effect = True
+        envelope = getattr(result, "subagent_envelope", None)
+        if envelope is not None:
+            artifact_status = str(getattr(envelope, "submission_status", "") or "")
+            if artifact_status == "accepted":
+                made_side_effect = True
+            items = list(getattr(envelope, "results", None) or [])
+            if any(
+                getattr(item, "status", "") in {"success", "break_flag"}
+                and getattr(item, "error", None) is None
+                for item in items
+            ):
+                made_side_effect = True
+        control = getattr(result, "runtime_control", None)
+        if control is not None and (
+            getattr(control, "declared_files", None)
+            or getattr(control, "evidence_files", None)
+        ):
+            made_side_effect = True
+
+    made_progress, no_progress_turns = state.note_progress(
+        fingerprints,
+        made_side_effect=made_side_effect,
+    )
+    if made_progress:
+        state.progress_guidance_turns = 0
+        return None
+    if no_progress_turns < no_progress_warn_at or state.progress_guidance_turns >= 1:
+        return None
+    state.progress_guidance_turns += 1
+    return (
+        f"<system_directive scope=\"no_progress\">\n"
+        f"已连续 {no_progress_turns} 个工具回合没有新的有效内容、真实产物、"
+        "accepted handoff 或成功成员结果。重复列目录、换近似关键词、重复读取"
+        "相同内容和寻找模板均不构成进展。\n"
+        "立即根据任务选择一条并执行：\n"
+        "1. 指出还缺哪一项具体新证据，并只做能取得该证据的新调用；\n"
+        "2. 派发一个此前未执行且能补足具体缺口的成员，写清任务和已有材料路径；\n"
+        "3. 若缺用户事实或文件，停止盲目检索并提出最少必要问题；\n"
+        "4. 若现有材料已足够或无法取得，停止扩展，交付已有结果并明确 "
+        "partial/blocked、缺失项和原因。\n"
+        "不得把内部空转过程或相同结果改写成新的结论。正常的多方向检索在取得"
+        "新内容后会自动解除该提示。\n"
+        "</system_directive>"
+    )
+
+
 def evaluate_tool_loop_policies(
     *,
     state: ToolLoopState,

@@ -2,7 +2,7 @@
 name: contract-drafting
 name_zh: 商事合同起草
 description: >
-  基于专家包内权威模板起草商事合同：买卖合同、服务合同、租赁合同、保密协议（NDA）。
+  基于专家包内模板起草商事合同与相关协议：买卖、服务、租赁、保密、借款、担保、债权转让、合伙、法律顾问等。
   触发条件：用户要求"起草买卖合同""写服务合同""租赁合同""保密协议""NDA"或提供交易要素要求形成合同草案时进入本技能。
   不适用：合同审查与红线比对（见 commercial-review-workflow / nda-review / saas-msa-review）、续约管理、风险摘要。
 category: 商事合同
@@ -14,7 +14,8 @@ category: 商事合同
 
 ## 模板索引
 
-- `references/templates/index.md` — 全部合同模板的相对路径、适用场景与字段要素概览。
+- `references/templates/index.md` — 技能本地精选的买卖、服务、租赁、NDA 4 份 legacy 模板。
+- `~/.prismclaw/assets/experts/contract-law/references/templates/index.md` — 包根完整索引，含买卖、债权转让、合伙、法律顾问、婚姻家庭等中心库模板；本地精选未覆盖时先查此索引。
 
 ## 起草约定
 
@@ -26,4 +27,4 @@ category: 商事合同
 
 ## 来源说明
 
-本技能及其模板依据中国法律文书实践独立编写，未复制任何第三方模板正文；仅借鉴版本链、引用核验等通用思想。法规条款与合同格式以现行有效版本为准。
+技能本地 legacy 模板与中心库编译模板分开维护；中心库中 `source_corpus: legal-docs-cn-master` 的模板保留 MIT 来源声明。所有模板均须按现行法和具体交易复核。

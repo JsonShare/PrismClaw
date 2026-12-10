@@ -9,13 +9,23 @@ from unittest.mock import Mock, patch
 import pytest
 
 from prismclaw.engine.document.export.auto import export_prismdoc
-from prismclaw.engine.document.export.model import UnsupportedContentError, parse_document
+from prismclaw.engine.document.export.model import Run, UnsupportedContentError, parse_document
+from prismclaw.engine.document.export.theme import get_theme
 
 
 def test_cors_exposes_degradation_header():
-    source = Path(__file__).resolve().parents[3] / "src/prismclaw/app/__init__.py"
-    text = source.read_text(encoding="utf-8")
-    assert 'expose_headers=["X-PrismDoc-Export-Degraded"]' in text
+    from fastapi.testclient import TestClient
+
+    from prismclaw.app import create_app
+
+    client = TestClient(create_app())
+    response = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+    assert response.headers["access-control-expose-headers"] == "X-PrismDoc-Export-Degraded"
+
+
+def test_unknown_theme_fails_instead_of_silently_using_light():
+    with pytest.raises(ValueError, match="unknown print theme"):
+        get_theme("neon")
 
 
 def test_unknown_node_fails_instead_of_becoming_degradation():
@@ -28,7 +38,10 @@ def test_image_has_visible_placeholder_and_single_stable_code():
         {"type": "image", "attrs": {"alt": "证据截图"}},
     ]})
     assert document.degraded == ("image",)
-    assert "证据截图" in document.blocks[0].text
+    paragraph = document.blocks[0]
+    assert "证据截图" in "".join(
+        part.text for part in paragraph.parts if isinstance(part, Run)
+    )
 
 
 def test_auto_export_logs_same_degradation_codes(tmp_path: Path, caplog: pytest.LogCaptureFixture):

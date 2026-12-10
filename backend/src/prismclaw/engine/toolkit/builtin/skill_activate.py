@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.execution.capabilities.view import SkillView
+from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 from prismclaw.engine.execution.skills.scope_activation import (
     entry_for_manifest,
     resolve_designated_in_scope,
@@ -21,6 +22,7 @@ from prismclaw.schema.content.content_types import (
     ToolSkillInvocation,
 )
 from prismclaw.schema.services.skills import (
+    SkillIdentity,
     SkillInvocation,
     SkillInvocationState,
     normalize_skill_ref,
@@ -93,9 +95,7 @@ class ActivateSkillTool:
         raw_task = args.get("task_context", "")
         task_context = raw_task.strip() if isinstance(raw_task, str) else ""
         view = context.skill_view()
-        manifest, error_code = resolve_designated_in_scope(
-            view, context.capability_catalog, skill_name
-        )
+        manifest, error_code = resolve_designated_in_scope(view, skill_name)
         if manifest is None:
             return error_result(
                 call_id,
@@ -111,11 +111,11 @@ class ActivateSkillTool:
         # 的裸技能名，不能把 owner:name 当成另一个技能。
         skill_name = manifest.name
 
-        # Idempotency: re-activating the skill that is already active must not
-        # re-inject the full SKILL.md (context bloat) — the model often retries
-        # activation when it does not immediately know what to do next.
+        identity = SkillIdentity.from_entry(resolved_entry)
         active_state = _coerce_active_skill_state(context)
-        if active_state is not None and active_state.skill_name == skill_name:
+        active_identities = set(active_state.identities) if active_state is not None else set()
+        # 仅用于“重复激活”判定；不再向父工作流累积实际调用序列。
+        if identity in active_identities:
             return text_result(
                 call_id,
                 f"技能“{skill_name}”已处于激活状态，其指令已注入——"
@@ -133,7 +133,6 @@ class ActivateSkillTool:
         try:
             build_kwargs: dict[str, Any] = {
                 "workspace_path": context.workspace_path,
-                "parent_active_state": active_state,
                 "resolved_entry": resolved_entry,
                 "skill_view": view,
             }
@@ -158,7 +157,11 @@ class ActivateSkillTool:
             task_context=task_context or plan.summary,
             source="model",
             args={"activated_via": "activate_skill"},
+            identity=identity,
         )
+        from prismclaw.engine.execution.delivery.contracts import collect_contracts
+
+        delivery_contracts = collect_contracts([resolved_entry.manifest.delivery_contract])
 
         if plan.execution_mode == "inline":
             runtime_control = RuntimeControlArtifact(
@@ -172,6 +175,7 @@ class ActivateSkillTool:
                     else None,
                     append_messages=[dict(m) for m in plan.append_messages],
                 ),
+                delivery_contracts=delivery_contracts,
             )
             message = (
                 f"技能“{plan.skill_name}”已激活。\n\n"
@@ -189,10 +193,10 @@ class ActivateSkillTool:
                     allowed_tools=list(plan.allowed_tools)
                     if plan.allowed_tools is not None
                     else None,
-                    preload_skills=list(plan.preload_skills),
                     subagent_manifest=plan.subagent_manifest,
                     append_messages=[dict(m) for m in plan.append_messages],
                 ),
+                delivery_contracts=delivery_contracts,
             )
             message = f"技能“{plan.skill_name}”正以“{plan.execution_mode}”执行模式分发。"
 
@@ -225,9 +229,14 @@ def _activation_failure_message(
             "但只有它确实属于当前专家时才能使用。"
         )
     if active_state is not None:
+        owners = sorted(
+            identity.expert_name
+            for identity in active_state.identities
+            if identity.expert_name
+        )
         lines.append(
             f"当前已激活技能：{active_state.skill_name}"
-            + (f"（专家 {active_state.expert_name}）" if active_state.expert_name else "")
+            + (f"（专家 {', '.join(owners)}）" if owners else "")
             + "。若它已包含所需工作流，直接遵循已注入指令，不要重复激活。"
         )
     return "\n".join(lines)
@@ -238,30 +247,10 @@ def _coerce_active_skill_state(
 ) -> SkillInvocationState | None:
     """Return the currently ACTIVE skill invocation state, if any.
 
-    Handles both ToolContext payload shapes:
-      * snapshot dump — ``{"active_invocation": {...}, ...}`` (see
-        ``InvokedSkillState``);
-      * discovery/runtime payload — ``{"active_runtime": {...}}``.
-    Mirrors :func:`prismclaw.engine.toolkit.registry.discovery._coerce_skill_invocation`.
     Only a standard, ``is_active`` skill invocation counts; a command
     dispatch (``invocation_context="command"``) does not lock activation.
     """
-    raw_state = context.invoked_skill_state
-    state: SkillInvocationState | None = None
-    if isinstance(raw_state, SkillInvocationState):
-        state = raw_state
-    elif isinstance(raw_state, dict):
-        for key in ("active_invocation", "active_runtime"):
-            raw = raw_state.get(key)
-            if isinstance(raw, SkillInvocationState):
-                state = raw
-                break
-            if isinstance(raw, dict):
-                try:
-                    state = SkillInvocationState.model_validate(raw)
-                    break
-                except Exception:
-                    state = None
+    state = coerce_active_invocation(context.invoked_skill_state)
     if state is None:
         return None
     if state.is_active and state.invocation_context == "skill":

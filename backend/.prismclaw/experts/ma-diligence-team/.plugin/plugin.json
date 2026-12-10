@@ -1,0 +1,161 @@
+{
+  "name": "ma-diligence-team",
+  "version": "1.0.0",
+  "description": "Independent ten-seat M&A legal diligence team covering scope, data room gaps, corporate equity, contracts, employment, IP, data, regulation, research, reporting, deal terms and closing.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "diligence-lead",
+  "teamInfo": {
+    "leadAgent": "diligence-lead",
+    "memberAgents": [
+      "corporate-counsel",
+      "ma-counsel",
+      "contract-counsel",
+      "employment-counsel",
+      "ip-counsel",
+      "privacy-counsel",
+      "regulatory-counsel",
+      "research-counsel",
+      "report-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/diligence-lead.md",
+    "./agents/corporate-counsel.md",
+    "./agents/ma-counsel.md",
+    "./agents/contract-counsel.md",
+    "./agents/employment-counsel.md",
+    "./agents/ip-counsel.md",
+    "./agents/privacy-counsel.md",
+    "./agents/regulatory-counsel.md",
+    "./agents/research-counsel.md",
+    "./agents/report-counsel.md"
+  ],
+  "skills": [
+    "./skills/diligence-orchestration",
+    "./skills/corporate-equity-review",
+    "./skills/ma-transaction-review",
+    "./skills/commercial-contract-review",
+    "./skills/employment-review",
+    "./skills/ip-review",
+    "./skills/data-compliance-review",
+    "./skills/regulatory-review",
+    "./skills/legal-authority-research",
+    "./skills/diligence-reporting"
+  ],
+  "displayName": {
+    "zh": "并购尽调专家团",
+    "en": "M&A Due Diligence Team"
+  },
+  "profession": {
+    "zh": "并购尽调专家团",
+    "en": "M&A Due Diligence Team"
+  },
+  "displayDescription": {
+    "zh": "面向股权收购、投资入股与重大交易数据室，统筹法律尽调、风险分级、交易条款及交割整改。",
+    "en": "For share acquisitions, investments and material data rooms, coordinating legal diligence, risk grading, deal terms, closing and remediation."
+  },
+  "avatar": "avatars/team.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "并购尽调",
+      "en": "M&A Diligence"
+    },
+    {
+      "zh": "红旗与交割",
+      "en": "Red Flags & Closing"
+    },
+    {
+      "zh": "交易条款",
+      "en": "Transaction Terms"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "审阅这个数据室，按文件定位列出红旗、缺失文件、矛盾信息和五级风险，并给出交易条款建议。",
+      "en": "Review this data room and produce located red flags, missing documents, inconsistencies and five-level risks with deal-term recommendations."
+    },
+    {
+      "zh": "根据已发现问题整理陈述保证、专项赔偿、托管、价款调整和交割先决条件，未知事项保留待核实。",
+      "en": "Turn the findings into representations and warranties, special indemnities, escrow, price adjustments and conditions precedent, keeping unknowns unverified."
+    },
+    {
+      "zh": "汇总交割先决条件、交割交付物、责任人和交割后整改清单；未提供的文件不得视为无风险。",
+      "en": "Consolidate conditions precedent, closing deliverables, owners and post-closing remediation; never treat missing documents as no-risk findings."
+    }
+  ],
+  "members": [
+    {
+      "id": "diligence-lead",
+      "displayName": {"zh": "尽调统筹专家", "en": "Diligence Coordination Expert"},
+      "profession": {"zh": "尽调统筹专家", "en": "Diligence Coordination Expert"},
+      "avatar": "avatars/diligence-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "corporate-counsel",
+      "displayName": {"zh": "公司股权专家", "en": "Corporate Equity Expert"},
+      "profession": {"zh": "公司股权专家", "en": "Corporate Equity Expert"},
+      "avatar": "avatars/corporate-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "ma-counsel",
+      "displayName": {"zh": "并购交易专家", "en": "M&A Transaction Expert"},
+      "profession": {"zh": "并购交易专家", "en": "M&A Transaction Expert"},
+      "avatar": "avatars/ma-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "contract-counsel",
+      "displayName": {"zh": "商事合同专家", "en": "Commercial Contracts Expert"},
+      "profession": {"zh": "商事合同专家", "en": "Commercial Contracts Expert"},
+      "avatar": "avatars/contract-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "employment-counsel",
+      "displayName": {"zh": "劳动用工专家", "en": "Employment Law Expert"},
+      "profession": {"zh": "劳动用工专家", "en": "Employment Law Expert"},
+      "avatar": "avatars/employment-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "ip-counsel",
+      "displayName": {"zh": "知识产权专家", "en": "Intellectual Property Expert"},
+      "profession": {"zh": "知识产权专家", "en": "Intellectual Property Expert"},
+      "avatar": "avatars/ip-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "privacy-counsel",
+      "displayName": {"zh": "数据合规专家", "en": "Data Compliance Expert"},
+      "profession": {"zh": "数据合规专家", "en": "Data Compliance Expert"},
+      "avatar": "avatars/privacy-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "regulatory-counsel",
+      "displayName": {"zh": "监管合规专家", "en": "Regulatory Compliance Expert"},
+      "profession": {"zh": "监管合规专家", "en": "Regulatory Compliance Expert"},
+      "avatar": "avatars/regulatory-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "research-counsel",
+      "displayName": {"zh": "法律检索专家", "en": "Legal Research Expert"},
+      "profession": {"zh": "法律检索专家", "en": "Legal Research Expert"},
+      "avatar": "avatars/research-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "report-counsel",
+      "displayName": {"zh": "尽调报告专家", "en": "Diligence Reporting Expert"},
+      "profession": {"zh": "尽调报告专家", "en": "Diligence Reporting Expert"},
+      "avatar": "avatars/report-counsel.png",
+      "role": "member"
+    }
+  ]
+}

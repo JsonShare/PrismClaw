@@ -1,35 +1,116 @@
-import type { ComposerMode } from '../types'
+import type { ComposerMode, ElementPick } from '../types'
 
 /**
- * 交接时带哪套专家 / 技能。
+ * 文书交接只选择一个目标专家及其包内技能。
  *
- * 取值来自真实专家目录（`backend/.prismclaw/experts/litigation-law`），
- * 不是交接契约里的占位名（`legal-doc-drafting` 之类在目录里不存在，
- * 传给核心会变成「选了专家但目录里没有」）。
+ * 路由依据是“用户要交付的结果”，不是文书标题里的单个关键词：
+ * - 明确的家事、劳动、合同事项进入对应领域专家；
+ * - 其他跨领域文书统一进入持有完整模板库的法律文书专家；
+ * - 只有明确属于商事争议的程序文书才进入商事争议专家。
  *
- * 技能按文书归属挑：
- *   - `litigation-drafting`（诉讼文书起草）覆盖起诉状 / 答辩状 / 上诉状 / 代理词 /
- *     执行申请 / 保全申请；
- *   - `litigation-demand-workflow`（律师函工作流）只覆盖律师函与催告函；
- *   - 法律意见书与自由起草不预设技能，交给专家的默认路径——硬塞一个不覆盖的技能，
- *     模型会照着不相关的模板写。
+ * 表中 expertId 与 skill owner 必须一致；空技能表示由专家 Agent 按任务
+ * 选择流程，不为了“路由完整”硬塞一个不相关技能。
  */
-export const LEGAL_EXPERT_ID = 'litigation-law'
+const DRAFTING_EXPERT_ID = 'legal-drafting'
+const DRAFTING_SKILL = 'legal-drafting:legal-document-drafting'
+const LITIGATION_EXPERT_ID = 'litigation-law'
+const LITIGATION_DRAFTING_SKILL = 'litigation-law:litigation-drafting'
+const EMPLOYMENT_EXPERT_ID = 'employment-law'
+const EMPLOYMENT_ARBITRATION_SKILL = 'employment-law:employment-arbitration'
+const FAMILY_EXPERT_ID = 'family-law'
+const FAMILY_AGREEMENTS_SKILL = 'family-law:family-agreements'
+const FAMILY_PROCEDURE_SKILL = 'family-law:family-dispute-procedure'
+const CIVIL_EXPERT_ID = 'civil-dispute-law'
+const CIVIL_PROCEDURE_SKILL = 'civil-dispute-law:civil-litigation-procedure'
+const CONTRACT_EXPERT_ID = 'contract-law'
+const CONTRACT_DRAFTING_SKILL = 'contract-law:contract-drafting'
 
-// 跨组件传递的技能 id 一律用 qualified id（owner:name）：`/api/skills` 返回的就是
-// 这个形态，ChatPage 的过滤、ChatInputBox 的 selected_skill_ids、正文 <|skill|...|>
-// marker、后端 resolve_designated_in_scope 都按它工作。裸名只存在于专家包内部
-// frontmatter / allowlist，传出去会被前端清单过滤成 []。
-const DEMAND_SKILL = 'litigation-law:litigation-demand-workflow'
-const DRAFTING_SKILL = 'litigation-law:litigation-drafting'
+interface DocumentRoute {
+  expertId: string
+  skillIds: readonly string[]
+}
 
-const DEMAND_DOC_TYPES = new Set(['律师函'])
+const drafting: DocumentRoute = {
+  expertId: DRAFTING_EXPERT_ID,
+  skillIds: [DRAFTING_SKILL],
+}
+
+const ROUTES: Record<string, DocumentRoute> = {
+  // 家事协议与遗嘱：由家事专家处理实体条件，而不是只套通用格式。
+  婚前财产协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_AGREEMENTS_SKILL] },
+  婚内财产协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_AGREEMENTS_SKILL] },
+  抚养权变更协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_AGREEMENTS_SKILL] },
+  自书遗嘱: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_AGREEMENTS_SKILL] },
+
+  // 劳动仲裁与解除通知属于同一劳动事项闭环。
+  劳动仲裁申请书: { expertId: EMPLOYMENT_EXPERT_ID, skillIds: [EMPLOYMENT_ARBITRATION_SKILL] },
+  解除劳动关系通知书: { expertId: EMPLOYMENT_EXPERT_ID, skillIds: [EMPLOYMENT_ARBITRATION_SKILL] },
+
+  // 借款合同和借据首先是交易文件，不是诉讼或执行文书。
+  买卖合同: { expertId: CONTRACT_EXPERT_ID, skillIds: [CONTRACT_DRAFTING_SKILL] },
+  借款合同: { expertId: CONTRACT_EXPERT_ID, skillIds: [CONTRACT_DRAFTING_SKILL] },
+  '借据（借条）': { expertId: CONTRACT_EXPERT_ID, skillIds: [CONTRACT_DRAFTING_SKILL] },
+
+  律师函: {
+    expertId: LITIGATION_EXPERT_ID,
+    skillIds: ['litigation-law:litigation-demand-workflow'],
+  },
+}
+
 const NO_SKILL_DOC_TYPES = new Set(['自由起草', '法律意见书（民事）', '法律意见书（非诉）'])
 
-export function skillIdsFor(mode: ComposerMode, docType: string | null): string[] {
-  if (mode === 'element') return [DRAFTING_SKILL]
-  if (!docType) return []
-  if (NO_SKILL_DOC_TYPES.has(docType)) return []
-  if (DEMAND_DOC_TYPES.has(docType)) return [DEMAND_SKILL]
-  return [DRAFTING_SKILL]
+const FAMILY_CASE = /离婚|婚姻|抚养|探望|继承|分家析产|遗嘱|遗赠/
+// 只列民事专家已建成的首期四类；交通事故、医疗、信用卡等特别规则不在其中。
+const CIVIL_CASE = /^民间借贷纠纷$|物权|返还原物|排除妨害|相邻|共有|消费|产品责任|财产损害赔偿/
+const EMPLOYMENT_CASE = /^劳动争议纠纷$/
+// 仅凭案由无法区分个人买卖/租赁与商事交易的，不推定为商事争议，统一走通用起草。
+const COMMERCIAL_CASE = /证券|保险|票据|船舶|海上|货运代理|环境|生态|融资租赁|建设工程|技术合同|商业秘密/
+
+/** 要素式案由决定实体归属，subType 只决定程序文书结构。 */
+function elementRoute(pick: ElementPick): DocumentRoute {
+  const { caseType, subType } = pick
+  if (FAMILY_CASE.test(caseType)) {
+    return {
+      expertId: FAMILY_EXPERT_ID,
+      skillIds: [subType === '起诉状' || subType === '答辩状'
+        ? FAMILY_PROCEDURE_SKILL
+        : FAMILY_AGREEMENTS_SKILL],
+    }
+  }
+  if (EMPLOYMENT_CASE.test(caseType)) {
+    return { expertId: EMPLOYMENT_EXPERT_ID, skillIds: [EMPLOYMENT_ARBITRATION_SKILL] }
+  }
+  if (CIVIL_CASE.test(caseType) && !COMMERCIAL_CASE.test(caseType)) {
+    return { expertId: CIVIL_EXPERT_ID, skillIds: [CIVIL_PROCEDURE_SKILL] }
+  }
+  if (COMMERCIAL_CASE.test(caseType)) {
+    return { expertId: LITIGATION_EXPERT_ID, skillIds: [LITIGATION_DRAFTING_SKILL] }
+  }
+  // 刑事、行政及尚未建设专门专家的案由由通用文书流程明确标记实体复核缺口。
+  return drafting
+}
+
+function routeFor(mode: ComposerMode, docType: string | null, element: ElementPick | null): DocumentRoute {
+  if (mode === 'element' && element) return elementRoute(element)
+  if (!docType) return { expertId: DRAFTING_EXPERT_ID, skillIds: [] }
+  if (NO_SKILL_DOC_TYPES.has(docType)) {
+    return { expertId: DRAFTING_EXPERT_ID, skillIds: [] }
+  }
+  return ROUTES[docType] ?? drafting
+}
+
+export function expertIdFor(
+  docType: string | null,
+  mode: ComposerMode = 'traditional',
+  element: ElementPick | null = null,
+): string {
+  return routeFor(mode, docType, element).expertId
+}
+
+export function skillIdsFor(
+  mode: ComposerMode,
+  docType: string | null,
+  element: ElementPick | null = null,
+): string[] {
+  return [...routeFor(mode, docType, element).skillIds]
 }

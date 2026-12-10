@@ -122,12 +122,7 @@ def _pseudo_skill_manifest_for_command(
     *,
     expert_name: str | None,
 ) -> SkillManifest:
-    """把 ExpertCommandCapability 包装为伪 SkillManifest。
-
-    commands 是原子技能（Phase 3 迁移产物），不编排子技能，
-    因此 declared_invoke_sequence / preload_skills 为空是语义正确的。
-    frontmatter 字段从 capability.metadata（command dict 完整拷贝）提取。
-    """
+    """把 ExpertCommandCapability 包装为不可预加载子技能的伪 SkillManifest。"""
     from prismclaw.schema.agent.domains import SkillSource
     from prismclaw.schema.services.skills import SkillManifest
 
@@ -144,8 +139,6 @@ def _pseudo_skill_manifest_for_command(
         body=command.body,
         source=SkillSource.EXPERT,
         loaded_from=expert_name or "",
-        preload_skills=[],
-        declared_invoke_sequence=[],
         allowed_tools=allowed_tools,
         category=category,
     )
@@ -281,6 +274,7 @@ def _build_agent_entries(
                     expert_name=descriptor.expert_name,
                     origin=descriptor.origin,
                     expert_description=descriptor.expert_description,
+                    expert_root=descriptor.expert_root,
                 )
             )
 

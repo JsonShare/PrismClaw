@@ -16,7 +16,11 @@ const frame = (type: string, data: Record<string, unknown> = {}) =>
 
 async function stubApis(
   page: import('@playwright/test').Page,
-  options: { availableSkills?: string[] } = {},
+  options: {
+    availableSkills?: string[]
+    onSessionCreate?: (expertId: string | null) => void
+    degradeExpert?: boolean
+  } = {},
 ) {
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -25,12 +29,24 @@ async function stubApis(
     if (path === '/api/workspaces') return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
     // POST 必须先判：同一路径下面还有 GET 列表，顺序反了会把建会话吞成空列表。
     if (path === '/api/sessions' && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { expert_id?: string }
+      const expertId = body.expert_id ?? null
+      options.onSessionCreate?.(expertId)
       return json({
         session_id: SESSION_ID,
         id: SESSION_ID,
         title: '预填测试会话',
-        expert_state: emptyExpertState,
+        expert_state: expertId && !options.degradeExpert
+          ? {
+              ...emptyExpertState,
+              expert_id: expertId,
+              source: 'user',
+            }
+          : emptyExpertState,
       })
+    }
+    if (path.startsWith('/api/sessions/') && route.request().method() === 'DELETE') {
+      return json({ ok: true })
     }
     if (path === '/api/sessions') return json({ items: [], has_more: false })
     if (path === '/api/experts') return json([])
@@ -87,11 +103,11 @@ test.describe('autoSend 跨页交接', () => {
       ({ authKey, auth }) => localStorage.setItem(authKey, auth),
       { authKey: AUTH_KEY, auth: AUTH },
     )
-    // 默认提供文书起草会用到的技能；「不存在的技能忽略」用例会覆盖此默认值。
+    // 默认提供家事要素式与通用文书路由所需技能；缺失技能用例会覆盖此默认值。
     await stubApis(page, {
       availableSkills: [
-        'litigation-law:litigation-drafting',
-        'litigation-law:litigation-demand-workflow',
+        'family-law:family-dispute-procedure',
+        'legal-drafting:legal-document-drafting',
       ],
     })
   })
@@ -154,7 +170,7 @@ test.describe('autoSend 跨页交接', () => {
 
     await expect.poll(() => chatContents.length).toBe(1)
     // 技能以 qualified id 编码成卡片标记随正文发送；encodeChip 对 ':' 做 percent-encode。
-    expect(chatContents[0]).toContain('<|skill|litigation-law%3Alitigation-drafting|>')
+    expect(chatContents[0]).toContain('<|skill|family-law%3Afamily-dispute-procedure|>')
     expect(chatContents[0]).toContain('起草一份起诉状')
   })
 
@@ -173,9 +189,13 @@ test.describe('autoSend 跨页交接', () => {
     expect(chatContents).toEqual([])
   })
 
-  test('交接技能不在 /api/skills 清单：忽略该技能，正文仍发送', async ({ page }) => {
+  test('交接技能不在 /api/skills 清单：取消交接，不建会话也不发送', async ({ page }) => {
+    let sessionCreates = 0
     // 覆盖 beforeEach 的默认清单：给一个不含目标技能的空清单。
-    await stubApis(page, { availableSkills: [] })
+    await stubApis(page, {
+      availableSkills: [],
+      onSessionCreate: () => { sessionCreates += 1 },
+    })
     const chatContents: string[] = []
     const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
 
@@ -184,12 +204,39 @@ test.describe('autoSend 跨页交接', () => {
     await page.getByRole('tab', { name: '要素式文书' }).click()
     await expect(page.getByLabel('案件情况')).toBeVisible()
     await page.locator('.legal-card__chip').first().click()
-    await page.getByLabel('案件情况').fill('不存在的技能也要能发')
+    await page.getByLabel('案件情况').fill('缺少技能时不能静默继续')
     await page.getByRole('button', { name: '发送' }).click()
 
-    await expect.poll(() => chatContents.length).toBe(1)
-    expect(chatContents[0]).toContain('不存在的技能也要能发')
-    expect(chatContents[0]).not.toContain('<|skill|')
+    await expect(page.getByText(/指定技能不可用，交接已取消/)).toBeVisible()
+    expect(sessionCreates).toBe(0)
+    expect(chatContents).toEqual([])
+  })
+
+  test('显式专家被后端降级：取消交接、删除空会话且不发送', async ({ page }) => {
+    let sessionCreates = 0
+    let sessionDeletes = 0
+    await stubApis(page, {
+      degradeExpert: true,
+      onSessionCreate: () => { sessionCreates += 1 },
+    })
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (request.method() === 'DELETE' && url.pathname.endsWith(`/api/sessions/${SESSION_ID}`)) {
+        sessionDeletes += 1
+      }
+    })
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (t) => chatContents.push(t) })
+
+    await openDraftPage(page)
+    await expect.poll(isReady).toBe(true)
+    await page.getByLabel('文书内容').fill('专家不可用时不能静默降级')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    await expect(page.getByText(/指定专家不可用，交接已取消/)).toBeVisible()
+    await expect.poll(() => sessionDeletes).toBe(1)
+    expect(sessionCreates).toBe(1)
+    expect(chatContents).toEqual([])
   })
 
   test('传统文书保持自然语言补全，关键要素缺失时不能绕过', async ({ page }) => {
@@ -233,7 +280,9 @@ test.describe('autoSend 跨页交接', () => {
     await stubWs(page, { ready: true })
     await openDraftPage(page)
     for (const docType of docTypes) {
-      await page.locator('.legal-card', { hasText: docType }).click()
+      await page.locator('.legal-card', {
+        has: page.locator('.legal-card__title', { hasText: new RegExp(`^${docType}$`) }),
+      }).click()
       const prose = page.locator('.legal-sheet__prose')
       const visible = (await prose.textContent()) ?? ''
       expect(visible).toContain('\n')
@@ -277,5 +326,51 @@ test.describe('autoSend 跨页交接', () => {
     for (const forbidden of ['<drafting-contract', '.md', '不得保留', '模板占位符', '{{']) {
       expect(sent).not.toContain(forbidden)
     }
+  })
+
+  test('传统文书分类保持单行，左右箭头可滚动且末项可点击', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await stubWs(page, { ready: true })
+    await openDraftPage(page)
+
+    const tablist = page.getByRole('tablist', { name: '文书分类' })
+    const left = page.getByRole('button', { name: '向左滚动文书分类' })
+    const right = page.getByRole('button', { name: '向右滚动文书分类' })
+    const scrollLeft = () => tablist.evaluate((node) => (node as HTMLElement).scrollLeft)
+    const rowCount = () =>
+      tablist.getByRole('tab').evaluateAll((tabs) => {
+        const tops = new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().top)))
+        return tops.size
+      })
+
+    await expect(right).toBeVisible()
+    await expect(left).toBeVisible()
+    await expect(left).toBeDisabled()
+    await expect.poll(rowCount).toBe(1)
+
+    await right.click()
+    await expect.poll(scrollLeft).toBeGreaterThan(50)
+    await expect.poll(() => right.isDisabled()).toBe(true)
+    await expect(left).toBeEnabled()
+
+    await tablist.getByRole('tab', { name: '常用合同' }).click()
+    await expect(page.getByRole('button', { name: /买卖合同/ })).toBeVisible()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(rowCount).toBe(1)
+    await expect(right).toBeVisible()
+    const layout = await tablist.evaluate((node) => {
+      const listRect = node.getBoundingClientRect()
+      const card = document.querySelector('.legal-card')
+      const cardRect = card?.getBoundingClientRect()
+      return {
+        listBottom: listRect.bottom,
+        cardTop: cardRect?.top ?? 0,
+        scrollHeight: (node as HTMLElement).scrollHeight,
+        clientHeight: (node as HTMLElement).clientHeight,
+      }
+    })
+    expect(layout.scrollHeight).toBeLessThanOrEqual(layout.clientHeight + 1)
+    expect(layout.listBottom).toBeLessThanOrEqual(layout.cardTop)
   })
 })

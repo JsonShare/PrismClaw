@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,16 +17,44 @@ from prismclaw.engine.execution.checkpoint.models import (
     SystemPromptSectionState,
     ToolEffectRecord,
 )
+from prismclaw.engine.execution.control.completion import Criterion
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.schema.agent.capability import EffectClass
-from prismclaw.schema.agent.task_runtime import TaskRuntimeState
-from prismclaw.schema.agent.task_types import TaskSpec
+from prismclaw.schema.agent.task_runtime import BackgroundJobState, TaskRuntimeState
 from prismclaw.schema.session.cache_types import (
     CompressionRuntimeState,
     PromptCacheRuntimeState,
 )
 
-CURRENT_RUN_SNAPSHOT_VERSION = 6
+if TYPE_CHECKING:
+    from prismclaw.engine.execution.control.kernel import CompletionState
+
+CURRENT_RUN_SNAPSHOT_VERSION = 15
+
+
+class CompletionSnapshot(BaseModel):
+    """完成契约的可持久化部分；review 是易失结果，不落快照。"""
+
+    task_id: str
+    criteria: list[Criterion] = Field(default_factory=list)
+    repair_used: bool = False
+    contract_resolved: bool = False
+    revision: int = 0
+    delivery_contracts: list[str] = Field(default_factory=list)
+    jobs: list[BackgroundJobState] = Field(default_factory=list)
+
+    @classmethod
+    def from_state(cls, state: CompletionState) -> CompletionSnapshot:
+        contract = state.contract
+        return cls(
+            task_id=state.task_id,
+            criteria=list(contract.criteria) if contract is not None else [],
+            repair_used=state.repair_used,
+            contract_resolved=state.contract_resolved,
+            revision=state.revision,
+            delivery_contracts=list(state.delivery_contracts),
+            jobs=list(state.jobs.values()),
+        )
 
 
 class ActiveRunContextSnapshot(BaseModel):
@@ -34,7 +62,6 @@ class ActiveRunContextSnapshot(BaseModel):
 
     request_id: str | None = None
     task_id: str | None = None
-    task_spec: TaskSpec | None = None
     task_runtime: TaskRuntimeState | None = None
     decision_ledger_tail: list[str] = Field(default_factory=list)
 
@@ -58,6 +85,9 @@ class RunSnapshot(BaseModel):
         default_factory=SystemPromptSectionState
     )
     invoked_skill_state: InvokedSkillState = Field(default_factory=InvokedSkillState)
+    completion: CompletionSnapshot = Field(
+        default_factory=lambda: CompletionSnapshot(task_id="")
+    )
     active_context: ActiveRunContextSnapshot = Field(default_factory=ActiveRunContextSnapshot)
     snapshot_cursor: str = ""
     created_at_epoch_ms: int = Field(default_factory=lambda: int(time.time() * 1000))
@@ -112,13 +142,16 @@ RUN_SNAPSHOT_CUSTOM_TYPE = "run_snapshot"
 
 def parse_run_snapshot(data: object) -> RunSnapshot | None:
     if isinstance(data, RunSnapshot):
-        return data
+        return data if data.version == CURRENT_RUN_SNAPSHOT_VERSION else None
     if not isinstance(data, dict):
         return None
-    try:
-        return RunSnapshot.model_validate(data)
-    except Exception:
+    if data.get("version") != CURRENT_RUN_SNAPSHOT_VERSION:
         return None
+    try:
+        snapshot = RunSnapshot.model_validate(data)
+    except (ValueError, TypeError):
+        return None
+    return snapshot if snapshot.version == CURRENT_RUN_SNAPSHOT_VERSION else None
 
 
 def parse_run_snapshot_json(payload: str) -> RunSnapshot | None:
@@ -140,18 +173,6 @@ def parse_ownership_record(data: object) -> OwnershipRecord | None:
         return None
 
 
-def collect_latest_run_snapshot(branch: list[Any]) -> RunSnapshot | None:
-    for entry in reversed(branch):
-        if getattr(entry, "type", None) != "custom":
-            continue
-        if getattr(entry, "custom_type", None) != RUN_SNAPSHOT_CUSTOM_TYPE:
-            continue
-        snapshot = parse_run_snapshot(getattr(entry, "data", None))
-        if snapshot is not None:
-            return snapshot
-    return None
-
-
 def build_empty_run_snapshot(
     session_id: str,
     *,
@@ -163,7 +184,8 @@ def build_empty_run_snapshot(
             session_id=session_id,
             run_id=run_id,
             workspace_id=workspace_id,
-        )
+        ),
+        completion=CompletionSnapshot(task_id=""),
     )
 
 
@@ -183,9 +205,28 @@ def load_run_snapshot_from_branch(
     session_id: str,
     branch: list[Any],
 ) -> RunSnapshot:
-    persisted = collect_latest_run_snapshot(branch)
-    if persisted is not None:
-        return persisted
+    """恢复只认最近一个快照；损坏或旧版本必须显式失败，不能静默重置。"""
+    for entry in reversed(branch):
+        if getattr(entry, "type", None) != "custom":
+            continue
+        if getattr(entry, "custom_type", None) != RUN_SNAPSHOT_CUSTOM_TYPE:
+            continue
+        data = getattr(entry, "data", None)
+        raw_version = (
+            data.get("version")
+            if isinstance(data, dict)
+            else data.version
+            if isinstance(data, RunSnapshot)
+            else None
+        )
+        if raw_version is not None and raw_version != CURRENT_RUN_SNAPSHOT_VERSION:
+            raise ValueError("incompatible run snapshot version; human review required")
+        snapshot = parse_run_snapshot(data)
+        if snapshot is None:
+            raise ValueError("invalid latest run snapshot; human review required")
+        if snapshot.run_state.session_id != session_id:
+            raise ValueError("run snapshot session mismatch")
+        return snapshot
     return build_empty_run_snapshot(session_id)
 
 

@@ -15,14 +15,15 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from prismclaw.engine.compression.preservation import (
     project_active_skill_invocation,
     project_preservation_runtime,
 )
+from prismclaw.engine.execution.capabilities.catalog import SkillCatalogEntry
 from prismclaw.engine.execution.checkpoint import (
     ResumeBoundary,
     RunSnapshot,
@@ -54,7 +55,7 @@ from prismclaw.engine.execution.loop.entry_runtime import (
 from prismclaw.engine.execution.loop.ownership import (
     _claim_run_ownership,
     _release_run_ownership,
-    _restore_task_spec_from_snapshot,
+    _restore_task_spec_from_tree,
     _RunOwnershipLease,
     _takeover_run_ownership,
 )
@@ -67,11 +68,20 @@ from prismclaw.engine.execution.loop.terminal import (
 from prismclaw.engine.execution.loop.trajectory_scope import setup_trajectory_early
 from prismclaw.engine.execution.loop.tree_writer import (
     _append,
+    _append_without_ingest,
     _persist_task_runtime_snapshot,
     _persist_task_spec_snapshot,
+    _replace_entry,
     ensure_session,
 )
-from prismclaw.engine.execution.request.attachments import route_attachments_for_turn
+from prismclaw.engine.execution.request.attachments import (
+    AttachmentRestoreError,
+    _attachment_policy,
+    build_attachment_manifest,
+    restore_attachment_refs,
+    route_attachments_for_turn,
+)
+from prismclaw.engine.execution.skills.audit import record_skill_activation
 from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
     contracts_for_auto_activation,
@@ -90,6 +100,12 @@ from prismclaw.engine.execution.state.task_persistence import (
     _persist_execution_evidence,
     _set_resume_boundary,
 )
+from prismclaw.engine.experts.recommendation import (
+    GateInput,
+    collect_recent_gate_context,
+    decide_gate,
+)
+from prismclaw.engine.experts.selection import record_expert_gate_outcome
 from prismclaw.engine.foundation.telemetry import HotPathTelemetry, TurnProfiler
 from prismclaw.engine.hooks import (
     HookEvent,
@@ -105,8 +121,10 @@ from prismclaw.engine.subagent.team_registry import get_team_registry, load_team
 from prismclaw.engine.subagent.team_tools import TeamCreateTool
 from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceBoundaryError,
-    WorkspaceResolver,
+    resolve_attachment_path,
 )
+from prismclaw.engine.toolkit.registry.governance import normalize_skill_allowed_tools
+from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
 )
@@ -115,18 +133,55 @@ from prismclaw.schema.agent.run_control_types import RunControl
 from prismclaw.schema.agent.session import MessageEntry, SystemReminderProjection
 from prismclaw.schema.agent.task_runtime import ConfirmationDecision
 from prismclaw.schema.agent.types import RunRequest
-from prismclaw.schema.config.config import WorkspaceConfig
-from prismclaw.schema.content.streaming import AgentEvent, ErrorEvent
+from prismclaw.schema.content.streaming import (
+    AgentEvent,
+    Done,
+    ErrorEvent,
+    ExpertRecommendGateEvent,
+)
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.skills import (
+    SkillIdentity,
     SkillInvocation,
     SkillInvocationState,
     SkillManifest,
 )
 from prismclaw.schema.session.projection import SessionProjectionEngine
-from prismclaw.schema.session.types import generate_entry_id, now_iso
+from prismclaw.schema.session.types import SessionTree, generate_entry_id, now_iso
 
 logger = logging.getLogger(__name__)
+
+# wire 取值 → 门控结果记录的映射。显式列全而不是「非 opt_out 即 skipped」：
+# 新增 timeout（到点自动放行）时，旧写法会把它静默记成 skipped，两次走神就把
+# skip_count 推到 2、永久关闭推荐。
+_GATE_OUTCOME: dict[str, Literal["skipped", "opt_out", "timeout"]] = {
+    "skip": "skipped",
+    "opt_out": "opt_out",
+    "timeout": "timeout",
+}
+
+
+def _gate_attachments(attachments: list[Any]) -> list[dict[str, Any]]:
+    """原始请求附件 → gate 事件的 JSON-safe wire dict。
+
+    门控分支在附件路由之前 early-return，此处只透传首轮的原始附件，供前端重发时
+    原样带回；不做来源解析、不落盘。真正的路由仍由重发后正常路径的
+    ``route_attachments_for_turn`` 完成。
+    """
+    wire: list[dict[str, Any]] = []
+    for attachment in attachments:
+        if isinstance(attachment, dict):
+            wire.append(attachment)
+        elif hasattr(attachment, "model_dump"):
+            wire.append(attachment.model_dump(mode="json"))
+        elif is_dataclass(attachment) and not isinstance(attachment, type):
+            wire.append(asdict(attachment))
+        else:
+            logger.warning(
+                "gate attachment ignored: unsupported type %s",
+                type(attachment).__name__,
+            )
+    return wire
 
 
 def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
@@ -174,6 +229,32 @@ def _resolve_workspace_tag(request: RunRequest) -> object | None:
         return None
 
 
+def _bind_source_user_entry(request: RunRequest, entry: MessageEntry | None) -> None:
+    """绑定本次写入/复用的用户 entry；恢复归属优先，缺失时显式标记。"""
+    if request.source_user_entry_id:
+        return
+    request.source_user_entry_id = entry.id if entry is not None else "source_user_entry_missing"
+
+
+def _find_user_entry_by_client_id(
+    tree: SessionTree,
+    client_message_id: str | None,
+) -> MessageEntry | None:
+    """按 client_message_id 找最后一条用户消息（tree.order 顺序）。"""
+    if client_message_id is None:
+        return None
+    found: MessageEntry | None = None
+    for entry_id in tree.order:
+        entry = tree.entries.get(entry_id)
+        if (
+            isinstance(entry, MessageEntry)
+            and entry.role == "user"
+            and entry.client_message_id == client_message_id
+        ):
+            found = entry
+    return found
+
+
 # ---------------------------------------------------------------------------
 # PrepareResult: discriminated union
 # ---------------------------------------------------------------------------
@@ -185,6 +266,7 @@ class EarlyExit:
 
     events: AsyncIterator[Any]
     runtime: LoopRuntime
+    terminal_reason: TerminalReason
 
 
 # 联合类型：调用方 isinstance(EarlyExit | LoopRuntime) 判别
@@ -234,7 +316,7 @@ class RunPreparer:
             request=self._request,
             abort_event=self._control.abort_event,
             run_deadline_s=float(self._deps.config.budget.hard_s),
-            run_started=time.monotonic(),
+            run_started=time.time(),
             terminated_by=TerminalReason.DONE,
         )
         try:
@@ -280,16 +362,42 @@ class RunPreparer:
         rt.snapshot = snapshot
         active_skill_invocation = snapshot.invoked_skill_state.active_invocation
         recovery_mode = bool(request.recovery_run_id)
-        recovered_task_spec = _restore_task_spec_from_snapshot(snapshot) if recovery_mode else None
+        existing_task_runtime = snapshot.active_context.task_runtime
+        expected_task_id = snapshot.active_context.task_id or (
+            existing_task_runtime.task_id if existing_task_runtime is not None else None
+        )
+        context_task_id = snapshot.active_context.task_id
+        runtime_task_id = existing_task_runtime.task_id if existing_task_runtime else None
+        if context_task_id and runtime_task_id and context_task_id != runtime_task_id:
+            return EarlyExit(
+                events=_single_event_iter(
+                    ErrorEvent(
+                        error_code="task_spec_mismatch",
+                        message="运行快照的 task 归属不一致，拒绝混合恢复。",
+                    )
+                ),
+                runtime=rt,
+                terminal_reason=TerminalReason.ERROR,
+            )
+        recovered_task_spec = (
+            _restore_task_spec_from_tree(tree, expected_task_id)
+            if recovery_mode and expected_task_id
+            else None
+        )
         pending_confirmation_state: str | None = None
         pending_confirmation_response: ConfirmationDecision | None = None
-        existing_task_runtime = snapshot.active_context.task_runtime
-        existing_task_spec = _restore_task_spec_from_snapshot(snapshot)
+        existing_task_spec = (
+            _restore_task_spec_from_tree(tree, existing_task_runtime.task_id)
+            if existing_task_runtime is not None
+            else None
+        )
         # 证据台账提前加载：放弃确认时需要为旧任务写 task.block 记录。
         evidence_ledger = SessionProjectionEngine(tree).task.get_evidence_ledger()
         rt.evidence_ledger = evidence_ledger
 
         if recovery_mode:
+            if recovered_task_spec is not None:
+                request.designated_skills = list(recovered_task_spec.designated_skills)
             if snapshot.run_state.run_id != request.recovery_run_id:
                 raise RuntimeError(
                     f"recovery snapshot mismatch for session_id={request.session_id}: "
@@ -301,12 +409,20 @@ class RunPreparer:
                     f"recovery snapshot is not eligible for takeover: {decision.reason_code}"
                 )
             if recovered_task_spec is None:
-                raise RuntimeError(
-                    f"recovery snapshot missing task spec for run_id={request.recovery_run_id}"
+                return EarlyExit(
+                    events=_single_event_iter(
+                        ErrorEvent(
+                            error_code="task_spec_missing",
+                            message="恢复任务缺少持久化输入清单，不能继续执行。",
+                        )
+                    ),
+                    runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
                 )
             request.task_spec = recovered_task_spec
             request.task_id = recovered_task_spec.task_id
             request.user_message = recovered_task_spec.source_message
+            request.source_user_entry_id = recovered_task_spec.source_user_entry_id
             request.request_id = request.recovery_run_id
 
         # ── 专家作用域：判定一次，run 内所有消费点复用 ──
@@ -330,7 +446,69 @@ class RunPreparer:
                         )
                     ),
                     runtime=rt,
+                    terminal_reason=TerminalReason.EARLY_EXIT,
                 )
+
+        if request.expert_recommend_decision is not None:
+            await record_expert_gate_outcome(
+                request.session_id,
+                session_store=deps.session_store,
+                decision=_GATE_OUTCOME[request.expert_recommend_decision],
+            )
+
+        last_gated_text, shown_ids = collect_recent_gate_context(tree)
+        gate_decision = decide_gate(
+            GateInput(
+                header=tree.header,
+                request=request,
+                deps=deps,
+                recovery_mode=recovery_mode,
+                recommend_decision=request.expert_recommend_decision,
+                last_gated_text=last_gated_text,
+                shown_ids=shown_ids,
+            )
+        )
+        if gate_decision.kind == "gate":
+            user_entry = MessageEntry(
+                id=generate_entry_id(set(tree.entries.keys())),
+                parent_id=tree.leaf_id,
+                timestamp=now_iso(),
+                role="user",
+                content=request.display_user_message or request.user_message,
+                enriched_content=None,
+                client_message_id=request.client_message_id,
+                pending_expert_gate=True,
+                metadata={
+                    "gated_text": request.user_message,
+                    "candidate_ids": [
+                        candidate.id for candidate in gate_decision.candidates
+                    ],
+                },
+            )
+            await _append_without_ingest(deps, tree, user_entry)
+            await record_expert_gate_outcome(
+                request.session_id,
+                session_store=deps.session_store,
+                decision="gated",
+            )
+            return EarlyExit(
+                events=_gate_exit_events(
+                    ExpertRecommendGateEvent(
+                        session_id=request.session_id,
+                        message_entry_id=user_entry.id,
+                        text=request.display_user_message or request.user_message,
+                        attachments=_gate_attachments(request.attachments),
+                        candidates=[
+                            candidate.to_wire() for candidate in gate_decision.candidates
+                        ],
+                        client_message_id=request.client_message_id,
+                        timeout_s=gate_decision.timeout_s,
+                    ),
+                    Done(),
+                ),
+                runtime=rt,
+                terminal_reason=TerminalReason.EXPERT_GATE,
+            )
 
         # ── Hook 收集 ──
         hook_context_injections: list[str] = []
@@ -356,41 +534,165 @@ class RunPreparer:
                 )
 
         effective_model = request.model or tree.header.model_override or deps.llm.default_model
-        attachment_decision = await asyncio.to_thread(
-            route_attachments_for_turn,
-            user_message=request.user_message,
-            display_user_message=request.display_user_message,
-            raw_attachments=request.attachments,
-            workspace_path=resolved_ws_path,
-            context_budget=deps.config.context.budget,
-            referenced_files=request.referenced_files,
-            session_id=request.session_id,
+        confirmation_continuation = bool(
+            not recovery_mode
+            and request.confirmation_decision is not None
+            and existing_task_spec is not None
+            and existing_task_runtime is not None
+            and existing_task_runtime.state == "awaiting_confirmation"
         )
-        if attachment_decision.downgraded_image_count > 0:
+        denying_confirmation = bool(
+            confirmation_continuation and request.confirmation_decision == "deny"
+        )
+        restoring_task = recovery_mode or confirmation_continuation
+        restore_task_spec = recovered_task_spec if recovery_mode else existing_task_spec
+        unresolved_confirmation = bool(
+            not recovery_mode
+            and request.confirmation_decision is not None
+            and existing_task_runtime is not None
+            and existing_task_runtime.state == "awaiting_confirmation"
+            and existing_task_spec is None
+        )
+        if unresolved_confirmation:
+            return EarlyExit(
+                events=_single_event_iter(
+                    ErrorEvent(
+                        error_code="task_spec_missing",
+                        message="待确认任务缺少持久化 TaskSpec，不能确认继续或新建任务。",
+                    )
+                ),
+                runtime=rt,
+                terminal_reason=TerminalReason.ERROR,
+            )
+        if restoring_task and restore_task_spec is None:
+            return EarlyExit(
+                events=_single_event_iter(
+                    ErrorEvent(
+                        error_code="task_spec_missing",
+                        message="任务缺少持久化输入清单，不能继续执行。",
+                    )
+                ),
+                runtime=rt,
+                terminal_reason=TerminalReason.ERROR,
+            )
+        if restoring_task and not denying_confirmation:
+            try:
+                request.delivery_contracts = collect_contracts(
+                    restore_task_spec.delivery_contracts
+                )
+            except UnknownDeliveryContractError as exc:
+                return EarlyExit(
+                    events=_single_event_iter(
+                        ErrorEvent(
+                            error_code=f"unknown_delivery_contract:{exc}",
+                            message=f"任务引用了未注册的交付合同：{exc}",
+                        )
+                    ),
+                    runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
+                )
+        if restoring_task and not denying_confirmation:
+            try:
+                restored_refs = await asyncio.to_thread(
+                    restore_attachment_refs,
+                    restore_task_spec.attachment_refs,
+                    workspace_path=resolved_ws_path,
+                    session_root=session_dir_in(resolved_ws_path, request.session_id),
+                )
+            except AttachmentRestoreError as exc:
+                return EarlyExit(
+                    events=_single_event_iter(
+                        ErrorEvent(
+                            error_code=exc.code,
+                            message=f"任务附件不可继续使用：{exc.path}（{exc.code}）",
+                        )
+                    ),
+                    runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
+                )
+            attachment_guidance = _attachment_policy(
+                has_image_attachments=False,
+                has_file_attachments=bool(restored_refs),
+                user_message=request.user_message,
+                workspace_path=resolved_ws_path,
+                references=restored_refs,
+                session_root=session_dir_in(resolved_ws_path, request.session_id),
+            )
+            attachment_decision = None
+        elif denying_confirmation:
+            # 拒绝只关闭旧任务，不读取原件、不重建工具附件。
+            restored_refs = ()
+            attachment_guidance = None
+            attachment_decision = None
+        else:
+            attachment_decision = await asyncio.to_thread(
+                route_attachments_for_turn,
+                user_message=request.user_message,
+                display_user_message=request.display_user_message,
+                raw_attachments=request.attachments,
+                workspace_path=resolved_ws_path,
+                context_budget=deps.config.context.budget,
+                referenced_files=request.referenced_files,
+                session_id=request.session_id,
+            )
+        attachment_manifest = (
+            ()
+            if restoring_task or denying_confirmation
+            else await asyncio.to_thread(
+                build_attachment_manifest,
+                attachment_decision.references,
+                resolved_ws_path,
+            )
+        )
+        if attachment_decision is not None and attachment_decision.downgraded_image_count > 0:
             logger.info(
                 "routing %d image attachment(s) to read_image tool notes for %s",
                 attachment_decision.downgraded_image_count,
                 effective_model,
             )
-        user_entry_content = attachment_decision.display_content
-        user_llm_content = attachment_decision.llm_content
+        user_entry_content = (
+            attachment_decision.display_content
+            if attachment_decision is not None
+            else request.display_user_message or request.user_message
+        )
+        user_llm_content = (
+            attachment_decision.llm_content
+            if attachment_decision is not None
+            else request.user_message
+        )
 
         # ── Trajectory bus + auditor: early setup ──
         _traj_scope = setup_trajectory_early(tree, request, deps)
 
         if not recovery_mode:
-            user_entry = MessageEntry(
-                id=generate_entry_id(set(tree.entries.keys())),
-                parent_id=tree.leaf_id,
-                timestamp=now_iso(),
-                role="user",
-                content=user_entry_content,
-                enriched_content=user_llm_content
-                if user_llm_content != user_entry_content
-                else None,
-                client_message_id=request.client_message_id,
+            source_entry = _find_user_entry_by_client_id(
+                tree, request.client_message_id
             )
-            await _append(deps, tree, user_entry)
+            existing_user_entry = source_entry
+            if existing_user_entry is not None:
+                existing_user_entry.content = user_entry_content
+                existing_user_entry.enriched_content = (
+                    user_llm_content if user_llm_content != user_entry_content else None
+                )
+                existing_user_entry.pending_expert_gate = False
+                await _replace_entry(deps, tree, existing_user_entry)
+                tree.leaf_id = existing_user_entry.id
+            else:
+                user_entry = MessageEntry(
+                    id=generate_entry_id(set(tree.entries.keys())),
+                    parent_id=tree.leaf_id,
+                    timestamp=now_iso(),
+                    role="user",
+                    content=user_entry_content,
+                    enriched_content=user_llm_content
+                    if user_llm_content != user_entry_content
+                    else None,
+                    client_message_id=request.client_message_id,
+                )
+                await _append(deps, tree, user_entry)
+                source_entry = user_entry
+
+            _bind_source_user_entry(request, source_entry)
 
             # ── UserPromptSubmit hook ──
             if deps.hook_dispatcher is not None:
@@ -430,6 +732,7 @@ class RunPreparer:
                     return EarlyExit(
                         events=_single_event_iter(done_event),
                         runtime=rt,
+                        terminal_reason=TerminalReason.EARLY_EXIT,
                     )
 
             request.request_id = request.request_id or f"req_{generate_entry_id(set())}"
@@ -455,6 +758,8 @@ class RunPreparer:
                 initial_task_spec = existing_task_spec
                 request.task_id = initial_task_spec.task_id
                 request.task_spec = initial_task_spec
+                request.source_user_entry_id = initial_task_spec.source_user_entry_id
+                request.designated_skills = list(initial_task_spec.designated_skills)
             else:
                 if request.confirmation_decision is not None:
                     logger.warning(
@@ -495,6 +800,13 @@ class RunPreparer:
                     tool_workspace_path=resolved_ws_path,
                     session_scope=rt.session_scope,
                 )
+                initial_task_spec = initial_task_spec.model_copy(
+                    update={
+                        "attachment_refs": list(attachment_manifest),
+                        "designated_skills": list(request.designated_skills),
+                    }
+                )
+                request.task_spec = initial_task_spec
         else:
             initial_task_spec = request.task_spec
 
@@ -509,7 +821,6 @@ class RunPreparer:
         ):
             task_runtime = persisted_task_runtime
 
-        bootstrapped_runtime_for_new_task = False
         try:
             if (
                 not recovery_mode
@@ -523,7 +834,6 @@ class RunPreparer:
                     workspace_id=request.workspace_id,
                     persist_runtime=False,
                 )
-                bootstrapped_runtime_for_new_task = True
             if recovery_mode and pending_confirmation_state is None and task_runtime is None:
                 task_runtime = await _bootstrap_entry_runtime(
                     deps=deps,
@@ -531,7 +841,6 @@ class RunPreparer:
                     task_spec=initial_task_spec,
                     workspace_id=request.workspace_id,
                 )
-                bootstrapped_runtime_for_new_task = True
         except EntryRuntimeBootstrapError as exc:
             logger.warning(
                 "entry_startup_unavailable session_id=%s task_id=%s reason_code=%s",
@@ -556,6 +865,7 @@ class RunPreparer:
                     ErrorEvent(error_code=exc.error_code, message=exc.user_message)
                 ),
                 runtime=rt,
+                terminal_reason=TerminalReason.ERROR,
             )
 
         if task_runtime is None or task_runtime.task_id != initial_task_spec.task_id:
@@ -590,16 +900,17 @@ class RunPreparer:
             run_state.loop_state.steps_spent = 0
             run_state.loop_state.tool_calls_spent = 0
             run_state.loop_state.tool_wrapup_step = -1
+            # 新 run（含确认继续）重新起算墙钟；recovery_mode 在上方分支排除，
+            # 必须保留持久化 started_at，不能因进程重启恢复已消耗预算。
+            run_state.loop_state.started_at = 0.0
             # 重试计数同属本轮预算状态：新用户轮次整体归零，避免上一轮的
             # 空答复/文本化工具调用额度影响本轮判定。
             run_state.reset_retry_state()
-            # run 时钟由 build_runtime 在装配时以新鲜单调时钟重置，此处不必置位。
+            # run 时钟由 build_runtime 在装配时初始化为当前 epoch 墙钟。
         snapshot.worker_id = getattr(deps, "worker_id", None)
         run_state.current_phase = "prepare"
 
         if not recovery_mode and pending_confirmation_state is None:
-            if not bootstrapped_runtime_for_new_task:
-                await _persist_task_spec_snapshot(deps, tree, task_spec=initial_task_spec)
             try:
                 await _persist_task_runtime_snapshot(deps, tree, task_runtime=task_runtime)
             except Exception as exc:
@@ -615,12 +926,13 @@ class RunPreparer:
                 return EarlyExit(
                     events=_single_event_iter(
                         ErrorEvent(
-                            error_code="entry_runtime_bootstrap_failed",
-                            message="入口运行时引导失败",
-                        )
-                    ),
-                    runtime=rt,
-                )
+                        error_code="entry_runtime_bootstrap_failed",
+                        message="入口运行时引导失败",
+                    )
+                ),
+                runtime=rt,
+                terminal_reason=TerminalReason.ERROR,
+            )
             # ── Preflight probe ──
             preflight_probe_event = None
             if initial_task_spec.preflight_probe is not None:
@@ -686,7 +998,6 @@ class RunPreparer:
                 update={
                     "request_id": request.request_id,
                     "task_id": initial_task_spec.task_id,
-                    "task_spec": initial_task_spec,
                     "task_runtime": task_runtime,
                     "decision_ledger_tail": [],
                 }
@@ -804,7 +1115,6 @@ class RunPreparer:
                 update={
                     "request_id": request.request_id,
                     "task_id": initial_task_spec.task_id,
-                    "task_spec": initial_task_spec,
                     "task_runtime": task_runtime,
                 }
             )
@@ -861,6 +1171,7 @@ class RunPreparer:
                 return EarlyExit(
                     events=_single_event_iter(done_event),
                     runtime=rt,
+                    terminal_reason=TerminalReason.EARLY_EXIT,
                 )
 
             # approve：确认可能跨越多轮，落库前重跑工作区校验。
@@ -934,6 +1245,7 @@ class RunPreparer:
                 return EarlyExit(
                     events=_single_event_iter(done_event),
                     runtime=rt,
+                    terminal_reason=TerminalReason.EARLY_EXIT,
                 )
 
             # ready / degraded 均放行；degraded 的事实已记入 probe_event。
@@ -954,18 +1266,6 @@ class RunPreparer:
                 evidence_records=evidence_ledger,
             )
 
-        _set_resume_boundary(snapshot, boundary=ResumeBoundary.BEFORE_MODEL_CALL)
-        await persist_snapshot_fn(rt)
-
-        if recovery_mode:
-            ownership_lease = await _takeover_run_ownership(
-                snapshot,
-                deps,
-                expected_owner_worker_id=request.recovery_owner_worker_id or "",
-            )
-        else:
-            ownership_lease = await _claim_run_ownership(snapshot, deps)
-
         if request.sandbox_policy is None:
             raise RuntimeError(
                 "run_agent_stream requires request.sandbox_policy "
@@ -983,6 +1283,7 @@ class RunPreparer:
             workspace_path=resolved_ws_path,
             workspace_root=str(resolved_ws_path),
             session_id=request.session_id,
+            turn_state=snapshot.turn_state,
             expert_id=tree.header.expert_id,
             sandbox_policy=request.sandbox_policy,
             abort=abort_event,
@@ -990,8 +1291,12 @@ class RunPreparer:
             user_profile=request.user_profile,
             request_id=request_id,
             task_id=initial_task_spec.task_id,
+            run_deadline_at=None,
+            completion_state=rt.completion_state,
             task_spec=initial_task_spec,
-            attachment_refs=attachment_decision.references,
+            attachment_refs=(
+                restored_refs if restoring_task else attachment_decision.references
+            ),
             task_runtime=ParallelTaskExtras(
                 parallel_task_store=deps.parallel_task_store,
             ),
@@ -1085,9 +1390,11 @@ class RunPreparer:
         # ── Command identity projection ──
         _pending_cmd = request.tool_context_extras.get("pending_command_identity")
         if _pending_cmd is not None and active_skill_invocation is None:
+            _cmd_name = _pending_cmd["skill_name"]
+            _cmd_owner = _pending_cmd.get("expert_name")
             _cmd_invocation = SkillInvocationState(
-                skill_name=_pending_cmd["skill_name"],
-                expert_name=_pending_cmd.get("expert_name"),
+                skill_name=_cmd_name,
+                identities=[SkillIdentity(name=_cmd_name, expert_name=_cmd_owner)],
                 is_active=True,
                 clear_after_terminal_result=True,
                 invocation_context="command",
@@ -1112,6 +1419,11 @@ class RunPreparer:
                     tool_ctx,
                     active_skill_invocation,
                     hook_context_injections,
+                    persisted_contracts=(
+                        tuple(restore_task_spec.delivery_contracts)
+                        if restoring_task
+                        else None
+                    ),
                 )
             except SkillActivationError as exc:
                 rt.active_skill_invocation = active_skill_invocation
@@ -1121,6 +1433,7 @@ class RunPreparer:
                         ErrorEvent(error_code=exc.error_code, message=str(exc))
                     ),
                     runtime=rt,
+                    terminal_reason=TerminalReason.EARLY_EXIT,
                 )
 
         # ── Auto-activated skill (gesture / single search match) ──
@@ -1134,6 +1447,7 @@ class RunPreparer:
             active_skill_invocation is None
             and _pending_cmd is None
             and not request.designated_skills
+            and not restoring_task
         ):
             try:
                 from prismclaw.engine.execution.query._turn_helpers import (
@@ -1155,6 +1469,7 @@ class RunPreparer:
                         ErrorEvent(error_code=exc.error_code, message=str(exc))
                     ),
                     runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
                 )
             except Exception:
                 _auto_activation = None  # best-effort; never block run start
@@ -1185,12 +1500,14 @@ class RunPreparer:
                     return EarlyExit(
                         events=_single_event_iter(
                             ErrorEvent(
-                                error_code=f"unknown_delivery_contract:{exc}",
-                                message=str(exc),
-                            )
-                        ),
-                        runtime=rt,
-                    )
+                            error_code=f"unknown_delivery_contract:{exc}",
+                            message=str(exc),
+                        )
+                    ),
+                    runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
+                )
+                _auto_strategy = None
                 try:
                     _skill_rt = getattr(deps, "skill_runtime", None)
                     if _skill_rt is not None:
@@ -1229,28 +1546,51 @@ class RunPreparer:
                         request.session_id,
                         exc_info=True,
                     )
+                if (
+                    _auto_strategy is not None
+                    and _auto_strategy.invocation_state is not None
+                ):
+                    self._record_startup_activation(
+                        request=request,
+                        snapshot=snapshot,
+                        entry=_auto_activation.resolved_entry,
+                        state=_auto_strategy.invocation_state,
+                        messages=_auto_strategy.append_messages,
+                        tool_ctx=tool_ctx,
+                        registry=deps.tools,
+                    )
 
-        # ── Referenced files injection ──
-        # 路径由前端给出（工作区根相对或工具虚拟前缀）。存在性判断必须走文件
-        # 工具的同一个解析器，否则 `outbox/x`、`project/x` 这类前缀会被误判：
-        # 模型能读到、注入块却标"不存在"。失效路径不阻断请求，只做标注。
-        if request.referenced_files:
-            _resolver = WorkspaceResolver(
-                WorkspaceConfig(workspaces={"default": str(resolved_ws_path)})
-            )
-            _session_root = session_dir_in(resolved_ws_path, request.session_id)
-            _ref_lines: list[str] = []
+        if restoring_task:
+            # 自动技能可能只留下 contracts、没有 designated_skills；所有激活
+            # 分支结束后统一以持久 TaskSpec 为准，避免空列表覆盖原验收条件。
+            request.delivery_contracts = tuple(initial_task_spec.delivery_contracts)
+        initial_task_spec = initial_task_spec.model_copy(
+            update={
+                "designated_skills": list(request.designated_skills),
+                "delivery_contracts": list(request.delivery_contracts),
+            }
+        )
+        request.task_spec = initial_task_spec
+        await _persist_task_spec_snapshot(deps, tree, task_spec=initial_task_spec)
+
+        # ── Missing referenced files ──
+        # 有效 @文件已并入 attachment refs 清单；这里只披露失效路径，避免重复
+        # 注入同一份文件说明。失效引用不阻断用户请求。
+        if not restoring_task and request.referenced_files:
+            _missing_lines: list[str] = []
             for _rf in dict.fromkeys(p.strip() for p in request.referenced_files if p.strip()):
                 try:
-                    _missing = not _resolver.resolve_within(
-                        resolved_ws_path, _rf, session_root=_session_root
-                    ).exists()
+                    _missing = not resolve_attachment_path(
+                        resolved_ws_path, _rf
+                    ).is_file()
                 except WorkspaceBoundaryError:
                     _missing = True
-                _ref_lines.append(f"- {_rf}" + ("（文件不存在或已移动）" if _missing else ""))
-            hook_context_injections.append(
-                "用户显式引用了以下工作区文件，请先读取或参考后再回答：\n" + "\n".join(_ref_lines)
-            )
+                if _missing:
+                    _missing_lines.append(f"- {_rf}（文件不存在、已移动或不是可读文件）")
+            if _missing_lines:
+                hook_context_injections.append(
+                    "以下显式引用未能解析为可用附件：\n" + "\n".join(_missing_lines)
+                )
 
         # ── PrismDoc 上下文回流（§5.3 / §16，P3-05 / P3-06）──
         # 复用既有 hook_context_injections 通道（SystemReminderProjection → 既有
@@ -1298,6 +1638,21 @@ class RunPreparer:
         rt.tool_ctx = tool_ctx
         rt.tool_workspace_path = resolved_ws_path
 
+        # 先持久化完整 TaskSpec，再发布 active run 快照并领取 ownership。
+        # 否则两步之间崩溃会留下“可恢复但合同为空”的 active_context。
+        rt.task_runtime = task_runtime
+        rt.initial_task_spec = initial_task_spec
+        _set_resume_boundary(snapshot, boundary=ResumeBoundary.BEFORE_MODEL_CALL)
+        await persist_snapshot_fn(rt)
+        if recovery_mode:
+            ownership_lease = await _takeover_run_ownership(
+                snapshot,
+                deps,
+                expected_owner_worker_id=request.recovery_owner_worker_id or "",
+            )
+        else:
+            ownership_lease = await _claim_run_ownership(snapshot, deps)
+
         # ── State machine ──
         rt.state_machine = RunStateMachine(run_state)
         rt.run_state = run_state
@@ -1322,11 +1677,42 @@ class RunPreparer:
         rt.effective_model = effective_model
         rt.latest_review_decision = latest_review_decision
         rt.attachment_guidance = (
-            attachment_decision.attachment_guidance if attachment_decision else None
+            attachment_guidance
+            if restoring_task
+            else attachment_decision.attachment_guidance
         )
         return rt
 
     # ── Private helpers for skill/expert activation ──
+
+    @staticmethod
+    def _record_startup_activation(
+        *,
+        request: RunRequest,
+        snapshot: RunSnapshot,
+        entry: SkillCatalogEntry,
+        state: SkillInvocationState,
+        messages: list[dict[str, Any]],
+        tool_ctx: ToolContext,
+        registry: ToolRegistry,
+    ) -> None:
+        scope = tool_ctx.session_scope
+        normalized_tools = normalize_skill_allowed_tools(
+            registry,
+            state.allowed_tools_override,
+            allowed_tool_owners=scope.tool_owners if scope is not None else None,
+        )
+        state.allowed_tools_override = normalized_tools
+        record_skill_activation(
+            snapshot=snapshot,
+            identity=state.identities[0],
+            entry=entry,
+            append_messages=messages,
+            agent_id=request.agent_id,
+            execution_mode=str(entry.manifest.execution_mode),
+            allowed_tools=state.allowed_tools_override,
+            session_id=request.session_id,
+        )
 
     @staticmethod
     def _merge_invocations(
@@ -1336,23 +1722,30 @@ class RunPreparer:
         """把多个技能/专家状态合成引擎唯一读取的 active_invocation。
 
         各自激活时已把 prompt 片段写进注入队列、把记录写进
-        ``invoked_skill_state.skills``；这里只合并名称与工具策略：
+        ``invoked_skill_state.records``；这里只合并身份与工具策略：
         - 名称：多个技能用「, 」连接，供 <active_skill> 与 bash 缓存目录使用；
         - allowed_tools：取并集；任一技能未限制则整体不限制（否则会误锁另
           一个技能需要的工具）。
         """
         ordered: list[SkillInvocationState] = []
-        seen: set[str] = set()
+        seen: set[SkillIdentity] = set()
         for state in ([base] if base is not None else []) + states:
-            if state is None or state.skill_name in seen:
+            if state is None:
                 continue
-            seen.add(state.skill_name)
+            fresh = [identity for identity in state.identities if identity not in seen]
+            if state.identities and not fresh:
+                continue
+            seen.update(fresh)
+            if fresh != state.identities:
+                state = state.model_copy(update={"identities": fresh})
             ordered.append(state)
         if not ordered:
             return None
 
-        skill_names = [s.skill_name for s in ordered]
-        expert_names = [s.expert_name for s in ordered if s.expert_name]
+        identities = list(
+            dict.fromkeys(identity for state in ordered for identity in state.identities)
+        )
+        skill_names = list(dict.fromkeys(state.skill_name for state in ordered))
         overrides = [s.allowed_tools_override for s in ordered]
         if any(o is None for o in overrides):
             merged_tools = None
@@ -1362,7 +1755,7 @@ class RunPreparer:
         return ordered[0].model_copy(
             update={
                 "skill_name": ", ".join(skill_names),
-                "expert_name": expert_names[0] if expert_names else ordered[0].expert_name,
+                "identities": identities,
                 "allowed_tools_override": merged_tools,
                 "is_active": True,
                 # 任一技能按轮次清理 → 合成态也清理；专家记录本身是持久的，不受影响。
@@ -1384,15 +1777,18 @@ class RunPreparer:
         tool_ctx: ToolContext,
         active_skill_invocation: SkillInvocationState | None,
         hook_context_injections: list[str],
+        *,
+        persisted_contracts: tuple[str, ...] | None = None,
     ) -> SkillInvocationState | None:
         """逐个激活 designated_skills，返回合并后的 active_skill_invocation。"""
         view = tool_ctx.skill_view()
         states: list[SkillInvocationState] = []
+        activated: list[
+            tuple[SkillInvocationState, SkillCatalogEntry, list[dict[str, Any]]]
+        ] = []
         resolved_by_name: dict[str, SkillManifest] = {}
         for skill_ref in dict.fromkeys(n for n in request.designated_skills if n):
-            manifest, error_code = resolve_designated_in_scope(
-                view, tool_ctx.capability_catalog, skill_ref
-            )
+            manifest, error_code = resolve_designated_in_scope(view, skill_ref)
             if manifest is None:
                 logger.warning(
                     "designated_skill_not_in_scope: %s session=%s",
@@ -1413,12 +1809,16 @@ class RunPreparer:
                 raise SkillActivationError(error_code)
             resolved_by_name[manifest.name] = manifest
 
-        # 交付契约在整批技能解析完成后统一收集并校验：任何未知契约名都在
-        # run 启动阶段显式失败，绝不落到技能激活的静默容错分支里。
+        # 新任务从当前技能 manifest 建立契约；恢复只校验并沿用 TaskSpec，
+        # 不能因技能包更新或当前解析结果不同而改写原任务的验收条件。
         try:
-            request.delivery_contracts = collect_contracts(
-                manifest.delivery_contract
-                for manifest in resolved_by_name.values()
+            request.delivery_contracts = (
+                collect_contracts(
+                    manifest.delivery_contract
+                    for manifest in resolved_by_name.values()
+                )
+                if persisted_contracts is None
+                else collect_contracts(persisted_contracts)
             )
         except UnknownDeliveryContractError as exc:
             raise SkillActivationError(
@@ -1427,13 +1827,13 @@ class RunPreparer:
 
         # 先完成整批解析，避免后续冲突时已注入前一个技能的提示或状态。
         for skill_name, manifest in resolved_by_name.items():
+            resolved_entry = entry_for_manifest(tool_ctx.capability_catalog, manifest)
             _desig_invocation = SkillInvocation(
                 skill_name=skill_name,
                 task_context=request.user_message,
                 source="user",
             )
             try:
-                resolved_entry = entry_for_manifest(tool_ctx.capability_catalog, manifest)
                 _skill_rt = getattr(deps, "skill_runtime", None)
                 if _skill_rt is not None:
                     _desig_strategy = _skill_rt.build_skill_execution(
@@ -1444,6 +1844,13 @@ class RunPreparer:
                     )
                     if _desig_strategy.invocation_state is not None:
                         states.append(_desig_strategy.invocation_state)
+                        activated.append(
+                            (
+                                _desig_strategy.invocation_state,
+                                resolved_entry,
+                                _desig_strategy.append_messages,
+                            )
+                        )
                     if _desig_strategy.append_messages:
                         for _am in _desig_strategy.append_messages:
                             _am_content = _am.get("content", "")
@@ -1455,14 +1862,15 @@ class RunPreparer:
                         "setting invocation state only for skill=%s",
                         skill_name,
                     )
-                    states.append(
-                        SkillInvocationState(
-                            skill_name=skill_name,
-                            is_active=True,
-                            clear_after_terminal_result=True,
-                            invocation_context="skill",
-                        )
+                    fallback_state = SkillInvocationState(
+                        skill_name=skill_name,
+                        identities=[SkillIdentity.from_entry(resolved_entry)],
+                        is_active=True,
+                        clear_after_terminal_result=True,
+                        invocation_context="skill",
                     )
+                    states.append(fallback_state)
+                    activated.append((fallback_state, resolved_entry, []))
             except LookupError:
                 logger.warning(
                     "designated_skill_not_found: skill=%s session=%s",
@@ -1476,6 +1884,19 @@ class RunPreparer:
                     request.session_id,
                     exc_info=True,
                 )
+
+        # 审计属于已成功解析的激活事实，不与上面的 best-effort 正文加载共用
+        # 异常兜底，避免记录失败被吞成“技能未激活”。
+        for state, resolved_entry, messages in activated:
+            self._record_startup_activation(
+                request=request,
+                snapshot=snapshot,
+                entry=resolved_entry,
+                state=state,
+                messages=messages,
+                tool_ctx=tool_ctx,
+                registry=deps.tools,
+            )
 
         merged = self._merge_invocations(active_skill_invocation, states)
         if merged is not None:
@@ -1496,3 +1917,9 @@ class RunPreparer:
 async def _single_event_iter(event: AgentEvent) -> AsyncIterator[AgentEvent]:
     """Yield a single event as an async iterator, for EarlyExit paths."""
     yield event
+
+
+async def _gate_exit_events(*events: AgentEvent) -> AsyncIterator[AgentEvent]:
+    """Yield gate notification then terminal Done, in that exact order."""
+    for event in events:
+        yield event

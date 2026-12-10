@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from prismclaw.schema.agent.bundles import (
     ExpertLifecycleProtocol,
@@ -22,6 +22,12 @@ if TYPE_CHECKING:
     from prismclaw.schema.content.content_types import RuntimeControlArtifact
     from prismclaw.schema.content.streaming import SubagentProgressBatch
 
+# 门控决策的唯一取值表（wire / RunRequest / 推荐判定共用一份）。
+# ``timeout`` 只由服务端生成（到点自动放行），客户端不上送；它与 ``skip`` 的
+# 区别是不计入 expert_recommend_skip_count——超时是用户没表态，不是拒绝。
+# 三处各写一遍 Literal 迟早漂移：wire 收下了、RunRequest 却拒绝，或反过来。
+ExpertRecommendDecision = Literal["skip", "opt_out", "timeout"]
+
 # ── RunRequest (moved from core/agent/ownership.py) ────────────────
 
 
@@ -37,6 +43,8 @@ class RunRequest:
     agent_id: str
     user_message: str
     confirmation_decision: ConfirmationDecision | None = None
+    # ``timeout`` 由服务端生成（门控到点自动放行），客户端不上送。
+    expert_recommend_decision: ExpertRecommendDecision | None = None
     sandbox_policy: Any = field(kw_only=True)
     model: str | None = None
     tool_context_extras: dict[str, Any] = field(default_factory=dict)
@@ -53,9 +61,11 @@ class RunRequest:
     recovery_reason: str | None = None
     # 用户指定技能（可多个，首轮前逐个激活）
     designated_skills: list[str] = field(default_factory=list)
-    # 本 run 的交付契约名：RunPreparer 从已解析的技能 manifest 收集并校验。
-    # 空元组 = 普通问答，终态门禁完全不触发。
+    # 仅用于 RunPreparer 构建/校验持久 TaskSpec 的启动期暂存值。
+    # 运行时准则与 outbox 写门控只读 CompletionState.delivery_contracts。
     delivery_contracts: tuple[str, ...] = ()
+    # run 内唯一完成状态（CompletionState）；由 loop 装配，Web 只读最终 review。
+    completion_state: Any = None
     # §4.10 动态层：任务级技能路由结果（top-3 候选，仅提示不激活）。
     # 仅 TaskSpec 新建回合（非确认回合）由 _apply_fresh_governance_fields 写入；
     # RunRequest 是 run 级生命周期，确认回合/延续轮不触发路由，天然无残留。
@@ -77,7 +87,7 @@ class RunRequest:
     # 只由自动触发路径置位（定时任务、OpenAI 兼容 HTTP 端点），不进入客户端协议：
     # chat.send 恒为有人值守。
     unattended: bool = False
-    # 用户显式引用的工作区文件（工作区根相对路径）
+    # 用户显式引用的工作区文件（规范工作区根相对物理路径，不接受模型虚拟前缀）
     referenced_files: list[str] = field(default_factory=list)
     # 本轮右栏激活的 PrismDoc（§5.3）：preparer 据此注入结构摘要 ContextBlock。
     active_doc_id: str | None = None
@@ -92,6 +102,8 @@ class RunRequest:
     # 客户端生成的消息标识：写入初始 user entry，供客户端把乐观气泡 re-key
     # 到服务端 entry（web channel 才有；CLI/恢复运行/steering 为 None）。
     client_message_id: str | None = None
+    # 本轮发起用的用户 entry；恢复 run 从 TaskSpec 取回，供终态审查记录归属。
+    source_user_entry_id: str = ""
     trajectory_audit_header: str | None = None
     approval_reason: str | None = None
     mfa_credential_id: str | None = None

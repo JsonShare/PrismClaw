@@ -89,7 +89,7 @@ gaps:
 - `2026-03-15-证监深-ZZ` —— 深圳证监局
 - `2026-02-20-人行总-WW` —— 中国人民银行总行
 
-关联到 `$LEGAL_AGENT_PROFILE_HOME/regulatory-legal/incoming-letters/<letter-id>/letter.yaml`。
+关联到 `用户授权的事项输出目录/incoming-letters/<letter-id>/letter.yaml`。
 
 ### `inspection_category`
 
@@ -194,7 +194,7 @@ gaps:
 
 1. `letter.yaml` 的 `status: closed`
 2. 各 `inspection-task` 的 `status: closed`（如还是 `open`）
-3. 归档：移到 `$LEGAL_AGENT_PROFILE_HOME/regulatory-legal/incoming-letters/_archived/<letter-id>/`
+3. 归档：移到 `用户授权的事项输出目录/incoming-letters/_archived/<letter-id>/`
 4. 跟踪日志中保留闭环时间、监管回函摘要
 
 ---

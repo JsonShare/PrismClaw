@@ -1,0 +1,20 @@
+{
+  "operation": "equity_dilution",
+  "as_of_date": "2026-12-10",
+  "facts": {
+    "change_date": "2025-04-01",
+    "basis": "units",
+    "shareholders": [
+      {"id": "A", "units": "60"},
+      {"id": "B", "units": "30"},
+      {"id": "C", "units": "10"}
+    ],
+    "new_shareholders": [
+      {"id": "D", "units": "25"}
+    ],
+    "rounding": {
+      "percentage_quantum": "0.01",
+      "mode": "ROUND_HALF_UP"
+    }
+  }
+}

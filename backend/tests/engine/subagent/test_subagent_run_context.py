@@ -73,13 +73,13 @@ async def test_steering_is_injected_once_and_acknowledged() -> None:
 
     llm = MockLLM(
         [
-            MockResponse(tool_calls=[_tc("tc1")]),
+            MockResponse(tool_calls=[_tc("tc1", name="read")]),
             MockResponse(text="done"),
         ]
     )
     harness = _harness(
         llm,
-        MockToolRegistry([SteeringTool("noop")]),
+        MockToolRegistry([SteeringTool("read")]),
         run_context,
     )
 
@@ -118,13 +118,13 @@ async def test_tool_result_and_committed_effect_share_a_batch() -> None:
     run_context = _run_context(persistence)
     llm = MockLLM(
         [
-            MockResponse(tool_calls=[_tc("tc1")]),
+            MockResponse(tool_calls=[_tc("tc1", name="read")]),
             MockResponse(text="done"),
         ]
     )
     harness = _harness(
         llm,
-        MockToolRegistry([MockTool("noop")]),
+        MockToolRegistry([MockTool("read")]),
         run_context,
     )
 
@@ -175,10 +175,10 @@ async def test_tool_result_commit_failure_records_commit_unknown(monkeypatch) ->
         return await original_commit(entries)
 
     monkeypatch.setattr(persistence, "commit_entries", fail_result_batch)
-    llm = MockLLM([MockResponse(tool_calls=[_tc("tc1")])])
+    llm = MockLLM([MockResponse(tool_calls=[_tc("tc1", name="read")])])
     harness = _harness(
         llm,
-        MockToolRegistry([MockTool("noop")]),
+        MockToolRegistry([MockTool("read")]),
         run_context,
     )
 

@@ -122,8 +122,7 @@ export function splitAttachmentContent(content: string | ContentBlock[]): SplitA
 
 const _IMAGE_NOTE_PATTERN = /^\s*\[(?:Large )?[Ii]mage[^\]]*\]\s*$/
 const _NON_VISION_NOTE_PATTERN = /^\s*Note: The current model cannot[^\n]*$/
-// 后端为「仅附件、无文字说明」的用户消息追加的中性占位文字（不带冒号则为当前格式，
-// 带冒号后是旧版 legacy 列表格式，由 extractLegacyUploadedAttachmentText 单独解析）。
+// 后端为「仅附件、无文字说明」的用户消息追加的中性占位文字。
 // 附件缩略图/文件卡本身已是「已上传」的可视指示，这段纯文字是冗余提示，渲染时隐藏。
 const _UPLOAD_NOTE_PATTERN = /^\s*已上传附件[：: ]?\s*$/
 
@@ -198,62 +197,15 @@ export function buildOutgoingAttachments(
   return nextAttachments
 }
 
-/**
- * Parse legacy "已上传附件" text blocks that may still exist in history.
- */
-export function extractLegacyUploadedAttachmentText(rawText: string): {
-  text: string
-  attachments: UploadedAttachmentDisplay[]
-} {
-  const text = rawText || ''
-  const marker = '已上传附件：'
-  const idx = text.indexOf(marker)
-  if (idx < 0) return { text, attachments: [] }
-  if (idx > 0 && text[idx - 1] !== '\n') return { text, attachments: [] }
-
-  const before = text.slice(0, idx).trimEnd()
-  const after = text.slice(idx + marker.length)
-  const lines = after
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  const attachments: UploadedAttachmentDisplay[] = []
-
-  for (const line of lines) {
-    const match = /^-\s*(.+?)（(.+?)）$/.exec(line)
-    if (!match) return { text, attachments: [] }
-    const name = (match[1] || '').trim()
-    const path = (match[2] || '').trim()
-    const extRaw = (name.split('.').pop() || path.split('.').pop() || '').trim()
-    const ext = extRaw ? extRaw.toUpperCase() : 'FILE'
-    if (name && path) attachments.push({ name, path, ext })
-  }
-
-  if (attachments.length === 0) return { text, attachments: [] }
-  return { text: before, attachments }
-}
-
-/**
- * Merge file blocks and legacy parsed text attachments into one display list.
- */
-export function mergeDisplayedFileAttachments(
-  files: FileBlock[],
-  uploadedAttachments: UploadedAttachmentDisplay[],
-): UploadedAttachmentDisplay[] {
-  const normalized = files
+/** Normalize structured file blocks for compact attachment cards. */
+export function displayedFileAttachments(files: FileBlock[]): UploadedAttachmentDisplay[] {
+  return files
     .filter((file) => !(typeof file.mime_type === 'string' && file.mime_type.startsWith('image/')))
     .map((file) => {
       const name = (file.name || basename(file.path) || 'file').trim()
       const extRaw = (name.split('.').pop() || file.path.split('.').pop() || '').trim()
       return { name, path: file.path, ext: extRaw ? extRaw.toUpperCase() : 'FILE' }
     })
-  const merged = [...normalized]
-  for (const item of uploadedAttachments) {
-    if (!merged.some((entry) => entry.path === item.path && entry.name === item.name)) {
-      merged.push(item)
-    }
-  }
-  return merged
 }
 
 /** Normalize a path-like string to its basename for compact UI labels. */

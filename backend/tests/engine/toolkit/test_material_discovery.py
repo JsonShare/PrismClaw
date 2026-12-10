@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -42,7 +41,7 @@ def _context(tmp_path: Path) -> ToolContext:
     )
 
 
-def _payload(result: Any) -> dict[str, Any]:
+def _payload(result: object) -> dict[str, object]:
     assert len(result.content) == 1
     return json.loads(result.content[0].text)
 
@@ -214,6 +213,46 @@ async def test_read_missing_file_is_normal_not_found(
     payload = _payload(result)
     assert payload["found"] is False
     assert payload["path"] == "inbox/不存在.pdf"
+
+
+@pytest.mark.asyncio
+async def test_read_bare_project_path_miss_suggests_project_prefix(
+    tmp_path: Path, resolver: WorkspaceResolver
+) -> None:
+    (tmp_path / "fixtures").mkdir()
+    (tmp_path / "fixtures" / "case.md").write_text("案卷", encoding="utf-8")
+
+    result = await file_tools.ReadTool(resolver).execute(
+        {"file_path": "fixtures/case.md", "_call_id": "r-project-hint"},
+        _context(tmp_path),
+    )
+
+    assert result.is_error is False
+    payload = _payload(result)
+    assert payload["found"] is False
+    assert payload["suggested_path"] == "project/fixtures/case.md"
+    assert "project/fixtures/case.md" in payload["message"]
+
+    corrected = await file_tools.ReadTool(resolver).execute(
+        {"file_path": payload["suggested_path"], "_call_id": "r-project-corrected"},
+        _context(tmp_path),
+    )
+    assert corrected.is_error is False
+    assert "案卷" in corrected.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_read_missing_project_path_does_not_invent_suggestion(
+    tmp_path: Path, resolver: WorkspaceResolver
+) -> None:
+    result = await file_tools.ReadTool(resolver).execute(
+        {"file_path": "fixtures/missing.md", "_call_id": "r-no-hint"},
+        _context(tmp_path),
+    )
+
+    payload = _payload(result)
+    assert payload["found"] is False
+    assert "suggested_path" not in payload
 
 
 @pytest.mark.asyncio

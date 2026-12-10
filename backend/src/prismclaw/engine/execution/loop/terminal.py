@@ -50,6 +50,10 @@ logger = logging.getLogger(__name__)
 
 async def persist_snapshot_fn(rt: LoopRuntime) -> None:
     """持久化当前运行快照。"""
+    if rt.completion_state is not None:
+        from prismclaw.engine.execution.checkpoint.persistence import CompletionSnapshot
+
+        rt.snapshot.completion = CompletionSnapshot.from_state(rt.completion_state)
     await persist_run_snapshot(
         rt.deps.session_store,
         rt.tree,
@@ -101,6 +105,7 @@ async def terminate(
     *,
     message: str | None = None,
     terminated_by: TerminalReason | None = None,
+    review_decision_id: str | None = None,
 ) -> None:
     """终态副作用的唯一实现：清计数、标记阻塞、持久化快照、产出错误事件。
 
@@ -112,6 +117,35 @@ async def terminate(
     if state.terminal_error is not None:
         return
 
+    import asyncio
+
+    lock = getattr(rt, "terminal_lock", None)
+    if lock is None:
+        lock = asyncio.Lock()
+        rt.terminal_lock = lock
+    async with lock:
+        if state.terminal_error is not None:
+            return
+        await _terminate_once(
+            rt,
+            state,
+            code,
+            message=message,
+            terminated_by=terminated_by,
+            review_decision_id=review_decision_id,
+        )
+
+
+async def _terminate_once(
+    rt: LoopRuntime,
+    state: RunLoopState,
+    code: str,
+    *,
+    message: str | None,
+    terminated_by: TerminalReason | None,
+    review_decision_id: str | None,
+) -> None:
+    """在 terminal_lock 内执行唯一一次终态副作用。"""
     if rt.tool_loop_state is not None:
         # run 终止时必须把所有 run 级状态清干净——下次 run 从 checkpoint
         # 恢复时 tool_loop_state 可能残留（resume 场景），跨 run 污染不可接受。
@@ -141,6 +175,7 @@ async def terminate(
     state.terminal_error = ErrorEvent(
         error_code=code,
         message=message or rt.terminal_messages.get(code, "任务终止"),
+        review_decision_id=review_decision_id,
     )
 
 
@@ -238,6 +273,15 @@ def check_hitl(
             "（HeadlessModeReducer）。"
         )
     ask_call = ask_user_calls[0]
+    from prismclaw.engine.execution.dispatch.tool_authorization import (
+        denied_execution_reason,
+    )
+
+    denied_reason = denied_execution_reason(
+        rt.deps.tools, "ask_user_question", rt.tool_ctx
+    )
+    if rt.tool_ctx is not None and denied_reason is not None:
+        return HITLCheckResult(needs_clarification=False)
     return HITLCheckResult(
         needs_clarification=True,
         clarification_request=_build_clarify_request(ask_call, rt.tool_ctx, rt.deps, rt.request),
@@ -313,6 +357,15 @@ def _deduct_wait_time_from_budget(rt: LoopRuntime, elapsed_s: float) -> None:
     if _loop_state is not None and getattr(_loop_state, "started_at", 0.0) > 0.0:
         _loop_state.started_at += elapsed_s
         rt.run_started = _loop_state.started_at
+        tool_ctx = getattr(rt, "tool_ctx", None)
+        policy = getattr(rt, "budget_policy", None)
+        max_seconds = getattr(getattr(policy, "config", None), "max_seconds", None)
+        if tool_ctx is not None:
+            tool_ctx.run_deadline_at = (
+                _loop_state.started_at + max_seconds
+                if isinstance(max_seconds, (int, float)) and max_seconds > 0
+                else None
+            )
 
 
 def _read_attr(obj: object, *path: str) -> object:

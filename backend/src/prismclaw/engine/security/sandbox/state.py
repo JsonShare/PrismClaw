@@ -7,7 +7,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.security.sandbox.policy import SandboxBackend, SandboxPolicy
+from prismclaw.engine.security.sandbox.policy import (
+    BASH_COMMAND_PREFIX,
+    SandboxBackend,
+    SandboxPolicy,
+)
 from prismclaw.schema.config.config import SandboxConfig
 
 if TYPE_CHECKING:
@@ -28,7 +32,8 @@ class _PassthroughPolicy:
     backend: SandboxBackend = "none"
 
     def wrap_bash_command(self, cmd: str, ctx: object) -> tuple[str, list[str]]:
-        return ("/bin/sh", ["-c", cmd])
+        executable, *prefix_args = BASH_COMMAND_PREFIX
+        return (executable, [*prefix_args, cmd])
 
     def wrap_mcp_stdio(
         self,

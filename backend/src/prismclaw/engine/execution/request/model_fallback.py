@@ -1,13 +1,10 @@
 """Model fallback chain for automatic model switching.
 
 Provides 2-level model fallback when the primary model is overloaded:
-- Primary model (e.g. claude-sonnet-4) fails with RATE_LIMIT/529/503
-- Fallback to secondary model (e.g. claude-haiku)
+- Primary model fails with RATE_LIMIT/529/503
+- Fallback to a configured secondary model
 - Clear thinking signatures from history on model switch
 - Track fallback count, respect max_fallback_count limit
-
-WP-4.1: Core fallback logic.
-WP-4.2: Runner integration (see runner.py).
 
 The :class:`ModelSpec` registry + :func:`get_model_spec` +
 :func:`get_effective_context_window` are the source of truth for
@@ -60,8 +57,8 @@ class ModelFallbackChain:
     Usage::
 
         chain = ModelFallbackChain(config=FallbackConfig(
-            primary_model="claude-sonnet-4",
-            fallback_model="claude-haiku",
+            primary_model="primary-model",
+            fallback_model="fallback-model",
         ))
         # On LLMError:
         if chain.should_fallback(error):
@@ -296,9 +293,7 @@ def register_model_spec(spec: ModelSpec) -> None:
 
 
 def _normalize_model_id(model: str) -> str:
-    """Strip common provider prefixes so ``anthropic/claude-sonnet-4-...``
-    resolves to the bare ``claude-sonnet-4-...`` spec.
-    """
+    """Strip common provider route prefixes before model-spec lookup."""
     lowered = model.lower()
     for prefix in (
         "anthropic/",

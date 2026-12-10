@@ -105,7 +105,10 @@ class _Catalog:
         self._entries = entries
         self.tool_registry = tool_registry
 
-    def get_agent_entry(self, name: str) -> AgentCatalogEntry | None:
+    def get_agent_entry(
+        self, name: str, *, expert_name: str | None = None
+    ) -> AgentCatalogEntry | None:
+        # 与 RuntimeCatalog 一致：唯一候选可交给团队守卫做 ownership 拒绝。
         return next((entry for entry in self._entries if entry.name == name), None)
 
     def list_agent_entries(self) -> list[AgentCatalogEntry]:
@@ -152,7 +155,6 @@ def _team_package(
         "members": [
             {
                 "id": agent_name,
-                "name": {"en": agent_name, "zh": agent_name},
                 "displayName": {"en": agent_name, "zh": agent_name},
                 "profession": {"en": agent_name, "zh": agent_name},
                 "avatar": "avatar.png",
@@ -428,7 +430,7 @@ async def test_preparer_registers_an_active_team_for_each_new_run(
     monkeypatch.setattr(
         RuntimeCatalog,
         "get_agent_entry",
-        lambda _self, name: entries.get(name),
+        lambda _self, name, *, expert_name=None: entries.get(name),
     )
     store = FakeRedisSessionStore()
     await store.save_header(
@@ -631,6 +633,36 @@ async def test_real_redis_team_registry_cross_instance_and_disconnect(
         if process.returncode is None:
             process.terminate()
             await process.wait()
+
+
+def test_runtime_catalog_resolves_bare_and_canonical_agent_with_owner_scope() -> None:
+    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+
+    first = _entry("research-counsel", package="first-team")
+    first_canonical = replace(first, name="first-team:research-counsel")
+    second = replace(
+        _entry("research-counsel", package="second-team"),
+        name="second-team:research-counsel",
+    )
+    catalog = RuntimeCatalog(agent_entries=(first_canonical, second))
+
+    assert catalog.get_agent_entry(
+        "research-counsel", expert_name="first-team"
+    ) == first_canonical
+    assert catalog.get_agent_entry(
+        "first-team:research-counsel", expert_name="first-team"
+    ) == first_canonical
+    assert catalog.get_agent_entry("research-counsel") is None
+    # 两个团队存在同名 ID，不能在未指定 owner 时猜测。
+    assert catalog.get_agent_entry(
+        "research-counsel", expert_name="missing-team"
+    ) is None
+    foreign = _entry("outsider", package="other-team")
+    foreign_canonical = replace(foreign, name="other-team:outsider")
+    catalog = RuntimeCatalog(agent_entries=(first_canonical, foreign_canonical))
+    assert catalog.get_agent_entry(
+        "outsider", expert_name="first-team"
+    ) == foreign_canonical
 
 
 async def test_team_create_rejects_foreign_members_without_partial_registration(

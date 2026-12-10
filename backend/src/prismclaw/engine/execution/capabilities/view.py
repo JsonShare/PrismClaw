@@ -31,14 +31,9 @@ def derive_skill_view(
 ) -> SkillView:
     candidates = _candidates(scope, entries, policy)
     base_names = {entry.name for entry in candidates if entry.expert_name is None}
-    candidates = tuple(
-        entry
-        for entry in candidates
-        if entry.expert_name is None or entry.name not in base_names
-    )
     owners_by_name: dict[str, set[str]] = {}
     for entry in candidates:
-        if entry.expert_name is not None:
+        if entry.expert_name is not None and entry.name not in base_names:
             owners_by_name.setdefault(entry.name, set()).add(entry.expert_name)
     ambiguous_names = frozenset(
         name for name, owners in owners_by_name.items() if len(owners) > 1
@@ -97,23 +92,34 @@ def _build_surface(
     by_name: dict[str, SkillManifest] = {}
     by_qualified_id: dict[str, SkillManifest] = {}
     ambiguous_qualified_ids: set[str] = set()
-    names_by_owner: dict[str | None, list[str]] = {}
     for entry in entries:
         qid = qualified_id(entry.expert_name, entry.name)
         previous = by_qualified_id.get(qid)
+        if qid in ambiguous_qualified_ids:
+            continue
         if previous is not None and previous is not entry.manifest:
-            # MCP canonical 名与专家 qualified id 可能同形，不能靠覆盖顺序选身份。
+            # MCP canonical 名与专家 qualified id 可能同形；冲突后不保留任一
+            # manifest，避免 preload 等直接查表消费者绕过显式拒绝。
             ambiguous_qualified_ids.add(qid)
+            by_qualified_id.pop(qid, None)
+            by_name.pop(qid, None)
+            continue
         by_qualified_id[qid] = entry.manifest
         # 跨包同名没有无歧义的裸名；只能走 qualified id，不能按 owner 排序串包。
         if entry.name in ambiguous_names or entry.name in by_name:
             continue
         by_name[entry.name] = entry.manifest
-        names_by_owner.setdefault(entry.expert_name, []).append(entry.name)
+    names_by_owner: dict[str | None, list[str]] = {}
+    for entry in entries:
+        if entry.name in by_name and by_name[entry.name] is entry.manifest:
+            names_by_owner.setdefault(entry.expert_name, []).append(entry.name)
     return SkillSurface(
         by_name=MappingProxyType(by_name),
         by_owner=MappingProxyType(
-            {owner: tuple(names) for owner, names in names_by_owner.items()}
+            {
+                owner: tuple(dict.fromkeys(names))
+                for owner, names in names_by_owner.items()
+            }
         ),
         by_qualified_id=MappingProxyType(by_qualified_id),
         ambiguous_qualified_ids=frozenset(ambiguous_qualified_ids),

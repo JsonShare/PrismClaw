@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-import logging
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,6 @@ from prismclaw.engine.experts.manifest.expert_schema import validate_expert_pack
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
 VALID_EXPERT_FIXTURE = Path(__file__).parents[2] / "fixtures" / "expert_packages" / "valid-agent"
-DECLARATIVE_LOGGER = "prismclaw.engine.experts.loading._declarative_load"
 
 
 def _copy_valid_expert(tmp_path: Path) -> Path:
@@ -50,16 +50,6 @@ def _write_declarations(package: Path, **declarations: list[str]) -> None:
     manifest_path.write_text(json.dumps(raw), encoding="utf-8")
 
 
-def _declaration_warnings(
-    caplog: pytest.LogCaptureFixture,
-) -> list[logging.LogRecord]:
-    return [
-        record
-        for record in caplog.records
-        if record.getMessage() == "expert_capability_declaration_incomplete"
-    ]
-
-
 def test_all_shipped_packages_validate() -> None:
     assert EXPERTS_ROOT.is_dir(), f"expert packages missing at {EXPERTS_ROOT}"
 
@@ -73,6 +63,54 @@ def test_all_shipped_packages_validate() -> None:
         validated.append(package.name)
 
     assert validated == [package.name for package in packages]
+
+
+def test_personal_team_offline_package_check_has_no_errors() -> None:
+    script = (
+        EXPERTS_ROOT
+        / "personal-dispute-consultation-team"
+        / "scripts"
+        / "check_package.py"
+    )
+    completed = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+
+    assert completed.returncode == 0, payload["errors"]
+    assert payload["ok"] is True
+    assert payload["errors"] == []
+
+
+def test_personal_team_check_rejects_legacy_member_name(tmp_path: Path) -> None:
+    package = tmp_path / "personal-team"
+    shutil.copytree(
+        EXPERTS_ROOT / "personal-dispute-consultation-team",
+        package,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    manifest_path = package / ".plugin" / "plugin.json"
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw["members"][0]["name"] = raw["members"][0]["displayName"]
+    manifest_path.write_text(json.dumps(raw), encoding="utf-8")
+    script = package / "scripts" / "check_package.py"
+
+    completed = subprocess.run(
+        [sys.executable, str(script), "--package-root", str(package), "--json"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(completed.stdout)
+
+    assert completed.returncode == 1
+    assert any(
+        "consultation-lead.name is not a current member field" in error
+        for error in payload["errors"]
+    )
 
 
 @pytest.mark.asyncio
@@ -107,24 +145,21 @@ async def test_shipped_expert_skills_have_stable_qualified_identities() -> None:
 
 
 @pytest.mark.asyncio
-async def test_no_declaration_loads_from_dir(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_no_declaration_loads_all_from_default_dirs(tmp_path: Path) -> None:
     package = _copy_valid_expert(tmp_path)
     _write_skill(package / "skills", "alpha")
     _write_skill(package / "skills", "beta")
+    _write_declarations(package, skills=None, agents=None)
 
-    with caplog.at_level(logging.WARNING, logger=DECLARATIVE_LOGGER):
-        result = await assemble_expert_load_result(
-            directories=[tmp_path], data_base_dir=tmp_path / "data"
-        )
+    result = await assemble_expert_load_result(
+        directories=[tmp_path], data_base_dir=tmp_path / "data"
+    )
 
     assert result.errors == []
     assert len(result.enabled) == 1
     loaded = result.enabled[0]
     assert {skill.name for skill in loaded.skills} == {"alpha", "beta"}
     assert [agent.name for agent in loaded.agents] == ["valid-agent"]
-    assert _declaration_warnings(caplog) == []
 
 
 @pytest.mark.asyncio
@@ -174,12 +209,11 @@ async def test_declaration_missing_path_errors(
         ),
     ],
 )
-async def test_incomplete_declaration_warns_once_and_loads_all(
+async def test_incomplete_declaration_rejects_package(
     skill_declaration: list[str],
     agent_declaration: list[str],
     expected_uncovered: dict[str, list[str]],
     tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     package = _copy_valid_expert(tmp_path)
     _write_skill(package / "skills", "alpha")
@@ -187,27 +221,22 @@ async def test_incomplete_declaration_warns_once_and_loads_all(
     _write_agent(package / "agents", "helper")
     _write_declarations(package, skills=skill_declaration, agents=agent_declaration)
 
-    with caplog.at_level(logging.WARNING, logger=DECLARATIVE_LOGGER):
-        result = await assemble_expert_load_result(
-            directories=[tmp_path], data_base_dir=tmp_path / "data"
-        )
+    result = await assemble_expert_load_result(
+        directories=[tmp_path], data_base_dir=tmp_path / "data"
+    )
 
-    assert result.errors == []
-    assert len(result.enabled) == 1
-    loaded = result.enabled[0]
-    assert {skill.name for skill in loaded.skills} == {"alpha", "beta"}
-    assert {agent.name for agent in loaded.agents} == {"valid-agent", "helper"}
-    warnings = _declaration_warnings(caplog)
-    assert len(warnings) == 1
-    assert warnings[0].__dict__["audit"] == {
-        "expert": "valid-agent",
-        **expected_uncovered,
-    }
+    assert result.enabled == []
+    assert len(result.errors) == 1
+    assert result.errors[0].type == "MANIFEST_INVALID"
+    message = result.errors[0].message or ""
+    for names in expected_uncovered.values():
+        for name in names:
+            assert name in message
 
 
 @pytest.mark.asyncio
 async def test_declarations_do_not_add_capability_scan_roots(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path,
 ) -> None:
     package = _copy_valid_expert(tmp_path)
     _write_skill(package / "skills", "alpha")
@@ -220,20 +249,13 @@ async def test_declarations_do_not_add_capability_scan_roots(
         agents=["./elsewhere-agents", "./elsewhere-agents/valid-agent.md"],
     )
 
-    with caplog.at_level(logging.WARNING, logger=DECLARATIVE_LOGGER):
-        result = await assemble_expert_load_result(
-            directories=[tmp_path], data_base_dir=tmp_path / "data"
-        )
+    result = await assemble_expert_load_result(
+        directories=[tmp_path], data_base_dir=tmp_path / "data"
+    )
 
-    assert result.errors == []
-    assert len(result.enabled) == 1
-    loaded = result.enabled[0]
-    assert [skill.name for skill in loaded.skills] == ["alpha"]
-    assert [agent.name for agent in loaded.agents] == ["valid-agent"]
-    warnings = _declaration_warnings(caplog)
-    assert len(warnings) == 1
-    assert warnings[0].__dict__["audit"] == {
-        "expert": "valid-agent",
-        "undeclared_skills": ["alpha"],
-        "undeclared_agents": ["valid-agent"],
-    }
+    assert result.enabled == []
+    assert len(result.errors) == 1
+    assert result.errors[0].type == "MANIFEST_INVALID"
+    message = result.errors[0].message or ""
+    assert "undeclared skills=['alpha']" in message
+    assert "agents=['valid-agent']" in message

@@ -2,16 +2,16 @@
 name: privacy-counsel
 description: "Classifies processing activities, generates PIAs, reviews DPAs, drafts DSAR responses and monitors policy drift."
 displayName:
-  en: "Privacy Protection Expert"
-  zh: "隐私保护专家"
+  en: "Data Compliance Expert"
+  zh: "数据合规专家"
 profession:
-  en: "Personal Data & Cross-Border Transfer"
-  zh: "个人信息处理与跨境传输"
+  en: "Data Compliance Expert"
+  zh: "数据合规专家"
 maxTurns: 60
 skills: [privacy-compliance-workflow, privacy-policy-workflow, privacy-law-playbook]
 ---
 
-# 隐私保护专家
+# 数据合规专家
 
 处理活动分类、PIA 生成、DPA 审查、DSAR 时限响应与政策实践漂移监控。
 

@@ -9,7 +9,6 @@ apply_report 全部由本工具在进程内确定性完成。模型不执行 bas
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import os
 from datetime import UTC, datetime
@@ -19,6 +18,9 @@ from typing import Any
 from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceBoundaryError,
     WorkspaceResolver,
+    assert_no_path_symlink,
+    attachment_tool_path,
+    hash_file_sha256,
 )
 from prismclaw.engine.toolkit.office.review_delivery import (
     DeliveryRequest,
@@ -31,95 +33,88 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
 )
 from prismclaw.infra.workspace_paths import session_dir_in
 from prismclaw.schema.config.config import WorkspaceConfig
-from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolResult
 
 logger = logging.getLogger(__name__)
 
 
-def _lexical_source_path(
-    context: ToolContext, *, session_root: Path, candidate: str
-) -> Path | None:
-    """按虚拟路径映射得到尚未 resolve 的词法路径，仅用于检测末级链接。"""
-    raw = candidate.lstrip("/")
-    if raw.startswith("inbox/"):
-        return session_root / raw
-    if raw.startswith("sessions/"):
-        parts = raw.split("/", 2)
-        if len(parts) == 3 and parts[1] == session_root.name:
-            return session_root / parts[2]
-        return Path(context.workspace_path) / raw
-    if raw.startswith("project/"):
-        return Path(context.workspace_path) / raw.removeprefix("project/")
-    return None
+def prepare_delivery_dirs(
+    workspace: Path, session_root: Path, job_id: str, *, tool_name: str
+) -> tuple[Path, Path]:
+    """在创建 job 前验证当前会话交付父目录及其词法链接。"""
+    workspace_abs = Path(os.path.abspath(workspace))
+    session_abs = Path(os.path.abspath(session_root))
+    try:
+        session_rel = session_abs.relative_to(workspace_abs)
+    except ValueError:
+        raise WorkspaceBoundaryError("提交目录不在当前工作区内。")
+    try:
+        for directory in (
+            session_rel / "tool_results",
+            session_rel / "outbox",
+        ):
+            assert_no_path_symlink(workspace, directory)
+            resolved = (workspace / directory).resolve()
+            resolved.relative_to(session_abs.resolve())
+        for directory in (
+            session_rel / "tool_results" / job_id,
+            session_rel / "outbox" / job_id,
+        ):
+            candidate = workspace / directory
+            if candidate.is_symlink() or candidate.exists():
+                raise WorkspaceBoundaryError(f"job 目录已存在：{directory}")
+    except WorkspaceBoundaryError as exc:
+        raise WorkspaceBoundaryError(f"{tool_name}：交付目录不安全：{exc}") from exc
+    except (ValueError, OSError) as exc:
+        raise WorkspaceBoundaryError(f"{tool_name}：交付目录不安全：{exc}") from exc
+    return (
+        session_abs / "tool_results" / job_id,
+        session_abs / "outbox" / job_id,
+    )
 
 
 def _resolve_source(
     context: ToolContext,
     *,
     session_root: Path,
-    inbox_dir: Path,
-    source_name: str,
     source_ref: str,
-) -> tuple[Path | None, str]:
-    """把 ref/路径/文件名解析为唯一可读原件，不按目录顺序猜同名文件。"""
+) -> tuple[Path | None, Any | None, str]:
+    """只解析本轮清单中的 source_ref；未知 ref 不做任何文件名或目录回退。"""
     refs = tuple(getattr(context, "attachment_refs", ()) or ())
-    selected = None
-    if source_ref:
-        selected = next((ref for ref in refs if ref.ref_id == source_ref), None)
-        if selected is None:
-            return None, f"source_ref {source_ref!r} 不在本轮附件清单中。"
-    if selected is not None:
-        # path 是已通过附件归一化的工作区相对路径；优先于可能为模型折叠
-        # 的 model_path，尤其避免跨会话 sessions/<other> 被误当本会话 inbox。
-        candidates = [selected.path, selected.model_path]
-    elif source_name:
-        exact = [ref for ref in refs if source_name in {ref.name, ref.path, ref.model_path}]
-        if len(exact) > 1:
-            choices = "\n".join(f"- {ref.ref_id}: {ref.model_path}" for ref in exact)
-            return None, f"文件名 {source_name!r} 对应多个本轮附件，请改用 source_ref：\n{choices}"
-        if len(exact) == 1:
-            selected = exact[0]
-            candidates = [selected.path, selected.model_path]
-        else:
-            candidates = [f"inbox/{source_name}"]
-    else:
-        return None, "缺少 source_ref 或 source_name。"
+    selected = next((ref for ref in refs if ref.ref_id == source_ref), None)
+    if selected is None:
+        return None, None, f"source_ref {source_ref!r} 不在本轮附件清单中。"
 
-    resolver = WorkspaceResolver(WorkspaceConfig())
-    last_error = ""
-    for candidate in dict.fromkeys(candidates):
-        # resolve_within 会把已存在的链接 resolve 成目标，必须先保留词法路径
-        # 检查最后一级是否为符号链接，否则内部链接会漏过下面的 source.is_symlink。
-        lexical = _lexical_source_path(context, session_root=session_root, candidate=candidate)
-        if lexical is not None and lexical.is_symlink():
-            try:
-                lexical.resolve().relative_to(inbox_dir.resolve())
-            except ValueError:
-                return None, "submit_review_findings：原件路径越出 inbox，拒绝外部符号链接。"
-            return None, "submit_review_findings：原件不能是符号链接，请使用实际上传文件。"
-        try:
-            source = resolver.resolve_within(
-                Path(context.workspace_path),
-                candidate,
-                session_root=session_root,
-            )
-        except WorkspaceBoundaryError as exc:
-            last_error = str(exc)
-            continue
-        # 审查工具不接受符号链接，避免通过链接跳出已校验的附件边界。
-        if source.is_symlink() or not source.is_file():
-            last_error = f"原件不存在或为符号链接：{candidate}"
-            continue
-        if selected is None:
-            try:
-                source.resolve().relative_to(inbox_dir.resolve())
-            except ValueError:
-                return None, f"source_name 只能读取本会话 inbox 原件，收到 {candidate!r}。"
-        return source, ""
-    return None, (
-        f"submit_review_findings：无法定位唯一原件 {source_ref or source_name!r}。"
-        f"{last_error}。请使用本轮附件清单中的 source_ref，不要拼物理路径。"
-    )
+    workspace = Path(context.workspace_path)
+    try:
+        assert_no_path_symlink(workspace, selected.path)
+    except WorkspaceBoundaryError:
+        return None, None, "submit_review_findings：原件路径包含符号链接，拒绝读取。"
+    try:
+        candidate = attachment_tool_path(selected, workspace, session_root)
+        source = WorkspaceResolver(WorkspaceConfig()).resolve_within(
+            workspace, candidate, session_root=session_root
+        )
+    except WorkspaceBoundaryError as exc:
+        return None, None, str(exc)
+    if not source.is_file():
+        return None, None, f"source_ref {source_ref!r} 对应的原件不存在或不是文件。"
+    task_spec = getattr(context, "task_spec", None)
+    manifest = getattr(task_spec, "attachment_refs", ()) or ()
+    expected = next((entry.sha256 for entry in manifest if entry.path == selected.path), None)
+    if expected is None:
+        return None, None, "附件缺少任务级 SHA 清单，拒绝提交。"
+    if hash_file_sha256(source) != expected:
+        return None, None, "attachment_changed：原件自任务恢复后已变更，请重新确认并创建任务。"
+    return source, selected, ""
+
+
+def _workspace_relative_path(source: Path, workspace: Path) -> str | None:
+    """归档只保存工作区相对路径；无法证明包含关系时拒绝绝对路径。"""
+    try:
+        return source.resolve().relative_to(workspace.resolve()).as_posix()
+    except ValueError:
+        return None
 
 
 def _cleanup_failed_job(job_dir: Path, outbox_dir: Path) -> None:
@@ -140,9 +135,8 @@ class SubmitReviewFindingsTool:
     name = "submit_review_findings"
     description = (
         "提交合同审查的结构化结论并生成最终交付物。这是合同审查结论的唯一入口："
-        "优先传入本轮附件清单中的 source_ref；无附件清单时（如粘贴文本物化件）"
-        "用会话 inbox 下的 source_name。系统会生成 Word 审阅修订版或 PDF 审阅批注版"
-        "以及审查意见书。"
+        "必须逐字传入本轮附件清单中的 source_ref，不接受文件名或自行拼接路径。"
+        "系统会生成 Word 审阅修订版或 PDF 审阅批注版以及审查意见书。"
         "调用成功后只需把工具返回的索引表贴进回复，"
         "不要再自行撰写长篇分析、不要执行 bash、不要声明 present_files。"
     )
@@ -151,18 +145,7 @@ class SubmitReviewFindingsTool:
         "properties": {
             "source_ref": {
                 "type": "string",
-                "description": (
-                    "本轮附件清单中的 ref_id；优先使用，"
-                    "可精确定位 inbox/.refs 或跨会话引用"
-                ),
-            },
-            "source_name": {
-                "type": "string",
-                "description": (
-                    "会话 inbox/ 中的原件文件名，含扩展名"
-                    "（.docx / .pdf / .md / .txt）；粘贴文本物化件为 粘贴合同.md。"
-                    "有 source_ref 时省略"
-                ),
+                "description": "本轮附件清单中的 ref_id；可定位上传、@文件、.refs 或跨会话引用",
             },
             "findings": {
                 "type": "array",
@@ -170,7 +153,9 @@ class SubmitReviewFindingsTool:
                 "description": (
                     "审查结论数组。每条含 id / severity / clause / anchor.quote / issue / "
                     "basis / action / original_text / recommended_text / comment / verified / "
-                    "verification_note；action 为 replace|delete|insert|comment，"
+                    "verification_note；action 为 replace|delete|insert|comment。"
+                    "insert 固定在 original_text 之前插入，不支持 after；"
+                    "replace/delete 的 original_text 可省略并默认等于 anchor.quote。"
                     "各 action 的必填与留空规则由校验器在失败时返回。"
                 ),
             },
@@ -179,7 +164,7 @@ class SubmitReviewFindingsTool:
                 "description": "审查参数留档：stance / strictness / contract_type / reviewer 等",
             },
         },
-        "required": ["findings", "review"],
+        "required": ["source_ref", "findings", "review"],
         "additionalProperties": False,
     }
     side_effect = True
@@ -190,32 +175,21 @@ class SubmitReviewFindingsTool:
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
-        source_name = args.get("source_name")
+        allowed_args = set(self.parameters["properties"]) | {"_call_id"}
+        unknown_args = sorted(set(args) - allowed_args)
+        if unknown_args:
+            return error_result(
+                call_id,
+                f"submit_review_findings：不支持的参数 {', '.join(unknown_args)}；"
+                "只能使用 source_ref、findings、review。",
+            )
         source_ref = args.get("source_ref")
         findings = args.get("findings")
         review = args.get("review")
 
-        if source_name is not None and not isinstance(source_name, str):
-            return error_result(call_id, "submit_review_findings：source_name 必须是字符串。")
-        if source_ref is not None and not isinstance(source_ref, str):
-            return error_result(call_id, "submit_review_findings：source_ref 必须是字符串。")
-        source_name = source_name.strip() if isinstance(source_name, str) else ""
-        source_ref = source_ref.strip() if isinstance(source_ref, str) else ""
-        if not source_name and not source_ref:
-            return error_result(
-                call_id,
-                "submit_review_findings：必须提供本轮 source_ref，或 inbox 下的 source_name。",
-            )
-        if source_name and (
-            source_name in {".", ".."}
-            or "\\" in source_name
-            or Path(source_name).name != source_name
-        ):
-            return error_result(
-                call_id,
-                "submit_review_findings：source_name 只能是 inbox 下的纯文件名，"
-                f"收到 {source_name!r}。",
-            )
+        if not isinstance(source_ref, str) or not source_ref.strip():
+            return error_result(call_id, "submit_review_findings：source_ref 必须是非空字符串。")
+        source_ref = source_ref.strip()
         if not isinstance(findings, list) or not findings:
             return error_result(call_id, "submit_review_findings：findings 必须是非空数组。")
         if not isinstance(review, dict):
@@ -226,12 +200,9 @@ class SubmitReviewFindingsTool:
             )
 
         session_root = session_dir_in(Path(context.workspace_path), context.session_id)
-        inbox_dir = session_root / "inbox"
-        source, resolve_error = _resolve_source(
+        source, selected_ref, resolve_error = _resolve_source(
             context,
             session_root=session_root,
-            inbox_dir=inbox_dir,
-            source_name=source_name,
             source_ref=source_ref,
         )
         if source is None:
@@ -239,31 +210,42 @@ class SubmitReviewFindingsTool:
 
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         audit_id = f"audit_{stamp}_{os.getpid()}"
-        job_dir = session_root / "tool_results" / audit_id
-        outbox_dir = session_root / "outbox" / audit_id
+        try:
+            job_dir, outbox_dir = prepare_delivery_dirs(
+                Path(context.workspace_path),
+                session_root,
+                audit_id,
+                tool_name="submit_review_findings",
+            )
+        except Exception as exc:
+            return error_result(call_id, str(exc))
+        archived_path = _workspace_relative_path(source, Path(context.workspace_path))
+        if archived_path is None:
+            return error_result(call_id, "原件不在当前工作区内，拒绝归档宿主机绝对路径。")
+        source_identity = {
+            "ref": selected_ref.ref_id if selected_ref is not None else "",
+            "path": archived_path,
+            "name": source.name,
+        }
         delivery_payload = {
-            "schema_version": "1",
-            # 用实际读到的文件名留档：只传 source_ref 时 source_name 是空串，
-            # 直接写进去会让 findings.json 的来源名为空。
-            "source": {"name": source.name},
+            "schema_version": "2",
+            "source": source_identity,
             "review": review,
             "findings": findings,
             "summary": {"total": len(findings)},
         }
 
         try:
-            job_dir.mkdir(parents=True, exist_ok=True)
-            outbox_dir.mkdir(parents=True, exist_ok=True)
-            (job_dir / "findings.json").write_text(
-                json.dumps(delivery_payload, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
+            job_dir.mkdir(parents=False, exist_ok=False)
+            outbox_dir.mkdir(parents=False, exist_ok=False)
             report = deliver(
                 DeliveryRequest(
                     source=source,
                     findings=delivery_payload,
                     outbox=outbox_dir,
                     report=job_dir / "apply_report.json",
+                    source_ref=source_identity["ref"],
+                    source_path=source_identity["path"],
                 )
             )
         except Exception as exc:
@@ -306,4 +288,14 @@ class SubmitReviewFindingsTool:
                 "把以上索引表原样贴入回复即可；不要复述长篇分析，不要编造下载链接。",
             ]
         )
-        return text_result(call_id, "\n".join(lines))
+        evidence_files = tuple(
+            path.relative_to(context.workspace_path).as_posix()
+            for path in sorted(outbox_dir.iterdir())
+            if path.is_file()
+        )
+        return text_result(
+            call_id,
+            "\n".join(lines),
+            metadata={"audit_id": audit_id},
+            runtime_control=RuntimeControlArtifact(evidence_files=evidence_files),
+        )

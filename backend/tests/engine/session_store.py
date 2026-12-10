@@ -133,9 +133,9 @@ class _FakeRedisClient:
             end = len(values) - 1
         return list(values[start : end + 1])
 
-    async def rpush(self, key: str, value: str) -> int:
+    async def rpush(self, key: str, *values: str) -> int:
         bucket = self._lists.setdefault(key, [])
-        bucket.append(value)
+        bucket.extend(values)
         return len(bucket)
 
     async def zadd(self, key: str, mapping: dict[str, float]) -> int:

@@ -58,6 +58,9 @@ class ExecutionEnv(Protocol):
         template_id: str = "__default__",
         workspace_id: str | None = None,
         workspace_root: str | None = None,
+        session_id: str = "",
+        run_id: str = "",
+        tool_call_id: str = "",
     ) -> CommandResult | dict[str, Any]: ...
 
     # ---- 文件操作 ----
@@ -229,25 +232,32 @@ class ExecutionEnv(Protocol):
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> list[dict[str, Any]]: ...
 
     async def job_status(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
+        ack: bool = False,
     ) -> dict[str, Any] | None: ...
 
     async def job_kill(
         self,
-        pid: int,
+        job_id: str,
         *,
         template_id: str = "__default__",
         workspace_id: str | None = None,
-        workspace_root: str | None = None,
+        workspace_root: str,
+        run_id: str,
+        session_id: str = "",
     ) -> bool: ...
 
     # ---- 生命周期 ----

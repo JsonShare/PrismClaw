@@ -11,6 +11,7 @@ from prismclaw.schema.agent.data_types import TextBlock as TextBlock  # noqa: F4
 from prismclaw.schema.content.subagent import (
     SubagentResultEnvelope as SubagentResultEnvelope,  # noqa: F401
 )
+from prismclaw.schema.services.skills import SkillIdentity
 
 
 class ToolCall(BaseModel):
@@ -55,13 +56,13 @@ class ToolSkillInvocation(BaseModel):
     task_context: str
     args: dict[str, Any] = Field(default_factory=dict)
     source: Literal["model", "user", "system"] = "model"
+    identity: SkillIdentity
 
 
 class ToolSkillExecutionStrategy(BaseModel):
     skill_name: str
     execution_mode: Literal["inline", "fork", "subagent"] = "inline"
     allowed_tools: list[str] | None = None
-    preload_skills: list[str] = Field(default_factory=list)
     subagent_manifest: dict[str, Any] | None = None
     append_messages: list[dict[str, Any]] = Field(default_factory=list)
     summary: str = ""
@@ -82,15 +83,33 @@ class RuntimeControlArtifact(BaseModel):
     skill_invocation: ToolSkillInvocation | None = None
     skill_execution_strategy: ToolSkillExecutionStrategy | None = None
     context_modifier: ToolContextModifier | None = None
+    # 激活技能显式声明的交付契约；由 loop 合并进 CompletionState。
+    delivery_contracts: tuple[str, ...] = ()
+    # present_files 声明的 workspace 根相对精确路径。
+    declared_files: tuple[str, ...] = ()
+    # 工具实际生成、仅供证据/恢复使用的产物路径；不追加 present_files 完成准则。
+    evidence_files: tuple[str, ...] = ()
+    # sub_agent 聚合后的真实成员/提交/缺口投影，供 root delivery manifest 使用。
+    delivery_facts: dict[str, Any] | None = None
 
 
 class SubagentResultItem(BaseModel):
     name: str
     agent_id: str | None = None
     run_id: str | None = None
+    resumed_from_run_id: str | None = None
     child_session_id: str | None = None
+    lifecycle: str | None = None
     status: str
     envelope: SubagentResultEnvelope | None = None
+    # accepted / rejected / not_submitted / legacy_parsed / not_required /
+    # not_configured。与 execution status 分开：timeout 下也可能保留部分内容。
+    submission_status: str | None = None
+    handoff_id: str | None = None
+    submitted_at: str | None = None
+    handoff_validation: dict[str, Any] | None = None
+    artifact_validation: dict[str, Any] | None = None
+    source_evidence: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None
 
 
@@ -101,9 +120,14 @@ class SubagentEnvelopeArtifact(BaseModel):
     agent_source: str | None = None
     agent_id: str | None = None
     run_id: str | None = None
+    resumed_from_run_id: str | None = None
     child_session_id: str | None = None
     lifecycle: str | None = None
     outcome: str | None = None
+    submission_status: str | None = None
+    submission_attempts: int | None = None
+    handoff_id: str | None = None
+    submitted_at: str | None = None
     turns: int | None = None
     tokens_input: int | None = None
     tokens_output: int | None = None
@@ -115,6 +139,10 @@ class SubagentEnvelopeArtifact(BaseModel):
     final_text: str | None = None
     preservation_summary: dict[str, Any] | None = None
     result_envelope: SubagentResultEnvelope | None = None
+    handoff_validation: dict[str, Any] | None = None
+    artifact_validation: dict[str, Any] | None = None
+    # 只含外部来源取回的有界证明，不复制条文/网页正文。
+    source_evidence: list[dict[str, Any]] = Field(default_factory=list)
     results: list[SubagentResultItem] = Field(default_factory=list)
 
 
@@ -143,3 +171,6 @@ class ToolResult(BaseModel):
     subagent_envelope: SubagentEnvelopeArtifact | None = None
     reference_artifact: ReferenceArtifact | None = None
     metadata: dict[str, Any] | None = None
+    # 当前进程内供证据提取使用；不属于用户可见结果，也不随工具结果
+    # metadata/投影落库。需要长期保存的只是 SourceEvidence 的有界哈希。
+    source_response: dict[str, Any] | None = Field(default=None, exclude=True, repr=False)

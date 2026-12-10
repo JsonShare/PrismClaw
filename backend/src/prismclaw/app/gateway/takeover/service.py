@@ -593,7 +593,17 @@ async def evaluate_takeover_eligibility(
             }
         )
 
-    if snapshot.active_context.task_spec is None:
+    from prismclaw.schema.session.projection import SessionProjectionEngine
+
+    expected_task_id = snapshot.active_context.task_id or (
+        snapshot.active_context.task_runtime.task_id
+        if snapshot.active_context.task_runtime is not None
+        else None
+    )
+    specs = SessionProjectionEngine(tree).task.get_task_specs(strict=True)
+    if expected_task_id is not None:
+        specs = [spec for spec in specs if spec.task_id == expected_task_id]
+    if expected_task_id is None or not specs:
         return _with_reason_policy(
             {
                 "eligible": False,

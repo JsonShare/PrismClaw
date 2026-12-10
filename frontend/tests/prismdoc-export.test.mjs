@@ -47,16 +47,19 @@ test('exportDocument 返回 Blob 与响应头中的降级代码', async () => {
   const { exportDocument } = await load('src/lib/chat/prismDocApi.ts')
   const originalFetch = globalThis.fetch
   let requestUrl = ''
-  globalThis.fetch = async (url) => {
+  let requestBody = null
+  globalThis.fetch = async (url, options) => {
     requestUrl = String(url)
+    requestBody = JSON.parse(options.body)
     return new Response('docx-bytes', {
       status: 200,
       headers: { 'X-PrismDoc-Export-Degraded': 'image' },
     })
   }
   try {
-    const result = await exportDocument('token', 'session', 'doc', 'docx')
+    const result = await exportDocument('token', 'session', 'doc')
     assert.match(requestUrl, /\/api\/sessions\/session\/documents\/doc\/export$/)
+    assert.deepEqual(requestBody, { format: 'docx', theme: 'light' })
     assert.equal(await result.blob.text(), 'docx-bytes')
     assert.deepEqual(result.degraded, ['image'])
   } finally {

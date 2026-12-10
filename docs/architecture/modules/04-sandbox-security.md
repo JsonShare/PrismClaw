@@ -4,7 +4,7 @@
 
 ## 职责概述
 
-沙箱安全系统为 PrismClaw 提供多层防御体系，覆盖工具调用的全生命周期安全管控。从进程级沙箱隔离（bwrap）到语义防火墙，从静态规则门禁到动态风险分级，从 PHI 数据防泄漏到同意与熔断机制，构成纵深防御架构。核心设计原则是 **fail-closed**：未注册工具走最严分类，未配置安全组件默认拒绝，不存在"跳过所有检查"的路径。
+沙箱安全系统为 PrismClaw 提供多层防御体系，覆盖工具调用的全生命周期安全管控。从进程级沙箱隔离（bwrap）到语义防火墙，从静态规则门禁到动态风险分级，从敏感数据防泄漏到同意与熔断机制，构成纵深防御架构。核心设计原则是 **fail-closed**：未注册工具走最严分类，未配置安全组件默认拒绝，不存在"跳过所有检查"的路径。
 
 ## 架构总览
 
@@ -23,7 +23,7 @@
 │  ┌──────┐  ┌──────┐  ┌──────┐                                    │
 │  │RuleGa│  │Consent│ │Hook  │                                     │
 │  │te    │  │Gate  │  │Dispatch│                                  │
-│  │L0    │  │PHI   │  │Hook   │                                   │
+│  │L0    │  │同意  │  │Hook   │                                   │
 │  │静态  │  │同意  │  │拦截   │                                   │
 │  └──────┘  └──────┘  └──────┘                                    │
 │     │          │          │                                       │
@@ -62,7 +62,7 @@
 
 | 方法 | 作用 |
 |------|------|
-| `wrap_bash_command(cmd, ctx)` | 包装 bash 命令，返回 `(bwrap_path, [args..., /bin/sh, -c, cmd])` |
+| `wrap_bash_command(cmd, ctx)` | 包装 bash 命令，返回 `(bwrap_path, [args..., /bin/bash, -o, pipefail, -c, cmd])` |
 | `wrap_mcp_stdio(params, server_name, sandbox_config)` | 包装 MCP stdio 进程 |
 | `validate_path(path, tier, workspace_root)` | 路径校验（工作区内允许、系统只读允许、其余拒绝） |
 | `check_network_access(tier)` | STRICT 档禁止**联网类**操作（如 `http_get`）；不拦截 bash |
@@ -90,6 +90,8 @@
 **注意**：`--proc` 失败**不等于**沙箱能看到容器自身的 `/proc`。bwrap 会把 `/proc` 建成空目录，.NET/officecli、`ps` 等进程直接崩溃（实测 `Failed to create CoreCLR, HRESULT: 0x8007000E`）。因此必须继续尝试 `--ro-bind`，不能直接放弃。
 
 **探测参数必须与实际 wrap 完全一致**：探测命令与 `_build_bwrap_args()` 共用 `_PROC_PROBE_UNSHARE_FLAGS`（`--unshare-pid`）。历史缺陷是探测用了更严格的 `--unshare-all`，把「user namespace 受限」误判为「proc 不可用」。回归用例 `test_proc_probe_shares_unshare_flags_with_real_wrap` 锁死二者一致性。
+
+**Bash 与管道错误传播：** 所有 bash 入口统一使用 `/bin/bash -o pipefail -c`（`BASH_COMMAND_PREFIX`），避免 `officecli batch ... | head` 等管道尾部命令把上游失败掩盖为 0；不启用 `errexit`，因此 `if grep ...` 等条件探测语义不变。`cmd1; cmd2` 的最终退出码仍由最后一条命令决定，执行层不扫描或猜测输出文案来改变这一 shell 语义。
 
 **STRICT 档语义：断网，但命令照常执行。**
 
@@ -205,7 +207,7 @@ workspaces.json（持久化：sandbox_tier 等）
 4. RuleGate.check() — L0 静态规则（在 executor 中调用）
 ```
 
-归属门控在会话作用域存在时生效：`Scope(kind="none")` 按本轮正文 chips 所属包放行专家归属工具，`Scope(kind="expert")` 按专家包 + 本轮 chips 包放行，`Scope(kind="rejected")` 的集合为空即全拒。新 run 不读取 header 旧选择拼授权；确认与恢复续跑沿用会话投影。只有 `session_scope is None`（headless / 装配未就绪）才不做归属限制。语义见 [03-expert-system.md](03-expert-system.md) 的作用域一节。
+归属门控在会话作用域存在时生效：`Scope(kind="none")` 按本轮正文 chips 所属包放行专家归属工具，`Scope(kind="expert")` 只按当前专家包放行；已选专家携带其他包技能选择时直接进入 `rejected`，其集合为空即全拒。新 run 不读取 header 旧选择拼授权；确认与恢复续跑沿用会话投影。只有 `session_scope is None`（headless / 装配未就绪）才不做归属限制。语义见 [03-expert-system.md](03-expert-system.md) 的作用域一节。
 
 需要用户确认的场景由**任务级确认状态机**承担：`awaiting_confirmation` +
 `confirmation_decision` 写入任务状态，前端确认条解析后继续执行。该状态只由恢复探针
@@ -291,9 +293,9 @@ Session 级聚合防护，基于 `AggregateStoreProtocol` 的滑动窗口计数�
 
 ```
 1. DLP 编码预处理（URL/Base64/QP/NFKC）
-2. Safe Harbor 正则扫描 + 逐行统计 + PHI 字节统计
+2. Safe Harbor 正则扫描 + 逐行统计 + 敏感数据字节统计
 3. k-匿名检查（行数 ≥ 30 → BLOCK）
-4. PHI 字节占比检查（≥ 30% → BLOCK）
+4. 敏感数据字节占比检查（≥ 30% → BLOCK）
 ```
 
 **`DlpDecision`** 输出：`ALLOW` / `MASK`（脱敏后放行） / `BLOCK`
@@ -302,7 +304,7 @@ Session 级聚合防护，基于 `AggregateStoreProtocol` 的滑动窗口计数�
 
 ### 11. DLP Sanitizer (`dlp/sanitizer.py`)
 
-**`sanitize_tool_args()`** — 工具参数 PHI 脱敏：
+**`sanitize_tool_args()`** — 工具参数中的敏感字段脱敏：
 - `_PHI_FIELDS` 集合：`name`, `ssn`, `email`, `phone`, `dob`, `mrn` 等
 - 命中字段替换为 `[REDACTED]`
 
@@ -319,7 +321,7 @@ Session 级聚合防护，基于 `AggregateStoreProtocol` 的滑动窗口计数�
 
 ### 12. ConsentGate (`consent/consent_gate.py`)
 
-声明驱动同意管理，HIPAA 164.508 / GDPR Art.6 合规：
+声明驱动的同意与用途校验，支持按部署和业务配置合规规则；具体法规映射不属于本模块的固定流程：
 
 **`check()`** — 检查是否已有有效同意：
 - 未声明用途 → deny `no_declared_purpose`
@@ -458,13 +460,13 @@ RuleGate.check() → 5 条静态规则
     ↓
 dlp_preprocess(): NFKC → Base64 → URL → QP → NFKC
     ↓
-Safe Harbor 正则扫描 + 逐行统计 + PHI 字节统计
+Safe Harbor 正则扫描 + 逐行统计 + 敏感数据字节统计
     ↓
-k-匿名检查 (≥30 行含 PHI → BLOCK)
+k-匿名检查 (≥30 行含敏感数据 → BLOCK)
     ↓
-PHI 字节占比 (≥30% → BLOCK)
+敏感数据字节占比 (≥30% → BLOCK)
     ↓
-脱敏检查 (有 PHI → MASK)
+脱敏检查 (存在命中 → MASK)
     ↓
 DlpDecision (ALLOW / MASK / BLOCK)
 ```
@@ -494,9 +496,9 @@ validate(): workspace_ids + tool_pattern + sandbox_tier_cap scoping
 | 命令包装 | `BwrapPolicy.wrap_bash_command()` | bash 命令沙箱包装 |
 | MCP 包装 | `BwrapPolicy.wrap_mcp_stdio()` | MCP 进程沙箱包装 |
 | 环境清理 | `build_clean_env()` | 容器安全环境变量 |
-| DLP 扫描 | `DlpScanner.scan()` | 出站响应 PHI 扫描 |
+| DLP 扫描 | `DlpScanner.scan()` | 出站响应敏感数据扫描 |
 | Proxy 扫描 | `DlpScanner.scan_for_proxy()` | C Plane inline 扫描 |
-| 同意检查 | `ConsentGate.check()` | PHI 访问同意验证 |
+| 同意检查 | `ConsentGate.check()` | 按声明用途验证访问同意 |
 | Break-Glass | `BreakGlassManager.request/validate/revoke()` | 紧急访问熔断 |
 | MCP 防护 | `McpRegistryGuard.check()` | MCP server 注册表检查 |
 | 网络观察 | `McpRuntimeNetworkObserver.observe_traffic()` | MCP 运行时网络监控 |
@@ -537,9 +539,9 @@ security/
 | `sandbox.enforce` | `SandboxConfig` | — | 是否启用 bwrap 沙箱 |
 | `default_env_allowlist` | `SandboxConfig` | — | 沙箱环境变量白名单 |
 | `PRISMCLAW_SANDBOX_PROXY` | env var | — | 沙箱网络代理 |
-| k-匿名行数阈值 | `DlpScanner` | 30 | 含 PHI 行数阻断阈值 |
-| PHI 字节占比阈值 | `DlpScanner` | 0.3 (30%) | PHI 字节占比阻断阈值 |
-| 入站 PHI 占比阈值 | `DlpScanner` | 0.5 (50%) | 入站 PHI 占比阻断阈值 |
+| k-匿名行数阈值 | `DlpScanner` | 30 | 含敏感数据行数阻断阈值 |
+| 出站敏感数据字节占比阈值 | `DlpScanner` | 0.3 (30%) | 出站敏感数据字节占比阻断阈值 |
+| 入站敏感数据占比阈值 | `DlpScanner` | 0.5 (50%) | 入站敏感数据占比阻断阈值 |
 | Break-Glass 最长时长 | `BreakGlassManager` | 7200s (2h) | Token 最长有效期 |
 | strike 上限 | `McpRuntimeNetworkObserver` | 3 | MCP 违规拉黑阈值 |
 | 拉黑时长 | `McpRuntimeNetworkObserver` | 86400s (24h) | MCP 拉黑有效期 |

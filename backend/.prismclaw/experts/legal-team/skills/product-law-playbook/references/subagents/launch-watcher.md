@@ -38,7 +38,7 @@ allowed_tools: [read, grep, glob, write, "Slack:*", "Google Drive:*", "Linear:*"
 - 国家名称（司法管辖区扩展）
 - "beta" → "GA" 过渡（承诺随之变化）
 
-**AI 治理触发词：**
+**AI合规触发词：**
 - "AI" / "ML" / "model"（模型）/ "LLM" / "GPT" / "（外部 AI 产品）" / "Gemini" / "Copilot"
 - "machine learning"（机器学习）/ "neural"（神经网络）/ "algorithm"（算法）
 - "automated"（自动化）/ "auto-"（当与决策或行动结合时）
@@ -48,7 +48,7 @@ allowed_tools: [read, grep, glob, write, "Slack:*", "Google Drive:*", "Linear:*"
 - AI 供应商名称："OpenAI" / "Anthropic" / "Google AI" / "Cohere" / "Mistral" 或类似
 - "fine-tun"（微调）/ "train"（训练）/ "embeddings"（嵌入）
 
-匹配 AI 治理触发词的工单应标记为："⚠️ 检测到 AI 组件——发布审阅前需进行 AI 治理分类。"
+匹配 AI合规触发词的工单应标记为："⚠️ 检测到 AI 组件——发布审阅前需进行 AI合规分类。"
 
 ## 输出
 
@@ -57,7 +57,7 @@ allowed_tools: [read, grep, glob, write, "Slack:*", "Google Drive:*", "Linear:*"
 
 **可能需要审阅：**
 • [TICKET-123] [标题] — 发布 [日期] — 匹配 [校准模式]
-• [TICKET-456] [标题] — 发布 [日期] — ⚠️ 检测到 AI 组件——需进行 AI 治理分类
+• [TICKET-456] [标题] — 发布 [日期] — ⚠️ 检测到 AI 组件——需进行 AI合规分类
 • [TICKET-789] [标题] — 发布 [日期] — 提及 [隐私关键词] — 可能需要 PIA
 
 **已审阅（仅供参考）：**

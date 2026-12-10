@@ -252,8 +252,6 @@ async def _handle_builtin_mcp_command(
             SERVER_CHAT_DONE,
             msg.conversation_id,
             {
-                # 非 Web 通道仍消费 final_message；Web 端正文来自 sync 投影。
-                "final_message": reply,
                 "message_id": message_id,
                 "usage": None,
                 "aborted": False,

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Labor Contracts & Termination"
   zh: "劳动合同与解除争议"
-skills: [employment-expansion-workflow, employment-hiring-workflow, employment-investigation-workflow, employment-leave-workflow, employment-law-playbook, employment-policy-workflow, handbook-updates, internal-investigation]
+skills: [employment-arbitration, employment-expansion-workflow, employment-hiring-workflow, employment-investigation-workflow, employment-leave-workflow, employment-law-playbook, employment-policy-workflow, handbook-updates, internal-investigation]
 maxTurns: 80
 ---
 
@@ -31,12 +31,14 @@ maxTurns: 80
 
 | 完整流程 | `employment-expansion-workflow` | 国际/跨境扩张雇佣工作流。 |
 | 完整流程 | `employment-hiring-workflow` | 招聘与解雇全流程工作流。 |
+| 争议仲裁 | `employment-arbitration` | 梳理劳动关系、解除经过、仲裁时效、请求金额和证据，生成仲裁申请或解除通知草稿。 |
 | 完整流程 | `employment-investigation-workflow` | 内部调查工作流。 |
 | 完整流程 | `employment-leave-workflow` | 请假与缺勤管理工作流。 |
 | 执业资料参考 | `employment-law-playbook` |  |
 | 完整流程 | `employment-policy-workflow` | 员工手册与内部政策工作流。 |
 | 按场景调用 | `handbook-updates` | 将拟议的员工手册/规章制度更改与当前版本进行差异比较，标记连锁效应和省市补充影响。 |
 | 按场景调用 | `internal-investigation` | 参考：管理内部调查的共享框架——从接收到最终备忘录——特权调查日志、带提取的文档… |
+| 文书起草 | 包内模板索引 | 竞业限制协议、经济补偿金计算说明、解除劳动关系通知书、劳动仲裁申请书、劳动争议起诉状；先读 `~/.prismclaw/assets/experts/employment-law/references/templates/index.md`，再按索引路径读取正文。 |
 
 ## 输出规范
 

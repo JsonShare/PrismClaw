@@ -5,8 +5,8 @@
 
   POST /bash                — 执行 bash（软超时内同步；超时 detach 为后台任务）
   POST /bash/jobs          — 列出后台任务
-  GET  /bash/jobs/{pid}    — 后台任务状态
-  POST /bash/jobs/{pid}/kill — 杀掉后台任务
+  GET  /bash/jobs/{job_id}    — 后台任务状态
+  POST /bash/jobs/{job_id}/kill — 杀掉后台任务
   POST /read               — 读取文件
   POST /write              — 写入文件
   POST /write_stream       — 分片流式写入文件
@@ -108,17 +108,21 @@ executor = RuntimeExecutor(
 # ── HMAC 验证中间件 ────────────────────────────────────────────────────
 
 
-def _verify_hmac(body: bytes, signature: str) -> bool:
+def _verify_hmac(
+    body: bytes, signature: str, *, method: str, path: str, query: str
+) -> bool:
     if not signature:
         return False
     try:
-        parts = signature.split(":", 1)
-        if len(parts) != 2 or not parts[0].startswith("v"):
+        version, key_version, provided = signature.split(":", 2)
+        if version != "v2" or key_version != HMAC_KEY_VERSION:
             return False
-        digest = hmac.new(HMAC_SECRET.encode(), body, hashlib.sha256).hexdigest()
-        expected = f"v{HMAC_KEY_VERSION}:{digest}"
-        return hmac.compare_digest(signature, expected)
-    except Exception:
+        canonical = "\n".join((
+            method.upper(), path, query, hashlib.sha256(body).hexdigest()
+        )).encode()
+        digest = hmac.new(HMAC_SECRET.encode(), canonical, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(provided, digest)
+    except (ValueError, TypeError):
         return False
 
 
@@ -133,7 +137,13 @@ async def verify_hmac_middleware(
     signature = request.headers.get("X-HMAC-Signature", "")
     ws_id = request.headers.get("X-Workspace-ID", "")
 
-    if not _verify_hmac(body, signature):
+    if not _verify_hmac(
+        body,
+        signature,
+        method=request.method,
+        path=request.url.path,
+        query=request.url.query,
+    ):
         logger.warning("HMAC verification failed for %s", request.url.path)
         return JSONResponse(status_code=401, content={"error": "hmac_verification_failed"})
 
@@ -166,32 +176,60 @@ async def exec_bash(request: Request) -> dict[str, Any]:
         hard_timeout=int(hard_timeout) if hard_timeout is not None else None,
         workspace_root=body.get("workspace_root"),
         workspace_tag=deserialize_workspace_tag(body.get("workspace_tag")),
+        session_id=str(body.get("session_id", "")),
+        run_id=str(body.get("run_id", "")),
+        tool_call_id=str(body.get("tool_call_id", "")),
     )
 
 
 @app.get("/bash/jobs")
-async def list_jobs() -> dict[str, Any]:
-    return {"jobs": executor.list_jobs()}
+async def list_jobs(workspace_root: str, run_id: str, session_id: str = "") -> dict[str, Any]:
+    return {
+        "jobs": executor.list_jobs(
+            workspace_root=workspace_root, run_id=run_id, session_id=session_id
+        )
+    }
 
 
-@app.get("/bash/jobs/{pid}", response_model=None)
-async def job_status(pid: int) -> dict[str, Any] | JSONResponse:
+@app.get("/bash/jobs/{job_id}", response_model=None)
+async def job_status(
+    job_id: str,
+    workspace_root: str,
+    run_id: str,
+    session_id: str = "",
+    ack: bool = False,
+) -> dict[str, Any] | JSONResponse:
     """任务状态；不存在时返回 404。
 
     ``response_model=None`` 是必须的：返回类型是 ``dict | JSONResponse`` 的
     联合体，FastAPI 无法据此推导 Pydantic 响应模型，会直接拒绝注册路由
     （fastapi 0.165 实测），表现为服务启动即崩。
     """
-    status = executor.job_status(pid)
+    status = executor.job_status(
+        job_id,
+        workspace_root=workspace_root,
+        run_id=run_id,
+        session_id=session_id,
+        ack=ack,
+    )
     if status is None:
-        return JSONResponse(status_code=404, content={"error": "no such job", "pid": pid})
+        return JSONResponse(
+            status_code=404, content={"error": "no such job", "job_id": job_id}
+        )
     return status
 
 
-@app.post("/bash/jobs/{pid}/kill")
-async def job_kill(pid: int) -> dict[str, Any]:
-    ok = executor.job_kill(pid)
-    return {"killed": ok, "pid": pid}
+@app.post("/bash/jobs/{job_id}/kill")
+async def job_kill(
+    job_id: str,
+    workspace_root: str,
+    run_id: str,
+    session_id: str = "",
+) -> dict[str, Any]:
+    ok = executor.job_kill(
+        job_id, workspace_root=workspace_root, run_id=run_id, session_id=session_id
+    )
+    return {"killed": ok, "job_id": job_id}
 
 
 # ── Endpoint: /read ────────────────────────────────────────────────────

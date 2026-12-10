@@ -74,6 +74,15 @@ class BashTool:
     # 执行: runtime.bash()
 ```
 
+### 结构化 Office 交付工具
+
+`engine/toolkit/office/` 将特定业务交付收敛为“结构化输入 → 受限 IR → OfficeCLI → 回读/渲染验收 → 唯一发布”，而不是让模型逐段拼 shell：
+
+- `submit_review_findings`：合同审查 findings 的唯一提交入口，保留 v2 findings、原件 SHA 绑定与审查意见书/批注产物。
+- `submit_discussion_sheet`：仅在用户明确要求一页讨论单/可打印 MDT 表/Word 讨论稿时由临床病例技能选用，普通病例问答不强制 docx。输入限定九类摘要事实、1–6 条候选（v1 一页模板固定上限）及可选意见；`not_provided` 不得携带阴性或正常描述，topic 唯一，摘要只接受规范 list。
+- 讨论单使用 `discussion_candidates/discussion_notes` 专用固定表格布局，不开放通用 colspan/rowspan/任意列宽。所有摘要、候选、来源与预置意见均为单行文本，换行或控制字符在生成前拒绝。发布前执行 IR 一致性与四列结构检查；每份文档生成不接受模型输入的共享结构编号并写入候选/意见标题和结束段。PDF 阶段先要求三个编号各自唯一且顺序正确，再在编号限定区域内用 PDFium 字符坐标定位真实表头、末行和四个列区间，分别核验末行四列内容，并检查意见区书写空白与结束锚点，最后要求 LibreOffice 渲染为单页。source_refs/预置意见中的普通同名词不能跨区域替证；渲染器不可用为 `unverifiable`，锚点缺失、超页或裁切为 `failed`，均不发布。
+- 每次提交使用唯一 `tool_results/<job_id>` 与 `outbox/<job_id>` 目录，硬链接 no-replace 发布，失败清理不递归删除外来文件。成功后返回最终文件 SHA-256 与完整 `delivery_verification`，由主 loop 的现有 evidence 落账，并通过当前 loop 的 `completion_reviewer` 按物理路径去重后追加该 exact 文件的 `file_exists/file_nonempty/template_verified(discussion-sheet-v1)` 准则；义务登记失败会明确报告“已发布但回执不完整”，不伪装成未发布或成功。该工具为 `main_only`：子 loop 不记录主完成证据台账，因此治理面隐藏且执行期拒绝子代理直接提交，成员返回材料后由主代理统一发布。不设置技能级全局讨论单契约，避免普通问答被 outbox 义务劫持。
+
 ### ReadTool
 
 ```python
@@ -191,7 +200,9 @@ class GlobTool:
 
 用户提到此前上传的材料时，通过 `glob(path="sessions", pattern="**/*关键词*")` 搜索当前工作区所有会话的上传与引用目录（含 `inbox/.refs/`），必要时搜索 `project/`；只有已知产物可能在 `outbox/`、`tool_results/` 时才搜索这些目录。默认不跨工作区。
 
-`read` 对确实不存在的路径返回 `found=false` 的正常结果；越界、权限和运行时错误仍为工具错误。未找到材料只表示当前工作区没有可读取目标，不表示用户从未上传，也不应中断可基于已有事实继续的任务。
+`read` 对确实不存在的路径返回 `found=false` 的正常结果；越界、权限和运行时错误仍为工具错误。未找到材料只表示当前解析区域没有可读取目标，不表示用户从未上传，也不应中断可基于已有事实继续的任务。若裸路径按会话约定落到 `outbox/` 后未命中、而项目区确实存在同名文件，结果额外返回 `suggested_path="project/..."` 与改用提示；工具不会自动跨区改读，以免混淆会话产物和用户项目文件。
+
+会话目录由 `session_root(ctx)` 统一解析：只要存在 `session_id`，优先基于 `ToolContext.workspace_path`（RunPreparer 已解析且实际用于边界检查的工作区根）调用 `session_dir_in`，不再要求可选的 `user_id/workspace_id` 同时存在；只有缺少 `workspace_path` 的旧调用方才回退到 `resolve_session_dir(user_id, workspace_id, session_id)`。因此 headless、测试及只注入工作区路径的内部运行也能正确使用 `outbox/`、`tool_results/`。静态专家包的只读 `references/` 仍只从 `Path.home()/.prismclaw/assets` 放行，不属于工作区写入例外。
 
 ### GrepTool
 

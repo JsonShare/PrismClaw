@@ -26,7 +26,7 @@ def to_docx(content: JSONNode, *, theme: str = "light") -> tuple[bytes, list[str
     """返回 ``(docx 字节, 显式降级代码)``；内容不一致时拒绝返回文件。"""
     document = parse_document(content)
     print_theme = get_theme(theme)
-    compiled = compile_document(document, print_theme)
+    commands = compile_document(document, print_theme)
     exe, env = officecli()
 
     with tempfile.TemporaryDirectory(prefix="prismdoc_export_") as tmp:
@@ -36,14 +36,14 @@ def to_docx(content: JSONNode, *, theme: str = "light") -> tuple[bytes, list[str
         closed = False
         try:
             cli.create()
-            run_batches(cli, compiled.commands)
+            run_batches(cli, commands)
             cli.close()
             closed = True
             cli.validate()
             verify_docx(docx_path, document)
             if not docx_path.is_file() or docx_path.stat().st_size == 0:
                 raise ExportError("officecli 未生成非空 docx")
-            return docx_path.read_bytes(), list(compiled.degraded)
+            return docx_path.read_bytes(), list(document.degraded)
         finally:
             if not closed:
                 with contextlib.suppress(ExportError):

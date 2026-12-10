@@ -1,0 +1,67 @@
+schema_version: "1.0"
+status: partial
+agent_name: research-counsel
+task_goal: 核验示例借贷咨询中的利率与时效问题
+workflow: W2
+stage: research
+confirmed_facts:
+  - id: F-001
+    statement: 用户陈述于示例日期转账，实际凭证尚未提供
+    source_refs: [user_message_1]
+assumptions:
+  - id: A-001
+    statement: 假设该笔转账为借款交付，款项性质仍需完整聊天核对
+    branch_id: B-NATURE
+    depends_on: [借据或完整借贷沟通]
+missing_facts_or_files:
+  - item: 合同成立时间和完整流水
+    impact: 影响利率规则适用和余额
+    blocking: false
+    question: 请提供借条及全部收付记录。
+issues:
+  - id: I-001
+    question: 示例期间的利息和时效规则是否适用
+    branch_id: B-NATURE
+claims:
+  - id: C-001
+    text: 本命题仅为结构测试，不表示真实法律依据
+    source_ids: [S-001]
+    pinpoint: 示例材料第1段
+    verification: pending_verification
+evidence: []
+sources:
+  - id: S-001
+    title: 用户提供的示例材料（非官方法源）
+    authority_type: user_material
+    locator: 示例材料第1段
+    url_or_path: tests/fixtures/handoff-valid.yaml
+    retrieved_by: fixture
+    text_scope: excerpt
+    validity: pending
+analysis:
+  - issue_id: I-001
+    branch_id: B-NATURE
+    text: 来源不足，保留待核验，不给确定结论。
+risks:
+  - level: medium
+    description: 利率与时效依据未核验
+    reason: 当前只有结构夹具，没有真实法源
+    action: 由真实检索取得正式文本后再判断
+options: []
+actions:
+  - action: 补取正式法源和完整流水
+    owner: research-counsel
+    materials: [法规正式文本, 完整流水]
+    timing_basis: 报告定稿前
+    done_when: 命题绑定真实来源或保留待核验
+    priority: high
+unverified_items: [具体利率上限, 时效起算, 还款抵充顺序]
+attorney_review_items: [起诉前时效和管辖复核]
+conflicts_or_disagreements: []
+next_stage_questions: [请领域成员仅在上述假设分支内分析]
+gaps:
+  - question: 利率和时效的现行及行为时依据
+    attempted: 未执行真实检索，仅运行结构夹具
+    reason: fixture_only
+    next_step: 使用实际可用检索工具补检
+research_status: insufficient_sources

@@ -1,0 +1,80 @@
+schema_version: "1.0"
+# 以下示例 ID 仅用于离线结构校验；真实 submit_handoff 由运行时覆盖。
+handoff_id: "H-EXAMPLE-001"
+task_id: "T-DEAL-001"
+from_agent: "corporate-counsel"
+to_agent: "diligence-lead"
+status: "partial"
+task_goal: "核对目标公司股权权属、历次变动和本次交易授权"
+workflow: "full-diligence"
+stage: "P1-domain-review"
+dataroom_snapshot:
+  version: "V3"
+  cutoff: "2026-11-30T18:00:00+08:00"
+  root: "tests/fixtures/aurora-software"
+  indexed_files: 12
+  reviewed_files: 2
+  manifest_locator: "00-dataroom-index.md"
+  limitations:
+    - "仅有摘要和部分文件，未提供完整工商档案、出资凭证及现行股东协议"
+confirmed_facts:
+  - fact_id: "F-001"
+    statement: "索引列出目标公司注册资本为人民币1000万元；该数字尚需与营业执照、章程及完整沿革核对。"
+    source_refs: ["DVR-INDEX"]
+assumptions:
+  - assumption_id: "A-001"
+    statement: "若本次为收购创始人合计持有的100%股权，则需核查章程和股东协议中的优先购买权及共同出售安排。"
+    depends_on: "交易结构待确认"
+missing_facts_or_files:
+  - item: "完整历史沿革、历次股东会/董事会决议及出资凭证"
+    impact: "无法确认股权变动链、出资状态和决议程序"
+    blocking: false
+    priority: "high"
+    question: "请提供自设立以来的完整工商内档、章程、股东协议、决议和出资证明。"
+issues:
+  - issue_id: "CI-001"
+    question: "历次股权转让及现有股权质押是否影响本次交易？"
+claims: []
+evidence:
+  - evidence_id: "DVR-INDEX"
+    locator: "00-dataroom-index.md#公司"
+    availability: "provided"
+    supports: "数据室列示了公司类文件及其缺失状态"
+sources: []
+analysis:
+  - issue_id: "CI-001"
+    text: "当前只能确认索引中的文件描述，不能据此认定股权清晰、出资到位或不存在权利负担。"
+risks:
+  - risk_id: "R-001"
+    issue_id: "CI-001"
+    level: "待核实"
+    description: "完整股权链和权利负担资料缺失。"
+    reason: "未提供完整沿革、出资和质押/冻结查询材料，无法评级为具体确定风险。"
+    source_refs: ["DVR-INDEX"]
+    remediation: "补充文件并核对最新章程、股东名册、登记及权利负担。"
+    deal_mapping: "补件；视核实结果决定陈述保证、专项赔偿、托管或交割条件。"
+options: []
+actions:
+  - action: "向卖方发出公司股权补充资料清单"
+    owner_suggestion: "买方律师/卖方"
+    done_when: "收到完整沿革、决议、出资及权利负担材料并完成交叉核对"
+    priority: "high"
+unverified_items:
+  - "注册资本实缴情况及是否存在抽逃出资"
+  - "股权是否存在质押、冻结、代持或特殊股东权利"
+attorney_review_items:
+  - "交易授权、优先购买权/放弃文件及股权交割安排需执业律师复核"
+conflicts_or_disagreements: []
+next_stage_questions:
+  - "请主理人确认交易结构、卖方范围和现行股东协议是否另有更新版本。"
+execution:
+  member_status: "completed"
+  retrieval_status: "not_attempted"
+  # retry_count 仅在有真实派发/重试记录时填写；未知则省略。
+  stop_reason: "当前资料范围内的公司审阅已完成，剩余事项依赖补件"
+stage_payload:
+  domain: "corporate"
+  review_coverage: "仅已提供文件；不代表完整公司尽调"
+  findings: []
+  missing_files: []
+  contradictions: []

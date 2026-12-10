@@ -194,6 +194,362 @@ def test_list_items_must_share_one_numbering_instance(tmp_path: Path):
         verify_docx(path, parse_document(content))
 
 
+@pytest.mark.parametrize("mark,tag", [
+    ("bold", "b"),
+    ("underline", "u"),
+    ("strike", "strike"),
+])
+def test_injected_format_loss_is_rejected(tmp_path: Path, mark: str, tag: str):
+    content = {"type": "doc", "content": [
+        p("格式"),
+    ]}
+    content["content"][0]["content"][0]["marks"] = [{"type": mark}]
+    payload, _ = to_docx(content)
+
+    def remove_format(body: ET.Element) -> None:
+        prop = body.find(f".//{{{W}}}rPr")
+        assert prop is not None
+        node = prop.find(f"{{{W}}}{tag}")
+        assert node is not None
+        prop.remove(node)
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, remove_format)
+    path = tmp_path / f"missing-{mark}.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="formats mismatch"):
+        verify_docx(path, parse_document(content))
+
+
+def test_injected_alignment_loss_is_rejected(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "attrs": {"textAlign": "center"},
+         "content": [{"type": "text", "text": "居中"}]},
+    ]}
+    payload, _ = to_docx(content)
+
+    def remove_alignment(body: ET.Element) -> None:
+        jc = body.find(f".//{{{W}}}jc")
+        assert jc is not None
+        p_pr = body.find(f".//{{{W}}}pPr")
+        assert p_pr is not None
+        p_pr.remove(jc)
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, remove_alignment)
+    path = tmp_path / "missing-align.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="align mismatch"):
+        verify_docx(path, parse_document(content))
+
+
+@pytest.mark.parametrize("text", ["a\tb", "a\vb"])
+def test_tabs_and_soft_breaks_keep_their_position(text: str, tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": text}]},
+    ]}
+    payload, _ = to_docx(content)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    path = tmp_path / "inline.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+    assert b"w:tab" in xml or b"w:br" in xml
+
+
+@pytest.mark.parametrize("marks", [
+    [{"type": "link", "attrs": {"href": "https://e.test"}}, {"type": "code"}],
+    [{"type": "link", "attrs": {"href": "https://e.test"}}, {"type": "highlight"}],
+    [{"type": "link", "attrs": {"href": "https://e.test"}}, {"type": "strike"}],
+])
+def test_link_run_formatting_is_preserved(marks: list[dict], tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "链接", "marks": marks}]},
+    ]}
+    payload, _ = to_docx(content)
+    path = tmp_path / "formatted-link.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_anchor_link_is_verified_without_external_relationship(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "内部", "marks": [
+                {"type": "link", "attrs": {"href": "#section-1"}},
+            ]},
+        ]},
+    ]}
+    payload, _ = to_docx(content)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        document_xml = zf.read("word/document.xml")
+        relationships = zf.read("word/_rels/document.xml.rels")
+    assert b'w:anchor="section-1"' in document_xml
+    assert b"section-1" not in relationships
+    path = tmp_path / "anchor.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_adjacent_runs_of_one_link_do_not_create_false_mismatch(tmp_path: Path):
+    mark = {"type": "link", "attrs": {"href": "https://e.test"}}
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "第一", "marks": [mark]},
+            {"type": "text", "text": "第二", "marks": [mark]},
+        ]},
+    ]}
+    payload, _ = to_docx(content)
+    path = tmp_path / "split-link.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_second_link_with_same_target_cannot_be_removed(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "一", "marks": [
+                {"type": "link", "attrs": {"href": "https://e.test"}},
+            ]},
+            {"type": "text", "text": "普通"},
+            {"type": "text", "text": "二", "marks": [
+                {"type": "link", "attrs": {"href": "https://e.test"}},
+            ]},
+        ]},
+    ]}
+    payload, _ = to_docx(content)
+
+    def unwrap_second_link(body: ET.Element) -> None:
+        links = body.findall(f".//{{{W}}}hyperlink")
+        assert len(links) == 2
+        second = links[1]
+        parent = body.find(f".//{{{W}}}p")
+        assert parent is not None
+        index = list(parent).index(second)
+        for child in list(second):
+            parent.insert(index, child)
+            index += 1
+        parent.remove(second)
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, unwrap_second_link)
+    path = tmp_path / "missing-second-link.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="links mismatch"):
+        verify_docx(path, parse_document(content))
+
+
+def test_task_list_checkboxes_survive_real_export(tmp_path: Path):
+    content = {"type": "doc", "content": [{"type": "taskList", "content": [
+        {"type": "taskItem", "attrs": {"checked": True}, "content": [p("完成")]},
+        {"type": "taskItem", "attrs": {"checked": False}, "content": [p("未完成")]},
+    ]}]}
+    payload, _ = to_docx(content)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    assert xml.count(b"w14:checkbox") >= 2
+    path = tmp_path / "tasks.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_nine_nested_list_levels_with_paragraphless_parent_items_export(tmp_path: Path):
+    node: dict = p("最深层")
+    for _ in range(9):
+        node = {
+            "type": "bulletList",
+            "content": [{"type": "listItem", "content": [node]}],
+        }
+    content = {"type": "doc", "content": [node]}
+    payload, _ = to_docx(content)
+    path = tmp_path / "nine-levels.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_independent_lists_cannot_share_num_id(tmp_path: Path):
+    def ordered(text: str) -> dict:
+        return {"type": "orderedList", "content": [
+            {"type": "listItem", "content": [p(text)]},
+        ]}
+
+    content = {"type": "doc", "content": [ordered("一"), ordered("二")]}
+    payload, _ = to_docx(content)
+
+    def reuse_first_num_id(body: ET.Element) -> None:
+        num_ids = body.findall(f".//{{{W}}}numPr/{{{W}}}numId")
+        assert len(num_ids) == 2
+        num_ids[1].set(f"{{{W}}}val", num_ids[0].get(f"{{{W}}}val") or "1000")
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, reuse_first_num_id)
+    path = tmp_path / "shared-list.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="reused by another list instance"):
+        verify_docx(path, parse_document(content))
+
+
+@pytest.mark.parametrize("location", ["body", "table"])
+@pytest.mark.parametrize("injection", ["numpr", "checkbox"])
+def test_unexpected_numbering_or_checkbox_is_rejected(
+    tmp_path: Path, location: str, injection: str,
+):
+    table = {"type": "table", "content": [{"type": "tableRow", "content": [
+        {"type": "tableCell", "content": [p("单元格")]},
+    ]}]}
+    content = {"type": "doc", "content": [p("正文"), table] if location == "table" else [p("正文")]}
+    payload, _ = to_docx(content)
+
+    def inject(body: ET.Element) -> None:
+        if location == "body":
+            paragraph = body.find(f"{{{W}}}p")
+        else:
+            paragraph = body.find(f".//{{{W}}}tc/{{{W}}}p")
+        assert paragraph is not None
+        if injection == "numpr":
+            p_pr = paragraph.find(f"{{{W}}}pPr")
+            assert p_pr is not None
+            num_pr = ET.SubElement(p_pr, f"{{{W}}}numPr")
+            num_id = ET.SubElement(num_pr, f"{{{W}}}numId")
+            num_id.set(f"{{{W}}}val", "1000")
+        else:
+            sdt = ET.SubElement(paragraph, f"{{{W}}}sdt")
+            checkbox = ET.SubElement(
+                sdt, "{http://schemas.microsoft.com/office/word/2010/wordml}checkbox",
+            )
+            checked = ET.SubElement(
+                checkbox, "{http://schemas.microsoft.com/office/word/2010/wordml}checked",
+            )
+            checked.set("{http://schemas.microsoft.com/office/word/2010/wordml}val", "0")
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, inject)
+    path = tmp_path / f"{location}-{injection}.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="unexpected (numbering|checkbox)"):
+        verify_docx(path, parse_document(content))
+
+
+def test_heading_levels_four_to_six_export_as_distinct_styles(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": level}, "content": [
+            {"type": "text", "text": f"标题{level}"},
+        ]}
+        for level in (4, 5, 6)
+    ]}
+    payload, _ = to_docx(content)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        styles = zf.read("word/styles.xml").decode("utf-8")
+    assert all(f'w:styleId="Heading{level}"' in styles for level in (4, 5, 6))
+    path = tmp_path / "headings.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_blockquote_list_and_list_code_block_are_preserved(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "blockquote", "content": [
+            p("引用正文"),
+            {"type": "bulletList", "content": [
+                {"type": "listItem", "content": [p("引用列表")]},
+            ]},
+        ]},
+        {"type": "bulletList", "content": [
+            {"type": "listItem", "content": [
+                p("列表正文"),
+                {"type": "codeBlock", "content": [{"type": "text", "text": "print(1)"}]},
+            ]},
+        ]},
+    ]}
+    payload, _ = to_docx(content)
+    path = tmp_path / "quote-list-code.docx"
+    path.write_bytes(payload)
+    verify_docx(path, parse_document(content))
+
+
+def test_horizontal_rule_cannot_have_injected_numbering(tmp_path: Path):
+    content = {"type": "doc", "content": [{"type": "horizontalRule"}]}
+    payload, _ = to_docx(content)
+
+    def inject_numpr(body: ET.Element) -> None:
+        paragraph = body.find(f"{{{W}}}p")
+        assert paragraph is not None
+        p_pr = paragraph.find(f"{{{W}}}pPr")
+        assert p_pr is not None
+        num_pr = ET.SubElement(p_pr, f"{{{W}}}numPr")
+        num_id = ET.SubElement(num_pr, f"{{{W}}}numId")
+        num_id.set(f"{{{W}}}val", "1000")
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, inject_numpr)
+    path = tmp_path / "hr-numpr.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="unexpected numbering"):
+        verify_docx(path, parse_document(content))
+
+
+def test_numpr_without_num_id_is_not_treated_as_absent(tmp_path: Path):
+    payload, _ = to_docx({"type": "doc", "content": [p("正文")]})
+
+    def inject(body: ET.Element) -> None:
+        p_pr = body.find(f".//{{{W}}}p/{{{W}}}pPr")
+        assert p_pr is not None
+        num_pr = ET.SubElement(p_pr, f"{{{W}}}numPr")
+        ilvl = ET.SubElement(num_pr, f"{{{W}}}ilvl")
+        ilvl.set(f"{{{W}}}val", "0")
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, inject)
+    path = tmp_path / "missing-numid.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="missing required numId"):
+        verify_docx(path, parse_document({"type": "doc", "content": [p("正文")]}))
+
+
+def test_whitespace_preserve_attribute_is_verified(tmp_path: Path):
+    content = {"type": "doc", "content": [p("  前后  ")]}
+    payload, _ = to_docx(content)
+
+    def remove_preserve(body: ET.Element) -> None:
+        text_node = body.find(f".//{{{W}}}t")
+        assert text_node is not None
+        xml_space = "{http://www.w3.org/XML/1998/namespace}space"
+        assert text_node.get(xml_space) == "preserve"
+        del text_node.attrib[xml_space]
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, remove_preserve)
+    path = tmp_path / "no-preserve.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="xml:space=preserve"):
+        verify_docx(path, parse_document(content))
+
+
+def test_unknown_paragraph_style_is_rejected(tmp_path: Path):
+    payload, _ = to_docx({"type": "doc", "content": [p("正文")]})
+
+    def change_style(body: ET.Element) -> None:
+        style = body.find(f".//{{{W}}}p/{{{W}}}pPr/{{{W}}}pStyle")
+        assert style is not None
+        style.set(f"{{{W}}}val", "NoSuchStyle")
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, change_style)
+    path = tmp_path / "unknown-style.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="unknown paragraph style"):
+        verify_docx(path, parse_document({"type": "doc", "content": [p("正文")]}))
+
+
 def test_verification_error_is_export_error():
     assert issubclass(VerificationError, ExportError)
 

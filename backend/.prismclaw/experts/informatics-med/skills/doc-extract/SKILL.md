@@ -44,7 +44,7 @@ Tables with multiple value columns (option A vs option B, in-tier vs out-of-tier
 Import the functions instead of shelling out when you're already in bun TS:
 
 ```ts
-import { extract, resolveLit } from "../doc-extract/scripts/extract";
+import { extract, resolveLit } from "../doc-extract/scripts/extract"; // 本技能目录内的相对导入
 const lit = resolveLit([myRoot]); // also checks myRoot/node_modules/.bin/lit
 const text = extract(lit, "/path/to/file.pdf"); // string | null
 ```

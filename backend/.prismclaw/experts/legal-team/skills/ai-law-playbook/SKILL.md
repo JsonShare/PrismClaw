@@ -1,12 +1,12 @@
 ---
 name: ai-law-playbook
-name_zh: AI 治理专家执业资料
+name_zh: AI合规审查资料
 description: >
   本包的执业资料索引：命令流程、执业档案模板、MCP 配置记录与领域文档，按主题按需读取。触发条件：需要查阅AI 系统登记册、供应商 AI 立场、影响评估模板、政策监控流程或法规时效清单时。不适用于直接产出结论——具体交付走 aig-ai-governance-workflow。命令仅作流程参考，不注册为斜杠命令。
-category: AI 治理专家
+category: AI合规
 ---
 
-# AI 治理专家 · 执业资料
+# AI合规审查资料
 
 本 skill 提供编排总览与直调路由。
 

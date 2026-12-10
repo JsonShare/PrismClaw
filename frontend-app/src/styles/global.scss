@@ -3481,6 +3481,21 @@ body,
   line-height: 1.55;
 }
 
+.msg-delivery-error {
+  margin-top: 8px;
+}
+
+.msg-system {
+  margin: 10px auto;
+  max-width: 80%;
+  padding: 4px 10px;
+  border-radius: $radius-md;
+  background: $surface-2;
+  color: $text-3;
+  font-size: $fs-micro;
+  text-align: center;
+}
+
 /* ── 执行过程：正文里只留一行入口，明细进底部弹层 */
 .exec-trigger {
   display: flex;

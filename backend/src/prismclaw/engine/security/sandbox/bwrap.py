@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from prismclaw.engine.security.sandbox.policy import SandboxBackend
+from prismclaw.engine.security.sandbox.policy import BASH_COMMAND_PREFIX, SandboxBackend
 from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
 from prismclaw.schema.config.config import SandboxConfig
 from prismclaw.schema.content.workspace import SandboxTier
@@ -186,7 +186,7 @@ class BwrapPolicy:
 
         return (
             self._binary_path,
-            args + ["/bin/sh", "-c", cmd],
+            args + [*BASH_COMMAND_PREFIX, cmd],
         )
 
     def wrap_mcp_stdio(

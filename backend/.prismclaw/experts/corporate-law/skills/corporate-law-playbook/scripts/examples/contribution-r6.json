@@ -1,0 +1,10 @@
+{
+  "operation": "contribution_calendar",
+  "as_of_date": "2025-03-10",
+  "facts": {
+    "material_date": "2025-03-10",
+    "due_date": "2025-06-30",
+    "facts_through": "2025-03-10",
+    "paid_status": "unknown"
+  }
+}

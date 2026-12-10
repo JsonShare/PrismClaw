@@ -86,7 +86,7 @@ def _trajectory_capture_projector(
 
         # Layer ① projector output messages
         msg_count, roles, head_summ, tail_summ = summarize_messages(source_messages)
-        # Fix F: surface the count of messages that will be injected
+        # Surface the count of messages that will be injected
         # downstream via `appended_messages_override`. The projector's
         # msg_count is the tree's history branch only — on a fresh turn
         # with empty history this is 0, but the LLM still receives 1+
@@ -200,7 +200,7 @@ def _build_source_query_loop_state(
     # copied — otherwise appended_messages_override mutations would leak into
     # projector snapshot (those are Layer ② assemble entries, not projector).
     #
-    # Fix F: pass `appended_messages_override` so the projector snapshot can
+    # Pass `appended_messages_override` so the projector snapshot can
     # surface appended_msg_count (the count of messages injected downstream
     # via the override path). The projector's msg_count itself stays strict
     # (= tree.build_runtime_messages() output), but appended_msg_count lets

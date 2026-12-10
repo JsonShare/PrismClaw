@@ -1,8 +1,9 @@
 """子代理工具面的唯一定义。
 
-子代理不再通过 manifest 声明工具，也不再有团队/普通两套口径：两者都只拿
-``EXPERT_MODE_TOOLS``（不含 ``TEAM_LEAD_TOOLS``，因此不能再派生/控制子代理）。
-``restricted=True`` 表示永远按白名单收窄，绝不回退成「全放行」。
+普通成员使用 ``EXPERT_MODE_TOOLS``，不含 ``TEAM_LEAD_TOOLS``，因此不能再
+派生/控制子代理。``submit_handoff`` 是按 Agent Manifest 灰度的额外提交工具，
+不进入这个全局集合，而由 ``_settle_tool_surface`` 对显式开启的成员临时放行。
+``restricted=True`` 表示始终先按白名单收窄，绝不回退成「全放行」。
 """
 
 from __future__ import annotations

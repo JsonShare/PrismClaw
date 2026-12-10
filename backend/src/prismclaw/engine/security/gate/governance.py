@@ -121,6 +121,7 @@ async def build_initial_task_spec(
     user_message: str,
     tree: SessionTree,
     workspace_path: str | PathLike[str] | None = None,
+    source_user_entry_id: str = "",
 ) -> TaskSpec:
     preflight_probe = run_preflight_probe(
         user_message=user_message,
@@ -134,7 +135,11 @@ async def build_initial_task_spec(
         turn_index=turn_index,
         goal=_normalize_goal(user_message),
         source_message=user_message.strip(),
+        source_user_entry_id=source_user_entry_id,
         preflight_probe=preflight_probe,
+        attachment_refs=[],
+        designated_skills=[],
+        delivery_contracts=[],
     )
 
 

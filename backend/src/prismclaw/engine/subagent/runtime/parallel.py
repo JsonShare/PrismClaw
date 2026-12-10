@@ -43,7 +43,12 @@ class ParallelTaskRuntimeRecord(BaseModel):
     # 但同一 agent 可以有多个 task（每次 Run 一个）。
     agent_id: str
     owner_session_id: str
+    # 根会话当前执行轮 ID（ToolContext.request_id）。旧记录为 None，
+    # 无法仅凭历史 task/run ID 反推时不归入“本轮”，避免跨轮混账。
+    root_run_id: str | None = None
     source_call_id: str | None = None
+    # 仅供 Lead 状态视图辨认派发目的；完整任务仍保留在 child 执行记录。
+    task_goal_preview: str | None = None
     kind: ParallelTaskKind
     status: ParallelTaskStatus
     created_at_epoch_ms: int = Field(default_factory=lambda: int(time.time() * 1000))

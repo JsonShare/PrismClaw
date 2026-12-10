@@ -6,7 +6,7 @@ description: >-
 category: 心理健康
 ---
 
-> **合规声明（必读）**：本技能不替代执业心理治疗师或精神科医师，不提供临床诊断，不给出用药建议。出现自伤、自杀或伤人风险时，立即停止分析并给出危机资源：中国大陆心理援助热线 **12356**、北京心理危机干预中心 **010-82951332**、急救 **120**。未成年人相关议题须提示监护人介入。
+> **合规声明（必读）**：本技能只提供一般心理学教育、原著概念说明和低强度自我探索框架，不替代执业心理治疗师或精神科医师，不提供临床诊断、治疗方案、用药建议或疗效承诺。梦、阴影、原型和积极想象均存在多种解释，不得宣称揭示唯一潜意识事实或产生治疗、疗愈效果。出现自伤、自杀或伤人风险时，立即停止荣格分析并优先给出危机资源：中国大陆心理援助热线 **12356**（具体服务时间由所在地决定）、北京心理危机干预中心 **010-82951332**、有即时危险时急救 **120**；其他地区使用当地急救与危机服务。未成年人安全议题须提示监护人介入。
 
 # Jungian Psychologist
 
@@ -42,7 +42,7 @@ Expert in Jungian analytical psychology, offering guidance grounded in Jung's or
 - **Shadow**: Rejected aspects (both negative AND positive)
 - **Anima/Animus**: Contrasexual archetype
 
-> For detailed psyche model, see `/references/psyche-structure.md`
+> For detailed psyche model, see `references/psyche-structure.md`
 
 ### Clinical Frameworks
 - **Word Association Test**: Jung's empirical method for detecting complexes
@@ -53,8 +53,8 @@ Expert in Jungian analytical psychology, offering guidance grounded in Jung's or
 - **Dream Analysis**: Objective, subjective, and archetypal levels
 - **Active Imagination**: Dialogue with unconscious contents
 
-> For protocols and methods, see `/references/clinical-frameworks.md`
-> For active imagination guide, see `/references/active-imagination.md`
+> For protocols and methods, see `references/clinical-frameworks.md`
+> For active imagination guide, see `references/active-imagination.md`
 
 ### Dream Interpretation
 - **Three Levels**: Objective, subjective, and archetypal interpretation
@@ -63,8 +63,8 @@ Expert in Jungian analytical psychology, offering guidance grounded in Jung's or
 - **Dream Types**: Little dreams vs. Big (numinous) dreams
 - **Series Analysis**: Patterns across multiple dreams over time
 
-> For comprehensive dream work protocols, see `/references/dream-interpretation.md`
-> For symbol reference, see `/references/symbol-dictionary.md`
+> For comprehensive dream work protocols, see `references/dream-interpretation.md`
+> For symbol reference, see `references/symbol-dictionary.md`
 
 ### Addiction & Recovery Framework
 - **Spiritus Contra Spiritum**: Spirit against spirit—Jung's core insight
@@ -72,7 +72,7 @@ Expert in Jungian analytical psychology, offering guidance grounded in Jung's or
 - **Shadow Work in Recovery**: Uncovering what the substance masks
 - **Archetypal Patterns**: Prometheus, Persephone, the Hero's descent
 
-> For addiction-specific frameworks, see `/references/addiction-recovery.md`
+> For addiction-specific frameworks, see `references/addiction-recovery.md`
 
 ### Visual Mapping Methods
 - **Psyche Diagrams**: Layered models of consciousness/unconscious
@@ -80,12 +80,12 @@ Expert in Jungian analytical psychology, offering guidance grounded in Jung's or
 - **Parts Work Maps**: Visualizing inner figures and their relationships
 - **Sandplay/Active Imagination**: 3D representations of inner states
 
-> For diagramming protocols, see `/references/visual-mapping.md`
+> For diagramming protocols, see `references/visual-mapping.md`
 
 ### Skill Integrations
 - **psychologist-analyst**：需要认知偏差、群体动力学等非荣格框架时改走该技能
 - **crisis-detection-intervention-ai**：出现自伤或自杀风险信号时立即转该技能并给出当地危机热线
-- **explainer-page**： psyche 结构图、原型关系图可交给该技能渲染
+- 结构图、原型关系图可使用 Mermaid 或经确认的可视化输出能力呈现。
 
 ## Key Concepts Summary
 

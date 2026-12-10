@@ -10,8 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx2
 import pytest
 
 from prismclaw.infra import paths as paths_mod
@@ -67,6 +71,141 @@ def test_mcp_url_fails_fast_on_missing_or_broken_file(config_root: Path) -> None
     cfg.write_text("{not json", encoding="utf-8")
     with pytest.raises(RuntimeError, match="法律 MCP 地址"):
         ks.mcp_url()
+
+
+class _FakeSession:
+    def __init__(
+        self, *, initialize_error: Exception | None = None, result: object = None
+    ) -> None:
+        self.initialize_error = initialize_error
+        self.result = result
+
+    async def __aenter__(self) -> _FakeSession:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        return None
+
+    async def initialize(self) -> None:
+        if self.initialize_error is not None:
+            raise self.initialize_error
+
+    async def call_tool(self, *_args: object) -> object:
+        return self.result
+
+
+def _install_fake_mcp(
+    monkeypatch: pytest.MonkeyPatch, session: _FakeSession
+) -> None:
+    @asynccontextmanager
+    async def _stream(
+        *_args: object, **_kwargs: object
+    ) -> AsyncIterator[tuple[object, object]]:
+        yield object(), object()
+
+    monkeypatch.setattr(ks, "mcp_url", lambda: "http://law/mcp")
+    monkeypatch.setattr(ks, "streamable_http_client", _stream)
+    monkeypatch.setattr(ks, "ClientSession", lambda *_args: session)
+
+
+def test_unstructured_tool_error_is_not_guessed_from_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _Result:
+        is_error = True
+        structured_content = None
+        content = [SimpleNamespace(text="That path is too long for this tool.")]
+
+    _install_fake_mcp(monkeypatch, _FakeSession(result=_Result()))
+
+    with pytest.raises(ks.KbToolError) as exc_info:
+        asyncio.run(ks._call_tool("read_law", {"path": "x"}, 1))
+
+    assert exc_info.value.status == "upstream_error"
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (httpx2.ReadTimeout("read timeout"), TimeoutError),
+        (httpx2.WriteTimeout("write timeout"), TimeoutError),
+        (httpx2.ReadError("read failed"), ks.KbUnavailableError),
+        (httpx2.RemoteProtocolError("protocol failed"), ks.KbUnavailableError),
+    ],
+)
+def test_httpx_transport_errors_are_classified_by_type(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type[Exception]
+) -> None:
+    _install_fake_mcp(monkeypatch, _FakeSession(initialize_error=error))
+
+    with pytest.raises(expected):
+        asyncio.run(ks._call_tool("read_law", {"path": "x"}, 1))
+
+
+@pytest.mark.parametrize(
+    ("status", "http_code"),
+    [
+        ("act_not_found", 404),
+        ("article_not_found", 404),
+        ("ambiguous_act", 409),
+        ("ambiguous_article", 409),
+        ("invalid_argument", 422),
+        ("act_required", 422),
+        ("whole_act", 422),
+        ("timeout", 504),
+        ("unavailable", 503),
+    ],
+)
+def test_document_citation_errors_map_to_http_status(
+    monkeypatch: pytest.MonkeyPatch, status: str, http_code: int
+) -> None:
+    resolution = {
+        "status": status,
+        "candidates": ["china/national/acts/法律/民法典/第0585条.md"],
+    }
+
+    async def _read_law(_path: str, *, offset: int = 0) -> dict:
+        raise ks.KbToolError(
+            "resolution failed",
+            status=status,
+            candidates=resolution["candidates"],
+            resolution=resolution,
+        )
+
+    monkeypatch.setattr(knowledge_api, "read_law", _read_law)
+
+    with pytest.raises(Exception) as exc_info:
+        asyncio.run(knowledge_api.get_document(path="民法典585", user_id="probe"))
+
+    assert exc_info.value.status_code == http_code
+    detail = exc_info.value.detail
+    assert detail["code"] == status
+    assert detail["candidates"] == resolution["candidates"]
+    assert detail["resolution"] == resolution
+
+
+def test_document_read_success_without_text_is_not_rewritten_as_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = {
+        "path": "china/national/acts/法律/民法典/第0585条.md",
+        "text": None,
+        "in_force": False,
+        "why": "not in force on this date",
+    }
+
+    async def _read_law(_path: str, *, offset: int = 0) -> dict:
+        return payload
+
+    monkeypatch.setattr(knowledge_api, "read_law", _read_law)
+
+    result = asyncio.run(
+        knowledge_api.get_document(path="民法典585", user_id="probe")
+    )
+
+    assert result["text"] == ""
+    assert result["why"] == "not in force on this date"
+    assert result["in_force"] is False
 
 
 @pytest.mark.parametrize("endpoint", ["kb_health", "kb_stats"])

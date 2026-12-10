@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock,
-  MessageSquare, Mic, MoreHorizontal, Pencil, Play, Plus, Search, SquarePen, Trash2, X,
+  MessageSquare, MoreHorizontal, Pencil, Play, Plus, Search, SquarePen, Trash2, X,
 } from 'lucide-react'
-import { FolderIcon, RefreshIcon } from '../../../components/icons/SystemIcons'
+import { RefreshIcon } from '../../../components/icons/SystemIcons'
+import CompactComposer from '../../../components/chat/CompactComposer'
+import { useSkillCatalog } from '../../../hooks/chat/useCatalogs'
+import { encodeChip, splitMarkers } from '../../../lib/chat/inputMarkers'
 import { apiUrl } from '../../../lib/system-adapter'
 import { useSessionStore, useUiStore } from '../../../stores'
 import { PrimaryButton } from '../../../components/ui/PrimaryButton'
@@ -28,6 +31,7 @@ type ScheduledJob = {
   enabled: boolean
   lastStatus: string
   workspaceId: string
+  expertId: string | null
   createdAt: number
   validFrom: number | null
   validUntil: number | null
@@ -42,6 +46,7 @@ type ApiScheduledJob = {
   enabled: boolean
   last_status?: string
   workspace_id?: string
+  expert_id?: string | null
   created_at?: number
   valid_from?: number | null
   valid_until?: number | null
@@ -241,6 +246,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
         enabled: t.enabled,
         lastStatus: t.last_status ?? 'idle',
         workspaceId: t.workspace_id ?? 'default',
+        expertId: t.expert_id ?? null,
         createdAt: typeof t.created_at === 'number' ? t.created_at : 0,
         validFrom: typeof t.valid_from === 'number' ? t.valid_from : null,
         validUntil: typeof t.valid_until === 'number' ? t.valid_until : null,
@@ -387,6 +393,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
   const [scheduleEditingJobId, setScheduleEditingJobId] = useState<string | null>(null)
   const [scheduleDraftName, setScheduleDraftName] = useState('')
   const [scheduleDraftInstruction, setScheduleDraftInstruction] = useState('')
+  const [scheduleDraftExpertId, setScheduleDraftExpertId] = useState<string | null>(null)
   const [scheduleDraftType, setScheduleDraftType] = useState<ScheduleType>('day')
   const [scheduleDraftEveryMinutes, setScheduleDraftEveryMinutes] = useState('30')
   const [scheduleDraftHourMinute, setScheduleDraftHourMinute] = useState('00')
@@ -402,6 +409,21 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
   const [query, setQuery] = useState('')
   const [newTaskMenuOpen, setNewTaskMenuOpen] = useState(false)
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'paused'>('all')
+
+  // 技能目录仍由宿主持有：切换专家时要清理新专家不可见的技能卡（提交契约的一部分）。
+  const { skills, loaded: skillsLoaded } = useSkillCatalog(true, token)
+  const applyExpert = useCallback((expertId: string | null) => {
+    setScheduleDraftExpertId(expertId)
+    if (!skillsLoaded) return
+    const available = new Set(skills
+      .filter((s) => s.pluginName === 'base' || s.pluginName === expertId)
+      .map((s) => s.id))
+    setScheduleDraftInstruction((prev) => splitMarkers(prev)
+      .filter((seg) => seg.type !== 'chip' || seg.chip.kind !== 'skill'
+        || available.has(seg.chip.value))
+      .map((seg) => (seg.type === 'text' ? seg.text : encodeChip(seg.chip)))
+      .join(''))
+  }, [skills, skillsLoaded])
 
   const isEditingJob = scheduleEditingJobId !== null
 
@@ -626,6 +648,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
     setScheduleEditingJobId(null)
     setScheduleDraftName('')
     setScheduleDraftInstruction('')
+    setScheduleDraftExpertId(null)
     setScheduleDraftWorkspaceId(activeWorkspaceId || 'default')
     setScheduleDraftValidFrom('')
     setScheduleDraftValidUntil('')
@@ -639,6 +662,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
     setScheduledMenuJobId(null)
     setScheduleDraftName(job.name)
     setScheduleDraftInstruction(job.instruction)
+    setScheduleDraftExpertId(job.expertId ?? null)
     setScheduleDraftWorkspaceId(job.workspaceId || activeWorkspaceId || 'default')
     setScheduleDraftValidFrom(job.validFrom != null ? dateKeyFromTs(job.validFrom) : '')
     setScheduleDraftValidUntil(job.validUntil != null ? dateKeyFromTs(job.validUntil) : '')
@@ -651,6 +675,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
     setScheduleEditingJobId(null)
     setScheduleDraftName(tpl.name)
     setScheduleDraftInstruction(tpl.instruction)
+    setScheduleDraftExpertId(null)
     setScheduleDraftWorkspaceId(activeWorkspaceId || 'default')
     setScheduleDraftValidFrom('')
     setScheduleDraftValidUntil('')
@@ -721,6 +746,11 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
     const name = scheduleDraftName.trim()
     const instruction = scheduleDraftInstruction.trim()
     if (!name || !instruction || !token) return
+    // 后端 instruction 上限 5000；执行内容编辑器无 maxLength，超长会在保存时被 422 拒绝，需提前提示。
+    if (instruction.length > 5000) {
+      toast('执行内容过长（最多 5000 字）', 'error')
+      return
+    }
     const schedule = selectedScheduleSpec
     const isEdit = scheduleEditingJobId !== null
     // 有效期：只选开始日期时视为单日区间；两者皆空 = 长期有效。
@@ -744,13 +774,18 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
           instruction,
           schedule,
           workspace_id: scheduleDraftWorkspaceId,
+          expert_id: scheduleDraftExpertId,
           valid_from: validFromTs,
           valid_until: validUntilTs,
           max_age_days: 0,
         }),
       })
       if (res.status === 401) { onLogout(); return }
-      if (!res.ok) return
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null) as { detail?: unknown } | null
+        toast(typeof detail?.detail === 'string' ? detail.detail : `保存失败（HTTP ${res.status}）`, 'error')
+        return
+      }
     } catch {
       return
     }
@@ -763,11 +798,13 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
     onLogout,
     scheduleDraftInstruction,
     scheduleDraftName,
+    scheduleDraftExpertId,
     scheduleDraftValidFrom,
     scheduleDraftValidUntil,
     scheduleDraftWorkspaceId,
     scheduleEditingJobId,
     selectedScheduleSpec,
+    toast,
     token,
   ])
 
@@ -1107,13 +1144,10 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
         </div>
       </div>
 
+      {/* 遮罩只做视觉压暗，不挂点击关闭：表单填写中鼠标挪出弹窗就丢草稿是误扰。
+          关闭只有三个明确入口：右上 X、底部取消、保存成功后由宿主关闭。 */}
       {scheduleModalOpen && (
-        <div
-          className="overlay-scrim fixed inset-0 z-50 grid place-items-center px-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeScheduleModal()
-          }}
-        >
+        <div className="overlay-scrim fixed inset-0 z-50 grid place-items-center px-4">
           <div
             className="overlay-panel w-full max-w-[704px] rounded-[var(--radius-card)] overflow-hidden flex flex-col max-h-[min(720px,calc(100vh-64px))]"
             style={{
@@ -1157,46 +1191,16 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
                 <div className="mb-[6px] text-[14px] leading-[21px] text-[var(--c-text-secondary)]">
                   执行内容
                 </div>
-
-                {/* 执行内容输入器：正文 + 底部工具行 + 内嵌工作区选择（对齐设计稿） */}
-                <div className="rounded-[14px] border border-[var(--c-border)] bg-[var(--c-surface)] overflow-hidden shadow-[0_1px_2px_rgba(31,35,43,0.04)]">
-                  <textarea
-                    value={scheduleDraftInstruction}
-                    onChange={(e) => setScheduleDraftInstruction(e.target.value)}
-                    placeholder="请输入"
-                    maxLength={3000}
-                    rows={5}
-                    className="block w-full px-[20px] pt-[16px] pb-[6px] bg-transparent resize-none border-0
-                               text-[14px] leading-[24px] text-[var(--c-text)] placeholder:text-[var(--c-text-tertiary)]
-                               focus:outline-none"
-                  />
-                  <div className="flex items-center justify-between px-[16px] pb-[12px]">
-                    <span className="h-[28px] w-[28px] grid place-items-center rounded-full border border-[var(--c-border)] text-[var(--c-text-secondary)]">
-                      <Plus size={15} />
-                    </span>
-                    <Mic size={17} className="text-[var(--c-text-secondary)]" />
-                  </div>
-                  <div className="relative bg-[var(--c-surface-2)] border-t border-[var(--c-border)]/60">
-                    <FolderIcon
-                      size={16}
-                      className="pointer-events-none absolute left-[20px] top-1/2 -translate-y-1/2 text-[var(--c-text)]"
-                    />
-                    <select
-                      value={scheduleDraftWorkspaceId}
-                      onChange={(e) => setScheduleDraftWorkspaceId(e.target.value)}
-                      className="appearance-none w-full h-[40px] pl-[46px] pr-[36px] bg-transparent cursor-pointer
-                                 text-[14px] text-[var(--c-text)] focus:outline-none"
-                    >
-                      {workspaces.map((ws) => (
-                        <option key={ws.id} value={ws.id}>{ws.name}</option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={14}
-                      className="pointer-events-none absolute right-[16px] top-1/2 -translate-y-1/2 text-[var(--c-text-secondary)]"
-                    />
-                  </div>
-                </div>
+                <CompactComposer
+                  instruction={scheduleDraftInstruction}
+                  onInstructionChange={setScheduleDraftInstruction}
+                  expertId={scheduleDraftExpertId}
+                  onExpertChange={applyExpert}
+                  workspaceId={scheduleDraftWorkspaceId}
+                  onWorkspaceChange={setScheduleDraftWorkspaceId}
+                  workspaces={workspaces}
+                  token={token}
+                />
               </div>
 
               <div>
@@ -1221,7 +1225,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
                       value={scheduleDraftMonthDay}
                       onChange={(v) => setScheduleDraftMonthDay(v)}
                       icon={<Calendar size={14} />}
-                      className="w-[86px]"
+                      className="w-[104px]"
                     >
                       {MONTH_DAY_OPTIONS.map((day) => (
                         <option key={day} value={day}>{day} 日</option>
@@ -1284,7 +1288,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
                           onClick={() => setScheduleDraftWeekday(value)}
                           className={`h-[34px] w-[54px] rounded-[6px] border text-[14px] transition-colors cursor-pointer ${
                             selected
-                              ? 'border-[var(--c-accent)] bg-[var(--c-accent-soft)] text-[var(--c-accent)] font-medium'
+                              ? 'border-[var(--c-accent)] bg-transparent text-[var(--c-accent)] font-medium'
                               : 'border-[var(--c-border)] bg-[var(--c-surface)] text-[var(--c-text)] hover:border-[var(--c-border-strong)]'
                           }`}
                         >
@@ -1500,7 +1504,7 @@ type PillSelectProps = {
 function PillSelect({ value, onChange, icon, className, children }: PillSelectProps) {
   return (
     <div
-      className={`relative inline-flex h-[34px] items-center rounded-[6px] border border-[var(--c-border)] bg-[var(--c-surface)]
+      className={`relative inline-flex h-[34px] items-center rounded-[6px] border border-[var(--c-border)] bg-transparent
        text-[14px] text-[var(--c-text)] hover:border-[var(--c-border-strong)] focus-within:border-[var(--c-accent)] transition-colors
        ${className ?? ''}`}
     >
@@ -1536,7 +1540,7 @@ type TimePillProps = {
 /** 时间pill：一个边框内并排小时/分钟两个原生下拉，外观与设计稿的「20:00」一致。 */
 function TimePill({ hour, minute, onHour, onMinute }: TimePillProps) {
   return (
-    <div className="relative inline-flex h-[34px] w-[113px] items-center rounded-[6px] border border-[var(--c-border)] bg-[var(--c-surface)]
+    <div className="relative inline-flex h-[34px] w-[113px] items-center rounded-[6px] border border-[var(--c-border)] bg-transparent
      pl-[12px] pr-[28px] text-[14px] text-[var(--c-text)] hover:border-[var(--c-border-strong)] focus-within:border-[var(--c-accent)] transition-colors">
       <Clock size={14} className="shrink-0 text-[var(--c-text-secondary)]" />
       <select
@@ -1756,6 +1760,8 @@ function ValidityPicker({ from, until, onChange, className }: ValidityPickerProp
     }
     if (key < from) onChange(key, from)
     else onChange(from, key)
+    // 区间补齐完成 → 自动收起日历
+    setOpen(false)
   }
 
   const label = from
@@ -1775,8 +1781,8 @@ function ValidityPicker({ from, until, onChange, className }: ValidityPickerProp
         aria-expanded={open}
         className={`flex h-[34px] w-full items-center gap-[8px] rounded-[6px] border px-[12px] text-[14px] transition-colors cursor-pointer ${
           open
-            ? 'border-[var(--c-accent)] bg-[var(--c-accent-soft)] text-[var(--c-text)]'
-            : 'border-[color-mix(in_srgb,var(--c-accent)_18%,var(--c-border))] bg-[var(--c-accent-soft)] text-[var(--c-text)] hover:border-[color-mix(in_srgb,var(--c-accent)_38%,var(--c-border))]'
+            ? 'border-[var(--c-accent)] bg-transparent text-[var(--c-text)]'
+            : 'border-[color-mix(in_srgb,var(--c-accent)_18%,var(--c-border))] bg-transparent text-[var(--c-text)] hover:border-[color-mix(in_srgb,var(--c-accent)_38%,var(--c-border))]'
         }`}
       >
         <Calendar size={14} className="shrink-0 text-[var(--c-text-secondary)]" />

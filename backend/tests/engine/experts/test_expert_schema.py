@@ -140,6 +140,29 @@ async def test_valid_example_loads_without_warnings(
 
 
 @pytest.mark.asyncio
+async def test_agent_prompt_uses_expert_root_content_pipeline(tmp_path: Path) -> None:
+    package = _copy_fixture(tmp_path)
+    agent_name = _read_manifest(package)["agentName"]
+    _write_agent(
+        package,
+        f"name: {agent_name}\ndescription: test agent",
+        "读取 ${PRISMCLAW_PLUGIN_ROOT}/references/handoff.md。",
+    )
+    strategy = DeclarativeLoadStrategy(
+        agent_loader=DefaultExpertAgentLoader(), data_base_dir=tmp_path / "data"
+    )
+
+    loaded, errors = await strategy.load(
+        ExpertID(name="valid-agent", source=EXPERT_SOURCE), package
+    )
+
+    assert errors == []
+    assert loaded is not None
+    assert str(package / "references" / "handoff.md") in loaded.agents[0].system_prompt
+    assert "${PRISMCLAW_PLUGIN_ROOT}" not in loaded.agents[0].system_prompt
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("fixture_name", "expected_code"), _INVALID_CASES)
 async def test_invalid_fixture_is_rejected_as_a_whole_package(
     fixture_name: str, expected_code: ExpertErrorCode, tmp_path: Path
@@ -408,6 +431,17 @@ def test_valid_team_and_team_profession_contract() -> None:
     assert _detail(exc_info.value)["field"] == "profession"
 
 
+def test_team_member_rejects_unconsumed_legacy_name() -> None:
+    raw = _valid_team_manifest()
+    raw["members"][0]["name"] = raw["members"][0]["displayName"]
+
+    with pytest.raises(ExpertError) as exc_info:
+        validate_expert_package(_TEAM_FIXTURE, raw)
+
+    assert exc_info.value.code is ExpertErrorCode.MANIFEST_INVALID
+    assert "members.0.name" in _detail(exc_info.value)["errors"][0]["field"]
+
+
 def test_team_member_agents_must_all_appear_in_members() -> None:
     raw = _valid_team_manifest()
     raw["members"] = raw["members"][:1]
@@ -509,10 +543,11 @@ def test_tags_quick_prompts_contract() -> None:
 
 
 @pytest.mark.asyncio
-async def test_agents_manifest_array_is_not_used_for_expert_discovery(tmp_path: Path) -> None:
+async def test_undeclared_elsewhere_agent_is_not_scanned(tmp_path: Path) -> None:
     package = _copy_fixture(tmp_path)
     raw = _read_manifest(package)
-    raw["agents"] = ["./elsewhere"]
+    raw["agents"] = ["./agents"]
+    raw["skills"] = None
     _write_manifest(package, raw)
     elsewhere = package / "elsewhere"
     elsewhere.mkdir()

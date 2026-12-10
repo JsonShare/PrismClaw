@@ -1,7 +1,7 @@
 """Markdown ⇄ Tiptap JSONContent 的受控白名单映射（方案 §5 / I5）。
 
 * ``markdown_to_nodes``：AI 产出的**单节点片段**转成块节点；不在白名单的
-  行显式降级为段落并回报 ``degraded``，由调用方记 ``EXPORT_DEGRADED``。
+  行显式降级为段落并回报 ``degraded``，供内容生产调用方记录。
 * ``doc_to_markdown`` / ``structure_summary``：只读派生视图，绝不回写真相源。
 
 不复用通用 Markdown→HTML 库：目标结构是 Tiptap JSON，且必须对每类节点做

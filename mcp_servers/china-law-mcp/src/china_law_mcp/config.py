@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     jurisdictions: str = "china"
     """Passed to the server as ``GLOBAL_LAW_JURISDICTIONS``; comma-separated, empty serves all."""
 
+    citation_jurisdiction: str = "china"
+    """Jurisdiction owning the deterministic Chinese citation corpus."""
+
+    citation_corpus: str = "china/national/acts"
+    """Canonical corpus prefix used by citation resolution and path validation."""
+
+    citation_batch_limit: int = 100
+    """Maximum citations processed by one resolve_citation call."""
+
+    citation_deadline_s: float = 30.0
+    """Request-local resolution budget, below the upstream 120 s tool deadline."""
+
     token: str = ""
     """HTTP 传输的共享 token（``CLM_TOKEN``）。留空则不校验鉴权。"""
 

@@ -1,0 +1,59 @@
+{
+  "name": "legal-research",
+  "version": "1.0.0",
+  "description": "Self-contained legal retrieval, source preservation, claim binding and research-gap reporting.",
+  "agents": [
+    "./agents/legal-research.md"
+  ],
+  "skills": [
+    "./skills/legal-research-planning",
+    "./skills/legal-source-retrieval",
+    "./skills/legal-claim-verification"
+  ],
+  "expertType": "agent",
+  "agentName": "legal-research",
+  "displayName": {
+    "en": "Legal Research Expert",
+    "zh": "法律检索专家"
+  },
+  "profession": {
+    "zh": "法规、类案与来源核验",
+    "en": "Legal Sources & Case Research"
+  },
+  "displayDescription": {
+    "zh": "核验法规效力与时间适用，检索法规、司法解释及类案，保存来源全文并绑定结论，明确检索缺口和待复核事项。",
+    "en": "Check legal effect and temporal application, retrieve rules and cases, preserve full texts, bind claims to sources, and disclose research gaps."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "legal-service",
+  "tags": [
+    {
+      "zh": "法规核验",
+      "en": "Statute Verification"
+    },
+    {
+      "zh": "类案检索",
+      "en": "Case Retrieval"
+    },
+    {
+      "zh": "来源溯源",
+      "en": "Source Traceability"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "核验这部法规的现行效力、修订沿革及本案应适用的历史版本。",
+      "en": "Check current effect, amendments and the historical version applicable to this matter."
+    },
+    {
+      "zh": "围绕基本事实、争议焦点和法律适用检索类案，并比较相反裁判。",
+      "en": "Find similar cases by facts, issues and legal application, including conflicting decisions."
+    },
+    {
+      "zh": "编制合规依据清单，保存来源全文并逐项绑定结论。",
+      "en": "Compile compliance authorities, preserve full texts and bind every claim to its source."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "法律援助与实训"
+}

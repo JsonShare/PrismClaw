@@ -60,6 +60,7 @@ class ScheduledTask:
     valid_from: float | None = None
     valid_until: float | None = None
     missed_policy: MissedPolicy = "skip"
+    expert_id: str | None = None
 
 
 @dataclass(slots=True)
@@ -91,6 +92,7 @@ class SchedulerDispatchJob:
     user_id: str
     workspace_id: str
     fired_at: float
+    expert_id: str | None = None
 
 
 # ── Protocols ────────────────────────────────────────────────────────

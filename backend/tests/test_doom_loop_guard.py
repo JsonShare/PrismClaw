@@ -12,9 +12,11 @@
 from __future__ import annotations
 
 from prismclaw.engine.execution.dispatch.call_handling import (
+    ParsedToolCall,
     check_frozen_call,
     doom_loop_thresholds,
     evaluate_tool_loop_policies,
+    observe_progress_turn,
     record_tool_call_observation,
 )
 from prismclaw.engine.state.tool_loop_state import ToolLoopState
@@ -216,3 +218,142 @@ def test_from_dict_without_frozen_field():
     # 旧 checkpoint（无 frozen_call_signatures 键）可恢复
     restored = ToolLoopState.from_dict({"recent_tool_signatures": []})
     assert restored.frozen_call_signatures == {}
+
+
+def _progress_call(call_id: str, name: str = "search_law") -> ParsedToolCall:
+    return ParsedToolCall(
+        call={"id": call_id, "type": "function", "function": {"name": name, "arguments": "{}"}},
+        name=name,
+        arguments={},
+    )
+
+
+def _progress_result(call_id: str, text: str, *, is_error: bool = False, **extra):
+    from prismclaw.engine.toolkit.registry.tool_runtime import text_result
+
+    result = text_result(call_id, text)
+    result.is_error = is_error
+    for key, value in extra.items():
+        setattr(result, key, value)
+    return result
+
+
+def test_progress_uses_all_parallel_results_and_warns_only_once() -> None:
+    state = ToolLoopState()
+    calls = [_progress_call("c1"), _progress_call("c2")]
+
+    first = observe_progress_turn(
+        state,
+        calls=calls,
+        results=[
+            _progress_result("c1", "same empty result"),
+            _progress_result("c2", "new judicial interpretation"),
+        ],
+    )
+    assert first is None
+    assert state.no_progress_turns == 0
+
+    for expected in (1, 2):
+        assert observe_progress_turn(
+            state,
+            calls=calls,
+            results=[
+                _progress_result("c1", "same empty result"),
+                _progress_result("c2", "new judicial interpretation"),
+            ],
+        ) is None
+        assert state.no_progress_turns == expected
+
+    guidance = observe_progress_turn(
+        state,
+        calls=calls,
+        results=[
+            _progress_result("c1", "same empty result"),
+            _progress_result("c2", "new judicial interpretation"),
+        ],
+    )
+    assert guidance is not None
+    assert "no_progress" in guidance
+    assert state.progress_guidance_turns == 1
+    assert observe_progress_turn(
+        state,
+        calls=calls,
+        results=[
+            _progress_result("c1", "same empty result"),
+            _progress_result("c2", "new judicial interpretation"),
+        ],
+    ) is None
+
+
+def test_progress_errors_do_not_count_but_real_write_and_accepted_handoff_do() -> None:
+    state = ToolLoopState()
+    failed_write = _progress_call("w1", "write")
+    assert observe_progress_turn(
+        state,
+        calls=[failed_write],
+        results=[_progress_result("w1", "permission denied", is_error=True)],
+    ) is None
+    assert state.no_progress_turns == 1
+
+    successful_write = _progress_call("w2", "write")
+    assert observe_progress_turn(
+        state,
+        calls=[successful_write],
+        results=[
+            _progress_result(
+                "w2",
+                "written",
+                metadata={"file_path": "sessions/child/outbox/memo.md"},
+            )
+        ],
+    ) is None
+    assert state.no_progress_turns == 0
+
+    handoff = _progress_call("h1", "submit_handoff")
+    assert observe_progress_turn(
+        state,
+        calls=[handoff],
+        results=[
+            _progress_result(
+                "h1",
+                "accepted",
+                metadata={"submission": {"status": "accepted"}},
+            )
+        ],
+    ) is None
+    assert state.no_progress_turns == 0
+
+
+def test_original_fingerprints_survive_unstable_persisted_result_references() -> None:
+    state = ToolLoopState()
+    for turn in range(4):
+        # Compaction replaces identical source content with a new reference
+        # containing a different call id and archive filename.
+        compacted = _progress_result(
+            f"c{turn + 1}",
+            f"<persisted-output tool_use_id='c{turn + 1}' file='/tmp/{turn}.txt'>",
+        )
+        guidance = observe_progress_turn(
+            state,
+            calls=[_progress_call(f"c{turn + 1}", "china-law-mcp__find_provision")],
+            results=[compacted],
+            original_fingerprints={f"c{turn + 1}": "same-original-content"},
+        )
+        if turn < 3:
+            assert guidance is None
+        else:
+            assert guidance is not None
+    assert state.no_progress_turns == 3
+
+
+def test_progress_checkpoint_roundtrip_and_legacy_defaults() -> None:
+    state = ToolLoopState(no_progress_turns=2, progress_guidance_turns=1)
+    state.progress_result_fingerprints = ["sha256:abc"]
+    restored = ToolLoopState.from_dict(state.to_dict())
+    assert restored.no_progress_turns == 2
+    assert restored.progress_guidance_turns == 1
+    assert restored.progress_result_fingerprints == ["sha256:abc"]
+
+    legacy = ToolLoopState.from_dict({"recent_tool_signatures": []})
+    assert legacy.no_progress_turns == 0
+    assert legacy.progress_result_fingerprints == []

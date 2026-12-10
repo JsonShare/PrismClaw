@@ -96,6 +96,7 @@ async def append_assistant_response(
     append_entry: Callable[..., Awaitable[None]],
     text: str,
     tool_calls: list[dict[str, Any]] | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> MessageEntry:
     # 模型可能在 <thinking>...</thinking> 里写内部推理草稿，也可能在端点缺
     # tool-call parser 时把原生工具调用标记（<|DSML|tool_calls>…）以纯文本
@@ -109,6 +110,7 @@ async def append_assistant_response(
         role="assistant",
         content=cleaned,
         tool_calls=tool_calls or [],
+        metadata=metadata,
     )
     await append_entry(deps, tree, entry)
     return entry
@@ -156,7 +158,6 @@ async def complete_no_tool_turn(
                 )
             )
             return Done(
-                final_message=_fallback_text,
                 assistant_message_id=_fallback_entry_id,
                 usage=usage_totals,
             )
@@ -189,9 +190,6 @@ async def complete_no_tool_turn(
         finalizer_messages,
     )
     return Done(
-        # 与实时推送同源：final_message 不能带 <thinking> 或工具调用标记，
-        # 否则「审计/非 Web 通道的正文」与「用户实时看到的正文」分叉。
-        final_message=cleaned,
         assistant_message_id=assistant_entry.id,
         usage=usage_totals,
     )

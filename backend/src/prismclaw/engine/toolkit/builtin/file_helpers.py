@@ -14,12 +14,28 @@ from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 
 
 def session_root(ctx: ToolContext) -> Path | None:
-    """从 ToolContext 算 session 根目录。参数不全时返回 None（降级到 workspace 根）。"""
+    """从 ToolContext 算 session 根目录；缺少 session_id 时返回 None。
+
+    ``workspace_path`` 是 RunPreparer 已解析并实际用于边界检查的工作区根，
+    必须优先使用。headless/测试或某些内部调用只传 ``workspace_path`` 而没有
+    ``user_id``，旧实现会误判为无 session 根，导致 ``outbox/`` 写入被拒。
+    只有缺少 workspace_path 的旧调用方才回退到 user/workspace ID 推导。
+    """
     sid = getattr(ctx, "session_id", "")
+    if not sid:
+        return None
+
+    from prismclaw.infra.workspace_paths import session_dir_in
+
+    workspace_path = getattr(ctx, "workspace_path", None)
+    if workspace_path:
+        return session_dir_in(Path(workspace_path), sid)
+
     uid = getattr(ctx, "user_id", None)
     wid = getattr(ctx, "workspace_id", None)
-    if not sid or not uid or not wid:
+    if not uid or not wid:
         return None
+
     from prismclaw.infra.workspace_paths import resolve_session_dir
 
     return resolve_session_dir(uid, wid, sid)

@@ -182,7 +182,9 @@ class _AgentCatalog:
     def __init__(self, entries: list) -> None:
         self._entries = entries
 
-    def get_agent_entry(self, name: str) -> object | None:
+    def get_agent_entry(
+        self, name: str, *, expert_name: str | None = None
+    ) -> object | None:
         return next((e for e in self._entries if e.name == name), None)
 
     def list_agent_entries(self) -> list:

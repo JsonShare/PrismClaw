@@ -8,7 +8,7 @@ category: 监管合规
 
 <!--
 中国法新增技能，对应 gaps 技能的中国法语境增强版。
-参考实现：agent-for-legal-cn/legal-skillpack-regulatory-legal/skills/regulatory-gaps/
+来源流程已整理为本团自有参考资料，运行时不读取来源路径。
 -->
 
 # /regulatory-gaps

@@ -26,7 +26,7 @@
     "en": "Contract Review & Negotiation"
   },
   "displayDescription": {
-    "zh": "依权威模板起草商事合同，按审查剧本逐条审查供应商协议与 NDA，追踪续约与期限风险，并输出业务可直接阅读的风险摘要。",
+    "zh": "起草商事合同，审查供应商协议与 NDA，追踪续约和违约风险，输出谈判要点与业务风险摘要。",
     "en": "Drafts commercial agreements from approved templates, reviews supplier agreements and NDAs against playbooks, tracks renewals, and delivers business-readable risk summaries."
   },
   "avatar": "avatars/expert.png",

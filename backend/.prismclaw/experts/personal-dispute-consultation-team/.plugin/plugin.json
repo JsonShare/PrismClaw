@@ -1,0 +1,205 @@
+{
+  "name": "personal-dispute-consultation-team",
+  "version": "1.0.0",
+  "description": "Nine-member Chinese personal dispute consultation team for family matters, private lending and labor disputes, with intake, evidence, source research, domain analysis, reporting and independent quality review.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "consultation-lead",
+  "teamInfo": {
+    "leadAgent": "consultation-lead",
+    "memberAgents": [
+      "intake-counsel",
+      "evidence-counsel",
+      "research-counsel",
+      "family-counsel",
+      "civil-counsel",
+      "employment-counsel",
+      "report-counsel",
+      "quality-review-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/consultation-lead.md",
+    "./agents/intake-counsel.md",
+    "./agents/evidence-counsel.md",
+    "./agents/research-counsel.md",
+    "./agents/family-counsel.md",
+    "./agents/civil-counsel.md",
+    "./agents/employment-counsel.md",
+    "./agents/report-counsel.md",
+    "./agents/quality-review-counsel.md"
+  ],
+  "skills": [
+    "./skills/consultation-workflow",
+    "./skills/intake-fact-analysis",
+    "./skills/evidence-gap-analysis",
+    "./skills/legal-source-research",
+    "./skills/family-dispute-analysis",
+    "./skills/private-lending-analysis",
+    "./skills/labor-dispute-analysis",
+    "./skills/consultation-report-drafting",
+    "./skills/independent-quality-review"
+  ],
+  "displayName": {
+    "zh": "常见个人纠纷咨询专家团",
+    "en": "Personal Dispute Consultation Team"
+  },
+  "profession": {
+    "zh": "常见个人纠纷咨询专家团",
+    "en": "Personal Dispute Consultation Team"
+  },
+  "displayDescription": {
+    "zh": "面向个人用户处理婚姻家事、民间借贷与劳动争议，协同整理证据、核验依据并形成可追溯的咨询报告。",
+    "en": "A Chinese consultation team for family, private lending and labor disputes, producing traceable evidence reviews, verified legal sources and structured reports."
+  },
+  "avatar": "avatars/team.png",
+  "categoryId": "civil-family",
+  "categoryName": "民事与家事",
+  "tags": [
+    {
+      "zh": "婚姻家事",
+      "en": "Family Matters"
+    },
+    {
+      "zh": "民间借贷",
+      "en": "Private Lending"
+    },
+    {
+      "zh": "劳动争议",
+      "en": "Labor Disputes"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我准备离婚，需要梳理房产、债务、孩子抚养和协商或诉讼路径，请组织一份咨询报告。",
+      "en": "I am considering divorce and need a report on property, debts, childcare and negotiation versus litigation options."
+    },
+    {
+      "zh": "朋友借款后没有还清，我有转账和部分聊天记录，请分析证据、利息、时效和追款路径。",
+      "en": "A friend has not repaid a loan. Review my transfers and chat records, then analyze interest, limitation and recovery options."
+    },
+    {
+      "zh": "我被公司辞退且工资和补偿未结清，请梳理劳动关系、证据、仲裁时效和可主张项目。",
+      "en": "I was dismissed and my wages and compensation remain unpaid. Review the employment relationship, evidence, arbitration deadline and claims."
+    }
+  ],
+  "members": [
+    {
+      "id": "consultation-lead",
+      "displayName": {
+        "zh": "咨询统筹专家",
+        "en": "Consultation Coordination Expert"
+      },
+      "profession": {
+        "zh": "范围判断、关键追问与流程停止控制",
+        "en": "Triage, Key Questions & Workflow Control"
+      },
+      "avatar": "avatars/consultation-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "intake-counsel",
+      "displayName": {
+        "zh": "案情采集专家",
+        "en": "Case Intake Expert"
+      },
+      "profession": {
+        "zh": "诉求、时间线、主体、管辖、时效与冲突采集",
+        "en": "Facts, Timeline, Jurisdiction & Limitation Intake"
+      },
+      "avatar": "avatars/intake-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "evidence-counsel",
+      "displayName": {
+        "zh": "证据分析专家",
+        "en": "Evidence Analysis Expert"
+      },
+      "profession": {
+        "zh": "证明目的、证据缺口、合法固定与时效检查",
+        "en": "Proof Mapping, Gaps & Lawful Preservation"
+      },
+      "avatar": "avatars/evidence-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "research-counsel",
+      "displayName": {
+        "zh": "法律检索专家",
+        "en": "Legal Research Expert"
+      },
+      "profession": {
+        "zh": "真实法规、司法解释、类案与效力核验",
+        "en": "Verified Statutes, Cases & Authority Status"
+      },
+      "avatar": "avatars/research-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "family-counsel",
+      "displayName": {
+        "zh": "婚姻家事专家",
+        "en": "Family Law Expert"
+      },
+      "profession": {
+        "zh": "婚姻、财产债务、抚养探望、继承与人身安全",
+        "en": "Divorce, Property, Custody, Inheritance & Safety"
+      },
+      "avatar": "avatars/family-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "civil-counsel",
+      "displayName": {
+        "zh": "民间借贷纠纷专家",
+        "en": "Private Lending Dispute Expert"
+      },
+      "profession": {
+        "zh": "借贷合意、交付、利息、担保、时效与清收路径",
+        "en": "Lending Intent, Disbursement, Interest & Recovery"
+      },
+      "avatar": "avatars/civil-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "employment-counsel",
+      "displayName": {
+        "zh": "劳动用工专家",
+        "en": "Labor Relations Expert"
+      },
+      "profession": {
+        "zh": "劳动关系、工资工时、解除补偿与劳动仲裁",
+        "en": "Employment, Wages, Termination & Arbitration"
+      },
+      "avatar": "avatars/employment-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "report-counsel",
+      "displayName": {
+        "zh": "咨询报告专家",
+        "en": "Consultation Report Expert"
+      },
+      "profession": {
+        "zh": "事实、证据、依据、路径与行动清单成稿",
+        "en": "Structured Findings, Options & Action Plans"
+      },
+      "avatar": "avatars/report-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "quality-review-counsel",
+      "displayName": {
+        "zh": "质量复核专家",
+        "en": "Independent Quality Review Expert"
+      },
+      "profession": {
+        "zh": "独立核对事实、来源、分支、风险与报告契约",
+        "en": "Independent Fact, Source & Delivery Audit"
+      },
+      "avatar": "avatars/quality-review-counsel.png",
+      "role": "member"
+    }
+  ]
+}

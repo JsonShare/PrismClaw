@@ -1,9 +1,9 @@
 ---
 name: aig-ai-governance-workflow
-name_zh: AI 治理工作流
+name_zh: AI合规工作流
 description: >
-  AI 治理核心工作流。覆盖 AI 系统盘点登记、供应商/模型审查、用例分级、AI 系统影响评估、法规缺口分析、AI 治理政策制定与监控。触发条件：'AI 治理'、'AI governance'、'AI 登记'、'AI 合规'、'生成式 AI'、'算法备案'。不适用于非 AI 事项的合规审查（数据合规走 privacy-law，产品上线走 product-law），本流程仅覆盖中国大陆 AI 治理法规。
-category: AI 治理
+  本团 AI 合规工作流。覆盖 AI 系统盘点登记、供应商/模型审查、用例分级、AI 系统影响评估、训练数据与个人信息检查、法规缺口分析、内部制度制定与监控。触发条件：'AI 合规'、'AI 登记'、'生成式 AI'、'算法备案'、'模型供应商'。涉及数据或产品发布的后续分析由本团 `privacy-counsel`、`product-counsel` 按本包流程完成，不向其他专家包转交。
+category: AI合规
 ---
 
 # aig-ai-governance-workflow
@@ -32,11 +32,11 @@ category: AI 治理
 对照《生成式 AI 服务管理暂行办法》《算法推荐管理规定》等识别缺口。
 → `skills/ai-law-playbook/references/commands/reg-gap-analysis.md`
 
-**AI 治理政策启动制定**
-起草首版 AI 治理制度/框架/分级目录。
+**AI合规政策启动制定**
+起草首版 AI合规制度/框架/分级目录。
 → `skills/ai-law-playbook/references/commands/policy-starter.md`
 
-**AI 治理监控动态更新**
+**AI合规监控动态更新**
 持续跟踪监管变化、案例，驱动制度迭代。
 → `skills/ai-law-playbook/references/commands/policy-monitor.md`
 

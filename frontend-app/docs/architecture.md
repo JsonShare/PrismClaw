@@ -232,7 +232,7 @@ App/小程序               后端
 | --- | --- | --- |
 | `chat.start` | conversation_id | 标记流式开始 |
 | `chat.delta` | text, segmentId | 追加文本；`segmentId` 变化时清空当前段 |
-| `chat.done` | final_message, message_id, usage, aborted | 结束流式、落库、取消「执行中」 |
+| `chat.done` | message_id, usage, aborted | 结束流式并触发 `/messages` 对账；不携带正文，不把 aborted 推断为 interrupted |
 | `chat.queued` | position | 显示排队位次 |
 | `task.runtime` / `task.timeline` | 运行态 / 时间线 | 工具调用卡片 |
 | `tool.clarify_request` | clarify_id, tool_call_id, questions | 提问并等待用户回复 |

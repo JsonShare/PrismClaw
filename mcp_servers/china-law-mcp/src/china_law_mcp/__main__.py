@@ -41,7 +41,10 @@ def _install_file_logging() -> bool:
 def main() -> None:
     file_logging = _install_file_logging()
     if not file_logging:
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-8s | %(message)s")
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s | %(levelname)-8s | %(message)s",
+        )
 
     parser = argparse.ArgumentParser(prog="china-law-mcp")
     parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")
@@ -53,7 +56,20 @@ def main() -> None:
     if args.transport == "stdio":
         # stdio 分支的 stdout 承载 JSON-RPC，绝不能接管。
         # stderr 由父进程的 stdio_client(errlog=logging_stream(...)) 收进 logging。
-        launch(settings.global_law_path, settings.jurisdictions, settings.acts_path)
+        from .citations import CitationConfig
+
+        citation_config = CitationConfig(
+            jurisdiction=settings.citation_jurisdiction,
+            corpus=settings.citation_corpus,
+            batch_limit=settings.citation_batch_limit,
+            deadline_s=settings.citation_deadline_s,
+        )
+        launch(
+            settings.global_law_path,
+            settings.jurisdictions,
+            settings.acts_path,
+            citation_config,
+        )
         return
 
     # HTTP 分支没有协议占用，stdout/stderr 都收进 logging，杜绝控制台旁路。

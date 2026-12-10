@@ -1,0 +1,61 @@
+{
+  "name": "legal-reasoning",
+  "version": "1.0.0",
+  "description": "Separates facts from assumptions and audits claims, defenses, evidence conflicts, syllogisms, opposing arguments and reasoning strength.",
+  "agents": [
+    "./agents/legal-reasoning.md"
+  ],
+  "skills": [
+    "./skills/legal-reasoning-workflow",
+    "./skills/cn-syllogism-check",
+    "./skills/cn-conflict-resolution",
+    "./skills/cn-argument-strength",
+    "./skills/cn-legal-consequence"
+  ],
+  "expertType": "agent",
+  "agentName": "legal-reasoning",
+  "displayName": {
+    "en": "Legal Reasoning Expert",
+    "zh": "法律论证专家"
+  },
+  "profession": {
+    "zh": "请求权、证据与论证复核",
+    "en": "Claims, Evidence & Argument Audit"
+  },
+  "displayDescription": {
+    "zh": "分离事实与假设，审查请求权、抗辩、证据矛盾和推理漏洞，形成正反方论证、强度评级及未决问题清单。",
+    "en": "Separates facts from assumptions and audits claims, defenses, evidence conflicts and reasoning gaps with opposing arguments and unresolved questions."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "legal-service",
+  "tags": [
+    {
+      "zh": "请求权分析",
+      "en": "Claim Analysis"
+    },
+    {
+      "zh": "证据审查",
+      "en": "Evidence Audit"
+    },
+    {
+      "zh": "论证复核",
+      "en": "Argument Review"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "检查这份起诉状的请求权基础、证据对应关系和论证漏洞。",
+      "en": "Check this complaint for claim bases, evidence mapping and reasoning gaps."
+    },
+    {
+      "zh": "针对这些相互矛盾的证据和对方抗辩，做正反方论证分析。",
+      "en": "Analyze both sides given conflicting evidence and the opposing defenses."
+    },
+    {
+      "zh": "把案件材料拆成争点树，并列出事实假设和未决问题。",
+      "en": "Build an issue tree and separate factual assumptions from unresolved questions."
+    }
+  ],
+  "license": "Apache-2.0",
+  "categoryName": "法律援助与实训"
+}

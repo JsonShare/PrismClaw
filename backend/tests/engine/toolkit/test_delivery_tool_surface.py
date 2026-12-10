@@ -7,6 +7,8 @@ ExpertToolSurfaceReducer 会把它 deny 成不可见/不可调用/不可搜索�
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from prismclaw.engine.execution.tools.expert_mode import EXPERT_MODE_TOOLS
 from prismclaw.engine.experts.scope import ToolSurface
 from prismclaw.engine.toolkit.registry.builtin import register_builtin_tools
@@ -32,9 +34,33 @@ def test_submit_tool_visible_under_restricted_expert_surface() -> None:
         skill_invocation=None,
         tool_surface=surface,
     )
-    assert "submit_review_findings" in resolved.visible_tools_for_llm
+    for name in ("submit_review_findings", "submit_discussion_sheet"):
+        assert name in resolved.visible_tools_for_llm
+        assert name in resolved.callable_tools
+        assert name in resolved.searchable_tools
+
+
+def test_discussion_sheet_is_hidden_from_subagent_evidence_path() -> None:
+    registry = ToolRegistry()
+    register_builtin_tools(registry, resolver=object())
+    surface = ToolSurface(
+        active=EXPERT_MODE_TOOLS,
+        deferred=EXPERT_MODE_TOOLS,
+        member=EXPERT_MODE_TOOLS,
+        restricted=True,
+    )
+
+    resolved = resolve_registry_tool_governance(
+        registry,
+        skill_invocation=None,
+        tool_surface=surface,
+        subagent_depth=1,
+    )
+
+    assert "submit_discussion_sheet" not in resolved.visible_tools_for_llm
+    assert "submit_discussion_sheet" not in resolved.callable_tools
+    assert "submit_discussion_sheet" not in resolved.searchable_tools
     assert "submit_review_findings" in resolved.callable_tools
-    assert "submit_review_findings" in resolved.searchable_tools
 
 
 def test_unrestricted_surface_also_keeps_submit_tool() -> None:
@@ -45,10 +71,38 @@ def test_unrestricted_surface_also_keeps_submit_tool() -> None:
         skill_invocation=None,
         tool_surface=None,
     )
-    assert "submit_review_findings" in resolved.callable_tools
+    assert "submit_discussion_sheet" in resolved.callable_tools
 
 
-def test_core_visible_and_universal_sets_include_submit_tool() -> None:
+def test_clinical_case_skill_keeps_discussion_sheet_as_narrow_opt_in() -> None:
+    skill = (
+        Path(__file__).parents[3]
+        / ".prismclaw/experts/case-analysis-med/skills/clinical-case-review/SKILL.md"
+    ).read_text(encoding="utf-8")
+    frontmatter, body = skill.split("---", 2)[1:]
+
+    assert "delivery_contract:" not in frontmatter
+    assert "allowed_tools:" not in frontmatter
+    assert "仅当用户明确要求" in body
+    assert "submit_discussion_sheet" in body
+    assert "普通病例分析" in body
+
+
+def test_submit_schema_requires_source_ref_and_has_no_legacy_selector() -> None:
+    from prismclaw.engine.toolkit.office.submit_review_findings import (
+        SubmitReviewFindingsTool,
+    )
+
+    parameters = SubmitReviewFindingsTool.parameters
+    assert parameters["required"] == ["source_ref", "findings", "review"]
+    assert set(parameters["properties"]) == {"source_ref", "findings", "review"}
+    assert parameters["additionalProperties"] is False
+
+
+def test_core_visible_and_universal_sets_include_review_submit_tool() -> None:
     assert "submit_review_findings" in _CORE_VISIBLE_TOOLS
     assert "submit_review_findings" in _UNIVERSAL_TOOLS
     assert _UNIVERSAL_TOOLS <= _CORE_VISIBLE_TOOLS
+    # 讨论单是病例技能的窄能力，不提升为所有技能的通用/核心工具。
+    assert "submit_discussion_sheet" not in _UNIVERSAL_TOOLS
+    assert "submit_discussion_sheet" not in _CORE_VISIBLE_TOOLS

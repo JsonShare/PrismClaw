@@ -29,8 +29,8 @@ from prismclaw.app.web.routers.experts import (
 )
 from prismclaw.app.web.routers.files import files_router
 from prismclaw.app.web.routers.notifications import notifications_router
-from prismclaw.app.web.routers.rich_preview import rich_preview_router
 from prismclaw.app.web.routers.office import office_router
+from prismclaw.app.web.routers.rich_preview import rich_preview_router
 from prismclaw.app.web.routers.settings import settings_router
 from prismclaw.app.web.routers.skills import session_skills_router, skills_router
 from prismclaw.app.web.routers.speech import speech_router
@@ -408,7 +408,11 @@ def _metadata_retain_ids(tree: SessionTree) -> set[str]:
 
 
 def _build_conversation_messages(
-    request: Request, tree: SessionTree, *, user_id: str
+    request: Request,
+    tree: SessionTree,
+    *,
+    user_id: str,
+    include_tombstones: bool = False,
 ) -> list[dict[str, Any]]:
     """装配展示消息及其元数据（/messages 与 /sync 唯一实现，避免口径漂移）。"""
     deps = get_web_deps(request)
@@ -502,6 +506,7 @@ def _build_conversation_messages(
         tree,
         review_utils=deps.review_utils,
         retain_ids=_metadata_retain_ids(tree),
+        include_tombstones=include_tombstones,
     )
     for item in display:
         mid = item.get("id")
@@ -756,7 +761,11 @@ async def get_session(
     h = tree.header
     # 与 /messages 的列表同源：正文为空但有时间线的回合也计入，否则分页
     # 取最后一页时会被裁掉。
-    msg_count = len(_build_display_messages(tree, retain_ids=_metadata_retain_ids(tree)))
+    msg_count = sum(
+        1
+        for item in _build_display_messages(tree, retain_ids=_metadata_retain_ids(tree))
+        if not item.get("projection_only")
+    )
     builtin, states = get_expert_registries(request)
     return {
         "id": h.id,
@@ -884,7 +893,25 @@ async def get_messages(
         )
         run_state, _ = await _resolve_run_state(request, candidates, turn_only=True)
         _mark_in_progress(messages, run_state)
-        return messages[offset : offset + limit]
+        # projection_only 的失败兜底不是持久消息：参与展示，但不占历史页 offset，
+        # 也不能把最后一页之前的真实消息挤出窗口。
+        persisted = [m for m in messages if not m.get("projection_only")]
+        page = persisted[offset : offset + limit]
+        if not page:
+            return []
+        page_turns = {
+            int(m["turn_order"])
+            for m in page
+            if m.get("turn_order") is not None
+        }
+        projection_items = [
+            m
+            for m in messages
+            if m.get("projection_only")
+            and m.get("turn_order") is not None
+            and int(m["turn_order"]) in page_turns
+        ]
+        return page + projection_items
     except Exception:
         logger.exception("get_messages failed for session=%s user=%s", session_id, user_id)
         raise
@@ -943,7 +970,9 @@ async def sync_conversation(
         resolved_session_id = running_id
 
     tree = await _load_and_verify(resolved_session_id, user_id)
-    messages = _build_conversation_messages(request, tree, user_id=user_id)
+    messages = _build_conversation_messages(
+        request, tree, user_id=user_id, include_tombstones=True
+    )
     watermark = max((entry.seq for entry in tree.entries.values()), default=0)
     history_reset = after_seq > watermark
 
@@ -957,7 +986,13 @@ async def sync_conversation(
 
     has_more = len(messages) > 100
     if has_more:
-        messages = messages[:100]
+        page_end = 100
+        # 同一 seq 的多个展示项是一个原子更新集合（例如 assistant + 清除墓碑）。
+        # 不能在组内截断，否则 settled_seq 已推进，剩余同 seq 项永远无法再取。
+        page_seq = int(messages[page_end - 1].get("seq") or 0)
+        while page_end < len(messages) and int(messages[page_end].get("seq") or 0) == page_seq:
+            page_end += 1
+        messages = messages[:page_end]
 
     settled_seq = _settled_watermark(messages, after_seq)
 
