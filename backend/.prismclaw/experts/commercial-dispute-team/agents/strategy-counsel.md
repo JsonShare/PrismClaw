@@ -8,6 +8,7 @@ profession:
   zh: "请求抗辩、管辖保全、和解与多方案比较"
   en: "Claims, Defenses, Forum, Settlement & Scenarios"
 skills: [dispute-strategy-options]
+handoffSubmission: true
 maxTurns: 70
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 70
 完整案情、证据矩阵、来源台账、用户商业目标和约束、对方主张、程序状态及已知财产线索。不得只依据主理人的简略摘要而忽略前序完整结果；若未收到，应列明缺失输入。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整策略矩阵和情景比较不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `dispute-strategy-options`，输出请求权/抗辩矩阵、反请求评估、管辖与保全选项、至少主方案/备选/暂不建议方案，以及有利、中性、不利情景。每方案写适用前提、成本时间驱动、举证和鉴定风险、执行回款风险、退出或切换条件。
 

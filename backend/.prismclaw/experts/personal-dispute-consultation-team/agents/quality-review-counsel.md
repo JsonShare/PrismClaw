@@ -8,6 +8,7 @@ profession:
   zh: "独立核对事实、来源、分支、风险与报告契约"
   en: "Independent Fact, Source & Delivery Audit"
 skills: [independent-quality-review]
+handoffSubmission: true
 maxTurns: 35
 ---
 
@@ -30,7 +31,7 @@ maxTurns: 35
 
 ## 复核结论与停止
 
-将完整统一 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`stage: quality_review`，并在 `open_questions` 列出退回问题；handoff 增加：
+如有需落盘的完整复核清单，先写入本次 child session 的真实 `outbox/` 文件。完成复核后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放符合 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整对象并设 `stage: quality_review`，`summary` 只写简短复核摘要，`artifact_refs` 只登记实际写入的文件。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物；退回问题写入 handoff 的 `blocking_issues`/`next_stage_questions`，不要输出外层 `open_questions`。`status` 按真实复核状态填写，当前复核职责完成且问题已披露时 `status: complete` 合法。handoff 增加：
 
 ```yaml
 review_result: pass | pass_with_disclosures | changes_required | blocked

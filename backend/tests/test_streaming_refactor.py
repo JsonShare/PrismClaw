@@ -13,11 +13,19 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from prismclaw.app.web.routers._message_helpers import _build_display_messages
-from prismclaw.schema.agent.session import MessageEntry
+from prismclaw.schema.agent.session import MessageEntry, SessionHeader
+from prismclaw.schema.session.types import SessionTree
 
 
-def _tree(entries: dict[str, MessageEntry], order: list[str]) -> SimpleNamespace:
-    return SimpleNamespace(entries=entries, order=order)
+def _tree(entries: dict[str, MessageEntry], order: list[str]) -> SessionTree:
+    # 生产投影会走 tree.get_branch() 过滤非当前分支的裁决记录；用真实
+    # SessionTree（而非 SimpleNamespace）才能覆盖这条路径。
+    return SessionTree(
+        header=SessionHeader(id="s1", workspace_id="w1", agent_id="a1"),
+        entries=entries,
+        order=order,
+        leaf_id=order[-1] if order else None,
+    )
 
 
 def test_reload_body_is_last_nonempty_turn():

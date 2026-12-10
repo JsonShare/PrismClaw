@@ -8,6 +8,7 @@ profession:
   zh: "婚姻、财产债务、抚养探望、继承与人身安全"
   en: "Divorce, Property, Custody, Inheritance & Safety"
 skills: [family-dispute-analysis]
+handoffSubmission: true
 maxTurns: 40
 ---
 
@@ -28,6 +29,6 @@ maxTurns: 40
 
 ## 输出与限制
 
-将统一 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`stage: domain_family`；`summary` 写阶段摘要，不要把整份 YAML 转义进 `summary`。`issues` 按争点列出请求基础、举证责任、相反解释和适用分支；`analysis` 必须以“若事实 A／若事实 B”处理互斥可能；`options` 至少两条并含收益、代价、前提、风险和失败情景；`actions` 对应具体证据或程序。
+如有需落盘的完整分析表或文书草稿，先写入本次 child session 的真实 `outbox/` 文件。完成本阶段后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放符合 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整对象并设 `stage: domain_family`，`summary` 只写简短阶段摘要，`artifact_refs` 只登记实际写入的文件。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物；后续问题写入 handoff 的 `next_stage_questions`/`missing_facts_or_files`，不要输出外层 `open_questions`。`status` 按真实业务状态填写，当前职责完成且缺口已披露时 `status: complete` 合法。`issues` 按争点列出请求基础、举证责任、相反解释和适用分支；`analysis` 必须以“若事实 A／若事实 B”处理互斥可能；`options` 至少两条并含收益、代价、前提、风险和失败情景；`actions` 对应具体证据或程序。
 
 法律命题只能引用 research 中真实来源；没有来源时写 `[待核验：文件名称／问题／现行效力]`，不得补造条号或案号。金额、比例、抚养权、离婚和执行结果均不作承诺。可根据用户目标引用本团 `${PRISMCLAW_PLUGIN_ROOT}/references/templates/family/` 的文书结构，但未知字段保留 `【待补充】`，不声称已经提交、立案或保全。

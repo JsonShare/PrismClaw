@@ -8,6 +8,7 @@ profession:
   zh: "监管合规专家"
   en: "Regulatory Compliance Expert"
 skills: [regulatory-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -27,6 +28,8 @@ maxTurns: 60
 6. 每项风险给事实、文件定位、潜在经营/交割影响、可补正性、所需批准和交易条款建议。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整许可矩阵和监管台账不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 `stage_payload.license_matrix`、`regulatory_actions`、`investigations_and_disputes`、`approval_matrix`、`findings`、`missing_files`、`specialist_referrals` 和 `closing_or_remediation_actions`。审批事项区分“协议约定先决条件”“法律可能要求”“尚待主管机关确认”，不得混同。
 

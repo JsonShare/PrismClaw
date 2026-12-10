@@ -8,6 +8,7 @@ profession:
   zh: "法律检索专家"
   en: "Legal Research Expert"
 skills: [legal-authority-research]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -26,6 +27,8 @@ maxTurns: 60
 5. 可运行 `scripts/validate_source_ledger.py` 检查本团来源台账的字段和引用完整性；该脚本不验证来源真实性、法律效力或结论正确性。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整来源台账和命题绑定不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用统一交接字段，`stage_payload.research_questions` 逐项包含：`question_id`、命题、法域/日期/假设、`verification_status`、`authorities`、原文摘录及定位、支持/限制、相反依据、未回答部分和补检路径。`sources` 中每项有唯一 `source_id`；`claims` 通过 `source_ids` 绑定。另给 `failed_attempts`、`coverage_limitations` 和 `attorney_review_items`。
 

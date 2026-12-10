@@ -101,7 +101,7 @@ from prismclaw.schema.agent import (
 )
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.agent.types import AgentDeps, RunRequest
-from prismclaw.schema.content.streaming import SubagentProgressItem
+from prismclaw.schema.content.streaming import SubagentPartialStatus, SubagentProgressItem
 from prismclaw.schema.protocol.protocol_types import ProtocolErrorCode
 from prismclaw.schema.session.document_ref_metadata import persist_document_ref_metadata
 from prismclaw.schema.session.ids import build_web_session_key
@@ -270,7 +270,9 @@ async def _lifecycle_broadcaster(
                 state,
                 conversation_id=conversation_id,
                 session_id=session_id,
-                patch=SetPhasePatch(phase=HeartbeatPayload(state=phase, elapsed_s=elapsed)),
+                # 该模型的构造参数名是 wire alias（camelCase）——pydantic 的
+                # populate_by_name 只影响运行时解析，mypy(strict) 按 alias 校验签名。
+                patch=SetPhasePatch(phase=HeartbeatPayload(state=phase, elapsedS=elapsed)),
             )
             await _push_run_snapshot(
                 state,
@@ -538,11 +540,12 @@ async def _run_chat(
     async def _subagent_terminal_sink(record: ParallelTaskRuntimeRecord) -> None:
         # 后台任务在父 run 之外结束：终态已落库，用前端已有的 subagent_trace
         # 契约推一条终态条目，避免任务面板永久停在「进行中」。
-        partial_status = {
+        _partial_by_status: dict[str, SubagentPartialStatus] = {
             "completed": "completed",
             "failed": "failed",
             "cancelled": "aborted",
-        }.get(getattr(record, "status", ""), "failed")
+        }
+        partial_status = _partial_by_status.get(getattr(record, "status", ""), "failed")
         started = (
             getattr(record, "started_at_epoch_ms", None)
             or getattr(record, "created_at_epoch_ms", 0)
@@ -1254,9 +1257,9 @@ async def _run_chat(
                 phase_patch = SetPhasePatch(
                     phase=HeartbeatPayload(
                         state=event.phase,
-                        partial_tool_name=event.detail.partial_tool_name,
-                        chars_so_far=event.detail.chars_so_far,
-                        elapsed_s=event.elapsed_s,
+                        partialToolName=event.detail.partial_tool_name,
+                        charsSoFar=event.detail.chars_so_far,
+                        elapsedS=event.elapsed_s,
                     )
                 )
                 await _push_timeline_event(

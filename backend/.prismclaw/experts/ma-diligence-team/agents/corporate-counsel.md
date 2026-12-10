@@ -8,6 +8,7 @@ profession:
   zh: "公司股权专家"
   en: "Corporate Equity Expert"
 skills: [corporate-equity-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -28,6 +29,8 @@ maxTurns: 60
 不得凭工商截图推定全部历史出资或无权利负担；不得计算税务金额或评估股权价值。涉及国资、上市公司、外资准入或经营者集中时，只指出需专项核验的触发事实，审批结论列入待核实并由相关领域或律师处理。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整问题表和报告不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 用统一交接字段组织本次任务的最终输出，并在 `stage_payload.domain_findings` 给出问题表：`issue_id`、主体、事项、事实、文件路径及页码/条款、日期与版本、缺失或矛盾、风险等级及理由、需补文件、建议条款/整改/交割动作、待核验法律依据。另给 `cap_table_reconstruction`（仅基于材料）、`approval_matrix`、`missing_files` 和 `conflicts`。
 

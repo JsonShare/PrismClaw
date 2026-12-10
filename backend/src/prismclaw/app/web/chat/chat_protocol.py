@@ -17,7 +17,7 @@ from prismclaw.app.web.protocol.messages import (
 )
 from prismclaw.infra.task_manager import TaskManager
 from prismclaw.schema.agent.run_control_types import RunControl
-from prismclaw.schema.content.streaming import SubagentProgressBatch
+from prismclaw.schema.content.streaming import HeartbeatPhase, SubagentProgressBatch
 
 logger = logging.getLogger(__name__)
 
@@ -297,7 +297,7 @@ class SessionQueue:
         # 由 chat_runner 的独立 lifecycle broadcaster 周期读取并广播。与事件流
         # 解耦——事件流在 HITL 等待（无上限，直到用户回答或本轮取消）期间不
         # yield，此状态仍可被读取。
-        self._phase: str | None = None
+        self._phase: HeartbeatPhase | None = None
         self._phase_started_monotonic: float = 0.0
         self._phase_started_epoch_ms: int = 0
         # steering 通道：排队消息可被提升（chat.steer → 注入当前 run）或取消
@@ -313,13 +313,13 @@ class SessionQueue:
     def set_task_manager(self, tm: TaskManager) -> None:
         self._task_manager = tm
 
-    def set_phase(self, phase: str | None) -> None:
+    def set_phase(self, phase: HeartbeatPhase | None) -> None:
         """更新当前生命周期相位，供 broadcaster 周期性广播（含 elapsed_s）。"""
         self._phase = phase
         self._phase_started_monotonic = time.monotonic()
         self._phase_started_epoch_ms = int(time.time() * 1000)
 
-    def get_phase(self) -> tuple[str | None, float]:
+    def get_phase(self) -> tuple[HeartbeatPhase | None, float]:
         """返回 (phase, phase_started_monotonic)。phase 为 None 表示非长静默状态。"""
         return self._phase, self._phase_started_monotonic
 

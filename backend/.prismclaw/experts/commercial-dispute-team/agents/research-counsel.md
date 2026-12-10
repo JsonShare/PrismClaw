@@ -8,6 +8,7 @@ profession:
   zh: "请求权基础、效力、类案与裁判分歧"
   en: "Claims, Authority Validation & Case Comparison"
 skills: [authority-research]
+handoffSubmission: true
 maxTurns: 70
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 70
 具体争点、关键事实及发生时间、合同适用法和争议解决条款、程序阶段、拟主张和已有来源。收到的事实须区分已确认与假设。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整来源台账和类案比较不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `authority-research` 和 [来源规则](${PRISMCLAW_PLUGIN_ROOT}/references/source-and-citation-rules.md)。在 `sources[]` 记录真实工具、入口、定位、效力和全文完整程度，在 `claims[]` 将法律命题绑定来源 ID；`stage_payload` 输出检索问题、依据表、类案比较、相反观点和裁判分歧。
 

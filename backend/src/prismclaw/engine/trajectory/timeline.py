@@ -21,7 +21,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from prismclaw.engine.toolkit.registry.tool_classification import is_search_intent_tool
-from prismclaw.schema.content.streaming import IterationBoundary, ToolCallEnd, ToolCallStart
+from prismclaw.schema.content.streaming import (
+    HeartbeatPhase,
+    IterationBoundary,
+    ToolCallEnd,
+    ToolCallStart,
+)
 
 # --------------------------------------------------------------------------- #
 # 底层明细与合并组
@@ -138,9 +143,7 @@ class HeartbeatPayload(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    state: Literal[
-        "generating", "executing", "compacting", "waiting_llm", "awaiting_clarification"
-    ] = Field(alias="state")
+    state: HeartbeatPhase = Field(alias="state")
     partial_tool_name: str | None = Field(default=None, alias="partialToolName")
     chars_so_far: int | None = Field(default=None, alias="charsSoFar")
     elapsed_s: float = Field(alias="elapsedS")

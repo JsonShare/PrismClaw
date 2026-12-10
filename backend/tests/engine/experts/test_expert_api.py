@@ -315,37 +315,48 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
 
 
 @pytest.mark.asyncio
-async def test_shipped_medical_visibility_and_policy_have_no_unknown_ids() -> None:
+async def test_shipped_medical_capabilities_are_enabled_and_policy_has_no_unknown_ids() -> None:
+    medical_ids = {
+        "record-med", "translation-med", "case-analysis-med",
+        "medication-safety-med", "patient-education-med", "medical-evidence-med",
+        "literature-review-med", "study-design-med", "biostatistics-med",
+        "medical-writing-med", "wellness-med", "psych-counseling",
+        "tcm-classics", "compliance-med", "contracts-med", "informatics-med",
+        "record-quality-team", "clinical-research-team",
+    }
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
     assert not result.errors
     registry = ExpertRegistry(result.enabled)
     policy = CapabilityPolicyRegistry(
-        # 正式部署文件被 gitignore；干净检出会回退到 example，因此默认启停门禁
+        # 正式部署文件被 gitignore；干净检出会回退到 example，因此发布契约
         # 必须直接校验被跟踪的 example，而不是只校验本机可能不存在的正式文件。
         BACKEND_ROOT / "configs" / "capability_policy.example.yaml",
         catalog=registry,
     )
     assert policy.snapshot().issues == ()
 
-    visible_medical = {
-        package.name
-        for package in result.enabled
-        if policy.is_enabled(
-            "team" if package.manifest and package.manifest.expert_type == "team" else "expert",
-            package.name,
+    medical_packages = [package for package in result.enabled if package.name in medical_ids]
+    assert {package.name for package in medical_packages} == medical_ids
+    for package in medical_packages:
+        kind = (
+            "team"
+            if package.manifest and package.manifest.expert_type == "team"
+            else "expert"
         )
-        and package.name in {
-            "record-med", "translation-med", "case-analysis-med",
-            "medication-safety-med", "patient-education-med", "medical-evidence-med",
-            "literature-review-med", "study-design-med", "biostatistics-med",
-            "medical-writing-med", "wellness-med", "psych-counseling",
-            "tcm-classics", "compliance-med", "contracts-med", "informatics-med",
-            "record-quality-team", "clinical-research-team",
-        }
-    }
-    assert visible_medical == {"record-med", "translation-med"}
-    assert not policy.is_enabled("expert", "medical-evidence-med")
-    assert not policy.is_enabled("team", "record-quality-team")
+        state = policy.state_of(kind, package.name)
+        # 显式覆盖而非依赖 defaults，确保 strict 部署下这些包仍被允许。
+        assert state.enabled is True
+        assert state.source == "override"
+
+    from prismclaw.engine.experts.recommendation import build_candidate
+
+    candidates = build_candidate(
+        registry,
+        policy,
+        tokens=[],
+        shown_ids=frozenset(),
+    )
+    assert medical_ids <= {candidate.id for candidate in candidates}
 
 
 def test_create_session_selects_expert_and_session_detail_returns_state(

@@ -8,6 +8,7 @@ profession:
   zh: "数据合规专家"
   en: "Data Compliance Expert"
 skills: [data-compliance-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -29,6 +30,8 @@ maxTurns: 60
 涉及上市公司、金融、医疗等特殊行业或多法域跨境时，明确需要行业及当地专项法律意见，不宣称已完整覆盖。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整数据流和风险台账不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 `stage_payload.data_flow_register`、`data_transfer_and_change_control`、`cross_border_triggers`（只列已知事实和待核验条件）、`security_incidents`、`findings`、`missing_files`、`technical_expert_referrals` 和 `post_closing_remediation`。每项含证据定位、风险等级、理由和建议，不输出无关个人信息原文。
 

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prismclaw.local/legal-team/handoff-schema-1.0.json",
+  "title": "Legal Team Controlled Handoff",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "handoff_id",
+    "task_id",
+    "from_agent",
+    "to_agent",
+    "task_goal",
+    "status",
+    "agent_id",
+    "phase",
+    "execution"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "handoff_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "from_agent": {
+      "enum": [
+        "contract-counsel",
+        "corporate-counsel",
+        "ma-counsel",
+        "employment-counsel",
+        "privacy-counsel",
+        "product-counsel",
+        "regulatory-counsel",
+        "ai-counsel",
+        "ip-counsel",
+        "research-counsel",
+        "legal-reasoning-counsel",
+        "legal-drafting-counsel"
+      ]
+    },
+    "to_agent": {"const": "legal-team-lead"},
+    "task_goal": {"type": "string"},
+    "status": {"enum": ["complete", "partial", "blocked"]},
+    "agent_id": {
+      "enum": [
+        "contract-counsel",
+        "corporate-counsel",
+        "ma-counsel",
+        "employment-counsel",
+        "privacy-counsel",
+        "product-counsel",
+        "regulatory-counsel",
+        "ai-counsel",
+        "ip-counsel",
+        "research-counsel",
+        "legal-reasoning-counsel",
+        "legal-drafting-counsel"
+      ]
+    },
+    "phase": {"type": "string", "minLength": 1},
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "missing_facts": {"type": "array", "items": {"type": "object"}},
+    "source_gaps": {"type": "array", "items": {"type": "object"}},
+    "failed_attempts": {"type": "array", "items": {"type": "object"}},
+    "conflicts": {"type": "array", "items": {"type": "object"}},
+    "actions": {"type": "array", "items": {"type": "object"}},
+    "documents": {"type": "array", "items": {"type": "object"}},
+    "attorney_review": {"type": "array"},
+    "labels": {"type": "object"},
+    "execution": {
+      "type": "object",
+      "required": ["member_status"],
+      "properties": {
+        "member_status": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    }
+  }
+}

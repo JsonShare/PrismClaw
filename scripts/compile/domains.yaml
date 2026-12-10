@@ -23,17 +23,18 @@ domains:
     tone: '#1F6F6A'
     backend_path: backend/src/subpackages/medical
     frontend_path: subpackages/medical
+    
     menus:
-      - key: translate
-        label: 医学翻译
-        group: 临床业务
-        icon: languages
-        icon_asset: assets/icons/translate.svg
       - key: record
         label: 智能病历
         group: 临床业务
         icon: file-heart
         icon_asset: assets/icons/record.svg
+      - key: translate
+        label: 医学翻译
+        group: 临床业务
+        icon: languages
+        icon_asset: assets/icons/translate.svg
 
   legal:
     enabled: true
@@ -41,11 +42,7 @@ domains:
     tone: '#3F4FA3'
     backend_path: backend/src/subpackages/legal
     frontend_path: subpackages/legal
-    # 菜单平铺到系统左侧栏（SidebarNav 按 group 分组渲染，单菜单域同样渲染菜单行）。
-    # icon       ：逻辑图标名，只写入后端 manifest（协议字段，其他端可能用）。
-    # icon_asset ：前端侧栏图片，路径相对本域前端分包（frontend/subpackages/<域>/），
-    #              24×24 单色透明底 SVG/PNG；构建期以 ?url 引入并哈希，侧栏用 CSS mask
-    #              渲染，跟随文字颜色（普通/悬停/选中自动变色）。
+
     menus:
       - key: draft
         label: 文书起草

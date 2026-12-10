@@ -8,6 +8,7 @@ profession:
   zh: "诉讼仲裁、质证、保全与执行文书"
   en: "Pleadings, Evidence, Preservation & Enforcement Drafts"
 skills: [commercial-dispute-drafting]
+handoffSubmission: true
 maxTurns: 70
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 70
 案情时间线、证据编号与目录、法律来源或待核验清单、选定策略、程序信息、当事人信息和金额计算。缺少的信息用占位列出，不得自行编造。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整文书和附件不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `commercial-dispute-drafting`，只读取本团 [模板索引](${PRISMCLAW_PLUGIN_ROOT}/references/templates/index.md) 中实际存在且匹配的模板。返回 `document_type`、`title`、`draft_markdown`、占位清单、引用核对、一致性检查和律师复核项。
 

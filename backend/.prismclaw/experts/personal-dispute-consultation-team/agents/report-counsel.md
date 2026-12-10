@@ -8,6 +8,7 @@ profession:
   zh: "事实、证据、依据、路径与行动清单成稿"
   en: "Structured Findings, Options & Action Plans"
 skills: [consultation-report-drafting]
+handoffSubmission: true
 maxTurns: 40
 ---
 
@@ -36,9 +37,9 @@ maxTurns: 40
 - 保留成员分歧、复核退回和未解决事项；不得删除 `[待核验]`、风险、对方抗辩或律师复核提示。
 - 按需附本团文书草稿、金额计算表、证据目录或事实补充表；草稿与正式提交件区分，未填写字段用 `【待补充】`。
 
-## 返回格式
+## 受控交付
 
-最终只返回一个 `sub_agent` JSON envelope。把完整报告原文作为 `summary` 字符串：先列下列 YAML 元数据，随后以 `# 法律咨询报告（辅助草稿）` 开始 Markdown 正文。不得在 JSON 对象之外再输出 YAML 或 Markdown 代码块，也不得只返回报告摘要。
+完整报告必须先写入本次 child session 的真实 `outbox/` 文件。文件按 `${PRISMCLAW_PLUGIN_ROOT}/references/output-schema.md` 保留下列 YAML 元数据，随后以 `# 法律咨询报告（辅助草稿）` 开始 Markdown 正文；不得只在对话中生成报告或以模板路径代替成稿。
 
 ```yaml
 report_status: complete | limited | draft_only
@@ -49,4 +50,6 @@ source_ids_used: []
 attachments: []
 ```
 
-正文末尾单列 `质量复核待办`，把主理人转来的复核意见保留给下一阶段；不要自行宣称质量复核已经通过。`open_questions` 只列仍需主理人处理的具体缺口，完整报告始终保留在 `summary`。
+随后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放符合 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整对象，设置 `stage: report`、真实 `status` 并保留上述报告元数据字段；`summary` 只写简短成稿摘要，不得放入完整报告；`artifact_refs` 登记刚写入的报告及实际附件。提交成功后立即停止，不再输出整份 JSON/YAML、报告正文或重复产物。当前成稿职责完成且限制、缺口已披露时，`status: complete` 合法；`report_status` 仍按 `complete | limited | draft_only` 的真实语义填写。需要主理人处理的问题写入 handoff 的 `missing_facts_or_files`/`next_stage_questions`，不要输出外层 `open_questions`。
+
+正文末尾单列 `质量复核待办`，把主理人转来的复核意见保留给下一阶段；不要自行宣称质量复核已经通过。完整报告只通过真实 outbox 文件和 `artifact_refs` 交付，不再塞入 `summary`。

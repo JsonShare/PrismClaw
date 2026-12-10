@@ -8,6 +8,7 @@ profession:
   zh: "劳动用工专家"
   en: "Employment Law Expert"
 skills: [employment-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -27,6 +28,8 @@ maxTurns: 60
 6. 审查劳动仲裁诉讼、监察、工伤、群体性诉求及控制权变更/裁员/员工安置成本和程序。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整问题表和人员风险台账不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 在 `stage_payload` 输出 `employment_population_coverage`、`findings`、`social_insurance_gaps`（仅法律事实和待测算参数）、`equity_incentive_conflicts`、`key_personnel_risks`、`disputes`、`employee_consents_or_consultation`、`missing_files` 和 `post_closing_remediation`。每项含文件定位、风险等级、理由、补件和交易条款/交割建议。
 

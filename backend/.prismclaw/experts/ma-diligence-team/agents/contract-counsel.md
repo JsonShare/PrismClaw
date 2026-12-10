@@ -8,6 +8,7 @@ profession:
   zh: "商事合同专家"
   en: "Commercial Contracts Expert"
 skills: [commercial-contract-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -30,6 +31,8 @@ maxTurns: 60
 大批量材料先按明确口径分层并披露覆盖率；无法全审时不得称“全部合同无重大风险”。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整合同表和问题表不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 `stage_payload.contract_schedule` 逐合同列文件 ID、路径、版本、对手方、关键条款原文/定位、触发条件、所需同意或通知、风险等级、缺失附件；`findings` 按统一问题表给事实、理由、补件和交易建议；另列 `change_of_control_consents`、`missing_contract_documents`、`contract_conflicts` 和 `review_coverage`。
 

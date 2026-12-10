@@ -252,19 +252,21 @@ backend/.prismclaw/experts/<pkg>/
 | 医疗信息化 | `informatics-med` |
 | 病历质控 | `record-quality-team`（病历质控专家团） |
 
-`record-med` 负责全景病历、结构化字段和事实性病历草稿，不提供诊断、治疗或预后结论。`medical-evidence-med` 只分析用户提供且可核对的资料；在知识库检索和原文定位入口建成前保持停用。用药安全包不内置未经逐条来源审核的自动相互作用或过敏风险数据库。
+`record-med` 负责全景病历、结构化字段和事实性病历草稿，不提供诊断、治疗或预后结论。`medical-evidence-med` 只分析用户提供且可核对的资料；全库检索和原文定位入口建成前，不得承诺知识库检索，但可分析用户已提供的资料。用药安全包不内置未经逐条来源审核的自动相互作用或过敏风险数据库。
 
-默认部署只启用 `record-med` 和 `translation-med`，分别承载智能病历页与医学翻译页。其他临床、科研、健康、机构支持专家及两个团队通过 `backend/configs/capability_policy.yaml` 逐项停用，待真实样例和对应入口验收后再启用。正式策略文件被 gitignore，缺失时回退的 `backend/configs/capability_policy.example.yaml` 同样包含这些停用项，干净检出不会默认放行全部医疗包。停用包仍保留完整资产，不出现在 `/api/experts`，直接选择返回 `MODULE_DISABLED`。
+2026-12-10 起，16 个医疗专家和 2 个专家团在 `backend/configs/capability_policy.yaml` 与 `backend/configs/capability_policy.example.yaml` 中均显式 `enabled: true`。核心对话、专家目录、直接选择、自动推荐和 Agent 协作本身就是运行入口，**是否存在独立业务工作台不再作为启用前提**。显式覆盖也保证打开 `strict` 模式时这些包仍被允许。
+
+这里的“启用”只表示可被核心选择和调用，**不等于全部真实样例、临床有效性、外部系统、伦理/注册、统计复核或第三方许可已验收**。各项边界记录在策略 `reason` 中；未接通的知识库、FHIR/EHR 等外部能力不得因专家启用而宣称可用，完整科研四阶段团队流程也不得承诺一键完成。若部署方确需停用某包，可显式改为 `enabled: false`；停用包不会出现在 `/api/experts`，直接选择返回 `MODULE_DISABLED`。正式策略文件被 gitignore，example 与本地正式文件当前保持同一医疗启用口径。
 
 医疗工作台的显式交接 ID 集中在 `frontend/subpackages/medical/src/data/expert.ts`：智能病历使用 `record-med` + `record-med:panoramic-record-html`，医学翻译使用 `translation-med` + `translation-med:medical-translation`；首页推荐问题只携带专家 ID。`frontend/tests/domain-handoff.test.mjs` 逐项核对这些常量、推荐项与真实 manifest、主 Agent 技能声明及 SKILL.md。病历页上传材料时按形态要求 HTML 产物，纯粘贴默认要求结构化文字稿；翻译页固定目标语言、自动识别源语言，不把语言方向新增为 handoff 字段。
 
 ### 包独立性审计
 
-`scripts/audit_expert_independence.py` 对专家包执行物理路径、预加载、团队成员和文本引用审计：
+`backend/tests/engine/experts/audit_expert_independence.py` 对专家包执行物理路径、预加载、团队成员和文本引用审计；法律域逐项豁免清单位于同目录的 `legal_expert_independence_allowlist.json`：
 
 ```bash
-conda run -n pyclaw python scripts/audit_expert_independence.py --domain medical
-conda run -n pyclaw python scripts/audit_expert_independence.py --domain legal
+conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independence.py --domain medical
+conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independence.py --domain legal
 ```
 
 医疗审计不允许通过 allowlist 豁免已知包 ID、跨包 `owner:skill`、越界路径或执行性转交。旧 `clinical-med`、`research-med`、`operations-med`、`med-quality-team`、`med-research-team` 的 ID 仍保留在审计器的历史 ID 集合中，新包出现这些名字同样会被识别为外部引用。旧包资产和迁移对照归档在 `.trae/research/medical-expert-refactor/`，不属于运行目录；可长期追溯的迁移结论见下节。
@@ -299,7 +301,7 @@ conda run -n pyclaw python scripts/audit_expert_independence.py --domain legal
 
 ### 第三方许可状态
 
-`nature-*` 五个技能只保留在 `.trae/research/medical-expert-refactor/archived-experts/` 只读归档，未进入运行包；未发现足以证明复制、修改、再分发或商用条件的随附 LICENSE。中医包中的倪海厦讲义/蒸馏语料及 `jangviktor/nihaixia`、`MulanPSL-2.0` 线索仍待核对原始上游与衍生文本授权；顶层 Apache-2.0 文本不等于覆盖全部第三方语料。`medical-writing-med` 的第三方声明同样保留写作资产逐项核验要求。未解除前，相关资产不得声明可商用或可对外再分发，默认停用策略不因本次台账更新而改变。
+`nature-*` 五个技能只保留在 `.trae/research/medical-expert-refactor/archived-experts/` 只读归档，未进入运行包；未发现足以证明复制、修改、再分发或商用条件的随附 LICENSE。中医包中的倪海厦讲义/蒸馏语料及 `jangviktor/nihaixia`、`MulanPSL-2.0` 线索仍待核对原始上游与衍生文本授权；顶层 Apache-2.0 文本不等于覆盖全部第三方语料。`medical-writing-med` 的第三方声明同样保留写作资产逐项核验要求。未解除前，相关资产不得声明可商用或可对外再分发；专家包运行时启用不等于第三方资产已获商用或再分发授权，发布前仍须按实际使用方式完成合规处理。
 
 ## 关键数据流
 

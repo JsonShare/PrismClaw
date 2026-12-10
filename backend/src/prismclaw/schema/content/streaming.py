@@ -51,6 +51,14 @@ class HeartbeatDetail(BaseModel):
     chars_so_far: int | None = None  # delta 可见时：累计参数字符数
 
 
+# 生命周期相位：心跳事件与 timeline 的 phase patch 共用同一闭集。
+# 单独声明是为了让 SessionQueue.set_phase/get_phase 能带上同一类型，
+# 避免「生产者传 str、消费者要求 Literal」的错配在各层反复 `type: ignore`。
+HeartbeatPhase = Literal[
+    "generating", "executing", "compacting", "waiting_llm", "awaiting_clarification"
+]
+
+
 class HeartbeatEvent(BaseModel):
     """P0.2 消假死心跳：在长参数生成 / 工具执行 / compaction 期间周期性发出，
     让前端有持续、有语义的进度反馈。
@@ -60,7 +68,7 @@ class HeartbeatEvent(BaseModel):
     """
 
     type: Literal["heartbeat"] = "heartbeat"
-    phase: Literal["generating", "executing", "compacting", "waiting_llm", "awaiting_clarification"]
+    phase: HeartbeatPhase
     detail: HeartbeatDetail = Field(default_factory=HeartbeatDetail)
     elapsed_s: float
 

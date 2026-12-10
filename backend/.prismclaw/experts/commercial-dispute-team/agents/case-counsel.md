@@ -8,6 +8,7 @@ profession:
   zh: "主体关系、交易结构、时间线与争点"
   en: "Parties, Transactions, Timelines & Issues"
 skills: [case-reconstruction]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 60
 用户目标和程序阶段、合同及补充文件、订单/章程/股东协议、交付验收付款和沟通材料、已有时间线及对方主张。无法读取的文件必须明确列出，不得猜测内容。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整时间线和争点树不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `case-reconstruction`，按 [统一交接](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-template.yaml) 返回。`stage_payload` 至少包含主体关系、合同树、时间线、金额流、争点树和对方立场；每项事实附文件名称、版本、条款/页码或消息定位，并区分已核对、一方陈述、矛盾和待确认。
 

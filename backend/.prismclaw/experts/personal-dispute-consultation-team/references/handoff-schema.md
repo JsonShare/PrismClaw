@@ -1,6 +1,6 @@
 # 阶段交接 Schema 使用说明
 
-每次成员的核心结果是一个 handoff 对象。未启用 `submit_handoff` 的成员沿用旧 JSON envelope：把该对象直接放入 `handoff` 字段（JSON object，不是字符串），`summary` 写阶段摘要，关键追问同时列入外层 `open_questions`。已启用 `handoffSubmission: true` 的成员优先调用 `submit_handoff`：handoff 放在工具参数中，`summary` 是短摘要，关键追问只写入 `missing_facts_or_files`、`next_stage_questions` 等 handoff 字段；该工具不接收外层 envelope 的 `open_questions`，提交成功后不要重复输出整份 JSON。任何路径都不得把整份 YAML/JSON 转义成 `summary` 字符串，也不要输出 envelope 之外的 YAML 代码块。主理人从 handoff 读取完整结构。顶层 `schema_version` 固定为 `"1.0"`。身份、任务、状态、workflow 和 stage 为公共必填；下表其他统一数组按阶段需要提供，未涉及的可省略，若提供必须为数组，不得为凑字段重复生成长表格。完整证据表、计算表和报告写入 `outbox/` 并在 `artifact_refs` 登记，handoff 只保留下一阶段必需的小型结构。`gaps` 可在检索或材料缺口阶段省略，若提供则必须为数组。
+每次成员的核心结果是一个 handoff 对象。本团所有非 lead 成员均启用 `handoffSubmission: true`：如有需落盘的完整证据表、计算表、报告等长产物，先写入本次 child session 的真实 `outbox/` 文件，再调用 `submit_handoff(handoff, summary, artifact_refs)`。`handoff` 放完整对象，`summary` 只写短摘要，`artifact_refs` 只登记实际文件；完整报告不得塞入 `summary`。关键追问只写入 `missing_facts_or_files`、`next_stage_questions` 等 handoff 字段，不输出外层 `open_questions`。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物。主理人只从真实提交的 handoff 读取完整结构；`status` 按各专业语义填写，当前职责完成且缺口如实披露时，`status: complete` 合法。顶层 `schema_version` 固定为 `"1.0"`。身份、任务、状态、workflow 和 stage 为公共必填；下表其他统一数组按阶段需要提供，未涉及的可省略，若提供必须为数组，不得为凑字段重复生成长表格。handoff 只保留下一阶段必需的小型结构和产物定位。`gaps` 可在检索或材料缺口阶段省略，若提供则必须为数组。
 
 ## 统一字段
 

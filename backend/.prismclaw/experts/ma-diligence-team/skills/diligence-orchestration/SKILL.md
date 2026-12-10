@@ -31,9 +31,9 @@ description: 并购尽调主理人的范围确认、资料室版本冻结、阶�
 
 ## 3. 派发前检查
 
-每个任务包含：`task_goal`、`workflow`、`stage`、`deal_context`、`dataroom_snapshot`、`scope`、`prior_handoffs`、`questions`、`budget_and_stop`、`output_contract`。这些字段应保持精简：P1 用精确文件路径让成员自行读取原文，不把数据室全文复制进 `task`；`prior_handoffs` 优先传成员已落盘的 `outbox/` 产物或工具结果定位，必须内联时只保留当前阶段需要的完整结构化字段，不能用主理人摘要替代必要事实，也不重复粘贴无关长矩阵。`sub_agent.agents` 必须传原生 JSON 数组，不要二次序列化为字符串或嵌套额外 `agents` 对象。
+每个任务包含：`task_goal`、`workflow`、`stage`、`deal_context`、`dataroom_snapshot`、`scope`、`prior_handoffs`、`questions`、`budget_and_stop`、`output_contract`。这些字段应保持精简：P1 用精确文件路径让成员自行读取原文，不把数据室全文复制进 `task`；`prior_handoffs` 优先传成员已落盘的 `outbox/` 产物或工具结果定位，必须内联时只保留当前阶段需要的完整结构化字段，不能用主理人摘要替代必要事实，也不重复粘贴无关长矩阵。`sub_agent.agents` 必须传原生 JSON 数组，不要二次序列化为字符串或嵌套额外 `agents` 对象；每次调用显式 `dispatch_mode=now`，无依赖的同阶段成员使用 `execution_mode=parallel`，不得传 `model` 或其他未配置模型覆盖。`purpose` 必须等于对应 `output_id`，成功成员不得因其他阶段补全而被无意义重跑。
 
-**artifact-first**：完整问题表、风险矩阵、来源台账、交割映射和报告写入本成员 `outbox/`，通过 `artifact_refs` 交接；最终 `handoff` 只保留身份/状态、少量关键红旗、缺失与矛盾、下一阶段问题和产物定位。未涉及的核心数组可省略，不为凑字段生成重复空表；P0 的 `dataroom_snapshot` 与各阶段必需业务字段仍按 `stage-contracts.md` 提供。
+**artifact-first**：完整问题表、风险矩阵、来源台账、交割映射和报告写入本成员真实 `outbox/`，通过 `submit_handoff` 的 `artifact_refs` 交接；`summary` 只写短摘要，`handoff` 只保留身份/状态、少量关键红旗、缺失与矛盾、下一阶段问题和产物定位，不用最终文本 envelope 替代工具提交。未涉及的核心数组可省略，不为凑字段生成重复空表；P0 的 `dataroom_snapshot` 与各阶段必需业务字段仍按 `stage-contracts.md` 提供。
 
 按领域实际相关性选择成员：科技公司通常需要 IP/数据，制造或受监管企业侧重合同、用工、监管；没有相应材料时仍可让对应成员建立缺失清单，但不得让无关成员重复评论。
 
@@ -61,4 +61,4 @@ description: 并购尽调主理人的范围确认、资料室版本冻结、阶�
 
 主理人核对：10 席身份未被伪造；实际完成情况真实；红旗可回链；缺失/矛盾未消失；条款建议未冒充已签义务；交割状态未被认证为已满足；外部专业事项与法律结论分开；保留待核验和分歧。
 
-对话内先给交易决策摘要、阻断/高风险、最关键缺失和下一步；完整报告及表格按产品能力落盘。
+对话内先给交易决策摘要、阻断/高风险、最关键缺失和下一步；完整报告及题目要求的表格必须写入 root 主会话的真实 `outbox/`，并在对话中指向真实产物，不得只留在 child outbox 或工具结果。

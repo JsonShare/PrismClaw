@@ -83,9 +83,9 @@ category: 商事争议
 
 ## 4. 统一阶段交接
 
-每次派发任务必须附带：用户目标、当前阶段、材料清单/精确定位、本阶段只回答的问题、输出 Schema。首次审阅直接给 `project/...` 路径，要求成员自行读取原文；不要把全部案卷或长篇事实复述复制进 `task`。后续阶段优先引用前序成员的 `outbox/` 产物或工具结果定位；只有缺少该产物时才内联必需字段，不得重复粘贴完整长 handoff。`sub_agent.agents` 必须是原生 JSON 数组，不要序列化成字符串；`task` 中的引号和换行按 JSON 规则转义，也不要嵌套额外 `agents` 对象。
+每次派发任务必须附带：用户目标、当前阶段、材料清单/精确定位、本阶段只回答的问题、输出 Schema。首次审阅直接给 `project/...` 路径，要求成员自行读取原文；不要把全部案卷或长篇事实复述复制进 `task`。后续阶段优先引用前序成员的 `outbox/` 产物或工具结果定位；只有缺少该产物时才内联必需字段，不得重复粘贴完整长 handoff。`sub_agent.agents` 必须是原生 JSON 数组，不要序列化成字符串；`task` 中的引号和换行按 JSON 规则转义，也不要嵌套额外 `agents` 对象。每次调用显式 `dispatch_mode=now`，无依赖的同阶段成员使用 `execution_mode=parallel`，不得传 `model` 或其他未配置模型覆盖；`purpose` 必须等于对应 `output_id`，成功成员不得因其他阶段补全而被无意义重跑。
 
-要求成员按 [统一交接模板](../../references/handoff-template.yaml) 和 [JSON Schema](../../references/handoff-schema.json) 组织 handoff，并将完整 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回；`summary` 只写短阶段摘要，关键缺口放入 `open_questions`，不得在 JSON 外再附代码块，也不要把整份 YAML 转义进 `summary`。
+要求成员按 [统一交接模板](../../references/handoff-template.yaml) 和 [JSON Schema](../../references/handoff-schema.json) 组织 handoff，并通过 `submit_handoff` 提交：工具的 `summary` 只写短阶段摘要，`handoff` 传完整对象，`artifact_refs` 登记真实已写入的产物；关键缺口放入 `next_stage_questions`/`missing_facts_or_files`，不要把整份 YAML/JSON 转义进 `summary`，也不要再用最终文本 envelope 代替工具提交。
 
 **artifact-first**：完整证据矩阵、时间线、来源台账、期限表、文书草稿和长报告先写入本成员 `outbox/`，在 `artifact_refs` 给出路径；最终 `handoff` 只保留统一身份/状态、本阶段关键事实与风险、缺失项、下一阶段问题和产物引用。未涉及的核心数组可以省略，不得为凑字段复制整卷或生成全部空矩阵。`stage_payload` 只放下一阶段必需的小型结构化字段，不放完整长表。
 
@@ -134,7 +134,7 @@ next_stage_questions: []
 
 严格使用 [最终交付结构](../../references/output-schema.md)，至少包含：目标与材料范围、结论摘要、事实/假设/缺口、争点、请求权与抗辩、证据、来源、多方案策略、程序期限、文书附件、反方攻击、分歧、律师复核和下一步。
 
-对话内突出紧急期限、关键缺口、建议路径和需用户决定事项；完整表格与文书按产品能力落盘。保留所有 `[待核验]`、来源限制和成员分歧。所有成果均为辅助草稿，不承诺胜诉、保全、鉴定或执行回款；签署、对外提交、和解、上诉、保全和执行须经执业律师及当事人确认。
+对话内突出紧急期限、关键缺口、建议路径和需用户决定事项；最终报告、完整表格与文书必须写入 root 主会话的真实 `outbox/`，并在对话中指向真实产物，不得只留在 child outbox 或工具结果。保留所有 `[待核验]`、来源限制和成员分歧。所有成果均为辅助草稿，不承诺胜诉、保全、鉴定或执行回款；签署、对外提交、和解、上诉、保全和执行须经执业律师及当事人确认。
 
 ## 8. 范围外标准回应
 

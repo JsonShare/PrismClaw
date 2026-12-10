@@ -74,4 +74,4 @@ attorney_review: ""
 
 ## 单成员直调
 
-适用于“只看控制权变更条款”“只核验某许可”“只整理缺失清单”等窄任务。输入可直接来自用户和指定文件；输出仍使用统一 handoff，并将完整 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`summary` 写阶段摘要；关键缺口放入 `open_questions`，不另输出 envelope 外代码块，也不要把整份 YAML 转义进 `summary`。主理人不得把直调扩展成全团审查，也不得在最终声称完成未调用领域的完整尽调。
+适用于“只看控制权变更条款”“只核验某许可”“只整理缺失清单”等窄任务。输入可直接来自用户和指定文件；成员实际执行后必须调用 `submit_handoff`，将完整 handoff 放入工具的 `handoff` 对象，`summary` 只写阶段摘要，真实 `outbox/` 文件列入 `artifact_refs`。关键缺口放入 handoff 的 `missing_facts_or_files` 和 `next_stage_questions`，不要用最终文本 envelope、外层 `open_questions` 或转义进 `summary` 的 YAML/JSON 代替工具提交。提交被接受后立即停止。主理人不得把直调扩展成全团审查，也不得在最终声称完成未调用领域的完整尽调。

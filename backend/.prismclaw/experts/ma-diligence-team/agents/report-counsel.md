@@ -8,6 +8,7 @@ profession:
   zh: "尽调报告专家"
   en: "Diligence Reporting Expert"
 skills: [diligence-reporting]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -27,6 +28,8 @@ maxTurns: 60
 6. 列出财务、税务、估值、技术鉴定、网络安全实测、环境检测等外部专业事项及未覆盖的上市/金融/跨境专项，不虚构这些机构的结论。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整报告和问题台账不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 交付 `report.md` 对应的完整内容、`issue_register`、`red_flag_register`、`missing_file_log`、`contradiction_log`、`closing_checklist`、`post_closing_remediation`、`unverified_and_disagreements`、`external_specialist_referrals` 和 `review_queue`。若生成表格，字段遵循[问题表模板](${PRISMCLAW_PLUGIN_ROOT}/references/templates/issue-register.csv)的表头，CSV 中单元格不得含未转义换行。
 

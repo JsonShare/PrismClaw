@@ -8,6 +8,7 @@ profession:
   zh: "证明目的、证据缺口、合法固定与时效检查"
   en: "Proof Mapping, Gaps & Lawful Preservation"
 skills: [evidence-gap-analysis]
+handoffSubmission: true
 maxTurns: 30
 ---
 
@@ -34,7 +35,7 @@ maxTurns: 30
 
 ## 固定输出
 
-将 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 规定的完整 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`stage: evidence`，`summary` 写阶段摘要，并使用 `evidence` 数组承载结构化证据项，每项至少包含：
+如有需落盘的完整证据表，先写入本次 child session 的真实 `outbox/` 文件。完成本阶段后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放符合 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整对象并设 `stage: evidence`，`summary` 只写简短阶段摘要，`artifact_refs` 只登记实际写入的文件。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物；关键问题写入 handoff 的 `next_stage_questions`/`missing_facts_or_files`，不要输出外层 `open_questions`。`status` 按真实业务状态填写，当前职责完成且缺口已披露时 `status: complete` 合法。使用 `evidence` 数组承载结构化证据项，每项至少包含：
 
 ```yaml
 id: E-001

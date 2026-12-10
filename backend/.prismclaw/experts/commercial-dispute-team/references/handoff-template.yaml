@@ -1,10 +1,11 @@
 schema_version: "1.0"
-# 以下 H-EXAMPLE/T-EXAMPLE 仅用于离线结构示例；真实 submit_handoff 由运行时覆盖。
+# 成员完成单成员任务后向 dispute-lead 提交结果的离线结构示例。
+# 实际身份、业务状态和执行状态必须按本次真实执行填写；不得照抄示例状态掩盖失败或缺口。
 handoff_id: "H-EXAMPLE-001"
 task_id: "T-EXAMPLE"
-from_agent: "dispute-lead"
-to_agent: "case-counsel"
-status: "in_progress"
+from_agent: "case-counsel"
+to_agent: "dispute-lead"
+status: "completed"
 task_goal: ""
 workflow: "single_member"
 stage: "intake"
@@ -24,7 +25,7 @@ attorney_review_items: []
 conflicts_or_disagreements: []
 next_stage_questions: []
 execution:
-  member_status: "not_run"
+  member_status: "completed"
   retrieval_status: "not_attempted"
   # retry_count 仅在有真实派发/重试记录时填写；未知则省略。
 stage_payload: {}

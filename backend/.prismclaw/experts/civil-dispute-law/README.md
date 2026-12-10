@@ -38,6 +38,6 @@ python scripts/build_template_catalog.py --check
 python scripts/build_template_catalog.py
 ```
 
-引擎校验调用 `prismclaw.engine.experts.manifest.expert_schema.validate_expert_package`；仓库级独立性审计由维护者在 PrismClaw 仓库运行 `audit_expert_independence.py --domain legal` 并查看 `civil-dispute-law` 条目。本包脚本不负责联网核验法规，也不会自动运行模型。
+引擎校验调用 `prismclaw.engine.experts.manifest.expert_schema.validate_expert_package`；仓库级独立性审计由维护者在 PrismClaw 仓库运行 `python backend/tests/engine/experts/audit_expert_independence.py --domain legal` 并查看 `civil-dispute-law` 条目。本包脚本不负责联网核验法规，也不会自动运行模型。
 
 本包输出为草稿和一般信息整理，不构成正式法律意见，不承诺胜诉、回款、退货、赔偿或执行到位；对外发送、签署、和解、撤诉、保全担保和执行决策由当事人及执业律师复核。

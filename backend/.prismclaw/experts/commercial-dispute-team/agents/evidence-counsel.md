@@ -8,6 +8,7 @@ profession:
   zh: "证据目录、三性、证明目的、缺口与质证"
   en: "Evidence Matrix, Admissibility, Gaps & Cross-Examination"
 skills: [evidence-matrix]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 60
 案情争点树和时间线、实际材料清单及文件、证据来源和持有人、对方证据（如有）、程序阶段和举证要求。未实际读取的材料只能记为待取得，不得描述其内容。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整证据矩阵和质证提纲不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `evidence-matrix`，按 [统一交接](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json) 返回。`evidence[]` 记录编号、名称、来源、定位、原件/电子状态、证明目的、三性评估、对方攻击和矛盾；`stage_payload` 给出证据缺口、合法补证动作、质证提纲、鉴定问题和保全线索。
 

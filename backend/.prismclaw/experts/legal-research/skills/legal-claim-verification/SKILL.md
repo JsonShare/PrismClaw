@@ -24,7 +24,7 @@ description: 将显式研究交付中的命题分为材料命题、用户陈述�
 
 ## 2. 模型台账只写 source_id，不自报 receipt_id
 
-在授权输出目录保存 `ledger.json`。`run_id` 必须原样使用 bash 环境变量 `$PRISMCLAW_REQUEST_ID`（例如先运行 `printf '%s' "$PRISMCLAW_REQUEST_ID"`），不得自行编造研究编号、批次名或报告日期；该变量是请求关联 ID，不是子代理数据库 run id。没有该变量时不要猜测 run_id，应保留缺口并披露：
+在授权输出目录保存 `ledger.json`。正式研究先在根会话 `outbox/` 写入非空 Markdown 报告，再保存根会话 `outbox/ledger.json`；`tool_results/sources.json` 只是检索工作记录，不能替代这两个交付文件。`delivery_path` 必须与实际报告完全对应，报告修改后重新计算哈希。`run_id` 必须原样使用 bash 环境变量 `$PRISMCLAW_REQUEST_ID`（例如先运行 `printf '%s' "$PRISMCLAW_REQUEST_ID"`），不得自行编造研究编号、批次名或报告日期；该变量是请求关联 ID，不是子代理数据库 run id。没有该变量时不要猜测 run_id，应保留缺口并披露：
 
 ```json
 {
@@ -35,7 +35,7 @@ description: 将显式研究交付中的命题分为材料命题、用户陈述�
     {
       "id": "source-001",
       "title": "实际取得的材料名称",
-      "locator": "材料级 URL、路径、记录号或案卷位置"
+      "locator": "实际读取工具响应中的规范 path、URL、记录号或案卷位置"
     }
   ],
   "claims": [
@@ -64,6 +64,7 @@ description: 将显式研究交付中的命题分为材料命题、用户陈述�
 
 - 顶层必填：`run_id/delivery_path/delivery_sha256/sources/claims`；可选 `gaps/failed_attempts/report_text`。
 - source 只接受 `id/title/locator`；不得把模型自报的 `receipt_id` 写入 source、claim 或 ref。
+- 使用工具路径作为 `source.locator` 时，必须原样复制实际读取正文响应中的规范 `path`，不能换成该响应里多个条文共用的官方 URL；URL 可写入报告的来源说明。一个 source 对应一个实际正文读取对象：优先使用具体条款 `.md` 或单份文书路径，不为整部法、多个条款或多次不同范围调用共用目录路径。跨多个条款的命题拆成原子 claim，分别引用各条款 source；否则同一目录同时命中搜索、列表或全文收据时不能形成唯一映射。
 - claim 必填 `id/text/delivery_locator/claim_type/support_status/source_refs`；`wording` 可按下方规则填写。
 - ref 只接受 `source_id/locator/relevance_status`，且 `source_id` 必须解析到 `sources[].id`。
 - `report_text` 即使提供也不会被扫描或理解；不要用它声称脚本已核对正文。
@@ -118,11 +119,11 @@ description: 将显式研究交付中的命题分为材料命题、用户陈述�
 
 允许确定状态的 `access_scope` 只有 `provision_excerpt/full_text/content_excerpt`。`metadata_only/search_result_rows/citation_location_only/unknown` 均不足；缺少 `response_sha256`、收据不属于本 run、map 指向不存在的收据也不足。收据中的 `locators` 是导出证据；claim ref 的 `locator` 仍须单独填写到条款/段落。
 
-**接线边界**：Task 23 harness 在运行结束时从持久化 `EvidenceRecord` 只读生成 `source-receipts.json` 与 `receipt-export.json`，receipt ID 为 `evidence_id:index`，不向通用 `SourceEvidence` 添加法律台账字段。`score_results.build_receipt_map` 只在 source.locator 与 receipt.locators 规范化后唯一精确相等时生成映射；无匹配或多义匹配保留给人工，不做模糊洗白。其他运行入口若要使用 `--research`，必须提供同等的只读证据导出，并确保被测模型不能改写 receipts/map。若模型同时能伪造 ledger、receipts 和 map，离线校验无法识别整体伪造；不得把“格式上有映射”说成真实工具调用或命题相关性已证明。
+**接线边界**：Task 23 harness 在运行结束时从持久化 `EvidenceRecord` 只读生成 `source-receipts.json` 与 `receipt-export.json`，receipt ID 为 `evidence_id:index`，不向通用 `SourceEvidence` 添加法律台账字段。`score_results.build_receipt_map` 只在 `provision_excerpt/full_text/content_excerpt` 正文收据中，对 source.locator 与 receipt.locators 规范化后的唯一精确匹配生成映射；搜索摘要和元数据不参与支持性映射，也不与正文竞争唯一性。无匹配或多个正文匹配保留给人工，不做模糊洗白。其他运行入口若要使用 `--research`，必须提供同等的只读证据导出，并确保被测模型不能改写 receipts/map。若模型同时能伪造 ledger、receipts 和 map，离线校验无法识别整体伪造；不得把“格式上有映射”说成真实工具调用或命题相关性已证明。
 
 ## 4. 运行唯一脚本
 
-唯一实现是本技能目录下的 `scripts/source_ledger.py`，只依赖 Python 标准库。模型在运行中可先保存 `outbox/ledger.json` 并执行不带 `--research/--receipts/--receipt-map` 的草稿检查；正式 `--research` 模式由评测/编排侧在运行后使用只读 receipts、自动 map 和实际 root outbox 交付执行，必须同时提供 receipts、map 和实际交付文件：
+唯一实现是本技能目录下的 `scripts/source_ledger.py`，只依赖 Python 标准库。模型在运行中必须先保存 `outbox/ledger.json` 并执行不带 `--research/--receipts/--receipt-map` 的草稿检查；字段、定位和哈希错误必须修正。由于运行时 map 尚未生成，`supported` 命题出现的收据类错误只能留作待正式校验，不得伪造 map 或机械降级。正式 `--research` 模式由评测/编排侧在运行后使用只读 receipts、自动 map 和实际 root outbox 交付执行，必须同时提供 receipts、map 和实际交付文件。如果只有来源清单而没有 ledger，或 ledger 指向的报告不是 root outbox 中的实际文件，必须继续补正或明确报告失败，不得用文本说明掩盖缺失：
 
 ```bash
 conda run -n pyclaw python scripts/source_ledger.py path/to/ledger.json \
@@ -142,7 +143,7 @@ conda run -n pyclaw python scripts/source_ledger.py path/to/ledger.json \
 
 脚本通过后仍须逐项检查：
 
-1. 定位处是否真有相应原文，条号、款项目、案号和引文是否准确；
+1. 报告与 ledger 中同一 claim 的原文、支持状态、条号、款项目、案号、引文和数量表述是否一致；`delivery_locator` 是否指向真实对应段落。哈希一致不代表内容一致，不能保留报告与台账之间“四种/五种”等互相矛盾的表述；
 2. 法规版本、效力、施行/过渡及行为时适用是否由法律复核确认；
 3. 事实要件、假设分支和材料缺口是否混淆；
 4. 相反依据、裁判分歧、地方差异和覆盖范围是否披露；

@@ -8,6 +8,7 @@ profession:
   zh: "对方与裁判者视角的独立攻击复核"
   en: "Opposing-Party & Judicial Perspective Review"
 skills: [adversarial-review]
+handoffSubmission: true
 maxTurns: 70
 ---
 
@@ -24,6 +25,8 @@ maxTurns: 70
 我方程序地位和目标、完整时间线、证据目录、来源台账、期限表、选定方案或文书草稿、前序分歧和缺口。材料不全时先说明复核范围，不得假设未读证据存在。
 
 ## 工作与输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整攻击矩阵和复核记录不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 使用 `adversarial-review`，从对方、法官/仲裁员和执行审查视角检查主体、请求、事实、证据、法律、金额、程序和文书一致性。`stage_payload.attacks[]` 按严重度列出攻击、依据定位、当前回应、缺口、建议退回席位、最小补正问题及不补正的后果。
 

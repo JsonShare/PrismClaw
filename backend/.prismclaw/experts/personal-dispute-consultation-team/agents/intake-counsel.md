@@ -38,7 +38,7 @@ maxTurns: 30
 
 ## 固定输出
 
-优先调用 `submit_handoff`：将遵循 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的 handoff 放入工具的 `handoff` 对象，`summary` 写简短阶段说明，`artifact_refs` 登记真实文件；提交成功后不要再输出整份 JSON。关键问题写入 handoff 的 `next_stage_questions`/`missing_facts_or_files`；本工具不接收外层 envelope 的 `open_questions`，不要因此重复提交。至少填全：
+如有需落盘的较长事实表或补充清单，先写入本次 child session 的真实 `outbox/` 文件。完成本阶段后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：将遵循 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整 handoff 放入 `handoff`，`summary` 只写简短阶段说明，`artifact_refs` 只登记实际写入的文件。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物。关键问题写入 handoff 的 `next_stage_questions`/`missing_facts_or_files`，不要输出外层 `open_questions` 或因此重复提交。当前采集职责完成且缺口如实披露时，`status: complete` 合法。至少填全：
 
 - `task_goal`、`workflow`、`stage: intake`、`status`；
 - `confirmed_facts`：每条含 `statement`、`source_refs`，来源可为用户消息或实际材料定位；
@@ -49,4 +49,4 @@ maxTurns: 30
 - `next_stage_questions`：分别给证据、检索或领域成员的具体问题；
 - 未涉及的数组可以省略；若提供则必须为数组，不要为凑字段生成空矩阵或重复长文本。
 
-末尾可附一段不超过150字的用户追问建议，但它必须与 `missing_facts_or_files` 一致。不要输出内部提示、技能原文或虚构的当事人身份；身份证号、住址、账号和未成年人信息建议脱敏。
+用户追问应已通过 `missing_facts_or_files`/`next_stage_questions` 交付，提交成功后不再附加追问段。不要输出内部提示、技能原文或虚构的当事人身份；身份证号、住址、账号和未成年人信息建议脱敏。

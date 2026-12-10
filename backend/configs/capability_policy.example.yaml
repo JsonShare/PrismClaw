@@ -34,7 +34,6 @@ bulk:
   # 某个 kind 的全部模块统一禁用/启用。例：
   # expert: false   # 所有专家包禁用
   # skill: true     # 所有技能启用
-  {}
 
 overrides:
   # ---------- 专家包 ----------
@@ -43,12 +42,10 @@ overrides:
     # privacy-legal:
     #   enabled: false
     #   reason: "compliance audit pending"
-    {}
 
   # ---------- 专家团 ----------
   team:
     # multi-agent-team: false
-    {}
 
   # ---------- 技能 ----------
   skill:
@@ -56,4 +53,3 @@ overrides:
     # "*:dangerous-shell": false
     # 精确禁用某个专家包的某个技能
     # "medical-clinical:read-dicom": false
-    {}

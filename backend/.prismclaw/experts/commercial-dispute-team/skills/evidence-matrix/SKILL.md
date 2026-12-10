@@ -50,6 +50,6 @@ missing_requirements: []
 
 - 不代替案情成员重建全部交易，不确认法条效力，不计算最终赔偿，不承诺法院采信。
 - 关键证据缺失时继续完成可评估部分，同时在 `missing_facts_or_files` 和 `next_stage_questions` 说明影响；若核心材料不可读，状态设 `needs_input/partial`。
-- 无法完成或工具失败时返回 `execution.member_status: failed/partial` 和原因，由主理人只重试本成员或缺失项。
+- 无法完成或工具失败时将 `execution.member_status` 设为 `failed` 并记录原因，由主理人只重试本成员或缺失项；业务仅部分完成时使用 `handoff.status: partial`，不要把业务状态写进 `execution.member_status`。
 
 引用用户材料时使用“文件名 + 页码/条款/消息时间”；不能定位则标 `[待核验]`。所有取证和提交动作提示律师复核。

@@ -26,6 +26,8 @@ description: 常见个人纠纷咨询团队的总控 SOP。用于范围分诊、
 
 同一咨询包含多个独立法律域时，只增加实际相关的领域成员；report 分别保留各域事实、请求、时效和路径。不要让三个领域成员重复全量讨论。
 
+所有成员调用只使用 `sub_agent`。`agents` 必须是原生数组而非 JSON 字符串，元素仅含 `{agent_name, purpose, task}`；任务或用户已声明 `output_id` 时，`purpose` 必须逐字等于对应 `output_id`，不得另用阶段名或自定义键。`task` 携带用户目标、完整前序 handoff、真实材料位置和本阶段问题。`dispatch_mode=now`；evidence ∥ research 等并行阶段使用 `execution_mode=parallel`。不得自行添加 `model` override 或其他未定义参数。同一目的失败重试保持相同 `purpose`；不得靠更换 `purpose` 或重复调用重跑成功结果。
+
 ## 3. 阶段输入与验收
 
 ### S1 intake
@@ -46,7 +48,7 @@ description: 常见个人纠纷咨询团队的总控 SOP。用于范围分诊、
 - evidence 输出证据编号、可用性、证明目的、弱点、合法补证和期限事实；不得把“用户称有”写成“已审阅”。
 - research 输出实际检索日志、来源定位、效力状态、命题绑定和 `research_status`。无真实来源时返回 `insufficient_sources`，不得凭记忆补齐。
 
-主理人不得要求二成员互相等待或直接通信。任一失败只重试该成员；另一个成功结果保留。
+主理人不得要求二成员互相等待或直接通信。任一失败只重试该失败成员一次，另一个成功结果保留；已 accepted 且 `handoff_validation: valid` 的成功结果不得重跑，`status: complete` 且缺口已披露也属于合法完成。主理人不得自行重复 research、计算或其他成员的专业工作。
 
 ### S3 领域分析
 
@@ -54,7 +56,7 @@ description: 常见个人纠纷咨询团队的总控 SOP。用于范围分诊、
 
 ### S4 report
 
-report 只整合真实 handoff。缺少阶段时在 `incomplete_stages` 标明，不自行补写。输出十二节及必要计算表、证据表或文书草稿。
+report 只整合真实 handoff。缺少阶段时在 `incomplete_stages` 标明，不自行补写。完整十二节报告及必要计算表、证据表或文书草稿先写入本次 child session 的真实 `outbox/`；提交时 `summary` 只写短摘要，报告和实际附件通过 `artifact_refs` 交付，不得把全文塞入 `summary`。
 
 ### S5 quality review
 
@@ -65,14 +67,20 @@ quality-review-counsel 对照原始输入和全部 handoff 独立检查，给出
 - 仍有编造来源、关键事实混淆、安全遗漏等阻断问题：不得作为完整报告发布。
 - `pass` 或可披露的非阻断问题已写入报告后立即停止，不再增加讨论。
 
+两轮降级适用于所有阶段：首次执行与唯一一次重试共两轮后仍失败，停止调用该失败成员，携带已有 handoff、真实产物、失败原因和缺口，进入尚可执行的对应领域、report、quality review 的 W4 受限流程。report 标记 `limited` 和 `incomplete_stages`，quality review 检查限制披露；主理人不得补写缺失专业结论，也不得连带重跑成功成员。
+
 ## 4. 统一交接
 
-每次成员将完整 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`summary` 只写短阶段摘要，关键追问同时放入 `open_questions`，不输出第二个代码块。不要再把整份 YAML 转义成 `summary` 字符串。必填字段和类型见 `references/handoff-schema.json`，填写说明见 `references/handoff-schema.md`。先查看工具返回的 `handoff_validation`：`valid` 才是完整结构交接，`invalid` 按首要缺失字段最小退回一次，`not_provided` 不得称为已交接；该状态是主理人验收协议，不是已实现的 Workflow 硬门禁。完整证据表、计算表和报告先写入 `outbox/` 并在 `artifact_refs` 登记；handoff 只保留阶段必需事实、缺口、来源状态和产物定位，未涉及的数组可省略，不重复粘贴长表格。主理人需保存：
+所有非 lead 成员均启用 `handoffSubmission: true`。如有需落盘的完整证据表、计算表、报告等长产物，先写入本次 child session 的真实 `outbox/` 文件，再调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放完整对象，`summary` 只写短阶段摘要，`artifact_refs` 只登记实际文件；完整报告不得塞入 `summary`。关键追问写入 handoff 的 `missing_facts_or_files`/`next_stage_questions`，不要输出外层 `open_questions`。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物。必填字段和类型见 `references/handoff-schema.json`，填写说明见 `references/handoff-schema.md`。
+
+主理人先查看真实工具返回：只有 `submit_handoff` 被 accepted 且 `handoff_validation: valid` 才是成功交接；`invalid` 按首要缺陷退回该失败成员一次，`legacy_parsed`、`not_required`、`not_provided` 不得称为 accepted 或改用文本解析补认。`status: complete` 且缺口如实披露是合法当前状态，不得据此重跑。handoff 只保留阶段必需事实、缺口、来源状态和产物定位，未涉及的数组可省略，不重复粘贴长表格。主理人需保存：
 
 - 每次调用的真实 `agent_name`、阶段和返回状态；
 - 完整 handoff，而非仅摘要；
 - 重试原因、退回意见和未解决问题；
 - 最终报告实际使用的来源 ID 与附件。
+
+最终发布前，最终答复必须写入 root session 的真实 `outbox/` 文件；有完整报告时，经复核的完整报告也必须写入 root session 的真实 `outbox/` 文件，并在对话中给出实际路径。不得只引用 child session 的文件或 `artifact_refs`。可以将 report-counsel 的真实产物保存到 root outbox，但不得借此重做研究、计算或专业分析。
 
 `scripts/` 指本团包根共享脚本目录；工作目录不确定时使用 `${PRISMCLAW_PLUGIN_ROOT}/scripts/`：
 

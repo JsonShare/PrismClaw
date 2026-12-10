@@ -8,6 +8,7 @@ profession:
   zh: "真实法规、司法解释、类案与效力核验"
   en: "Verified Statutes, Cases & Authority Status"
 skills: [legal-source-research]
+handoffSubmission: true
 maxTurns: 40
 ---
 
@@ -31,7 +32,7 @@ maxTurns: 40
 
 ## 固定输出
 
-将 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整 handoff 作为最终 envelope 的独立 `handoff` JSON 对象返回，`stage: research`，`summary` 写阶段摘要，并至少包含：
+如有需落盘的检索底稿或来源摘录，先写入本次 child session 的真实 `outbox/` 文件。完成本阶段后必须调用 `submit_handoff(handoff, summary, artifact_refs)`：`handoff` 放符合 `${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.md` 的完整对象并设 `stage: research`，`summary` 只写简短阶段摘要，`artifact_refs` 只登记实际写入的文件。提交成功后立即停止，不再输出整份 JSON/YAML 或重复产物；后续问题写入 handoff 的 `next_stage_questions`/`gaps`，不要输出外层 `open_questions`。`status` 按真实检索结果填写，当前职责完成且缺口已披露时 `status: complete` 合法。handoff 至少包含：
 
 ```yaml
 research_status: verified | partial | insufficient_sources
@@ -54,4 +55,4 @@ claims:
 gaps: []
 ```
 
-`claims` 与 `sources` 必须真实对应；无真实来源的法律命题进入 `unverified_items`，不得放入已核验 `claims`。`analysis` 可说明各来源对假设分支的适用和限制，`conflicts_or_disagreements` 保留相反裁判或口径。运行 `scripts/validate_handoff.py` 检查统一字段和来源引用；该脚本只查结构，不证明来源真实、现行有效或结论成立。
+`claims` 与 `sources` 必须真实对应；无真实来源的法律命题进入 `unverified_items`，不得放入已核验 `claims`。`analysis` 可说明各来源对假设分支的适用和限制，`conflicts_or_disagreements` 保留相反裁判或口径。提交前运行 `scripts/validate_handoff.py` 检查统一字段和来源引用；该脚本只查结构，不证明来源真实、现行有效或结论成立。

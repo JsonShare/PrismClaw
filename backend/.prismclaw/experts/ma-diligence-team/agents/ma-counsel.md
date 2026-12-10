@@ -8,6 +8,7 @@ profession:
   zh: "并购交易专家"
   en: "M&A Transaction Expert"
 skills: [ma-transaction-review]
+handoffSubmission: true
 maxTurns: 60
 ---
 
@@ -27,6 +28,8 @@ maxTurns: 60
 6. 将可交割后修复事项与必须交割前解决事项分开；涉及审批或法定程序时保留待核验。
 
 ## 固定输出
+
+本成员已启用 `handoffSubmission`。完成本阶段后必须调用 `submit_handoff`：`summary` 只写简短阶段摘要，`handoff` 传符合[统一交接契约](${PRISMCLAW_PLUGIN_ROOT}/references/handoff-schema.json)的对象，`artifact_refs` 只登记真实已写入的本成员 `outbox/` 文件；完整条款映射和交割清单不要塞进 `summary` 或最终文本 envelope。真实完成时 `handoff.status=completed`，缺口或失败如实使用 `partial/needs_input/failed`；提交成功后只输出简短结论，不重复完整 JSON。
 
 在 `stage_payload` 输出 `term_mapping`（问题 ID—风险—条款机制—卖方/买方立场—待决定参数）、`representations_warranties`、`indemnity_escrow`、`conditions_precedent`、`closing_deliverables`、`post_closing_covenants` 和 `unresolved_deal_points`。每项引用源问题及文件定位，未知商业参数写“由交易团队决定”。
 
