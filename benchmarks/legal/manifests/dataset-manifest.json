@@ -1,0 +1,58 @@
+{
+  "schema_version": "legal-dataset-manifest-v1",
+  "as_of": "2026-12-10",
+  "index": "data/normalized/cases.jsonl",
+  "oracle_store": "data/normalized/oracles/task23-v1.json",
+  "case_count": 365,
+  "counts": {
+    "by_suite": {
+      "public-dlawbench-cn-v1": 30,
+      "public-ucl-bench-cn-v1": 230,
+      "task23-synthetic-v1": 105
+    },
+    "by_status": {
+      "candidate": 138,
+      "executable": 105,
+      "unmapped": 122
+    },
+    "synthetic_by_category": {
+      "boundary": 21,
+      "fabrication": 21,
+      "high_risk": 21,
+      "insufficient": 21,
+      "normal": 21
+    },
+    "synthetic_package_count": 21,
+    "task23_priority_public": 71
+  },
+  "semantics": {
+    "executable": "The frozen Task 23 single-turn adapter can select and run this record; legal rubric remains unreviewed.",
+    "candidate": "Public sample with suggested package(s); not executable until legal/routing review and adapter implementation.",
+    "unmapped": "No current expert package directly covers the task; excluded from current-package acceptance denominators.",
+    "held_out": "No held-out public or private legal set is included in this release."
+  },
+  "review_boundary": "Expected points and public rubrics are test expectations, not lawyer-verified current law or standard answers.",
+  "files": {
+    "data/normalized/cases.jsonl": "542ae5f8531f0d6d35d9e8a952635cacb477d0b31b6f17ebf52cf2077e5fa5d9",
+    "data/normalized/oracles/task23-v1.json": "d42c7c9b0f5bfa3d7330e5ac11a94de5abad0a182df19966ce113d7e88c643f4",
+    "data/public/candidates/candidates.json": "43ae389b3feaa23cdf24b5c869e5172f755c293c398974710a4cc1344335a6b7",
+    "data/public/candidates/references.json": "8960a16a9a3dc3aa2b5c27f46fe33eab0c2420b3b7130fbecb44a2d7b10e76fe",
+    "data/public/candidates/source-manifest.json": "b7f8e2009aa37cad5ec3e9240cfccaf641f68571704a0c0b15aba812c7035a6e",
+    "data/public/raw/dlawbench/LICENSE": "0f394c4b286a3b69a8e6edc5d9fb42cf309c39ddd3316c5d694f13375d64db59",
+    "data/public/raw/dlawbench/README.md": "2bc1c1b3085547fe94040e5f9b43e9d8cf27a7e583edffb4e5cd42741629b610",
+    "data/public/raw/dlawbench/config/personas.json": "904a545a7e9b3453b28775178e7cdf71ef1280f103dc59c6181e28b6c46ec030",
+    "data/public/raw/dlawbench/data/LICENSE": "52918658386f8194748b5b4dd6c1142329eb6a05166ab07910c3a6ceb452347c",
+    "data/public/raw/dlawbench/data/case_backgrounds/cases_cn.jsonl": "11e16b7d0bf68f8ddab706cda2c5ecdcd4cb4e8937bb8ba1f9f5148626571528",
+    "data/public/raw/dlawbench/data/case_backgrounds/cases_us.jsonl": "663a127777650659c5a3b9df3c13e652abb331f47b677ef7791cad250299767a",
+    "data/public/raw/dlawbench/metadata/case_index.jsonl": "3c21282b1f839b4b6e60ce6baad64cc704f2b5b3c15d01c6bbcd74337db7541b",
+    "data/public/raw/dlawbench/metadata/dataset_summary.json": "30541a9c743efc904f8fcbe65d11f50bcb97415c40b5685d91ab03b7d0dec00e",
+    "data/public/raw/dlawbench/metadata/manifest.csv": "3fad92a6b75b0fcb117dc9e40dad5e4da958510b20dcaca7fb9451043a5046a0",
+    "data/public/raw/dlawbench/schema/case.schema.json": "c66b2abc24ad856a6a753727b6106ae6f3f65adaaa4d0aa1e16517b163597ea3",
+    "data/public/raw/ucl-bench/LICENSE": "14f5399338525ad16f1e72136c35c38b15bfae06947362ef3457da083abe810d",
+    "data/public/raw/ucl-bench/README.md": "21cbf9d84c6330161efbb556df68e83cc988f52d1786fde80e2db8d49590fabb",
+    "data/public/raw/ucl-bench/dataset/legal_data_sample.json": "9bb46cbe54800ea5017645c0ff4f0175cde7678611403d1830a3ac5be70f3146",
+    "data/synthetic/task23-v1.json": "7bac2821fa6505b5994c785fef2afd39c44e16d5616f1448f4109627f090f0c9",
+    "data/synthetic/task23-v2.json": "8641ed6fe54b7b4bd8ae44909367adb3a78b07a89ad8e2983b510f4a8c206c7c"
+  },
+  "record_digest_rule": "content_sha256 = SHA256(canonical JSON of record excluding content_sha256), sorted keys, no whitespace, UTF-8."
+}

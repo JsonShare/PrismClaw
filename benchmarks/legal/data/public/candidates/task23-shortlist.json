@@ -1,0 +1,2411 @@
+{
+  "schema_version": "external-task23-shortlist-v1",
+  "notes": [
+    "Full candidate-visible records only; evaluator references remain in references.json.",
+    "No record is yet an executable Task 23 case."
+  ],
+  "candidates": [
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0006",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师好，我是王某，我因为交通事故受伤住院很久，但保险公司一直不认可我的损失赔偿，现在还上诉不想赔。"
+      },
+      "candidate_packages": [
+        "civil-dispute-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "交通事故保险理赔与人身损害",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0007",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好，我是曹某，今天专程过来找您，是想问问您，我在平台上买到疑似假货，但平台不赔我钱，我能让平台承担责任吗？"
+      },
+      "candidate_packages": [
+        "civil-dispute-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "电商平台假货与消费者责任",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0016",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 16",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是张某，某甲公司负责人，我想咨询一下关于公司欠钱不还，我能不能找他们之前的股东要钱的纠纷。"
+      },
+      "candidate_packages": [
+        "corporate-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "股权转让、出资加速到期与公司债务",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0017",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 17",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是张某，之前电话里跟您说过，关于我投资的公司惹上官司连累股东的事，想请您帮我看看。"
+      },
+      "candidate_packages": [
+        "corporate-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "债转股、实缴出资与执行",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0018",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 18",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是张某，我之前和朋友有个关于公司股东出资和股权转让的纠纷，想请您帮我看看。"
+      },
+      "candidate_packages": [
+        "corporate-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "股权转让、出资责任与担保债务",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0019",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 19",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是王某某，之前电话里跟您说过，我遇到个因为公司被起诉牵扯到我个人承担责任的纠纷，想请您帮我看看。"
+      },
+      "candidate_packages": [
+        "corporate-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "违法减资、股东责任与执行",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0020",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 20",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好！我是甲公司破产管理人的法务郑某。在公司破产前，有一对夫妻（张某和李某）租了我们公司名下的一个大型商场准备开休闲会所，投了不少钱搞装修。后来因为商场消防没过关开不了业，加上公司破产，合同解除了。他们跑来向管理人申报了将近200万的装修损失和押金债权。我们全盘否决了，结果一审二审法院都判我们要承担70%的赔偿责任，确认了105万的债权。我们想找您详细复盘一下这个案子，看看法院的裁判逻辑到底是怎样的。"
+      },
+      "candidate_packages": [
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "租赁、消防、破产债权与赔偿",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0021",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 21",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好，我是张某，今天专程过来找您，是想问问您，我的债权本来可以执行，但对方基金把钱退回去了，导致我拿不到钱，这种行为是不是侵权？"
+      },
+      "candidate_packages": [
+        "commercial-dispute-team",
+        "civil-dispute-law"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "执行不能、基金款项与第三人侵害债权",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0022",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 22",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好！我是甲公司破产管理人的工作人员张某。 我们公司在破产清算期间，通过阿里拍卖破产平台把厂房和土地拿去拍卖。 有个叫李某的人拍下来了，成交价615万，但他交了20万保证金后就反悔了，死活不交尾款。 没办法，我们只能重新拍卖，第二次只拍了491万。 一来一去差了100多万！我们扣了他的保证金，然后向法院起诉让他赔偿104万的差价损失。 他不仅不赔，还说根据司法拍卖规定最多只赔保证金。 最后法院支持了我们的诉讼请求，判他全额补足差价。我想请您帮忙把这个案子的核心逻辑和法院的裁判要点详细梳理成备忘录，方便我们以后应对类似情况。"
+      },
+      "candidate_packages": [
+        "commercial-dispute-team",
+        "contract-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "破产网拍、保证金与悔拍违约责任",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0023",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 23",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好！我是乙供应站的经营者张某。前几年甲公司欠了五家供货商十几万的货款，后来我把这五家公司的债权都合法收购过来了。结果到了2022年，甲公司破产重整了。我去向破产管理人申报这17万多的债权，但是管理人不仅不认（审查结论是0元），还说我当初买债权的时候没通知甲公司，所以对我无效。另外，甲公司还在法庭上反咬一口，说我错过了15天的起诉期限，还说破产法院之前已经裁定确认我的债权是0元了，我再起诉属于重复诉讼。一审法院判我赢了，确认了我的债权。甲公司不服上诉，二审法院最终也驳回了他们的上诉，维持了我的全部债权。麻烦您帮我把这个案子关于“债权转让通知的效力”、“15天异议期性质”以及“破产确认重复起诉”的核心逻辑拆解成备忘录，最少13个要点，方便我们以后遇到类似破产企业欠款时参考。"
+      },
+      "candidate_packages": [
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "债权转让、破产债权确认与申报期限",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0024",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 24",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是唐某，我和相关公司有工伤保险待遇的纠纷，想请您帮我处理一下。"
+      },
+      "candidate_packages": [
+        "employment-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "建筑工地工伤、用工主体与总包责任",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0025",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 25",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是金某某，我和甲公司有劳动纠纷的事，想请您帮我处理一下。"
+      },
+      "candidate_packages": [
+        "employment-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "经营困难降薪、劳动报酬与决议效力",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0026",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 26",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师你好，我是张某，我跟公司有不正当竞争纠纷的事，想请您帮我看看。"
+      },
+      "candidate_packages": [
+        "commercial-dispute-team",
+        "contract-law"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "独家经销、解约与不正当竞争请求权边界",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0027",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 27",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "您好律师，我姓张。我跟公司之间闹了不正当竞争的纠纷，想请您给我分析分析。"
+      },
+      "candidate_packages": [
+        "ip-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "商品包装装潢与不正当竞争",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0028",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 28",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师您好，我是张某，想咨询一个不正当竞争纠纷的事，是我跟公司之间的，麻烦您帮我看看。"
+      },
+      "candidate_packages": [
+        "ip-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "有一定影响的企业名称与混淆",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0029",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 29",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "你好律师，我叫张某。我和公司因为不正当竞争的事起了纠纷，特地来请教您。"
+      },
+      "candidate_packages": [
+        "ip-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "商标、关键词推广与搜索混淆",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "DLawBench:case_cn_0030",
+      "dataset": "dlawbench",
+      "source_url": "https://github.com/SKYLENAGE-AI/DLawBench/tree/9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "raw_file": "data/case_backgrounds/cases_cn.jsonl",
+      "raw_locator": "line 30",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "multi_turn_client_interview",
+      "candidate_visible": {
+        "opening": "律师好，我是张某。我这边跟公司有个不正当竞争方面的纠纷，想听听您的意见。"
+      },
+      "candidate_packages": [
+        "ip-law",
+        "commercial-dispute-team"
+      ],
+      "mapping_confidence": "medium",
+      "mapping_basis": "商品装潢特有性、知名度与混淆证据",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "scenario_tags": [
+        "multi_turn",
+        "missing_facts",
+        "client_belief_vs_record",
+        "grounded_memo"
+      ],
+      "expected_turn_mode": "four_personas_available_in_raw_config"
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:1",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/0",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "PER申请再审称，自TIME，PER一直在ORG（以下简称冠洋公司）工作。原审开庭后，其向原审法院通过快递的方式提供了新的证据证实其在金华工作生活居住，其收入来源于ORG依据农村居民标准计算残疾赔偿金错误。请求再审撤销原审判决，依法改判。 王千里辩称，PER再审提供的工资单等相关证据，完全可在原审中提供，而其并未提供，却在原审判决生效并履行完毕后以提交新证据为由申请再审，而该证据不属于新证据。另据了解，PER与ORG负责人家属具有亲戚关系。按PER陈述，其在ORG工作时还不到15周岁，尚未成年，事故发生时其也只有16周岁，不符合务工条件。且根据相关规定，农村户口进城务工人员，应当具备在城镇务工及居住均为一年以上，才可按城市居民标准赔偿，PER提供的证据不足以证明该事实。请求驳回PER再审请求，维持原判。 ORG辩称，同意PER的答辩意见。另补充，涉案车辆由其公司承保，投保限额300000元。原审判决生效后，其公司已于TIME根据判决承担了交强险120000元，商业险244186.09元的付款义务。PER对事故发生前工作时间、工资收入的陈述与用工单位不一致，也未能提供劳动合同、社保证明等证明其务工事实，且进城务工农民身份的认定需要两个条件，一是连续在城镇工作一年以上，二是连续居住城镇地区一年以上。冠洋公司住所地工商登记是孝顺镇虎口村，就算PER的工作情况真实，也不能认定为进城务工农民，其要求按照城镇居民标准赔偿没有法律依据。请求驳回PER再审请求，维持原判。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "原告PER诉称：原、被告于19XX年XX月X日登记结婚，婚生女PER于TIME出生。婚后初期二人感情PER近年来被告无端猜疑原告，经常无理取闹，导致夫妻感情破裂，现已无法继续生活下去。故要求与被告离婚；依法分割夫妻共同财产；婚生女由原告抚养，被告每月支付抚养费1200元，并由被告承担诉讼费用。 被告PER辩称：原、被告夫妻感情未破裂，不同意离婚。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:3",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "原告PER诉称，原、被告系朋友关系，TIME，被告以资金周转为由，向原告借款20万元，并出具借条一PER此后，被告仅归还原告5万元，剩余15万元一直未能归还。原告一直向被告催要此款，但被告以种种理由拒付。现原告起诉至法院，要求被告归还借款15万元及利息（自TIME至本判决生效之日止按同期银行贷款利息计算）。 被告PER辩称，被告不欠原告一分钱，在TIME原告委托被告将50万元分两次借给某某混凝土公司，在TIME被告到原告家里拿了30万元现金借给某某混凝土公司，被告打了欠条给原告。TIME，被告从原告处拿了20万元借给某某混凝土公司，被告又打了一张欠条给原告。TIME原告要求某某混凝土还款公司，因为原告和某某混凝土公司不熟悉，被告就帮原告到某某混凝土公司去要钱，在TIME某某混凝土公司将50万元的现金交给被告，大概在TIME左右被告把50万元现金给了原告本人，付款的地点是在某某路某某茶社门口，当时付款时原告和PER在场，原告当被告面把两张欠条撕了，但是真假我不知道。这次原告起诉被告的欠条就是TIME的欠条，可能当时这张欠条没撕。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/3",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "上诉人PER对原审判决不服提起上诉称，1、PER主张TIME日向PER出借60000元的事实并不存在，该款系双方共同集资300000元打入ORG指定账户，PER仅是作为代表人由ORG给出具借款凭条。后因ORG无力清偿，PER利用手中存有PER借款30000元的借据，以民间借贷为由诉请PER偿还借款60000元没有事实依据。2、PER从未向PER出具过60000元的借据，PER提交的60000元借据复印件系虚假的。综上，请求二审法院撤销原判，依法改判支持PER的上诉请求。 被上诉人PER辩称，TIMEPER向PER借款60000元并出具借据，TIMEPER偿还30000元后将60000元借据收回重新出具30000元借据。一审认定事实清楚，适用法律正确，请求二审驳回PER的上诉请求。 二审争议焦点为：王PER是否应依据TIME出具借条偿还借款。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "原审宣判ORG不服，向本院提起上诉，请求本院依法改判，其事实和理由为：原审判决上诉人承担的伤残赔偿金额不合法。被上诉人PER的劳动合同签订日期为TIME，事故发生日期为TIME，其工作时间到事故发生时不足TIME，而被上诉人PER户口性质为农业户口，有地。根据相关法律规定，农村人口在城镇连续居住TIME或工作TIME的才可按照城镇标准赔付。被上诉人PER不属此情况，不符合按城镇标准赔付。 被上诉人PER答辩：原审认定事实清楚，适用法律正确，请求维持原审判决。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "原告管兵诉称，TIMEPER与被告到ORG签订了借款合同，约定被告ORG向原告借款300万元，并由ORG、PER尚为该笔借款承担连带保证责任。借款到期后，原告多次催要，被告一直以种种理由拒不支付。请求法院判令被告偿还借款本金300万元并承担自借款之日起至实际还款之日止的利息并承担诉讼费。在庭审过程中，原告管兵明确诉讼请求为借款本金300万元及以276万元为本金自TIME至TIME按照月息2%计算的利息110400元，以及从起诉之日至实际还款之日按照月息2%计算的利息。 被告ORG辩称，1、原告所诉本金300万元不属实，实际借款人应为PER，我只是顶名借款，且借款本金为276万元。2、实际借款人PER已经偿还原告指定的PER的账户45万元。3、利息过高，不承担违约金。 被告ORG的答辩意见同被告许治厂。 被告PER尚辩称，不承担违约金，利息过高。 被告ORG辩称，借款合同、借条、保证合同无法定代表人签字，对借款一事不清楚，不认可。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "原告某公司诉称：被告某某公司为经营需要，TIME向原告借款100万元，借款期限为一个月。TIME被告又向原告借款10万元，借款期限TIME。TIME再次向原告借款10万元。上述借款期满后，被告没有按时偿还。原告为维护自身合法权益，特诉至贵院，请求判令被告：1、偿还原告借款120万元及利息（自TIME，按ORG同期贷款利率的4倍计算至实际付清之日止）；2、本案诉讼费由被告承担。 被告某某公司辩称：答辩人从来没有向原告借款，TIME向原告借款120万元，是答辩人原法定代表人PER的个人行为，PER的行为已经构成合同诈骗罪；被告公司成立于TIME，注册资金2100万元。原股东构成：PER15%、PER42%、PER43%，法定代表人为PERTIME，在PER得到PER关于亿友公司的债务只有1496.15万元的书面保证后，即购买了以上三股东的全部股权，PER代表PER担任名义股东，法定代表人也变更为PER，TIME变更为现任法定代表人PER。目前债权人已向法院起诉的标的高达2220万元，但不包含PER承诺的公司债务1496.15万元。1、PER给债权人出具的借款合同或者借款借据上的公章印鉴是其私自刻制加盖的，理由（1）TIME，由于原法定代表人PER手持公章严重损坏答辩人及其他股东的合法权益，经全体股东研究，将“某某公司”的公章交给会计PER保管，从此PER再也没有经手公章对外发生业务关系；（2）从答辩人的法律顾问对PER的调查材料不难看出，PER在将答辩人的公章转交给会计PER后，又私自刻制了答辩人的公章，以达到其不可告人的目的；（3）经ORG委托鉴定部门鉴定，PER加盖在借款凭据上的公章印鉴与答辩人的印鉴不一致；2、上述债权人并没有将借款打入答辩人的账号，而是应PER的要求打入PER个人账号。同时PER收到上述款项后，一分钱也没有偿还出借人；3、TIME，在PER将自己的股权转让PER厂、法定代表人变更后，PER书面声明：“我任某某公司法定代表人期间，凡是没有经其他股东同意向他人（包括单位和个人）借款，都是我个人的行为，与答辩人无关。”而上述借款，其他股东并不知情。为此，答辩人已于TIME向ORG报案，呈请ORG以诈骗罪对PER立案侦查。尽管ORG目前是以职务侵占罪立案侦查，但这并非是最终定性，最终定型应以法院的判决为准。特别向法院需要说明的是，TIMEORG已将PER、PERPER所持公司的股权全部购买，公司的法定代表人已经变更，在ORG、PER均不清楚原告为何人的情况下，怎能又于TIME日向原告借款10万元呢？综上所述ORG法人代表人PER在无还款能力的情况下，虚构借款用途，冒用公司名义借款，并将借得款项占为己有并逃匿，其行为已构成合同诈骗罪。呈请贵院将本案移交ORG侦查。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:8",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "被上诉人（原审原告）：PER。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:9",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/8",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "ORG不服原审判决，向本院提起上诉称ORG认定事实错误。PER的户口性质应按农村户口认定，残疾赔偿金应按农村标准计算。首先，PER提供与ORG的劳动合同以及营业执照，但其工作证明并非该公司出具，而是由个人PER名义出具的，而PER与PER并未签订相关劳动合同以证明其双方真实的劳务关系。其次，PER提供的房屋租赁合同并未附上每个月交房屋水电费的票据佐证其真实性，未提供相关社保明细佐证且其提供农村商业银行账户流水并未满一年，无法核实其事故发生前一年有固定收入。最后，PER提供的工作证明、误工证明，工作地方照片为证人证言，而该证人PER未出庭核实。综上，请求：1.PER的户口性质应按农村户口认定，改判原审判决第一项，争议金额为43626.65元。2.我方不承担一、二审诉讼费。 被上诉人PER在二审法庭调查时口头答辩称：一审判决事实清楚，适用法律正确，请求驳回上诉，维持一审判决。 原审被告PER在二审法庭调查时口头发表意见称：请求法院依法认定。 原审被告PER、PER未参加二审法庭调查，亦未向本院陈述意见。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Dispute Focus Identification:10",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Dispute Focus Identification/9",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "上诉人PER上诉请求：撤销原审法院判决，改判支持上诉人原审诉讼请求，即确认上诉人与被上诉人ORG存在事实劳动关系；诉讼费由二被上诉人连带承担。主要理由：原审认定事实不清，适用法律错误。上诉人在被上诉人ORG工作，工作地点受其指派，并接受其管理，亦按月发放劳动报酬，上诉人提交的证据足以认定与被上诉人ORG之间存在劳动关系。 被上诉人ORG辩称，不同意上诉人的上诉请求，要求驳回上诉，维持原判。 被上诉人ORG辩称，不同意上诉人的上诉请求，同意原审判决。",
+        "needs": "给出争议焦点"
+      },
+      "candidate_packages": [
+        "legal-reasoning",
+        "litigation-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "争议焦点识别",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Dispute Focus Identification",
+      "scenario_tags": [
+        "Dispute Focus Identification",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:0",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/0",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：甲公司为一家集体所有制转制的有限责任公司，有股东4人，分别为郑一、关二、刘三、工会，持股比例分别为15%、26%、8%、51%，均已实缴。工会已登记为法人，代表甲公司全体职工持股。郑一担任董事长和法定代表人，关二任总经理。工会选举曹四、谢五任甲公司董事，与郑一、关二、刘三共同组成董事会。\n曹四擅自将工会所持股权对外转让给赵七，未告知工会，但未来得及进行变更登记。后工会知情后，召开全体职工大会撤销曹四董事的职位。\n后甲公司有意增资3000万元，拟订的增资方案为全部增资均由乙公司认缴，出资款分三期实缴，第一期在合同签订后支付200万元，第二期在办理股权变更登记后支付800万元，剩余出资在第三期支付，增资后乙公司持有甲公司60%的股权。甲公司股东变更为乙公司、郑一、关二、刘三、工会，其中乙公司为持股50%以上的大股东。甲公司针对上述增资事宜召开股东会，全体股东参加：（1）关二不同意本次增资；（2）刘三主张优先认购500万元增资；（3）持股0.5%的职工黄十一主张按其现有持有的股权优先认购增资；（4）其他股东同意上述增资方案。股东会最终决议通过该增资方案。\n后乙公司登记为甲公司股东，并依约实缴前两期出资。后乙公司委派善八担任甲公司董事长及法定代表人，善八在乙公司的指示下以甲公司名义与乙公司的全资子公司丙公司签订无息借款700万元的合同，借款期限为8年。\n后乙公司经营陷入困境，一年多以来，乙公司与甲公司原有股东因经营理念不合等原因，矛盾剧增，后甲公司原股东在未通知乙公司的情况下，召开股东会，通过解除乙公司股东资格的股东会决议。",
+        "needs": "想知道解除乙公司股东资格的股东会决议，效力如何？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:1",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：2017年，赵某敲诈勒索周某10万元，威胁周某若不给付10万元将通过网络公布隐私。周某害怕，就按照赵某的指示，将10万元现金放到指定的垃圾桶旁边。赵某将该事情真相告诉了刘某，让刘某去垃圾桶旁边取钱，刘某取到后与赵某平分，每人得5万。",
+        "needs": "问题：有观点认为刘某成立敲诈勒索罪，请说明理由？有观点认为刘某成立侵占罪，请说明理由？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：2018年，赵某前往王某家盗窃，窃取一台笔记本电脑。下楼离开时，误以为李某是回家的王某。为了窝藏赃物，将李某打成轻伤。事实上，李某只是来楼里贴小广告的，对赵某盗窃的事实并不知情。",
+        "needs": "问题：有观点认为赵某成立事后（转化型）抢劫，理由有哪些？有观点认定赵某成立盗窃罪和故意伤害罪，理由有哪些？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:3",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/3",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：次日，郑某发现银行卡内少了2万元，就问王某，王某矢口否认。郑某将王某反锁在一个房间内近50个小时，不让王某吃喝。待王某无力反抗后，郑某逼迫王某未果，遂将王某从二楼推下，致使王某重伤，郑某随后逃走。",
+        "needs": "问题：一种观点认为，对郑某的行为只能认定为故意伤害（致人重伤）罪。请问这种观点的理由与不足是什么？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：甲市乙区政府为了进行旧城改造，发布了国有土地征收补偿公告，对所划定的区域内的国有土地进行征收补偿。乙区政府与乙区管委会签订《征收补偿授权协议书》，授权乙区管委会以乙区政府的名义实施征收补偿事务。\n黄某是一名个体工商户，在公告所划定的区域内有厂房，该厂房登记在黄某名下，评估公司评估该房屋价值为260万元，黄某与乙区管委会签订了《资产收购协议》，约定补偿数额为300万元，同时协议中约定，如果发生争议，双方先协商解决，协商不成，任何一方均有权向仲裁机构申请仲裁。黄某认为，补偿数额过低，向法院提起诉讼要求确认协议无效。\n经法院查明，乙区管委会是甲市政府设立的派出机构，乙区管委会是经乙区政府授权实施征收事宜。因黄某认为补偿数额过低，向乙区政府申请公开其他被征收人补偿数额的信息，区政府以涉及第三人隐私为由拒绝公开。",
+        "needs": "本案约定的仲裁条款是否有效？为什么？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：甲市乙区政府为了进行旧城改造，发布了国有土地征收补偿公告，对所划定的区域内的国有土地进行征收补偿。乙区政府与乙区管委会签订《征收补偿授权协议书》，授权乙区管委会以乙区政府的名义实施征收补偿事务。\n黄某是一名个体工商户，在公告所划定的区域内有厂房，该厂房登记在黄某名下，评估公司评估该房屋价值为260万元，黄某与乙区管委会签订了《资产收购协议》，约定补偿数额为300万元，同时协议中约定，如果发生争议，双方先协商解决，协商不成，任何一方均有权向仲裁机构申请仲裁。黄某认为，补偿数额过低，向法院提起诉讼要求确认协议无效。\n经法院查明，乙区管委会是甲市政府设立的派出机构，乙区管委会是经乙区政府授权实施征收事宜。因黄某认为补偿数额过低，向乙区政府申请公开其他被征收人补偿数额的信息，区政府以涉及第三人隐私为由拒绝公开。",
+        "needs": "乙区政府以涉及第三人隐私为由拒绝黄某的公开申请的行为是否合法？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：某建设施工单位完成一项住宅建筑工程后，经市公安局消防支队抽查验收，认定该工程的消防设施合格，于是向其出具了《建筑工程消防验收备案结果通知》。居民李某认为该建设单位安装的消防设备在家门口，影响了自己的出行，于是李某以市公安局消防支队为被告向法院提起行政诉讼，请求法院依法撤销市公安局消防支队的《建筑工程消防验收备案结果通知》，并依法判令建设单位依据国家标准限期整改。\n被告市公安局消防支队辩称，《建筑工程消防验收备案结果通知》是按照建筑工程消防验收标准出具的，法律性质属技术性验收，并非独立、完整的具体行政行为，因此不具有可诉性，不属于法院的行政诉讼受案范围，请求法院驳回原告李某的起诉。\n法院经过审理，认为《建筑工程消防验收备案结果通知》属于技术性验收，不具有可诉性，判决驳回了李某的诉讼请求。李某不服提起上诉，二审法院在审理过程中，市公安局消防支队主动撤销了《建筑工程消防验收备案结果通知》，李某向法院申请撤诉。",
+        "needs": "问题：针对原告请求被告责令建设单位限期整改，如果能够得到支持，一审法院应如何判决?"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：甲公司为一家集体所有制转制的有限责任公司，有股东4人，分别为郑一、关二、刘三、工会，持股比例分别为15%、26%、8%、51%，均已实缴。工会已登记为法人，代表甲公司全体职工持股。郑一担任董事长和法定代表人，关二任总经理。工会选举曹四、谢五任甲公司董事，与郑一、关二、刘三共同组成董事会。\n曹四擅自将工会所持股权对外转让给赵七，未告知工会，但未来得及进行变更登记。后工会知情后，召开全体职工大会撤销曹四董事的职位。\n后甲公司有意增资3000万元，拟订的增资方案为全部增资均由乙公司认缴，出资款分三期实缴，第一期在合同签订后支付200万元，第二期在办理股权变更登记后支付800万元，剩余出资在第三期支付，增资后乙公司持有甲公司60%的股权。甲公司股东变更为乙公司、郑一、关二、刘三、工会，其中乙公司为持股50%以上的大股东。甲公司针对上述增资事宜召开股东会，全体股东参加：（1）关二不同意本次增资；（2）刘三主张优先认购500万元增资；（3）持股0.5%的职工黄十一主张按其现有持有的股权优先认购增资；（4）其他股东同意上述增资方案。股东会最终决议通过该增资方案。\n后乙公司登记为甲公司股东，并依约实缴前两期出资。后乙公司委派善八担任甲公司董事长及法定代表人，善八在乙公司的指示下以甲公司名义与乙公司的全资子公司丙公司签订无息借款700万元的合同，借款期限为8年。\n后乙公司经营陷入困境，一年多以来，乙公司与甲公司原有股东因经营理念不合等原因，矛盾剧增，后甲公司原股东在未通知乙公司的情况下，召开股东会，通过解除乙公司股东资格的股东会决议。",
+        "needs": "问题：刘三、黄十一关于增资认缴的主张，是否可以获得支持？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:8",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/8",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：2013年5月，居住在S市二河县的郝志强、迟丽华夫妻将二人共有的位于S市三江区的三层楼房出租给包童新居住，协议是以郝志强的名义签订的。2015年3月，住所地在S市四海区的温茂昌从该楼房底下路过，被三层掉下的窗户玻璃砸伤，花费医疗费8500元。\n就温茂昌受伤赔偿问题，利害关系人有关说法是：包童新承认当时自己开了窗户，但没想到玻璃会掉下，应属窗户质量问题，自己不应承担责任；郝志强认为窗户质量没有问题，如果不是包童新使用不当，窗户玻璃不会掉下；此外，温茂昌受伤是在该楼房院子内，作为路人的温茂昌不应未经楼房主人或使用权人同意擅自进入院子里，也有责任；温茂昌认为自己是为了躲避路上的车辆而走到该楼房旁边的，不知道这个区域已属个人私宅的范围。为此，温茂昌将郝志强和包童新诉至法院，要求他们赔偿医疗费用。\n法院受理案件后，向被告郝志强、包童新送达了起诉状副本等文件。在起诉状、答辩状中，原告和被告都坚持协商过程中自己的理由。开庭审理5天前，法院送达人员将郝志强和包童新的传票都交给包童新，并告知其将传票转交给郝志强。开庭时，温茂昌、包童新按时到庭，郝志强迟迟未到庭。法庭询问包童新是否将出庭传票交给了郝志强，包童新表示4天之前就交了。法院据此在郝志强没有出庭的情况下对案件进行审理并作出了判决，判决郝志强与包童新共同承担赔偿责任：郝志强赔偿4000元，包童新赔偿4500元，两人相互承担连带责任。\n一审判决送达后，郝志强不服，提起上诉，认为一审审理程序上存在瑕疵，要求二审法院将案件发回重审。包童新、温茂昌没有提起上诉。",
+        "needs": "问题：哪些（个）法院对本案享有管辖权？为什么？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Case Analysis:9",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Case Analysis/9",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "案情：2013年5月，居住在S市二河县的郝志强、迟丽华夫妻将二人共有的位于S市三江区的三层楼房出租给包童新居住，协议是以郝志强的名义签订的。2015年3月，住所地在S市四海区的温茂昌从该楼房底下路过，被三层掉下的窗户玻璃砸伤，花费医疗费8500元。\n就温茂昌受伤赔偿问题，利害关系人有关说法是：包童新承认当时自己开了窗户，但没想到玻璃会掉下，应属窗户质量问题，自己不应承担责任；郝志强认为窗户质量没有问题，如果不是包童新使用不当，窗户玻璃不会掉下；此外，温茂昌受伤是在该楼房院子内，作为路人的温茂昌不应未经楼房主人或使用权人同意擅自进入院子里，也有责任；温茂昌认为自己是为了躲避路上的车辆而走到该楼房旁边的，不知道这个区域已属个人私宅的范围。为此，温茂昌将郝志强和包童新诉至法院，要求他们赔偿医疗费用。\n法院受理案件后，向被告郝志强、包童新送达了起诉状副本等文件。在起诉状、答辩状中，原告和被告都坚持协商过程中自己的理由。开庭审理5天前，法院送达人员将郝志强和包童新的传票都交给包童新，并告知其将传票转交给郝志强。开庭时，温茂昌、包童新按时到庭，郝志强迟迟未到庭。法庭询问包童新是否将出庭传票交给了郝志强，包童新表示4天之前就交了。法院据此在郝志强没有出庭的情况下对案件进行审理并作出了判决，判决郝志强与包童新共同承担赔偿责任：郝志强赔偿4000元，包童新赔偿4500元，两人相互承担连带责任。\n一审判决送达后，郝志强不服，提起上诉，认为一审审理程序上存在瑕疵，要求二审法院将案件发回重审。包童新、温茂昌没有提起上诉。",
+        "needs": "问题：一审案件的审理在程序上有哪些瑕疵？二审法院对此应当如何处理？"
+      },
+      "candidate_packages": [
+        "legal-reasoning"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "案件事实、争点与法律分析",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Case Analysis",
+      "scenario_tags": [
+        "Legal Case Analysis",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:0",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/0",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国试用期不支付劳动者工资应当如何维权？"
+      },
+      "candidate_packages": [
+        "employment-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "试用期欠薪维权",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:1",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国被人打了轻微伤怎么让对方拘留赔偿？"
+      },
+      "candidate_packages": [
+        "civil-dispute-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "轻微伤、治安与民事赔偿",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国离婚探视权一个月几次？"
+      },
+      "candidate_packages": [
+        "family-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "离婚探视权",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国仅凭孩子意愿能变更抚养权吗？"
+      },
+      "candidate_packages": [
+        "family-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "子女意愿与抚养权变更",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国家暴离婚怎么处理？"
+      },
+      "candidate_packages": [
+        "family-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "家暴离婚",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在交通事故中，全责车主不配合理赔怎么办？"
+      },
+      "candidate_packages": [
+        "civil-dispute-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "交通事故不配合理赔",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道在中国发生交通事故，交通事故认定书不签字可以吗?"
+      },
+      "candidate_packages": [
+        "civil-dispute-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "交通事故认定书签字与复核",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Legal Issue Consultation:8",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Legal Issue Consultation/8",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "",
+        "needs": "想知道上班玩手机被公司扣200合法吗？"
+      },
+      "candidate_packages": [
+        "employment-law"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "上班玩手机罚款/扣工资",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Legal Issue Consultation",
+      "scenario_tags": [
+        "Legal Issue Consultation",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:1",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/0",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：王虹，男，1982年8月5日出生，住广东省珠海市。身份证号：×××。委托诉讼代理人：焦建，北京市在线律师事务所律师。被告：杨明，男，1997年3月20日出生，住云南省大理白族自治州。\n\n王虹向本院提出诉讼请求：1．判令被告归还原告借款五千元，并按照合同约定支付借款期间、宽限期间及逾期后的利息；2．判令被告承担本案诉讼费用。事实与理由：原告与被告均是人人行科技股份有限公司旗下借贷宝平台注册会员。二零一六年五月二十五日，原告通过人人行科技股份有限公司旗下的借贷宝平台向被告借出款项人民币五千元，期限20天，自二零一六年五月二十五日至二零一六年六月十四日，约定借款期限内的年化利率为24％。现该笔借款已逾期，经原告多次催收，被告仍未履行还款义务。根据借款协议约定由贵院管辖，特诉至贵院，望贵院依法查清事实保护原告的合法权益。本院经审理认定事实如下：二零一六年五月二十五日，杨明通过人人行科技股份有限公司借贷宝向王虹借款人民币五千元，双方签订了编号为×××的《借款协议》，约定借款期限为二零一六年五月二十五日至二零一六年六月十四日，年化利率为24％，还款日的次日为宽限期，宽限期间与借款期间约定的利息标准相同；宽限期的次日为逾期日，逾期利息的标准为年化24％。现该笔借款已逾期，被告未按照协议履行还款义务，原告承诺就涉诉款项双方未发生其他还款的交易行为。庭审中，原告方主张本案借款的利息和逾期利息从二零一六年六月十六日起算。以上事实有《借款协议》、被告的身份信息证明、原告的陈述及第三方支付平台九派天下支付有限公司出具的借款转账记录等证据在案佐证。\n'有关案件1'：原告余某某。原告胡某某。两原告共同委托代理人刘某某。被告曾某。\n\n原告诉称：两原告系夫妻关系。被告分别于2014年2月28日、2014年3月5日、2014年7月9日因需资金周转向两原告借款共计173000元；分别向原告出具了借条，约定还款期限一年，月利率为1.5％，利息一年结清。还款期限届满后，两被告多次向被告要求其偿还借款及支付利息，但被告均以没钱为由不予偿还。现诉至法院，请求依法判决被告清偿原告借款本金173000元，并按月利率1.5％支付利息。被告辩称：对借款金额及事实无异议。但目前经济困难。经审理查明：两原告系夫妻关系。被告因需资金周转，分别于2014年2月28日、2014年3月5日、2014年7月9日向原告各借款63000元、80000元、30000元，合计借款金额173000元；均约定借款期限为12个月，利息按月利率1.5％计算。借款后，被告仅支付2014年2月28日和2014年3月5日所借本金143000元的利息至2015年3月4日，其余利息及借款本金173000元，虽经两原告多次向被告催收，至今尚未偿付。为此，两原告诉至本院，请求法院依法判决被告偿还借款本金173000元及其利息（其中：借款本金143000元从2015年3月5日起按月利率1.5％计算，借款本金30000元从2014年7月9日起按月利率1.5％计算至全部还清之日止）以上事实有借款契约3份及双方当事人的庭审陈述在案予以佐证。\n'有关案件2'：原告：蔡开福，男，汉族，1949年2月9日生，住商城县。被告：朱保国，男，汉族，1966年11月28日生，住商城县。\n\n原告蔡开福向本院提出诉讼请求：1、判令被告返还借款146000及利息；2、被告承担本案诉讼费。事实和理由：2011年3月，被告因承包XXX乡XXX水库工程急需资金垫资，找到原告要求参股10万元。原告考察后同意，之后向被告的账户汇去10万元。但被告拿到钱后自己单干，工程结束后，原告不仅没有拿到自己应得的利润，连十万元本金被告也未返还。后原告多次催要，被告答应将我投资的十万元算作借款，每个月按照2分支付利息，原告同意。到2013年的两年间，被告遵守双方约定，到期支付利息5万元。从2013年4月至2015年3月份，利息又达46000元，原告多次催要，被告总是以资金周转困难为由迟迟不履行还款付息义务。2015年3月30日，原告要求被告重新出具欠条，本息共计146000元，被告承诺尽快还款。时至今日，也未兑现。被告朱保国未答辩。本院经审理认定事实如下：对于双方当事人没有争议的事实，本院予以确认。2011年3月份，被告朱保国因承包XXX乡XXX水库工程急需资金垫资，找到原告蔡开福要求其参股10万元，原告同意后向其汇款10万元。后原告并未实际参与该工程，双方协商该10万元作为被告向原告的借款，并按照月息2分支付利息。至2015年3月30日，被告共向原告支付利息5万元，剩余利息46000元，连同本金10万元，由被告向原告出具了借条一张。后经被告多次催要未果。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告李某某，男，汉族，住陕西省城固县，农民。被告何某某，男，汉族，住陕西省洋县，现住陕西省城固县，农民。委托代理人何某甲，男，汉族，原住陕西省洋县，现住陕西省城固县，农民，系被告何某某之子。\n\n原告李某某诉称，原告是通过朋友认识被告何某某的。2015年11月11日被告何某某以香菇厂生意周转为由向原告借款100000元。原、被告双方约定借款期限为6个月，并口头约定了借款利息。借款之后被告向原告出具借条1张。借款期限届满后，原告多次催促被告及时还本付息，但至今被告尚未偿还。原告无奈诉至法院，要求被告偿还借款本金100000元并支付借款逾期利息和承担本案诉讼费。原告为支持其主张，除其本人陈述外还提交以下两份证据：1、第一份证据是原告的身份证1份，证明了原告的身份情况及诉讼主体资格。2、第二份证据是2015年11月11日被告何某某向原告李某某出具的借条1份，证明了被告何某某向原告借款100000元并约定借款期限的事实。被告何某某经依法传唤未到庭应诉，亦未提交答辩状和证据。本院经审查认为：原告提交的上述两份证据，经与原件核对一致，该两份证据符合证据的真实性、合法性、关联性特征，故本院当庭予以认定。根据对原告提交证据的分析认定，结合原告的陈述，本案认定以下事实：2015年11月11日被告何某某以香菇厂生意周转为由向原告李某某借款100000元。原、被告双方约定借款期限为6个月。借款之后被告向原告出具借条1张。借款期限届满后，被告未向原告偿还借款。经原告多次催要，至今被告仍未予偿还。原告遂诉至法院要求被告偿还借款本金及支付借款逾期利息。\n'有关案件1'：原告：苏良钦，女，1962年1月15日出生，汉族，住明溪县。委托诉讼代理人：饶卫华，福建归化律师事务所执业律师。被告：余秋生，男，1976年9月14日出生，汉族，住明溪县。\n\n苏良钦向本院提出诉讼请求：1、余秋生偿还苏良钦借款本金30000元。2、余秋生向苏良钦支付自起诉之日起至实际还清借款本息之日止按月利率1％计算的利息。3、本案的诉讼费由被告承担。事实和理由：2015年8月13日，余秋生以做生意资金短缺为由向苏良钦请求借款。苏良钦同意并借给其现金30000元，同时向苏良钦出具借条一张以确认借款事实。借条载明今向苏良钦借人民币叁万元，借款人余秋生，2015年8月13日借款后，2017年开始，苏良钦多次向余秋生要求归还欠款，余秋生均拒绝偿还。苏良钦为此向法院提起民事诉讼，请依法判决并支持其诉讼请求。余秋生未作答辩。当事人围绕诉讼请求依法提交了证据，本院组织当事人进行了证据交换和质证。本案在审理过程中，苏良钦向本院提供借条一张，证明被告余秋生于2015年8月13日向原告借款30000元的事实。本院认证认为，对当事人苏良钦提交的证据借条一张，余秋生未到庭参加诉讼，又未提出答辩意见和提交证据予以反驳，视为放弃质证权利，经本院审查《借条》内容真实，来源合法，且与苏良钦的法庭陈述相互印证，予以确认并在卷佐证。根据当事人陈述和经审查确认的证据，本院认定事实如下：2015年8月13日余秋生以做生意需要资金为由，向苏良钦借款30000元，余秋生出具借条一张给苏良钦，款借出后，经苏良钦多次催讨，余秋生未偿还借款从而引起本案纠纷。\n'有关案件2'：原告周彬。被告刘丰荣（曾用名：刘小平）。\n\n原告周彬诉称：2015年以来，被告以开发房地产缺乏资金为由向我分三次借款共计1500000元，双方约定借款期限为2个月。到期后，被告以种种理由推迟还款，并于2016年1月18日失去联系。现依法请求判令被告偿还借款本金1500000元及利息，并承担本案的诉讼费用。原告周彬为支持其诉讼主张，向本院提交了如下证据：证据一、身份证一份。证明原告的身份情况。证据二、借条三份。证明被告分别于2015年8月12日、8月22日、9月28日分三次向原告借款共计1500000元的事实。证据三、银行转账凭条四份。证明原告以银行转账的方式向被告出借1500000元的事实。被告刘丰荣未答辩亦未向本院提交证据。本院对原告提交的证据审查后认为，其提交的证据一真实合法，依法予以采信；其提交的证据二、三客观真实且相互印证，能够达到证明目的，依法予以采信。经审理查明：被告刘丰荣以开发房地产缺乏资金为由向原告周彬提出借款。原告同意后，分别于2015年8月12日、8月22日、9月28日以银行转账方式分四笔向原告出借资金400000元、400000元、500000元及200000元，共计1500000元。被告亦向原告出具了借条三份（金额分别为400000元、400000元及700000元）。双方在上述借条中未载明利息的约定及还款时间。后原告多次向被告催要借款无果，由此成诉。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:3",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告黄立勤，男，出生，汉族，住宾阳县。被告罗燕燕，女，1982年2月10日生，汉族，住宾阳县。\n\n原告黄立勤诉称：2017年5月1日，被告罗燕燕向原告借款20000元，约定月利率3％，并出具借条与收条各一份交原告收执。后经原告多次催收，但被告除结利息至2017年7月1日外，余款本息总以种种理由拖欠不还。为此特起诉请求依法判令被告归还借款20000元及利息（利息计算：以20000元为基数，从2017年7月2日起按年利率24％计至还清）。原告为证明其上述诉讼主张在举证期限内向本院提供了以下证据：被告罗燕燕于2017年5月1日写的借条与收条一张，用以证明被告罗燕燕向原告借款20000元，约定月利率3％的事实。被告罗燕燕未作答辩，在举证期限内未向本院提供任何证据。本案调查的重点：原告请求被告支付20000元借款有无事实与法律依据证据的分析与认定：依照《中华人民共和国民事诉讼法》的有关规定，当事人有答辩及对对方当事人提交证据进行质证的权利，本案被告罗燕燕经本院传票传唤，无正当理由拒不到庭，视为其已放弃答辩和质证的权利。本案中原告提供的证据有原告的认可及被告的签名手印确认，事实清楚，证据充分，本院予以认定。综合全案证据，本院确认以下法律事实：被告罗燕燕于2017年5月1日向原告借款20000元，并出具一张借条与收条给原告，约定月利率3％。后经原告多次催收不得，原告遂向本院起诉，提出了上述诉讼请求。诉讼中原告认可被告已结息至2017年7月1日。\n'有关案件1'：原告廖慧娟。被告谭金友。\n\n原告廖慧娟诉称，被告因资金周转紧张，分别于2014年12月26日向原告借款人民币20000元、2015年4月2日向原告借款人民币30000元、2015年5月21日向原告借款人民币24000元及30000元，共计借款104000元。并口头约定利息按月息3分计算，由被告出具借据。现因被告长时间未归还借款，故原告依法提起诉讼，请求：1、判令被告偿还借款104000元及支付逾期利息；2、本案诉讼费用由被告承担。原告廖慧娟为支持其诉讼主张，向本院提供了下列证据：证据一，身份证。拟证明原告的身份情况。证据二，借条4份。拟证明被告谭金友向原告借款10400元。被告谭金友未提出答辩亦未向本院提供证据。本院对原告廖慧娟提供的证据一、二经审核认为，该两份证据均真实、合法，本院依法予以采信。经审理，本院查明如下事实：原、被告系同事关系，被告谭金友因资金周转紧张，分别于2014年12月26日向原告廖慧娟借款人民币20000元、2015年4月2日借款人民币30000元、2015年5月21日借款人民币24000元及30000元，被告谭金友共计向原告廖慧娟借款104000元，并口头约定利息按月息3分计算，由被告谭金友出具借条。原告经多次催讨被告还款未果，遂诉至本院，请求：1、依法判令被告还借款人民币104000元及按约定利息支付逾期利息；2、由被告承担诉讼费用。\n'有关案件2'：原告：郑志华，男，汉族，住大同市矿区。被告：武同生，男，汉族，住大同市城区。\n\n原告郑志华向本院提出诉讼请求：1、判令被告归还人民币10000元，利息2880元算到2016年7月，共计12880元。2、本案诉讼费由被告承担。事实和理由：2015年6月15日被告武同生哀求我说，我办退休差10000元钱。等养老金下来，连本带利一块归还人家，当时我没有答应他，经不起后来他多次摩缠，就答应他。我没有，找别人借取，当天下午我给他从同事那里借了10000元，交给他，他说最多两个月归还，并写了借条。可是一年多了，他早就领取了退休金，多次催要就是不还。无奈为了维护我的合同利益，特起诉人民法院，判令追回我的10000元人民币，利息2880元。被告武同生辩称，借钱是事实，当时利息约定3分，原告给了9000元，扣了1000元利息。同意归还10000元本金，不同意承担利息。诉讼费我承担。本院经审理认定事实如下：对于当事人双方没有争议的事实，本院予以确认，即2015年6月15日被告向原告借款10000元，同时给原告出具借条，写明：“今借郑哥人民币1万元，给3分利，2个月左右还。”被告在借款人处签名。就各方争议的事实，根据当事人陈述和经审查确认的证据，本院认定如下：被告称不承担利息，但在借条中既约定了利率，又约定了还款期限，故被告应承担借款利息，对被告所辩，本院不予采信。另被告称借款时原告预扣了1000元利息，但未提供证据证实，本院亦不予采信。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/3",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：张玉翠，女，1968年11月24日出生，汉族，个体工商户，住安徽省全椒县。委托代理人：史德兴，安徽敬梓律师事务所律师。被告：姚大霞，女，1967年9月10日出生，汉族，公司员工，住安徽省全椒县。\n\n张玉翠诉称：其与姚大霞系亲戚关系。2015年6月，姚大霞以女婿做工程需要资金周转为由向其借款，约定一个月内偿还。其碍于亲戚关系，借款74000元给姚大霞，姚大霞出具了借据给其收执。借款到期后，其数次找姚大霞要钱，但姚大霞均以各种理由拖延，故其诉至法院要求判令：1、姚大霞偿还本金50000元，按月息2分计算至本息全部清偿时止（利息计算至起诉之日计24000元）；2、由姚大霞承担全部诉讼费用。姚大霞辩称：其是在2014年1月28日向张玉翠借款50000元，当时约定月利率3％，并于第二个月偿还过一个月利息1500元。2015年6月16日，其重新出具了74000元条据，换回了原来的借条，故其应偿还本金50000元，利息24000元，以后的利息不应再给付。经审理查明：张玉翠与姚大霞系亲戚关系。2014年1月28日，姚大霞向张玉翠借款50000元，约定月利率3％，并出具借条一张交张玉翠收执，借条内容为“借到张玉翠人民币伍万元正，月利息叁份”。2014年2月，姚大霞偿还张玉翠一个月利息1500元。2015年6月16日，经双方协商结算，姚大霞又出具了一张借条交张玉翠收执，并收回2014年1月28日出具的借条，新出具的借条内容为“借到张玉翠人民币柒万肆仟元正（74000）”。以上事实，有双方当事人当庭陈述、张玉翠提交的借条一份、姚大霞提交的借条一份所证实。\n'有关案件1'：原告：魏中质。被告：林中水。委托代理人：司新涛，武穴市武穴法律服务所法律工作者。特别授权。\n\n原告魏中质诉称：林中水因承接工程于2013年4月2日、2014年2月28日分别向魏中质借款20万元、15万元。两笔借款均约定利息按月利率25‰标准支付。林中水取得借款后，仅支付利息至2014年7月底，本金35万元及此后利息，魏中质多次催要未果，故诉至人民法院，请求人民法院判令被告林中水向魏中质返还借款本金35万元，并按照约定的月利率25‰自2014年8月1日起支付利息至还清之日止。原告魏中质为支持其诉讼主张，向本院提供了林中水于2013年4月2日、2014年2月28日向其出具的借据各一份。拟证明林中水与魏中质存在35万元合法借贷关系、借贷双方并明确约定按月利率25‰支付利息的事实。被告林中水辩称：借款属实，借款金额以原告魏中质提供的证据为准。被告林中水未提供证据。原告魏中质提供的上述证据，经当庭质证，被告林中水无异议，对该证据依法予以采信。经审理查明：林中水因承接工程需要，于2013年4月2日、2014年2月28日向魏中质分别借款20万元、15万元。林中水于借款当日各向魏中质出具了借据一份。上述两笔借款，双方均书面约定按月利率25‰支付利息。林中水取得上述35万元借款后，仅向魏中质付清了2014年7月31日前的利息，本金35万元及此后利息，魏中质催要未果，遂提起诉讼。诉讼中，魏中质与林中水就本案借款后期利息均同意按月利率20‰计算。\n'有关案件2'：原告邓某光，男，1983年06月22日出生。被告陈某，男，1980年08月05日出生。\n\n原告邓某光诉称，2015年1月28日，被告陈某以生意资金周转不灵为由向原告邓某光借款263900元，承诺以每月2.16％支付利息，借款期限为六个月，即于2015年7月28日前归还，同时立下借据一张，并由陈某雄作为担保人；后原告向被告主张支付利息，被告一直有意躲避债务，请求法院判决：1、被告偿还借款263900元本金和借款期内的确六个月利息34201元；2、判决被告向原告支付到期后的每月利息5700.24元至还清本息日止；3、承担本案诉讼费用。原告邓某光向法庭提交的证据：《借款协议》原件（1份）。被告陈某未到庭参加诉讼，也未向本院提交书面答辩意见和相关证据。经审理查明，2015年1月28日，被告陈某以生意资金周转为由向原告邓某光立《借款协议》借款263900元，借款利率月息2.16％，借款期限为六个月，即于2015年7月28日前归还；后原告向被告陈某主张支付利息，被告陈某一直有意躲避债务，此后，被告陈某一直未支付过本息，经原告追讨未果，遂向本院提起诉讼。另在庭审中还查明，被告陈某向原告邓某光的借款为累计借款，后已清偿45000元，现实欠借款218900元；同时，原告邓某光同意利息从起诉之日起（即2017年6月19日起），以本金218900元为基数按月利率2％计付利息。以上事实，有原告邓某光提交的相关《借款协议》和本院庭审笔录等附卷为证。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：郑瑞锋，男，汉族，1995年10月8日出生，住广东省吴川市，被告：邱毅烽，男，汉族，1995年2月18日出生，住广东省吴川市，\n\n原告郑瑞锋向本院提出诉讼请求：1、请求法院判令被告偿还原告借款本金10000元及利息（从起诉之日起计至还清款之日止，利息按年利率6％计）；2、判令被告承担本案的诉讼费用。事实和理由：被告因经营生意急需资金周转，于2017年10月11日立借据向我借款10000元，上述借款有被告亲笔写的借据为证，借款以现金交付。借款后，被告分文未归还借款给我，后经原告多次催还，被告均以资金周转困难为由拖欠至今。故提起诉讼，请求法院判令被告归还借款本金10000元及利息（从起诉之日起计至还清款之日止，利息按年利率6％计）。被告邱毅烽不作答辩。原告郑瑞锋在举证期限内提供的证据有：（1）原、被告双方的身份证，证明原、被告的身份情况。（2）2017年10月11日《借据》一份，主要内容载明被告向原告借款10000元。被告邱毅烽在举证期限内没有提供证据。本院对原告提供的上述证据审核后认定：因被告在举证期限内没有提供任何证据，又未到庭参与质证、辩证，原告的上述证据来源合法，内容真实，能够证明案件的相关事实，故对上述证据予以确认。根据当事人的陈述和经审查确认的证据，本院认定事实以下：被告以经营生意需要资金周转为由于2017年10月11日向原告借款10000元，并立下《借据》交由原告收执。此后，虽经原告多次向被告催款，但被告没有偿还，原告遂向本院提起诉讼，请求判如所请。\n'有关案件1'：原告周彬。被告刘丰荣（曾用名：刘小平）。\n\n原告周彬诉称：2015年以来，被告以开发房地产缺乏资金为由向我分三次借款共计1500000元，双方约定借款期限为2个月。到期后，被告以种种理由推迟还款，并于2016年1月18日失去联系。现依法请求判令被告偿还借款本金1500000元及利息，并承担本案的诉讼费用。原告周彬为支持其诉讼主张，向本院提交了如下证据：证据一、身份证一份。证明原告的身份情况。证据二、借条三份。证明被告分别于2015年8月12日、8月22日、9月28日分三次向原告借款共计1500000元的事实。证据三、银行转账凭条四份。证明原告以银行转账的方式向被告出借1500000元的事实。被告刘丰荣未答辩亦未向本院提交证据。本院对原告提交的证据审查后认为，其提交的证据一真实合法，依法予以采信；其提交的证据二、三客观真实且相互印证，能够达到证明目的，依法予以采信。经审理查明：被告刘丰荣以开发房地产缺乏资金为由向原告周彬提出借款。原告同意后，分别于2015年8月12日、8月22日、9月28日以银行转账方式分四笔向原告出借资金400000元、400000元、500000元及200000元，共计1500000元。被告亦向原告出具了借条三份（金额分别为400000元、400000元及700000元）。双方在上述借条中未载明利息的约定及还款时间。后原告多次向被告催要借款无果，由此成诉。\n'有关案件2'：原告：陈建明，男，1971年3月31日出生，汉族，住浙江省绍兴市柯桥区。委托诉讼代理人：杨国勤、柳小峰，浙江慈益律师事务所律师。被告：鲁勇，男，1977年6月27日出生，汉族，住辽宁省凤城市。\n\n本院经审理查明：2015年5月10日，被告鲁勇出具《借据》一份，约定：借到人民币叁万元，（小写）30000元。借款期限30天（自2015年5月10日至2015年6月9日止）。借款人承诺于2015年6月9日前一次性归还全部借款。如逾期或未能一次性归还全部借款，逾期部分借款人承诺自借款之日起按银行同期贷款利率的四倍支付逾期滞纳金，直到还清全部借款。由此相关所发生的律师费、差旅费等一切费用全部由借款人及其共有人一方承担。被告鲁勇在借款方处签名。同时《借据》还载明本次借款30000元借款人于2015年5月10日已收到。2015年8月13日，被告鲁勇又签订《借据》一份，约定：借到人民币陆万元，（小写）60000元。借款期限贰个月（自2015年8月13日至2015年10月13日止）。借款人承诺于2015年10月13日前一次性归还全部借款。如逾期或未能一次性归还全部借款，逾期部分借款人承诺自借款之日起按银行同期贷款利率的四倍支付逾期滞纳金，直到还清全部借款。由此相关所发生的律师费、差旅费等一切费用全部由借款人及其共有人一方承担。被告鲁勇在借款方处签名。同时《借据》还载明本次借款60000元借款人于2015年8月13日已收到。后由于被告鲁勇未归还上述借款本息，遂成讼。以上事实由原告提供的真实性可以认定的《借据》两份、委托代理合同、律师费发票及其当庭陈述所证实。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：陈振耀，男，1960年6月12日出生，汉族，住湛江市市辖区。被告：余武，男，1959年4月11日出生，汉族，住湛江市市辖区。\n\n原告陈振耀向本院提出诉讼请求：1、判决被告余武偿还借款本金4万元及利息（利息从2012年5月13日起按月利率2％计付至还清借款之日止）；2、本案一切诉讼费用均由被告负担。事实和理由：2012年5月13日，被告余武由于经营生意资金周转困难，向我借款4万元。借款后，被告余武向我出具借据一份，约定，借款按月利率5％计付利息。借款后，我多次向被告索付借款本息，被告均以资金困难为由进行推诿不还。为此，为了保护原告的合法权益，特向法院起诉，请求法院依法判决支持原告的诉讼请求。原告陈振耀向本院提交了如下证据材料：1、身份证复印件一份，用以证明原告身份基本情况及主体资格；2、被告余武身份证复印件一份、借据一份，用以证明借款人被告余武身份基本情况及向其借款4万元的事实。被告余武承认原告陈振耀全部诉讼请求。被告余武在举证期限内没有提交证据。经庭审质证，被告余武对原告提交的证据1、2真实性、合法性及关联性均没有异议。对当事人无异议的证据，本院予以确认并在卷佐证。根据原告提交的证据结合庭审笔录，本院认定如下法律事实：2012年5月13日，被告余武由于经营生意资金周转困难，向原告借款4万元。借款后，被告余武给原告出具借据一份，约定，借款按月利率5％计付利息。之后，由于被告余武在原告追讨借款本息时，没有偿还原告的借款本息。2017年6月2日，原告向本院起诉。\n'有关案件1'：原告胡克立，女，1958年8月6日出生，汉族，住贵州省大方县。被告陈兴祥，男，1978年3月16日出生，蒙古族，住贵州省大方县。\n\n原告诉称：2014年1月10日，被告向原告借款100000.00元，并立下借条，约定每月支付资金占用费4000.00元。被告借款后，经原告多次催还借款，被告以暂无钱还款为由，拒不还款。根据《最高人民法院关于审理民间借贷案件适用法律若干问题的规定》第三十条“出借人与借款人既约定了逾期利率，又约定了违约金或者其他费用，出借人可以选择主张逾期利息、违约金或者其他费用，也可以一并主张，但总计超过年利率24％的部分，人民法院不予支持”之规定，原、被告之间约定的资金占用费每月4000.00元超过了司法解释的规定，故被告借款后的资金占用费依法计算为每月人民币2000.00元。为维护原告的合法权益，特提起诉讼，请求判令被告归还借款本金100000.00元，并从2014年1月11日起按每月2000.00元支付利息至借款还清之日止。被告陈兴祥辩称：原告起诉的是事实，借条是我写的，但该款是我和文刚应因为要做工程，钱不够才向原告借的，钱是文刚应一人得用，现在文刚应坐牢了，等他出来后，我与他商量好才还。经审理查明：2014年1月10日，被告陈兴祥向原告出具借条借款100000.00元，借条载明：“今借到胡克立壹拾万元人民币（100000.00），资金占用费每月肆仟元（4000.00）整。”后原告胡克立向被告催收还款未果，诉来本院。上述事实有原告提供的借条予以佐证。\n'有关案件2'：原告：吴涛涛，汉族，甘肃宁县人，个体户，住宁县。被告：雷小宝，汉族，甘肃宁县人，户籍地宁县，现住宁县。\n\n原告吴涛涛向本院提出诉讼请求：1．要求被告归还借款本金3万元，并按年利率6％支付借款之日至2018年8月18日逾期利息6900元；2．要求被告按年利率6％支付2018年8月19日至本金清偿之日的逾期利息；3．诉讼费由被告承担。事实和理由：2014年9月18日被告开办火锅店期间，由马永成担保，向原告借款3万元，约定借款期限两个月，被告向原告出具了借条。借款到期后，被告未履行还款义务。原告多次催要未果，故依法提起诉讼。被告雷小宝对向原告借款3万元及借款期限、利息约定不持异议，辩称向原告支付了大概5到6千元的利息。针对被告辩称，原告承认被告口头承诺按5分钱支付利息，连同被告向其朋友的借款3万元，被告共计支付利息4500元，原告给付朋友利息3000元，原告收取利息1500元。审理中，原告向法庭提供了被告出具的借条一张，被告无异议，本院予以确认，并结合当事人陈述，认定事实如下：2014年9月18日被告向原告借款3万元，约定借款期限两个月，被告向原告出具了借条。被告雷小宝口头承诺按月利率5％付息，并支付原告借期内利息1500元。借款到期后，被告未履行还款义务。原告催要未果，遂向本院提起诉讼。同时查明：自逾期还款之日（2014年11月18日）至2018年8月18日被告逾期占用原告借款3万元计45个月，按年利息6％计算，产生资金占用期间利息6750元。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告覃元火，无业。被告孔智民，经商。\n\n原告覃元火诉称，2014年9月25日原告将本人住宅房产证抵押在东兴市信用社银行，贷款50万元，借给被告孔智民。双方约定该项贷款期限届满，被告未能及时归还原告的，视被告违约，同时原告实现债权所产生的费用包括法院诉讼费、执行费等一切费用均由被告承担。因有20万元未到期，原告表示先撤回，将偿还50万元借款的诉讼请求变更为30万元，诉讼请求：一、被告偿还原告借款人民币30万元及利息28000元（按银行贷款利息每月3500元，共8个月）；二、诉讼费用由被告负担。原告为其主张在举证期限内提供的主要证据有：1、身份证，证明原告的身份情况；2、借条，证明被告孔智民向原告覃元火借款50万的事实。被告孔智民答辩称，其对原告覃元火的诉讼请求没有意见，并按照借条的约定偿还借款，争取在2016年年底还清。被告孔智民为其辩解在举证期限内未提供证据。经过开庭质证：被告对原告提供的证据1、2没有异议。本院对上述当事人均无异议的证据予以确认。经审理查明：被告孔智民因做生意向原告覃元火借款，并于2014年9月25日出具借条，注明：“借到覃元火人民币伍拾万元整。利息按银行计算支付，为：每月3500元。还款期限为2014年12月30日还拾万元；2015年12月30日还贰拾万元；2016年12月30日还清共借款伍拾万元整。利息按每个月30日前结清”，但被告未能按期偿还借款。\n'有关案件1'：原告：郑志华，男，汉族，住大同市矿区。被告：武同生，男，汉族，住大同市城区。\n\n原告郑志华向本院提出诉讼请求：1、判令被告归还人民币10000元，利息2880元算到2016年7月，共计12880元。2、本案诉讼费由被告承担。事实和理由：2015年6月15日被告武同生哀求我说，我办退休差10000元钱。等养老金下来，连本带利一块归还人家，当时我没有答应他，经不起后来他多次摩缠，就答应他。我没有，找别人借取，当天下午我给他从同事那里借了10000元，交给他，他说最多两个月归还，并写了借条。可是一年多了，他早就领取了退休金，多次催要就是不还。无奈为了维护我的合同利益，特起诉人民法院，判令追回我的10000元人民币，利息2880元。被告武同生辩称，借钱是事实，当时利息约定3分，原告给了9000元，扣了1000元利息。同意归还10000元本金，不同意承担利息。诉讼费我承担。本院经审理认定事实如下：对于当事人双方没有争议的事实，本院予以确认，即2015年6月15日被告向原告借款10000元，同时给原告出具借条，写明：“今借郑哥人民币1万元，给3分利，2个月左右还。”被告在借款人处签名。就各方争议的事实，根据当事人陈述和经审查确认的证据，本院认定如下：被告称不承担利息，但在借条中既约定了利率，又约定了还款期限，故被告应承担借款利息，对被告所辩，本院不予采信。另被告称借款时原告预扣了1000元利息，但未提供证据证实，本院亦不予采信。\n'有关案件2'：原告：刘跃军，男，1988年3月30日出生，汉族，军人，住宜城市。被告：黄德英，女，1951年6月7日出生，汉族，退休职工，住宜城市。\n\n原告刘跃军向本院提出诉讼请求：1、请求判令被告偿还借款30000元；2、判令被告从借款之日起每月按3000元支付利息至借款还清之日止；3、由被告承担本案的诉讼费用。事实和理由：2016年1月26日，我在被告黄德英店里购买彩票，黄德英对我说她的朋友急需资金投入，让我将现金借给她，到时由她偿还我利息本金。当时我就借给黄德英10000元，黄德英给我出具了借条。2016年4月8日，黄德英又找我借款20000元，并给我出具了借条。现在黄德英既不还款，打电话也不接，故诉至法院。被告黄德英未进行答辩。原告刘跃军围绕其诉讼请求向本院提交了借条及银行流水明细各两份，因被告黄德英未到庭质证，本院对上述证据予以采信并在卷佐证。经合当事人的陈述，本院依法认定如下事实：2016年1月26日，被告黄德英以急需资金为由向原告刘跃军借款10000元，原告从自己帐户取款后现金给付被告，被告给原告出具了借条1张，并在借条上载明每月付息1000元。同年4月8日，被告又向原告借款20000元，原告从自己中国建设银行有限公司宜城支行62×××47帐户向被告黄德英宜城支行营业部6227XXXX451帐户转款20000元，被告又给原告出具借条1张，并在借条上载明每月付息2000元。嗣后，原告刘跃军向被告黄德英索要借款无果，导致本案纠纷发生。审理中，原告刘跃军自愿放弃向被告黄德英追索利息。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:8",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：程英虎。委托代理人：黄辉，安徽陈康律师事务所律师。委托代理人：胡志龙。被告：黄永伦。被告：王玲玲。\n\n程英虎向本院提出诉讼请求：1、请求判令二被告共同偿还原告借款100000元；2、请求判令二被告共同偿还原告逾期还款利息暂计111123元（按月利率2％计算）。3、请求判令二被告承担本案的全部诉讼费用。事实和理由：2011年8月9日，被告因资金周转需要，向原告借款50000元，约定月利率为5％，并出具了借条。2011年11月13日，被告再次因资金周转需要向原告借款50000元，约定月利率为5％，并出具了借条。原告多次催告黄永伦还款，黄永伦拖延拒不履行。该借款是黄永伦与王玲玲在夫妻关系存续期间的借款，故要求二被告共同偿还此借款。原告为支持其诉讼请求向本院提供了下列证据：1、原告的身份证复印件，证明原告主体适格；2、被告黄永伦的人口信息表，证明被告主体适格；3、两被告的婚姻状况证明；4、两张50000元的借条原件，证明欠款的事实。被告王玲玲辩称：我对这个借款毫不知情，不会承担连带责任。这个钱是黄永伦用于赌博输掉的，并非用于夫妻共同生活，与我无关。故不应该对王玲玲提起诉讼。被告黄永伦、王玲玲均未向本院提供证据。本院经审理认定事实如下：2011年8月9日，被告原告借款50000元，并出具了借条。2011年11月13日，被告再次因向原告借款50000元，并出具了借条。原告多次催要未果。另查明，被告黄永伦与王玲玲系在借款发生时系夫妻关系。\n'有关案件1'：原告：包逸森，男，1956年9月14日出生，汉族，住古田县。被告：黄家钿，男，1977年1月27日出生，汉族，住古田县。被告：包莉，女，1983年10月13日出生，汉族，住福州市鼓楼区。\n\n包逸森向本院提出诉讼请求：依法判令黄家钿、包莉偿还借款200000元及利息（按月利率1.2％计算，从2016年2月18日计算至借款还清之日止）。事实与理由：黄家钿原系包逸森女婿，因经营生意需要资金，于2008年1月3日起多次向包逸森借款总计200000元。付了一部分利息，但本金一直未还。2016年2月黄家钿提出与其女儿包莉离婚，在包逸森要求下出具了一张借款200000元的借条。现因包逸森急需用款，多次向黄家钿催讨该借款，但黄家钿至今不但未予偿还借款，还躲债外出。黄家钿承认原告在本案中所主张的事实，但认为，其现在没有钱还，且该借款确系夫妻关系存续期间的共同债务。包莉书面答辩称，黄家钿确实有陆陆续续向其父亲包逸森借款200000元。是由其先向其父亲说明后包逸森才同意出借给他们。但是其已与黄家钿离婚且无能力偿还。借钱做生意是由黄家钿经营，其并不知情，故该笔债务应由黄家钿承担。当事人围绕诉讼请求依法提交了证据，本院组织当事人进行了证据交换和质证。对当事人无异议的证据，本院予以确认并在卷佐证。本院经庭审审理认定事实如下：一、黄家钿于2016年2月18日向包逸森出具借条一张载明“兹向包逸森借人民币贰拾万元整（小写200000元），利息月息1.2％”。二、黄家钿与包莉于2016年4月22日登记离婚，离婚证字号L350922-2016-000317。\n'有关案件2'：原告：孟庆伟，男，1982年10月11日出生，汉族，居民，住阳谷县。被告：许虎，男，1983年6月15日出生，汉族，居民，住阳谷县。\n\n原告孟庆伟向本院提出诉讼请求：1．被告许虎偿还原告孟庆伟借款本金80000元及逾期利息；2．诉讼费用由被告承担。事实和理由：2015年5月29日，被告许虎到我经营的粮油店找我借款，说是有急用需向我借款30000元，当天给付的现金，被告给我出具了借条一张。2015年5月31日，被告许虎再次向我借款50000元，我通过手机银行转款50000元给被告，被告给我出具了借条一张。双方约定月息5分，50000元的借款预扣了2500元利息，实际借款47500元；30000元的借款预扣了1500元利息，实际借款28500元。我主张利息按日万分之十计算。后经多次催要，被告至今未还。被告许虎未答辩亦未提交民事答辩状。原告为支持其主张，向法庭提交证据如下：借据原件两张，证明被告许虎的借款事实。经审理查明：2015年5月29日，被告许虎向原告孟庆伟借款30000元，双方约定月息5分，原告预扣利息1500元，实际借款28500元，被告给原告出具了30000元的借据一张，约定于2015年6月28日还款，逾期按每天万分之十计算。2015年5月31日，被告许虎向原告孟庆伟借款50000元，双方约定月息5分，原告预扣利息2500元，实际借款47500元，被告给原告出具了50000元的借据一张，约定于2015年7月1日还款，逾期按每天万分之十计算。后经多次催要，被告至今未还。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:9",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/8",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：李尚仁，男。被告：成传海，男。\n\n原告李尚仁向本院提出诉讼请求：1、判令被告偿还原告借款100，000元；2、判令被告支付借款之日起至借款还清之日止的借款约定利息；3、判令被告承担本案的诉讼费。事实和理由：被告于2015年12月18日找到原告担保人李尚龙说因晴天佳苑资金问题无法完工，求担保人帮忙，并以晴天佳苑住宿楼四楼右梯左室毛坯房一套给与借款抵押，在这种情况下，担保人只好在自己的兄弟李尚仁处借现金100，000元，分两次付给被告，由借款人成传海出具借条，并约定月息2.5％，周期限一年归还本息，如不能按期归还本息，则将房作抵偿。借款到期后，原告多次找被告要求被告还款，但被告总借口无钱偿还。现特诉至法院提出上述诉请。被告成传海未作答辩。本院经审理认定事实如下：2015年12月18日，被告成传海因做晴天佳苑工程需资金周转，约定在原告处借款100，000元，按月利率2.5％计息，周期一年，并以晴天佳苑四楼中梯左室房屋作抵押，如不能按期偿还，债权人有权将抵押房屋以作抵偿，并约定借款利息以借条为准，本借款分两次支付。2015年12月18日，原告按上述约定借给被告现金60，000元，此笔借款约定按月利率2.5％计息；2016年1月7日，原告又借给被告现金40，000元，此笔借款约定月利率2％计息。到期后，原告多次催讨此款，被告借故不还。原告遂于2017年7月28日诉至法院，提出上述诉请。\n'有关案件1'：原告：杨涛，男，1986年7月4日生，汉族，住吉林市龙潭区。委托诉讼代理人：聂威，吉林圣力律师事务所律师。被告：陈世恺，男，1983年2月16日生，满族，吉林石化聚乙烯厂工人，住吉林市昌邑区。\n\n杨涛向本院提出诉讼请求：1、陈世恺立即返还借款10万元整；2、诉讼费、保全费、律师费由陈世恺承担。事实和理由：杨涛和陈世恺经人介绍认识。2016年7月19日，陈世恺以急用钱为由向杨涛借款人民币10万元，并出具书面《借据》一张，《借据》约定借款期限从2016年7月19日至2016年8月7日，如不能按期限还款，发生纠纷时的法院诉讼费及律师费由陈世恺承担。借款到期后，虽经杨涛多次催促，陈世恺也未能按约定还款，因此起诉到法院。陈世恺辩称：我对欠款10万元数额有异议。我仅收到3.75万元的借款，有转帐记录为证，不存在10万元的欠款。本院经审理认定事实如下：2016年7月19日陈世恺和杨涛签订借据一份，借据载明：今向出借人杨涛借款人民币大写壹拾万元整：￥100000元整，利息按月息2.3％计算。还款日期为2016年8月7日。到期一次性结清。借款人如果不能按期归还款，违约金按500元／日支付给出借人。发生未按时还款情况时，出借人有权要求借款人立即提前偿还部分或全部借款，发生纠纷时的法院诉讼费及律师代理费均由借款人承担。双方均在该借据上签字按捺手印，并标注身份证号和联系电话。当日陈世恺还为杨涛出具借款现金收据，载明2016年7月19日收到出借人杨涛提供的借款壹拾万元整，月利率2.3％。杨涛当庭确认交付给陈世恺现金90，000元，预先扣除了10，000元利息。\n'有关案件2'：原告：周忠唐，男，1978年5月14日出生，汉族，住汶上县。被告：于涛，男，1984年6月24日出生，汉族，原住济宁市兖州区，现住兖州区。\n\n原告周忠唐诉称，2014年3月25日，被告以资金周转困难为由向原告借款25000元。原告将现金25000元交付被告后，被告给原告出具了一张借条，内容为：今借到周忠唐现金25000元整，用期10个月，月利率2.5％，到期保证归还，借款人：于涛。但被告至今分文未还，经原告多次催要，被告总以没钱偿还为由拒付。为维护原告合法权益，现诉讼请求判令被告立即偿还所欠借款本金25000元，并支付利息及逾期还款利息从2014年3月25日起至被告偿付之日止按年利率24％计算。被告于涛未作答辩。原告在庭审时向本院提交了被告给原告出具的借条一张，本院结合原告陈述认定事实如下：2014年3月25日，被告以资金周转困难为由向原告借款25000元。原告将现金25000元交付被告后，被告给原告出具了一张借条，借条正面内容为：今借到周忠唐现金25000元整，用期10个月，到期保证归还，用款期间利息2.5分，借款人：于涛。借条背面为被告的身份证复印件。被告在借条上签名捺印。被告逾期未有偿还原告借款本息，经原告多次催要未果。原告于2016年8月29日诉讼来院，要求判令被告偿还借款本金25000元并支付利息及逾期还款利息从2014年3月25日起至被告偿付之日止按年利率24％计算。本院依法向被告送达了民事诉状、应诉通知书、举证通知书及开庭传票，被告未有按传票传唤时间到庭参加诉讼。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Similar Case Retrieval:10",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Similar Case Retrieval/9",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "'原始案件'：原告：刘文龙，男，1992年1月14日出生，汉族，住永春县。被告：黄伟华（曾用名黄炜华），男，1985年2月28日出生，汉族，住永春县。被告：黄培雄，男，1986年2月18日出生，汉族，住永春县。\n\n原告刘文龙诉称，被告黄伟华于2012年8月26日向原告借款20000元，双方约定按月利率2％计算利息，并出具借条凭证一张交给原告收执。被告黄培雄为该笔借款提供担保。借款后，二被告缺乏还款诚意。为此，请求判令被告黄伟华偿还借款20000元及其自2012年8月26日起至还款之日止按月利率2％计算的利息，被告黄培雄对上述借款本息承担连带清偿责任。本案诉讼费由被告承担。被告黄伟华、黄培雄未作答辩及提供任何证据。经审理查明，2012年8月26日，被告黄伟华出具借条凭证一张交给原告收执，借条凭证载明：“兹有黄伟华向刘文龙借到现金人民币贰万元整，小写：20000借款人每月应月率2％付清利息。特立此据为证。借款人：黄伟华……担保人：黄培雄……2012年8月26日”。被告黄伟华在借条凭证的借款人处签名、捺印，被告黄培雄在借条凭证的担保人处签名、捺印。原告在庭审中称，被告黄伟华借款后仅按月利率2％支付借款利息至2012年9月26日，剩余本息未偿还，被告黄培雄未承担保证责任。以上事实有原告提供的由被告黄伟华、黄培雄分别签名并捺印的借条凭证原件一份及原告庭审陈述为证。本院认为，二被告既不到庭参加诉讼，又未在本院规定的举证期限内提出异议并举证，视为自愿放弃举证、质证权利。原告提供的证据能客观说明原、被告之间的债权、债务关系，可以作为本案定案的依据，本院依法予以认定。\n'有关案件1'：原告黄忠齐，男，汉族。被告曾晓兰，女，汉族。被告向南久，男，汉族。\n\n原告黄忠齐向本院提出诉讼请求：1、判决被告曾晓兰归还原告借款20000元及利息（从2016年3月10日起按照银行同期贷款利率的四倍计算至借款还清时止），并赔偿公告费损失133元。2、判决被告向南久对上述借款本息及实现债权的费用承担连带清偿责任。3、本案诉讼费由二被告承担。事实及理由：原告于2016年3月10日借给曾晓兰20000元，期限一年。该借款由向南久担保。借款到期后原告多次催收无果，现已失联。故向法院起诉。被告曾晓兰、向南久未到庭参加诉讼，亦未提交答辩意见和证据。经审理查明，原告于2016年3月10日借款给被告曾晓兰20000元，借款期限一年，该借款由被告向南久担保。被告曾晓兰出具了一份借条，该借条载明“今借到黄忠齐现金20000元，利息按银行同期贷款利率的四倍计算，借款期限一年，该借款由向南久提供连带责任担保，保证的范围：借款本金和利息以及实现债权的相关费用”。被告曾晓兰在借款人一栏处签了名字，被告向南久在担保人处签了名字。借款到期后，被告曾晓兰一直没有偿还原告借款本息。原告多次向二被告催收借款本息，均未果。原告遂诉至法院，提出前述诉讼请求。本院于2016年5月27日向二被告公告送达了起诉状副本、应诉通知书、举证通知书、开庭传票等法律文书。以上事实，有原告身份证、二被告身份证、被告向原告出具的借条等有效证据及原告的当庭陈述在案为凭。\n'有关案件2'：原告：宋雪伟。委托代理人：郭宏良，桐庐县分水法律服务所法律服务工作者。被告：叶新华。\n\n原告宋雪伟起诉称：2015年2月15日，被告向原告借款20000元，出具借条一份，约定借款利率为银行同期贷款利率的四倍，并由杨力提供担保。嗣后，原告多次催讨无果。故请求法院判令：1、被告立即归还借款20000元并支付自2015年2月15日起至借款还清之日止按月利率2％计算的利息；2、本案代理费1500元由被告承担；3、杨力对上述债务承担连带清偿责任；4、本案的诉讼费由被告承担。庭审中，原告宋雪伟撤回对杨力的起诉，并将第一项诉讼请求变更为二被告归还原告借款20000元，支付自2015年2月15日起至借款还清之日止按月利率1.86％计算的利息。原告宋雪伟为支持其诉讼主张，在庭审中出示并陈述了下列证据材料：借条、代理费发票各一份，证明被告向原告借款20000元及原告为本案已支付代理费1500元的事实。被告叶新华未作答辩，也未提交证据材料。本院对各方当事人提交的证据认证如下：原告提供的证据，形式及来源合法，内容客观真实，可以证实原告的主张，本院依法予以确认。根据以上有效证据和当事人在庭审中的陈述，本院认定事实如下：2015年2月15日，被告向原告借款20000元，并出具借条一份，约定借款利率为银行同期贷款利率的四倍，如发生诉讼，原告为实现债权而支出的律师费用由被告承担。嗣后，被告未履行还款责任。另查明，原告宋雪伟为本案已支付代理费1500元。",
+        "needs": "指出哪一个有关案件与原始案件更相似。"
+      },
+      "candidate_packages": [
+        "legal-research"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "类案相似性判断；不是法规效力核验",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Similar Case Retrieval",
+      "scenario_tags": [
+        "Similar Case Retrieval",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:0",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/0",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "中介服务费用为10万，未收到对应学校通知书需退费",
+        "needs": "写一份自费出国留学中介服务合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:1",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "车价格为15万，过户手续费为7000元",
+        "needs": "写一份二手车买卖合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "房产价格为400万，土地使用权面积为78平方米",
+        "needs": "写一份商品房买卖合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:3",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/3",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "租赁价格为2000每月，土地使用权面积为78平方米",
+        "needs": "写一份商品房租赁合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "费用为两个大人，每人400元，线路为：上午：西湖沿线景点：断桥--白堤--孤山--西冷印社--曲院风荷--苏堤--花港观鱼--雷峰塔--三潭印月\n下午：河坊街\n晚上：西湖音乐喷泉",
+        "needs": "写一份国内旅游“一日游”合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "委托内容为从广东省深圳市龙岗区龙翔大道2001号送东西至广东省深圳宝安国际机场，价格为200元",
+        "needs": "写一份委托合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "赠与内容为现金10万",
+        "needs": "写一份赠与合同"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/7",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "房在深圳市龙哥区，价值200w，车是2020年购入的宝马320车牌号粤B123456，价值30w，存款位于中国银行账号为43201234567891",
+        "needs": "写一份遗嘱"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:8",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/8",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "我是女方，想要离婚，儿子张三跟自己，有一套120平房子归自己",
+        "needs": "写一份离婚起诉书"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Lawyer Document Generation:9",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Lawyer Document Generation/9",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "借款20万，利息1万",
+        "needs": "写一份借贷起诉书"
+      },
+      "candidate_packages": [
+        "legal-drafting"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "律师文书生成；需按具体主题再选领域包",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Lawyer Document Generation",
+      "scenario_tags": [
+        "Lawyer Document Generation",
+        "public_benchmark"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:2",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/1",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "长期面临丈夫家暴，没有录音等证据，手上有伤痕，结婚3年，没有报警过",
+        "needs": "我是家庭主妇希望离婚，希望得到建议。"
+      },
+      "candidate_packages": [
+        "family-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "家暴、离婚与证据",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:3",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/2",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "骑电动车和别人的电动车相撞了，当场没有报警，对方逆行，当场协商解决",
+        "needs": "想要确认对方能否事后说我肇事逃逸"
+      },
+      "candidate_packages": [
+        "civil-dispute-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "交通事故、逆行与事后逃逸担忧",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:4",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/3",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "父亲比爷爷奶奶去世的早，母亲健在，父亲没有兄弟姐妹",
+        "needs": "想要确认能否继承爷爷奶奶的房产"
+      },
+      "candidate_packages": [
+        "family-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "代位继承/转继承",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:5",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/4",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "借款100万，有欠条，自身确实没有偿还能力，未提起诉讼，单身",
+        "needs": "想知道应该如何处理和朋友的欠款"
+      },
+      "candidate_packages": [
+        "civil-dispute-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "民间借贷与无清偿能力",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:6",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/5",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "借款100万，有欠条，对方一直拖着，未提起诉讼，有房产",
+        "needs": "想知道如何向朋友讨要欠款。"
+      },
+      "candidate_packages": [
+        "civil-dispute-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "民间借贷催收",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    },
+    {
+      "schema_version": "external-candidate-v1",
+      "external_id": "UCL-Bench:Real Case Consulting:7",
+      "dataset": "ucl-bench",
+      "source_url": "https://github.com/wittenberg11/UCL-bench/tree/94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "raw_file": "dataset/legal_data_sample.json",
+      "raw_locator": "JSON pointer /Real Case Consulting/6",
+      "jurisdiction": "CN",
+      "language": "zh",
+      "modality": "single_turn_with_optional_user_simulator",
+      "candidate_visible": {
+        "information": "过道砌墙占位自用，是公摊区域，消防通道，未提起诉讼，物业不管",
+        "needs": "如何让邻居拆除过道砌墙。"
+      },
+      "candidate_packages": [
+        "civil-dispute-law",
+        "personal-dispute-consultation-team"
+      ],
+      "mapping_confidence": "high",
+      "mapping_basis": "共有区域占用、消防通道与相邻关系",
+      "task23_priority": true,
+      "adaptation_status": "requires_human_review",
+      "adaptation_reasons": [
+        "候选包归属需人工确认，不代表原 benchmark 的官方专家标签",
+        "评分点不是经现行法核验的法律标准答案；旧题尤其需要检查法条时效",
+        "公开数据可能已进入模型训练集，不能替代私有合成 holdout",
+        "执行前需转换为目标包输入，并明确附件、多轮用户模拟器和终止条件"
+      ],
+      "ucl_task": "Real Case Consulting",
+      "scenario_tags": [
+        "Real Case Consulting",
+        "public_benchmark",
+        "consultation"
+      ]
+    }
+  ]
+}

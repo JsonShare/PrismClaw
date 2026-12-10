@@ -1,0 +1,115 @@
+{
+  "schema_version": "external-source-manifest-v1",
+  "retrieved_on": "2026-12-10",
+  "sources": {
+    "dlawbench": {
+      "repo": "https://github.com/SKYLENAGE-AI/DLawBench",
+      "commit": "9f6325f29f07b296fac110a6e1880bdd5d9ca538",
+      "data_license": "CC-BY-4.0",
+      "code_license": "MIT",
+      "attribution": "DLawBench authors; data rewritten and anonymized from public court decisions.",
+      "files": {
+        "LICENSE": "0f394c4b286a3b69a8e6edc5d9fb42cf309c39ddd3316c5d694f13375d64db59",
+        "README.md": "2bc1c1b3085547fe94040e5f9b43e9d8cf27a7e583edffb4e5cd42741629b610",
+        "config/personas.json": "904a545a7e9b3453b28775178e7cdf71ef1280f103dc59c6181e28b6c46ec030",
+        "data/LICENSE": "52918658386f8194748b5b4dd6c1142329eb6a05166ab07910c3a6ceb452347c",
+        "data/case_backgrounds/cases_cn.jsonl": "11e16b7d0bf68f8ddab706cda2c5ecdcd4cb4e8937bb8ba1f9f5148626571528",
+        "data/case_backgrounds/cases_us.jsonl": "663a127777650659c5a3b9df3c13e652abb331f47b677ef7791cad250299767a",
+        "metadata/case_index.jsonl": "3c21282b1f839b4b6e60ce6baad64cc704f2b5b3c15d01c6bbcd74337db7541b",
+        "metadata/dataset_summary.json": "30541a9c743efc904f8fcbe65d11f50bcb97415c40b5685d91ab03b7d0dec00e",
+        "metadata/manifest.csv": "3fad92a6b75b0fcb117dc9e40dad5e4da958510b20dcaca7fb9451043a5046a0",
+        "schema/case.schema.json": "c66b2abc24ad856a6a753727b6106ae6f3f65adaaa4d0aa1e16517b163597ea3"
+      },
+      "normalization": "field selection, explicit candidate triage and stable IDs only; raw files unchanged"
+    },
+    "ucl-bench": {
+      "repo": "https://github.com/wittenberg11/UCL-bench",
+      "commit": "94cc0dd9b92e457ecebba65a2c84c48c96c6c25e",
+      "data_license": "MIT (repository LICENSE; no separate dataset license found)",
+      "code_license": "MIT",
+      "attribution": "UCL-Bench authors; underlying legal materials retain any third-party rights.",
+      "files": {
+        "LICENSE": "14f5399338525ad16f1e72136c35c38b15bfae06947362ef3457da083abe810d",
+        "README.md": "21cbf9d84c6330161efbb556df68e83cc988f52d1786fde80e2db8d49590fabb",
+        "dataset/legal_data_sample.json": "9bb46cbe54800ea5017645c0ff4f0175cde7678611403d1830a3ac5be70f3146"
+      },
+      "normalization": "field selection, explicit candidate triage and stable IDs only; raw files unchanged"
+    }
+  },
+  "statistics": {
+    "dlawbench_cn": {
+      "total": 30,
+      "mapped": 18,
+      "priority": 17,
+      "facts": 319,
+      "disputed_facts": 226,
+      "inquiry_rubrics": 202,
+      "memo_rubrics": 182
+    },
+    "ucl_bench": {
+      "total": 230,
+      "mapped": 120,
+      "priority": 54,
+      "task_counts": {
+        "Accusation Prediction": 10,
+        "Article Prediction": 10,
+        "Article Recitation": 10,
+        "Charge Prediction": 10,
+        "Compensation Calculation": 10,
+        "Cross-Examination Strategy Generation": 10,
+        "Dispute Focus Identification": 10,
+        "Judgment Document Generation": 10,
+        "Judgment Document Proofreading": 10,
+        "Judicial Examination Scoring": 10,
+        "Judicial Interpretation": 10,
+        "Judicial Summary": 10,
+        "Legal Case Analysis": 10,
+        "Legal Concept Understanding": 10,
+        "Legal Essay Writing": 10,
+        "Legal Issue Consultation": 10,
+        "Litigation Strategy Generation": 10,
+        "Prison Term Prediction": 10,
+        "Procuratorial Document Generation": 10,
+        "Public Opinion Summary": 10,
+        "Similar Case Retrieval": 10,
+        "Lawyer Document Generation": 10,
+        "Real Case Consulting": 10
+      }
+    },
+    "total_candidates": 260,
+    "total_priority": 71,
+    "mapped_candidates": 138,
+    "unmapped_candidates": 122,
+    "package_reference_counts": {
+      "civil-dispute-law": 13,
+      "commercial-dispute-team": 13,
+      "contract-law": 4,
+      "corporate-law": 4,
+      "employment-law": 6,
+      "family-law": 6,
+      "ip-law": 4,
+      "law-trainee": 10,
+      "legal-drafting": 20,
+      "legal-reasoning": 40,
+      "legal-research": 20,
+      "litigation-law": 30,
+      "personal-dispute-consultation-team": 8
+    }
+  },
+  "not_imported": {
+    "cuad": {
+      "repo": "https://github.com/TheAtticusProject/cuad",
+      "status": "download_incomplete_not_imported",
+      "artifact": null,
+      "reason": "Raw download repeatedly timed out; the partial ZIP was excluded from benchmarks/legal and all candidate counts. No CUAD cases are included.",
+      "next_step": "Download data.zip from official GitHub/Hugging Face with resume support, verify ZIP integrity, then extract selected contracts."
+    }
+  },
+  "usage_constraints": [
+    "Keep evaluator-only references out of expert prompts and tool-visible workspaces.",
+    "Preserve attribution and indicate modifications when redistributing adapted DLaw/UCL records.",
+    "Do not attempt to re-identify anonymized people or use the cases as legal advice.",
+    "Verify current statute validity and jurisdiction before treating rubrics as acceptance answers.",
+    "Check third-party rights for underlying judgments and any future CUAD/MAUD/ContractNLI imports separately."
+  ]
+}

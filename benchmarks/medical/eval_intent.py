@@ -1,15 +1,14 @@
-"""用 mirobody 的 intent 数据集评测 PrismClaw 医疗 Agent。
+"""用个人健康记录 intent 数据集评测 PrismClaw 医疗 Agent。
 
-数据集与评测框架在 benchmarks/medical/data/ 和 benchmarks/medical/framework/。
+数据集与评测框架位于 ``benchmarks/medical/data/`` 和
+``benchmarks/medical/framework/``。流程为读取 development.jsonl 中的可见证据包，
+通过产品对话接口获取回答，再调用评测框架的 review_messages 与 grade 完成
+模型评审和确定性校验。
 
-流程：读取 development.jsonl 中每条任务的可见证据包（answer_packet），
-作为用户消息发给 PrismClaw 的产品对话接口（/api/v1/chat/completions），
-再用 mirobody 自带的 review_messages 让另一个模型打分，最后用其 grade() 做确定性校验。
+    python benchmarks/medical/eval_intent.py --limit 4
+    python benchmarks/medical/eval_intent.py
 
-    python benchmarks/medical/eval_intent.py --limit 4      # 小样本试跑
-    python benchmarks/medical/eval_intent.py               # 全量 32 条
-
-结果写入 eval/mirobody-intent/<时间戳>/：answers.jsonl、score.jsonl、report.md。
+结果写入 eval/medical-intent/<时间戳>/：answers.jsonl、score.jsonl、report.md。
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ import httpx
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA = Path(__file__).resolve().parent / "data" / "intent" / "development.jsonl"
-DEFAULT_OUT = PROJECT_ROOT / "eval" / "mirobody-intent"
+DEFAULT_OUT = PROJECT_ROOT / "eval" / "medical-intent"
 SERVER_CONFIG = PROJECT_ROOT / "backend" / "configs" / "server.yaml"
 
 

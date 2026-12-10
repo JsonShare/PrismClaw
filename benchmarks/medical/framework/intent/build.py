@@ -535,7 +535,7 @@ def main() -> None:
                             capture_output=True, text=True, check=True).stdout.strip()
     manifest = {"suite_id": SUITE_ID, "seed": SEED, "as_of": AS_OF, "generator_commit": commit,
                 "split_policy": "seeded patient shuffle, 20/10, with one within-archetype swap to cover independent PRN plans",
-                "recipe": "python -m mirobody_gen build --seed 20261025 --people 30 --clinical --out <corpus>",
+                "recipe": "python -m <generator-module> build --seed 20261025 --people 30 --clinical --out <corpus>",
                 "source_sha256": {name: sha256(args.corpus / name) for name in [*corpus.sources, "generation.json"]},
                 "source_checks": {"selected_snapshots": verify_sources(dev + pairs + held, corpus),
                                   "clinical_expert_validation": "not_performed", "rendered_image_audit": "not_applicable_text_snapshots"},

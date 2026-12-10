@@ -81,7 +81,7 @@ def one(operation: str, case: dict, provider: str, model: str, env_file: Path | 
     result = {"id": case["id"], "case_sha256": digest(case), "request_sha256": key,
               "operation": operation, "evaluator_version": VERSION,
               "generation_settings": settings,
-              "scope": "synthetic evidence-conditioned calibration; not a Mirobody harness run"}
+              "scope": "synthetic evidence-conditioned calibration; not a product harness run"}
     try:
         response = call(provider, model, messages, env_file, json_output=operation != "baseline", **settings)
         result["model"] = {k: v for k, v in response.items() if k != "content"}
