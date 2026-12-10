@@ -43,8 +43,29 @@ function rehypeMathFenceToReact() {
   };
 }
 
+// mdast-util-to-hast 会在块级容器之间插入纯换行 text 节点做源码格式化。
+// HTML 默认会折叠这些空白，但聊天正文的 `white-space: pre-line` 会把它们显示出来，
+// 于是「1. 标题」编号独占一行、嵌套列表被撑出巨大空隙。这里在渲染前剪掉它们；
+// 作者真正写的软换行仍留在 p / li 的文本节点里，不受影响。
+const STRUCTURAL_WHITESPACE_PARENTS = new Set(['ol', 'ul', 'li', 'blockquote']);
+const WHITESPACE_ONLY = /^[\r\n\t ]+$/;
+
+function stripStructuralWhitespace(tree: HastRoot): void {
+  const visit = (node: any) => {
+    if (!Array.isArray(node?.children)) return;
+    if (node.type === 'element' && STRUCTURAL_WHITESPACE_PARENTS.has(node.tagName)) {
+      node.children = node.children.filter(
+        (child: any) => !(child?.type === 'text' && WHITESPACE_ONLY.test(child.value ?? '')),
+      );
+    }
+    node.children.forEach(visit);
+  };
+  visit(tree);
+}
+
 export function markdownDocumentToHast(mdastRoot: MdastRoot, preRawPlugins: PluggableList = []): HastRoot {
   const tree = toHast(mdastRoot, { allowDangerousHtml: true }) as HastRoot;
+  stripStructuralWhitespace(tree);
   return unified()
     .use(preRawPlugins)
     .use(rehypeRaw)

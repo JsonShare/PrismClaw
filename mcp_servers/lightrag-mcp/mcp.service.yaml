@@ -25,7 +25,7 @@ env:
   # V2 §5.1：上游 llm_timeout 240s，调用超时给到 180s
   LIGHTRAG_CALL_TIMEOUT_S: ${LIGHTRAG_CALL_TIMEOUT_S:-180}
   LIGHTRAG_READINESS_TIMEOUT_S: ${LIGHTRAG_READINESS_TIMEOUT_S:-5}
-  LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag}
+  LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag,192.168.1.113}
   # 工具开关的唯一入口：默认 10 个查询类；需要写工具时在 deploy/.env 里加名字重启。
   LIGHTRAG_ENABLED_TOOLS: ${LIGHTRAG_ENABLED_TOOLS:-query,query_data,get_documents_paginated,get_graph_labels,get_popular_labels,search_labels,check_entity_exists,get_pipeline_status,get_document_status_counts,get_health}
   LIGHTRAG_LOG_LEVEL: ${LIGHTRAG_MCP_LOG_LEVEL:-INFO}

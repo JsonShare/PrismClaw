@@ -415,11 +415,16 @@ async function buildStandaloneAnswerHtml(message: Message, questionText?: string
       `</div>` +
       `</body></html>`
 
-    // Word 不渲染 HTML 表单控件 <input checkbox>；替换为跨引擎 Unicode 字符
+    // Word 不渲染 HTML 表单控件 <input checkbox>；替换为跨引擎 Unicode 字符。
+    // 替换后原本作用于 input 的 margin-right 失效，补一个 NBSP 否则会和正文首字贴在一起。
     html = html.replace(
       /<input[^>]*type=["']?checkbox["']?[^>]*>/gi,
-      (m: string) => (m.includes('checked') ? '\u2611' : '\u2610'),
+      (m: string) => `${m.includes('checked') ? '\u2611' : '\u2610'}\u00A0`,
     )
+
+    // ⚠️/✍️ 等带 U+FE0F 变体选择符的表情，在 Word/部分阅读器里会把 FE0F
+    // 渲染成缺字方框并与后文重叠。导出是无损阅读用途，去掉这个不可见控制符。
+    html = html.replace(/\uFE0F/g, '')
 
     return html
 }

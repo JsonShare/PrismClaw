@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Search, ChevronLeft, ChevronRight, Check,
+  Search, ChevronLeft, ChevronRight,
   Store, Headphones, Award, FileText,
   PenLine, Clapperboard, Rocket, Presentation, CalendarRange, Wallet, Film,
   Plane, GraduationCap, BarChart3, ShoppingBag, ShieldCheck, Target, BookOpen, Bot,
@@ -704,9 +704,10 @@ export default function SkillsPanel() {
         key={pg.id}
         type="button"
         onClick={() => setDetailExpertId(pg.id)}
-        className="app-card group h-full w-full px-[16px] pt-[16px] pb-[18px] flex flex-col text-left rounded-[var(--radius-card)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
+        aria-label={`查看 ${pg.displayName} 详情`}
+        className="app-card group h-[180px] w-full shrink-0 px-[16px] pt-[16px] pb-[18px] flex flex-col text-left rounded-[var(--radius-card)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
       >
-        <span className="flex items-start gap-[10px] min-w-0">
+        <span className="flex shrink-0 items-start gap-[10px] min-w-0">
           <ExpertAvatar
             name={pg.id}
             Icon={Icon}
@@ -722,31 +723,30 @@ export default function SkillsPanel() {
               >
                 {pg.displayName}
               </span>
-              <span className="mt-[2px] block text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] truncate">
+              <span
+                className="mt-[2px] block text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] truncate"
+                title={pg.id}
+              >
                 @{pg.id}
               </span>
-            </span>
-            <span
-              className="shrink-0 mt-[2px] grid place-items-center w-5 h-5 text-[var(--c-text-secondary)]"
-              title="已安装"
-              aria-label="已安装"
-            >
-              <Check size={14} strokeWidth={2.4} />
             </span>
           </span>
         </span>
 
         <span
-          className="mt-[12px] text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-3"
+          className="mt-[12px] h-[42px] shrink-0 text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-2"
           title={pg.description}
         >
           {pg.description}
         </span>
 
-        <span className="mt-auto pt-[18px] flex flex-wrap items-center gap-y-1.5">
+        <span className="mt-auto flex h-[40px] shrink-0 items-center overflow-hidden whitespace-nowrap pt-[18px]">
           {pg.tags.length > 0 ? pg.tags.map((tag, i) => (
-            <span key={tag} className="inline-flex items-center">
-              <span className="px-[8px] h-[22px] inline-flex items-center rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]">
+            <span key={tag} className="inline-flex shrink-0 items-center">
+              <span
+                className="px-[8px] h-[22px] inline-flex shrink-0 items-center whitespace-nowrap rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]"
+                title={tag}
+              >
                 {tag}
               </span>
               {i < pg.tags.length - 1 ? (

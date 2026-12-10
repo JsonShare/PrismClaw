@@ -303,9 +303,15 @@ export function rehypeSemanticAlerts() {
           const paragraph = child.children?.find((item: any) => item?.type === 'element' && item.tagName === 'p');
           const text = paragraph?.children?.find((item: any) => item?.type === 'text');
           const matched = typeof text?.value === 'string' ? /^\s*\[!(\w+)\]\s*/.exec(text.value) : null;
-          const kind = matched ? ALERT_KINDS[matched[1].toLowerCase()] : undefined;
-          if (kind && matched) {
-            text.value = text.value.slice(matched[0].length);
+          let kind = matched ? ALERT_KINDS[matched[1].toLowerCase()] : undefined;
+          if (matched) text.value = text.value.slice(matched[0].length);
+          // LLM 常写「> ⚠️ **重要提示**：…」而不是 GitHub alert 语法。
+          // 本插件运行在 rehypeEmojiIcons 之前，⚠️ 仍是文本节点；识别后只标语义，
+          // 不吞掉 emoji——它是内容的一部分，要继续渲染成图标。
+          if (!kind && typeof text?.value === 'string' && /^\s*⚠\uFE0F?\s*/.test(text.value)) {
+            kind = 'warning';
+          }
+          if (kind) {
             child.properties = { ...(child.properties || {}), 'data-alert': kind };
           }
         }

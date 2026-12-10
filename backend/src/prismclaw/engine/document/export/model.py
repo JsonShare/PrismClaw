@@ -165,6 +165,20 @@ def _validate_text(value: str, field: str, *, allow_break: bool = True) -> None:
             raise UnsupportedContentError(f"{field} contains an XML-illegal character")
 
 
+def _normalize_export_text(value: str) -> str:
+    """导出文本归一化：换行统一，并去掉 Word 会渲染成缺字方框的 emoji 变体选择符。
+
+    U+FE0F（VARIATION SELECTOR-16）请求 emoji 呈现；部分 Word 字体只认基础字符，
+    把 VS16 当作独立字符显示为 tofu，紧贴在 ⚠ / ✍ 等符号后形成叠字。
+    """
+    return (
+        value.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\v", "\n")
+        .replace("\ufe0f", "")
+    )
+
+
 def _image_parts(node: JSONNode) -> tuple[InlinePart, ...]:
     alt = _attrs(node).get("alt", "图片")
     if alt is None:
@@ -176,7 +190,7 @@ def _image_parts(node: JSONNode) -> tuple[InlinePart, ...]:
     _validate_text(alt, "image alt")
     parts: list[InlinePart] = []
     text = f"[图片：{alt}]"
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n")
+    normalized = _normalize_export_text(text)
     for index, segment in enumerate(normalized.split("\n")):
         if index:
             parts.append(Break())
@@ -236,7 +250,7 @@ def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePar
         _validate_text(text, "text node")
         # 文本节点中的换行控制与 hardBreak 统一成独立 Break，避免编译器
         # 再解释 Run 内的换行，也避免任何 Markdown 解析。
-        normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n")
+        normalized = _normalize_export_text(text)
         for index, segment in enumerate(normalized.split("\n")):
             if index:
                 parts.append(Break())

@@ -1,7 +1,7 @@
 /**
  * 交接时带哪套专家 / 技能。
  *
- * 取值来自真实专家目录（`backend/.prismclaw/experts/`），
+ * 取值来自真实专家目录（`backend/.prismclaw/experts/translation-med`），
  * 不是交接契约里的占位名——占位名在目录里不存在，传给核心会变成
  * 「选了专家但目录里没有」。
  */

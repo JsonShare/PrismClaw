@@ -27,36 +27,69 @@ _HEADING_RE = re.compile(r"^(#{1,3})\s+(.*)$")
 _RULE_RE = re.compile(r"^-{3,}|\*{3,}|_{3,}$")
 _TABLE_SEP_RE = re.compile(r"^\|[\s:|-]+\|$")
 
+# raw HTML：Tiptap 白名单里没有任何 HTML 节点，标签本体绝不能进正文。
+# ``<br>`` 是唯一有意义的标签，转成硬换行哨兵，其余标签只剥壳留内文。
+_HARD_BREAK = "\x00"
+_BR_TAG_RE = re.compile(r"</?br\s*/?\s*>", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"<!--.*?-->|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
+
+
+def _strip_html_tags(text: str) -> tuple[str, bool]:
+    """返回 ``(去标签文本, 是否剥掉了非 br 标签)``。
+
+    ``<br>`` 不计入「有损」：它被无损翻译成 ``_HARD_BREAK``，由 ``_push_text``
+    在 inline 层还原成 ``hardBreak`` 节点。
+    """
+    if "<" not in text:
+        return text, False
+    replaced = _BR_TAG_RE.sub(_HARD_BREAK, text)
+    stripped = _HTML_TAG_RE.sub("", replaced)
+    return stripped, stripped != replaced
+
+
+def _push_text(
+    out: list[JSONNode], text: str, marks: list[dict] | None = None
+) -> None:
+    """把一段文本按硬换行哨兵切分写入 inline 节点序列。"""
+    for index, segment in enumerate(text.split(_HARD_BREAK)):
+        if index:
+            out.append({"type": "hardBreak"})
+        if not segment:
+            continue
+        node: JSONNode = {"type": "text", "text": segment}
+        if marks:
+            node["marks"] = [dict(mark) for mark in marks]
+        out.append(node)
+
 
 def _inline(text: str) -> list[JSONNode]:
     out: list[JSONNode] = []
     pos = 0
+
+    def styled(chunk: str, marks: list[dict]) -> None:
+        _push_text(out, _strip_html_tags(chunk)[0], marks)
+
     for m in _INLINE_RE.finditer(text):
         if m.start() > pos:
-            out.append({"type": "text", "text": text[pos : m.start()]})
+            _push_text(out, _strip_html_tags(text[pos : m.start()])[0])
         tok = m.group(0)
         if tok.startswith("**"):
-            out.append({"type": "text", "text": tok[2:-2], "marks": [{"type": "bold"}]})
+            styled(tok[2:-2], [{"type": "bold"}])
         elif tok.startswith("`"):
-            out.append({"type": "text", "text": tok[1:-1], "marks": [{"type": "code"}]})
+            # 行内代码是字面量，标签照原样保留，不参与剥离。
+            _push_text(out, tok[1:-1], [{"type": "code"}])
         elif tok.startswith("~~"):
-            out.append({"type": "text", "text": tok[2:-2], "marks": [{"type": "strike"}]})
+            styled(tok[2:-2], [{"type": "strike"}])
         elif tok.startswith("=="):
-            out.append({"type": "text", "text": tok[2:-2], "marks": [{"type": "highlight"}]})
+            styled(tok[2:-2], [{"type": "highlight"}])
         elif tok.startswith("*"):
-            out.append({"type": "text", "text": tok[1:-1], "marks": [{"type": "italic"}]})
+            styled(tok[1:-1], [{"type": "italic"}])
         else:
             label, url = tok[1:].split("](", 1)
-            out.append(
-                {
-                    "type": "text",
-                    "text": label,
-                    "marks": [{"type": "link", "attrs": {"href": url[:-1]}}],
-                }
-            )
+            styled(label, [{"type": "link", "attrs": {"href": url[:-1]}}])
         pos = m.end()
     if pos < len(text):
-        out.append({"type": "text", "text": text[pos:]})
+        _push_text(out, _strip_html_tags(text[pos:])[0])
     return out or [{"type": "text", "text": ""}]
 
 
@@ -71,6 +104,9 @@ def _inline_to_md(nodes: list[JSONNode]) -> str:
     out: list[str] = []
     for node in nodes:
         if not isinstance(node, dict):
+            continue
+        if node.get("type") == "hardBreak":
+            out.append("\n")
             continue
         if node.get("type") != "text":
             out.append(_plain(node))
@@ -149,6 +185,9 @@ def markdown_to_nodes(md: str) -> tuple[JSONNode, list[str]]:
                 node["attrs"] = {"language": lang}
             blocks.append(node)
             continue
+        # 白名单外标签只剥壳留内文（有损，记进 degraded）；<br> 无损，不记。
+        if _HTML_TAG_RE.search(_BR_TAG_RE.sub("", s)):
+            degraded.append(s[:60])
         m = _HEADING_RE.match(s)
         if m:
             blocks.append(
@@ -260,8 +299,12 @@ def markdown_to_nodes(md: str) -> tuple[JSONNode, list[str]]:
             ]
             blocks.append({"type": "table", "content": trows})
             continue
-        if s.startswith("<") or s.startswith("!["):
+        if s.startswith("!["):
             degraded.append(s[:60])
+        elif not _strip_html_tags(s)[0].strip():
+            # 整行只有 HTML 标签（如孤立的 </div>、<!-- 注 -->）：剥完无正文，不留空段。
+            i += 1
+            continue
         blocks.append({"type": "paragraph", "content": _inline(s)})
         i += 1
     return ensure_node_ids({"type": "doc", "content": blocks}), degraded
@@ -328,12 +371,18 @@ def _node_to_md(node: JSONNode) -> str:
 
 
 def doc_to_markdown(content: JSONNode) -> str:
-    """只读派生：JSONContent → Markdown（I5，不回写 DocEvent）。"""
-    parts = [
-        _node_to_md(n)
-        for n in content.get("content") or []
-        if isinstance(n, dict)
-    ]
+    """只读派生：JSONContent → Markdown（I5，不回写 DocEvent）。
+
+    纯换行段落（``<br>`` 独占行留下的空行）渲染后只剩空白，直接丢弃：
+    保留它会在回写给 AI 的文稿上下文里堆出连续多个空行。
+    """
+    parts: list[str] = []
+    for node in content.get("content") or []:
+        if not isinstance(node, dict):
+            continue
+        rendered = _node_to_md(node).strip()
+        if rendered:
+            parts.append(rendered)
     return "\n\n".join(parts).strip() + "\n"
 
 

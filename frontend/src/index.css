@@ -184,8 +184,6 @@ code, pre {
   --md-table: calc(var(--fs-sm) * var(--chat-scale, 1));
   --md-table-head: calc(var(--fs-xs) * var(--chat-scale, 1));
   --md-code: calc(12.5px * var(--chat-scale, 1));
-  /* 阅读宽度跟随正文实际字号，而不是跟随根字号；52 个正文汉字约为一行。 */
-  --md-reading-width: calc(var(--md-body) * 52);
 
   font-family: var(--font-conversation, var(--font-sans));
   font-optical-sizing: auto;
@@ -218,11 +216,13 @@ code, pre {
 /* 标题与其正文贴紧，避免标题浮在真空里 */
 .markdown-message > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 10px; }
 
-/* 助手长文的阅读宽度：只收敛直接文本块，表格/代码/图片/富预览仍占满消息列。
-   不用 rem：阅读宽度必须随对话字号而不是根字号缩放。 */
-.assistant-markdown-body .markdown-message
-  > :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote):not(:has(img)) {
-  max-width: var(--md-reading-width);
+/* 正文块宽度跟随内容，不再用固定读宽。固定上限（原 52 汉字 ≈ 728px）会在
+   「整句比上限多几个字」时把末尾 2–3 个字挤成孤字行，看着像渲染错误。
+   现在：内容多宽就多宽，只有撞到消息列边缘才折行。
+   标题不参与收敛 —— h1 的底边线是整条消息列的收束线，必须满宽。 */
+.assistant-markdown-body .markdown-message > :is(p, ul, ol, blockquote) {
+  width: fit-content;
+  max-width: 100%;
 }
 
 /* ── 状态表情 → 软底线性图标（仅渲染层替换，消息原文不变）── */
@@ -1541,7 +1541,10 @@ button.app-card {
 .field-input::placeholder {
   color: var(--c-text-tertiary);
 }
-/* HITL 澄清输入框的占位提示：比输入文字（fs-sm）更轻一级，避免提示喧宾夺主 */
+/* HITL 澄清输入框：高度与 .btn-md（36px）对齐；占位提示比输入文字（fs-sm）更轻一级 */
+.clarify-input {
+  height: 36px;
+}
 .clarify-input::placeholder {
   font-size: var(--fs-xs);
 }

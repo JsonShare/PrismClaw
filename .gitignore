@@ -52,8 +52,6 @@ deploy/configs/*.yaml
 deploy/.env
 mcp_servers/web-search-mcp/.env
 
-.tmp/
-
 # 真实医疗报告与解析结果（含患者隐私，禁止提交）
 backend/tests/**/*.docx
 backend/tests/**/*.pdf
@@ -76,18 +74,15 @@ backend/src/subpackages/*/_manifest_generated.py
 backend/src/prismclaw_*/_manifest_generated.py
 scripts/compile/out/.domains.env
 
-
 # 本地调试产物
 .screenshots/
 frontend/test-results/
 *.log
 .bash_state
 .extracted/
-/.tmp-pytest/
 
 deploy/dist/
 
-.tmp-review-c1c3/
-.workbuddy/
-.trae/
-.trae-html-share-packages/
+.tmp*/
+.workbuddy*/
+.trae*/

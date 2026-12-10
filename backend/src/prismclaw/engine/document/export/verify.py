@@ -403,17 +403,30 @@ def _verify_paragraph(
     actual: dict[str, Any],
     expected: Paragraph,
     context: str,
+    *,
+    leading_spacer: bool = False,
 ) -> None:
     expected_values = _expected_paragraph(expected)
     actual_links = _normalize_links(actual["links"])
     expected_links = _normalize_links(expected_values["links"])
     actual_formats = _normalize_formats(actual["formats"])
     expected_formats = _normalize_formats(expected_values["formats"])
+    actual_values = dict(actual)
+    # 编译器在原生复选框后插入一个 NBSP 做视觉间隔；它不属于源文档正文。
+    # _normalize_formats 会把同格式的 NBSP 与首段合并，需同时从 formats 里剔除。
+    if leading_spacer:
+        actual_values["text"] = actual_values["text"].removeprefix("\u00A0")
+        if actual_formats and actual_formats[0][0].startswith("\u00A0"):
+            first_text, first_format = actual_formats[0]
+            remainder = first_text.removeprefix("\u00A0")
+            actual_formats = (
+                ([(remainder, first_format)] if remainder else []) + list(actual_formats[1:])
+            )
     for key in ("style", "text", "align"):
-        if actual[key] != expected_values[key]:
+        if actual_values[key] != expected_values[key]:
             raise VerificationError(
                 f"{context}: {key} mismatch: "
-                f"expected {expected_values[key]!r}, got {actual[key]!r}"
+                f"expected {expected_values[key]!r}, got {actual_values[key]!r}"
             )
     if actual_links != expected_links:
         raise VerificationError(
@@ -460,7 +473,10 @@ def _verify_list(
             paragraph = paragraphs[cursor]
             cursor += 1
             actual = _paragraph_content(paragraph, relationships, context)
-            _verify_paragraph(actual, content, context)
+            _verify_paragraph(
+                actual, content, context,
+                leading_spacer=bool(block.task and first_paragraph),
+            )
             num = _paragraph_numbering(paragraph)
             if block.task:
                 expected_checked = item.checked if first_paragraph else None

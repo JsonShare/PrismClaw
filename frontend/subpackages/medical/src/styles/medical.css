@@ -1,5 +1,17 @@
 /* ============================================================
-   medical 域 · 医学翻译与智能病历工作台共享样式
+   medical 域 · 医学翻译页样式
+   ------------------------------------------------------------
+   取值基准是**设计稿**，不是全局色板：
+
+     .trae/designs/medical-translate-ui.html
+
+   设计稿的数值逐条对齐法律域文书起草页（`legal.css`），因此本文件
+   与 `legal.css` 是同一套刻度：舞台 840 / 咨询框 140 / 附件卡 204×60 /
+   选择位 32 / 发送 36 圆形。原型没写成变量的，这里也不引入第二套令牌，
+   只用 --med-* 这一层把「亮色原值 / 暗色派生值」分开。
+
+   与文书起草的唯一有意偏离：正文 textarea 随内容自动增高到 220px
+   （文书起草是固定 67px + 内部滚动）。这是产品要求，不是遗漏。
    ============================================================ */
 
 .med-page {
@@ -291,6 +303,114 @@
   border-radius: 50%;
 }
 
+/* ── 选择位（.legal-chip：32 高 / #f5f7fa / radius8 / 14-20）── */
+
+.med-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.med-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--med-surface-2);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--med-text);
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+
+.med-chip:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-theme='dark'] .med-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.med-chip__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--med-accent);
+}
+
+.med-chip__text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.med-chip__caret {
+  flex: 0 0 auto;
+  color: var(--med-text-2);
+}
+
+/* ── 选择位浮层（radius12 / rgba(0,0,0,.1) 边）── */
+
+.med-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--med-line);
+  border-radius: 12px;
+  background: var(--med-surface);
+  box-shadow: 0 8px 20px rgba(141, 158, 184, 0.28);
+}
+
+[data-theme='dark'] .med-pop {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.med-pop__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--med-text);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.med-pop__item:hover {
+  background: var(--med-surface-2);
+}
+
+.med-pop__item.is-sel {
+  color: var(--med-accent-2);
+  font-weight: 500;
+}
+
+.med-pop__check {
+  visibility: hidden;
+}
+
+.med-pop__item.is-sel .med-pop__check {
+  visibility: visible;
+}
+
 /* ── 发送（.legal-send：36 圆形 / 未启用 rgba(0,0,0,.12) / 启用渐变）── */
 
 .med-send {
@@ -448,339 +568,7 @@
     line-height: 28px;
   }
 
-}
-
-/* ══ 智能病历 · 预填表单（整理要求）══════════════════════════
-   与 legal 合同审查的 cr-cfg 同构：标签在左、控件在右；窄屏时上下堆叠。 */
-
-.med-form {
-  margin-top: 24px;
-  padding: 16px 15px;
-  background: var(--med-surface);
-  border: 1px solid var(--med-line);
-  border-radius: 16px;
-  box-shadow: var(--med-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.med-form__head {
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--med-title);
-}
-
-.med-form__row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.med-form__row--col {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.med-form__label {
-  flex: 0 0 72px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--med-text-2);
-}
-
-.med-form__hint {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--med-text-4);
-}
-
-.med-form__row--col .med-form__hint {
-  margin-top: -2px;
-}
-
-/* 分段选择（对齐 legal cr-seg：胶囊底 + 选中白底描边） */
-
-.med-seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--med-surface-2);
-}
-
-.med-seg button {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--med-text-2);
-  cursor: pointer;
-  transition:
-    background-color 0.16s,
-    color 0.16s,
-    border-color 0.16s;
-}
-
-.med-seg button:hover {
-  color: var(--med-text);
-}
-
-.med-seg button.is-active {
-  background: var(--med-surface);
-  border-color: var(--med-accent-2);
-  color: var(--med-text);
-  font-weight: 500;
-}
-
-/* 资料类型多选 chips */
-
-.med-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.med-tag {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--med-line);
-  border-radius: 999px;
-  background: transparent;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--med-text-2);
-  cursor: pointer;
-  transition:
-    background-color 0.16s,
-    color 0.16s,
-    border-color 0.16s;
-}
-
-.med-tag:hover {
-  color: var(--med-text);
-  border-color: var(--med-accent-2);
-}
-
-.med-tag.is-active {
-  background: rgba(57, 106, 246, 0.1);
-  border-color: var(--med-accent-2);
-  color: var(--med-accent-2);
-}
-
-[data-theme='dark'] .med-tag.is-active {
-  background: rgba(91, 140, 255, 0.16);
-}
-
-/* 补充信息自由文本 */
-
-.med-form__extra {
-  width: 100%;
-  height: 40px;
-  min-height: 40px;
-  max-height: 120px;
-  padding: 8px 10px;
-  border: 1px solid var(--med-line);
-  border-radius: 8px;
-  outline: none;
-  resize: none;
-  overflow-y: auto;
-  background: var(--med-surface-2);
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--med-text);
-  caret-color: var(--med-accent);
-  transition: border-color 0.16s;
-}
-
-.med-form__extra:focus {
-  border-color: var(--med-accent-2);
-}
-
-.med-form__extra::placeholder {
-  color: var(--med-text-ph);
-}
-
-/* ══ 输入源双通道：文件 / 粘贴文本 tabs ═════════════════════ */
-
-.med-tabs {
-  display: flex;
-  gap: 2px;
-  margin-bottom: 4px;
-}
-
-.med-tabs button {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--med-text-2);
-  cursor: pointer;
-  transition:
-    background-color 0.16s,
-    color 0.16s;
-}
-
-.med-tabs button:hover {
-  color: var(--med-text);
-}
-
-.med-tabs button.is-active {
-  background: var(--med-surface-2);
-  color: var(--med-text);
-  font-weight: 500;
-}
-
-.med-drop-hint {
-  display: flex;
-  align-items: center;
-  min-height: 67px;
-  padding: 2px 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--med-text-ph);
-}
-
-/* ══ 提交记录（点击直达历史会话）══════════════════════════ */
-
-.med-history {
-  margin-top: 24px;
-}
-
-.med-history__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  color: var(--med-text-2);
-}
-
-.med-history__clear {
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--med-text-4);
-  cursor: pointer;
-  transition:
-    color 0.16s,
-    background-color 0.16s;
-}
-
-.med-history__clear:hover {
-  color: var(--med-text);
-  background: var(--med-surface-2);
-}
-
-.med-history__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.med-history__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  text-align: left;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.16s;
-}
-
-.med-history__row:hover {
-  background: var(--med-surface-2);
-}
-
-.med-history__mode {
-  flex: 0 0 auto;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(57, 106, 246, 0.1);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--med-accent-2);
-}
-
-[data-theme='dark'] .med-history__mode {
-  background: rgba(91, 140, 255, 0.16);
-}
-
-.med-history__name {
-  min-width: 0;
-  flex: 1;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--med-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.med-history__time {
-  flex: 0 0 auto;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--med-text-4);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 错误提示（warn 用既有 med-warn 底色；err 换危险色） */
-
-.med-hint.is-err {
-  background: rgba(226, 75, 74, 0.08);
-  border-color: rgba(226, 75, 74, 0.24);
-  color: #b4231f;
-}
-
-[data-theme='dark'] .med-hint.is-err {
-  background: rgba(226, 75, 74, 0.14);
-  border-color: rgba(226, 75, 74, 0.36);
-  color: #f09595;
-}
-
-@media (max-width: 719px) {
-  .med-form__row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
+  .med-chip {
+    max-width: 132px;
   }
-
-  .med-form__label {
-    flex: 0 0 auto;
-  }
-}
-
-/* 粘贴文本字数计数（对齐 legal 合同审查的计数位） */
-
-.med-sheet__count {
-  align-self: flex-end;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--med-text-4);
-  font-variant-numeric: tabular-nums;
 }

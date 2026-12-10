@@ -155,6 +155,9 @@ export function useChatScrollController(
 
   /** bottom 模式对齐底部；refineScrollToEnd 做虚拟器精修 */
   const scrollToEnd = useCallback(() => {
+    // 底部对齐只能在 bottom 模式生效。发问后若上一轮排队的对齐帧迟到，
+    // 它会把刚钉顶的问题重新拽到底部（表现为问题被顶出视口），必须早退。
+    if (modeRef.current !== 'bottom') return
     const el = scrollerRef.current
     if (!el) return
     markProgrammatic()
@@ -299,9 +302,13 @@ export function useChatScrollController(
     if (mode !== 'bottom' || !atBottom) return
     if (scrollFrameRef.current !== null) return
     scrollFrameRef.current = requestAnimationFrame(() => {
-      scrollFrameRef.current = null
       scrollToEnd()
-      requestAnimationFrame(() => scrollToEnd())
+      // 第二帧必须同样登记到 scrollFrameRef：发问时 pinNewQuestion 要能
+      // 连它一起取消，否则这次迟到的 scrollToEnd 会把新问题顶出视口。
+      scrollFrameRef.current = requestAnimationFrame(() => {
+        scrollFrameRef.current = null
+        scrollToEnd()
+      })
     })
     return () => {
       if (scrollFrameRef.current !== null) {

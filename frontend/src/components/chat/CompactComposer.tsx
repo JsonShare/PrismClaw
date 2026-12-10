@@ -8,7 +8,7 @@
  * 受控值由宿主持有（instruction / expertId / workspaceId），本组件只负责
  * 输入交互与目录/面板/语音状态；提交契约始终留在宿主。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Mic, Pause, Plus, LoaderCircle, X } from 'lucide-react'
 import RichInput from './RichInput'
 import type { RichInputHandle } from './RichInput'
@@ -44,6 +44,11 @@ export interface CompactComposerProps {
   onWorkspaceChange: (workspaceId: string) => void
   workspaces: Workspace[]
   token: string | null
+  /**
+   * 浮层边界：定时任务弹窗把面板 portal 到 body，弹窗自身的 overflow-hidden 管不到。
+   * 宿主传入弹窗容器，锚点计算时把二级面板限高在弹窗内，避免它向上「跑飞」。
+   */
+  floatingBoundaryRef?: RefObject<HTMLElement | null>
 }
 
 export default function CompactComposer({
@@ -55,6 +60,7 @@ export default function CompactComposer({
   onWorkspaceChange,
   workspaces,
   token,
+  floatingBoundaryRef,
 }: CompactComposerProps) {
   const editorRef = useRef<RichInputHandle>(null)
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
@@ -86,8 +92,16 @@ export default function CompactComposer({
       toRight + SUB_PANEL_WIDTH <= window.innerWidth - VIEWPORT_EDGE
         ? toRight
         : Math.max(VIEWPORT_EDGE, menuLeft - SUB_PANEL_WIDTH - POPOVER_GAP)
-    setSubStyle({ left: subLeft, top: 'auto', bottom })
-  }, [])
+    // 面板底边贴卡片上沿；高度若有 26rem 而锚点又低（弹窗里的输入卡），
+    // 它会一路长到弹窗/视口之外。限制到「边界顶部 + 留白」为止，列表自身滚动。
+    const boundaryTop = floatingBoundaryRef?.current?.getBoundingClientRect().top
+    const topLimit = Math.max(
+      VIEWPORT_EDGE,
+      (boundaryTop ?? VIEWPORT_EDGE) + VIEWPORT_EDGE,
+    )
+    const maxSubHeight = Math.max(160, cardTop - POPOVER_GAP - topLimit)
+    setSubStyle({ left: subLeft, top: 'auto', bottom, maxHeight: maxSubHeight })
+  }, [floatingBoundaryRef])
   const { show: showTip, hide: hideTip, render: tipEl } = useItemTooltip()
 
   const { experts, loading: expertsLoading } = useExpertCatalog(true, token)

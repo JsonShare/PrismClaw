@@ -183,6 +183,12 @@ def _write_list_item(
                     "checked": str(item.checked).lower(),
                 },
             })
+            # 复选框 SDT 后补一个不换行空格：浏览器端靠 input 的 margin-right 留白，
+            # 原生 DOCX 没有这段样式，不放分隔符会和正文首字（如「1.」）贴在一起。
+            commands.append({
+                "command": "add", "parent": path, "type": "run",
+                "props": {"text": "\u00A0"},
+            })
         if not block.task and first_paragraph:
             # 编号只属于列表项首段；后续段落与首段共享缩进但不重复显示编号。
             props = _paragraph_props(content, th, in_list=True)

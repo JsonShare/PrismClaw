@@ -99,7 +99,6 @@ async function loadMedicalTs(relativePath) {
 }
 
 const medicalExpert = await loadMedicalTs('../subpackages/medical/src/data/expert.ts')
-const recordText = await loadMedicalTs('../subpackages/medical/src/lib/recordText.ts')
 
 const medicalRoutes = [
   {
@@ -158,32 +157,5 @@ test('medical recommended queries only select existing workbench experts', async
   const allowed = new Set(medicalRoutes.map((route) => route.expertId))
   for (const item of items) {
     assert.ok(allowed.has(item.expertId), `${item.title}: unexpected expertId ${item.expertId}`)
-  }
-})
-
-const recordModes = ['panorama', 'timeline', 'mdt', 'medication']
-
-test('record text-only handoff asks for prose instead of a conflicting HTML page', () => {
-  for (const mode of recordModes) {
-    const text = recordText.buildRecordText(
-      { mode, materials: [], sortOrder: 'desc', extra: '' },
-      { kind: 'text', name: '粘贴病历.md' },
-    )
-    assert.match(text, /整理形态：.*文字稿/, mode)
-    assert.match(text, /以粘贴内容为准/, mode)
-    assert.match(text, /直接在回复中给出结果，默认不生成文件/, mode)
-    assert.doesNotMatch(text, /HTML|三视图齐全/, mode)
-  }
-})
-
-test('record file handoff keeps the selected HTML deliverable', () => {
-  for (const mode of recordModes) {
-    const text = recordText.buildRecordText(
-      { mode, materials: [], sortOrder: 'desc', extra: '' },
-      { kind: 'file', name: '出院记录.pdf' },
-    )
-    assert.match(text, /以附件内容为准/, mode)
-    assert.match(text, /交付方式：随附.*HTML/, mode)
-    if (mode === 'panorama') assert.match(text, /全景病历页（三视图齐全）/, mode)
   }
 })

@@ -159,8 +159,8 @@ export default function ClarifyCard({ flow }: { flow: ClarifyFlow }) {
           {/* 自由文本输入（备选） */}
           <input
             type="text"
-            placeholder={q?.multiSelect ? '或直接输入其他答案…' : '或选择 "其他" 并输入…'}
-            className="field-input clarify-input flex-1 min-w-0 h-9 px-3"
+            placeholder="以上都不符合，可输入文本..."
+            className="field-input clarify-input flex-1 min-w-0 px-3"
             style={{ fontSize: 'var(--fs-sm)' }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return

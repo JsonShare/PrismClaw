@@ -390,6 +390,8 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
   }, [fetchTasks, fetchRuns, toast])
 
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false)
+  /** ➕ 弹出的专家/技能面板 portal 到 body，传弹窗容器给浮层做限高边界。 */
+  const scheduleModalRef = useRef<HTMLDivElement>(null)
   const [scheduleEditingJobId, setScheduleEditingJobId] = useState<string | null>(null)
   const [scheduleDraftName, setScheduleDraftName] = useState('')
   const [scheduleDraftInstruction, setScheduleDraftInstruction] = useState('')
@@ -871,15 +873,15 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
 
               {newTaskMenuOpen ? (
                 <div className="absolute right-0 top-full mt-1.5 z-50">
-                  <div className="overlay-panel w-[184px] p-1.5 rounded-[var(--radius-card)] animate-in">
+                  <div className="overlay-panel w-[240px] p-2 rounded-[var(--radius-card)] animate-in">
                     <button
                       type="button"
                       onClick={() => void createViaConversation()}
-                      className="w-full h-9 flex items-center gap-2.5 px-2.5 rounded-[var(--radius-md)] text-left
-                       text-[length:var(--fs-sm)] font-medium text-[var(--c-text)]
+                      className="w-full h-11 flex items-center gap-3 px-3 rounded-[var(--radius-md)] text-left
+                       text-[length:var(--fs-md)] font-medium text-[var(--c-text)]
                        hover:bg-[var(--c-surface-3)] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <MessageSquare size={15} className="shrink-0 text-[var(--c-text-secondary)]" />
+                      <MessageSquare size={16} className="shrink-0 text-[var(--c-text-secondary)]" />
                       通过对话创建
                     </button>
                     <button
@@ -888,11 +890,11 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
                         setNewTaskMenuOpen(false)
                         openCreateModal()
                       }}
-                      className="w-full h-9 flex items-center gap-2.5 px-2.5 rounded-[var(--radius-md)] text-left
-                       text-[length:var(--fs-sm)] font-medium text-[var(--c-text)]
+                      className="w-full h-11 flex items-center gap-3 px-3 rounded-[var(--radius-md)] text-left
+                       text-[length:var(--fs-md)] font-medium text-[var(--c-text)]
                        hover:bg-[var(--c-surface-3)] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <SquarePen size={15} className="shrink-0 text-[var(--c-text-secondary)]" />
+                      <SquarePen size={16} className="shrink-0 text-[var(--c-text-secondary)]" />
                       自定义创建
                     </button>
                   </div>
@@ -1149,6 +1151,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
       {scheduleModalOpen && (
         <div className="overlay-scrim fixed inset-0 z-50 grid place-items-center px-4">
           <div
+            ref={scheduleModalRef}
             className="overlay-panel w-full max-w-[704px] rounded-[var(--radius-card)] overflow-hidden flex flex-col max-h-[min(720px,calc(100vh-64px))]"
             style={{
               background: 'var(--c-surface)',
@@ -1196,6 +1199,7 @@ export default function ScheduledTasksPage({ token, onSelectSession, onLogout }:
                   onInstructionChange={setScheduleDraftInstruction}
                   expertId={scheduleDraftExpertId}
                   onExpertChange={applyExpert}
+                  floatingBoundaryRef={scheduleModalRef}
                   workspaceId={scheduleDraftWorkspaceId}
                   onWorkspaceChange={setScheduleDraftWorkspaceId}
                   workspaces={workspaces}
