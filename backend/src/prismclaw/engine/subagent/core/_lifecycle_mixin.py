@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
@@ -358,6 +360,16 @@ class LifecycleMixin(_InstanceBase):
             if isinstance(accepted_submission, dict)
             else ""
         )
+        _record_child_tool_audit(
+            sub_ctx,
+            messages,
+            run_id=self._run_id,
+            agent_name=self._manifest.name,
+            submission_status=submission_status,
+            submission_required=bool(sub_ctx.handoff_submission_required),
+            attempt_count=1 if isinstance(submission_state.get("last_attempt"), dict) else 0,
+            final_text=final_text,
+        )
         tool_result = ToolResult(
             tool_call_id=call_id,
             content=[TextBlock(text=normalized_result_text)],
@@ -487,6 +499,59 @@ _TOOL_EVIDENCE_MAP: dict[str, tuple[str, str]] = {
     "web_fetch": ("web", "url"),  # legacy builtin (historical sessions)
     "bash": ("tool_output", "command"),
 }
+
+
+def _record_child_tool_audit(
+    sub_ctx: ToolContext,
+    messages: list[dict[str, Any]],
+    *,
+    run_id: str,
+    agent_name: str,
+    submission_status: str,
+    submission_required: bool,
+    attempt_count: int,
+    final_text: str,
+) -> None:
+    """把子代理的工具级事实落盘，供父级和验收复核成员是否真的提交过 handoff。
+
+    最终文本里可能出现模型自写的伪工具调用标记，只看文本无法区分「没有调用」
+    与「调用了但被拒」。这里只记录工具名与提交状态，不写参数正文。
+    """
+    try:
+        from prismclaw.infra.workspace_paths import session_dir_in
+
+        workspace = getattr(sub_ctx, "workspace_path", None)
+        session_id = getattr(sub_ctx, "session_id", None)
+        if workspace is None or not session_id:
+            return
+        names: list[str] = []
+        for message in messages:
+            for call in message.get("tool_calls") or []:
+                function = call.get("function") or {}
+                name = function.get("name")
+                if name:
+                    names.append(str(name))
+        payload = {
+            "run_id": run_id,
+            "agent_name": agent_name,
+            "session_id": session_id,
+            "tool_call_count": len(names),
+            "tool_calls": names,
+            "submit_handoff_called": "submit_handoff" in names,
+            "submit_handoff_in_text": "submit_handoff" in (final_text or ""),
+            "handoff_submission_required": submission_required,
+            "handoff_submission_status": submission_status,
+            "handoff_submission_attempts": attempt_count,
+        }
+        target = (
+            session_dir_in(Path(workspace), session_id) / "tool_results" / "tool_calls.json"
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:  # noqa: BLE001 - 审计写入失败不得影响成员结果
+        logger.warning("failed to persist child tool audit", exc_info=True)
 
 
 def _evidence_spec(tool_name: str) -> tuple[str, str] | None:

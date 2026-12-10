@@ -116,8 +116,12 @@ class SubmitHandoffTool:
 
     name = "submit_handoff"
     description = (
-        "提交本阶段结构化 handoff。完整矩阵、时间线、来源台账和报告必须先写入 "
-        "outbox，handoff 只保留下一阶段必需的小型结构、关键缺口和 artifact_refs。"
+        "提交本阶段结构化 handoff，这是唯一有效的交付方式。必须调用本工具："
+        "把 handoff 写进 outbox 的 JSON、Markdown 或最终文本都不算提交，父级只会看到 not_submitted。"
+        "先提交小型 handoff（下一阶段必需的结构、关键缺口和 artifact_refs），"
+        "再按剩余预算补写完整矩阵、时间线、来源台账或报告到 outbox；"
+        "不要先花完预算写长附件而导致提交失败。"
+        "仅当完整大件已真实落盘时才放入 artifact_refs，不得登记不存在的文件。"
         "提交成功后不得再调用工具或重复输出完整 JSON。"
     )
     parameters: dict[str, Any] = {

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from prismclaw.engine.subagent.tool import SubAgentTool
+from prismclaw.engine.subagent.core._loop_mixin import LoopMixin
 from prismclaw.engine.toolkit.handoff_submission import SubmitHandoffTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.content.content_types import SubagentEnvelopeArtifact, TextBlock, ToolResult
@@ -670,3 +671,150 @@ async def test_lifecycle_preserves_non_success_legacy_handoff_without_accepting_
     assert item.handoff_validation["status"] == "valid"
     assert item.submission_status == "not_submitted"
     assert item.error == "delivery_incomplete"
+
+
+class _AuditTool:
+    """Minimal governance-compatible tool stand-in for surface settlement."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.description = f"stub {name}"
+        self.parameters = {"type": "object", "properties": {}}
+        self.side_effect = False
+        self.tool_class = "read"
+        self.effect_class = "local_mutation"
+        self.visibility_scope = "main_only"
+        self.read_only_allowed = True
+
+
+class _AuditRegistry:
+    def __init__(self, names: tuple[str, ...]) -> None:
+        self._tools = {name: _AuditTool(name) for name in names}
+
+    def get(self, name: str) -> _AuditTool | None:
+        return self._tools.get(name)
+
+    def names(self) -> set[str]:
+        return set(self._tools)
+
+    def list_for_llm(self, allowed_names=None) -> list[dict]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                },
+            }
+            for tool in self._tools.values()
+            if allowed_names is None or tool.name in allowed_names
+        ]
+
+    def list_tools(self, allowed_names=None, subagent_depth=0) -> list[_AuditTool]:
+        return list(self._tools.values())
+
+
+class _SurfaceHarness(LoopMixin):
+    def __init__(self, tools: _AuditRegistry, manifest) -> None:
+        self._tools = tools
+        self._manifest = manifest
+
+
+@pytest.mark.asyncio
+async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> None:
+    """真实团队成员开启 handoffSubmission 后，submit_handoff 必须可见且可调用。
+
+    r12 中成员全部 ``not_submitted``，而该状态只有 ``handoff_submission_required``
+    为真时才产生，因此这里把「manifest 开关 → 工具面放行」整条链路钉死，
+    避免以后退化时把原因误判成模型行为。
+    """
+    from prismclaw.assembly.experts.agent_manifest_loader import (
+        DefaultExpertAgentLoader,
+    )
+    from prismclaw.engine.experts.loading._declarative_load import (
+        _load_declarative_expert,
+    )
+    from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+    from prismclaw.engine.subagent.definition.manifest import AgentManifest
+
+    package_root = (
+        Path(__file__).parents[3] / ".prismclaw/experts/legal-team"
+    ).resolve()
+    package, errors = await _load_declarative_expert(
+        ExpertID(name=package_root.name, source=EXPERT_SOURCE),
+        package_root,
+        enabled=True,
+        agent_loader=DefaultExpertAgentLoader(),
+        data_base_dir=None,
+        dialect="zh",
+    )
+    assert package is not None
+    assert errors == []
+    agents = {agent.name: agent for agent in package.agents}
+    member = agents["contract-counsel"]
+    lead = agents["legal-team-lead"]
+    assert isinstance(member, AgentManifest) and member.handoff_submission_enabled is True
+    assert isinstance(lead, AgentManifest) and lead.handoff_submission_enabled is False
+
+    tools = _AuditRegistry(("read", "submit_handoff"))
+    for manifest, expected in ((member, True), (lead, False)):
+        sub_ctx = ToolContext(
+            workspace_id="w1",
+            workspace_path=package_root,
+            session_id="parent#sub:child",
+            session_scope=SimpleNamespace(
+                owner=package.name,
+                tool_owners=frozenset({package.name}),
+            ),
+        )
+        settled = _SurfaceHarness(tools, manifest)._settle_tool_surface(sub_ctx=sub_ctx)
+        assert ("submit_handoff" in settled.visible_tool_names) is expected
+        assert ("submit_handoff" in settled.callable_tool_names) is expected
+        assert sub_ctx.handoff_submission_required is expected
+
+
+def test_child_tool_audit_records_missing_submission(tmp_path: Path) -> None:
+    """成员没调用 submit_handoff 时，审计文件必须如实记录，不能只留最终文本。"""
+    from prismclaw.engine.subagent.core._lifecycle_mixin import _record_child_tool_audit
+    from prismclaw.infra.workspace_paths import session_dir_in
+
+    sub_ctx = ToolContext(
+        workspace_id="w1",
+        workspace_path=tmp_path,
+        session_id="subagent:parent:ag:1:s:2",
+    )
+    messages = [
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "tc1",
+                    "type": "function",
+                    "function": {"name": "read", "arguments": "{}"},
+                }
+            ],
+        }
+    ]
+    _record_child_tool_audit(
+        sub_ctx,
+        messages,
+        run_id="run:child",
+        agent_name="contract-counsel",
+        submission_status="not_submitted",
+        submission_required=True,
+        attempt_count=0,
+        final_text="我将调用 <function=submit_handoff> 提交",
+    )
+
+    path = (
+        session_dir_in(tmp_path, "subagent:parent:ag:1:s:2")
+        / "tool_results"
+        / "tool_calls.json"
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["tool_calls"] == ["read"]
+    assert payload["submit_handoff_called"] is False
+    assert payload["submit_handoff_in_text"] is True
+    assert payload["handoff_submission_status"] == "not_submitted"
+    assert payload["handoff_submission_attempts"] == 0
