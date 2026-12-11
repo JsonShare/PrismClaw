@@ -506,14 +506,26 @@ async def evaluate_no_tool_governance(
             and terminal_review_record is not None
             else None
         )
+        # 交付验收失败时，终态错误必须陈述机械缺口，不能复用模型最终答复。
+        # 模型可能在工具全部失败后仍写出“已生成交付物”；把 response.text
+        # 放进 delivery_missing 的 message 会让错误事件本身替模型背书。
+        delivery_failure_message = None
+        if decision.code == TerminalReason.BLOCKED_NO_PROGRESS:
+            if terminal_review_record is not None:
+                delivery_failure_message = terminal_review_record.reason
+            elif review is not None:
+                gaps = review.describe()
+                delivery_failure_message = (
+                    "交付物未通过验收：" + "；".join(gaps)
+                    if gaps
+                    else "交付物未通过验收，且修复额度已用尽，任务终止。"
+                )
+            else:
+                delivery_failure_message = "交付物未通过验收，且修复额度已用尽，任务终止。"
         return NoToolGovernanceResult(
             decision=decision,
             terminal_code=decision.code,
-            terminal_message=(
-                response.text
-                if decision.code == TerminalReason.BLOCKED_NO_PROGRESS and response.text
-                else delivery_review.reason if delivery_review is not None else None
-            ),
+            terminal_message=delivery_failure_message,
             review_decision_id=delivery_review.decision_id if delivery_review else None,
         )
 

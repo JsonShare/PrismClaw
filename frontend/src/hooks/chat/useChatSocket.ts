@@ -508,20 +508,49 @@ export function useChatSocket(
       case 'error': {
         if (convId) {
           const decisionId = msg.data.review_decision_id
-          const latestUser = [...(chat.convStates[convId]?.messages ?? [])]
-            .reverse()
-            .find((m) => m.role === 'user')
-          const errMsg: Message = {
-            id: decisionId ? `delivery_error:${decisionId}` : `err_${Date.now()}`,
-            role: 'error',
-            content: msg.data.message || 'Internal error',
-            timestamp: Date.now(),
-            turnOrder: latestUser?.turnOrder,
-            metadata: decisionId
-              ? { deliveryError: { decisionId, message: msg.data.message || '' } }
-              : undefined,
+          const isDeliveryError = msg.data.code === 'delivery_missing' && !!decisionId
+          let attachedToAssistant = false
+          if (isDeliveryError) {
+            // 与历史回放一致：把验收失败挂到本轮 assistant，而不是新增一条
+            // 孤立 error。模型原文可能包含未真实落盘的“已生成”声明，必须在
+            // 同一条消息上明确标记未通过验收，不能让它继续以正常答复展示。
+            const conv = chat.convStates[convId]
+            const messages = conv?.messages ?? []
+            const latestUserIndex = messages.findLastIndex((m) => m.role === 'user')
+            const assistantIndex = messages.findLastIndex(
+              (m, index) => index > latestUserIndex && m.role === 'assistant',
+            )
+            const target = assistantIndex >= 0 ? messages[assistantIndex] : undefined
+            if (target) {
+              chat.upsertMessage(convId, {
+                ...target,
+                metadata: {
+                  ...target.metadata,
+                  deliveryError: {
+                    decisionId,
+                    message: msg.data.message || '交付物未通过验收',
+                  },
+                },
+              })
+              attachedToAssistant = true
+            }
           }
-          chat.upsertMessage(convId, errMsg)
+          if (!attachedToAssistant) {
+            const latestUser = [...(chat.convStates[convId]?.messages ?? [])]
+              .reverse()
+              .find((m) => m.role === 'user')
+            const errMsg: Message = {
+              id: decisionId ? `delivery_error:${decisionId}` : `err_${Date.now()}`,
+              role: 'error',
+              content: msg.data.message || 'Internal error',
+              timestamp: Date.now(),
+              turnOrder: latestUser?.turnOrder,
+              metadata: decisionId
+                ? { deliveryError: { decisionId, message: msg.data.message || '' } }
+                : undefined,
+            }
+            chat.upsertMessage(convId, errMsg)
+          }
           // 异常终止同样需要用户知晓；同一轮重复 error 不再重复推送。
           if (terminalNotificationRef.current.get(convId) !== 'error') {
             emitNotification({

@@ -24,6 +24,7 @@ from prismclaw.engine.toolkit.file.workspace import (
 )
 from prismclaw.engine.toolkit.office.review_delivery import (
     DeliveryRequest,
+    FindingsValidationError,
     deliver,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import (
@@ -149,14 +150,78 @@ class SubmitReviewFindingsTool:
             },
             "findings": {
                 "type": "array",
-                "items": {"type": "object"},
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "本轮唯一的 finding 编号，例如 f001；不得使用 __ 前缀。",
+                        },
+                        "severity": {"type": "string", "enum": ["high", "medium", "low"]},
+                        "clause": {"type": "string", "description": "条款编号或位置说明。"},
+                        "anchor": {
+                            "type": "object",
+                            "properties": {
+                                "quote": {
+                                    "type": "string",
+                                    "description": "原件中逐字存在、用于唯一定位的原文片段。",
+                                }
+                            },
+                            "required": ["quote"],
+                        },
+                        "issue": {"type": "string", "description": "风险或问题说明。"},
+                        "basis": {"type": "string", "description": "依据及待核验限制。"},
+                        "action": {
+                            "type": "string",
+                            "enum": ["replace", "delete", "insert", "comment"],
+                        },
+                        "original_text": {
+                            "type": "string",
+                            "description": (
+                                "要编辑的原文子串。replace/delete 可省略并默认等于 anchor.quote；"
+                                "insert 必填；comment 必须为空字符串。"
+                            ),
+                        },
+                        "recommended_text": {
+                            "type": "string",
+                            "description": (
+                                "替换或插入的新文本。replace/insert 必填；"
+                                "delete/comment 必须为空字符串。"
+                            ),
+                        },
+                        "comment": {
+                            "type": "string",
+                            "description": "批注或修改理由；action=comment 时必填。",
+                        },
+                        "verified": {"type": "boolean"},
+                        "verification_note": {
+                            "type": "string",
+                            "description": "未核验时必须说明待核验事项；已核验时可留空。",
+                        },
+                    },
+                    "required": [
+                        "id",
+                        "severity",
+                        "clause",
+                        "anchor",
+                        "issue",
+                        "basis",
+                        "action",
+                        "recommended_text",
+                        "comment",
+                        "verified",
+                        "verification_note",
+                    ],
+                },
                 "description": (
-                    "审查结论数组。每条含 id / severity / clause / anchor.quote / issue / "
-                    "basis / action / original_text / recommended_text / comment / verified / "
-                    "verification_note；action 为 replace|delete|insert|comment。"
-                    "insert 固定在 original_text 之前插入，不支持 after；"
+                    "审查结论数组。action 语义："
+                    "replace=用 recommended_text 替换 original_text；"
+                    "delete=删除 original_text，recommended_text 必须为空；"
+                    "insert=在 original_text 之前插入 recommended_text，两者均必填，不支持 after；"
+                    "comment=只写 comment，original_text 和 recommended_text 都必须为空，"
+                    "想替换原文时不要使用 comment。"
                     "replace/delete 的 original_text 可省略并默认等于 anchor.quote。"
-                    "各 action 的必填与留空规则由校验器在失败时返回。"
+                    "校验失败会一次列出本批全部问题，请按返回清单一次性修正。"
                 ),
             },
             "review": {
@@ -247,6 +312,14 @@ class SubmitReviewFindingsTool:
                     source_ref=source_identity["ref"],
                     source_path=source_identity["path"],
                 )
+            )
+        except FindingsValidationError as exc:
+            _cleanup_failed_job(job_dir, outbox_dir)
+            return error_result(
+                call_id,
+                f"submit_review_findings：findings 校验未通过（尚未生成交付物）。\n{exc}\n"
+                "请按上面的完整问题清单一次性修正整批 findings 后重新提交；"
+                "不要改用其它方式生成文件。",
             )
         except Exception as exc:
             _cleanup_failed_job(job_dir, outbox_dir)

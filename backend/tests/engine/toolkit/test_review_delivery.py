@@ -233,6 +233,41 @@ def test_validate_findings_derives_original_text_from_quote(action):
     assert loaded["findings"][0]["original_text"] == TEXT
 
 
+def test_validate_findings_reports_all_errors_in_one_batch():
+    """同一条 finding 的多个错误必须一次返回，不能逼模型逐字段重试。"""
+    item = finding(
+        action="comment",
+        severity="critical",
+        original_text="30 days",
+        recommended_text="14 days",
+    )
+    with pytest.raises(delivery.FindingsValidationError) as caught:
+        delivery.validate_findings(payload([item]))
+
+    message = str(caught.value)
+    assert "共 3 处问题" in message
+    assert "severity 必须是 high|medium|low" in message
+    assert "comment 动作的 original_text 必须留空" in message
+    assert "comment 动作的 recommended_text 必须留空" in message
+
+
+def test_submit_tool_schema_exposes_action_contract_and_enums():
+    """函数调用层必须直接约束枚举和 comment 语义，不能只靠散文或事后报错。"""
+    from prismclaw.engine.toolkit.office.submit_review_findings import (
+        SubmitReviewFindingsTool,
+    )
+
+    items = SubmitReviewFindingsTool.parameters["properties"]["findings"]["items"]
+    assert items["properties"]["severity"]["enum"] == ["high", "medium", "low"]
+    assert items["properties"]["action"]["enum"] == [
+        "replace", "delete", "insert", "comment",
+    ]
+    assert "original_text" not in items["required"]
+    assert "original_text 和 recommended_text 都必须为空" in (
+        SubmitReviewFindingsTool.parameters["properties"]["findings"]["description"]
+    )
+
+
 def test_invalid_original_text_is_item_skip_not_batch_error():
     valid = finding(id="F1")
     invalid = finding(id="F42", original_text="not in quote")

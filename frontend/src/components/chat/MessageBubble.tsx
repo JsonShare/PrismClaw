@@ -1073,6 +1073,9 @@ export default function MessageBubble({
                     >
                       <AlertCircle size={15} className="mt-0.5 shrink-0" />
                       <div className="min-w-0 flex-1 break-words leading-relaxed">
+                        <div className="mb-1 font-medium">
+                          本轮交付未通过完整验收；原始答复中的“已生成 / 已交付”表述不构成验收结论，请以实际文件和以下缺口为准。
+                        </div>
                         {message.metadata.deliveryError.message}
                       </div>
                       {onRetry ? (

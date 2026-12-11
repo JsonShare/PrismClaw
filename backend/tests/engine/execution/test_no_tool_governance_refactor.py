@@ -16,6 +16,7 @@ import logging
 from dataclasses import fields
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -407,6 +408,80 @@ async def test_governance_budget_hint_terminal_semantics(
     assert "tools_available=False" in caplog.text
     assert "finalization_hint=budget_exhausted" in caplog.text
     assert _SENTINEL not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_blocked_delivery_error_never_repeats_fabricated_success_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """交付门禁失败时，错误事件必须报真实缺口，而不是模型的“已生成”正文。"""
+    from prismclaw.engine.execution.control.completion import CompletionContract
+    from prismclaw.engine.execution.loop import tree_writer
+
+    monkeypatch.setattr(tree_writer, "_append", AsyncMock())
+    monkeypatch.setattr(governance_mod, "_persist_review_record", _stub_review_persistence)
+
+    state = RunState(session_id="s1")
+    machine = RunStateMachine(state)
+    kernel = _kernel(tmp_path)
+    kernel.state.contract = CompletionContract(
+        (Criterion("file_exists", "sessions/s1/outbox/report.md"),)
+    )
+
+    rt = LoopRuntime(
+        deps=SimpleNamespace(
+            config=SimpleNamespace(
+                retry=SimpleNamespace(reasoning_only_limit=2, empty_response_limit=1)
+            )
+        ),
+        request=SimpleNamespace(session_id="s1", task_id="t1", request_id="run-1"),
+        state_machine=machine,
+        tool_loop_state=ToolLoopState(),
+        run_state=state,
+        task_runtime=SimpleNamespace(task_id="t1"),
+        tree=_tree(),
+        evidence_ledger=[],
+        tool_ctx=SimpleNamespace(goal_block_intent=None, jobs={}),
+        hotpath=SimpleNamespace(observe=lambda *args, **kwargs: None),
+    )
+    rt.completion_state = kernel.state
+    prepared_turn = SimpleNamespace(
+        tools_for_llm=[],
+        query_loop_state=SimpleNamespace(
+            query_view=SimpleNamespace(source_messages=SimpleNamespace(messages=[]))
+        ),
+    )
+    response = SimpleNamespace(
+        text="已生成审查意见书：outbox/_audit_fake/审查意见书.md",
+        tool_calls=[],
+    )
+    kwargs = dict(
+        response=response,
+        event=LoopEvent(site="preflight", iteration=0, is_stop=True),
+        kernel=kernel,
+        response_policy=TaskResponsePolicy(
+            reasoning_retry_limit=2,
+            empty_retry_limit=1,
+            tool_markup_retry_limit=1,
+        ),
+        prepared_turn=prepared_turn,
+        total_input_tokens=0,
+        total_output_tokens=0,
+        total_cache_creation_tokens=0,
+        total_cache_read_tokens=0,
+    )
+
+    first = await evaluate_no_tool_governance(rt, **kwargs)
+    assert first.decision.code == "repair"
+    second = await evaluate_no_tool_governance(
+        rt, **{**kwargs, "event": LoopEvent(site="preflight", iteration=1, is_stop=True)}
+    )
+
+    assert second.decision.code == TerminalReason.BLOCKED_NO_PROGRESS
+    assert second.terminal_message is not None
+    assert "交付物未通过验收" in second.terminal_message
+    assert "report.md" in second.terminal_message
+    assert "已生成审查意见书" not in second.terminal_message
 
 
 @pytest.mark.asyncio

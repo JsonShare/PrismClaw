@@ -105,6 +105,14 @@ class FindingsError(ValueError):
     """findings 契约不满足，或原件无法用于落痕。"""
 
 
+class FindingsValidationError(FindingsError):
+    """调用方提交的 findings/source/review 入参不合法。
+
+    与原件损坏、格式不支持、落痕统计失败等交付阶段错误区分，避免把
+    后者误报成“findings 校验未通过”。
+    """
+
+
 @dataclass(frozen=True)
 class TextMap:
     """按 Unicode 字素建立 normalized 文本到原文区间的映射。
@@ -208,76 +216,123 @@ class DeliveryRequest:
 def validate_findings(payload: object) -> dict[str, Any]:
     """校验结构化 findings；``anchor`` 必须是含 ``quote`` 的对象。"""
     if not isinstance(payload, dict):
-        raise FindingsError("findings 顶层必须是对象")
+        raise FindingsValidationError("findings 顶层必须是对象")
     if payload.get("schema_version") != "2":
         version = payload.get("schema_version")
-        raise FindingsError(
+        raise FindingsValidationError(
             f"不支持的 findings schema_version={version!r}；当前仅接受 '2'，不兼容 v1。"
         )
     missing = _TOP_FIELDS - payload.keys()
     if missing:
-        raise FindingsError(f"findings 缺少顶层字段: {', '.join(sorted(missing))}")
+        raise FindingsValidationError(f"findings 缺少顶层字段: {', '.join(sorted(missing))}")
     unknown = payload.keys() - _TOP_FIELDS
     if unknown:
-        raise FindingsError(f"findings 含未知顶层字段: {', '.join(sorted(unknown))}")
+        raise FindingsValidationError(f"findings 含未知顶层字段: {', '.join(sorted(unknown))}")
     if not isinstance(payload["findings"], list):
-        raise FindingsError("findings 必须是数组")
+        raise FindingsValidationError("findings 必须是数组")
     if not isinstance(payload["source"], dict):
-        raise FindingsError("source 必须是对象")
+        raise FindingsValidationError("source 必须是对象")
     if not isinstance(payload["review"], dict) or not isinstance(payload["summary"], dict):
-        raise FindingsError("review/summary 必须是对象")
+        raise FindingsValidationError("review/summary 必须是对象")
 
+    # 一次收集整批 findings 的全部字段错误。此前遇到第一个错误就抛，
+    # 模型同一条 finding 的 severity/original_text/recommended_text 三处
+    # 违规要消耗三次工具往返；聚合后应一次返回、一次改完。
+    errors: list[str] = []
     seen: set[str] = set()
     for index, finding in enumerate(payload["findings"]):
         label = f"findings[{index}]"
         if not isinstance(finding, dict):
-            raise FindingsError(f"{label} 必须是对象")
+            errors.append(f"{label} 必须是对象")
+            continue
         finding_label = f"{label}(id={finding.get('id', '<missing>')!r})"
         finding.setdefault("original_text", "")
         missing = _FINDING_FIELDS - finding.keys()
         if missing:
-            raise FindingsError(f"{finding_label} 缺少字段: {', '.join(sorted(missing))}")
+            errors.append(f"{finding_label} 缺少字段: {', '.join(sorted(missing))}")
         for field in _TEXT_FIELDS:
+            if field not in finding:
+                continue
             if field == "original_text" and finding[field] is None:
                 finding[field] = ""
             if not isinstance(finding[field], str):
-                raise FindingsError(f"{finding_label}.{field} 必须是字符串")
-        if not finding["id"] or finding["id"] in seen:
-            raise FindingsError(f"{label}.id 为空或重复: {finding['id']!r}")
-        if str(finding["id"]).startswith("__"):
-            raise FindingsError(f"{label}.id 使用保留前缀 '__': {finding['id']!r}")
-        seen.add(finding["id"])
-        if finding["severity"] not in _SEVERITIES:
-            raise FindingsError(f"{finding_label}.severity 必须是 high|medium|low")
-        action = finding["action"]
-        rules = _ACTION_RULES.get(action)
-        if rules is None:
-            raise FindingsError(
-                f"{finding_label}.action 必须是 replace|delete|insert|comment"
-            )
-        if not isinstance(finding["verified"], bool):
-            raise FindingsError(f"{finding_label}.verified 必须是布尔值")
-        if not finding["verified"] and not finding["verification_note"]:
-            raise FindingsError(f"{finding_label} 未核验时必须提供 verification_note")
+                errors.append(f"{finding_label}.{field} 必须是字符串")
 
-        anchor = finding["anchor"]
-        if not isinstance(anchor, dict) or not isinstance(anchor.get("quote"), str):
-            raise FindingsError(f"{finding_label}.anchor 必须是含字符串 quote 的对象")
-        if not anchor["quote"].strip():
-            raise FindingsError(f"{finding_label}.anchor.quote 不能为空")
+        finding_id = finding.get("id")
+        if isinstance(finding_id, str):
+            if not finding_id:
+                errors.append(f"{label}.id 不能为空")
+            elif finding_id in seen:
+                errors.append(f"{label}.id 重复: {finding_id!r}")
+            elif finding_id.startswith("__"):
+                errors.append(f"{label}.id 使用保留前缀 '__': {finding_id!r}")
+            if finding_id:
+                seen.add(finding_id)
+
+        if "severity" in finding:
+            severity = finding["severity"]
+            if not isinstance(severity, str):
+                errors.append(f"{finding_label}.severity 必须是字符串")
+            elif severity not in _SEVERITIES:
+                errors.append(f"{finding_label}.severity 必须是 high|medium|low")
+
+        action = finding.get("action")
+        rules = None
+        if "action" in finding:
+            if not isinstance(action, str):
+                errors.append(f"{finding_label}.action 必须是字符串")
+            else:
+                rules = _ACTION_RULES.get(action)
+                if rules is None:
+                    errors.append(
+                        f"{finding_label}.action 必须是 replace|delete|insert|comment"
+                    )
+
+        if "verified" in finding:
+            if not isinstance(finding["verified"], bool):
+                errors.append(f"{finding_label}.verified 必须是布尔值")
+            elif finding["verified"] is False:
+                note = finding.get("verification_note")
+                if isinstance(note, str) and not note.strip():
+                    errors.append(
+                        f"{finding_label} 未核验时必须提供非空 verification_note"
+                    )
+
+        if "anchor" in finding:
+            anchor = finding["anchor"]
+            if not isinstance(anchor, dict) or not isinstance(anchor.get("quote"), str):
+                errors.append(f"{finding_label}.anchor 必须是含字符串 quote 的对象")
+            elif not anchor["quote"].strip():
+                errors.append(f"{finding_label}.anchor.quote 不能为空")
 
         # 按 action 语义校验编辑字段：必填项不可为空，留空项不可有值。
-        for field in rules["required_nonempty"]:
-            if not finding[field].strip():
-                raise FindingsError(f"{finding_label}.{action} 动作必须提供非空的 {field}")
-        for field in rules["must_be_empty"]:
-            if finding[field].strip():
-                raise FindingsError(f"{finding_label}.{action} 动作的 {field} 必须留空")
+        # 缺失/类型错误已在上面报告，这里只检查可安全读取的字符串。
+        if rules is not None:
+            for field in rules["required_nonempty"]:
+                value = finding.get(field)
+                if isinstance(value, str) and not value.strip():
+                    errors.append(
+                        f"{finding_label}.{action} 动作必须提供非空的 {field}"
+                    )
+            for field in rules["must_be_empty"]:
+                value = finding.get(field)
+                if isinstance(value, str) and value.strip():
+                    errors.append(
+                        f"{finding_label}.{action} 动作的 {field} 必须留空"
+                    )
 
+    if errors:
+        raise FindingsValidationError(
+            f"findings 校验失败，共 {len(errors)} 处问题；请一次性修正后重新提交，"
+            f"不要逐条重试：\n- " + "\n- ".join(errors)
+        )
+
+    for finding in payload["findings"]:
+        action = finding["action"]
         if action in {"replace", "delete"} and not finding["original_text"].strip():
             # 模型只需提供唯一锚点；默认编辑范围就是整个 quote，避免复制时
             # 多字、少字或改空白导致整批 findings 被拒。
-            finding["original_text"] = anchor["quote"].strip()
+            finding["original_text"] = finding["anchor"]["quote"].strip()
         # original_text 与 quote 不一致不再在写 job 前拒绝整批；由格式解析器
         # 把该条标为 invalid_original_text，其他合法意见仍能生成交付物。
     return payload
