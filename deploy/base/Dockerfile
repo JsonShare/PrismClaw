@@ -12,7 +12,8 @@
 #   所以运行时层必须显式钉到与替换前一致的版本。
 #
 # 构建参数：
-#   APT_MIRROR     把 Ubuntu 官方源主机替换为镜像站主机（默认清华）
+#   APT_MIRROR     把 Ubuntu 官方源主机替换为镜像站主机（默认阿里云；清华 ubuntu-ports
+#                  的 arm64 索引长期与 Release 不同步，会 Hash Sum mismatch 卡死构建）
 #   PYTHON_MIRROR  Python 源码包目录前缀（默认清华镜像；官方 ftp 慢 80 倍）
 #   NODE_REGISTRY  NodeSource 安装脚本地址（NodeSource 无国内镜像，只有官方）
 #   NGINX_REPO     nginx.org mainline apt 源（nginx.org 无国内镜像，只有官方）
@@ -23,9 +24,9 @@ FROM ubuntu:${UBUNTU_VERSION} AS base
 ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=
 RUN if [ -n "${APT_MIRROR}" ]; then \
-        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+        sed -i -E "s#^URIs: https?://[^/]+#URIs: ${APT_MIRROR}#" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
-    && apt-get update \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
     && rm -rf /var/lib/apt/lists/*
 
@@ -38,9 +39,9 @@ ARG APT_MIRROR=
 # --build-arg PYTHON_MIRROR=https://www.python.org/ftp/python 换回官方。
 ARG PYTHON_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/python
 RUN if [ -n "${APT_MIRROR}" ]; then \
-        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+        sed -i -E "s#^URIs: https?://[^/]+#URIs: ${APT_MIRROR}#" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
-    && apt-get update \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) \
     && apt-get install -y --no-install-recommends \
         build-essential wget \
         libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
@@ -77,7 +78,7 @@ RUN curl -fsSL https://nginx.org/keys/nginx_signing.key \
         | gpg --dearmor -o /usr/share/keyrings/nginx-archive-keyring.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] ${NGINX_REPO} noble nginx" \
         > /etc/apt/sources.list.d/nginx.list \
-    && apt-get update \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) \
     && apt-get install -y --no-install-recommends "nginx=${NGINX_VERSION}-1~noble" \
     && rm -rf /var/lib/apt/lists/* \
     && nginx -v

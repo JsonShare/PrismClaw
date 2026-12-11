@@ -31,12 +31,18 @@ def _bash_description() -> str:
         "  • Every call auto-runs this prefix before your command:\n"
         "      export PRISMCLAW_WORKSPACE=<workspace_root>\n"
         "      cd sessions/<session_id>/\n"
+        "      export PRISMCLAW_SESSION_DIR=$PWD\n"
         "      export PRISMCLAW_CONTEXT_BLOCKS_DIR=$PWD/context_blocks\n"
         "      export PRISMCLAW_REQUEST_ID=<current run/request id>\n"
         "      export PRISMCLAW_OUTBOX_DIR=$PWD/outbox\n"
         "      export PRISMCLAW_UPLOADS_DIR=$PWD/inbox\n"
         "      export OFFICECLI_RESIDENT_FLUSH=each\n"
         "  • So CWD is always the session root at call start.\n"
+        "  • `$PRISMCLAW_WORKSPACE` is the workspace root, NOT the session root. "
+        "After `cd \"$PRISMCLAW_WORKSPACE\"`, bare `tool_results/...` and "
+        "`outbox/...` no longer refer to this session. Use "
+        "`$PRISMCLAW_TOOL_RESULTS_DIR/...` / `$PRISMCLAW_OUTBOX_DIR/...`, "
+        "or cd back to the session directory.\n"
         "\n"
         "**Reading archived context blocks** — when a block-ref tag says\n"
         "`[完整内容已归档至：context_blocks/cb_xxx.txt]`, run:\n"
@@ -198,6 +204,9 @@ class BashTool:
             f'export PRISMCLAW_WORKSPACE="$PWD" && '
             f"export PRISMCLAW_REQUEST_ID={shell_quote(context.request_id or '')} && "
             f"{_cd_cmd}"
+            # 在 cd 到会话根之后导出，保证它与实际 CWD 一致；模型 cd 到
+            # workspace 根后仍可用它回到本会话，而不是重新拼接 session id。
+            f'export PRISMCLAW_SESSION_DIR="$PWD" && '
             f"mkdir -p {_mkdir_dirs} && "
             f"export PRISMCLAW_TMP_DIR={_tmp_dir} && "
             f"export PRISMCLAW_OUTBOX_DIR={_output_dir} && "

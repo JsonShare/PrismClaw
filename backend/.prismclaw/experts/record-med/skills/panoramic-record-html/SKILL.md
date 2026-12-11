@@ -25,7 +25,7 @@ metadata:
 
 ```bash
 python3 "<技能目录>/scripts/build_record_page.py" \
-  "$PRISMCLAW_OUTBOX_DIR/../tool_results/record-facts.json" \
+  "$PRISMCLAW_TOOL_RESULTS_DIR/record-facts.json" \
   "$PRISMCLAW_OUTBOX_DIR/全景病历-<患者代号或日期>.html"
 ```
 

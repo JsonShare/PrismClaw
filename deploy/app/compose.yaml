@@ -24,7 +24,7 @@ services:
         # 于是 PIP_INDEX_URL= 这一官方源逃生口永远不生效。
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         NPM_REGISTRY: ${NPM_REGISTRY-https://registry.npmmirror.com}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     # tag 由 deploy/scripts/lib/image-tag.sh 统一产生，说明见 deploy/web/compose.yaml 同名注释。
     image: "prismclaw/app:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
     # 只绑 127.0.0.1：对外入口只有宿主机 nginx（本地开发由 scripts/dev/static-server.mjs 模拟）

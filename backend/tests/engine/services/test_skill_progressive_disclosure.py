@@ -560,6 +560,20 @@ class TestWorkspaceSectionSessionOutbox:
         assert "检索报错" in section
         assert "不得说成文件不存在" in section
 
+    def test_bash_root_cd_does_not_change_session_dir_contract(self) -> None:
+        from prismclaw.engine.execution.request.system_prompt import workspace_section
+
+        inputs = _make_prompt_inputs()
+        inputs.workspace_path = "/tmp/ws"
+        section = workspace_section(inputs)
+        assert section is not None
+
+        assert "PRISMCLAW_TOOL_RESULTS_DIR" in section
+        assert "初始 CWD 是当前会话目录" in section
+        assert "`$PRISMCLAW_WORKSPACE` 是工作区根" in section
+        assert "不能继续写 `tool_results/...`" in section
+        assert "绝对变量" in section
+
     def test_no_session_id_no_outbox_line(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import workspace_section
 

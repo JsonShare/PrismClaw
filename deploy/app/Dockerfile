@@ -108,9 +108,9 @@ WORKDIR /app
 # fonts-noto-cjk：中文 PDF 缺字体时会输出方块字
 # 合成一层 apt，列表只清理一次。
 RUN if [ -n "${APT_MIRROR}" ]; then \
-        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+        sed -i -E "s#^URIs: https?://[^/]+#URIs: ${APT_MIRROR}#" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
-    && apt-get update && apt-get install -y --no-install-recommends \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) && apt-get install -y --no-install-recommends \
     tini curl bubblewrap \
     libicu74 \
     libreoffice-writer \

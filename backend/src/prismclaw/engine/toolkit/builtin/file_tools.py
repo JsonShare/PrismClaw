@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -24,9 +25,15 @@ from prismclaw.engine.toolkit.file.workspace import (
     canonicalize_fs_path,
     is_remote_url,
     resolve_capability_command,
+    to_tool_path,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
-from prismclaw.schema.content.content_types import FileChangeEntry, ToolResult, UiArtifact
+from prismclaw.schema.content.content_types import (
+    FileChangeEntry,
+    TextBlock,
+    ToolResult,
+    UiArtifact,
+)
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.env_types import FileResult
 
@@ -53,6 +60,70 @@ def _is_uncreated_session_dir(raw_path: str, session_dir: Path | None) -> bool:
     except (OSError, ValueError):
         return False
     return target.name in WorkspaceResolver._SESSION_PREFIXES
+
+
+def _strip_filename_spaces(name: str) -> str:
+    """仅用于识别模型抄写文件名时增删的空白，不做大小写或字符归一。"""
+    return re.sub(r"\s+", "", name)
+
+
+def _same_directory_whitespace_candidates(
+    full_path: Path,
+    *,
+    workspace_path: Path,
+    session_dir: Path | None,
+) -> list[str]:
+    """在原路径同目录内寻找仅空白不同的现有文件。
+
+    不递归、不跨目录，避免把另一份同名材料误认为本轮附件。返回可直接交给
+    read 的虚拟路径；多个候选交给模型选择，绝不猜测。
+    """
+    directory = full_path.parent
+    try:
+        wanted = _strip_filename_spaces(full_path.name)
+        candidates = [
+            entry
+            for entry in directory.iterdir()
+            if entry.is_file() and _strip_filename_spaces(entry.name) == wanted
+        ]
+    except OSError:
+        return []
+
+    paths: list[str] = []
+    for entry in candidates:
+        try:
+            resolved = entry.resolve()
+            resolved.relative_to(workspace_path.resolve())
+            tool_path = to_tool_path(resolved, workspace_path, session_dir)
+        except (OSError, ValueError):
+            continue
+        if tool_path is not None:
+            paths.append(tool_path)
+    return sorted(paths)
+
+
+def _with_path_correction_notice(
+    result: ToolResult,
+    *,
+    corrected_from: str | None,
+    actual_path: str,
+) -> ToolResult:
+    """让模型知道本次读取实际使用的路径，避免继续复用错误拼写。"""
+    if corrected_from is None:
+        return result
+    notice = TextBlock(
+        type="text",
+        text=(
+            f"\n[路径已自动纠正：{corrected_from!r} → {actual_path!r}。"
+            f"后续读取该文件或其续页时必须使用 {actual_path!r}，不要继续使用原路径。]"
+        ),
+    )
+    metadata = dict(result.metadata or {})
+    metadata["file_path"] = actual_path
+    metadata["corrected_from"] = corrected_from
+    return result.model_copy(
+        update={"content": [*result.content, notice], "metadata": metadata}
+    )
 
 
 def _project_path_suggestion(
@@ -295,6 +366,41 @@ class ReadTool:
                 full_path = _alt
                 raw_path = str(_alt)
 
+        corrected_from: str | None = None
+        if not full_path.exists():
+            session_dir = session_root(context)
+            candidates = _same_directory_whitespace_candidates(
+                full_path,
+                workspace_path=context.workspace_path,
+                session_dir=session_dir,
+            )
+            if len(candidates) == 1:
+                corrected_from = raw_path
+                raw_path = candidates[0]
+                full_path = self._resolver.resolve_within(
+                    context.workspace_path,
+                    raw_path,
+                    session_root=session_dir,
+                )
+            elif len(candidates) > 1:
+                return text_result(
+                    call_id,
+                    json.dumps(
+                        {
+                            "found": False,
+                            "path": raw_path,
+                            "suggested_paths": candidates,
+                            "message": (
+                                "未找到完全一致的路径；同一目录内有多个仅空白不同的文件，"
+                                "无法自动判断。请从 suggested_paths 中逐字选择正确路径"
+                                "重新读取，不要继续重复原路径：" + "、".join(candidates)
+                            ),
+                        },
+                        ensure_ascii=False,
+                    ),
+                    metadata={"found": False, "path": raw_path, "suggested_paths": candidates},
+                )
+
         if not full_path.exists():
             try:
                 full_path.stat()
@@ -338,12 +444,15 @@ class ReadTool:
         from prismclaw.engine.toolkit.file.read_image import IMAGE_EXTENSIONS, read_image_branch
 
         if ext in IMAGE_EXTENSIONS:
-            return await read_image_branch(
+            result = await read_image_branch(
                 call_id=call_id,
                 raw_path=raw_path,
                 question=args.get("question"),
                 context=context,
                 resolver=self._resolver,
+            )
+            return _with_path_correction_notice(
+                result, corrected_from=corrected_from, actual_path=raw_path
             )
 
         # Legacy binary .doc/.ppt have no pure-Python reader — fail with
@@ -364,7 +473,7 @@ class ReadTool:
         )
 
         if _fmt_for_path(raw_path) is not None:
-            return await read_document_branch(
+            result = await read_document_branch(
                 call_id=call_id,
                 raw_path=raw_path,
                 offset=args.get("offset"),
@@ -373,6 +482,9 @@ class ReadTool:
                 tier=args.get("tier"),
                 context=context,
                 resolver=self._resolver,
+            )
+            return _with_path_correction_notice(
+                result, corrected_from=corrected_from, actual_path=raw_path
             )
 
         # Read as text — always through context.runtime
@@ -448,7 +560,7 @@ class ReadTool:
                 "line_count": total_lines,
             }
 
-        return text_result(
+        result = text_result(
             call_id,
             window,
             metadata={
@@ -458,6 +570,9 @@ class ReadTool:
                 "read_epoch": read_epoch,
                 "truncated_lines": truncated_line_count,
             },
+        )
+        return _with_path_correction_notice(
+            result, corrected_from=corrected_from, actual_path=raw_path
         )
 
 
@@ -744,7 +859,6 @@ class EditTool:
 
             count = content.count(old_n)
             if count == 0:
-                import re
 
                 def normalize(s: str) -> str:
                     return re.sub(r"[ \t]+$", "", s.strip(), flags=re.MULTILINE)

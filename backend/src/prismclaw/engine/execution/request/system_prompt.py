@@ -499,11 +499,20 @@ def workspace_section(inputs: PromptInputs) -> str | None:
                 "",
                 "### bash 环境变量",
                 "",
-                "- `$PRISMCLAW_WORKSPACE`：工作区根"
-                "（bash 内可用的绝对路径变量，不暴露具体挂载点）。",
+                "- 每次 bash 的初始 CWD 是当前会话目录，因此 `tool_results/x`、"
+                "`outbox/x` 等相对路径默认指向本会话。",
+                "- `$PRISMCLAW_WORKSPACE` 是工作区根，不是当前会话目录。"
+                "执行 `cd \"$PRISMCLAW_WORKSPACE\"` 后，不能继续写 "
+                "`tool_results/...` 或 `outbox/...` 并期待它们仍指向本会话；"
+                "要么不要 cd，要么改用下列绝对变量。",
+                "- `$PRISMCLAW_SESSION_DIR`：当前会话目录的绝对路径。"
+                "如果已经 cd 到工作区根，可用 `cd \"$PRISMCLAW_SESSION_DIR\"` 回来。",
                 "- `$PRISMCLAW_OUTBOX_DIR`：当前会话交付物目录"
                 "（等价于 `outbox/` 前缀的物理落点）。",
-                "- `$PRISMCLAW_UPLOADS_DIR`：当前会话输入目录（等价于 `inbox/` 前缀的物理落点）。",
+                "- `$PRISMCLAW_TOOL_RESULTS_DIR`：当前会话中间产物目录"
+                "（等价于 `tool_results/` 前缀）；跨目录执行脚本时用它定位输入。",
+                "- `$PRISMCLAW_UPLOADS_DIR`：当前会话输入目录"
+                "（等价于 `inbox/` 前缀的物理落点）。",
             ]
         )
 

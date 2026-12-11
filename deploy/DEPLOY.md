@@ -331,7 +331,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
 
 | 环节 | 下载工具 | 默认源 | 状态 |
 |---|---|---|---|
-| Ubuntu apt（底座 / app / runtime / 3 个 MCP） | apt | `mirrors.tuna.tsinghua.edu.cn`（`APT_MIRROR`） | ✅ 清华 |
+| Ubuntu apt（底座 / app / runtime / 3 个 MCP） | apt | `mirrors.aliyun.com`（`APT_MIRROR`） | ✅ 阿里云（清华 `ubuntu-ports` 的 arm64 索引长期与 Release 不同步，实测连续两次 `Hash Sum mismatch` 让构建白等 9 分钟后失败，故 apt 改阿里云） |
 | Python 3.12.7 源码包（底座 python 层） | wget | `mirrors.tuna.tsinghua.edu.cn/python`（`PYTHON_MIRROR`） | ✅ 清华（官方 ftp 实测 13 KB/s，清华 1.1 MB/s） |
 | PyPI（app / runtime / MCP 的主依赖） | pip | `mirrors.tuna.tsinghua.edu.cn/pypi/web/simple`（`PIP_INDEX_URL`） | ✅ 清华 |
 | PyPI（MCP 的 uv 引导） | uv | 同 `PIP_INDEX_URL` / `UV_INDEX_URL` | ✅ 清华 |
@@ -1019,8 +1019,6 @@ warning 并跳过，专家仍可加载；`agents` 声明路径、lead / team mem
 声明并保留所有必需 agent 文件。Agent MD 的 `preload_skills` 若引用被裁掉的包内技能，加载器会 warning
 并从该 Agent 的预加载列表移除，不会改用基础技能或其他包同名技能。正在运行的会话/worker 还需通过
 运行时重建或滚动更新使用新注册表。
-
-**多副本 coordinated 发布的额外约束**：开启 `PRISMCLAW_MODULE_RELEASE_COORDINATED` 时，消费端会校验发布清单中的 shipped 包集合与本 worker 的 `package_roots` 完全一致，并逐包核对 manifest hash。因此资产集合增删后，必须由升级后的发布端生成与各 worker 实际资产一致的新文档，并滚动重建/更新包根集合；沿用旧清单时节点会保持未就绪并报 `RELEASE_PACKAGE_SET_MISMATCH` / `RELEASE_PACKAGE_MISSING`，不能把这理解为“删除已自动热生效”。该机制只协调版本与 hash，不传输包体，也不会替代上述镜像/同步后裁剪。
 
 > 历史注记：动态容器/沙箱模板体系（`engine/runtime/template.py`、`container_backend.py` 等）
 > 已被移除：生产部署走 compose 静态声明 `agent-standard` / `agent-restricted` 两个服务，

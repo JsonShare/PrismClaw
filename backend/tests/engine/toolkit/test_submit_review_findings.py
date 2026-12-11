@@ -208,6 +208,70 @@ async def test_submit_rejects_invalid_findings(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_submit_accepts_findings_as_json_string_without_double_encoding(tmp_path):
+    root = _write_source(tmp_path, "合同.docx", _docx_bytes())
+    context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
+
+    result = await SubmitReviewFindingsTool().execute(
+        {
+            "_call_id": "c-json-string",
+            "source_ref": "att_1",
+            "findings": json.dumps([_finding()], ensure_ascii=False),
+            "review": {},
+        },
+        context,
+    )
+
+    assert result.is_error is False, _result_text(result)
+    jobs = _outbox_jobs(root)
+    assert len(jobs) == 1
+    archived = next((root / "tool_results" / jobs[0].name).glob("findings.json"))
+    assert json.loads(archived.read_text(encoding="utf-8"))["findings"][0]["id"] == "F1"
+
+
+@pytest.mark.asyncio
+async def test_invalid_findings_string_reports_json_syntax_not_array_type(tmp_path):
+    _write_source(tmp_path, "合同.docx", _docx_bytes())
+    result = await SubmitReviewFindingsTool().execute(
+        {
+            "_call_id": "c-bad-json",
+            "source_ref": "att_1",
+            # 未转义的内层双引号，模拟截图中模型二次序列化失败的真实输入。
+            "findings": '[{"action": "comment", "issue": "对"配合"职责存在交叉"}]',
+            "review": {},
+        },
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
+    )
+
+    text = _result_text(result)
+    assert result.is_error is True
+    assert "JSON 字符串" in text
+    assert "不是合法 JSON" in text
+    assert "行 1" in text and "列" in text
+    assert "不要再次 json.dumps" in text
+
+
+@pytest.mark.asyncio
+async def test_comment_original_text_error_says_must_be_empty(tmp_path):
+    _write_source(tmp_path, "合同.docx", _docx_bytes())
+    invalid = _finding(
+        action="comment",
+        original_text=TEXT,
+        recommended_text="",
+        comment="建议明确付款节点",
+    )
+    result = await SubmitReviewFindingsTool().execute(
+        {"source_ref": "att_1", "findings": [invalid], "review": {}},
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
+    )
+
+    text = _result_text(result)
+    assert result.is_error is True
+    assert "comment 动作的 original_text 必须留空" in text
+    assert "不是 anchor.quote 的子串要求" in text
+
+
+@pytest.mark.asyncio
 async def test_submit_accepts_ref_in_inbox_refs(tmp_path):
     root = ensure_session_layout(tmp_path, "s1")
     refs_dir = root / "inbox" / ".refs"

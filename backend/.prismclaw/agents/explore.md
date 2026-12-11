@@ -21,7 +21,7 @@ timeout_seconds: 360.0
 ## 2. 位置与工具
 
 - 既有资料一律用 `project/<相对路径>` 访问；不带前缀的相对路径会落到本会话 `outbox/`，读不到原件。
-- `bash` 的当前目录是本会话目录，不是资料根目录：需要转换格式或复算时先 `cd "$PRISMCLAW_WORKSPACE"`。
+- `bash` 的初始目录是本会话目录，不是资料根目录；访问项目原件可 `cd "$PRISMCLAW_WORKSPACE/project"`。若 cd 到工作区根，本会话文件必须改用 `$PRISMCLAW_OUTBOX_DIR/`、`$PRISMCLAW_TOOL_RESULTS_DIR/` 等绝对变量，不能继续写裸相对路径。
 - 没有 `memory`、没有 `sub_agent`，不要尝试调用。
 
 ## 3. 执行流程

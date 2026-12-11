@@ -216,6 +216,76 @@ async def test_read_missing_file_is_normal_not_found(
 
 
 @pytest.mark.asyncio
+async def test_read_unique_whitespace_variant_docx_is_corrected(tmp_path, resolver):
+    from docx import Document
+
+    actual = (
+        tmp_path
+        / "sessions"
+        / "current"
+        / "inbox"
+        / "2025年10月22日 黄女士（袁）.docx"
+    )
+    doc = Document()
+    doc.add_paragraph("病历事实：患者已完成检查。")
+    doc.save(actual)
+
+    result = await file_tools.ReadTool(resolver).execute(
+        {
+            "file_path": "inbox/2025 年 10 月 22 日 黄女士（袁）.docx",
+            "_call_id": "r-whitespace-docx",
+        },
+        _context(tmp_path),
+    )
+
+    assert result.is_error is False
+    text = "".join(
+        block.text for block in result.content if isinstance(block, file_tools.TextBlock)
+    )
+    assert "病历事实：患者已完成检查。" in text
+    assert "路径已自动纠正" in text
+    assert "inbox/2025年10月22日 黄女士（袁）.docx" in text
+
+
+@pytest.mark.asyncio
+async def test_read_multiple_whitespace_variants_only_returns_candidates(
+    tmp_path: Path, resolver: WorkspaceResolver
+) -> None:
+    inbox = tmp_path / "sessions" / "current" / "inbox"
+    (inbox / "2025年病历.txt").write_text("one", encoding="utf-8")
+    (inbox / "2025  年病历.txt").write_text("two", encoding="utf-8")
+
+    result = await file_tools.ReadTool(resolver).execute(
+        {"file_path": "inbox/2025 年病历.txt", "_call_id": "r-ambiguous"},
+        _context(tmp_path),
+    )
+
+    assert result.is_error is False
+    payload = _payload(result)
+    assert payload["found"] is False
+    assert len(payload["suggested_paths"]) == 2
+    assert "多个" in payload["message"]
+
+
+@pytest.mark.asyncio
+async def test_read_whitespace_variant_does_not_match_other_session_directory(
+    tmp_path: Path, resolver: WorkspaceResolver
+) -> None:
+    other = tmp_path / "sessions" / "old-session" / "inbox" / "材料.txt"
+    other.write_text("other session", encoding="utf-8")
+
+    result = await file_tools.ReadTool(resolver).execute(
+        {"file_path": "inbox/材 料.txt", "_call_id": "r-same-dir-only"},
+        _context(tmp_path),
+    )
+
+    payload = _payload(result)
+    assert payload["found"] is False
+    assert "suggested_paths" not in payload
+    assert "suggested_path" not in payload
+
+
+@pytest.mark.asyncio
 async def test_read_bare_project_path_miss_suggests_project_prefix(
     tmp_path: Path, resolver: WorkspaceResolver
 ) -> None:

@@ -228,11 +228,19 @@
   box-shadow: var(--legal-shadow);
   transition:
     border-color 0.16s,
+    background-color 0.16s,
     box-shadow 0.16s;
 }
 
 .legal-composer:focus-within {
   border-color: var(--legal-accent-2);
+}
+
+/* 拖入文件的落点反馈：与合同审查页 .cr-upload.is-drag 用同一套域令牌。
+   写在 :focus-within 之后，拖拽激活时的边框色优先于输入聚焦态。 */
+.legal-composer.is-drag {
+  border-color: var(--legal-accent);
+  background: var(--legal-accent-soft);
 }
 
 /* ── 附件（原型 .file-card：204×60 / padding 9 8 / radius8 / #f5f5f5）── */

@@ -54,7 +54,7 @@ services:
         # 构建依赖源默认清华镜像（说明见 app/compose.yaml 同名注释）
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         NPM_REGISTRY: ${NPM_REGISTRY-https://registry.npmmirror.com}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     # tag 由 deploy/scripts/lib/image-tag.sh 统一产生，说明见 deploy/web/compose.yaml 同名注释。
     image: "prismclaw/agent-standard:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
     environment:
@@ -112,7 +112,7 @@ services:
         # 同 standard：构建依赖源默认清华镜像
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         NPM_REGISTRY: ${NPM_REGISTRY-https://registry.npmmirror.com}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     image: "prismclaw/agent-restricted:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
     environment:
       PRISMCLAW_WORKSPACE_ROOT: /workspace

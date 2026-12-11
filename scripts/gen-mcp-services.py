@@ -117,7 +117,7 @@ def _compose_service(spec: dict[str, Any]) -> dict[str, Any]:
             "args": {
                 "UV_INDEX_URL": "${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}",
                 "PIP_INDEX_URL": "${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}",
-                "APT_MIRROR": "${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}",
+                "APT_MIRROR": "${APT_MIRROR-http://mirrors.aliyun.com}",
             },
         },
         "image": spec["image"],

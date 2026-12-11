@@ -26,6 +26,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { ArrowLeft, Calculator, Coins, FileDigit, Percent, Scale, ShieldCheck, Timer, Wallet } from 'lucide-react'
+import { DateInput } from '../components/DateInput'
 import {
   calcDeposit,
   calcPenaltyAdjust,
@@ -345,25 +346,13 @@ function SeveranceTool() {
             <label className="tl-label" htmlFor="sev-start">
               入职日期
             </label>
-            <input
-              id="sev-start"
-              type="date"
-              className="tl-input"
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
+            <DateInput id="sev-start" value={start} onChange={setStart} />
           </div>
           <div className="tl-field">
             <label className="tl-label" htmlFor="sev-end">
               解除 / 终止日期
             </label>
-            <input
-              id="sev-end"
-              type="date"
-              className="tl-input"
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
+            <DateInput id="sev-end" value={end} onChange={setEnd} />
           </div>
         </div>
 
@@ -568,19 +557,13 @@ function OffsetTool() {
             <label className="tl-label" htmlFor="of-start">
               计息起始日
             </label>
-            <input id="of-start" type="date" className="tl-input" value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateInput id="of-start" value={start} onChange={setStart} />
           </div>
           <div className="tl-field">
             <label className="tl-label" htmlFor="of-settle">
               核算截止日（可选）
             </label>
-            <input
-              id="of-settle"
-              type="date"
-              className="tl-input"
-              value={settle}
-              onChange={(e) => setSettle(e.target.value)}
-            />
+            <DateInput id="of-settle" value={settle} onChange={setSettle} placeholder="可选" />
           </div>
         </div>
         <div className="tl-grid2">
@@ -619,12 +602,11 @@ function OffsetTool() {
           <div className="tl-repay">
             {rows.map((row, i) => (
               <div className="tl-repay__row" key={i}>
-                <input
-                  type="date"
-                  className="tl-input"
+                <DateInput
                   value={row.date}
-                  onChange={(e) => updateRow(i, { date: e.target.value })}
-                  aria-label={`第 ${i + 1} 笔还款日期`}
+                  onChange={(date) => updateRow(i, { date })}
+                  ariaLabel={`第 ${i + 1} 笔还款日期`}
+                  placeholder="还款日期"
                 />
                 <div className="tl-input-wrap">
                   <input
@@ -745,13 +727,13 @@ function DelayTool() {
             <label className="tl-label" htmlFor="dl-due">
               履行期限届满日
             </label>
-            <input id="dl-due" type="date" className="tl-input" value={due} onChange={(e) => setDue(e.target.value)} />
+            <DateInput id="dl-due" value={due} onChange={setDue} />
           </div>
           <div className="tl-field">
             <label className="tl-label" htmlFor="dl-pay">
               实际履行日 / 计算截止日
             </label>
-            <input id="dl-pay" type="date" className="tl-input" value={pay} onChange={(e) => setPay(e.target.value)} />
+            <DateInput id="dl-pay" value={pay} onChange={setPay} />
           </div>
         </div>
       </div>
@@ -975,13 +957,13 @@ function InterestTool() {
             <label className="tl-label" htmlFor="it-start">
               起算日
             </label>
-            <input id="it-start" type="date" className="tl-input" value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateInput id="it-start" value={start} onChange={setStart} />
           </div>
           <div className="tl-field">
             <label className="tl-label" htmlFor="it-end">
               截止日
             </label>
-            <input id="it-end" type="date" className="tl-input" value={end} onChange={(e) => setEnd(e.target.value)} />
+            <DateInput id="it-end" value={end} onChange={setEnd} />
           </div>
         </div>
         <div className="tl-field">

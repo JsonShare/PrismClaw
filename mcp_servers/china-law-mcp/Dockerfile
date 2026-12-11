@@ -21,7 +21,7 @@ ENV PIP_NO_CACHE_DIR=1 \
 # uv 从 PyPI 安装而非 COPY ghcr.io 镜像：后者在弱网下经常 pull 截断，
 # 且只是为了一个静态二进制；pip 源已由 UV_INDEX_URL / PIP_INDEX_URL 统一控制。
 RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; fi \
-    && pip install --no-cache-dir uv==0.5.9
+    && pip install --no-cache-dir --retries 10 --timeout 120 uv==0.5.9
 WORKDIR /build
 COPY pyproject.toml ./
 COPY src ./src
@@ -34,9 +34,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 # git 是运行期必需：上游 server 在语料仓库里跑 git 读历史/按日期取条文。
 RUN if [ -n "${APT_MIRROR}" ]; then \
-        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+        sed -i -E "s#^URIs: https?://[^/]+#URIs: ${APT_MIRROR}#" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
-    && apt-get update \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) \
     && apt-get install -y --no-install-recommends tini ca-certificates git \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10002 agentuser \

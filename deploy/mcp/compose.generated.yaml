@@ -9,7 +9,7 @@ services:
       args:
         UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     image: prismclaw/mcp-china-law:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
@@ -48,7 +48,7 @@ services:
       args:
         UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     image: prismclaw/mcp-lightrag:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       LIGHTRAG_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
@@ -87,7 +87,7 @@ services:
       args:
         UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
         PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
-        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.aliyun.com}
     image: prismclaw/mcp-web-search:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}

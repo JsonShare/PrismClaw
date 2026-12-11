@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react'
 import { FileText, Plus, X } from 'lucide-react'
 import sendIcon from '@/images/other_icon/send.png'
 import { submitHandoff } from '@/domains/handoff'
@@ -87,10 +87,13 @@ export function DraftPage() {
   const [attachments, setAttachments] = useState<DraftFile[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [flashSlot, setFlashSlot] = useState<{ id: string; signal: number }>({ id: '', signal: 0 })
+  const [isDrag, setIsDrag] = useState(false)
 
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  /** enter/leave 计数：指针掠过输入区内部子元素时不撤销高亮（与核心 ChatArea 同款） */
+  const dragCounterRef = useRef(0)
 
   const template = hasTemplate(docType) ? DOC_TEMPLATES[docType] : null
   const slots = useMemo(() => (template ? templateSlots(template) : []), [template])
@@ -150,6 +153,39 @@ export function DraftPage() {
     }))
     setAttachments((prev) => [...prev, ...created])
   }, [])
+
+  /**
+   * 拖放文件到输入区：与点击选择共用 `handleFilesPicked`，所以拖入多份文件
+   * 和点选多份文件行为一致。enter/leave 用计数配对，指针掠过输入区内部的
+   * 附件卡、按钮等子元素时不会误撤高亮（同核心 ChatArea 的写法）。
+   */
+  const handleDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return
+    event.preventDefault()
+    dragCounterRef.current += 1
+    setIsDrag(true)
+  }, [])
+
+  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return
+    // 不 preventDefault，浏览器不会把这次拖动当作可放置，drop 就不会触发
+    event.preventDefault()
+  }, [])
+
+  const handleDragLeave = useCallback((_event: DragEvent<HTMLDivElement>) => {
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1)
+    if (dragCounterRef.current === 0) setIsDrag(false)
+  }, [])
+
+  const handleDrop = useCallback(
+    (event: DragEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      dragCounterRef.current = 0
+      setIsDrag(false)
+      handleFilesPicked(Array.from(event.dataTransfer?.files ?? []))
+    },
+    [handleFilesPicked],
+  )
 
   const handleRemoveFile = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((item) => item.id !== id))
@@ -300,7 +336,14 @@ export function DraftPage() {
 
         <ModeTabs mode={mode} onChange={handleModeChange} />
 
-        <div className="legal-composer">
+        {/* 整个输入区都是放置目标：正文、附件条、底部工具行都在里面 */}
+        <div
+          className={`legal-composer${isDrag ? ' is-drag' : ''}`}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
           {/* 附件条：只显示「已选择」。域侧不再上传文件（落盘由核心在会话绑定的工作区
               完成），因此没有「上传中 / 失败重试」这些状态可言——文件交给核心后由它
               统一处理失败。样式沿用 legal-file 类名，结构与合同审查页的文件卡一致：

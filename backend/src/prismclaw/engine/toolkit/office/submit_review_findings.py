@@ -9,6 +9,7 @@ apply_report 全部由本工具在进程内确定性完成。模型不执行 bas
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 from datetime import UTC, datetime
@@ -214,7 +215,8 @@ class SubmitReviewFindingsTool:
                     ],
                 },
                 "description": (
-                    "审查结论数组。action 语义："
+                    "审查结论数组；这里直接传 JSON 数组，不要先 json.dumps 成字符串，"
+                    "也不要把每条 finding 再包成字符串。action 语义："
                     "replace=用 recommended_text 替换 original_text；"
                     "delete=删除 original_text，recommended_text 必须为空；"
                     "insert=在 original_text 之前插入 recommended_text，两者均必填，不支持 after；"
@@ -255,8 +257,37 @@ class SubmitReviewFindingsTool:
         if not isinstance(source_ref, str) or not source_ref.strip():
             return error_result(call_id, "submit_review_findings：source_ref 必须是非空字符串。")
         source_ref = source_ref.strip()
+        if isinstance(findings, str):
+            # 模型常把整个数组再做一次 json.dumps。外层工具参数已经是 JSON，
+            # 这里只接受“解析后确实为 finding 对象数组”的字符串，不做猜测修复。
+            raw_findings = findings
+            try:
+                findings = json.loads(raw_findings)
+            except json.JSONDecodeError as exc:
+                return error_result(
+                    call_id,
+                    "submit_review_findings：findings 是 JSON 字符串，但不是合法 JSON"
+                    f"（行 {exc.lineno}，列 {exc.colno}：{exc.msg}）。"
+                    "外层工具参数本身已是 JSON，正确传法是直接传数组："
+                    '"findings": [{...}]；不要再次 json.dumps，也不要把未转义的 '
+                    '双引号（如中文正文中的 "配合"）放进 JSON 字符串。'
+                    "请重新生成完整、合法的参数后一次性提交。",
+                )
+            if not isinstance(findings, list):
+                return error_result(
+                    call_id,
+                    "submit_review_findings：findings 字符串解析后不是数组；"
+                    '请直接传 "findings": [{...}]，不要传对象或再次序列化。',
+                )
         if not isinstance(findings, list) or not findings:
-            return error_result(call_id, "submit_review_findings：findings 必须是非空数组。")
+            actual = type(findings).__name__
+            return error_result(
+                call_id,
+                "submit_review_findings：findings 必须是非空数组"
+                f"（当前类型：{actual}）。正确结构是 "
+                '"findings": [{"id": "f001", "action": "comment", ...}]；'
+                "不要传 JSON 字符串，也不要把整条 finding 包成字符串。",
+            )
         if not isinstance(review, dict):
             return error_result(call_id, "submit_review_findings：review 必须是对象。")
         if not context.session_id or not context.workspace_path:

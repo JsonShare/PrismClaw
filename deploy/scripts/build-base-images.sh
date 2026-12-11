@@ -30,7 +30,7 @@ fi
 # 都没有国内镜像（清华/阿里/华为/USTC/腾讯全 404），只能留官方。
 # 网络良好时设 APT_MIRROR= 即可回退官方源：因此这里必须用 `${VAR-default}`，
 # 换成 `:-` 会把「显式留空」当成未设置、又填回镜像站，逃生口就永远打不开。
-export APT_MIRROR="${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}"
+export APT_MIRROR="${APT_MIRROR-http://mirrors.aliyun.com}"
 export PYTHON_MIRROR="${PYTHON_MIRROR-https://mirrors.tuna.tsinghua.edu.cn/python}"
 for var in APT_MIRROR PYTHON_MIRROR NODE_REGISTRY NGINX_REPO PYTHON_VERSION NODE_VERSION NGINX_VERSION; do
   if [ -n "${!var:-}" ]; then

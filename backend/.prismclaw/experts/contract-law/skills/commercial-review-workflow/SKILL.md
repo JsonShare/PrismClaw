@@ -27,6 +27,8 @@ delivery_contract: contract-review
 
 ### 2. 构造 findings
 
+> **类型红线**：`findings` 是**对象数组**，直接作为工具参数传入；**不要先 `json.dumps` / `JSON.stringify` 成字符串**，也不要把每条 finding 包成字符串。正文里的双引号必须正常转义。若工具提示 JSON 语法错误，重新生成完整参数，不要只反复修改 `original_text`。
+
 每条 finding 必填：
 
 | 字段 | 说明 |

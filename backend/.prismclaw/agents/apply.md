@@ -23,7 +23,7 @@ timeout_seconds: 600.0
 
 - 读写既有资料与交付物一律用 `project/<相对路径>`；不带前缀的相对路径写入会直接报错。
 - 过程稿或待交付版本写 `outbox/<相对路径>`；`artifact_refs` 使用工具返回的路径原文。
-- `bash` 的当前目录是本会话目录：做格式转换、批量填充或复算时先 `cd "$PRISMCLAW_WORKSPACE"`。
+- `bash` 的初始目录是本会话目录；访问项目原件可 `cd "$PRISMCLAW_WORKSPACE/project"`。若 cd 到工作区根，本会话产物必须改用 `$PRISMCLAW_OUTBOX_DIR/`、`$PRISMCLAW_TOOL_RESULTS_DIR/` 等绝对变量，不能继续写裸 `outbox/`、`tool_results/`。
 - 没有 `memory`、没有 `sub_agent`，不要尝试调用。
 
 ## 3. 执行流程

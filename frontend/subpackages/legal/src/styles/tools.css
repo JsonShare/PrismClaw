@@ -444,6 +444,201 @@
   color: #4e5969;
 }
 
+/* ── 日期输入 ─────────────────────────────────────────────
+   原生 type="date" 只有右侧图标能弹日历、且各浏览器样式不受控；
+   这里整个字段都是点击热区（见 components/DateInput.tsx）。
+   字段尺寸/边框/字号与 .tl-input 逐项一致，两处并排看不出差别。 */
+.tl-date {
+  position: relative;
+  min-width: 0;
+}
+.tl-date__field {
+  width: 100%;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  background: var(--legal-surface);
+  font-family: inherit;
+  font-size: 14px;
+  color: #1d2129;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.tl-date__field:hover {
+  border-color: var(--legal-accent-border);
+}
+.tl-date__field:focus-visible,
+.tl-date__field.is-open {
+  outline: 0;
+  border-color: var(--legal-accent-2);
+  box-shadow: 0 0 0 3px var(--legal-accent-soft);
+}
+.tl-date__field.is-empty .tl-date__value {
+  color: #a8aeba;
+}
+.tl-date__value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.tl-date__icon {
+  flex: none;
+  color: #86909c;
+}
+
+/* 面板锚在字段下方；下方空间不足时加 .is-up 向上弹。
+   浮层必须留在 .legal-page 内，否则 --legal-* 令牌声明失效（取不到值）。 */
+.tl-date__pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 286px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border: 1px solid var(--legal-line-2);
+  border-radius: 10px;
+  background: var(--legal-surface);
+  box-shadow: var(--legal-shadow);
+}
+.tl-date__pop.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.tl-date__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tl-date__nav,
+.tl-date__title {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  color: #4e5969;
+}
+.tl-date__nav {
+  width: 28px;
+  display: grid;
+  place-items: center;
+}
+.tl-date__nav:hover {
+  background: var(--legal-surface-2);
+  color: var(--legal-accent-2);
+}
+.tl-date__title {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d2129;
+}
+.tl-date__title:hover {
+  color: var(--legal-accent-2);
+}
+
+.tl-date__week,
+.tl-date__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.tl-date__week {
+  margin-bottom: 6px;
+}
+.tl-date__week span {
+  height: 22px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #86909c;
+}
+.tl-date__grid--month,
+.tl-date__grid--year {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.tl-date__day {
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: #1d2129;
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+.tl-date__day:hover {
+  background: var(--legal-surface-2);
+}
+.tl-date__day.is-out {
+  color: #c9cdd4;
+}
+.tl-date__day.is-today {
+  box-shadow: inset 0 0 0 1px var(--legal-accent-border);
+  color: var(--legal-accent-2);
+}
+.tl-date__day.is-selected {
+  background: var(--legal-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.tl-date__day.is-selected:hover {
+  background: var(--legal-accent);
+}
+
+.tl-date__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--legal-line-3);
+}
+.tl-date__action {
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--legal-accent-2);
+  cursor: pointer;
+}
+.tl-date__action:hover {
+  background: var(--legal-accent-soft);
+}
+.tl-date__action:focus-visible,
+.tl-date__nav:focus-visible,
+.tl-date__title:focus-visible,
+.tl-date__day:focus-visible {
+  outline: 2px solid var(--legal-accent-2);
+  outline-offset: 1px;
+}
+
 /* ── 窄屏 ── */
 @media (max-width: 720px) {
   .tl-grid2,

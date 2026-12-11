@@ -317,9 +317,15 @@ def validate_findings(payload: object) -> dict[str, Any]:
             for field in rules["must_be_empty"]:
                 value = finding.get(field)
                 if isinstance(value, str) and value.strip():
-                    errors.append(
-                        f"{finding_label}.{action} 动作的 {field} 必须留空"
-                    )
+                    if action == "comment" and field == "original_text":
+                        detail = (
+                            "comment 动作的 original_text 必须留空（空字符串）；"
+                            "comment 不修改原文，这里不是 anchor.quote 的子串要求；"
+                            "只有 replace/insert/delete 才需要编辑子串。"
+                        )
+                    else:
+                        detail = f"{action} 动作的 {field} 必须留空（空字符串）"
+                    errors.append(f"{finding_label}：{detail}")
 
     if errors:
         raise FindingsValidationError(

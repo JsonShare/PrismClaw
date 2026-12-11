@@ -9,7 +9,7 @@ ENV PIP_NO_CACHE_DIR=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_HTTP_TIMEOUT=120
 RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; fi \
-    && pip install --no-cache-dir uv==0.5.9
+    && pip install --no-cache-dir --retries 10 --timeout 120 uv==0.5.9
 WORKDIR /build
 COPY pyproject.toml ./
 COPY src ./src
@@ -21,9 +21,9 @@ ARG APT_MIRROR=
 ENV PYTHONUNBUFFERED=1 \
     LIGHTRAG_LOG_LEVEL=INFO
 RUN if [ -n "${APT_MIRROR}" ]; then \
-        sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+        sed -i -E "s#^URIs: https?://[^/]+#URIs: ${APT_MIRROR}#" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
-    && apt-get update \
+    && (apt-get update -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 || (echo 'apt-get update 失败，5s 后重试一次' && sleep 5 && apt-get update -o Acquire::Retries=5)) \
     && apt-get install -y --no-install-recommends tini ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10002 agentuser \

@@ -42,6 +42,12 @@ if [ -z "${BUILDKIT_PROGRESS:-}" ] && [ ! -t 1 ]; then
     export BUILDKIT_PROGRESS=plain
 fi
 
+# 串行构建：compose build 默认并行，6 个镜像同时 apt 会全部挤在 Docker Desktop 的
+# http.docker.internal:3128 代理上。实测那时索引下载掉到 15–39 kB/s，且 apt 收到的
+# arm64 索引与 Release 哈希对不上（Hash Sum mismatch），整轮构建白等 9 分钟后 exit 100；
+# 同一 URL 单线程取回则 1.6 MB/s、哈希正确。apt 层一旦建成即被缓存，串行只在首次付费。
+export COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-1}"
+
 build_base=1
 platform=""
 compose_file="deploy/compose.yaml"

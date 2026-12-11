@@ -85,6 +85,44 @@ def test_clean_env_has_officecli_flush_and_grep_probe_still_works(
     assert "[exit_code=0]" in text
 
 
+def test_session_dir_and_tool_results_survive_cd_to_workspace_root(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        runtime_root_mod,
+        "resolve_runtime_root",
+        lambda: tmp_path / "runtime",
+    )
+    session = tmp_path / "sessions" / "s-1"
+    (session / "tool_results").mkdir(parents=True)
+    (session / "tool_results" / "record-facts.json").write_text("{}")
+    runtime = _CleanEnvRuntime(tmp_path)
+    context = ToolContext(
+        workspace_id="ws",
+        workspace_path=tmp_path,
+        session_id="s-1",
+        runtime=runtime,
+    )
+    command = (
+        'cd "$PRISMCLAW_WORKSPACE" && '
+        'test "$PRISMCLAW_SESSION_DIR" = "$PRISMCLAW_WORKSPACE/sessions/s-1" && '
+        'cat "$PRISMCLAW_TOOL_RESULTS_DIR/record-facts.json" && '
+        'cd "$PRISMCLAW_SESSION_DIR" && pwd'
+    )
+
+    result = asyncio.run(
+        BashTool().execute(
+            {"command": command, "_call_id": "call-session"},
+            context,
+        )
+    )
+
+    text = "".join(block.text for block in result.content if isinstance(block, TextBlock))
+    assert not result.is_error, text
+    assert "{}" in text
+    assert str(session) in text or "sessions/s-1" in text
+
+
 def test_pipefail_preserves_upstream_status_without_output_parsing(
     tmp_path: Path,
 ) -> None:
