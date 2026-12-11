@@ -10,11 +10,14 @@ The upstream server speaks MCP over stdio itself: this module never writes to st
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import os
+import re
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from .citations import CitationConfig
 
@@ -108,9 +111,257 @@ def launch(
     from .citation_router import install as install_citation_router  # noqa: PLC0415
 
     install_citation_router(mcp_server, citation_config)
-    _mount_search_index(mcp_server, acts_root)
+    index = _mount_search_index(mcp_server, acts_root)
+    _mount_find_fastpath(mcp_server, index, _CITATION_CORPUS)
     _mount_tree_cache(acts_root)
     mcp_server.main()
+
+
+_CITATION_CORPUS = "china/national/acts"
+
+
+def _scope_grep_cmd(cmd: list[str], scope: str, corpus: str) -> list[str]:
+    """Replace ``*.md`` with the active scope's recursive pathspec.
+
+    vendor's ``find_provision`` greps the whole corpus and only then applies
+    ``in_scope`` in Python.  On china-law that is ~79s even when the caller
+    names one act; the same grep with a folder pathspec is ~0.07s.
+
+    Only the final generic ``*.md`` pathspec of a ``git grep`` is replaced.
+    Unknown/non-corpus scopes and user inputs containing pathspec magic stay
+    untouched, so this cannot widen or change an unrelated search.
+    """
+    if len(cmd) < 4 or cmd[0] != "git" or "grep" not in cmd[:4]:
+        return cmd
+    if not scope or not scope.startswith(corpus + "/"):
+        return cmd
+    rel = scope[len(corpus) + 1 :].strip("/")
+    if not rel or any(ch in rel for ch in "*?[]\\:()") or "\x00" in rel:
+        return cmd
+    if cmd[-1] != "*.md":
+        return cmd
+    if rel.endswith(".md"):
+        return [*cmd[:-1], rel]
+    return [*cmd[:-1], f":(glob){rel}/**/*.md"]
+
+
+def _mount_scope_grep(mcp_server: Any, corpus: str) -> None:
+    original = mcp_server.git_run
+
+    def git_run_with_scope(cmd: list[str], **kwargs):
+        scope = getattr(mcp_server._call, "scope", "") or ""
+        return original(_scope_grep_cmd(cmd, scope, corpus), **kwargs)
+
+    mcp_server.git_run = git_run_with_scope
+
+
+_ARTICLE_TOKEN_RE = re.compile(
+    r"第[0-9〇零一二两三四五六七八九十百千万]+条(?:之[一二三四五六七八九十]+)?|\d{1,5}"
+)
+
+
+def _bare_article_keys(query: str) -> set[tuple[int, str]] | None:
+    """Return article keys only when the whole query is bare article numbers.
+
+    "第四十条" / "40" / "第四十条 第四十一条" qualify.  "劳动合同法 第四十条"
+    does not: that belongs to the deterministic act+article resolver.
+    """
+    matches = list(_ARTICLE_TOKEN_RE.finditer(query))
+    if not matches:
+        return None
+    residue = _ARTICLE_TOKEN_RE.sub("", query)
+    if residue.strip(" \t,，、;；和及与"):
+        return None
+    from .citations import CitationError, article_heading  # noqa: PLC0415
+
+    keys: set[tuple[int, str]] = set()
+    for match in matches:
+        token = match.group(0)
+        if token.isdigit():
+            keys.add((int(token), ""))
+            continue
+        try:
+            parsed = article_heading(token)
+        except CitationError:
+            return None
+        if parsed is None:
+            return None
+        keys.add(parsed)
+    return keys or None
+
+
+def _fts_find(mcp_server: Any, args: dict) -> tuple[str, dict] | None:
+    """Fast ``find_provision`` for one continuous Chinese keyword.
+
+    Returns ``None`` when the caller should use vendor's original handler.
+    FTS supplies a full-text candidate superset; headings are read from the
+    pinned HEAD blob and path matches are added separately, so this does not
+    confuse "as in force today" with ``find_provision``'s path/heading search.
+    """
+    query = str(args.get("query") or "").strip()
+    index = getattr(mcp_server, "search_index", None)
+    if not query:
+        return None
+    bare_articles = _bare_article_keys(query)
+    if bare_articles is None:
+        if index is None or not any("\u3400" <= ch <= "\u9fff" for ch in query):
+            return None
+        # Chinese act + article forms belong to the deterministic citation router.
+        if re.search(r"第[0-9〇零一二两三四五六七八九十百千万]+条", query):
+            return None
+        from .index.tokenizer import query_expr  # noqa: PLC0415
+
+        if query_expr(query) is None:
+            return None
+    scope = mcp_server.scope_arg(args)
+    if scope and scope != _CITATION_CORPUS and not scope.startswith(_CITATION_CORPUS + "/"):
+        return None
+    # Candidate probes are deliberately bounded; deep offsets need vendor's
+    # full ranking/pagination rather than a partial first page.
+    if int(args.get("offset") or 0) + int(args.get("max_results") or 15) > 100:
+        return None
+    if mcp_server.acts_named(query, scope):
+        return None
+    sha = mcp_server.corpus_head(_CITATION_CORPUS)
+    if not sha:
+        return None
+    if bare_articles is None and (index is None or not index.head_matches(sha)):
+        return None
+
+    inner = ""
+    prefix = None
+    if scope.startswith(_CITATION_CORPUS + "/"):
+        inner = scope[len(_CITATION_CORPUS) + 1 :].strip("/")
+        prefix = inner + "/"
+    names = (
+        mcp_server.names_under(_CITATION_CORPUS, sha, inner)
+        if inner
+        else mcp_server.names_of(_CITATION_CORPUS, sha)
+    )
+    folded = query.casefold()
+    if bare_articles is not None:
+        # Bare article numbers are path patterns, not full-text words.  This
+        # avoids 17k body candidates and reads only actual article files.
+        from .citations import article_heading  # noqa: PLC0415
+
+        candidates = {
+            n
+            for n in names
+            if n.endswith(".md") and article_heading(n.rsplit("/", 1)[-1][:-3]) in bare_articles
+        }
+    else:
+        assert index is not None
+        total = index.candidate_count(query, prefix=prefix)
+        if total is None or total > 20_000:
+            return None
+        candidates = set(index.candidate_paths(query, 20_000, prefix=prefix) or [])
+        candidates.update(n for n in names if folded in n.casefold())
+    paths = sorted(n for n in candidates if n.endswith(".md"))
+    if not paths:
+        return None
+
+    headings = mcp_server.read_headings(_CITATION_CORPUS, sha, tuple(paths))
+    path_rows = [n for n in paths if folded in n.casefold()]
+    heading_rows = [
+        n
+        for n in paths
+        if n not in set(path_rows)
+        and (bare_articles is not None or folded in (headings.get(n) or "").casefold())
+    ]
+    rows: list[dict[str, Any]] = []
+    for matched_in, ordered, score in (
+        ("heading", heading_rows, 10),
+        ("path", path_rows, 8),
+    ):
+        for name in ordered:
+            rows.append(
+                {
+                    "path": f"{_CITATION_CORPUS}/{name}",
+                    "heading": headings.get(name, ""),
+                    "score": score,
+                    "matched_in": matched_in,
+                }
+            )
+
+    offset = max(0, int(args.get("offset") or 0))
+    limit = max(1, min(int(args.get("max_results") or 15), 100))
+    need = offset + limit
+    # If headings/paths did not fill the page, use exact matching body lines.
+    # Only a bounded prefix is read: a common word can otherwise make this
+    # slower than the grep it replaces.
+    text_exhausted = True
+    if len(rows) < need:
+        shown_names = {r["path"].split(_CITATION_CORPUS + "/", 1)[-1] for r in rows}
+        remaining = [n for n in paths if n not in shown_names]
+        probe = remaining[: max(0, 1000 - len(rows))]
+        if len(remaining) > len(probe):
+            text_exhausted = False
+        line_map = (
+            index.lines(query, _CITATION_CORPUS, sha, probe, most=1) if index is not None else {}
+        ) or {}
+        for name in probe:
+            hits = line_map.get(name) or []
+            if not hits:
+                continue
+            lineno, text = hits[0]
+            rows.append(
+                {
+                    "path": f"{_CITATION_CORPUS}/{name}",
+                    "heading": text.strip()[:160],
+                    "line": lineno,
+                    "score": 1,
+                    "matched_in": "text",
+                }
+            )
+            if len(rows) >= need:
+                break
+
+    if not rows:
+        # Aliases, non-literal vendor forms and other special lookups may
+        # still have an answer; preserve that behavior instead of a false 0.
+        return None
+    page_rows = rows[offset:need]
+    total_known = len(rows) if text_exhausted else None
+    page = mcp_server.page_of(total_known, len(page_rows), offset, at_least=len(rows))
+    more = mcp_server.more_note(page, "matches")
+    text = "\n".join(f"{r['path']}  {r['heading']}" for r in page_rows)
+    if more:
+        text += "\n" + more
+    summary = (
+        f"{len(rows) if total_known is not None else 'at least ' + str(len(rows))} "
+        f"match(es) for {query!r} from the full-text index candidates."
+    )
+    return text, {
+        "summary": summary,
+        "results": page_rows,
+        "page": page,
+        "read_as": "index",
+        "index_candidates": len(paths),
+    }
+
+
+def _keyword_find_wrapper(mcp_server: Any, original: Any):
+    def run(args: dict):
+        try:
+            hit = _fts_find(mcp_server, args)
+        except Exception:  # noqa: BLE001 - index must never break legal lookup
+            logger.warning("find_provision FTS fast path failed; using vendor", exc_info=True)
+            hit = None
+        return hit if hit is not None else original(args)
+
+    functools.update_wrapper(run, original)
+    return run
+
+
+def _mount_find_fastpath(mcp_server: Any, index: Any, corpus: str) -> None:
+    """Apply safe ``find_provision`` accelerations without editing vendor."""
+    _mount_scope_grep(mcp_server, corpus)
+    if index is None:
+        return
+    original = mcp_server.HANDLERS.get("find_provision") or mcp_server.t_find_provision
+    wrapped = _keyword_find_wrapper(mcp_server, original)
+    mcp_server.t_find_provision = wrapped
+    mcp_server.HANDLERS["find_provision"] = wrapped
 
 
 def _mount_tree_cache(acts_root: Path | None) -> None:
@@ -175,9 +426,7 @@ def _mount_tree_cache(acts_root: Path | None) -> None:
             key = f"{corpus}@{law._at(ix)}"
             try:
                 kept = (
-                    json.loads(days_file.read_text(encoding="utf-8"))
-                    if days_file.is_file()
-                    else {}
+                    json.loads(days_file.read_text(encoding="utf-8")) if days_file.is_file() else {}
                 )
             except (OSError, ValueError):
                 kept = {}
@@ -306,5 +555,7 @@ def _mount_search_index(mcp_server, acts_root: Path | None) -> None:
         mcp_server.index_lines = index_lines_with_subdir
 
         logger.info("全文索引已挂载：%s", db)
+        return index
     except Exception:  # noqa: BLE001
         logger.warning("全文索引挂载失败，检索将走 git grep", exc_info=True)
+        return None

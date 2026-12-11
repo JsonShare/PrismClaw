@@ -28,10 +28,6 @@ from prismclaw.engine.experts.scope import Scope, build_session_scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool
-from prismclaw.infra.config.capability_policy import (
-    CapabilityPolicyRegistry,
-    CapabilityPolicySnapshot,
-)
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionHeader
 from prismclaw.schema.agent.types import RunRequest
@@ -97,9 +93,6 @@ def _deps(
 ) -> SimpleNamespace:
     experts = expert if isinstance(expert, list) else [expert]
     builtin = ExpertRegistry(experts)
-    state_path = tmp_path / "capability_policy.yaml"
-    state_path.write_text("version: 1\n", encoding="utf-8")
-    states = CapabilityPolicyRegistry(state_path, catalog=builtin)
     registry = ToolRegistry()
     registry.register(cast(Tool, _Tool()))
     budget = SimpleNamespace(
@@ -119,7 +112,6 @@ def _deps(
         expert=ExpertBundle(
             environment_catalog=EnvironmentCatalog(
                 expert_registry=builtin,
-                capability_policy_registry=states,
             ),
         ),
         config=SimpleNamespace(
@@ -491,7 +483,7 @@ def test_persona_at_exactly_half_window_degrades(
     assert events[0][1]["estimated_tokens"] == events[0][1]["threshold"]
 
 
-def test_packages_section_excludes_unenabled() -> None:
+def test_packages_section_excludes_out_of_scope_expert_skill() -> None:
     entries = [
         SkillCatalogEntry(
             name=name,
@@ -512,7 +504,6 @@ def test_packages_section_excludes_unenabled() -> None:
     view = derive_skill_view(
         Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"})),
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     _, summaries = _build_available_skills_catalog(
         capability_catalog=catalog,

@@ -9,13 +9,12 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
-from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
+from prismclaw.engine.execution.capabilities.catalog import SkillCatalogEntry
+from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.subagent.prompting import resolve_preloaded_skill_context
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -61,7 +60,6 @@ def _view(entries: list[SkillCatalogEntry], scope: Scope) -> SkillView:
     return derive_skill_view(
         scope,
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
 
 
@@ -177,18 +175,38 @@ def test_preload_accepts_declared_skill_that_is_in_view() -> None:
 
 def test_preload_does_not_fall_back_to_out_of_view_catalog_skill(tmp_path: Path) -> None:
     outside = _skill("outside-tool", "OUTSIDE BODY")
-    catalog = RuntimeCatalog(skill_entries=(_entry(outside, "other-package"),))
-    view = derive_skill_view(
-        Scope(kind="expert", owner="medical-clinical", tool_owners=frozenset({"medical-clinical"})),
-        catalog.list_skill_entries(),
-        policy=CapabilityPolicySnapshot(version=1, states={}),
+    scope = Scope(
+        kind="expert",
+        owner="medical-clinical",
+        tool_owners=frozenset({"medical-clinical"}),
     )
+    view = _view([_entry(outside, "other-package")], scope)
     assert outside.name not in view.surface.by_name
 
     with pytest.raises(LookupError, match="current SkillView"):
         resolve_preloaded_skill_context(
-            parent_ctx=_parent(view),  # type: ignore[arg-type]
+            parent_ctx=_parent(view, scope),  # type: ignore[arg-type]
             manifest=_manifest("outside-tool"),
+            skill_runtime=_FakeSkillRuntime(),
+        )
+
+
+def test_preload_owner_skill_filtered_by_scope_still_raises(tmp_path: Path) -> None:
+    """技能仍在全量 catalog，只是被 allowlist 过滤时不得当作已删除跳过。"""
+    filtered = _skill("filtered-tool", "FILTERED BODY")
+    scope = Scope(
+        kind="expert",
+        owner="medical-clinical",
+        allowlist=frozenset({"lead-only"}),
+        tool_owners=frozenset({"medical-clinical"}),
+    )
+    view = _view([_entry(filtered, "medical-clinical")], scope)
+    assert "medical-clinical:filtered-tool" not in view.surface.by_qualified_id
+
+    with pytest.raises(LookupError, match="current SkillView"):
+        resolve_preloaded_skill_context(
+            parent_ctx=_parent(view, scope),  # type: ignore[arg-type]
+            manifest=_manifest("filtered-tool"),
             skill_runtime=_FakeSkillRuntime(),
         )
 

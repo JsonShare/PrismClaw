@@ -29,13 +29,14 @@ from prismclaw.engine.execution.tools.expert_mode import (
 )
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import ExpertPackage
+from prismclaw.engine.experts.manifest.manifest import expert_kind
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.infra.environment_catalog import EnvironmentCatalogSnapshot
 from prismclaw.schema.agent.session import SessionHeader
 from prismclaw.schema.services.skills import qualified_id
 
 # 专家只能由用户显式选择；模型/场景/模板等隐式激活通道已删除。
+# 旧会话里若残留 model/scene 等 source，不得被当成用户选择而生效。
 _ACTIVATION_SOURCES = frozenset({"user"})
 
 
@@ -109,7 +110,6 @@ def build_session_scope(
 ) -> Scope:
     """唯一权威判定：三态之一，且每态字段自洽。"""
     expert_registry = catalog.expert_registry
-    policy_snapshot = catalog.capability_policy
 
     rejection = _activation_rejection(header)
     expert_package: ExpertPackage | None = None
@@ -125,22 +125,7 @@ def build_session_scope(
                     reason=exc.message,
                 ),
             )
-    if expert_package is not None:
-        expert_kind = _expert_kind(expert_package)
-        state = policy_snapshot.states.get((expert_kind, expert_package.name))
-        if state is not None and not state.enabled:
-            rejection = Scope(
-                kind="rejected",
-                owner=expert_package.name,
-                expert_type=_expert_type(expert_package),
-                reject=RejectInfo(
-                    code=ExpertErrorCode.MODULE_DISABLED,
-                    expert_id=expert_package.name,
-                    reason=state.reason,
-                ),
-            )
-            expert_package = None
-    elif header.expert_id and rejection is None:
+    if expert_package is None and header.expert_id and rejection is None:
         rejection = Scope(
             kind="rejected",
             reject=RejectInfo(
@@ -157,7 +142,6 @@ def build_session_scope(
         rejection = _expert_skill_selection_rejection(
             expert_package,
             expert_registry,
-            policy_snapshot,
             selected_skill_ids=_selected_skill_ids(header, selected_skill_ids),
         )
         if rejection is not None:
@@ -167,7 +151,6 @@ def build_session_scope(
         tool_owners = _selected_skill_owners(
             header,
             expert_registry,
-            policy_snapshot,
             selected_skill_ids=selected_skill_ids,
         )
 
@@ -220,12 +203,8 @@ def _find_expert(header: SessionHeader, registry: ExpertRegistry) -> ExpertPacka
 
 
 def _expert_type(expert: ExpertPackage) -> Literal["agent", "team"]:
-    manifest = expert.manifest
-    return "team" if manifest is not None and manifest.expert_type == "team" else "agent"
-
-
-def _expert_kind(expert: ExpertPackage) -> Literal["expert", "team"]:
-    return "team" if _expert_type(expert) == "team" else "expert"
+    """Scope 用 ``agent``/``team`` 两值；包清单用 ``expert``/``team``，此处只做词形转换。"""
+    return "team" if expert_kind(expert.manifest) == "team" else "agent"
 
 
 def _lead_allowlist(expert: ExpertPackage) -> frozenset[str]:
@@ -248,17 +227,15 @@ def _selected_skill_ids(
 def _expert_skill_selection_rejection(
     expert: ExpertPackage,
     registry: ExpertRegistry,
-    snapshot: CapabilityPolicySnapshot,
     *,
     selected_skill_ids: set[str],
 ) -> RejectInfo | None:
     """Validate persisted chips without conflating MCP namespaces with experts.
 
     Only skill IDs declared by a loaded expert package have a known expert
-    owner.  Unknown/MCP IDs are left to skill activation, which resolves their
-    actual runtime source.  Disabled known selections must not disappear as
-    "no owner"; they would otherwise make the session look usable while the
-    requested skill is silently omitted.
+    owner. Unknown/MCP IDs are left to skill activation, which resolves their
+    actual runtime source. A deleted skill is absent from the loaded package
+    and is rejected by the existing missing-skill branch below.
     """
     declared_by_owner: dict[str, set[str]] = {}
     for package in registry.list_experts():
@@ -290,20 +267,12 @@ def _expert_skill_selection_rejection(
                 expert_id=expert.name,
                 reason=f"当前专家包已不包含所选技能：{skill_id}，请取消后重新发起。",
             )
-        state = snapshot.states.get(("skill", skill_id))
-        if state is not None and not state.enabled:
-            return RejectInfo(
-                code=ExpertErrorCode.MODULE_DISABLED,
-                expert_id=expert.name,
-                reason=f"所选技能已被管理员禁用：{skill_id}",
-            )
     return None
 
 
 def _selected_skill_owners(
     header: SessionHeader,
     registry: ExpertRegistry,
-    snapshot: CapabilityPolicySnapshot,
     *,
     selected_skill_ids: Iterable[str] | None,
 ) -> set[str]:
@@ -313,17 +282,8 @@ def _selected_skill_owners(
         return set()
     owners: set[str] = set()
     for expert in registry.list_experts():
-        state = snapshot.states.get((_expert_kind(expert), expert.name))
-        if state is not None and not state.enabled:
-            continue
         declared = set(_qualified_skill_ids(expert))
-        enabled = {
-            skill_id
-            for skill_id in selected & declared
-            if (skill_state := snapshot.states.get(("skill", skill_id))) is None
-            or skill_state.enabled
-        }
-        if enabled:
+        if selected & declared:
             owners.add(expert.name)
     return owners
 
@@ -336,6 +296,42 @@ def _qualified_skill_ids(expert: ExpertPackage) -> tuple[str, ...]:
             continue
         result.append(qualified_id(expert.name, name))
     return tuple(result)
+
+
+def build_dispatch_scope(
+    *,
+    owner: str,
+    expert_type: Literal["agent", "team"],
+    lead_agent: str | None = None,
+    allowlist: frozenset[str] = frozenset(),
+    member: bool = False,
+) -> Scope:
+    """流程 B 的派发级作用域：由被派专家包一次性构造，不读会话 header。
+
+    与 ``build_session_scope`` 的区别：这里是调用级临时授权，不写持久化状态，
+    人格仍走子代理自身 manifest.system_prompt，故 persona_source 恒为 None。
+    """
+    is_team = expert_type == "team"
+    active = EXPERT_MODE_TOOLS | TEAM_LEAD_TOOLS if is_team else EXPERT_MODE_TOOLS
+    deferred = active | DEFERRED_TEAM_TOOLS if is_team else active
+    return Scope(
+        kind="expert",
+        owner=owner,
+        expert_type="team" if is_team else "agent",
+        lead_agent=lead_agent if is_team else None,
+        allowlist=allowlist,
+        tool_surface=ToolSurface(
+            active=active,
+            deferred=deferred,
+            member=EXPERT_MODE_TOOLS,
+            restricted=True,
+        ),
+        tool_owners=frozenset({owner}),
+        member=member,
+        reject=None,
+        expert=None,
+        persona_source=None,
+    )
 
 
 def tool_surface_for_expert(expert: ExpertPackage) -> ToolSurface:
@@ -367,6 +363,7 @@ __all__ = [
     "RejectInfo",
     "Scope",
     "ToolSurface",
+    "build_dispatch_scope",
     "build_session_scope",
     "tool_surface_for_expert",
 ]

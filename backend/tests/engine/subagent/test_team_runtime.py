@@ -50,10 +50,10 @@ from prismclaw.engine.subagent.team_registry import (
 )
 from prismclaw.engine.subagent.team_tools import TeamCreateTool, TeamDeleteTool
 from prismclaw.engine.subagent.tool import SubAgentTool
+from prismclaw.engine.subagent.tool_surface import resolve_subagent_surface
 from prismclaw.engine.toolkit.registry.discovery import ToolSearchTool
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool, ToolContext, text_result
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.persistence.session.redis import RedisSessionStore
 from prismclaw.schema.agent.types import RunRequest
@@ -451,10 +451,6 @@ async def test_preparer_registers_an_active_team_for_each_new_run(
     )
     deps.expert.environment_catalog = EnvironmentCatalog(
         expert_registry=ExpertRegistry([expert]),
-        capability_policy_registry=SimpleNamespace(
-            snapshot=lambda: CapabilityPolicySnapshot(version=1, states={}),
-            reload_if_changed=lambda: None,
-        ),
     )
     monkeypatch.setattr(
         deps.expert,
@@ -486,7 +482,6 @@ async def test_preparer_registers_an_active_team_for_each_new_run(
     assert registration is not None
     assert registration.team_name == _TEAM
     assert prepared.tool_ctx.request_id == "run-next"
-    assert prepared.tool_ctx.capability_policy.version == 1
 
 
 @pytest.mark.integration
@@ -844,7 +839,8 @@ async def test_team_lead_dispatch_uses_member_manifest_and_spawn_scoped_identity
     assert get_team_registry(context) is registry
 
 
-async def test_non_team_dispatch_keeps_existing_behavior(tmp_path: Path) -> None:
+async def test_non_team_dispatch_gets_dispatch_scope(tmp_path: Path) -> None:
+    """流程 B：父会话未选专家时，被派的非团队子代理仍获得包级派发作用域。"""
     entry = _entry("standalone", package="another-package")
     catalog = _Catalog([entry])
     executor = _RecordingExecutor()
@@ -856,7 +852,11 @@ async def test_non_team_dispatch_keeps_existing_behavior(tmp_path: Path) -> None
     assert not result.is_error
     manifest, child = executor.calls[0]
     assert manifest is entry.manifest
-    assert child.session_scope is None
+    assert child.session_scope is not None
+    assert child.session_scope.kind == "expert"
+    assert child.session_scope.owner == "another-package"
+    assert child.session_scope.tool_owners == frozenset({"another-package"})
+    assert child.session_scope.member is False
 
 
 class _DummyTool:
@@ -1002,7 +1002,8 @@ def test_persistent_member_launch_restores_surface_and_definition_fingerprint(
     assert restored_scope.member is True
     assert restored_scope.owner == _TEAM
     assert restored_scope.lead_agent == _LEAD
-    assert restored_scope.tool_surface == ToolSurface(
+    # 恢复后实际生效的工具面由作用域裁决（唯一来源），不是快照里另存的一份拷贝。
+    assert resolve_subagent_surface(restored_scope) == ToolSurface(
         active=EXPERT_MODE_TOOLS,
         deferred=EXPERT_MODE_TOOLS,
         member=EXPERT_MODE_TOOLS,

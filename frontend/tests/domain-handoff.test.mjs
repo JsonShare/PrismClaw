@@ -77,11 +77,11 @@ test('handoff accepts only the exact requested and available expert', () => {
     valid: false, actualExpertId: null, reason: null,
   })
   assert.deepEqual(validateHandoffExpert('ma-transaction-law', {
-    expert_id: 'ma-transaction-law', unavailable_reason: 'MODULE_DISABLED',
+    expert_id: 'ma-transaction-law', unavailable_reason: 'EXPERT_UNAVAILABLE',
   }), {
     valid: false,
     actualExpertId: 'ma-transaction-law',
-    reason: 'MODULE_DISABLED',
+    reason: 'EXPERT_UNAVAILABLE',
   })
 })
 

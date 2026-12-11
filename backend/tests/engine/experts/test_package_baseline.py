@@ -163,25 +163,52 @@ async def test_no_declaration_loads_all_from_default_dirs(tmp_path: Path) -> Non
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("field", "declaration"),
-    [
-        ("skills", ["./skills/missing"]),
-        ("agents", ["./agents/missing.md"]),
-    ],
-)
-async def test_declaration_missing_path_errors(
-    field: str, declaration: list[str], tmp_path: Path
+async def test_missing_declared_skill_is_pruned_but_expert_stays_available(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     package = _copy_valid_expert(tmp_path)
-    _write_declarations(package, **{field: declaration})
+    _write_skill(package / "skills", "alpha")
+    _write_skill(package / "skills", "beta")
+    _write_declarations(
+        package,
+        skills=["./skills/alpha", "./skills/beta"],
+        agents=["./agents/valid-agent.md"],
+    )
+    shutil.rmtree(package / "skills" / "beta")
+    agent_path = package / "agents" / "valid-agent.md"
+    agent_path.write_text(
+        agent_path.read_text(encoding="utf-8").replace(
+            "max_turns: 150",
+            "preload_skills: [alpha, beta]",
+        ),
+        encoding="utf-8",
+    )
+
+    with caplog.at_level("WARNING"):
+        result = await assemble_expert_load_result(
+            directories=[tmp_path], data_base_dir=tmp_path / "data"
+        )
+
+    assert result.errors == []
+    assert len(result.enabled) == 1
+    loaded_agent = result.enabled[0].agents[0]
+    assert {skill.name for skill in result.enabled[0].skills} == {"alpha"}
+    assert loaded_agent.preload_skills == ["alpha"]
+    assert "beta" in caplog.text
+    assert str(package / "skills" / "beta") in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_missing_declared_agent_path_still_rejects_package(tmp_path: Path) -> None:
+    package = _copy_valid_expert(tmp_path)
+    declaration = ["./agents/missing.md"]
+    _write_declarations(package, agents=declaration)
 
     result = await assemble_expert_load_result(
         directories=[tmp_path], data_base_dir=tmp_path / "data"
     )
 
     assert result.enabled == []
-    assert result.disabled == []
     assert len(result.errors) == 1
     error = result.errors[0]
     assert error.type == "MANIFEST_INVALID"

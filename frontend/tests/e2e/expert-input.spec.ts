@@ -1016,8 +1016,8 @@ test.describe('专家与技能输入区', () => {
           failNextDelete = false
           return json({
             detail: {
-              code: 'MODULE_DISABLED',
-              message: 'Cancellation was rejected by policy.',
+              code: 'EXPERT_UNAVAILABLE',
+              message: 'Expert runtime is unavailable.',
             },
           }, 409)
         }
@@ -1062,7 +1062,7 @@ test.describe('专家与技能输入区', () => {
     await page.getByRole('button', { name: '取消专家 研究团队', exact: true }).click()
     await failedDelete
     await expect(page.getByText(
-      '取消专家失败：MODULE_DISABLED：Cancellation was rejected by policy.',
+      '取消专家失败：EXPERT_UNAVAILABLE：Expert runtime is unavailable.',
       { exact: true },
     )).toBeVisible()
     await expect(pill).toContainText('研究团队')
@@ -1443,7 +1443,7 @@ test.describe('专家与技能输入区', () => {
       expert_id: 'research-team',
       source: 'user',
       selected_skill_ids: ['writer:review'],
-      unavailable_reason: 'MODULE_DISABLED',
+      unavailable_reason: 'EXPERT_UNAVAILABLE',
     }
 
     await page.routeWebSocket('**/api/ws', (ws) => {

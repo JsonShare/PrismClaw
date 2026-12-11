@@ -241,6 +241,7 @@ export function TrajectoryPanel({
       onClose={onClose}
       title="运行轨迹"
       maxWidth="max-w-7xl"
+      panelClassName="h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] flex flex-col"
       headerRight={
         <button
           type="button"
@@ -278,7 +279,7 @@ export function TrajectoryPanel({
 
       {/* 主体 — cells[] 是数据源 */}
       {cells.length ? (
-        <div className="flex flex-col h-[75vh]">
+        <div className="flex flex-col flex-1 min-h-0">
           {/* Toolbar */}
           <TrajectoryToolbar
             searchQuery={searchQuery}

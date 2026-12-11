@@ -447,7 +447,13 @@ export default function PrismDocPanel(props: PrismDocPanelProps) {
 
   // ── Confirm / Reject（P2-05）──
   const settle = useCallback(async (kind: 'confirm' | 'revert') => {
-    const settled = await settleDraft(props.docId)
+    const current = stateRef.current
+    // 审阅视图只读，不会产生待结算草稿；settleDraft 的 review-mode 拒绝是
+    // 发送 / 导出出口的守卫，不能挡住 confirm / revert 自身。
+    const settled = current.view === 'document' && current.reviewContent
+      ? { ok: true as const, docId: props.docId, revision: current.revision,
+          contentHash: headHashRef.current }
+      : await settleDraft(props.docId)
     if (!settled.ok) return
     const s = stateRef.current
     if (s.view !== 'document' || !s.batchId) return

@@ -133,8 +133,20 @@ def resolve_preloaded_skill_context(
         if not instructions:
             raise ValueError(f"preloaded skill {skill_name!r} does not define any instructions")
         resolved_manifests.append(skill)
+    catalog_block = render_preloaded_skill_catalog(resolved_manifests)
+    instructions_block = render_preloaded_skill_instructions(resolved_manifests)
+    from prismclaw.schema.shared.utils import estimate_tokens
+
+    preload_tokens = estimate_tokens(catalog_block) + estimate_tokens(instructions_block)
+    if preload_tokens > 32_000:
+        logger.warning(
+            "subagent.preload_budget_exceeded name=%s skills=%d tokens=%d",
+            manifest.name,
+            len(resolved_manifests),
+            preload_tokens,
+        )
     return PreloadedSkillContext(
         manifests=resolved_manifests,
-        catalog_block=render_preloaded_skill_catalog(resolved_manifests),
-        instructions_block=render_preloaded_skill_instructions(resolved_manifests),
+        catalog_block=catalog_block,
+        instructions_block=instructions_block,
     )

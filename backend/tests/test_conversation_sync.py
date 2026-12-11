@@ -171,8 +171,8 @@ def test_delivery_system_item_does_not_consume_history_offset(monkeypatch):
     tree = _tree(CID, entries)
     _patch_verify(monkeypatch, tree)
     monkeypatch.setattr(
-        "prismclaw.app.web.routes.get_expert_registries",
-        lambda _request: ({}, {}),
+        "prismclaw.app.web.routes.get_expert_registry",
+        lambda _request: SimpleNamespace(),
     )
     monkeypatch.setattr(
         "prismclaw.app.web.routes.get_session_expert_state",

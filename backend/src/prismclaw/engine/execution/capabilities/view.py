@@ -6,7 +6,6 @@ from types import MappingProxyType
 
 from prismclaw.engine.execution.capabilities.catalog import SkillCatalogEntry
 from prismclaw.engine.experts.scope import Scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 
@@ -26,10 +25,8 @@ class SkillView:
 def derive_skill_view(
     scope: Scope,
     entries: Iterable[SkillCatalogEntry],
-    *,
-    policy: CapabilityPolicySnapshot,
 ) -> SkillView:
-    candidates = _candidates(scope, entries, policy)
+    candidates = _candidates(scope, entries)
     base_names = {entry.name for entry in candidates if entry.expert_name is None}
     owners_by_name: dict[str, set[str]] = {}
     for entry in candidates:
@@ -47,16 +44,12 @@ def derive_skill_view(
 def _candidates(
     scope: Scope,
     entries: Iterable[SkillCatalogEntry],
-    policy: CapabilityPolicySnapshot,
 ) -> tuple[SkillCatalogEntry, ...]:
     if scope.kind == "rejected":
         return ()
 
     candidates: list[SkillCatalogEntry] = []
     for entry in entries:
-        state = policy.states.get(("skill", _policy_id(entry)))
-        if state is not None and not state.enabled:
-            continue
         owner = entry.expert_name
         if owner is not None:
             if owner not in scope.tool_owners:
@@ -78,10 +71,6 @@ def _candidates(
         )
     )
     return tuple(candidates)
-
-
-def _policy_id(entry: SkillCatalogEntry) -> str:
-    return qualified_id(entry.expert_name, entry.name)
 
 
 def _build_surface(

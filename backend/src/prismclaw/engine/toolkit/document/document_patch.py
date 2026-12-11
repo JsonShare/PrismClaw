@@ -37,7 +37,8 @@ class DocumentPatchTool:
     name = "document.patch"
     description = (
         "修改已登记文稿（PrismDoc）的唯一通道：首轮创建由系统完成，之后所有改动走本工具，"
-        "不要重写 outbox 里的 .pdoc。按 nodeId 提交本轮要改的 Markdown 片段，"
+        "不要重写 outbox 里的 .pdoc。外层传 docId/baseRevision，"
+        "通过 edits[] 逐项提交 op、nodeId 及对应的 Markdown/text 片段，"
         "禁止提交整篇文档；未被 edits 引用的段落保持原样（含用户手改的表格 / 图片）。"
         "片段只用 Markdown，不写 HTML 标签（`<br>` 会被当换行、其余标签只保留内文）。"
         "baseRevision 必须取自本轮 <document-context> 的 revision，服务端按 CAS 校验，"

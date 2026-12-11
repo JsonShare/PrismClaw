@@ -43,9 +43,15 @@ MCPClientManager（每个进程一个实例，五个 Mixin 合成）
 `china-law-mcp` 在 vendor handler 外安装请求级引用适配，不修改 `vendor/`：
 
 - `resolve_citation` 接受单个 `citation` 或批量 `citations`，逐条返回 `status/path/act/article/branch/candidates/reason/corpus/jurisdiction/pin/as_of`。批量超限显式 `truncated/partial`；请求内按 pin+act+article 及 act 文件/标题索引去重，deadline 同步到 vendor 查询。
-- `read_law`、`provision_history`、`compare_dates`、`who_wrote`、`applies_to_case`、`case_check`、`check_precedent` 等单 path 入口共享同一解析结果；canonical path 原样传递。`find_provision` 不做引用短路，query/jurisdiction/offset/max_results/page 全部保持上游搜索与分页语义。
+- `read_law`、`provision_history`、`compare_dates`、`who_wrote`、`applies_to_case`、`case_check`、`check_precedent` 等单 path 入口共享同一解析结果；canonical path 原样传递。`find_provision` 对“法律名 + 一个或多个中文条号”先复用同一 resolver 做确定性直达，成功时返回 `read_as=citation` 与每个真实条文 path；无法唯一解析时回退原 vendor 搜索。条号后的普通关键词不会被当作条号名称的一部分，而会在 `citation_unresolved` 中明示，关键词检索应另走 `search_law`。
 - 单文档 path 的 `act_not_found/article_not_found/ambiguous_*/invalid_argument` 等抛出 vendor `UserError`，MCP `isError=true`，并在 `structuredContent.error.resolution` 保留稳定状态与 candidates。批量 `resolve_citation` 的单条失败仍是逐项结果，整批协议调用本身可成功。
 - 法律知识域将 not found 映射 404、ambiguous 映射 409、输入错误（含 `whole_act`：整篇 act 不能按条定位）映射 422、timeout/unavailable 映射 504/503，未知上游状态为 502；日期无生效版本是成功读取后的 `text=null/why/in_force=false`，不得混同为“法条不存在”。
+
+### 检索性能与并发
+
+- **scope pathspec**：`find_provision` 的原实现对整个 corpus 执行 `git grep -- '*.md'`，再在 Python 中按 `jurisdiction` 过滤；即使 scope 是一部法律，也会扫描全部 123 万个文件。挂载层把当前 corpus 子目录改写成 `:(glob)<scope>/**/*.md`，只缩小扫描范围，不改变匹配与排序。
+- **FTS 候选快路径**：当查询是单个连续中文词、索引 `state.head` 等于当前 HEAD 且候选数不超过 20,000 时，`find_provision` 用现有 SQLite FTS 取候选文件，并补充文件名命中项，再读取这些 HEAD blob 的标题；标题/路径命中优先，不足一页时用候选文件的正文命中行补充。裸条号（如 `第四十条`、`40` 或多个裸条号）直接按文件名中的条号筛选，不依赖 FTS，也不需要法律名。多词/标点查询、精确法律名、深分页、过期索引、候选过多或任何索引异常都回退 vendor。该路径不使用 `search_law` 的“某日生效树”，避免把历史/已失效文件静默排除，也不把候选全集当作已完成的标题相关性排序。
+- **多上游进程池**：`CLM_UPSTREAM_WORKERS`（默认 2）决定 bridge 后面的独立 stdio 子进程数。vendor 的慢 `tools/call` 在单进程内由一个 worker 顺序处理，多进程才能并行；每个进程有独立缓存与内存占用，因此默认资源上限为 2 CPU / 3GiB，而不是按主机 CPU 核数盲目扩大。某个上游异常退出时只失败其当前调用并自动重建，其他 worker 继续服务。
 
 ### 来源取回证据（`SourceEvidence`）
 

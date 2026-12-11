@@ -3,10 +3,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from prismclaw.engine.execution.capabilities.catalog import (
-    AgentCatalogEntry,
     RuntimeCatalog,
     SkillCatalogEntry,
     ToolCatalogEntry,
@@ -23,7 +22,7 @@ _EXCLUDED_TOOL_NAMES = frozenset(
     {
         "tool_search",
         "skill_search",
-        "subagent_search",
+        "search_plugins",
     }
 )
 
@@ -78,17 +77,6 @@ class SkillDiscoveryEntry:
     score: int
     expert_name: str | None = None
     expert_description: str | None = None
-
-
-@dataclass(frozen=True)
-class SubagentDiscoveryEntry:
-    name: str
-    description: str
-    score: int
-    expert_name: str | None = None
-    expert_description: str | None = None
-    # 来源分组：核心子代理（工作区定义）与专家包子代理，渲染不混排。
-    is_core: bool = False
 
 
 class ToolDiscoveryRuntime:
@@ -243,90 +231,3 @@ class SkillDiscoveryRuntime:
             id(entry.manifest): entry for entry in self._catalog.list_skill_entries()
         }
         return [metadata[id(manifest)] for manifest in surface.by_name.values()]
-
-
-class SubagentDiscoveryRuntime:
-    """子代理检索——固定 prompt 只披露核心子代理索引，其余按需检索。
-
-    数据源与派发校验同源（``RuntimeCatalog.list_agent_entries``）。
-    候选集 = 核心子代理 + 专家包子代理：核心子代理虽然已在 ``<subagents>``
-    列出，但当模型记不清名称、或固定段被预算撤除时，检索必须仍能命中，
-    否则没有替代通道（SDD D7）。``is_core`` 仅用于渲染分组，各自配额。
-    """
-
-    _DESC_LIMIT = 200
-
-    def __init__(self, *, capability_catalog: RuntimeCatalog) -> None:
-        self._catalog = capability_catalog
-
-    def search(
-        self,
-        query: str,
-        *,
-        package: str | None = None,
-        limit: int = 10,
-        active_experts: frozenset[str] | set[str] | None = None,
-    ) -> list[SubagentDiscoveryEntry]:
-        tokens = _tokenize_query(query)
-        package_key = package.strip().lower() if package else None
-        matches: list[SubagentDiscoveryEntry] = []
-        for agent, is_core in self._candidates(active_experts):
-            if package_key is not None and package_key != (agent.expert_name or "").lower():
-                continue
-            score = _score_text(
-                tokens,
-                agent.name,
-                agent.description,
-                agent.expert_name or "",
-                agent.expert_description or "",
-            )
-            if score <= 0:
-                continue
-            matches.append(self._entry(agent, score=score, is_core=is_core))
-        matches.sort(key=lambda item: (-item.score, item.name))
-        return matches[: self._clamp_limit(limit)]
-
-    def list_agents(
-        self,
-        *,
-        limit: int = 20,
-        package: str | None = None,
-        active_experts: frozenset[str] | set[str] | None = None,
-    ) -> list[SubagentDiscoveryEntry]:
-        """无关键词兜底：列出全部候选（核心 + 专家包），避免模型盲目重试。"""
-        package_key = package.strip().lower() if package else None
-        entries = [
-            self._entry(agent, score=0, is_core=is_core)
-            for agent, is_core in self._candidates(active_experts)
-            if package_key is None or package_key == (agent.expert_name or "").lower()
-        ]
-        entries.sort(key=lambda item: (not item.is_core, item.name))
-        return entries[: self._clamp_limit(limit)]
-
-    def _candidates(
-        self, active_experts: frozenset[str] | set[str] | None = None
-    ) -> list[tuple[Any, bool]]:
-        """核心 + 专家包候选。专家包候选受激活作用域约束，核心不受。"""
-        result: list[tuple[Any, bool]] = []
-        for entry in self._catalog.list_agent_entries():
-            if entry.expert_name is None:
-                result.append((entry, True))
-            elif active_experts is None or entry.expert_name in active_experts:
-                result.append((entry, False))
-        return result
-
-    def _entry(
-        self, agent: AgentCatalogEntry, *, score: int, is_core: bool
-    ) -> SubagentDiscoveryEntry:
-        return SubagentDiscoveryEntry(
-            name=agent.name,
-            description=(agent.description or "")[: self._DESC_LIMIT],
-            score=score,
-            expert_name=agent.expert_name,
-            expert_description=agent.expert_description,
-            is_core=is_core,
-        )
-
-    @staticmethod
-    def _clamp_limit(limit: int) -> int:
-        return max(1, min(int(limit), 20))

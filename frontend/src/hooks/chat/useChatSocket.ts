@@ -348,8 +348,6 @@ export function useChatSocket(
         if (convId) {
           // 仅保留"本轮曾暂停澄清"的标记：sync 会清 runGate，必须先读。
           const wasAwaitingClarify = chat.convStates[convId]?.runGate === 'awaiting_clarification'
-          // 门控轮尚未作答：任务并未真正完成，不推送「任务完成」通知。
-          const gatePending = chat.convStates[convId]?.expertGate?.status === 'pending'
           // 正文、元数据、时间线一律不再由 done 合成——chat.done 只是"去服务端对账"的信号。
           if (wasAwaitingClarify && typeof msg.data.message_id === 'string' && msg.data.message_id) {
             chat.markMsgClarified(convId, msg.data.message_id)
@@ -362,7 +360,7 @@ export function useChatSocket(
           // 派发「任务完成」通知事件（桌面通知等副作用消费）。
           // 本轮已推过终态（error 先到 / done 重投递）时不再重复推送。
           const prevTerminal = terminalNotificationRef.current.get(convId)
-          if (prevTerminal !== 'done' && prevTerminal !== 'error' && !gatePending) {
+          if (prevTerminal !== 'done' && prevTerminal !== 'error') {
             emitNotification({ kind: 'done', convId, aborted })
           }
           terminalNotificationRef.current.set(convId, 'done')
@@ -479,27 +477,6 @@ export function useChatSocket(
               kind: 'clarify',
               convId,
               questionCount: Array.isArray(msg.data.questions) ? msg.data.questions.length : 0,
-            })
-          }
-        }
-        break
-
-      case 'expert.recommend_gate':
-        // 专家推荐门控：候选与首轮原文/附件一次写全，供 ExpertGateCard 渲染并等待用户决策。
-        // 正文随事件下发（不靠 sync 投影补），否则用户在投影到达前点跳过会重发空正文。
-        if (convId) {
-          const entryId = msg.data.message_entry_id
-          if (entryId) {
-            chat.setExpertGate(convId, {
-              entryId,
-              clientMessageId: msg.data.client_message_id ?? null,
-              text: msg.data.text,
-              attachments: Array.isArray(msg.data.attachments) ? msg.data.attachments : [],
-              candidates: Array.isArray(msg.data.candidates) ? msg.data.candidates : [],
-              status: 'pending',
-              countdownEndsAt: Date.now() + (Number(msg.data.timeout_s) || 30) * 1000,
-              // WS 事件无 entry.timestamp，先给初值；刷新恢复路径会用 entry 时间重算。
-              expiresAt: Date.now() + 30 * 60 * 1000,
             })
           }
         }

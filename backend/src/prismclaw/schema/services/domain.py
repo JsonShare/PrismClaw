@@ -227,7 +227,7 @@ class DomainRuntimeContext:
         """延迟注册全局注册表的清理回调——commit 失败回滚时逆序执行。
 
         用于绕过 ctx 两阶段提交、直接调用全局 register_*() 的域扩展点
-        （证据推断器、免责声明、敏感扩展、PHI 模式等）。
+        （证据推断器、敏感扩展、PHI 模式等）。
         域模块在调用全局 register_*() 后立即调用此方法，
         传入对应的 unregister_*() lambda，确保回滚时全局状态一致。
         """

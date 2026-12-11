@@ -220,15 +220,40 @@ cd backend && python3 -m pytest tests/engine/document/test_document_style_contra
 
 | 镜像 | 构建入口 | 说明 |
 |------|---------|------|
-| `prismclaw/base-python` / `base-node` / `base-nginx` | `deploy/scripts/build-base-images.sh` | 统一 Ubuntu 24.04 底座（先建） |
-| `prismclaw/web:1.0.0.0` | `deploy/web/Dockerfile` | PC + H5 静态页 + `/api` 反代 |
-| `prismclaw/app:1.0.0.0` | `deploy/app/Dockerfile` | 主应用 / worker1-3 共用 |
-| `prismclaw/agent-standard:1.0.0.0` | `deploy/runtime/Dockerfile`（`TEMPLATE_ID=standard-v1`） | STANDARD/TIGHT 沙箱档位 |
-| `prismclaw/agent-restricted:1.0.0.0` | `deploy/runtime/Dockerfile`（`TEMPLATE_ID=restricted-v1`） | STRICT 沙箱档位 |
-| `prismclaw/mcp-*:1.0.0.0` | `mcp_servers/<name>/Dockerfile` | 由生成器汇总进 compose |
+| `prismclaw/base-python` / `base-node` / `base-nginx` | `deploy/scripts/build-base-images.sh` | 统一 Ubuntu 24.04 底座（先建），tag 为内容描述 |
+| `prismclaw/web:<tag>` | `deploy/web/Dockerfile` | PC + H5 静态页 + `/api` 反代 |
+| `prismclaw/app:<tag>` | `deploy/app/Dockerfile` | 主应用 / worker1-3 共用 |
+| `prismclaw/agent-standard:<tag>` | `deploy/runtime/Dockerfile`（`TEMPLATE_ID=standard-v1`） | STANDARD/TIGHT 沙箱档位 |
+| `prismclaw/agent-restricted:<tag>` | `deploy/runtime/Dockerfile`（`TEMPLATE_ID=restricted-v1`） | STRICT 沙箱档位 |
+| `prismclaw/mcp-*:<tag>` | `mcp_servers/<name>/Dockerfile` | 由生成器汇总进 compose |
 
-版本 tag 须与各 compose 片段、`mcp.service.yaml` 同步；改版本时 `deploy/runtime/Dockerfile`
-注释中的 tag 示例必须同步。
+**`<tag>` 是自动生成的，不要手改。** 唯一产生地是 `deploy/scripts/lib/image-tag.sh`，格式
+`YYYYMMDD-<7 位短 sha>[-dirty]`（例 `20261211-be7a070`，工作区有未提交改动时
+`20261211-be7a070-dirty`）：
+
+- **日期**给人看——「回滚到前天那版」不必翻构建记录；
+- **短 sha** 给机器认——同一份代码永远同一个 tag，同日多次构建互不覆盖，能直接定位到 commit；
+- **`-dirty`** 让「镜像里有 git 里没有的代码」显式暴露，这种镜像不该当正式发布版。
+
+`build-images.sh` 与 `update-stack.sh` 都 `source` 同一个文件，Makefile 只转调、不复制计算逻辑。
+compose 片段与 `mcp.service.yaml` 一律写成 `image: prismclaw/web:${PRISMCLAW_TAG:?…}`：变量缺失时
+构建与启动直接失败，不会静默落回某个固定版本号——那正是「忘了升版本、tag 与内容脱钩」的老路。
+
+指定或回滚到某个 tag 走同一条逃生口：
+
+```bash
+PRISMCLAW_TAG=20261210-abc1234 make docker-update
+```
+
+手工调试时（`ps` / `logs` / `up -d --no-deps` 等）先加载同一个变量，否则 compose 因变量缺失
+拒绝解析整份配置：
+
+```bash
+source deploy/scripts/lib/image-tag.sh && docker compose -f deploy/compose.yaml ps
+```
+
+底座镜像（`base-*`）不跟日期走：它的 tag 是能力声明（Python 3.12.7 / Node 20.20.2 /
+Nginx 1.31.10 on Ubuntu 24.04），换成日期反而把版本信息弄丢。
 
 ### 3.2 本机构建（与目标机同架构）
 
@@ -236,15 +261,28 @@ cd backend && python3 -m pytest tests/engine/document/test_document_style_contra
 # 一次性构建全部（含底座 + MCP 扫描）
 make docker-build
 
-# 或只构建单个服务
-docker compose -f deploy/compose.yaml --env-file deploy/.env build web
-docker compose -f deploy/compose.yaml --env-file deploy/.env build prismclaw
-docker compose -f deploy/compose.yaml --env-file deploy/.env build agent-standard
-docker compose -f deploy/compose.yaml --env-file deploy/.env build agent-restricted
+# 只构建业务镜像（底座未变更时跳过 python/node/nginx 三层）
+bash deploy/scripts/build-images.sh --no-base
+
+# 双架构交付（Intel/AMD 服务器，见 §3.3）
+bash deploy/scripts/build-images.sh --platform linux/amd64,linux/arm64
+
+# 或只重建指定服务（服务名就是 compose 里的服务名）
+bash deploy/scripts/build-images.sh --no-base web
+bash deploy/scripts/build-images.sh --no-base prismclaw agent-standard agent-restricted
 
 # 多 Worker 形态（web 与 app 共用同一镜像，构建入口不同）
-docker compose -f deploy/compose.multi.yaml --env-file deploy/.env build web prismclaw
+bash deploy/scripts/build-images.sh --no-base -f deploy/compose.multi.yaml web prismclaw
 ```
+
+> **统一入口 `deploy/scripts/build-images.sh`**：`make docker-build` / `make docker-build-amd64` /
+> `make docker-update` 全部走它。它只裁决三件事——buildx 状态目录、目标平台、要不要先建底座；
+> 构建源一律交给 compose 片段里的 `${VAR-default}`。
+>
+> **不要手工调裸 `docker compose build`**：macOS 上它必定撞 buildx activity EPERM
+> （见 §3.3 已知坑），而 EPERM 自愈只在脚本里。确实要手工调时，先
+> `export BUILDX_CONFIG=/tmp/prismclaw-buildx-cfg`。另外 `--env-file deploy/.env` 可以省：
+> compose 的项目目录就是 `deploy/`，`.env` 自动加载。
 
 > **Makefile 快捷方式**：日常更新用 `make docker-update`（构建 + 滚动更新 + 健康校验 + 镜像指纹
 > 一条命令闭环）；目标服务器为 Intel/AMD 时用 `make docker-build-amd64` 交叉构建，见 §3.3。
@@ -277,7 +315,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
   **替换**镜像索引，导致前一个架构丢失（本机 arm64 镜像随之不可用）。
 - 一次构建出的 manifest list 同时含 amd64 + arm64；服务器 `docker load` 自动选取匹配层，
   本机 arm64 继续执行不受影响。
-- 本地验证：`docker save prismclaw/app:1.0.0.0 -o /tmp/app.tar` 后查看 tar 内 `index.json`
+- 本地验证：`docker save prismclaw/app:$PRISMCLAW_TAG -o /tmp/app.tar` 后查看 tar 内 `index.json`
   指向的索引，应列出 `linux/amd64` 与 `linux/arm64`。`buildx imagetools inspect` 只查远端
   registry，不适用于本地镜像。
 
@@ -285,18 +323,49 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
 
 - `deploy/compose.multiarch.yaml`：给 6 个有 build 的服务声明 `build.platforms`
   （amd64 + arm64），与 `deploy/compose.yaml` 叠加使用，不污染正常运行配置。
-- `deploy/scripts/build-base-images.sh` 支持 `PLATFORM=linux/amd64,linux/arm64`，
-  底座镜像（base-python / base-node / base-nginx）同样一次产出双架构。
-- 依赖源默认清华/npmmirror（pip / uv / npm / apt），环境变量可覆盖：
-  `PIP_INDEX_URL` / `UV_INDEX_URL` / `NPM_REGISTRY` / `APT_MIRROR`。APT 默认用
-  **HTTP** 源：裸 ubuntu 容器尚无 `ca-certificates`，HTTPS 会握手失败。
+  只需 `bash deploy/scripts/build-images.sh --platform linux/amd64,linux/arm64`，
+  脚本自己叠加该片段并同步传 `PLATFORM` 给底座脚本，底座镜像
+  （base-python / base-node / base-nginx）同样一次产出双架构。
+
+**构建源一览（默认国内镜像，无需配置）**
+
+| 环节 | 下载工具 | 默认源 | 状态 |
+|---|---|---|---|
+| Ubuntu apt（底座 / app / runtime / 3 个 MCP） | apt | `mirrors.tuna.tsinghua.edu.cn`（`APT_MIRROR`） | ✅ 清华 |
+| Python 3.12.7 源码包（底座 python 层） | wget | `mirrors.tuna.tsinghua.edu.cn/python`（`PYTHON_MIRROR`） | ✅ 清华（官方 ftp 实测 13 KB/s，清华 1.1 MB/s） |
+| PyPI（app / runtime / MCP 的主依赖） | pip | `mirrors.tuna.tsinghua.edu.cn/pypi/web/simple`（`PIP_INDEX_URL`） | ✅ 清华 |
+| PyPI（MCP 的 uv 引导） | uv | 同 `PIP_INDEX_URL` / `UV_INDEX_URL` | ✅ 清华 |
+| npm / pnpm（web 两阶段、app 的 docx 桥、runtime 的 node 运行时） | npm、pnpm | `registry.npmmirror.com`（`NPM_REGISTRY`） | ✅ npmmirror（Dockerfile 里 ARG 默认值与 compose 一致，任何入口都不会落到官方 npm） |
+| Node 20.20.2 | NodeSource apt | `deb.nodesource.com` | ❌ 无国内镜像（清华/阿里/华为/USTC/腾讯全 404），实测 ~900 KB/s，够用 |
+| Nginx 1.31.10 | nginx.org apt + 签名 key | `nginx.org` | ❌ 无国内镜像，实测 29–44 KB/s，底座重建时约 1 分钟 |
+| `ubuntu:24.04` 基础层 | dockerd | Docker Hub | ❌ 未走镜像加速：`docker info` 里没有 registry mirror。需在 Docker Desktop 配 `registry-mirrors`，或按 §3.3「Docker Hub 直连超时」先 pull 再打 tag |
+| officecli | `install-officecli.sh` | `d.officecli.ai` → GitHub 兜底 | ✅ 已优先国内可达 CDN，两者都强制 SHA256 |
+
+- APT 默认用 **HTTP** 源：裸 ubuntu 容器尚无 `ca-certificates`，HTTPS 会握手失败。
+- 想回退官方源就显式留空，如 `APT_MIRROR= bash deploy/scripts/build-images.sh`、
+  `PYTHON_MIRROR=https://www.python.org/ftp/python bash ...`——compose 片段与底座脚本统一用
+  `${VAR-default}` 而非 `${VAR:-default}`，就是为了让这个空值不被回填成镜像站。
+- NodeSource 与 nginx.org 这两处是仅剩的境外下载，且都在**底座**层：底座不变就命中缓存，
+  只有首次构建或改版本重建底座时才需要等这一段。
 
 **已知坑与规避（本机环境相关）**
 
 - **buildx activity EPERM**：macOS 上 `~/.docker/buildx/activity/` 的遥测文件会让 buildx 的
-  rename 报 `operation not permitted`，与残留文件无关（清理后仍复现）。解法：构建时设
-  `BUILDX_CONFIG=/tmp/prismclaw-buildx-cfg`，把 buildx 状态目录整体挪到可写位置
-  （`make docker-build-amd64` 已内置该处理；docker-update 脚本内置 activity 清理自愈）。
+  rename 报 `operation not permitted`，与残留文件无关（清理后仍复现，清 activity 目录也治不好，
+  因为报错发生在 rename 那一刻）。解法已内置在 `build-images.sh` 与 `build-base-images.sh`：
+  Darwin 上若未自行设置 `BUILDX_CONFIG`，就把 buildx 状态目录整体挪到
+  `/tmp/prismclaw-buildx-cfg`。脚本只在**你没设**时才自愈：显式设了就用你的值，设成不可写目录
+  照样会失败，所以一般情况下不要手工设。
+- **BuildKit 静默**：输出不是终端时（`> build.log`、CI），BuildKit 的 TTY 进度条会退化成整段
+  无输出，一次构建可能九分钟只看到一行 `Building`。两个脚本在 `[ ! -t 1 ]` 时自动切
+  `BUILDKIT_PROGRESS=plain`，逐行给步骤名；想要更细可显式设 `BUILDKIT_PROGRESS=plain` 再用
+  `-t` 跑。
+- **不要给 Dockerfile 加 `# syntax=docker/dockerfile:N`**：这三个 MCP Dockerfile 曾各带一行
+  `# syntax=docker/dockerfile:1.7`，而它们一个 1.7 专属特性都没用（无 heredoc、无 `RUN --mount`、
+  无 `COPY --link`）。代价是 buildx 每次都要去 Docker Hub 解析该 tag：弱网下实测每个服务
+  **120 秒**，三个服务就是 4 分钟，占整次构建 6 分 02 秒的三分之二。删掉这三行后同样的构建
+  **7 秒**跑完，层全 CACHED、产物内容不变。真有 1.7 特性需求时，请按 digest 钉住
+  （`docker/dockerfile:1.7@sha256:...`）而不是浮动 tag。
 - **Docker Hub 直连超时**：amd64 的 `ubuntu:24.04` 基础层若未缓存，直连 registry-1.docker.io 易超时。
   可先经国内镜像源拉取并合并进本地标签：
   ```bash
@@ -449,6 +518,9 @@ sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 
 ## 5. 运维
 
+> 本章出现的裸 `docker compose` 命令都要先 `source deploy/scripts/lib/image-tag.sh`（原因见 §3.1），
+> 或直接用 `make docker-*` 与 `deploy/scripts/` 下的脚本——它们已经带上了 tag。
+
 ### 5.1 查看日志
 
 ```bash
@@ -468,8 +540,8 @@ sudo tail -f /var/log/nginx/prismclaw-error.log
 ### 5.2 更新应用与前端
 
 ```bash
-# 重新构建镜像（版本 tag 须与各 compose 片段、mcp.service.yaml 同步）
-docker build -t prismclaw/app:1.0.0.0 -f deploy/app/Dockerfile .
+# 重新构建镜像（tag 由 lib/image-tag.sh 自动产生，规则见 §3.1）
+bash deploy/scripts/build-images.sh --no-base prismclaw
 
 # 多 Worker 滚动重启
 docker compose -f deploy/compose.multi.yaml --env-file deploy/.env up -d --no-deps worker1
@@ -485,9 +557,19 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-deps pri
 
 ```bash
 # 在仓库根目录，确认 deploy/.env 的 PRISMCLAW_DOMAINS 与上次构建一致
-docker compose -f deploy/compose.yaml --env-file deploy/.env build web
-docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-deps web
+bash deploy/scripts/build-images.sh --no-base web
+source deploy/scripts/lib/image-tag.sh && docker compose -f deploy/compose.yaml up -d --no-deps web
 ```
+
+**回滚到某个 tag**：tag 不可变（日期 + 短 sha），回滚就是让栈指向旧 tag——前提是旧镜像还在本地：
+
+```bash
+docker images 'prismclaw/*' --format '{{.Repository}}:{{.Tag}}' | sort -u   # 手上有哪些版本
+PRISMCLAW_TAG=20261210-abc1234 bash deploy/scripts/update-stack.sh --no-build
+```
+
+> 镜像被 prune 掉就没有回滚点了；`make docker-save-images` 导出的 tar 只含**当前 tag** 那一套。
+> 所以「留底」必须在每次发布时做，不能等出事再补。
 
 宿主机 nginx 反代的是 web 容器端口，无需改动，也不重载 nginx。
 源码本地构建 PC 端用 `pnpm install --frozen-lockfile && pnpm run build`（H5 构建须用 glibc 节点并设置
@@ -578,6 +660,18 @@ docker compose -f deploy/compose.yaml exec -e REDISCLI_AUTH="$RP" redis \
    注意它是整份主配置，不要放进 `sites-available/`。
 6. `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`。Compose 会因挂载结构变化
    自动重建应用容器；数据库无需操作，表与扩展已存在，应用启动时幂等重跑。
+
+**能力策略层删除后的升级注意**：`capability_policy.yaml` 及其 `strict` / `defaults` / `bulk` /
+`overrides`、热加载机制已删除，旧文件不再是专家、团队或技能的启停事实；可用性由资产目录是否存在
+且成功加载决定。不要把删除持久 `~/.prismclaw/assets` 中的单个包当作永久裁剪，启动全量同步会恢复它，
+具体约束见附录 B。
+
+模块发布文档也在同批变更中改为 `ReleaseDocument{version, packages, metadata, checksum}`，checksum
+只覆盖 `packages + metadata`。旧 `capability_policy` 字段与旧 checksum 协议均不兼容，**发布端与所有
+消费端（app / worker）必须同批升级**，再由升级后的发布端重新生成并发布当前文档；不能只提高
+`version` 或继续发送旧字段。带旧 `capability_policy` 字段的当前文档会因 schema 不兼容被识别为
+不可读并按“无当前发布”告警；仅 checksum 仍采用旧算法的文档会保留
+`RELEASE_CHECKSUM_MISMATCH`。两种情况都会使 `ModuleRuntimeCoordinator` 在重新发布前保持未就绪。
 
 ---
 
@@ -842,7 +936,9 @@ make mcp-check    # 校验产物是否最新（CI / 提交前）
 - 镜像非 root（UID 10002）+ tini 做 PID1
 - HTTP 需要跨容器访问，**stdio-only 的上游要包一层代理**：`china-law-mcp` 的
   [bridge.py](../mcp_servers/china-law-mcp/src/china_law_mcp/bridge.py) 就是拿
-  mcp SDK 的 lowlevel `Server` 把 vendor 的 stdio server 转成 streamable-http
+  mcp SDK 的 lowlevel `Server` 把 vendor 的 stdio server 转成 streamable-http。
+  `CLM_UPSTREAM_WORKERS`（默认 2）控制独立 stdio 上游进程数，避免 vendor 单 worker
+  把并发慢检索串行化；每个进程各有一份缓存，调大时需同步提高容器内存。
 
 **`china-law-mcp` 的额外前提**：8.7GB 语料必须以**宿主机绝对路径 = 容器内绝对路径**只读挂载
 （语料里 `china/national/acts` 是指向 `china-law` 的绝对路径软链，换个挂载点就断，
@@ -879,8 +975,8 @@ compose 的 `build.args` 会把同一个值传给 **web 与 app 两个镜像**�
 # deploy/.env
 PRISMCLAW_DOMAINS=legal
 
-# 之后正常用 compose 构建
-docker compose -f deploy/compose.yaml --env-file deploy/.env build web prismclaw
+# 之后正常构建（两个镜像必须同一次构建，保证域裁剪一致）
+bash deploy/scripts/build-images.sh --no-base web prismclaw
 ```
 
 - **app 镜像** Stage 1（`domain-registry`）：执行生成器产出 manifest 与 `scripts/compile/out/.domains.env`，
@@ -889,6 +985,42 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env build web prismclaw
   H5 阶段不消费域产物
 
 若手动分别构建两个镜像而参数不一致，后端多出的域会在前端被跳过，只降级不崩溃。
+
+### B.1 专家 / 团队 / 技能资产裁剪
+
+`PRISMCLAW_DOMAINS` 不是能力资产白名单：上述构建参数只控制域 Python 子包与前端 chunk，不会自动删除
+`backend/.prismclaw/` 中的专家、团队或技能。当前也没有用于资产裁剪的 `capability_policy.yaml`
+`strict` / `defaults` / `bulk` / `overrides` 配置或热加载开关；目录存在且通过加载即可用，删除对应
+资产即不可用。基础技能位于 `skills/`，专家/团队位于 `experts/<pkg>/`，核心子代理位于 `agents/`。
+
+**启动同步的实际行为**：app 每次启动调用 `sync_prismclaw_home()`，以镜像/部署源中的
+`backend/.prismclaw/` 为权威源（无 `backend/` 前缀的单目录布局回退 `.prismclaw/`），先清空
+`~/.prismclaw/assets/` 再全量复制，并校验源/目标文件一致；`deploy/app/Dockerfile` 会把
+`backend/.prismclaw/` 复制进 app 镜像。同步不做增量保留，手工放进持久 home 卷 `assets/` 的文件也会
+被清除。`deploy/runtime/compose.yaml` 只让 Runtime-Agent 共享该 `assets` 子目录，不负责生成它。
+
+因此企业裁剪必须选择以下一种持久生效的落点：
+
+1. **推荐：裁剪部署源或 app 镜像**。在构建/交付前从 `backend/.prismclaw/` 删除不交付的
+   `skills/<name>/`、`experts/<pkg>/` 等目录，或在自定义 app 镜像中覆盖该目录；随后重新构建并发布
+   app 镜像。这样每次启动同步后的 `assets/` 都是裁剪后的集合。
+2. **在每次全量同步之后裁剪**。由入口包装、启动后 Job 或其他部署编排等待本次 app 同步完成，再删除
+   `~/.prismclaw/assets/` 中不允许的目录，并触发/重建专家运行时。只在宿主机或持久卷里手工删一次
+   **不是**永久方案：下次 app 启动会先恢复完整部署源；若后裁剪晚于运行时装配，还必须重建/重载
+   专家运行时，当前进程才会使用裁剪后的注册表。
+
+不要把“删除持久 assets 后当前进程暂时看不到包”写成永久禁用；也不要通过恢复旧 capability policy
+字段实现裁剪，发布协议已不接受该字段。
+
+裁剪专家包时必须保留关键完整性：`plugin.json` 的 `skills` 声明路径若因删除技能而缺失，加载器会
+warning 并跳过，专家仍可加载；`agents` 声明路径、lead / team member 的 Agent MD、团队
+`leadAgent` / `memberAgents` / `members` 等校验仍然严格，误删会导致整个专家/团队包加载失败。
+因此删除整个专家/团队包通常比只删其中一个 agent 更安全；若保留包，应同步整理 manifest 的 `skills`
+声明并保留所有必需 agent 文件。Agent MD 的 `preload_skills` 若引用被裁掉的包内技能，加载器会 warning
+并从该 Agent 的预加载列表移除，不会改用基础技能或其他包同名技能。正在运行的会话/worker 还需通过
+运行时重建或滚动更新使用新注册表。
+
+**多副本 coordinated 发布的额外约束**：开启 `PRISMCLAW_MODULE_RELEASE_COORDINATED` 时，消费端会校验发布清单中的 shipped 包集合与本 worker 的 `package_roots` 完全一致，并逐包核对 manifest hash。因此资产集合增删后，必须由升级后的发布端生成与各 worker 实际资产一致的新文档，并滚动重建/更新包根集合；沿用旧清单时节点会保持未就绪并报 `RELEASE_PACKAGE_SET_MISMATCH` / `RELEASE_PACKAGE_MISSING`，不能把这理解为“删除已自动热生效”。该机制只协调版本与 hash，不传输包体，也不会替代上述镜像/同步后裁剪。
 
 > 历史注记：动态容器/沙箱模板体系（`engine/runtime/template.py`、`container_backend.py` 等）
 > 已被移除：生产部署走 compose 静态声明 `agent-standard` / `agent-restricted` 两个服务，

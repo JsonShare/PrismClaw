@@ -333,7 +333,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 每轮请求的 system prompt 由 `request/system_prompt.py` 的两个入口拼出：`build_frozen_prefix()` 产出**静态壳**，`build_per_turn_suffix()` 产出**每轮 suffix**，再由 `loop/_turn_helpers.build_turn_context_layout()` 与动态块合并。静态壳按 cache key 复用（workspace、生效模型、可见工具集、技能/子代理目录指纹），壳外的记忆、会话状态、运行时状态每轮重建。
 
-**静态壳：固定 10 段，顺序即拼接顺序**
+**静态壳：最多 11 段，顺序即拼接顺序**
 
 | # | section | 构造者 | 可截断 | priority / stability | evict_rank |
 |---|---------|--------|--------|----------------------|-----------|
@@ -345,20 +345,22 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | 6 | `workspace` | `workspace_section()`，仅当有 `workspace_path` | 是 | high / stable | 1 |
 | 7 | `data_safety` | 常量 `_SENSITIVE_DATA_SAFETY`，恒注入 | 否 | critical / stable | — |
 | 8 | `reference_sources` | 常量 `_REFERENCE_SOURCES_GUIDE` | 否 | critical / stable | — |
-| 9 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
-| 10 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 0 |
+| 9 | `expert_discovery` | 已部署的专家发现技能描述，可空 | 否 | critical / stable | — |
+| 10 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
+| 11 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 0 |
 
 `role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。
 
-**每轮 suffix：固定 5 段**
+**每轮 suffix：最多 4 段**
 
 | # | section | 触发条件 | 可截断 |
 |---|---------|----------|--------|
 | 1 | `hooks_prepend` | hook 返回 prepend | 是 |
-| 2 | `domain_advisory` | 领域建议非空 | 是 |
-| 3 | `l1_snapshot` | L1 索引非空，按 `subcaps.l1_snapshot`（默认 500）逐行截断 | 是 |
-| 4 | `hooks_append` | hook 返回 append | 是 |
-| 5 | `runtime_context` | 恒出（时间行必有） | 否 |
+| 2 | `l1_snapshot` | L1 索引非空，按 `subcaps.l1_snapshot`（默认 500）逐行截断 | 是 |
+| 3 | `hooks_append` | hook 返回 append | 是 |
+| 4 | `runtime_context` | 恒出（时间行必有） | 否 |
+
+核心提示词不承载业务领域规则。专家人格、专家技能和用户激活的业务能力只在对应专家或技能生效时进入上下文；不再设置面向所有请求的 `domain_advisory` 业务规则段。
 
 `runtime_context` 内部按固定子标签拼接：`<system_time>` / `<time_rule>` → `<active_skill>` / `<skill_status>` / `<allowed_tools>` → `<task_spec>`（goal / preflight / constraints）→ 多条 `<strategy>`。
 

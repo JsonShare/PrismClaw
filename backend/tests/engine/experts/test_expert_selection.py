@@ -28,7 +28,6 @@ from prismclaw.engine.trajectory.bus_events import (
     ExpertStateChanged,
     ExpertUnavailable,
 )
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
 from prismclaw.schema.services.skills import SkillManifest
@@ -55,15 +54,12 @@ def _expert(
     )
 
 
-def _registries(
+def _registry(
     tmp_path: Path,
     experts: list[ExpertPackage],
     *,
     unavailable_ids: list[str] | None = None,
-    state_yaml: str = "version: 1\n",
-) -> tuple[ExpertRegistry, CapabilityPolicyRegistry]:
-    state_path = tmp_path / "capability_policy.yaml"
-    state_path.write_text(state_yaml, encoding="utf-8")
+) -> ExpertRegistry:
     builtin = ExpertRegistry(
         experts,
         issues=[
@@ -75,7 +71,7 @@ def _registries(
             for expert_id in (unavailable_ids or [])
         ],
     )
-    return builtin, CapabilityPolicyRegistry(state_path, catalog=builtin)
+    return builtin
 
 
 async def _store(header: SessionHeader, *, with_history: bool = False) -> FakeRedisSessionStore:
@@ -112,7 +108,6 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
     legal_team = next(expert for expert in loaded.enabled if expert.name == "legal-team")
     registry = ExpertRegistry(loaded.enabled)
-    _, states = _registries(tmp_path, loaded.enabled)
     header = SessionHeader(
         id="historical-team-session",
         workspace_id="workspace-1",
@@ -126,13 +121,11 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
         header.id,
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=states,
     )
     scope = build_session_scope(
         header,
         EnvironmentCatalog(
             expert_registry=registry,
-            capability_policy_registry=states,
         ).snapshot(),
     )
 
@@ -141,7 +134,7 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     assert scope.kind == "expert"
     assert scope.owner == "legal-team"
     assert scope.lead_agent == "legal-team-lead"
-    manifest = load_team_manifest(legal_team)
+    manifest = load_team_manifest(legal_team.root_path or legal_team.path)
     assert manifest.team_info is not None
     assert len(manifest.team_info.member_agents) == 12
     assert (await _load_tree(store, header.id)).header.expert_id == "legal-team"
@@ -166,7 +159,6 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
             )
         ],
     )
-    _, policy = _registries(tmp_path, loaded.enabled)
     legacy_skills = [
         "clinical-med:clinical-case-review",
         "translation-med:medical-translation",
@@ -188,7 +180,6 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
         header.id,
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=policy,
     )
     assert legacy_state["expert_id"] == "clinical-med"
     assert legacy_state["unavailable_reason"] == "EXPERT_UNAVAILABLE"
@@ -199,7 +190,6 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
         "record-med",
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=policy,
     )
     # 后端不隐式改技能；旧技能仍由前端 pruneSkillsForExpert 清理。
     assert selected["unavailable_reason"] == "EXTERNAL_SKILLS_CONFLICT"
@@ -210,12 +200,10 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
         kept_skills,
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=policy,
     )
     updated_header = (await _load_tree(store, header.id)).header
     catalog = EnvironmentCatalog(
         expert_registry=registry,
-        capability_policy_registry=policy,
     ).snapshot()
     scope = build_session_scope(
         updated_header,
@@ -232,7 +220,6 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
         None,
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=policy,
     )
     # 取消专家不是清空用户显式技能组合；该既有契约不得被误改。
     assert cancelled["selected_skill_ids"] == kept_skills
@@ -260,7 +247,7 @@ async def test_historical_external_skill_selection_is_explicitly_unavailable(
     writer.skills = [SkillManifest(name="draft")]
     other = _expert(tmp_path, "other")
     other.skills = [SkillManifest(name="review")]
-    builtin, states = _registries(tmp_path, [writer, other])
+    builtin = _registry(tmp_path, [writer, other])
     header = SessionHeader(
         id="historical-session",
         workspace_id="workspace-1",
@@ -275,7 +262,6 @@ async def test_historical_external_skill_selection_is_explicitly_unavailable(
         header.id,
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     assert state["expert_id"] == "writer"
@@ -291,7 +277,7 @@ async def test_selecting_expert_returns_current_skill_scope_rejection(
     writer.skills = [SkillManifest(name="draft")]
     other = _expert(tmp_path, "other")
     other.skills = [SkillManifest(name="review")]
-    registry, states = _registries(tmp_path, [writer, other])
+    registry = _registry(tmp_path, [writer, other])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -309,7 +295,6 @@ async def test_selecting_expert_returns_current_skill_scope_rejection(
         "writer",
         session_store=store,
         expert_registry=registry,
-        capability_policy_registry=states,
     )
 
     assert result["expert_id"] == "writer"
@@ -318,25 +303,19 @@ async def test_selecting_expert_returns_current_skill_scope_rejection(
 
 
 @pytest.mark.parametrize(
-    ("state_yaml", "expert_id", "expected"),
+    ("expert_id", "expected"),
     [
-        (
-            "version: 1\noverrides:\n  expert:\n    writer:\n      enabled: false\n",
-            "writer",
-            ExpertErrorCode.MODULE_DISABLED.value,
-        ),
-        ("version: 1\n", "nowhere", ExpertErrorCode.EXPERT_UNAVAILABLE.value),
-        ("version: 1\n", None, None),
+        ("nowhere", ExpertErrorCode.EXPERT_UNAVAILABLE.value),
+        (None, None),
     ],
 )
 async def test_session_expert_state_reports_unavailability(
     tmp_path: Path,
-    state_yaml: str,
     expert_id: str | None,
     expected: str | None,
 ) -> None:
-    """查询路径必须与 run 入口判定一致：禁用/不存在都要显式报出来。"""
-    builtin, states = _registries(tmp_path, [_expert(tmp_path, "writer")], state_yaml=state_yaml)
+    """查询路径必须与 run 入口判定一致：不存在的专家要显式报出来。"""
+    builtin = _registry(tmp_path, [_expert(tmp_path, "writer")])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -350,7 +329,6 @@ async def test_session_expert_state_reports_unavailability(
         header.id,
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     assert state["unavailable_reason"] == expected
@@ -379,7 +357,7 @@ async def test_user_expert_lifecycle_preserves_session(
         _expert(tmp_path, "researcher"),
         _expert(tmp_path, "legal-team", expert_type="team"),
     ]
-    builtin, states = _registries(tmp_path, experts)
+    builtin = _registry(tmp_path, experts)
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -393,7 +371,6 @@ async def test_user_expert_lifecycle_preserves_session(
     assert before is not None
     base_header = before.header.model_dump()
     base_history = (before.entries, before.order, before.leaf_id)
-    states_before = (tmp_path / "capability_policy.yaml").read_bytes()
     bus = SessionBus()
     state_events: list[ExpertStateChanged] = []
     cancelled_events: list[ExpertCancelled] = []
@@ -407,7 +384,6 @@ async def test_user_expert_lifecycle_preserves_session(
             header.id,
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         ) == _state(None, source=None)
 
         selected = await select_session_expert(
@@ -415,7 +391,6 @@ async def test_user_expert_lifecycle_preserves_session(
             "writer@experts",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
         assert selected == _state("writer")
         persisted = await store.load(header.id)
@@ -428,7 +403,6 @@ async def test_user_expert_lifecycle_preserves_session(
             "legal-team",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
         assert switched == _state("legal-team")
 
@@ -437,7 +411,6 @@ async def test_user_expert_lifecycle_preserves_session(
             None,
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
         assert cancelled == _state(None)
         cleared = await store.load(header.id)
@@ -451,7 +424,6 @@ async def test_user_expert_lifecycle_preserves_session(
             "researcher",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
         assert reselected == _state("researcher")
         assert (
@@ -459,7 +431,6 @@ async def test_user_expert_lifecycle_preserves_session(
                 header.id,
                 session_store=store,
                 expert_registry=builtin,
-                capability_policy_registry=states,
             )
             == reselected
         )
@@ -478,7 +449,6 @@ async def test_user_expert_lifecycle_preserves_session(
     assert {
         key: value for key, value in final.header.model_dump().items() if key not in expert_fields
     } == {key: value for key, value in base_header.items() if key not in expert_fields}
-    assert (tmp_path / "capability_policy.yaml").read_bytes() == states_before
     assert [event.expert_id for event in state_events] == [
         "writer",
         "legal-team",
@@ -562,7 +532,7 @@ async def test_same_user_selection_does_not_commit_or_emit_again(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [writer])
+    builtin = _registry(tmp_path, [writer])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -586,7 +556,6 @@ async def test_same_user_selection_does_not_commit_or_emit_again(
             "writer",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert result == _state("writer")
@@ -601,7 +570,7 @@ async def test_same_user_selection_does_not_commit_or_emit_again(
 
 async def test_user_cancellation_of_model_expert_records_user_source(tmp_path: Path) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [writer])
+    builtin = _registry(tmp_path, [writer])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -617,7 +586,6 @@ async def test_user_cancellation_of_model_expert_records_user_source(tmp_path: P
         None,
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     assert result == _state(None)
@@ -630,15 +598,13 @@ async def test_repeated_cancellation_does_not_commit_or_emit_again(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [writer])
+    builtin = _registry(tmp_path, [writer])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
         agent_id="agent-1",
         last_user_prompt_expert_selection="writer",
         expert_activation_source="user",
-        expert_recommend_opt_out=True,
-        expert_recommend_skip_count=0,
         selected_skill_ids=["search", "draft"],
     )
     store = await _store(header)
@@ -656,7 +622,6 @@ async def test_repeated_cancellation_does_not_commit_or_emit_again(
             None,
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert result == _state(None)
@@ -675,7 +640,7 @@ async def test_user_selection_rejects_ambiguous_id_and_accepts_full_id(
 ) -> None:
     deployed = _expert(tmp_path, "writer")
     alternate = _expert(tmp_path, "writer", source="builtin")
-    builtin, states = _registries(tmp_path, [deployed, alternate])
+    builtin = _registry(tmp_path, [deployed, alternate])
     header = SessionHeader(
         id="session-1",
         workspace_id="workspace-1",
@@ -689,7 +654,6 @@ async def test_user_selection_rejects_ambiguous_id_and_accepts_full_id(
             "writer",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert raised.value.code == ExpertErrorCode.EXPERT_ID_AMBIGUOUS
@@ -704,7 +668,6 @@ async def test_user_selection_rejects_ambiguous_id_and_accepts_full_id(
         "writer@builtin",
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     assert selected["expert_id"] == "writer"
@@ -723,7 +686,7 @@ async def test_user_selection_distinguishes_unknown_and_unavailable_without_writ
     tmp_path: Path, expert_id: str, expected_code: ExpertErrorCode
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(
+    builtin = _registry(
         tmp_path,
         [writer],
         unavailable_ids=["broken"],
@@ -743,7 +706,6 @@ async def test_user_selection_distinguishes_unknown_and_unavailable_without_writ
             expert_id,
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert raised.value.code == expected_code
@@ -760,7 +722,7 @@ async def test_unavailable_user_selection_emits_event_and_audit_without_state_ch
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(
+    builtin = _registry(
         tmp_path,
         [writer],
         unavailable_ids=["broken"],
@@ -788,7 +750,6 @@ async def test_unavailable_user_selection_emits_event_and_audit_without_state_ch
             "broken",
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert raised.value.code == ExpertErrorCode.EXPERT_UNAVAILABLE
@@ -813,52 +774,3 @@ async def test_unavailable_user_selection_emits_event_and_audit_without_state_ch
         "reason": "expert_selection",
         "turn": 1,
     }
-
-
-@pytest.mark.parametrize("expert_id", ["writer", "legal-team"])
-async def test_user_selection_rejects_disabled_agent_and_team_without_writing(
-    tmp_path: Path, expert_id: str
-) -> None:
-    experts = [
-        _expert(tmp_path, "writer"),
-        _expert(tmp_path, "legal-team", expert_type="team"),
-    ]
-    builtin, states = _registries(
-        tmp_path,
-        experts,
-        state_yaml=(
-            "version: 1\n"
-            "overrides:\n"
-            "  expert:\n"
-            "    writer: false\n"
-            "  team:\n"
-            "    legal-team: false\n"
-        ),
-    )
-    header = SessionHeader(
-        id="session-1",
-        workspace_id="workspace-1",
-        agent_id="agent-1",
-        expert_id="previous",
-        expert_activation_source="model",
-        selected_skill_ids=["research:search"],
-    )
-    store = await _store(header)
-
-    with pytest.raises(ExpertError) as raised:
-        await select_session_expert(
-            header.id,
-            expert_id,
-            session_store=store,
-            expert_registry=builtin,
-            capability_policy_registry=states,
-        )
-
-    assert raised.value.code == ExpertErrorCode.MODULE_DISABLED
-    assert raised.value.detail == {"expert_id": expert_id}
-    assert (await _load_tree(store, header.id)).header == header
-    assert [
-        event
-        for event in await store.get_events(header.id)
-        if event.type == SessionEventType.REQUEST_HEADER
-    ] == []

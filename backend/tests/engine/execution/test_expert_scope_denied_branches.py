@@ -28,10 +28,6 @@ from prismclaw.engine.subagent.runtime.collaboration import (
 from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.infra.config.capability_policy import (
-    CapabilityPolicyEntry,
-    CapabilityPolicySnapshot,
-)
 from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.services.skills import SkillManifest
 
@@ -44,7 +40,7 @@ def _ctx(
         None
         if scope is None
         else Scope(
-            kind="none",
+            kind="expert",
             tool_surface=UNRESTRICTED_SURFACE,
             tool_owners=scope,
             member=False,
@@ -55,7 +51,6 @@ def _ctx(
         workspace_path=Path("/tmp"),
         session_scope=session_scope,
         capability_catalog=catalog,
-        capability_policy=CapabilityPolicySnapshot(version=1, states={}),
     )
 
 
@@ -69,7 +64,6 @@ def _activate(
     scope: frozenset[str] | None,
     *,
     name: str = "contract-review",
-    disabled: bool = False,
     request_name: str | None = None,
 ) -> object:
     entry = SkillCatalogEntry(
@@ -82,20 +76,6 @@ def _activate(
     )
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _ctx(scope, catalog)
-    if disabled:
-        module_id = name if owner is None else f"{owner}:{name}"
-        context.capability_policy = CapabilityPolicySnapshot(
-            version=1,
-            states={
-                ("skill", module_id): CapabilityPolicyEntry(
-                    kind="skill",
-                    module_id=module_id,
-                    enabled=False,
-                    reason="test",
-                    source="override",
-                )
-            },
-        )
     tool = ActivateSkillTool(skill_runtime=SkillRuntime(capability_catalog=catalog))
     return asyncio.run(tool.execute({"skill_name": request_name or name}, context))
 
@@ -151,12 +131,6 @@ def test_model_can_activate_with_qualified_id() -> None:
     )
     assert not res.is_error, res.content[0].text
     assert "commercial-review-workflow" in res.content[0].text
-
-
-def test_deploy_disabled_skill_is_not_model_activatable() -> None:
-    res = _activate(None, frozenset(), disabled=True)
-    assert res.is_error
-    assert "skill_not_in_scope:contract-review" in res.content[0].text
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -276,36 +250,36 @@ def _rejected_ctx(code: ExpertErrorCode) -> ToolContext:
             reject=RejectInfo(
                 code=code,
                 expert_id="legal",
-                reason="expert is disabled",
+                reason="expert is unavailable",
             ),
         ),
     )
 
 
 def test_subagent_refuses_when_parent_scope_rejected() -> None:
-    """父会话专家被拒时，连核心子代理也不得派生。"""
+    """父会话专家不可用时，连核心子代理也不得派生。"""
     tool = _subagent_tool([_agent("core-agent", None)])
     res = asyncio.run(
         tool.execute(
             {"_call_id": "c1", "agents": [{"agent_name": "core-agent", "task": "t"}]},
-            _rejected_ctx(ExpertErrorCode.MODULE_DISABLED),
+            _rejected_ctx(ExpertErrorCode.EXPERT_UNAVAILABLE),
         )
     )
     assert res.is_error
-    assert "MODULE_DISABLED" in res.content[0].text
+    assert "EXPERT_UNAVAILABLE" in res.content[0].text
 
 
 def test_collaboration_refuses_run_for_rejected_parent_scope() -> None:
-    """协作/后台路径的 spawn 同样拒绝：否则禁用后仍可经 subagent_control 启动。"""
+    """协作/后台路径的 spawn 同样拒绝：否则父作用域被拒后仍可启动。"""
     from tests.engine.session_store import FakeRedisSessionStore
 
     service = SubagentCollaborationService(session_store=FakeRedisSessionStore())
     launch = SimpleNamespace(
         manifest=SimpleNamespace(name="core-agent"),
-        parent_ctx=_rejected_ctx(ExpertErrorCode.MODULE_DISABLED),
+        parent_ctx=_rejected_ctx(ExpertErrorCode.EXPERT_UNAVAILABLE),
     )
 
-    with pytest.raises(SubagentCollaborationError, match="MODULE_DISABLED"):
+    with pytest.raises(SubagentCollaborationError, match="EXPERT_UNAVAILABLE"):
         asyncio.run(
             service.spawn(launch, task="t", lifecycle="one_shot", request_id="r1")
         )

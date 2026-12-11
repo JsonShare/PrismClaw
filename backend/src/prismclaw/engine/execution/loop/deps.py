@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     )
     from prismclaw.engine.toolkit.registry.governance import ToolGovernance
     from prismclaw.engine.toolkit.registry.registry import ToolRegistry
-    from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
     from prismclaw.infra.environment_catalog import EnvironmentCatalog
     from prismclaw.schema.agent.context import (
         BootstrapContextProvider,
@@ -327,9 +326,8 @@ class ExpertBundle:
     runtime_mcp_manager: MCPManagerProtocol | None = None
     lifecycle_manager: ExpertLifecycleProtocol | None = None
     environment_catalog: EnvironmentCatalog | None = None
-    # 目录与策略注册表：HTTP 路由查询、发布候选构建等显式读写场景使用。
+    # 专家目录：HTTP 路由查询与 scope 构建使用。
     expert_registry: ExpertRegistry | None = None
-    capability_policy_registry: CapabilityPolicyRegistry | None = None
 
     def build_session_scope(
         self,

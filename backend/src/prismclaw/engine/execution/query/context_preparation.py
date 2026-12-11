@@ -21,6 +21,7 @@ from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill
 from prismclaw.engine.execution.query._catalog_builder import (
     _build_available_skills_catalog,
     _build_available_subagents_catalog,
+    _build_expert_discovery,
     _skill_view_fingerprint,
     _subagent_catalog_state,
     _tool_prompt_summaries,
@@ -58,7 +59,6 @@ from prismclaw.engine.experts.prompt_slot import ExpertPromptSlotCollector
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
 from prismclaw.engine.subagent.definition.parser import parse_agent_md
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillInvocationState
 from prismclaw.schema.session.types import now_iso
 from prismclaw.schema.shared.utils import estimate_tokens
@@ -114,16 +114,9 @@ class StaticContextBuilder:
         result = "built"
         try:
             capability_catalog = _require_capability_catalog(deps)
-            environment_catalog = getattr(deps.expert, "environment_catalog", None)
-            policy = (
-                environment_catalog.snapshot().capability_policy
-                if environment_catalog is not None
-                else CapabilityPolicySnapshot(version=0, states={})
-            )
             skill_view = derive_skill_view(
                 session_scope or Scope(kind="none"),
                 capability_catalog.list_skill_entries(),
-                policy=policy,
             )
             shell_cache = _resolve_static_shell_cache(deps)
             session = getattr(tree, "header", None)
@@ -197,7 +190,7 @@ class StaticContextBuilder:
             task_spec = getattr(request, "task_spec", None)
             tool_summaries = list(shell_snapshot.tool_summaries)
             # 冻结前缀只索引项目技能名、专家包计数与核心子代理；专家包内的
-            # 技能/子代理由 skill_search / subagent_search 按需披露。
+            # 技能/子代理由 skill_search / search_plugins 按需披露。
             available_skills = shell_snapshot.available_skills
             prompt_inputs = PromptInputs(
                 session_id=request.session_id,
@@ -280,7 +273,7 @@ class StaticContextBuilder:
             subagent_registry_size = _subagent_catalog_state(capability_catalog)
         workspace_path = str(tool_workspace_path) if tool_workspace_path else None
         # 冻结前缀只放项目技能名、专家包计数与核心子代理；专家包内能力由
-        # skill_search / subagent_search 披露。排序确定性保证跨轮字节稳定。
+        # skill_search / search_plugins 披露。排序确定性保证跨轮字节稳定。
         # 静态壳是 (workspace 事实, model) 的纯函数：能力索引恒定构建，
         # 不随复杂度裁剪（SDD R1 / D1）。
         available_skills, marketplace_summaries = _build_available_skills_catalog(
@@ -312,6 +305,11 @@ class StaticContextBuilder:
             expert_persona="",
             tools=tool_summaries,
             project_skill_names=available_skills,
+            expert_discovery=_build_expert_discovery(
+                capability_catalog=capability_catalog,
+                view=skill_view,
+                tool_summaries=tool_summaries,
+            ),
             marketplace_summaries=marketplace_summaries,
             available_subagents=available_subagents,
             workspace_path=workspace_path,

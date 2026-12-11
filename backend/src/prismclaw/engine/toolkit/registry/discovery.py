@@ -1,15 +1,15 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SkillDiscoveryRuntime,
-    SubagentDiscoveryEntry,
-    SubagentDiscoveryRuntime,
     ToolDiscoveryRuntime,
 )
 from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
+from prismclaw.engine.experts.manifest.manifest import expert_kind, read_package_manifest
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
 from prismclaw.schema.services.skills import SkillInvocationState
@@ -150,67 +150,6 @@ def _render_skill_matches(query: str, matches: list[Any]) -> str:
     return "\n".join(lines)
 
 
-def _subagent_origin(match: SubagentDiscoveryEntry) -> str:
-    if not match.expert_name:
-        return ""
-    desc = f" — {match.expert_description}" if match.expert_description else ""
-    return f"专家包 {match.expert_name}{desc}"
-
-
-def _render_subagent_matches(query: str, matches: list[Any]) -> str:
-    core = [m for m in matches if getattr(m, "is_core", False)]
-    expert = [m for m in matches if not getattr(m, "is_core", False)]
-    lines = [
-        f"根据“{query}”找到 {len(matches)} 个子代理。",
-        "",
-        "**下一步：用下方完全一致的名称调用 `sub_agent`（agents=[{agent_name, task}]）；"
-        "逐字符复制，不要缩写或改变大小写。**",
-        "",
-    ]
-    for title, group in (("### 核心子代理：", core), ("### 专家包子代理：", expert)):
-        if not group:
-            continue
-        lines.append(title)
-        for match in group:
-            lines.append(f"- `{match.name}`：{match.description or '未提供描述。'}")
-            origin = _subagent_origin(match)
-            if origin:
-                lines.append(f"  {origin}")
-        lines.append("")
-    lines.append(
-        "---\n"
-        "若这些子代理都不匹配任务，请自行处理——不要猜测其他名称，"
-        "也不要用近似查询重复运行 subagent_search。"
-    )
-    return "\n".join(lines)
-
-
-def _render_subagent_fallback(query: str, all_agents: list[Any]) -> str:
-    if not all_agents:
-        return (
-            f"未找到匹配“{query}”的子代理，该范围内没有可用条目。"
-            "核心子代理索引若未出现在系统提示中，可用 `subagent_search` 换关键词检索；"
-            "任务简单时请直接自行处理。"
-        )
-    lines = [
-        f"按关键词未匹配到子代理“{query}”。",
-        "",
-        "### 全部子代理（请按名称/描述选择最接近的一项）：",
-        "**调用 `sub_agent` 时必须使用下方完全一致的名称。**",
-        "",
-    ]
-    for match in all_agents:
-        tag = "核心" if getattr(match, "is_core", False) else "专家包"
-        lines.append(f"- `{match.name}`（{tag}）：{match.description or '未提供描述。'}")
-        origin = _subagent_origin(match)
-        if origin:
-            lines.append(f"  {origin}")
-    lines.append(
-        "\n---\n若无合适子代理，请自行处理。不要用相同或近似查询重复运行 subagent_search。"
-    )
-    return "\n".join(lines)
-
-
 class ToolSearchTool:
     name = "tool_search"
     description = (
@@ -346,64 +285,95 @@ class SkillSearchTool:
         return text_result(call_id, _render_skill_matches(query, matches))
 
 
-class SubagentSearchTool:
-    name = "subagent_search"
-    description = "按领域、职责或任务检索子代理（核心与专家包）。仅用于发现；调用仍用 `sub_agent`。"
+def _localized_text(value: object) -> str:
+    """从 plugin.json 的中英双语字段取中文；纯字符串直返，缺 zh 时退 en。"""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        for key in ("zh", "en"):
+            text = value.get(key)
+            if isinstance(text, str) and text:
+                return text
+    return ""
+
+
+def _expert_candidates(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
+    """按专家包聚合可派发的 lead agent。不打分、不重排，只做确定性投影。
+
+    id 必须是 catalog 中的 canonical ``owner:agent`` 名——`RuntimeCatalog.get_agent_entry`
+    精确解析该格式；裸 agent 名在跨包重名时会被判歧义。无法在 catalog 中定位 lead 的包
+    直接跳过，不臆造 id。
+    """
+    by_owner: dict[str, list[Any]] = {}
+    for entry in catalog.list_agent_entries():
+        if entry.expert_name:
+            by_owner.setdefault(entry.expert_name, []).append(entry)
+
+    results: list[dict[str, Any]] = []
+    for owner, entries in by_owner.items():
+        roots = {entry.expert_root for entry in entries if entry.expert_root is not None}
+        if not roots:
+            continue
+        root = next(iter(roots))
+        plugin_file = root / ".plugin" / "plugin.json"
+        try:
+            raw = json.loads(plugin_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        kind = expert_kind(read_package_manifest(root))
+
+        lead = next(
+            (
+                entry
+                for entry in entries
+                if entry.name.rsplit(":", 1)[-1] == raw.get("agentName")
+            ),
+            None,
+        )
+        if lead is None:
+            continue
+
+        results.append(
+            {
+                "id": lead.name,
+                "name": _localized_text(raw.get("displayName")) or owner,
+                "description": _localized_text(raw.get("displayDescription"))
+                or lead.description
+                or "",
+                "scenarios": [
+                    text for text in (_localized_text(tag) for tag in raw.get("tags") or []) if text
+                ],
+                "package": owner,
+                "kind": "expert_team" if kind == "team" else "expert",
+            }
+        )
+    results.sort(key=lambda item: item["id"])
+    return results
+
+
+class SearchPluginsTool:
+    name = "search_plugins"
+    description = (
+        "列出当前部署的专家包及其可派发的 lead agent。仅用于发现；派发用 `sub_agent`。"
+        "已选定专家的会话不可用。"
+    )
     tool_class = "read"
     parameters = {
         "type": "object",
-        "properties": {
-            "query": {
-                "type": "string",
-                "description": "用自然语言描述你需要的子代理职责、领域或任务。",
-            },
-            "package": {
-                "type": "string",
-                "description": "可选：限定专家包名。",
-            },
-            "limit": {
-                "type": "integer",
-                "description": "返回条数上限（默认 10，最大 20）。",
-            },
-        },
-        "required": ["query"],
+        "properties": {},
+        "required": [],
         "additionalProperties": False,
     }
     side_effect = False
     effect_class = "pure_read"
 
     def __init__(self, *, capability_catalog: RuntimeCatalog) -> None:
-        self._runtime = SubagentDiscoveryRuntime(capability_catalog=capability_catalog)
+        self._catalog = capability_catalog
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
-        query = args.get("query", "")
-        if not isinstance(query, str) or not query.strip():
-            return error_result(call_id, "缺少必填参数 'query'")
-        raw_package = args.get("package")
-        package = (
-            raw_package.strip() if isinstance(raw_package, str) and raw_package.strip() else None
-        )
-        raw_limit = args.get("limit", 10)
-        limit = raw_limit if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) else 10
-        _active_owners = (
-            context.session_scope.tool_owners if context.session_scope is not None else None
-        )
-        matches = self._runtime.search(
-            query,
-            package=package,
-            limit=limit,
-            active_experts=_active_owners,
-        )
-        if not matches:
-            # 0 结果兜底：列出范围内专家包子代理，避免模型盲目重试同一 query
-            return text_result(
-                call_id,
-                _render_subagent_fallback(
-                    query,
-                    self._runtime.list_agents(
-                        limit=20, package=package, active_experts=_active_owners
-                    ),
-                ),
-            )
-        return text_result(call_id, _render_subagent_matches(query, matches))
+        # 「已选专家时不可推荐」由工具面保证：search_plugins 不在专家模式下发的
+        # 内置面里（EXPERT_MODE_TOOLS），专家会话根本看不到本工具。
+        results = _expert_candidates(self._catalog)
+        payload = {"results": results}
+        return text_result(call_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))

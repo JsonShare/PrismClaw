@@ -453,6 +453,24 @@ test.describe('PrismDoc 右栏编辑态', () => {
     await expect(page.getByText('已保存', { exact: true })).toBeVisible()
   })
 
+  // 断链回归：真实 AI commit 帧进入 Diff Mode 后，settleDraft 会以 review-mode
+  // 拒绝发送 / 导出；该守卫不得挡住结算按钮自身的 confirm / revert。
+  for (const [label, api] of [['全部接受', 'confirm'], ['全部拒绝', 'revert']] as const) {
+    test(`Diff Mode 下点击${label}仍走 ${api}`, async ({ page }) => {
+      const calls: Call[] = []
+      await stubAll(page, calls, { withReviewNotice: true })
+      await openWithHistory(page)
+      await expect(page.locator('.prismdoc-panel')).toBeVisible({ timeout: 15000 })
+      await expect(page.getByText(/已进入 Diff Mode/)).toBeVisible()
+
+      await page.getByRole('button', { name: label, exact: true }).click()
+      await expect.poll(() => calls.some(
+        (c) => c.method === 'POST' && c.path.endsWith(`/${api}`),
+      )).toBe(true)
+      await expect(page.getByText(/已进入 Diff Mode/)).toHaveCount(0)
+    })
+  }
+
   test('全部接受走 confirm；引用到会话走 quotes 并插入 doc chip', async ({ page }) => {
     const calls: Call[] = []
     await stubAll(page, calls)

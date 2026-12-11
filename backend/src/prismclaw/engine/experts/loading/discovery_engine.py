@@ -157,8 +157,7 @@ class ExpertLoader:
             return_exceptions=True,
         )
 
-        enabled: list[ExpertPackage] = []
-        disabled: list[ExpertPackage] = []
+        loaded_packages: list[ExpertPackage] = []
         errors: list[PackageError] = list(discovery_result.errors)
         for expert_id, result in zip(expert_ids, results, strict=True):
             if isinstance(result, BaseException):
@@ -173,19 +172,11 @@ class ExpertLoader:
                 continue
             loaded, load_errors = result
             errors.extend(load_errors)
-            if loaded is None:
-                continue
-            if loaded.enabled:
-                enabled.append(loaded)
-            else:
-                disabled.append(loaded)
+            if loaded is not None:
+                loaded_packages.append(loaded)
 
-        deduped = _dedupe_loaded_packages([*enabled, *disabled], errors)
-        return PackageLoadResult(
-            enabled=[package for package in deduped if package.enabled],
-            disabled=[package for package in deduped if not package.enabled],
-            errors=errors,
-        )
+        deduped = _dedupe_loaded_packages(loaded_packages, errors)
+        return PackageLoadResult(enabled=deduped, errors=errors)
 
     async def _load_one(
         self, expert_id: ExpertID
@@ -206,7 +197,6 @@ class ExpertLoader:
                 return await strategy.load(
                     expert_id,
                     install_path,
-                    enabled=True,
                     data_base_dir=self._data_base_dir,
                 )
         return None, [

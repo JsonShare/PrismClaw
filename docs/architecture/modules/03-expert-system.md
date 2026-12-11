@@ -11,7 +11,8 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 核心约束：
 
 - **专家是会话属性**，不是进程级开关。事实源是 `SessionHeader.expert_id`（`schema/agent/session.py`）；同一会话单专家互斥，选择与取消都只改写 header。
-- **一次 run 只派生一份作用域**。`EnvironmentCatalog.snapshot()` 组合「当前有哪些专家」与「当前哪些能力被允许」，`build_session_scope()` 据此产出单一不可变 dataclass `Scope`，以 `kind = none | expert | rejected` 分派。人格、工具面、技能、子代理全部消费同一份，禁止各自重算；所有状态共用同一字段契约，被拒态工具面为空。
+- **一次 run 只派生一份作用域**。`EnvironmentCatalog` 只组合当前已加载的 `expert_registry`，`build_session_scope()` 据此产出单一不可变 dataclass `Scope`，以 `kind = none | expert | rejected` 分派。人格、工具面、技能、子代理全部消费同一份，禁止各自重算；所有状态共用同一字段契约，被拒态工具面为空。
+- **资产目录即启停事实**。专家/团队目录存在且成功加载即可用；删除对应专家/团队资产目录（或其中的包）即不可用，没有额外 YAML 启停名单。基础技能与专家包技能被删除后不再注册；不存在 `capability_policy` 的 `strict` / `defaults` / `bulk` / `overrides`，也没有策略热加载开关。部署裁剪必须作用于镜像内的部署源或每次启动全量同步之后，不能靠手工删一次持久 `assets/` 永久生效。
 - **专家包不携带 hooks / MCP / LSP 声明，commands 可作为声明式能力加载**。进程内 hook 通道是独立的通用机制，专家只能通过包名参与作用域过滤。
 - **新 run 的技能选择来自正文 chips**。`SessionHeader.selected_skill_ids` 只负责编辑器持久化与跨端同步；`RunRequest.designated_skills` 才是本轮 Scope 的技能快照，空列表同样覆盖旧 header。
 
@@ -40,10 +41,10 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 │                             （skills 以 owner:name 为注册键）       │
 │         │                                                          │
 │         ▼                                                          │
-│  CapabilityPolicyRegistry（capability_policy.yaml 启停）           │
+│  ExpertRegistry：资产目录即启停事实（无独立策略层）                │
 │         │                                                          │
 │         ▼                                                          │
-│  EnvironmentCatalog.snapshot()                                     │
+│  EnvironmentCatalog.snapshot()（仅 expert_registry）               │
 │         │                                                          │
 │         ▼                                                          │
 │  build_session_scope(header, catalog, selected_skill_ids)          │
@@ -73,7 +74,9 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/manifest/substitution.py` | 专家内容中的 `${VAR}` 变量替换 | `substitute_variables`、`build_expert_variables` |
 | `engine/experts/registry/identity.py` | 专家包唯一标识 | `ExpertID`、`EXPERT_SOURCE`、`make_expert_id` |
 
-`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`tags`/`quickPrompts` 恰好 3 项、团队 `teamInfo`/`members` 与 agent 文件一一对应，并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、LSP 字段及 `hooks/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`commands` 与 `commands/` 允许声明和加载。`members[]` 只接受 `displayName`，未知字段直接拒绝；磁盘上的 `skills/` 与 `agents/*.md` 还必须被 manifest 声明完整覆盖，避免未登记能力被静默全量加载。
+`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`tags`/`quickPrompts` 恰好 3 项、团队 `teamInfo`/`members` 与 agent 文件一一对应，并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、LSP 字段及 `hooks/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`commands` 与 `commands/` 允许声明和加载。`members[]` 只接受 `displayName`，未知字段直接拒绝；磁盘上实际存在的 `skills/` 与 `agents/*.md` 还必须被 manifest 声明完整覆盖，避免未登记能力被静默全量加载。
+
+声明路径因部署裁剪而缺失时，容错按能力类型区分：`plugin.json` 的 `skills` 路径缺失只记录 warning 并跳过，包内其余专家与 agent 仍可加载；`agents` 声明路径缺失、lead / team member 的关键 Agent MD 缺失，以及团队 `leadAgent` / `memberAgents` / `members` 不一致仍属严格完整性错误，会导致包加载失败。
 
 ### 2. 发现、加载与注册
 
@@ -91,7 +94,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/lifecycle/state.py` | 生命周期状态机 | `ExpertLifecycleState`、`assert_transition` |
 | `engine/experts/ingest/path_remap.py` | 移植包的路径重映射规则 | `DEFAULT_REMAP_RULES`、`parse_remap_rules` |
 
-`ExpertRegistry.get()` 支持 `expert.name` 与 `expert_id` 双键命中；跨来源命中同一 ID 视为歧义并抛 `EXPERT_ID_AMBIGUOUS`。`known_ids(kind)` 是 `CapabilityPolicyRegistry` 校验配置项的目录来源（`expert` / `team` / `skill`）。
+`ExpertRegistry.get()` 支持 `expert.name` 与 `expert_id` 双键命中；跨来源命中同一 ID 视为歧义并抛 `EXPERT_ID_AMBIGUOUS`。`known_skill_ids()` 只从当前已加载的基础技能与专家包技能生成 qualified ID，供会话技能选择校验，不再为能力策略配置提供白名单。加载失败的包可通过 `issue_for()` 查询。
 
 ### 3. 能力注册与目录
 
@@ -111,7 +114,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/selection.py` | 会话级专家选择与取消 | `select_session_expert`、`get_session_expert_state`、`ExpertState` |
 | `engine/experts/codes.py` | 统一错误码与异常 | `ExpertErrorCode`、`ExpertError` |
 
-`build_session_scope()` 的判定顺序：激活来源合法性（仅接受 `user`）→ 注册表命中（`EXPERT_NOT_FOUND` / `EXPERT_UNAVAILABLE`）→ 部署启停策略（`MODULE_DISABLED`）→ 校验本轮技能快照。已选专家时，快照出现其他已注册专家包的技能即返回 `EXTERNAL_SKILLS_CONFLICT`；本包已下架的 qualified skill 返回 `EXPERT_NOT_FOUND`，本包被禁用的技能返回 `MODULE_DISABLED`，均不静默丢弃，也不把外部包加入 `tool_owners`。无法识别来源的 MCP/全局命名空间不在此臆断为专家包，而由实际技能激活层解析。未选专家时才按 chips 组装已启用的专家技能归属。最后落在单一 `Scope` 的三种 `kind` 之一：
+`build_session_scope()` 的判定顺序：激活来源合法性（仅接受 `user`）→ 注册表命中与加载状态（`EXPERT_NOT_FOUND` / `EXPERT_UNAVAILABLE`）→ 校验本轮技能快照，没有额外启停策略分支。历史会话引用已删除或加载失败的专家包时，由选择/作用域入口按实际情况返回 `EXPERT_NOT_FOUND` 或 `EXPERT_UNAVAILABLE`，不做旧 ID 别名或静默改选。已选专家时，快照出现其他已注册专家包的技能即返回 `EXTERNAL_SKILLS_CONFLICT`；本包已删除或未加载的 qualified skill 返回 `EXPERT_NOT_FOUND`，不静默丢弃，也不把外部包加入 `tool_owners`。会话技能选择的保存接口只拒绝“本次新增的未知技能”；资产裁剪前已持久化的失效或超过当前 20 项上限的 ID 允许原样保留或逐个删除，避免坏 ID / 历史超限阻塞清理。只要本次包含新增 ID，仍执行未知技能与 20 项上限校验，不能借历史数据绕过限制。失效 ID 不会因此变成可运行授权：下一轮若仍显式携带它，技能激活/Scope 校验仍会拒绝。无法识别来源的 MCP/全局命名空间不在此臆断为专家包，而由实际技能激活层解析。未选专家时才按 chips 组装当前仍存在且已加载的专家技能归属。最后落在单一 `Scope` 的三种 `kind` 之一：
 
 - **`kind="none"`**：用户未选专家。工具面全量（`restricted=False`），但 `tool_owners` 仍只含本轮 chips 所属包——不是降级路径。
 - **`kind="expert"`**：专家已激活且技能选择无外部冲突。`tool_owners` 只含当前专家包；`tool_surface` 受限，`persona_source` 指向 `agents/<agentName>.md`（缺失为 `None`），团队包额外暴露 `lead_agent`。
@@ -142,9 +145,9 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/execution/skills/doc_inline.py` | 内嵌技能 body 引用的文档 | `_inline_referenced_docs` |
 | `engine/execution/skills/profile_loader.py` | 从当前 descriptor 的真实包根读 `PLUGIN.md`（回退 `README.md`） | `_load_expert_profile` |
 
-技能 manifest 调用名为裸名，注册表键与 API id 为 `qualified_id(expert_name, name)`；`SkillSource` 取值为 `bundled` / `expert` / `mcp` / `project` / `personal` / `managed` / `workspace` / `builtin`（`schema/agent/domains.py`，存储字段与 Web 分组共用同一枚举）。技能归属按包计算：已选专家只允许本包，未选专家按本轮 chips 所属包计算。`SkillView` 统一处理部署、Scope 与同名冲突，产出单一 `surface`，检索面与激活面因此一致。三层披露与检索细节见 [02-skill-system.md](02-skill-system.md) 的「渐进披露与会话选择」。
+技能 manifest 调用名为裸名，注册表键与 API id 为 `qualified_id(expert_name, name)`；`SkillSource` 取值为 `bundled` / `expert` / `mcp` / `project` / `personal` / `managed` / `workspace` / `builtin`（`schema/agent/domains.py`，存储字段与 Web 分组共用同一枚举）。技能归属按包计算：已选专家只允许本包，未选专家按本轮 chips 所属包计算。`derive_skill_view(scope, entries)` 只处理 Scope、已加载条目与同名冲突，不接收策略参数，产出单一 `surface`，检索面与激活面因此一致。三层披露与检索细节见 [02-skill-system.md](02-skill-system.md) 的「渐进披露与会话选择」。
 
-技能可见性只有一个来源：本轮的专家 Scope（`tool_owners`）。`SkillView` 只暴露一份 `surface`，用户侧与模型侧读同一份候选集，不再有「用户可见 / 模型可见」两套过滤——同一技能要么整体在域内可见，要么整体不可见。跨端（选择器、斜杠菜单、模型检索）因此天然一致。唯一的例外是部署级禁用，它由 `capability_policy` 独立负责，与可见性正交。
+技能可见性只有一个来源：本轮的专家 Scope（`tool_owners`）。`SkillView` 只暴露一份 `surface`，用户侧与模型侧读同一份候选集，不再有「用户可见 / 模型可见」两套过滤——同一技能要么整体在域内可见，要么整体不可见。跨端（选择器、斜杠菜单、模型检索）因此天然一致。资产删除决定技能是否还存在于当前 catalog；Scope 决定现存技能对本轮是否可见，两者不是同一层。`preload_skills` 对已不在当前资产/catalog 的声明 warning 并跳过；若技能仍存在但越出当前 Scope，则按 `skill_not_in_scope` 报错。
 
 ### 7. MCP 连接器
 
@@ -177,34 +180,36 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 - 成员之间不可互相连接。派发统一走 `sub_agent`；`SubAgentTool` 在派发前经 `guard_dispatch()` 校验，对 `is_member` 或调用者非 lead 一律抛 `TEAM_SPAWN_BY_MEMBER`。
 - 团队由系统自动注册：`RunPreparer` 在 run 准备期读取 `teamInfo` 并调用 `TeamCreateTool.register()`，包内提示词不出现手动建团指令。团队注册与派发通过 `get_agent_entry(name, expert_name=team_name)` 按当前包解析 canonical 或裸 Agent ID；跨团重复的角色 ID 不会互相混淆。
 - 成员工具面固定为 `EXPERT_MODE_TOOLS`，不派发、不控制其他子代理；`team_create`/`team_delete` 属 `DEFERRED_TEAM_TOOLS` 延迟面。
-- 成员预加载技能：有当前包 owner 时只解析本包 qualified id，未命中即返回 `skill_not_in_scope`，不得回退到其他包的同名裸技能；无 owner 的核心 Agent 才保留裸名解析。
+- 成员预加载技能：专家包加载期先按本包实际技能集合过滤 Agent MD 的 `preload_skills`，被裁掉的声明记录 warning 并移除。运行时有当前包 owner 时只解析本包 qualified id，不得回退到基础技能或其他包的同名裸技能；无 owner 的核心 Agent 才保留裸名解析。已加载声明若因 owner / Scope 不匹配而不可见，仍抛 `skill_not_in_scope`。
 - 专家包 Agent 的 `AgentCatalogEntry.expert_root` 指向实际包根，供子代理结果聚合读取该包的 `references/handoff-schema.json`。这是运行时校验的数据定位，不意味着按专家 ID 写死业务分支；未配置该 schema 的包返回 `not_configured`。
 
-### 9. 部署策略、读侧快照与治理
+### 9. 资产可用性、读侧快照与治理
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
-| `infra/config/capability_policy.py` | `backend/configs/capability_policy.yaml` 的只读策略注册表，按 mtime/size 热加载 | `CapabilityPolicyRegistry`、`CapabilityPolicySnapshot`、`CapabilityPolicyEntry`、`CAPABILITY_KINDS` |
-| `infra/environment_catalog.py` | 组合专家目录与策略的唯一读侧快照入口 | `EnvironmentCatalog`、`EnvironmentCatalogSnapshot` |
+| `infra/prismclaw_home.py` | 启动时把项目内 `backend/.prismclaw` 全量覆盖到 `~/.prismclaw/assets`，并校验同步结果 | `sync_prismclaw_home`、`SyncResult` |
+| `infra/environment_catalog.py` | 只组合当前已加载专家注册表的读侧快照入口 | `EnvironmentCatalog`、`EnvironmentCatalogSnapshot` |
 | `engine/execution/loop/deps.py` | 运行依赖上的作用域构建门面 | `ExpertBundle.build_session_scope` |
 | `engine/execution/loop/tools.py` | 工具归属越权拦截 | `allowed_tool_owners_denied` |
 | `engine/toolkit/registry/governance.py` | 工具治理与归属过滤 | `allowed_tool_owners` 过滤 |
 
-治理语义：`Scope.tool_owners` 在专家会话中只含当前专家包，在无专家会话中含显式勾选且启用的专家技能所属包；被拒态为空。未注册的工具名在治理规范化阶段被丢弃，不进入可见工具集；工具实际归属不在允许集合内时，调用以 `allowed_tool_owners_denied:<owner>` 阻断（fail-closed）。`select_session_expert()`（含幂等返回与切换成功返回）和 `get_session_expert_state()` 都经同一 Scope 构造 `unavailable_reason`，因此历史外部技能选择、本包失效或被禁用技能会立即显示明确原因，不会静默清空专家或直到运行时才暴露。
+治理语义：`Scope.tool_owners` 在专家会话中只含当前专家包，在无专家会话中含显式勾选且仍存在的专家技能所属包；被拒态为空。未注册的工具名在治理规范化阶段被丢弃，不进入可见工具集；工具实际归属不在允许集合内时，调用以 `allowed_tool_owners_denied:<owner>` 阻断（fail-closed）。`select_session_expert()`（含幂等返回与切换成功返回）和 `get_session_expert_state()` 都经同一 Scope 构造 `unavailable_reason`，因此历史外部技能选择、本包失效或已删除技能会立即显示明确原因，不会静默清空专家或直到运行时才暴露。
+
+启动同步的源目录解析为项目根下的 `backend/.prismclaw`；容器等布局没有 `backend/` 前缀时回退到项目根的 `.prismclaw`。同步先清空 `~/.prismclaw/assets`（保留目录 inode），再复制源树，排除 `.work/`、`.bash_state`、`__pycache__/`、`*.pyc` 等运行时产物，并逐文件校验一致性；源目录缺失、复制失败或漂移会阻止启动。它不是增量同步，也不保留手工放进 `assets/` 的额外文件。因此企业/私有化裁剪必须修改部署源或镜像内容，或在**每次全量同步之后**执行；只删除持久卷中的某个包，下次应用启动会被部署源重新覆盖。
 
 ### 10. 装配与热更新
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
 | `assembly/experts/expert_lifecycle.py` | 构建 runner 级专家运行时 bundle | `ExpertLifecycleManager`、`ExpertRuntimeBundle`、`ExpertRuntimeCandidate` |
-| `assembly/experts/runtime_assembly.py` | 冷启动组装运行时与策略/目录 | `build_expert_runtime`、`ExpertRuntimeAssembly` |
+| `assembly/experts/runtime_assembly.py` | 冷启动组装运行时与目录快照 | `build_expert_runtime`、`ExpertRuntimeAssembly` |
 | `assembly/experts/load_wiring.py` | 发现 + 加载流水线接线 | `assemble_expert_load_result` |
 | `assembly/experts/agent_manifest_loader.py` | Agent MD 的默认加载实现 | `DefaultExpertAgentLoader` |
 | `assembly/experts/reload_service.py` | 运行时重建与应用 | `reload_expert_runtime`、`reload_app_expert_runtime`、`sync_expert_lifecycle_settings` |
 | `assembly/runtime_coordinator.py` | 订阅发布文档并重载运行时 | `ModuleRuntimeCoordinator`、`collect_local_package_roots` |
 | `infra/config/module_release.py` | 版本化发布文档与 checksum | `ReleaseDocument`、`ModuleReleaseStore`、`create_release_document`、`build_local_release_document` |
 
-`ReleaseDocument{version, packages, capability_policy, metadata, checksum}` 的 checksum 覆盖 payload（packages + capability_policy + metadata），不含 version。热更新链路：发布文档 → `ModuleRuntimeCoordinator`（pubsub + 轮询）→ 校验本地包 hash → 重建 `ExpertRuntimeBundle` → 重建 `EnvironmentCatalog`。因为 checksum 校验内容，旧文档内容变化后必须重新发布，不能只提升 version。
+`ReleaseDocument{version, packages, metadata, checksum}` 的 checksum 覆盖 `packages + metadata`（规范化 JSON），不含 `version`。文档与 package 对象均采用严格字段集合，未知字段（包括旧 `capability_policy`）直接以 `RELEASE_SCHEMA_INVALID` 拒绝；旧 checksum 算法也不兼容，因此旧发布文档不能被新消费端读取。发布端与消费端必须同批升级，并由升级后的发布端重新生成、发布文档，不能只提升 `version`。`fetch_current()` 遇到 schema 不兼容的当前文档时按“无当前发布”处理并告警；旧 checksum 导致的 `RELEASE_CHECKSUM_MISMATCH` 仍抛出并由协调器记录。两种情况都会使控制面保持未就绪直到重新发布。热更新链路：发布文档 → `ModuleRuntimeCoordinator`（pubsub + 30s 轮询）→ 校验本地 shipped 包集合与 hash → 重建 `ExpertRuntimeBundle` → 重建只指向新 `expert_registry` 的 `EnvironmentCatalog`，并通过 lifecycle generation 使 workspace 级缓存失效。本地资产集合发生增删时，发布清单与各 worker 的 `package_roots` 必须同批更新；不能沿用旧清单期望“删除包自动热生效”。
 
 ### 11. 通用进程内 Hook 通道
 
@@ -254,9 +259,9 @@ backend/.prismclaw/experts/<pkg>/
 
 `record-med` 负责全景病历、结构化字段和事实性病历草稿，不提供诊断、治疗或预后结论。`medical-evidence-med` 只分析用户提供且可核对的资料；全库检索和原文定位入口建成前，不得承诺知识库检索，但可分析用户已提供的资料。用药安全包不内置未经逐条来源审核的自动相互作用或过敏风险数据库。
 
-2026-12-10 起，16 个医疗专家和 2 个专家团在 `backend/configs/capability_policy.yaml` 与 `backend/configs/capability_policy.example.yaml` 中均显式 `enabled: true`。核心对话、专家目录、直接选择、自动推荐和 Agent 协作本身就是运行入口，**是否存在独立业务工作台不再作为启用前提**。显式覆盖也保证打开 `strict` 模式时这些包仍被允许。
+16 个医疗专家和 2 个专家团与其他包遵循同一规则：对应目录存在、关键文件完整且成功加载，就会出现在专家目录中并可被核心对话、直接选择和 Agent 协作使用；**是否存在独立业务工作台不作为可用前提**。不存在通过 `strict`、`defaults`、`bulk` 或 `overrides` 为这些包单独维护启停名单的机制；旧 `capability_policy` 层及其热加载开关已删除。
 
-这里的“启用”只表示可被核心选择和调用，**不等于全部真实样例、临床有效性、外部系统、伦理/注册、统计复核或第三方许可已验收**。各项边界记录在策略 `reason` 中；未接通的知识库、FHIR/EHR 等外部能力不得因专家启用而宣称可用，完整科研四阶段团队流程也不得承诺一键完成。若部署方确需停用某包，可显式改为 `enabled: false`；停用包不会出现在 `/api/experts`，直接选择返回 `MODULE_DISABLED`。正式策略文件被 gitignore，example 与本地正式文件当前保持同一医疗启用口径。
+这里的“可用”只表示可被核心选择和调用，**不等于全部真实样例、临床有效性、外部系统、伦理/注册、统计复核或第三方许可已验收**。未接通的知识库、FHIR/EHR 等外部能力不得因专家包可加载而宣称可用，完整科研四阶段团队流程也不得承诺一键完成。若部署方确需停用某包，应从部署源或镜像中删除对应包目录，或在每次全量资产同步之后执行裁剪；完成运行时重载后该包不再出现在 `/api/experts`，直接选择按加载/删除事实返回 `EXPERT_NOT_FOUND` 或 `EXPERT_UNAVAILABLE`。只手工删除持久 `~/.prismclaw/assets/experts/<pkg>` 不能永久生效，下次应用启动的全量同步会恢复它。
 
 医疗工作台的显式交接 ID 集中在 `frontend/subpackages/medical/src/data/expert.ts`：智能病历使用 `record-med` + `record-med:panoramic-record-html`，医学翻译使用 `translation-med` + `translation-med:medical-translation`；首页推荐问题只携带专家 ID。`frontend/tests/domain-handoff.test.mjs` 逐项核对这些常量、推荐项与真实 manifest、主 Agent 技能声明及 SKILL.md。病历页上传材料时按形态要求 HTML 产物，纯粘贴默认要求结构化文字稿；翻译页固定目标语言、自动识别源语言，不把语言方向新增为 handoff 字段。
 
@@ -316,15 +321,14 @@ build_expert_runtime()
       → _resolve_canonical_manifest() → validate_expert_package()
   → ExpertRegistry(load_result.all_experts, issues)
   → ExtensionManager.load_from_load_result()
-  → CapabilityPolicyRegistry(catalog=ExpertRegistry)
-  → EnvironmentCatalog(expert_registry, capability_policy_registry)
+  → EnvironmentCatalog(expert_registry=ExpertRegistry)
 ```
 
 ### 会话选择与取消
 
 ```
 select_session_expert(session_id, expert_id)
-  ├─ expert_id 非空：registry.get → 启停校验 → header.expert_id = name
+  ├─ expert_id 非空：registry.get / issue_for 判定加载可用性 → header.expert_id = name
   │                   → 发布 ExpertStateChanged(active)
   └─ expert_id 为空：header.expert_id = None, suppressed = True
                       → 发布 ExpertStateChanged(suppressed) + ExpertCancelled
@@ -339,7 +343,7 @@ chat_runner 从正文 chips 提取 RunRequest.designated_skills
   → build_session_scope(SessionHeader, catalog, selected_skill_ids=snapshot)
       → _activation_rejection()      # 仅允许 user 来源
       → ExpertRegistry.get()         # EXPERT_NOT_FOUND / EXPERT_UNAVAILABLE
-      → CapabilityPolicy.states      # MODULE_DISABLED
+      → 本轮技能快照归属/缺失校验   # EXTERNAL_SKILLS_CONFLICT / EXPERT_NOT_FOUND
       → Scope.kind：
           ├─ rejected(code, expert_id, reason)
           ├─ none(全量工具面, tool_owners)
@@ -366,7 +370,7 @@ SessionHeader.expert_id
 
 ```
 skills_section      → 项目技能逐个列名
-packages_section    → view.surface.by_owner（未启用包不输出）
+packages_section    → view.surface.by_owner（无可见技能的包不输出）
 skill_search        → view.surface.by_name
 activate_skill      → resolve_in_scope(view, ref)
 designated chips    → resolve_designated_in_scope(view, qualified id / 裸名)
@@ -388,7 +392,7 @@ designated chips    → resolve_designated_in_scope(view, qualified id / 裸名)
 ### 热更新
 
 ```
-ReleaseDocument(version, packages, capability_policy, metadata, checksum)
+ReleaseDocument(version, packages, metadata, checksum)  # checksum = SHA-256(packages + metadata)
   → ModuleReleaseStore.publish() / publish_and_wait()
   → ModuleRuntimeCoordinator（pubsub 订阅 + 30s 轮询）
   → validate_local_packages(document, package_roots)
@@ -405,19 +409,19 @@ ReleaseDocument(version, packages, capability_policy, metadata, checksum)
 | 会话状态 | `get_session_expert_state()` | 读取 `expert_id` / 来源 / 抑制标记 / 勾选技能 |
 | 作用域 | `build_session_scope()`、`ExpertBundle.build_session_scope()` | 一次 run 的单一 Scope；本轮 chips 显式交接 |
 | 人格 | `ExpertPromptSlotCollector.collect()` | 生成 Role Override + agent 正文 |
-| 专家目录 | `ExpertRegistry.get/list_experts/known_ids/issue_for` | 只读索引与配置校验目录 |
+| 专家目录 | `ExpertRegistry.get/list_experts/known_skill_ids/issue_for` | 只读索引、已加载技能 ID 与加载问题查询 |
 | 运行时构建 | `ExpertLifecycleManager.get_bundle/rebuild/build_candidate/commit` | bundle 生命周期 |
 | 能力注册 | `ExtensionManager.iter_skill_descriptors/iter_agent_descriptors` | 技能与子代理描述符 |
 | 技能解析 | `derive_skill_view()`、`resolve_in_scope()`、`resolve_designated_in_scope()` | 当前 Scope 内的统一 surface 与精确解析 |
 | 技能执行 | `SkillRuntime.build_skill_execution()`、`invoke()` | 构建并执行技能策略 |
-| 技能勾选 | `replace_session_skill_selection()` | 上限 20，校验归属与启停 |
+| 技能勾选 | `replace_session_skill_selection()` | 上限 20，按当前目录与包归属校验 |
 | 团队 | `TeamCreateTool.register()`、`TeamDeleteTool` | 注册 / 删除 run 级团队（注册由 preparer 自动完成） |
 | 团队派发 | `SubAgentTool`（`sub_agent`） | lead 派发成员，`agents[]` 每项 `{agent_name, task}` |
 | 成员管理 | `SubagentControlTool`（`subagent_control`） | lead 按 `(agent_id, task_id)` 管理已派发成员 |
 | 团队校验 | `guard_dispatch()` | 派发边界校验 |
 | 连接器 | `ConnectorRegistry.settings()` | 读取部署级 MCP 配置 |
-| 启停策略 | `CapabilityPolicyRegistry.is_enabled/state_of/filter_enabled` | 专家 / 团队 / 技能启停 |
-| 读侧快照 | `EnvironmentCatalog.snapshot()` | 组合专家目录与策略 |
+| 资产同步 | `sync_prismclaw_home()` | 每次启动全量覆盖 `backend/.prismclaw` → `~/.prismclaw/assets` |
+| 读侧快照 | `EnvironmentCatalog.snapshot()` | 仅返回当前 `expert_registry` |
 | 热更新 | `reload_expert_runtime()`、`ModuleReleaseStore.publish()` | 重建运行时与发布文档 |
 | 包校验 | `validate_expert_package()` | 专家包结构守门 |
 
@@ -436,9 +440,9 @@ engine/experts/
   ├── registry/expert_registry.py → load_result.py, codes.py
   ├── registry/registry.py    → descriptors.py
   ├── selection.py            → codes.py, load_result.py, expert_registry.py, scope.py,
-  │                             trajectory/bus, capability_policy.py, environment_catalog.py, session.py
+  │                             trajectory/bus, environment_catalog.py, session.py
   ├── scope.py                → codes.py, load_result.py, expert_registry.py,
-  │                             capability_policy.py, environment_catalog.py, session.py
+  │                             environment_catalog.py, session.py
   ├── prompt_slot.py          → codes.py, session.py, trajectory/bus
   └── ingest/path_remap.py    → (路径规则)
 ```
@@ -451,7 +455,7 @@ engine/experts/
 - `engine/subagent/` — 团队注册、派发校验、成员工具面、预加载技能。
 - `engine/hooks/` — 独立通用 hook 通道，按专家包名过滤。
 - `engine/mcp/` — 连接器注册表与客户端管理。
-- `infra/config/capability_policy.py`、`infra/environment_catalog.py`、`infra/config/module_release.py` — 启停策略、读侧快照、发布协议。
+- `infra/prismclaw_home.py`、`infra/environment_catalog.py`、`infra/config/module_release.py` — 启动资产全量同步、读侧快照、发布协议。旧 `infra/config/capability_policy.py` 已删除，不再是依赖项。
 - `assembly/experts/` — 冷启动装配、运行时重建与热更新接线。
 - `schema/agent/session.py` — `SessionHeader` 的专家字段事实源。
 
@@ -459,8 +463,8 @@ engine/experts/
 
 | 配置项 | 位置 | 默认值 / 取值 | 说明 |
 |--------|------|---------------|------|
-| 能力启停策略 | `backend/configs/capability_policy.yaml`（缺失回退 `backend/configs/capability_policy.example.yaml`） | `defaults` / `bulk` / `overrides` / `strict` | 专家、团队、技能的部署级开关；`strict` 下未显式启用即禁用 |
-| 策略热加载间隔 | `CapabilityPolicyRegistry.reload_interval_seconds` | 5.0s | 按 mtime + size 判断是否重载 |
+| 能力可用性 | 部署资产目录（运行时为 `~/.prismclaw/assets/{experts,skills,agents}`） | 目录存在且加载成功即可用 | 无 `capability_policy.yaml`，无 `strict` / `defaults` / `bulk` / `overrides`，无策略热加载开关；删除资产即从当前目录消失 |
+| 启动资产同步 | `infra/prismclaw_home.py` | 每次启动先清空再全量复制 | 源为 `backend/.prismclaw`（无此前缀时回退 `.prismclaw`）→ `~/.prismclaw/assets`；手工裁剪持久 assets 会在下次启动被覆盖 |
 | MCP 连接器 | `backend/configs/mcp.json` | `connectors` 对象 | 唯一连接器来源，未知顶层键报错 |
 | 专家包根目录 | `settings.experts.asset_experts_dir` | `~/.prismclaw/assets/experts` | 专家包扫描根 |
 | 项目技能目录 | `settings.skills.workspace_skills_dir` | — | 三层披露第一层的项目技能来源 |

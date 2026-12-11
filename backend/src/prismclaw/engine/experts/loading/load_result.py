@@ -37,7 +37,6 @@ class ExpertPackage:
     name: str
     source: str
     path: str
-    enabled: bool = True
     version: str | None = None
     manifest: ExpertManifest | None = None
     # 结构化能力字段（声明式专家包加载产物）
@@ -56,13 +55,12 @@ class ExpertPackage:
 
 @dataclass(slots=True)
 class PackageLoadResult:
-    """三段式加载结果。"""
+    """成功加载的专家包、加载错误与全局技能汇总。"""
 
     enabled: list[ExpertPackage] = field(default_factory=list)
-    disabled: list[ExpertPackage] = field(default_factory=list)
     errors: list[PackageError] = field(default_factory=list)
     global_skills: list[SkillManifest] = field(default_factory=list)
 
     @property
     def all_experts(self) -> list[ExpertPackage]:
-        return [*self.enabled, *self.disabled]
+        return self.enabled

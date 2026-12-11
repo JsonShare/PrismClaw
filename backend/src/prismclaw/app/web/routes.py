@@ -25,7 +25,7 @@ from prismclaw.app.web.routers.domains import router as domains_router
 from prismclaw.app.web.routers.experts import (
     ExpertStateResponse,
     experts_router,
-    get_expert_registries,
+    get_expert_registry,
 )
 from prismclaw.app.web.routers.files import files_router
 from prismclaw.app.web.routers.notifications import notifications_router
@@ -709,13 +709,12 @@ async def create_session(
         session_id,
     )
     store = _get_store()
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     if body.expert_id is None:
         state = await get_session_expert_state(
             session_id,
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
     else:
         try:
@@ -724,11 +723,10 @@ async def create_session(
                 body.expert_id,
                 session_store=store,
                 expert_registry=builtin,
-                capability_policy_registry=states,
             )
         except ExpertError as exc:
             # 推荐项 recommended-queries.json 的 expertId 由域子包自维护，可能指向
-            # 未部署 / 已禁用 / 拼错的专家。建会话时若直接抛错会导致首条消息发不出；
+            # 未部署 / 加载失败 / 拼错的专家。建会话时若直接抛错会导致首条消息发不出；
             # 此处降级为标准模式（不选中专家），与前端「传错则不选」的兜底一致。
             # 审计/事件已在 select_session_expert 内部落账（UNAVAILABLE 分支）。
             logger.info(
@@ -743,7 +741,6 @@ async def create_session(
                 session_id,
                 session_store=store,
                 expert_registry=builtin,
-                capability_policy_registry=states,
             )
     return CreateSessionResponse(
         session_id=session_id,
@@ -766,7 +763,7 @@ async def get_session(
         for item in _build_display_messages(tree, retain_ids=_metadata_retain_ids(tree))
         if not item.get("projection_only")
     )
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     return {
         "id": h.id,
         "workspace_id": h.workspace_id,
@@ -778,7 +775,6 @@ async def get_session(
             session_id,
             session_store=_get_store(),
             expert_registry=builtin,
-            capability_policy_registry=states,
         ),
     }
 

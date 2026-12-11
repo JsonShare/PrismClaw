@@ -32,7 +32,6 @@ from prismclaw.engine.execution.skills.skill_dispatch import (
 )
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.session import ProjectionInputMessage
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.content_types import (
@@ -106,7 +105,6 @@ def _run(
     view = derive_skill_view(
         Scope(kind="none", tool_owners=owners),
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     tool_ctx = SimpleNamespace(skill_view=lambda: view)
     # project_active_skill_invocation 的落盘投影与业务无关，短路之

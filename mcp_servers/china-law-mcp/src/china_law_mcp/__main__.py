@@ -83,6 +83,7 @@ def main() -> None:
         port=args.port,
         token=settings.token,
         version=__version__,
+        workers=settings.upstream_workers,
     )
 
 

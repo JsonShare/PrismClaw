@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import cast
 
@@ -58,11 +59,84 @@ def test_release_document_rejects_tampered_checksum() -> None:
         packages={
             "expert-a": {"manifest_hash": "a" * 64, "shipped": True},
         },
-        capability_policy={"defaults": {"expert": True}},
         metadata={"published_by": "test"},
     )
     raw = document.to_dict()
     raw["packages"]["expert-a"]["manifest_hash"] = "b" * 64
+
+    with pytest.raises(ReleaseValidationError, match="RELEASE_CHECKSUM_MISMATCH"):
+        ReleaseDocument.from_dict(raw)
+
+
+def test_release_document_serializes_only_new_protocol_fields() -> None:
+    document = create_release_document(
+        version=1,
+        packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
+        metadata={"published_by": "test"},
+    )
+
+    raw = document.to_dict()
+
+    assert set(raw) == {"version", "packages", "metadata", "checksum"}
+    assert not hasattr(document, "capability_policy")
+
+
+def test_release_document_rejects_capability_policy_with_current_checksum() -> None:
+    raw = create_release_document(
+        version=1,
+        packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
+        metadata={},
+    ).to_dict()
+    # 新 checksum 不覆盖该额外字段；必须由 schema 校验显式拒绝。
+    raw["capability_policy"] = {}
+
+    with pytest.raises(ReleaseValidationError, match="capability_policy") as caught:
+        ReleaseDocument.from_dict(raw)
+
+    assert caught.value.code == "RELEASE_SCHEMA_INVALID"
+
+
+def test_release_document_rejects_unknown_package_field() -> None:
+    raw = create_release_document(
+        version=1,
+        packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
+        metadata={},
+    ).to_dict()
+    raw["packages"]["expert-a"]["unverified_extra"] = "not covered by checksum"
+
+    with pytest.raises(ReleaseValidationError, match="unsupported fields") as caught:
+        ReleaseDocument.from_dict(raw)
+
+    assert caught.value.code == "RELEASE_SCHEMA_INVALID"
+
+
+def _legacy_checksum(
+    packages: Mapping[str, object],
+    capability_policy: Mapping[str, object],
+    metadata: Mapping[str, object],
+) -> str:
+    payload = {
+        "packages": packages,
+        "capability_policy": capability_policy,
+        "metadata": metadata,
+    }
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def test_release_document_rejects_legacy_checksum_without_capability_policy() -> None:
+    raw = create_release_document(
+        version=1,
+        packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
+        metadata={},
+    ).to_dict()
+    raw["checksum"] = _legacy_checksum(raw["packages"], {}, raw["metadata"])
 
     with pytest.raises(ReleaseValidationError, match="RELEASE_CHECKSUM_MISMATCH"):
         ReleaseDocument.from_dict(raw)
@@ -97,8 +171,8 @@ async def test_current_document_from_older_protocol_is_treated_as_unpublished(
         {
             "version": 3,
             "packages": {"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
-            # 旧协议字段：改名前的 module_states
-            "module_states": {},
+            # 已从发布协议删除的旧字段。
+            "capability_policy": {},
             "metadata": {},
             "checksum": "b" * 64,
         },
@@ -114,7 +188,6 @@ async def test_current_document_checksum_mismatch_still_fails() -> None:
     document = create_release_document(
         version=1,
         packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
-        capability_policy={},
         metadata={},
     )
     raw = document.to_dict()
@@ -135,7 +208,6 @@ def test_shipped_packages_must_match_local_manifest_hash(tmp_path: Path) -> None
 
     document = build_local_release_document(
         {"expert-a": package},
-        capability_policy={"defaults": {"expert": True}},
         metadata={"published_by": "test"},
     )
 
@@ -157,7 +229,6 @@ def test_unshipped_package_keeps_declared_hash_without_local_directory(tmp_path:
             "expert-a": {"shipped": True},
             "external-only": {"manifest_hash": remote_hash, "shipped": False},
         },
-        capability_policy={},
         metadata={},
     )
 
@@ -178,13 +249,11 @@ async def test_real_redis_publish_retains_versions_and_republishes_old_document(
     first = create_release_document(
         version=0,
         packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
-        capability_policy={"defaults": {"expert": True}},
         metadata={"published_by": "test"},
     )
     second = create_release_document(
         version=0,
         packages={"expert-a": {"manifest_hash": "b" * 64, "shipped": True}},
-        capability_policy={"defaults": {"expert": False}},
         metadata={"published_by": "test"},
     )
     try:
@@ -220,7 +289,6 @@ async def test_real_redis_publish_waits_for_every_healthy_worker_ack(
     document = create_release_document(
         version=0,
         packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
-        capability_policy={},
         metadata={},
     )
 

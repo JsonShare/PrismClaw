@@ -2,8 +2,7 @@
 
 头像在前端只能以 URL 请求：包内相对路径（``avatars/expert.png``）落到站点根
 会被 SPA 兜底成 index.html。而 URL 规则包含两段易错细节 —— 路由前缀与
-mtime 版本号 —— 因此由本模块单点持有。API 层（专家目录 / 详情）与引擎层
-（推荐门控候选）都从这里取，不允许各写一遍。
+mtime 版本号 —— 因此由本模块单点持有。API 层（专家目录 / 详情）从这里取，不允许各写一遍。
 """
 
 from __future__ import annotations

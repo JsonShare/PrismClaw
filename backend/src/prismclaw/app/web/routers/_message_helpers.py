@@ -702,7 +702,6 @@ def _build_display_messages(
                     # 客户端乐观气泡的标识：客户端据此把本地消息 re-key 为
                     # 服务端 entry（id + seq），避免同一提问出现两个气泡。
                     "client_message_id": entry.client_message_id,
-                    "pending_expert_gate": entry.pending_expert_gate,
                 }
             )
             continue

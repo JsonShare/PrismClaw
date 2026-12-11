@@ -16,10 +16,8 @@ import type { SkillCatalogItem } from '../../components/chat/SkillSelector'
 /** 专家不可用原因码 → 用户可读文案（码与后端 ExpertErrorCode 一致）。 */
 export const EXPERT_UNAVAILABLE_TEXT: Record<string, string> = {
   EXPERT_UNAVAILABLE: '该专家已不可用：未部署或已被移除，请重新选择专家或继续不使用专家',
-  MODULE_DISABLED: '该专家已被管理员禁用，请重新选择专家或继续不使用专家',
   EXTERNAL_SKILLS_CONFLICT: '当前会话保留了其他专家的技能，请重新选择专家以清理旧技能后再发送',
   EXPERT_ID_AMBIGUOUS: '该专家名称存在歧义，请重新选择',
-  EXPERT_PROMPT_MISSING: '该专家的人格文件缺失',
   EXPERT_NOT_FOUND: '所选专家或技能已不可用，请重新选择',
 }
 

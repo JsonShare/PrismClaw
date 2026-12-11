@@ -40,8 +40,9 @@ def _validate_declared_paths(
     *,
     field: str,
     declaration: str | list[str] | None,
+    allow_missing: bool = False,
 ) -> list[Path]:
-    """校验声明路径存在；声明只描述目录能力，不提供额外扫描根。"""
+    """校验声明路径；技能允许部署裁剪，其他关键能力声明保持严格。"""
     if declaration is None:
         return []
     values = [declaration] if isinstance(declaration, str) else declaration
@@ -49,6 +50,14 @@ def _validate_declared_paths(
     for value in values:
         path = install_path / value
         if not path.exists():
+            if allow_missing:
+                logger.warning(
+                    "Manifest field %r declares a missing skill path; "
+                    "assuming deployment pruning and skipping it: %s",
+                    field,
+                    path,
+                )
+                continue
             raise ExpertError(
                 ExpertErrorCode.MANIFEST_INVALID,
                 f"Manifest field {field!r} declares a path that does not exist: {path}",
@@ -244,7 +253,7 @@ def _build_manifest_and_capability(
 
     expert_namespace = manifest.name or expert_id.name
     declared_skill_paths = _validate_declared_paths(
-        install_path, field="skills", declaration=manifest.skills
+        install_path, field="skills", declaration=manifest.skills, allow_missing=True
     )
     declared_agent_paths = _validate_declared_paths(
         install_path, field="agents", declaration=manifest.agents
@@ -350,6 +359,25 @@ def _build_manifest_and_capability(
                 )
             )
 
+    # 部署裁剪可能只删掉部分技能目录。Agent 的预加载声明仍保留原名，但只能
+    # 引用本包实际加载的技能；缺失项 warning 后移除，绝不能回退到基础技能或
+    # 其他包的同名技能。Scope 失配仍在运行时严格报错。
+    available_skill_names = {skill.name for skill in skills}
+    for agent in agents:
+        declared_preloads = list(getattr(agent, "preload_skills", None) or [])
+        missing_preloads = [name for name in declared_preloads if name not in available_skill_names]
+        if missing_preloads:
+            logger.warning(
+                "Expert %r agent %r declares missing preload skills; "
+                "assuming deployment pruning and skipping them: %s",
+                expert_namespace,
+                getattr(agent, "name", "<unknown>"),
+                sorted(missing_preloads),
+            )
+            agent.preload_skills = [
+                name for name in declared_preloads if name in available_skill_names
+            ]
+
     # Agent 与技能/命令共用路径重映射和包根变量替换；否则提示词中的
     # ${PRISMCLAW_PLUGIN_ROOT} 会原样进入主理人与成员上下文。
     for agent in agents:
@@ -424,7 +452,6 @@ async def _load_declarative_expert(
     expert_id: ExpertID,
     install_path: Path,
     *,
-    enabled: bool,
     agent_loader: ExpertAgentLoader,
     data_base_dir: Path | None,
     dialect: str,
@@ -454,7 +481,6 @@ async def _load_declarative_expert(
             name=expert_id.name,
             source=expert_id.source,
             path=str(install_path),
-            enabled=enabled,
             version=version,
             manifest=manifest,
             skills=skills,

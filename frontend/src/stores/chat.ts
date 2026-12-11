@@ -49,7 +49,7 @@ export interface ConvState {
   runStartedAt: number | null
   // ════ HITL 人机交互状态 —— 单一真相源 ════
   // runGate: run 是否被阻塞等待用户输入。取代 phase.state 的 awaiting_* 语义，
-  // clarifyRequest / expertGate 降级为对应 gate 的 payload。
+  // clarifyRequest 是对应 gate 的 payload。
   // runGate 由 resolveRunGate 统一派生，写入 payload 后一律调用它。
   runGate: RunGate
   // AskUserQuestion 人机交互：执行中途暂停时，后端经 tool.clarify_request
@@ -58,50 +58,6 @@ export interface ConvState {
     approvalId: string
     toolCallId: string
     questions: Array<Record<string, unknown>>
-  } | null
-  // 专家推荐门控 payload：本轮需用户从候选中选择专家，决策前不得进入下一轮。
-  // runGate 由 resolveRunGate 派生；clearLive 只清叠加层，payload 保留因此 gate 仍有效。
-  // 只由用户决策 / 超时过期 / 新门控覆盖三种事件清除。
-  expertGate: {
-    entryId: string
-    clientMessageId: string | null
-    text: string
-    /** 首轮原始附件；无附件时为空数组。刷新恢复拿不到原始对象，只能是 []。 */
-    attachments: AttachmentBlock[]
-    candidates: Array<{
-      id: string
-      kind: string
-      name: string
-      description: string
-      scenarios: string[]
-      priority: number
-      /** 头像 URL（包内文件的 HTTP 地址）；缺失时卡片回落为字母块。 */
-      avatar_url?: string
-    }>
-    status: 'pending' | 'dismissed' | 'error'
-    errorCode?: string
-    // 30s 视觉倒计时终点，到 0 只降级弱提示，不发请求、不清 gate。
-    countdownEndsAt: number
-    // 30min 真实过期线，由 entry.timestamp + GATE_TTL_MS 得出。
-    expiresAt: number
-  } | null
-  // 门控降级后的弱推荐：同一条 user 消息、同一批候选，但不再阻断输入。
-  // 到点自动放行（后端定时器）、点「跳过」、以及服务端 release 后到达的
-  // chat.start 都会把 expertGate 降级到这里；点候选 ＝ 选中该专家（影响后续
-  // 轮次，本轮已在跑），选完即清。
-  //
-  // 生命周期：实例属于 entryId 那一条 user 消息，只有两个出口，且落到同一状态
-  // （expertHint = null，不碰门控 / 不改选中专家 / 不写持久化）：
-  //  ① 用户点末尾的 × —— 手动关闭这一条，不是永久静音，下一轮仍可被推荐；
-  //  ② 会话里最后一条 user 消息不再是 entryId（用户没选就发了新消息）——自动移除，
-  //     判据与时机见 hooks/chat/useExpertGate.ts。
-  expertHint: {
-    entryId: string
-    // 归属消息的客户端 id。前端乐观消息先以客户端 id 入列，服务端 entry 到达后
-    // 才由 applySettledMessages 原地 re-key 成 entryId——两个 id 在 re-key 前后
-    // 交替出现，只认其中一个会把「刚点完跳过」误判成「用户已经发了新消息」。
-    clientMessageId: string | null
-    candidates: NonNullable<ConvState['expertGate']>['candidates']
   } | null
   // clarifySession: 用户在 ClarifyCard 内的选择态（selectedAnswers / currentQuestionIndex）。
   // 上提到 store 让刷新后能恢复半完成的选择流程。与 clarifyRequest 同生命周期——
@@ -145,18 +101,17 @@ export interface ConvState {
   lastSettledAt: number | null
 }
 
-export type RunGate = 'awaiting_clarification' | 'awaiting_confirmation' | 'awaiting_expert_selection' | null
+export type RunGate = 'awaiting_clarification' | 'awaiting_confirmation' | null
 
 /**
  * runGate 是唯一真相源，值由当前 payload 派生，禁止各处手写条件。
- * 优先级即阻断顺序：澄清未答 → 专家未选 → 风险未确认。三者都是「run 停在原地等用户」，
+ * 优先级即阻断顺序：澄清未答 → 风险未确认。两者都是「run 停在原地等用户」，
  * 前端任何地方要判断「在等用户」都必须读 runGate，不得再从 task.state 二次派生。
  */
 function resolveRunGate(
-  conv: Pick<ConvState, 'clarifyRequest' | 'expertGate' | 'activeTaskRuntime'>,
+  conv: Pick<ConvState, 'clarifyRequest' | 'activeTaskRuntime'>,
 ): RunGate {
   if (conv.clarifyRequest) return 'awaiting_clarification'
-  if (conv.expertGate) return 'awaiting_expert_selection'
   if (conv.activeTaskRuntime?.task?.state === 'awaiting_confirmation') return 'awaiting_confirmation'
   return null
 }
@@ -214,10 +169,8 @@ function ensureConv(convStates: Record<string, ConvState>, convId: string): Conv
     phase: null,
     phaseAt: null,
     runStartedAt: null,
-    runGate: resolveRunGate({ clarifyRequest: null, expertGate: null, activeTaskRuntime: null }),
+    runGate: resolveRunGate({ clarifyRequest: null, activeTaskRuntime: null }),
     clarifyRequest: null,
-    expertGate: null,
-    expertHint: null,
     clarifySession: null,
     clarifiedMsgIds: [],
     isStreaming: false,
@@ -272,12 +225,6 @@ interface ChatActions {
   resetExecutionState: (convId: string) => void
   appendDelta: (convId: string, delta: string, segmentId?: number) => void
   setClarifyRequest: (convId: string, req: ConvState['clarifyRequest']) => void
-  setExpertGate: (convId: string, gate: ConvState['expertGate']) => void
-  clearExpertGate: (convId: string) => void
-  // 门控 → 弱推荐：清掉阻断态（runGate 随之释放），候选挪到输入框上方的一行。
-  // 到点降级与「跳过」都走这里；已选用其中一位时用 clearExpertGate 直接丢弃。
-  downgradeExpertGate: (convId: string) => void
-  clearExpertHint: (convId: string) => void
   setClarifySession: (convId: string, session: ConvState['clarifySession']) => void
   markMsgClarified: (convId: string, msgId: string) => void
   setQueued: (convId: string, queued: boolean, position?: number) => void
@@ -629,10 +576,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // 后端在 LLM 输出文本前会先发送 task.runtime 和 task.timeline
       // （推理、工具调用），如果在 chat.delta 时清空它们会导致执行过程丢失。
       // 这些字段在 clearLive（sync 确认 idle）时统一清理。
-      // expertGate 的生命周期只由三处负责：chat.start 帧、用户决策、30s 倒计时。
-      // 这里绝不能清——initStreaming 由第一条 delta 触发，而门控帧与 delta 谁先到
-      // 没有保证；一旦在这里置 null，刚到达的候选卡会在几十毫秒内凭空消失，
-      // 表现为「专家推荐没几秒就没了」，且 30s 倒计时形同虚设。
       const nextConv: ConvState = {
         ...conv,
         streamingText: '',
@@ -762,11 +705,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   resetExecutionState: (convId) =>
     set((state) => {
       const conv = ensureConv(state.convStates, convId)
-      // chat.start = 新 run 启动 → 所有 HITL gate 必然关闭。门控若还挂着候选，
-      // 说明这一轮是服务端到点自动放行的（本地倒计时可能被后台标签页节流，
-      // 迟于这一刻），候选降级为弱推荐而不是丢掉；没有门控时沿用已有弱条，
-      // 它的失效由 useExpertGate 按「所属消息是否仍是最后一条」判定。
-      const gate = conv.expertGate
       const nextConv: ConvState = {
         ...conv,
         // 清执行过程残留
@@ -781,16 +719,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         // 重置计时纪元
         runStartedAt: Date.now(),
         clarifyRequest: null,
-        expertGate: null,
-        // 有门控就以它为准降级，否则沿用已有弱条（见上方注释）。
-        expertHint:
-          gate && gate.candidates.length > 0
-            ? {
-                entryId: gate.entryId,
-                clientMessageId: gate.clientMessageId,
-                candidates: gate.candidates,
-              }
-            : conv.expertHint,
         clarifySession: null,
         // 进入 streaming（chat.start 意味着新任务已启动）
         isStreaming: true,
@@ -847,74 +775,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
         },
       }
-    }),
-
-  // 专家门控写入：门控帧可能早于任何 chat.start 到达（刷新恢复路径），故 ensureConv。
-  // 新门控到达即整体覆盖旧门控，runGate 由 resolveRunGate 统一派生。
-  setExpertGate: (convId, gate) =>
-    set((state) => {
-      const conv = ensureConv(state.convStates, convId)
-      const nextConv: ConvState = {
-        ...conv,
-        expertGate: gate,
-        lastAccessAt: Date.now(),
-      }
-      return {
-        convStates: {
-          ...state.convStates,
-          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
-        },
-      }
-    }),
-
-  clearExpertGate: (convId) =>
-    set((state) => {
-      const conv = state.convStates[convId]
-      if (!conv || !conv.expertGate) return state
-      const nextConv: ConvState = { ...conv, expertGate: null }
-      return {
-        convStates: {
-          ...state.convStates,
-          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
-        },
-      }
-    }),
-
-  downgradeExpertGate: (convId) =>
-    set((state) => {
-      const conv = state.convStates[convId]
-      const gate = conv?.expertGate
-      if (!conv || !gate) return state
-      // 候选为空（刷新恢复路径：历史消息只留 pending 标记）时没有可推荐的东西，
-      // 降级即清空——留一个空条只会让人以为界面坏了。
-      const nextConv: ConvState = {
-        ...conv,
-        expertGate: null,
-        expertHint:
-          gate.candidates.length > 0
-            ? {
-                entryId: gate.entryId,
-                clientMessageId: gate.clientMessageId,
-                candidates: gate.candidates,
-              }
-            : null,
-      }
-      return {
-        convStates: {
-          ...state.convStates,
-          [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
-        },
-      }
-    }),
-
-  // 弱推荐条的唯一出口：手动点 ×、发送新消息后自动移除、选中专家后收尾三条路径
-  // 都走这里，保证落到的状态完全一致（只置 null，幂等）。任何一条路径另写一份
-  // 清理逻辑，迟早会出现「关掉了但还是拦着」或「移除了却留下残留字段」。
-  clearExpertHint: (convId) =>
-    set((state) => {
-      const conv = state.convStates[convId]
-      if (!conv || !conv.expertHint) return state
-      return { convStates: { ...state.convStates, [convId]: { ...conv, expertHint: null } } }
     }),
 
   // clarifySession: 用户在 ClarifyCard 内的选择态更新。与 clarifyRequest 独立
@@ -1028,8 +888,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const conv = state.convStates[convId]
       if (!conv) return state
       // 只清叠加层，保留 messages / settledSeq / outbox —— 定稿内容已在权威层。
-      // expertGate 是有意保留的 HITL payload：sync idle 只清叠加层，
-      // runGate 仍由 payload 派生为 awaiting_expert_selection，卡片保持可作答。
       const nextConv: ConvState = {
         ...conv,
         streamingText: '',

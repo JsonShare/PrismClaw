@@ -326,7 +326,7 @@ def test_evict_rank_covers_all_truncatable_static_sections():
             ("read", "d"),
             ("tool_search", "d"),
             ("skill_search", "d"),
-            ("subagent_search", "d"),
+            ("search_plugins", "d"),
             ("sub_agent", "d"),
         ],
         project_skill_names=("demo",),

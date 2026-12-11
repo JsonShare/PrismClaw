@@ -264,14 +264,10 @@ def _apply_bundle_to_runner_deps(
 
     deps.expert.extension_manager = bundle.extension_manager
     deps.expert.expert_registry = bundle.expert_registry
-    if (
-        bundle.expert_registry is not None
-        and deps.expert.capability_policy_registry is not None
-    ):
+    if bundle.expert_registry is not None:
         # 目录已整体替换，读侧快照必须指向新注册表，否则 scope 解析会读到旧专家。
         deps.expert.environment_catalog = EnvironmentCatalog(
             expert_registry=bundle.expert_registry,
-            capability_policy_registry=deps.expert.capability_policy_registry,
         )
     deps.skill_provider = bundle.skill_provider
     if (

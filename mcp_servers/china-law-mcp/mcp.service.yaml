@@ -20,12 +20,15 @@
 port: 9003
 health_path: /health
 profile: mcp
-image: prismclaw/mcp-china-law:1.0.0.0
+image: "prismclaw/mcp-china-law:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
 
 env:
   CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
   CLM_ACTS_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law
   CLM_JURISDICTIONS: china
+  # 每个 stdio 上游是独立进程；vendor 慢检索在单进程内串行。
+  # 2 个 worker 可并行两个慢查询，同时避免内存上限被多份缓存撑爆。
+  CLM_UPSTREAM_WORKERS: ${MCP_LAW_UPSTREAM_WORKERS:-2}
   # 可选共享 token：留空则 HTTP 端点不鉴权（该服务只读、只在内网暴露）
   CLM_TOKEN: ${MCP_LAW_TOKEN:-}
 
@@ -35,11 +38,15 @@ volumes:
   - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/law-fts:ro
 
 resources:
-  cpus: "1.0"
-  memory: 2g
+  # git grep 单线程约吃满一个核；多上游并行时 1 CPU 会重新形成 CPU 排队。
+  cpus: "2.0"
+  # 每个上游进程会缓存文件列表/标题；2 worker + SQLite 页缓存需要更高上限。
+  memory: 3g
 
 connector:
   trust_annotations: true
   server_read_only: true
   connect_timeout_seconds: 60.0
+  # 引用直达通常 <1s；关键词快路径为秒级。保留慢查询余量，但不能让
+  # 单个失控 grep 长时间占住客户端与上游 worker。
   call_timeout_seconds: 100.0

@@ -36,14 +36,14 @@ class LoopMixin(_InstanceBase):
         sub_ctx: ToolContext,
     ) -> SettledSubagentToolSurface:
         from prismclaw.engine.security.gate.types import AllowedToolsPolicy
-        from prismclaw.engine.subagent.tool_surface import SUBAGENT_TOOL_SURFACE
+        from prismclaw.engine.subagent.tool_surface import resolve_subagent_surface
         from prismclaw.engine.toolkit.registry.governance import (
             resolve_registry_tool_governance,
         )
 
-        # 唯一规则：子代理工具面固定为内置专家面（不含 TEAM_LEAD_TOOLS）；
+        # 唯一规则：工具面由作用域裁决（见 resolve_subagent_surface）；
         # 同一份 surface 同时驱动 LLM 可见 schema 与治理 reducer。
-        tool_surface = SUBAGENT_TOOL_SURFACE
+        tool_surface = resolve_subagent_surface(sub_ctx.session_scope)
 
         skill_invocation = _coerce_skill_invocation(sub_ctx.invoked_skill_state)
         allowed_policy: AllowedToolsPolicy | None = None

@@ -12,10 +12,10 @@
 #   所以运行时层必须显式钉到与替换前一致的版本。
 #
 # 构建参数：
-#   APT_MIRROR     把 Ubuntu 官方源主机替换为镜像站主机（如 https://mirrors.tuna.tsinghua.edu.cn）
-#   PYPI_MIRROR    传给 pip 的 index-url
-#   NODE_REGISTRY  NodeSource 安装脚本地址（默认官方）
-#   NGINX_REPO     nginx.org mainline apt 源基础地址
+#   APT_MIRROR     把 Ubuntu 官方源主机替换为镜像站主机（默认清华）
+#   PYTHON_MIRROR  Python 源码包目录前缀（默认清华镜像；官方 ftp 慢 80 倍）
+#   NODE_REGISTRY  NodeSource 安装脚本地址（NodeSource 无国内镜像，只有官方）
+#   NGINX_REPO     nginx.org mainline apt 源（nginx.org 无国内镜像，只有官方）
 #   PYTHON_VERSION / NODE_VERSION / NGINX_VERSION  精确版本
 
 ARG UBUNTU_VERSION=24.04
@@ -33,6 +33,10 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
 FROM base AS python
 ARG PYTHON_VERSION=3.12.7
 ARG APT_MIRROR=
+# 官方 www.python.org 实测 13 KB/s，27MB 的源码包要下 33 分钟；清华镜像 1.1 MB/s，
+# 大小与官方完全一致（27 016 272 字节）。海外构建可传
+# --build-arg PYTHON_MIRROR=https://www.python.org/ftp/python 换回官方。
+ARG PYTHON_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/python
 RUN if [ -n "${APT_MIRROR}" ]; then \
         sed -i "s|http://archive.ubuntu.com|${APT_MIRROR}|g; s|http://security.ubuntu.com|${APT_MIRROR}|g; s|http://ports.ubuntu.com|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
     fi \
@@ -42,7 +46,7 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
         libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
         libffi-dev liblzma-dev libncursesw5-dev tk-dev uuid-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN wget -q "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" -O /tmp/python.tgz \
+RUN wget -q "${PYTHON_MIRROR}/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" -O /tmp/python.tgz \
     && tar -xzf /tmp/python.tgz -C /tmp \
     && cd "/tmp/Python-${PYTHON_VERSION}" \
     && ./configure --prefix=/usr/local --enable-shared --with-ensurepip=install \

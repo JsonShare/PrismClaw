@@ -19,16 +19,12 @@ def test_expert_error_codes_match_spec_without_duplicates() -> None:
         "MANIFEST_INVALID",
         "MANIFEST_EXPERT_DEPENDS_ON_EXPERT",
         "MANIFEST_EXPERT_HAS_HOOKS_OR_MCP",
-        "MODULE_DISABLED",
-        "STATE_UNKNOWN_MODULE",
-        "STATE_KIND_MISMATCH",
-        "CAPABILITY_POLICY_LOAD_FAILED",
     }
 
     members = ExpertErrorCode.__members__
-    assert len(members) == 20
+    assert len(members) == 16
     assert set(members) == expected
-    assert len(set(members.values())) == 20
+    assert len(set(members.values())) == 16
     assert all(code.value == name for name, code in members.items())
 
     # 枚举是唯一事实源，不允许再沉淀同名的模块级字符串常量

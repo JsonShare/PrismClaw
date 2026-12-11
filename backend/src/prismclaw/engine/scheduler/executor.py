@@ -194,8 +194,8 @@ class ScheduledRunExecutor:
     async def _bind_expert(self, job: SchedulerDispatchJob, session_id: str) -> None:
         """在 run_chat 之前把任务绑定的专家写入 session header。
 
-        执行作用域从 ``header.expert_id`` 推导，这里是唯一注入点。专家下架 /
-        策略禁用时降级为普通 chat，不让定时任务失败；运行时尚未装配依赖同理。
+        执行作用域从 ``header.expert_id`` 推导，这里是唯一注入点。专家删除 /
+        加载失败时降级为普通 chat，不让定时任务失败；运行时尚未装配依赖同理。
         其余异常（例如绑定实现自身的 bug）照常抛出，不伪装成失效。
         """
         expert_id = job.expert_id
@@ -217,10 +217,9 @@ class ScheduledRunExecutor:
         web_deps = getattr(self._app.state, "web_deps", None)
         expert = getattr(getattr(web_deps, "runner_deps", None), "expert", None)
         builtin = getattr(expert, "expert_registry", None)
-        states = getattr(expert, "capability_policy_registry", None)
         # session_store 属于 app.state.runner_deps，与 web_deps.runner_deps 是两个对象
         session_store = getattr(getattr(self._app.state, "runner_deps", None), "session_store", None)
-        if not (builtin and states and session_store):
+        if not (builtin and session_store):
             skipped("runtime_not_ready")
             return
 
@@ -230,7 +229,6 @@ class ScheduledRunExecutor:
                 expert_id,
                 session_store=session_store,
                 expert_registry=builtin,
-                capability_policy_registry=states,
             )
         except ExpertError as exc:
             skipped(exc.code.value)

@@ -5,9 +5,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
+from prismclaw.engine.experts.manifest.manifest import expert_kind
 from prismclaw.engine.subagent.team_registry import (
     TeamErrorCode,
     TeamRegistration,
+    TeamRegistry,
     TeamRegistryUnavailableError,
     get_team_registry,
     load_team_manifest,
@@ -104,6 +106,91 @@ def _check_context(
     return None
 
 
+class TeamRegistrationError(Exception):
+    """团队注册不符合包契约；``code`` 与 ``metadata`` 直接对外暴露。"""
+
+    def __init__(
+        self,
+        code: TeamErrorCode | ExpertErrorCode,
+        reason: str,
+        *,
+        agent_name: str = "",
+    ) -> None:
+        self.code = code
+        self.reason = reason
+        self.agent_name = agent_name
+        super().__init__(f"{code.value}: {reason}")
+
+
+async def ensure_team_registered(
+    registry: TeamRegistry,
+    *,
+    root: Path,
+    team_name: str,
+    lead: str,
+    catalog: RuntimeCatalog,
+) -> tuple[TeamRegistration, bool]:
+    """幂等地把团队写进本次 run 的注册表。
+
+    流程 A 由 ``team_create`` 触发，流程 B 由 ``sub_agent`` 派发前置触发；两处共用
+    本函数，避免「谁能派成员」出现第二套校验口径。
+    """
+    try:
+        existing = await registry.get(team_name)
+    except TeamRegistryUnavailableError as exc:
+        raise TeamRegistrationError(
+            ExpertErrorCode.TEAM_REGISTRY_UNAVAILABLE, "team registry is unavailable"
+        ) from exc
+    if existing is not None:
+        return existing, False
+
+    try:
+        manifest = load_team_manifest(root)
+    except (ExpertError, OSError, ValueError) as exc:
+        raise TeamRegistrationError(TeamErrorCode.TEAM_PACKAGE_INVALID, str(exc)) from exc
+
+    team_info = manifest.team_info
+    assert team_info is not None
+    if manifest.name != team_name or team_info.lead_agent != lead:
+        raise TeamRegistrationError(
+            TeamErrorCode.TEAM_PACKAGE_INVALID,
+            f"派发的 agent 不是该团队 lead（teamInfo.leadAgent = {team_info.lead_agent!r}）",
+            agent_name=lead,
+        )
+
+    for member in team_info.member_agents:
+        if not (Path(root) / "agents" / f"{member}.md").is_file():
+            raise TeamRegistrationError(
+                TeamErrorCode.TEAM_MEMBER_NOT_IN_PACKAGE,
+                "declared team member has no Agent MD in the current package",
+                agent_name=member,
+            )
+
+    for agent_name in (lead, *team_info.member_agents):
+        entry = catalog.get_agent_entry(agent_name, expert_name=team_name)
+        if entry is None or entry.expert_name != team_name:
+            raise TeamRegistrationError(
+                TeamErrorCode.TEAM_MEMBER_NOT_IN_PACKAGE,
+                "agent catalog entry does not belong to the current team package",
+                agent_name=agent_name,
+            )
+
+    try:
+        registration, created = await registry.register(
+            TeamRegistration(
+                team_name=team_name,
+                lead=lead,
+                members=tuple(team_info.member_agents),
+                expert_package=team_name,
+            )
+        )
+    except TeamRegistryUnavailableError as exc:
+        raise TeamRegistrationError(
+            ExpertErrorCode.TEAM_REGISTRY_UNAVAILABLE, "team registry is unavailable"
+        ) from exc
+    return registration, created
+
+
 class TeamCreateTool:
     name = "team_create"
     description = "在单次运行中注册当前团队及其清单成员；必须先注册，再通过 sub_agent 派发。"
@@ -158,27 +245,12 @@ class TeamCreateTool:
                 caller=caller,
                 reason="team registry is unavailable",
             )
-        try:
-            existing = await registry.get(team_name)
-        except TeamRegistryUnavailableError:
-            return _error(
-                call_id,
-                ExpertErrorCode.TEAM_REGISTRY_UNAVAILABLE,
-                team_name=team_name,
-                agent_name="",
-                caller=caller,
-                reason="team registry is unavailable",
-            )
-        if existing is not None:
-            return self._success(call_id, existing, created=False)
-
         expert = next(
             (
                 candidate
                 for candidate in self._expert_registry.list_experts()
                 if candidate.name == team_name
-                and candidate.manifest is not None
-                and candidate.manifest.expert_type == "team"
+                and expert_kind(candidate.manifest) == "team"
             ),
             None,
         )
@@ -192,71 +264,21 @@ class TeamCreateTool:
                 reason="active team package is not deployed",
             )
         try:
-            manifest = load_team_manifest(expert)
-        except (ExpertError, OSError, ValueError) as exc:
+            registration, created = await ensure_team_registered(
+                registry,
+                root=Path(expert.root_path or expert.path),
+                team_name=team_name,
+                lead=lead,
+                catalog=self._capability_catalog,
+            )
+        except TeamRegistrationError as exc:
             return _error(
                 call_id,
-                TeamErrorCode.TEAM_PACKAGE_INVALID,
+                exc.code,
                 team_name=team_name,
-                agent_name="",
+                agent_name=exc.agent_name,
                 caller=caller,
-                reason=str(exc),
-            )
-
-        team_info = manifest.team_info
-        assert team_info is not None
-        if manifest.name != team_name or team_info.lead_agent != lead:
-            return _error(
-                call_id,
-                TeamErrorCode.TEAM_PACKAGE_INVALID,
-                team_name=team_name,
-                agent_name=lead,
-                caller=caller,
-                reason="team identity does not match teamInfo.leadAgent",
-            )
-
-        root = Path(expert.root_path or expert.path)
-        for member in team_info.member_agents:
-            if not (root / "agents" / f"{member}.md").is_file():
-                return _error(
-                    call_id,
-                    TeamErrorCode.TEAM_MEMBER_NOT_IN_PACKAGE,
-                    team_name=team_name,
-                    agent_name=member,
-                    caller=caller,
-                    reason="declared team member has no Agent MD in the current package",
-                )
-
-        for agent_name in (lead, *team_info.member_agents):
-            entry = self._capability_catalog.get_agent_entry(
-                agent_name, expert_name=team_name
-            )
-            if entry is None or entry.expert_name != team_name:
-                return _error(
-                    call_id,
-                    TeamErrorCode.TEAM_MEMBER_NOT_IN_PACKAGE,
-                    team_name=team_name,
-                    agent_name=agent_name,
-                    caller=caller,
-                    reason="agent catalog entry does not belong to the current team package",
-                )
-        try:
-            registration, created = await registry.register(
-                TeamRegistration(
-                    team_name=team_name,
-                    lead=lead,
-                    members=tuple(team_info.member_agents),
-                    expert_package=team_name,
-                )
-            )
-        except TeamRegistryUnavailableError:
-            return _error(
-                call_id,
-                ExpertErrorCode.TEAM_REGISTRY_UNAVAILABLE,
-                team_name=team_name,
-                agent_name="",
-                caller=caller,
-                reason="team registry is unavailable",
+                reason=exc.reason,
             )
         return self._success(call_id, registration, created=created)
 
@@ -326,4 +348,9 @@ class TeamDeleteTool:
         )
 
 
-__all__ = ["TeamCreateTool", "TeamDeleteTool"]
+__all__ = [
+    "TeamCreateTool",
+    "TeamDeleteTool",
+    "TeamRegistrationError",
+    "ensure_team_registered",
+]

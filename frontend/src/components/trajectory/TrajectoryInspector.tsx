@@ -86,9 +86,11 @@ function availableTabs(cell: TrajectoryCell, hasRecord: boolean): { id: TabId; l
     )
     return tabs
   }
-  // Markdown kind：原文 + 渲染预览
+  // 系统提示词是 XML 段边界与协议示例组成的审计原文，不按聊天 Markdown 预览。
   tabs.push({ id: 'content', label: '原文', icon: FileJson })
-  if (markdownSource(cell)) tabs.push({ id: 'preview', label: '预览', icon: Eye })
+  if (cell.kind !== 'system' && markdownSource(cell)) {
+    tabs.push({ id: 'preview', label: '预览', icon: Eye })
+  }
   if (cell.kind === 'message') {
     tabs.push(
       { id: 'tokens', label: 'Token', icon: Zap },
@@ -185,8 +187,8 @@ export function TrajectoryInspector({ cell, record, cumulativeUsage }: Trajector
         })}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 text-[length:var(--fs-xs)]">
+      {/* Content — min-h-0 允许 flex 子项收缩，否则内部卡片会把滚动区撑破。 */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 text-[length:var(--fs-xs)]">
         {tab === 'content' && <ContentTab cell={cell} />}
         {tab === 'preview' && <PreviewTab cell={cell} />}
         {tab === 'payload' && <PayloadTab cell={cell} />}
@@ -238,7 +240,7 @@ function ContentTab({ cell }: { cell: TrajectoryCell }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3 h-full min-h-0">
       {/* Error banner */}
       {cell.error && (
         <div className="p-2.5 rounded-[var(--radius-control)] bg-[var(--c-danger, #dc2626)]/10 border border-[var(--c-danger, #dc2626)]/30">
@@ -267,9 +269,9 @@ function ContentTab({ cell }: { cell: TrajectoryCell }) {
         </DetailBlock>
       )}
 
-      {/* Input detail */}
+      {/* Input detail — 系统提示词/上下文通常很长，填满剩余高度并在卡内滚动。 */}
       {isInput && cell.input_detail && (
-        <DetailBlock label="输入内容" icon={<FileJson size={12} />}>
+        <DetailBlock label="输入内容" icon={<FileJson size={12} />} fill>
           <pre className="text-[length:var(--fs-xs)] text-[var(--c-text)] font-mono whitespace-pre-wrap break-all">
             {cell.input_detail}
           </pre>
@@ -278,7 +280,7 @@ function ContentTab({ cell }: { cell: TrajectoryCell }) {
 
       {/* Output detail */}
       {isAssistant && cell.output_detail && (
-        <DetailBlock label="输出内容" icon={<FileJson size={12} />}>
+        <DetailBlock label="输出内容" icon={<FileJson size={12} />} fill>
           <pre className={`text-[length:var(--fs-xs)] whitespace-pre-wrap break-all font-mono
             ${cell.is_error ? 'text-[var(--c-danger, #dc2626)]' : 'text-[var(--c-text)]'}`}
           >
@@ -336,26 +338,30 @@ function ResultTab({ cell }: { cell: TrajectoryCell }) {
 }
 
 function DetailBlock({
-  label, icon, children,
+  label, icon, children, fill = false,
 }: {
   label: string
   icon: React.ReactNode
   children: React.ReactNode
+  /** 长原文卡片占满 ContentTab 的剩余高度，而不是固定 288px。 */
+  fill?: boolean
 }) {
   const [expanded, setExpanded] = useState(true)
   return (
-    <div className="rounded-[var(--radius-control)] bg-[var(--c-surface-2)] border border-[var(--c-border)]">
+    <div className={`rounded-[var(--radius-control)] bg-[var(--c-surface-2)] border border-[var(--c-border)] ${fill && expanded ? 'flex-1 min-h-[16rem] flex flex-col' : 'shrink-0'}`}>
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-left text-[length:var(--fs-xs)] font-medium text-[var(--c-text)] hover:bg-[var(--c-surface)] rounded-t-md transition-colors cursor-pointer"
+        className="w-full shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 text-left text-[length:var(--fs-xs)] font-medium text-[var(--c-text)] hover:bg-[var(--c-surface)] rounded-t-md transition-colors cursor-pointer"
       >
         {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         {icon}
         {label}
       </button>
       {expanded && (
-        <div className="px-2.5 pb-2.5 max-h-72 overflow-auto">{children}</div>
+        <div className={`px-2.5 pb-2.5 overflow-auto ${fill ? 'flex-1 min-h-0' : 'max-h-72'}`}>
+          {children}
+        </div>
       )}
     </div>
   )

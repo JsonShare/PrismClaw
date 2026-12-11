@@ -5,11 +5,11 @@ import { apiUrl } from '../../lib/system-adapter'
  * 可用专家目录（仅 id 集合）。
  *
  * 空态「试一试」推荐项 recommended-queries.json 可携带可选 expertId，但该字段由域
- * 子包自行维护，可能指向未部署 / 已禁用 / 拼写错误的专家。点击时必须先确认该专家
+ * 子包自行维护，可能指向未部署 / 已移除 / 拼写错误的专家。点击时必须先确认该专家
  * 当前可用，否则静默不选中、按标准模式填正文——不能让无效 expertId 写进草稿态，
- * 否则发送建会话时后端会拒绝（EXPERT_NOT_FOUND / MODULE_DISABLED），首条消息发不出。
+ * 否则发送建会话时后端会拒绝（EXPERT_NOT_FOUND / EXPERT_UNAVAILABLE），首条消息发不出。
  *
- * 数据源 `GET /api/experts` 已在服务端过滤掉禁用专家，返回的 id 集合即「当前可用」。
+ * 数据源 `GET /api/experts` 只返回当前已加载的专家，返回的 id 集合即「当前可用」。
  * 模块级缓存保证整个前端生命周期只请求一次；切换登录用户（token 变化）时重新拉取。
  */
 

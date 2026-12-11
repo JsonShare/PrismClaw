@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from prismclaw.schema.agent.bundles import (
     ExpertLifecycleProtocol,
@@ -18,15 +18,8 @@ from prismclaw.schema.storage.storage_types import SessionStore
 if TYPE_CHECKING:
     from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
     from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
-    from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
     from prismclaw.schema.content.content_types import RuntimeControlArtifact
     from prismclaw.schema.content.streaming import SubagentProgressBatch
-
-# 门控决策的唯一取值表（wire / RunRequest / 推荐判定共用一份）。
-# ``timeout`` 只由服务端生成（到点自动放行），客户端不上送；它与 ``skip`` 的
-# 区别是不计入 expert_recommend_skip_count——超时是用户没表态，不是拒绝。
-# 三处各写一遍 Literal 迟早漂移：wire 收下了、RunRequest 却拒绝，或反过来。
-ExpertRecommendDecision = Literal["skip", "opt_out", "timeout"]
 
 # ── RunRequest (moved from core/agent/ownership.py) ────────────────
 
@@ -43,8 +36,6 @@ class RunRequest:
     agent_id: str
     user_message: str
     confirmation_decision: ConfirmationDecision | None = None
-    # ``timeout`` 由服务端生成（门控到点自动放行），客户端不上送。
-    expert_recommend_decision: ExpertRecommendDecision | None = None
     sandbox_policy: Any = field(kw_only=True)
     model: str | None = None
     tool_context_extras: dict[str, Any] = field(default_factory=dict)
@@ -117,7 +108,6 @@ class ExpertDeps(Protocol):
     extension_manager: ExtensionManagerProtocol | None
     runtime_mcp_manager: MCPManagerProtocol | None
     lifecycle_manager: ExpertLifecycleProtocol | None
-    capability_policy_registry: CapabilityPolicyRegistry | None
     expert_registry: ExpertRegistry | None
 
 

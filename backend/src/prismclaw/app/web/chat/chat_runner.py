@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import logging
 import time
-from dataclasses import replace as _replace_message
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -47,7 +46,6 @@ from prismclaw.app.web.chat.chat_protocol import (
     _get_session_queue,
     _set_loading_active,
 )
-from prismclaw.app.web.chat.gate_release import gate_release
 from prismclaw.app.web.connection import (
     INTERACTIVE_BACKOFF,
     ConnectionState,
@@ -61,7 +59,6 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_DOCUMENT_COMMITTED,
     SERVER_DOCUMENT_CREATED,
     SERVER_ERROR,
-    SERVER_EXPERT_RECOMMEND_GATE,
     SERVER_FILE_CHANGES,
     SERVER_OUTBOX,
     SERVER_RUN_KEEPALIVE,
@@ -89,7 +86,6 @@ from prismclaw.runtime.facade.trajectory import (
 from prismclaw.schema.agent import (
     Done,
     ErrorEvent,
-    ExpertRecommendGateEvent,
     HeartbeatEvent,
     IterationBoundary,
     ReasoningChunk,
@@ -133,85 +129,6 @@ async def _last_assistant_message_id(deps: AgentDeps, session_id: str) -> str | 
         if isinstance(entry, MessageEntry) and entry.role == "assistant":
             return entry.id
     return None
-
-
-async def _gate_still_pending(
-    deps: AgentDeps,
-    session_id: str,
-    client_message_id: str,
-) -> bool:
-    """到点放行前的权威判据：门控那条 user entry 是否仍挂着 pending。
-
-    跳过这个检查直接重发，会在「用户恰好在同一刻完成决策」时踩坏主干：prepare
-    的复用分支会 ``tree.leaf_id = entry.id``，把叶子拨回门控那条消息，紧随其后
-    的回答就此掉出主干。这里直接读库（同 ``_last_assistant_message_id``，绕过
-    树缓存），命中最后一条同 id 的 user entry——与 prepare 的去重目标一致。
-    """
-    store = deps.session_store
-    if store is None:
-        return False
-    try:
-        tree = await store.load(session_id)
-    except Exception:
-        logger.warning("web.gate_release.load_failed", exc_info=True)
-        return False
-    if tree is None:
-        return False
-    found: MessageEntry | None = None
-    for entry_id in tree.order:
-        entry = tree.entries.get(entry_id)
-        if (
-            isinstance(entry, MessageEntry)
-            and entry.role == "user"
-            and entry.client_message_id == client_message_id
-        ):
-            found = entry
-    return bool(found is not None and found.pending_expert_gate)
-
-
-def _schedule_gate_auto_release(
-    *,
-    state: ConnectionState,
-    msg: ChatSendMessage,
-    event: ExpertRecommendGateEvent,
-    deps: AgentDeps,
-    session_id: str,
-    session_queue: SessionQueue,
-) -> None:
-    """门控帧发出后挂 30s 放行定时器：到点用户仍未表态就替他走完这一步。
-
-    到点后以 ``timeout`` 语义把原消息重新入队——不是 ``skip``：``skip`` 会累加
-    ``expert_recommend_skip_count``，两次走神即触顶，推荐从此永久关闭。
-
-    没有 ``client_message_id`` 时不挂：prepare 的复用分支靠它定位原 entry，缺了
-    它重发会多出一条用户消息（同一句话出现两遍）。
-    """
-    client_message_id = event.client_message_id
-    if not client_message_id:
-        logger.debug(
-            "expert gate without client_message_id; auto-release not scheduled (conversation=%s)",
-            msg.conversation_id,
-        )
-        return
-    release_msg = _replace_message(msg, expert_recommend_decision="timeout")
-    conversation_id = msg.conversation_id
-
-    async def _release() -> None:
-        if not await _gate_still_pending(deps, session_id, client_message_id):
-            return
-        # 延迟导入：chat_auth 在函数体内反向导入本模块，模块级互引会把
-        # 「先导入哪一边」变成隐式依赖。
-        from prismclaw.app.web.chat.chat_auth import enqueue_chat
-
-        await enqueue_chat(state, release_msg)
-
-    gate_release.schedule(
-        conversation_id=conversation_id,
-        client_message_id=client_message_id,
-        release=_release,
-        # 交给队列托管：SessionQueue.shutdown 会一并 cancel，不留悬挂任务。
-        track=session_queue._track_detached,
-    )
 
 
 async def _lifecycle_broadcaster(
@@ -491,7 +408,6 @@ async def _run_chat(
         display_user_message=msg.content,
         client_message_id=msg.client_message_id,
         confirmation_decision=msg.confirmation_decision,
-        expert_recommend_decision=msg.expert_recommend_decision,
         attachments=msg.attachments,
         user_id=user_id,
         user_profile=user_profile,
@@ -1232,26 +1148,6 @@ async def _run_chat(
                     SERVER_TOOL_CLARIFY_REQUEST,
                     msg.conversation_id,
                     payload,
-                )
-            elif isinstance(event, ExpertRecommendGateEvent):
-                payload = event.model_dump()
-                payload.pop("type", None)
-                await send_event(
-                    state,
-                    SERVER_EXPERT_RECOMMEND_GATE,
-                    msg.conversation_id,
-                    payload,
-                )
-                # 门控 run 到此 teardown：用户不表态，这轮就停在这里。默认 30s
-                # 后替用户走完这一步——前端倒计时只是显示，页面关掉后只有这里
-                # 的定时器还在。
-                _schedule_gate_auto_release(
-                    state=state,
-                    msg=msg,
-                    event=event,
-                    deps=deps,
-                    session_id=session_id,
-                    session_queue=session_queue,
                 )
             elif isinstance(event, HeartbeatEvent):
                 phase_patch = SetPhasePatch(

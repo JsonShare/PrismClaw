@@ -41,7 +41,6 @@ from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.scheduler.executor import ScheduledRunExecutor
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.persistence.session.base import _generate_session_id
 from prismclaw.schema.scheduler.scheduler import SchedulerDispatchJob
 from prismclaw.schema.session.ids import build_web_session_key
@@ -96,8 +95,8 @@ class _FakeStore:
         self.conversations.append((task_id, session_id))
 
 
-def _expert_registries(tmp_path: Path) -> tuple[ExpertRegistry, CapabilityPolicyRegistry]:
-    """造一个真实可用的专家 + 默认全启用的能力策略，用于端到端 header 断言。"""
+def _expert_registry(tmp_path: Path) -> ExpertRegistry:
+    """造一个真实可用的专家，用于端到端 header 断言。"""
     root = tmp_path / "experts" / "writer"
     root.mkdir(parents=True, exist_ok=True)
     package = ExpertPackage(
@@ -109,22 +108,14 @@ def _expert_registries(tmp_path: Path) -> tuple[ExpertRegistry, CapabilityPolicy
             {"name": "writer", "expertType": "agent", "agentName": "writer-lead"}
         ),
     )
-    registry = ExpertRegistry([package])
-    policy_path = tmp_path / "capability_policy.yaml"
-    policy_path.write_text("version: 1\n", encoding="utf-8")
-    return registry, CapabilityPolicyRegistry(policy_path, catalog=registry)
+    return ExpertRegistry([package])
 
 
-def _expert_web_deps(
-    registry: ExpertRegistry, states: CapabilityPolicyRegistry
-) -> SimpleNamespace:
-    """与 get_expert_registries 同源：web_deps.runner_deps.expert。"""
+def _expert_web_deps(registry: ExpertRegistry) -> SimpleNamespace:
+    """与 get_expert_registry 同源：web_deps.runner_deps.expert。"""
     return SimpleNamespace(
         runner_deps=SimpleNamespace(
-            expert=SimpleNamespace(
-                expert_registry=registry,
-                capability_policy_registry=states,
-            )
+            expert=SimpleNamespace(expert_registry=registry)
         )
     )
 
@@ -221,7 +212,7 @@ async def test_executor_marks_failure_and_disables_after_consecutive_limit():
 
 async def test_executor_binds_expert_to_session_header(tmp_path: Path) -> None:
     """有效 expert_id：写入 session header，后续 _run_chat 才会按专家作用域执行。"""
-    registry, states = _expert_registries(tmp_path)
+    registry = _expert_registry(tmp_path)
     session_store = FakeRedisSessionStore()
     store = _FakeStore()
     job = _job()
@@ -234,7 +225,7 @@ async def test_executor_binds_expert_to_session_header(tmp_path: Path) -> None:
         noop,
         store,
         session_store=session_store,
-        web_deps=_expert_web_deps(registry, states),
+        web_deps=_expert_web_deps(registry),
     ).execute(job)
 
     tree = await session_store.load(store.runs["r1"]["session_id"])
@@ -248,7 +239,7 @@ async def test_executor_skips_invalid_expert_and_runs_plain_chat(
     tmp_path: Path, caplog
 ) -> None:
     """失效 expert_id：记 expert_skipped 后按普通 chat 继续，任务不失败。"""
-    registry, states = _expert_registries(tmp_path)
+    registry = _expert_registry(tmp_path)
     session_store = FakeRedisSessionStore()
     store = _FakeStore()
     job = _job()
@@ -262,7 +253,7 @@ async def test_executor_skips_invalid_expert_and_runs_plain_chat(
             noop,
             store,
             session_store=session_store,
-            web_deps=_expert_web_deps(registry, states),
+            web_deps=_expert_web_deps(registry),
         ).execute(job)
 
     tree = await session_store.load(store.runs["r1"]["session_id"])

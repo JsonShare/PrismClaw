@@ -24,12 +24,15 @@ fi
 if [ -n "${PLATFORM:-}" ]; then
   set -- "$@" --platform "$PLATFORM"
 fi
-# apt 源默认清华镜像：官方源跨洋弱网下底座构建常卡数十分钟。
-# 注意 NODE_REGISTRY 在 Dockerfile 里是 NodeSource 安装脚本地址（不是 npm 源），
-# PYPI_MIRROR 是无消费方的死参数，两者均不设默认。
-# 网络良好时设 APT_MIRROR=（空串）即可回退官方源。
-export APT_MIRROR="${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}"
-for var in APT_MIRROR PYPI_MIRROR NODE_REGISTRY NGINX_REPO PYTHON_VERSION NODE_VERSION NGINX_VERSION; do
+# apt 源与 Python 源码包默认清华镜像：官方源跨洋弱网下底座构建常卡数十分钟
+# （实测 python.org 13 KB/s、清华 1.1 MB/s）。
+# NODE_REGISTRY 是 NodeSource 安装脚本地址、NGINX_REPO 是 nginx.org apt 源，这两家
+# 都没有国内镜像（清华/阿里/华为/USTC/腾讯全 404），只能留官方。
+# 网络良好时设 APT_MIRROR= 即可回退官方源：因此这里必须用 `${VAR-default}`，
+# 换成 `:-` 会把「显式留空」当成未设置、又填回镜像站，逃生口就永远打不开。
+export APT_MIRROR="${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}"
+export PYTHON_MIRROR="${PYTHON_MIRROR-https://mirrors.tuna.tsinghua.edu.cn/python}"
+for var in APT_MIRROR PYTHON_MIRROR NODE_REGISTRY NGINX_REPO PYTHON_VERSION NODE_VERSION NGINX_VERSION; do
   if [ -n "${!var:-}" ]; then
     set -- "$@" --build-arg "$var=${!var}"
   fi

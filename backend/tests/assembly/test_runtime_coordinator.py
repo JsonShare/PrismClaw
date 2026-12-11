@@ -19,7 +19,6 @@ from prismclaw.assembly.runtime_coordinator import (
 )
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.infra.config.module_release import (
     ModuleReleaseStore,
     build_local_release_document,
@@ -27,14 +26,6 @@ from prismclaw.infra.config.module_release import (
 )
 from prismclaw.infra.settings import Settings
 from prismclaw.schema.shared import ProjectCapabilityLayout
-
-
-class _Catalog:
-    def __init__(self, *expert_ids: str) -> None:
-        self._expert_ids = frozenset(expert_ids)
-
-    def known_ids(self, kind: str) -> frozenset[str]:
-        return self._expert_ids if kind == "expert" else frozenset()
 
 
 class _MCPManager:
@@ -73,7 +64,7 @@ async def test_hash_mismatch_is_not_ready_and_does_not_build_or_ack(tmp_path: Pa
     package.mkdir()
     (package / "SKILL.md").write_text("# old\n", encoding="utf-8")
     document = build_local_release_document(
-        {"expert-a": package}, version=1, capability_policy={}, metadata={}
+        {"expert-a": package}, version=1, metadata={}
     )
     (package / "SKILL.md").write_text("# drifted\n", encoding="utf-8")
     store = _Store(document)
@@ -84,12 +75,10 @@ async def test_hash_mismatch_is_not_ready_and_does_not_build_or_ack(tmp_path: Pa
         build_calls += 1
         raise AssertionError("must not build for hash mismatch")
 
-    registry = CapabilityPolicyRegistry(tmp_path / "missing.yaml", catalog=_Catalog())
     deps = SimpleNamespace(
         expert=SimpleNamespace(
             environment_catalog=MagicMock(),
             lifecycle_manager=SimpleNamespace(build_candidate=build_candidate),
-            capability_policy_registry=registry,
         )
     )
     coordinator = ModuleRuntimeCoordinator(
@@ -107,7 +96,7 @@ async def test_hash_mismatch_is_not_ready_and_does_not_build_or_ack(tmp_path: Pa
     assert store.acks == []
 
 
-async def test_valid_candidate_commits_runtime_and_snapshot_then_acks_once(
+async def test_valid_candidate_commits_runtime_then_acks_once(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -117,7 +106,6 @@ async def test_valid_candidate_commits_runtime_and_snapshot_then_acks_once(
     document = build_local_release_document(
         {"expert-a": package},
         version=1,
-        capability_policy={"overrides": {"expert": {"expert-a": False}}},
         metadata={},
     )
     store = _Store(document)
@@ -136,7 +124,7 @@ async def test_valid_candidate_commits_runtime_and_snapshot_then_acks_once(
         extension_manager=new_extension,
         skill_provider=object(),
         runtime_mcp_manager=new_mcp,
-        expert_registry=cast(ExpertRegistry, _Catalog("expert-a")),
+        expert_registry=cast(ExpertRegistry, ExpertRegistry([])),
     )
     build_calls = 0
 
@@ -150,12 +138,10 @@ async def test_valid_candidate_commits_runtime_and_snapshot_then_acks_once(
         "prismclaw.runtime.capability_refresh.refresh_runner_capabilities",
         lambda *args, **kwargs: None,
     )
-    registry = CapabilityPolicyRegistry(tmp_path / "missing.yaml", catalog=_Catalog())
     deps = SimpleNamespace(
         expert=SimpleNamespace(
             environment_catalog=MagicMock(),
             lifecycle_manager=lifecycle,
-            capability_policy_registry=registry,
             runtime_mcp_manager=old_mcp,
             extension_manager=object(),
             expert_registry=object(),
@@ -174,8 +160,6 @@ async def test_valid_candidate_commits_runtime_and_snapshot_then_acks_once(
     assert await coordinator.sync_once() is True
     assert coordinator.ready is True
     assert coordinator.health["applied_version"] == 1
-    assert registry.snapshot().version == 1
-    assert registry.is_enabled("expert", "expert-a") is False
     assert deps.expert.extension_manager is new_extension
     assert deps.expert.environment_catalog is not None
     assert old_mcp.shutdown_calls == 1
@@ -235,7 +219,6 @@ async def test_real_redis_pubsub_triggers_sync_without_waiting_for_poll(
     document = create_release_document(
         version=0,
         packages={"expert-a": {"manifest_hash": "a" * 64, "shipped": True}},
-        capability_policy={},
         metadata={},
     )
     coordinator = ModuleRuntimeCoordinator(

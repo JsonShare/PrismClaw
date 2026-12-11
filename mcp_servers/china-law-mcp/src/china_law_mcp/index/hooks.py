@@ -74,15 +74,44 @@ class LawIndex:
         if jurisdiction == CORPUS or jurisdiction == CORPUS + "/":
             self.scope = None
         elif jurisdiction.startswith(prefix):
-            rest = jurisdiction[len(prefix):].strip("/")
+            rest = jurisdiction[len(prefix) :].strip("/")
             self.scope = f"{rest}/" if rest else None
         else:
             # 不是本 corpus 的范围，索引不参与
             self.scope = None
 
-    def counts(
-        self, query: str, corpora: list[str], case_law: bool
-    ) -> dict[str, int] | None:
+    def head_matches(self, sha: str) -> bool:
+        """Whether this snapshot was built at the corpus's current HEAD."""
+        try:
+            return self._store.get_state("head") == sha
+        except Exception:  # noqa: BLE001
+            return False
+
+    def candidate_count(self, query: str, *, prefix: str | None = None) -> int | None:
+        try:
+            return self._store.count(query, prefix=prefix)
+        except Exception:  # noqa: BLE001
+            logger.warning("law index candidate_count failed query=%r", query, exc_info=True)
+            return None
+
+    def candidate_paths(
+        self, query: str, limit: int, *, prefix: str | None = None
+    ) -> list[str] | None:
+        """One search word's candidate files for ``find_provision``.
+
+        ``prefix`` is the active corpus-relative scope (``法律/…``); when it is
+        omitted the request's current scope is used.  Fail open to the
+        vendor's original grep, as all index hooks do.
+        """
+        if prefix is None:
+            prefix = self.scope
+        try:
+            return self._store.candidate_paths(query, limit, prefix=prefix)
+        except Exception:  # noqa: BLE001
+            logger.warning("law index candidate_paths failed query=%r", query, exc_info=True)
+            return None
+
+    def counts(self, query: str, corpora: list[str], case_law: bool) -> dict[str, int] | None:
         """{corpus: 命中文件数}。
 
         不在索引内的 corpus 直接不返回，vendor 会对它走 git grep。
@@ -99,9 +128,7 @@ class LawIndex:
             return None  # 查询无法表达（全空白等），交给 git grep
         return {CORPUS: n}
 
-    def paths(
-        self, query: str, corpus: str, after: str | None, size: int
-    ) -> list[str] | None:
+    def paths(self, query: str, corpus: str, after: str | None, size: int) -> list[str] | None:
         """corpus 内相对路径，UTF-8 字节升序，after 之后最多 size 个。"""
         if corpus != CORPUS:
             return None

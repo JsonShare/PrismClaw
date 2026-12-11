@@ -8,6 +8,12 @@
         mcp-law-http mcp-law-test mcp-law-corpus mcp-law-index \
         test
 
+# 业务镜像 tag 的唯一产生地在 deploy/scripts/lib/image-tag.sh：Makefile 只转调，不复制
+# 「日期 + 短 sha + dirty」的计算逻辑——抄一份就是第二个事实源，迟早与脚本漂移。
+# export 之后 recipe 里的 docker / docker compose 都能读到（compose 片段用 ${PRISMCLAW_TAG:?}）。
+PRISMCLAW_TAG ?= $(shell bash -c 'source deploy/scripts/lib/image-tag.sh >/dev/null 2>&1; printf "%s" "$$PRISMCLAW_TAG"')
+export PRISMCLAW_TAG
+
 help:
 	@echo "PrismClaw 部署管理命令:"
 	@echo ""
@@ -16,8 +22,8 @@ help:
 	@echo "    make build-cloud       构建前端静态资源到 frontend/dist (pnpm，同 scripts/build-frontend.sh；生产由 web 镜像构建)"
 	@echo "    make run-cloud         启动后端 API (同 scripts/start.sh)"
 	@echo "    make stop-cloud        停止后端 API (同 scripts/stop.sh)"
-	@echo "    make docker-build      构建 Docker 镜像 (project=prismclaw)"
-	@echo "    make docker-build-amd64 交叉构建 amd64 镜像 (Intel 服务器部署)"
+	@echo "    make docker-build      构建镜像：基础镜像 + 业务镜像 (project=prismclaw)"
+	@echo "    make docker-build-amd64 构建 amd64+arm64 双架构镜像 (Intel 服务器交付)"
 	@echo "    make docker-save-images  导出镜像 tar 包到 dist/ (docker load 用)"
 	@echo "    make docker-update     一键更新: 构建→滚动更新→健康校验→镜像指纹"
 	@echo "    make docker-run        启动全栈容器 (postgres + redis + app)"
@@ -131,10 +137,8 @@ stop-cloud:
 	@./scripts/stop.sh
 
 docker-build: mcp-scan
-	@echo "→ 正在构建统一 Ubuntu 24.04 基础镜像..."
-	bash deploy/scripts/build-base-images.sh
-	@echo "→ 正在构建 Docker 镜像 (project=prismclaw)..."
-	docker compose -f deploy/compose.yaml build
+	@echo "→ 正在构建镜像：基础镜像 + 业务镜像 (project=prismclaw)..."
+	bash deploy/scripts/build-images.sh
 
 docker-run: mcp-scan
 	@echo "→ 正在启动 Docker 容器 (project=prismclaw, 端口 8000)..."
@@ -144,38 +148,23 @@ docker-run: mcp-scan
 docker-update:
 	bash deploy/scripts/update-stack.sh
 
-# 双架构构建（Intel/AMD 服务器交付 + 本机 arm64 运行）：底座 + 6 个业务镜像
+# 双架构构建（Intel/AMD 服务器交付 + 本机 arm64 运行）：底座 + 业务镜像
 # 一次构建同时产出 amd64/arm64 的 manifest list，不能分两次覆盖同一 tag。
-# QEMU 模拟较慢属正常；依赖源默认清华/npmmirror，可用环境变量覆盖。
-UV_INDEX_URL ?= https://pypi.tuna.tsinghua.edu.cn/simple
-# app/runtime 的 pip 与 app 的 npm 也必须显式走国内源；只配 UV_INDEX_URL
-# 会让 Python 业务镜像继续直连官方 PyPI，跨洋下载降至 10–20 KB/s。
-PIP_INDEX_URL ?= https://pypi.tuna.tsinghua.edu.cn/simple
-NPM_REGISTRY ?= https://registry.npmmirror.com
-# 裸 ubuntu 无 ca-certificates，APT 镜像源必须用 HTTP 而非 HTTPS
-APT_MIRROR ?= http://mirrors.tuna.tsinghua.edu.cn
-# macOS 上 ~/.docker/buildx/activity 的 rename 会报 EPERM（与残留文件无关），
-# 用独立 BUILDX_CONFIG 把 buildx 状态目录挪到可写位置绕开（详见 DEPLOY.md §3）
-export BUILDX_CONFIG ?= /tmp/prismclaw-buildx-cfg
+# QEMU 模拟较慢属正常。构建源默认值在 compose 片段里（清华/npmmirror），
+# 需要换源时用同名环境变量覆盖即可，Makefile 不再维护第二份默认值。
 docker-build-amd64: mcp-scan
-	@echo "→ [1/2] 构建双架构底座镜像（python/node/nginx）..."
-	PLATFORM=linux/amd64,linux/arm64 bash deploy/scripts/build-base-images.sh
-	@echo "→ [2/2] 一次构建双架构业务镜像（amd64 + arm64）..."
-	docker compose -f deploy/compose.yaml -f deploy/compose.multiarch.yaml build \
-		--build-arg UV_INDEX_URL=$(UV_INDEX_URL) \
-		--build-arg PIP_INDEX_URL=$(PIP_INDEX_URL) \
-		--build-arg NPM_REGISTRY=$(NPM_REGISTRY) \
-		--build-arg APT_MIRROR=$(APT_MIRROR)
+	@echo "→ 构建双架构镜像（amd64 + arm64）..."
+	bash deploy/scripts/build-images.sh --platform linux/amd64,linux/arm64
 
 # 导出镜像 tar 包（含多架构 manifest），拷到服务器后 docker load
 docker-save-images:
 	@mkdir -p dist
-	docker save prismclaw/app:1.0.0.0 prismclaw/agent-standard:1.0.0.0 \
-		prismclaw/agent-restricted:1.0.0.0 prismclaw/web:1.0.0.0 \
-		prismclaw/mcp-china-law:1.0.0.0 prismclaw/mcp-web-search:1.0.0.0 \
-		prismclaw/mcp-lightrag:1.0.0.0 \
-		| gzip > dist/prismclaw-images-$(shell date +%Y%m%d).tar.gz
-	@echo "→ 已导出 dist/prismclaw-images-$(shell date +%Y%m%d).tar.gz"
+	docker save prismclaw/app:$(PRISMCLAW_TAG) prismclaw/agent-standard:$(PRISMCLAW_TAG) \
+		prismclaw/agent-restricted:$(PRISMCLAW_TAG) prismclaw/web:$(PRISMCLAW_TAG) \
+		prismclaw/mcp-china-law:$(PRISMCLAW_TAG) prismclaw/mcp-web-search:$(PRISMCLAW_TAG) \
+		prismclaw/mcp-lightrag:$(PRISMCLAW_TAG) \
+		| gzip > dist/prismclaw-images-$(PRISMCLAW_TAG).tar.gz
+	@echo "→ 已导出 dist/prismclaw-images-$(PRISMCLAW_TAG).tar.gz"
 
 # 只滚动更新 + 校验，不重建镜像（配合 docker cp 场景慎用）
 docker-update-nobuild:

@@ -14,7 +14,6 @@ from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.execution.skills.scope_activation import resolve_in_scope
 from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageLoadResult
 from prismclaw.engine.experts.scope import Scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.capability import ExpertCommandCapability
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.services.skills import SkillManifest, qualified_id
@@ -67,11 +66,10 @@ def _view(entries: list[SkillCatalogEntry], scope: Scope) -> SkillView:
     return derive_skill_view(
         scope,
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
 
 
-def test_qualified_id_is_the_only_policy_key_rule() -> None:
+def test_qualified_id_identity_rules() -> None:
     assert qualified_id(None, "shared") == "shared"
     assert qualified_id("ai-law", "shared") == "ai-law:shared"
     assert qualified_id("ai-law", "ai-law:shared") == "ai-law:ai-law:shared"

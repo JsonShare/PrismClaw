@@ -7,7 +7,7 @@ export interface ExpertState {
   expert_id: string | null
   source: string | null
   selected_skill_ids: string[]
-  /** 后端判定的不可用原因码（EXPERT_UNAVAILABLE / MODULE_DISABLED 等）；可用时为 null */
+  /** 后端判定的不可用原因码（EXPERT_UNAVAILABLE / EXPERT_NOT_FOUND 等）；可用时为 null */
   unavailable_reason: string | null
 }
 

@@ -11,7 +11,7 @@
 port: 9004
 health_path: /health
 profile: mcp
-image: prismclaw/mcp-lightrag:1.0.0.0
+image: "prismclaw/mcp-lightrag:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
 
 env:
   LIGHTRAG_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}

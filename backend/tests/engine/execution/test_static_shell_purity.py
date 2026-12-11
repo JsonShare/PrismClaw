@@ -23,7 +23,7 @@ from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.schema.services.skills import SkillManifest
 
 BOOTSTRAP_TEXT = "# 项目约定\n- 提交前跑 pytest\n"
-_VISIBLE = {"read", "skill_search", "subagent_search", "sub_agent"}
+_VISIBLE = {"read", "skill_search", "search_plugins", "sub_agent"}
 
 
 class _Tool:

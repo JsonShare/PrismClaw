@@ -35,7 +35,6 @@ DYNAMIC_TRUNCATION_PRIORITY = [
     "memory_procedures",
     "attachment_guidance",
     "memory_facts",
-    "domain_advisory",
     "runtime_context",
 ]
 

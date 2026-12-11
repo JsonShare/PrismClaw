@@ -154,7 +154,7 @@ def test_core_set_matches_expected_baseline():
                 "ask_user_question",
                 "tool_search",
                 "skill_search",
-                "subagent_search",
+                "search_plugins",
                 "activate_skill",
                 "present_files",
                 "sub_agent",

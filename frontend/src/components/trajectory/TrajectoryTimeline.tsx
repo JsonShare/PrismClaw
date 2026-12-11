@@ -198,7 +198,7 @@ export function TrajectoryTimeline({
 
   if (model == null) {
     return (
-      <div className="px-3 py-2 border-b border-[var(--c-border)] bg-[var(--c-surface)]">
+      <div className="shrink-0 px-3 py-2 border-b border-[var(--c-border)] bg-[var(--c-surface)]">
         <div className="text-[length:var(--fs-sm)] font-semibold text-[var(--c-text)] mb-2">
           执行时间线
         </div>
@@ -320,7 +320,7 @@ export function TrajectoryTimeline({
     : `跨度 ${formatMs(domainDuration)}${mode === 'duration' ? '（空闲已压缩）' : ''}`
 
   return (
-    <div className="px-3 py-2 border-b border-[var(--c-border)] bg-[var(--c-surface)]">
+    <div className="shrink-0 px-3 py-2 border-b border-[var(--c-border)] bg-[var(--c-surface)]">
       {/* Header */}
       <div className="flex items-baseline gap-1.5 mb-2 flex-wrap">
         <span className="text-[length:var(--fs-sm)] font-semibold text-[var(--c-text)]">

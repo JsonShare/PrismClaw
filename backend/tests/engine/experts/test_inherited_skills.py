@@ -4,7 +4,7 @@
 - ``extra_skill_dirs`` 在装配层统一扫描，产物只进入 ``result.global_skills``。
 - ``expert.skills`` 只含本包自有技能。
 - catalog 中基础技能只注册一次，``expert_name is None``（全局能力）。
-- 裸名激活可解析，专家技能仍使用 ``owner:name`` 作为策略身份。
+- 裸名激活可解析，专家技能仍使用 ``owner:name`` 作为限定身份。
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.experts.loading.load_result import PackageLoadResult
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import Scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.runtime.skills import discovery as skill_discovery
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.services.skills import SkillManifest
@@ -172,7 +171,7 @@ async def test_global_skills_scan_once_and_register_once(
     assert global_descriptors[0].origin == SkillSource.BUNDLED.value
 
     registry = ExpertRegistry(result.all_experts, global_skills=result.global_skills)
-    assert set(registry.known_ids("skill")) == {
+    assert set(registry.known_skill_ids()) == {
         "pdf",
         "alpha-law:alpha-playbook",
         "beta-med:beta-playbook",
@@ -258,7 +257,6 @@ async def test_shipped_global_skills_load_and_register_exactly_once() -> None:
     view = derive_skill_view(
         Scope(kind="none"),
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     assert set(view.surface.by_name) == expected_names
     assert all(":" not in name for name in view.surface.by_name)

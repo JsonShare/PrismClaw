@@ -22,7 +22,6 @@ from tests.engine.session_store import FakeRedisSessionStore
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps, ExpertBundle
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.engine.execution.loop.runner import run_agent_stream
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
@@ -174,21 +173,9 @@ async def test_preparer_injects_session_expert_into_tool_context(
     assert captured["expert_id"] == "medical-clinical"
 
 
-class _EmptyCapabilityCatalog:
-    def known_ids(self, kind: str) -> frozenset[str]:
-        return frozenset()
-
-
-def _expert_bundle(tmp_path: Path) -> ExpertBundle:
-    state_path = tmp_path / "capability_policy.yaml"
-    state_path.write_text("version: 1\n", encoding="utf-8")
+def _expert_bundle() -> ExpertBundle:
     return ExpertBundle(
-        environment_catalog=EnvironmentCatalog(
-            expert_registry=ExpertRegistry([]),
-            capability_policy_registry=CapabilityPolicyRegistry(
-                state_path, catalog=_EmptyCapabilityCatalog()
-            ),
-        )
+        environment_catalog=EnvironmentCatalog(expert_registry=ExpertRegistry([]))
     )
 
 
@@ -209,7 +196,7 @@ async def test_unavailable_expert_early_exits_before_message_append(tmp_path: Pa
     )
     dispatcher = _RecordingHookDispatcher()
     deps = _make_deps(dispatcher, session_store=store)
-    deps.expert = _expert_bundle(tmp_path)
+    deps.expert = _expert_bundle()
 
     events = []
     async for event in run_agent_stream(_make_request(), deps, tool_workspace_path=tmp_path):
@@ -251,7 +238,7 @@ async def test_preparer_hands_current_run_skill_snapshot_to_scope(
     designated_skills: list[str],
 ) -> None:
     deps = _make_deps(_RecordingHookDispatcher())
-    deps.expert = _expert_bundle(tmp_path)
+    deps.expert = _expert_bundle()
     original = deps.expert.build_session_scope
     observed: list[object] = []
 

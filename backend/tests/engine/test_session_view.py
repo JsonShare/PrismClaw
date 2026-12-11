@@ -27,20 +27,13 @@ from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 
 
-def _catalog(expert_registry, capability_policy_registry):
-    return EnvironmentCatalog(
-        expert_registry=expert_registry,
-        capability_policy_registry=capability_policy_registry,
-    ).snapshot()
+def _catalog(expert_registry):
+    return EnvironmentCatalog(expert_registry=expert_registry).snapshot()
 
 
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.infra.config.capability_policy import (
-    CapabilityPolicyRegistry,
-    CapabilityPolicySnapshot,
-)
 from prismclaw.schema.agent.session import (
     SessionEvent,
     SessionEventType,
@@ -54,29 +47,6 @@ from prismclaw.schema.services.skills import (
     SkillManifest,
 )
 from tests.engine.session_store import FakeRedisSessionStore
-
-
-class _Catalog:
-    def __init__(self, experts: list[ExpertPackage]) -> None:
-        self._experts = experts
-
-    def known_ids(self, kind: str) -> frozenset[str]:
-        if kind in ("expert", "team"):
-            expected_type = "agent" if kind == "expert" else "team"
-            return frozenset(
-                expert.name
-                for expert in self._experts
-                if expert.source == "experts"
-                and expert.manifest is not None
-                and expert.manifest.expert_type == expected_type
-            )
-        if kind == "skill":
-            return frozenset(
-                f"{expert.name}:{skill.name}"
-                for expert in self._experts
-                for skill in expert.skills
-            )
-        return frozenset()
 
 
 def _expert(
@@ -123,18 +93,8 @@ def _expert(
     )
 
 
-def _registries(
-    tmp_path: Path,
-    experts: list[ExpertPackage],
-    *,
-    state_yaml: str = "version: 1\n",
-) -> tuple[ExpertRegistry, CapabilityPolicyRegistry]:
-    state_path = tmp_path / "capability_policy.yaml"
-    state_path.write_text(state_yaml, encoding="utf-8")
-    return (
-        ExpertRegistry(experts),
-        CapabilityPolicyRegistry(state_path, catalog=_Catalog(experts)),
-    )
+def _registry(experts: list[ExpertPackage]) -> ExpertRegistry:
+    return ExpertRegistry(experts)
 
 
 def _header(session_id: str, **expert_fields: object) -> SessionHeader:
@@ -178,7 +138,7 @@ def test_views_are_session_scoped_and_idempotent(tmp_path: Path) -> None:
         skills=("draft",),
         persona="---\nname: writer-lead\n---\nWrite precisely",
     )
-    builtin, states = _registries(tmp_path, [expert])
+    builtin = _registry([expert])
     selected = _header(
         "session-a",
         expert_id="writer",
@@ -187,8 +147,8 @@ def test_views_are_session_scoped_and_idempotent(tmp_path: Path) -> None:
     unselected = _header("session-b")
     before = selected.model_dump()
 
-    selected_view = build_session_scope(selected, _catalog(builtin, states))
-    unselected_view = build_session_scope(unselected, _catalog(builtin, states))
+    selected_view = build_session_scope(selected, _catalog(builtin))
+    unselected_view = build_session_scope(unselected, _catalog(builtin))
 
     assert selected_view.kind == "expert"
     assert selected_view.expert.expert_id == "writer@experts"
@@ -198,7 +158,7 @@ def test_views_are_session_scoped_and_idempotent(tmp_path: Path) -> None:
     assert selected_view.tool_surface.restricted is True
     assert unselected_view.kind == "none"
     assert unselected_view.tool_surface.restricted is False
-    assert build_session_scope(selected, _catalog(builtin, states)) == selected_view
+    assert build_session_scope(selected, _catalog(builtin)) == selected_view
     assert selected.model_dump() == before
 
 
@@ -206,15 +166,15 @@ def test_single_agent_expert_is_not_a_team(tmp_path: Path) -> None:
     """非团队专家不得进入团队校验与成员面收窄。"""
     agent_expert = _expert(tmp_path, "writer")
     team_expert = _expert(tmp_path, "pod", expert_type="team")
-    builtin, states = _registries(tmp_path, [agent_expert, team_expert])
+    builtin = _registry([agent_expert, team_expert])
 
     agent_view = build_session_scope(
         _header("s1", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin, states),
+        _catalog(builtin),
     )
     team_view = build_session_scope(
         _header("s2", expert_id="pod", expert_activation_source="user"),
-        _catalog(builtin, states),
+        _catalog(builtin),
     )
 
     assert agent_view.kind == "expert"
@@ -232,10 +192,10 @@ def test_user_activation_source_is_supported_and_scope_build_is_pure(
     tmp_path: Path, source: str
 ) -> None:
     expert = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [expert])
+    builtin = _registry([expert])
     header = _header("session", expert_id="writer", expert_activation_source=source)
 
-    views = [build_session_scope(header, _catalog(builtin, states)) for _ in range(4)]
+    views = [build_session_scope(header, _catalog(builtin)) for _ in range(4)]
 
     assert all(view.kind == "expert" for view in views)
     assert views == [views[0]] * 4
@@ -245,10 +205,10 @@ def test_user_activation_source_is_supported_and_scope_build_is_pure(
 def test_non_user_activation_source_is_rejected(tmp_path: Path, source: str) -> None:
     """隐式激活通道已删除：只有 user 选中的会话能生效。"""
     expert = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [expert])
+    builtin = _registry([expert])
     header = _header("session", expert_id="writer", expert_activation_source=source)
 
-    view = build_session_scope(header, _catalog(builtin, states))
+    view = build_session_scope(header, _catalog(builtin))
 
     assert view.kind == "rejected"
     assert view.reject.code == ExpertErrorCode.EXPERT_UNAVAILABLE
@@ -258,10 +218,10 @@ def test_non_user_activation_source_is_rejected(tmp_path: Path, source: str) -> 
 def test_legacy_header_without_activation_source_stays_active(tmp_path: Path) -> None:
     """字段引入前落库的会话没有 source，按显式选择继续生效（数据兼容，非逻辑兼容）。"""
     expert = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [expert])
+    builtin = _registry([expert])
     header = _header("session", expert_id="writer", expert_activation_source=None)
 
-    assert build_session_scope(header, _catalog(builtin, states)).kind == "expert"
+    assert build_session_scope(header, _catalog(builtin)).kind == "expert"
 
 
 @pytest.mark.parametrize("legacy_source", ["session", "marketplace"])
@@ -269,12 +229,12 @@ def test_legacy_expert_id_is_unavailable_without_implicit_mapping(
     tmp_path: Path, legacy_source: str
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [writer])
+    builtin = _registry([writer])
     legacy_id = f"writer@{legacy_source}"
 
     view = build_session_scope(
         _header("session", expert_id=legacy_id, expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
 
     assert view.kind == "rejected"
@@ -285,16 +245,16 @@ def test_legacy_expert_id_is_unavailable_without_implicit_mapping(
 def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path) -> None:
     deployed = _expert(tmp_path, "writer")
     alternate = _expert(tmp_path, "writer", source="builtin")
-    builtin, states = _registries(tmp_path, [deployed, alternate])
+    builtin = _registry([deployed, alternate])
 
     ambiguous = build_session_scope(
         _header("ambiguous", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
     exact_views = [
         build_session_scope(
             _header("exact", expert_id=expert_id, expert_activation_source="user"),
-            _catalog(builtin, states)
+            _catalog(builtin)
     )
         for expert_id in ("writer@experts", "writer@builtin")
     ]
@@ -314,11 +274,11 @@ def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path)
 def test_missing_expert_degrades_with_structured_unavailable_reason(
     tmp_path: Path,
 ) -> None:
-    builtin, states = _registries(tmp_path, [])
+    builtin = _registry([])
 
     view = build_session_scope(
         _header("session", expert_id="missing", expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
 
     assert view.kind == "rejected"
@@ -327,59 +287,14 @@ def test_missing_expert_degrades_with_structured_unavailable_reason(
     assert view.reject.expert_id == "missing"
 
 
-@pytest.mark.parametrize(
-    ("expert_type", "state_kind"),
-    [("agent", "expert"), ("team", "team")],
-)
-def test_disabled_expert_degrades_with_module_disabled_reason(
-    tmp_path: Path, expert_type: str, state_kind: str
-) -> None:
-    expert = _expert(tmp_path, "writer", expert_type=expert_type)
-    builtin, states = _registries(
-        tmp_path,
-        [expert],
-        state_yaml=(
-            "version: 1\n"
-            "overrides:\n"
-            f"  {state_kind}:\n"
-            "    writer:\n"
-            "      enabled: false\n"
-            "      reason: legal review\n"
-        ),
-    )
-
-    view = build_session_scope(
-        _header("session", expert_id="writer@experts", expert_activation_source="user"),
-        _catalog(builtin, states)
-    )
-
-    assert view.kind == "rejected"
-    assert view.reject.code == ExpertErrorCode.MODULE_DISABLED
-    assert view.expert_type == ("team" if state_kind == "team" else "agent")
-    assert view.reject.expert_id == "writer"
-    assert view.reject.reason == "legal review"
-
-
-@pytest.mark.parametrize(
-    ("expert_id", "state_yaml"),
-    [
-        (
-            "writer@experts",
-            "version: 1\noverrides:\n  expert:\n    writer:\n      enabled: false\n",
-        ),
-        ("nowhere@experts", "version: 1\n"),
-    ],
-)
-def test_rejected_expert_yields_empty_surface(
-    tmp_path: Path, expert_id: str, state_yaml: str
-) -> None:
-    """选了专家但不可用：工具面必须是受限的空面，否则就是「少给变多给」。"""
+def test_rejected_expert_yields_empty_surface(tmp_path: Path) -> None:
+    """选了不存在的专家：工具面必须是受限的空面，否则就是「少给变多给」。"""
     expert = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [expert], state_yaml=state_yaml)
+    builtin = _registry([expert])
 
     view = build_session_scope(
-        _header("session", expert_id=expert_id, expert_activation_source="user"),
-        _catalog(builtin, states),
+        _header("session", expert_id="nowhere@experts", expert_activation_source="user"),
+        _catalog(builtin),
     )
 
     assert view.kind == "rejected"
@@ -395,17 +310,17 @@ def test_rejected_expert_yields_empty_surface(
 def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) -> None:
     agent = _expert(tmp_path, "writer", expert_type="agent")
     team = _expert(tmp_path, "legal-team", expert_type="team")
-    builtin, states = _registries(tmp_path, [agent, team])
+    builtin = _registry([agent, team])
 
     agent_view = build_session_scope(
         _header("agent", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
     team_view = build_session_scope(
         _header("team", expert_id="legal-team", expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
-    no_expert_view = build_session_scope(_header("plain"), _catalog(builtin, states))
+    no_expert_view = build_session_scope(_header("plain"), _catalog(builtin))
 
     assert len(agent_view.tool_surface.active) == 15
     assert len(agent_view.tool_surface.deferred) == 15
@@ -430,30 +345,11 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
 def test_skill_scope_with_expert_rejects_external_selections(
     tmp_path: Path,
 ) -> None:
-    research = _expert(
-        tmp_path,
-        "research",
-        skills=("base", "disabled", "selected"),
-    )
-    writer = _expert(tmp_path, "writer", skills=("draft", "disabled"))
+    research = _expert(tmp_path, "research", skills=("base", "selected"))
+    writer = _expert(tmp_path, "writer", skills=("draft",))
     other = _expert(tmp_path, "other", skills=("automatic", "selected"))
-    unlisted = _expert(tmp_path, "unlisted", skills=("selected",))
-    builtin, states = _registries(
-        tmp_path,
-        [research, writer, other],
-        state_yaml=(
-            "version: 1\n"
-            "overrides:\n"
-            "  skill:\n"
-            "    research:disabled: false\n"
-            "    writer:disabled: false\n"
-        ),
-    )
-    # Keep an undeployed package in the state catalog without registering it.
-    states = CapabilityPolicyRegistry(
-        tmp_path / "capability_policy.yaml",
-        catalog=_Catalog([research, writer, other, unlisted]),
-    )
+    _expert(tmp_path, "unlisted", skills=("selected",))
+    builtin = _registry([research, writer, other])
     header = _header(
         "session",
         expert_id="writer",
@@ -462,14 +358,13 @@ def test_skill_scope_with_expert_rejects_external_selections(
             "research:selected",
             "other:selected",
             "research:selected",
-            "research:disabled",
             "unlisted:selected",
             "missing:nope",
             "bad",
         ],
     )
 
-    view = build_session_scope(header, _catalog(builtin, states))
+    view = build_session_scope(header, _catalog(builtin))
 
     assert view.kind == "rejected"
     assert view.reject is not None
@@ -480,22 +375,18 @@ def test_skill_scope_with_expert_rejects_external_selections(
     assert view.tool_surface.active == frozenset()
 
 
-def test_skill_scope_without_expert_includes_only_enabled_selections(
+def test_skill_scope_without_expert_includes_selected_package_owners(
     tmp_path: Path,
 ) -> None:
     writer = _expert(tmp_path, "writer", skills=("automatic", "shared"))
-    other = _expert(tmp_path, "other", skills=("selected", "disabled"))
-    builtin, states = _registries(
-        tmp_path,
-        [writer, other],
-        state_yaml=("version: 1\noverrides:\n  skill:\n    other:disabled: false\n"),
-    )
+    other = _expert(tmp_path, "other", skills=("selected",))
+    builtin = _registry([writer, other])
     header = _header(
         "session",
-        selected_skill_ids=["other:selected", "other:selected", "other:disabled"],
+        selected_skill_ids=["other:selected", "other:selected"],
     )
 
-    view = build_session_scope(header, _catalog(builtin, states))
+    view = build_session_scope(header, _catalog(builtin))
 
     assert view.kind == "none"
     # 未选专家不是降级：工具面全量，但技能归属仍要收窄。
@@ -520,7 +411,6 @@ def test_skill_catalog_groups_entries_by_expert_name(tmp_path: Path) -> None:
     view = derive_skill_view(
         Scope(kind="none", tool_owners=frozenset({"research", "writer"})),
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     with patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries):
         project_names, summaries = _build_available_skills_catalog(
@@ -550,7 +440,6 @@ def test_same_named_skill_resolution_requires_a_scoped_view() -> None:
     view = derive_skill_view(
         Scope(kind="expert", owner="writer", tool_owners=frozenset({"writer"})),
         entries,
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     assert view.surface.by_name["shared"].body == "WRITER BODY"
 
@@ -652,11 +541,10 @@ def test_runner_expert_bundle_builds_a_view_for_each_session_header(
     tmp_path: Path,
 ) -> None:
     writer = _expert(tmp_path, "writer")
-    builtin, states = _registries(tmp_path, [writer])
+    builtin = _registry([writer])
     bundle = ExpertBundle(
         environment_catalog=EnvironmentCatalog(
             expert_registry=builtin,
-            capability_policy_registry=states,
         ),
     )
 
@@ -670,7 +558,7 @@ def test_runner_expert_bundle_builds_a_view_for_each_session_header(
     assert unselected.kind == "none"
     assert selected == build_session_scope(
         _header("selected", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin, states)
+        _catalog(builtin)
     )
 
 
@@ -696,7 +584,7 @@ async def test_skill_selection_persists_ids_but_runtime_scope_enforces_expert_bo
     research = _expert(tmp_path, "research", skills=("base", "selected"))
     writer = _expert(tmp_path, "writer", skills=("draft",))
     other = _expert(tmp_path, "other", skills=("selected",))
-    builtin, states = _registries(tmp_path, [research, writer, other])
+    builtin = _registry([research, writer, other])
     header = _header(
         "session",
         title="Keep this title",
@@ -712,7 +600,6 @@ async def test_skill_selection_persists_ids_but_runtime_scope_enforces_expert_bo
         ["other:selected", "research:selected", "other:selected"],
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     expected = ["other:selected", "research:selected"]
@@ -731,7 +618,7 @@ async def test_skill_selection_persists_ids_but_runtime_scope_enforces_expert_bo
     assert len(header_events) == 1
     assert header_events[0].data["header"] == {"selected_skill_ids": expected}
 
-    view = build_session_scope(persisted.header, _catalog(builtin, states))
+    view = build_session_scope(persisted.header, _catalog(builtin))
     if expert_id:
         assert view.kind == "rejected"
         assert view.reject is not None
@@ -742,23 +629,14 @@ async def test_skill_selection_persists_ids_but_runtime_scope_enforces_expert_bo
         assert view.tool_owners == frozenset({"other", "research"})
 
 
-@pytest.mark.parametrize(
-    ("skill_id", "expected_code"),
-    [
-        ("other:disabled", ExpertErrorCode.MODULE_DISABLED),
-        ("missing:nope", ExpertErrorCode.EXPERT_NOT_FOUND),
-    ],
-)
-async def test_skill_selection_rejects_disabled_and_unknown_skills_without_writing(
-    tmp_path: Path, skill_id: str, expected_code: ExpertErrorCode
+async def test_skill_selection_rejects_unknown_skill_without_writing(
+    tmp_path: Path,
 ) -> None:
+    skill_id = "missing:nope"
+    expected_code = ExpertErrorCode.EXPERT_NOT_FOUND
     research = _expert(tmp_path, "research", skills=("base",))
-    other = _expert(tmp_path, "other", skills=("disabled",))
-    builtin, states = _registries(
-        tmp_path,
-        [research, other],
-        state_yaml=("version: 1\noverrides:\n  skill:\n    other:disabled: false\n"),
-    )
+    other = _expert(tmp_path, "other", skills=("selected",))
+    builtin = _registry([research, other])
     header = _header(
         "session",
         title="Keep this title",
@@ -772,7 +650,6 @@ async def test_skill_selection_rejects_disabled_and_unknown_skills_without_writi
             [skill_id],
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert raised.value.code == expected_code
@@ -791,7 +668,7 @@ async def test_skill_selection_rejects_more_than_twenty_without_replacing_existi
 ) -> None:
     skills = tuple(f"skill-{index}" for index in range(21))
     research = _expert(tmp_path, "research", skills=skills)
-    builtin, states = _registries(tmp_path, [research])
+    builtin = _registry([research])
     header = _header("session", selected_skill_ids=["research:skill-0"])
     store = await _selection_store(header)
 
@@ -801,7 +678,6 @@ async def test_skill_selection_rejects_more_than_twenty_without_replacing_existi
             [f"research:{skill}" for skill in skills],
             session_store=store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
 
     assert raised.value.code == ExpertErrorCode.SKILL_SELECTION_LIMIT
@@ -820,21 +696,20 @@ async def test_cancelling_skill_selection_removes_it_from_the_next_view(
 ) -> None:
     research = _expert(tmp_path, "research", skills=("base",))
     other = _expert(tmp_path, "other", skills=("selected",))
-    builtin, states = _registries(tmp_path, [research, other])
+    builtin = _registry([research, other])
     header = _header(
         "session",
         title="Keep this title",
         selected_skill_ids=["other:selected"],
     )
     store = await _selection_store(header)
-    assert "other" in build_session_scope(header, _catalog(builtin, states)).tool_owners
+    assert "other" in build_session_scope(header, _catalog(builtin)).tool_owners
 
     updated = await replace_session_skill_selection(
         header.id,
         [],
         session_store=store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
 
     assert updated.selected_skill_ids == []
@@ -842,7 +717,7 @@ async def test_cancelling_skill_selection_removes_it_from_the_next_view(
     persisted = await store.load(header.id)
     assert persisted is not None
     assert persisted.header.selected_skill_ids == []
-    assert "other" not in build_session_scope(persisted.header, _catalog(builtin, states)).tool_owners
+    assert "other" not in build_session_scope(persisted.header, _catalog(builtin)).tool_owners
     header_events = [
         event
         for event in await store.get_events(header.id)

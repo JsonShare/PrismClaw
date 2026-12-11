@@ -72,7 +72,6 @@ class TerminalReason(StrEnum):
     BLOCKED = "blocked"
     ERROR = "error"
     EARLY_EXIT = "early_exit"
-    EXPERT_GATE = "expert_gate"
     NO_RESPONSE_EXHAUSTED = "no_response_exhausted"
     BUDGET_ITERATIONS = "budget_iterations"
     BUDGET_TOOL_CALLS = "budget_tool_calls"

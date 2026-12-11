@@ -39,7 +39,6 @@ from prismclaw.engine.execution.skills.scope_activation import (
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolSkillInvocation
@@ -85,7 +84,6 @@ def _context(
         workspace_path=Path("/tmp"),
         session_id="s",
         capability_catalog=catalog,
-        capability_policy=CapabilityPolicySnapshot(version=1, states={}),
         session_scope=Scope(kind="none", tool_owners=owners),
     )
 

@@ -43,8 +43,6 @@ export interface MessageHistoryEntry {
   document_refs?: DocumentRef[]
   /** 后端 _build_display_messages 回填的 metadata（durationMs 等） */
   metadata?: Record<string, unknown>
-  /** 出站 user 消息携带的未决专家门控标记（刷新恢复用） */
-  pending_expert_gate?: boolean
   tool_calls?: Array<{
     id?: string
     name?: string
@@ -199,12 +197,6 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
       const documentRefs = (Array.isArray(e.document_refs) ? e.document_refs : [])
         .filter((r): r is DocumentRef => !!r && typeof (r as DocumentRef).docId === 'string')
       if (documentRefs.length > 0) metadata = { ...(metadata ?? {}), documentRefs }
-      // 门控权威标记：后端在出站 user entry 上带 pending_expert_gate。
-      // true/false 都要投影——sync 合并元数据时会保留本地旧值，只写 true 会让
-      // 另一标签页决策后的 false 永远到不了权威层，本地 gate 只能等 TTL。
-      if (typeof e.pending_expert_gate === 'boolean') {
-        metadata = { ...(metadata ?? {}), pendingExpertGate: e.pending_expert_gate } as Message['metadata']
-      }
       // 执行过程持久化：后端把 timeline 终态落库（CustomEntry: execution_timeline），
       // GET messages / sync 时附着到 item.timeline。这里恢复到 message.timeline，
       // 供 MessageBubble 的 ExecutionTimeline 历史回放——刷新页面后仍能看到完整执行过程。

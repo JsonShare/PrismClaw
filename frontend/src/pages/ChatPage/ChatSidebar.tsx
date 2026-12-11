@@ -31,8 +31,6 @@ export type HistoryGroup = { id: string; label: string; items: Conversation[] }
 const RUN_GATE_LABEL = {
   awaiting_clarification: '等待澄清',
   awaiting_confirmation: '等待确认',
-  // 侧栏宽 236px，徽标每多一字就把会话标题挤掉一截；四字在同一语义下最短
-  awaiting_expert_selection: '待选专家',
 } as const
 
 interface ChatSidebarProps {
@@ -322,8 +320,7 @@ export function ChatSidebar(props: ChatSidebarProps) {
                         const runGate = props.convStates[c.id]?.runGate ?? null
                         const isAwaitingClarify = runGate === 'awaiting_clarification'
                         const isAwaitingConfirm = runGate === 'awaiting_confirmation'
-                        const isAwaitingExpert = runGate === 'awaiting_expert_selection'
-                        const isAwaiting = isAwaitingClarify || isAwaitingConfirm || isAwaitingExpert
+                        const isAwaiting = isAwaitingClarify || isAwaitingConfirm
                         const isUnread = !isRunning && !isAwaiting && props.unreadConvIds.has(c.id)
                         const menuOpen = menuConvId === c.id
                         const selectConv = () => {

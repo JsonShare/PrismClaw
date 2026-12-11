@@ -90,15 +90,15 @@ def test_constraints_live_in_one_place_only() -> None:
 
 def test_declared_specs_and_answer_discipline() -> None:
     """任务声明优先，且主答案与对话历史必须明确、真实。"""
-    assert "显式声明" in _PRINCIPLES_BODY
-    assert "先把每条带时间戳的记录折算到声明时区" in _PRINCIPLES_BODY
-    assert "不得按 UTC 字面日期字段筛选或配对" in _PRINCIPLES_BODY
+    assert "显式声明的时区、单位、时间窗口" in _PRINCIPLES_BODY
+    assert "先把每条带时间戳的原始记录折算到声明时区" in _PRINCIPLES_BODY
+    assert "不得按 UTC 字面日期字段代替声明时区的记录处理" in _PRINCIPLES_BODY
     assert "主答案唯一" in _PRINCIPLES_BODY
     assert "不得引用当前对话中不存在的先前计算" in _PRINCIPLES_BODY
     assert "不得假设存在未展示的对话轮次" in _PRINCIPLES_BODY
-    # 反例约束：步数 23:59Z 折算到次日、配对数会变少
-    assert "T 日 23:59Z" in _PRINCIPLES_BODY
-    assert "配对数偏少" in _PRINCIPLES_BODY
+    # 核心规则不保留具体业务数据源的案例。
+    assert "T 日 23:59Z" not in _PRINCIPLES_BODY
+    assert "采集惯例" not in _PRINCIPLES_BODY
 
 
 def test_numeric_results_match_final_evidence_details() -> None:

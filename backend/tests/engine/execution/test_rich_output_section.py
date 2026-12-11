@@ -11,13 +11,13 @@
 
 from __future__ import annotations
 
-from prismclaw.token_counting import count_text
 from prismclaw.engine.execution.request._prompt_types import PromptInputs
 from prismclaw.engine.execution.request.system_prompt import (
     _RICH_OUTPUT_BODY,
     build_frozen_prompt_sections,
     delegation_section,
 )
+from prismclaw.token_counting import count_text
 
 
 def _inputs() -> PromptInputs:
@@ -59,6 +59,15 @@ def test_rich_output_copy_is_small_and_state_free() -> None:
     assert "禁止外部 http(s) 链接" in _RICH_OUTPUT_BODY
     # html-render 开放但为兜底：必须低于专用围栏的优先级表述
     assert "优先级低于上述专用围栏" in _RICH_OUTPUT_BODY
+
+
+def test_fence_names_are_inline_code_not_open_fences() -> None:
+    """列表中的围栏名称必须是行内代码，不能开启未闭合的代码块。"""
+    for line in _RICH_OUTPUT_BODY.splitlines():
+        if line.startswith("- "):
+            assert "```" not in line, line
+    for name in ("mermaid", "datatable", "image-preview", "pdf-preview", "markdown-preview"):
+        assert f"`{name}`" in _RICH_OUTPUT_BODY
 
 
 def test_rich_output_requires_standard_closed_markdown() -> None:

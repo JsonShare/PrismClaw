@@ -101,7 +101,6 @@ async def test_successful_candidate_swaps_full_bundle_before_closing_old_mcp(
             runtime_mcp_manager=old_mcp,
             extension_manager=object(),
             expert_registry=object(),
-            capability_policy_registry=MagicMock(),
         ),
         skill_provider=None,
         hook_dispatcher=None,

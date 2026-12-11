@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.subagent.core._loop_mixin import LoopMixin
+from prismclaw.engine.subagent.definition.manifest import AgentManifest
+from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.handoff_submission import SubmitHandoffTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.content.content_types import SubagentEnvelopeArtifact, TextBlock, ToolResult
@@ -506,7 +507,6 @@ async def test_real_commercial_package_resolves_qualified_runtime_member_id() ->
     package, errors = await _load_declarative_expert(
         ExpertID(name=root.name, source=EXPERT_SOURCE),
         root,
-        enabled=True,
         agent_loader=DefaultExpertAgentLoader(),
         data_base_dir=None,
         dialect="zh",
@@ -697,7 +697,7 @@ class _AuditRegistry:
     def names(self) -> set[str]:
         return set(self._tools)
 
-    def list_for_llm(self, allowed_names=None) -> list[dict]:
+    def list_for_llm(self, allowed_names: set[str] | None = None) -> list[dict]:
         return [
             {
                 "type": "function",
@@ -711,12 +711,16 @@ class _AuditRegistry:
             if allowed_names is None or tool.name in allowed_names
         ]
 
-    def list_tools(self, allowed_names=None, subagent_depth=0) -> list[_AuditTool]:
+    def list_tools(
+        self,
+        allowed_names: set[str] | None = None,
+        subagent_depth: int = 0,
+    ) -> list[_AuditTool]:
         return list(self._tools.values())
 
 
 class _SurfaceHarness(LoopMixin):
-    def __init__(self, tools: _AuditRegistry, manifest) -> None:
+    def __init__(self, tools: _AuditRegistry, manifest: AgentManifest) -> None:
         self._tools = tools
         self._manifest = manifest
 
@@ -744,7 +748,6 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     package, errors = await _load_declarative_expert(
         ExpertID(name=package_root.name, source=EXPERT_SOURCE),
         package_root,
-        enabled=True,
         agent_loader=DefaultExpertAgentLoader(),
         data_base_dir=None,
         dialect="zh",
@@ -758,15 +761,21 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     assert isinstance(lead, AgentManifest) and lead.handoff_submission_enabled is False
 
     tools = _AuditRegistry(("read", "submit_handoff"))
+    # 工具面由作用域裁决，成员作用域就是派发时用的那一个，不另造桩。
+    from prismclaw.engine.experts.scope import build_dispatch_scope
+
+    member_scope = build_dispatch_scope(
+        owner=package.name,
+        expert_type="team",
+        lead_agent=lead.name,
+        member=True,
+    )
     for manifest, expected in ((member, True), (lead, False)):
         sub_ctx = ToolContext(
             workspace_id="w1",
             workspace_path=package_root,
             session_id="parent#sub:child",
-            session_scope=SimpleNamespace(
-                owner=package.name,
-                tool_owners=frozenset({package.name}),
-            ),
+            session_scope=member_scope,
         )
         settled = _SurfaceHarness(tools, manifest)._settle_tool_surface(sub_ctx=sub_ctx)
         assert ("submit_handoff" in settled.visible_tool_names) is expected

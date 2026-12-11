@@ -43,7 +43,7 @@ export function ModalShell({
         className={`overlay-panel w-full ${maxWidth} rounded-[var(--radius-card)] overflow-hidden ${panelClassName}`}
       >
         {(title || showClose || headerRight) && (
-          <div className="px-5 py-4 flex items-center justify-between">
+          <div className="px-5 py-4 shrink-0 flex items-center justify-between">
             <div className="text-[length:var(--fs-lg)] font-semibold text-[var(--c-text)]">{title}</div>
             <div className="flex items-center gap-2">
               {headerRight}

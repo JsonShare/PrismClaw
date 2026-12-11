@@ -22,7 +22,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.security.gate.types import (
@@ -41,6 +41,10 @@ from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentRunLaunch,
     SubagentSpawnOutcome,
 )
+from prismclaw.engine.experts.manifest.manifest import (
+    expert_kind,
+    read_package_manifest,
+)
 from prismclaw.engine.subagent.runtime.records import AgentLifecycle
 from prismclaw.engine.subagent.team_guard import TeamGuardError, guard_dispatch
 from prismclaw.engine.subagent.team_registry import TeamErrorCode, get_team_registry
@@ -58,6 +62,12 @@ logger = logging.getLogger(__name__)
 
 _AUDIT_LOGGER_NAME = "prismclaw.audit.subagent"
 _PURPOSE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+
+
+def _expert_kind(entry: Any) -> Literal["expert", "team"]:
+    """从条目自带的包根判定包级 kind；团队注册与派发共用这一份口径。"""
+    root = getattr(entry, "expert_root", None)
+    return expert_kind(read_package_manifest(root) if root is not None else None)
 
 
 def _stable_spawn_key(
@@ -114,7 +124,7 @@ def _normalize_agents_config(raw: object) -> object:
 
 
 # Agent item schema（静态：不再动态注入 agent_name enum）。
-# 专家包子代理名由 subagent_search 逐级披露；未知名由 execute 的校验给出最近邻提示。
+# 专家包子代理名由 search_plugins 逐级披露；未知名由 execute 的校验给出最近邻提示。
 # Each item supports optional model override for multi-LLM parallel scenarios.
 _AGENT_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -122,7 +132,7 @@ _AGENT_ITEM_SCHEMA: dict[str, Any] = {
         "agent_name": {
             "type": "string",
             "description": (
-                "子代理角色名，须与 `<subagents>` 或 `subagent_search` 返回的名称"
+                "子代理角色名，须与 `<subagents>` 或 `search_plugins` 返回的名称"
                 "逐字一致（区分大小写）。"
             ),
         },
@@ -859,7 +869,7 @@ class SubAgentTool:
         self._allow_background = allow_background
         self._collaboration = collaboration
         self._allow_persistent_background = allow_persistent_background
-        # 静态 schema：专家包子代理名不再注入 enum —— 发现面是 subagent_search，
+        # 静态 schema：专家包子代理名不再注入 enum —— 发现面是 search_plugins，
         # 未知名由 execute 的校验给出最近邻提示，避免每轮请求携带全量名单。
         self.parameters = copy.deepcopy(_PARAMETERS_TEMPLATE)
         if not allow_background and not (collaboration is not None and allow_persistent_background):
@@ -919,6 +929,9 @@ class SubAgentTool:
             if scope is not None and scope.kind == "expert" and scope.expert_type == "team"
             else None
         )
+        # 团队 lead：会话级（流程 A 的主 Agent）或派发级（流程 B 的子代理）。
+        # 只有它能派成员；也只有它不受「一个子代理层」深度上限约束。
+        is_team_lead = team_name is not None and scope is not None and not scope.member
         if team_name and scope is not None and scope.member:
             raw_agents = _normalize_agents_config(args.get("agents"))
             first_agent = raw_agents[0] if isinstance(raw_agents, list) and raw_agents else {}
@@ -932,10 +945,13 @@ class SubAgentTool:
             )
             return error_result(call_id, f"sub_agent：{error}", metadata=error.metadata)
 
-        if context.subagent_depth >= self._settings.max_depth:
+        # 深度预算：普通执行体最多派生一层；团队 lead 额外多一层用于派成员，
+        # 成员自身仍被上面的 TEAM_SPAWN_BY_MEMBER 挡住，不会继续下钻。
+        depth_budget = self._settings.max_depth + (1 if is_team_lead else 0)
+        if context.subagent_depth >= depth_budget:
             return error_result(
                 call_id,
-                f"子代理嵌套深度已超过上限（{self._settings.max_depth}），子代理不能再创建子代理。",
+                f"子代理嵌套深度已超过上限（{depth_budget}），子代理不能再创建子代理。",
             )
 
         agents_config = _normalize_agents_config(args.get("agents", []))
@@ -1048,15 +1064,34 @@ class SubAgentTool:
             elif (
                 entry.expert_name is not None
                 and scope is not None
+                and getattr(scope, "kind", None) != "none"
                 and entry.expert_name not in scope.tool_owners
             ):
-                # 非团队的唯一归属闸门；团队已由 guard_dispatch 校验包与成员身份。
+                # 非团队的唯一归属闸门，仅流程 A 锁包；团队已由 guard_dispatch 校验。
+                # 流程 B 的 scope.kind == "none"，不在此拦截，改由下方的 policy 校验裁决。
                 owner = entry.expert_name
+                self._emit_scope_denied_audit(
+                    context=context, agent_name=agent_name, owner=owner, scope=scope
+                )
                 errors.append(
                     f"agents[{i}]：agent_scope_denied:{owner}"
-                    f"（该子代理属于未启用的专家包「{owner}」）"
+                    f"（该子代理不属于当前专家作用域「{owner}」）"
                 )
                 continue
+            elif entry.expert_name is not None:
+                kind = _expert_kind(entry)
+                if kind == "team":
+                    # 团队包必须先注册，lead 的 sub_agent 才过得了 guard_dispatch。
+                    team_error = await self._register_dispatch_team(
+                        context,
+                        entry=entry,
+                        catalog=catalog,
+                        team_name=entry.expert_name,
+                        lead=entry.manifest.name,
+                    )
+                    if team_error is not None:
+                        errors.append(f"agents[{i}]：{team_error}")
+                        continue
             assert entry is not None
             resolved_configs.append(
                 {
@@ -1133,6 +1168,43 @@ class SubAgentTool:
             result["purpose"] = cfg["agent_cfg"].get("purpose", "general")
         return self._aggregate_results(results, call_id, context=context)
 
+    async def _register_dispatch_team(
+        self,
+        context: ToolContext,
+        *,
+        entry: Any,
+        catalog: Any,
+        team_name: str,
+        lead: str,
+    ) -> str | None:
+        """流程 B 派发团队包前补注册团队；成功返回 None，失败返回错误消息。
+
+        流程 A 的团队注册发生在主循环准备阶段（``preparer``），流程 B 没有那一步。
+        不补注册的话 lead 的第一次 ``sub_agent`` 会被 ``guard_dispatch`` 判成
+        ``TEAM_NOT_CREATED``——「派了团队却编不动成员」的半成品交付比直接报错更糟。
+        """
+        from prismclaw.engine.subagent.team_registry import get_team_registry
+        from prismclaw.engine.subagent.team_tools import (
+            TeamRegistrationError,
+            ensure_team_registered,
+        )
+
+        root = getattr(entry, "expert_root", None)
+        registry = get_team_registry(context, create=True)
+        if root is None or registry is None:
+            return f"团队包「{team_name}」缺少包根或团队注册表，无法注册团队"
+        try:
+            await ensure_team_registered(
+                registry,
+                root=Path(root),
+                team_name=team_name,
+                lead=lead,
+                catalog=catalog,
+            )
+        except TeamRegistrationError as exc:
+            return f"团队包「{team_name}」注册失败：{exc.reason}"
+        return None
+
     async def _run_single_agent(
         self,
         cfg: dict[str, Any],
@@ -1194,6 +1266,23 @@ class SubAgentTool:
             # 保持 None 语义＝不做限制，不凭空创建作用域。
             child_context.session_scope = replace(_parent_scope, member=True)
             child_context.team_registry = context.team_registry
+        elif entry.expert_name is not None:
+            # 流程 B：父会话未选专家（kind=none），按被派条目的包构造一次性派发作用域。
+            # 不写 header、不改父会话人格；子代理人格仍走自身 manifest.system_prompt。
+            from prismclaw.engine.experts.scope import build_dispatch_scope
+
+            kind = _expert_kind(entry)
+            # 团队身份一律用包内裸名：teamInfo.leadAgent、caller、注册表都比裸名。
+            lead = manifest.name if kind == "team" else None
+            if lead is not None:
+                # 注册表随引用传给 lead：子会话查表要走父会话的键（见 get_team_registry）。
+                child_context.team_registry = context.team_registry
+            child_context.session_scope = build_dispatch_scope(
+                owner=entry.expert_name,
+                expert_type=kind,
+                lead_agent=lead,
+                member=False,
+            )
 
         if background:
             # 后台任务不在父 run 的调用栈内：共享父级 abort，使用户中止整轮时
@@ -2074,6 +2163,31 @@ class SubAgentTool:
             else ""
         )
         return "派生一个专门的子代理角色来委派独立自洽的任务。" + lifecycle_hint + background_hint
+
+    def _emit_scope_denied_audit(
+        self,
+        *,
+        context: ToolContext,
+        agent_name: str,
+        owner: str,
+        scope: Any,
+    ) -> None:
+        """流程 A 归属拒绝的结构化审计；复用 subagent audit logger，不新增事件类。"""
+        try:
+            payload = {
+                "event": "subagent_invocation",
+                "event_type": "scope_denied",
+                "ts": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "agent_name": agent_name,
+                "owner": owner,
+                "scope_kind": getattr(scope, "kind", None),
+                "scope_owners": sorted(getattr(scope, "tool_owners", ()) or ()),
+                "parent_session_id": context.session_id,
+                "subagent_depth": context.subagent_depth,
+            }
+            self._audit.info(json.dumps(payload, separators=(",", ":"), sort_keys=False))
+        except Exception:
+            logger.warning("subagent.scope_denied_audit.emit_failed", exc_info=True)
 
     def _emit_spawn_audit(
         self,

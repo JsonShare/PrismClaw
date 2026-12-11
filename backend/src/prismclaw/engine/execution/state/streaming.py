@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.security.gate.governance import build_initial_task_spec
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.session.types import SessionTree
 
@@ -60,16 +59,9 @@ async def _apply_fresh_governance_fields(
         capability_catalog = getattr(deps, "capability_catalog", None)
         request.skill_route_hints = ()
         if capability_catalog is not None:
-            environment_catalog = getattr(deps.expert, "environment_catalog", None)
-            policy = (
-                environment_catalog.snapshot().capability_policy
-                if environment_catalog is not None
-                else CapabilityPolicySnapshot(version=0, states={})
-            )
             view = derive_skill_view(
                 session_scope or Scope(kind="none"),
                 capability_catalog.list_skill_entries(),
-                policy=policy,
             )
             request.skill_route_hints = _route_skill_hints(
                 user_message=request.user_message,

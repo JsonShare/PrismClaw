@@ -61,23 +61,8 @@ class ExpertRegistry:
                 return issue
         return None
 
-    def known_ids(self, kind: str) -> tuple[str, ...]:
-        """返回已加载模块 ID，供 CapabilityPolicyRegistry 校验配置。"""
-        if kind in ("expert", "team"):
-            return tuple(
-                sorted(
-                    expert.name
-                    for expert in self._packages
-                    if (
-                        (expert.manifest.expert_type or "agent")
-                        if expert.manifest is not None
-                        else "agent"
-                    )
-                    == ("team" if kind == "team" else "agent")
-                )
-            )
-        if kind != "skill":
-            return ()
+    def known_skill_ids(self) -> tuple[str, ...]:
+        """返回已加载的基础技能与专家包技能 ID。"""
         skills = {qualified_id(None, skill.name) for skill in self._global_skills}
         for expert in self._packages:
             skills.update(qualified_id(expert.name, skill.name) for skill in expert.skills)

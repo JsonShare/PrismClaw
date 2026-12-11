@@ -22,7 +22,6 @@ from prismclaw.engine.experts.manifest.expert_schema import (
 )
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.selection import select_session_expert
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.schema.storage.storage_types import SessionStore
 
 experts_router = APIRouter(tags=["experts"])
@@ -30,7 +29,6 @@ experts_router = APIRouter(tags=["experts"])
 _ERROR_STATUSES = {
     ExpertErrorCode.EXPERT_NOT_FOUND: 404,
     ExpertErrorCode.EXPERT_UNAVAILABLE: 409,
-    ExpertErrorCode.MODULE_DISABLED: 409,
     ExpertErrorCode.SKILL_SELECTION_LIMIT: 400,
 }
 
@@ -39,7 +37,7 @@ class ExpertStateResponse(BaseModel):
     expert_id: str | None
     source: str | None
     selected_skill_ids: list[str]
-    # 不可用原因码（EXPERT_UNAVAILABLE / MODULE_DISABLED）；可用时为 None。
+    # 不可用原因码（如 EXPERT_UNAVAILABLE / EXPERT_NOT_FOUND）；可用时为 None。
     unavailable_reason: str | None = None
 
 
@@ -98,17 +96,16 @@ async def verify_session_owner(
         raise HTTPException(status_code=403, detail="Access denied")
 
 
-def get_expert_registries(request: Request) -> tuple[ExpertRegistry, CapabilityPolicyRegistry]:
+def get_expert_registry(request: Request) -> ExpertRegistry:
     expert = get_web_deps(request).runner_deps.expert
     builtin = expert.expert_registry
-    states = expert.capability_policy_registry
-    if builtin is None or states is None:
-        raise RuntimeError("expert registries are not configured")
-    return builtin, states
+    if builtin is None:
+        raise RuntimeError("expert registry is not configured")
+    return builtin
 
 
 def _find_expert(request: Request, expert_id: str) -> ExpertPackage:
-    builtin, _states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     expert = builtin.get(expert_id)
     if expert is None:
         listed = builtin.issue_for(expert_id) is not None
@@ -124,20 +121,6 @@ def _find_expert(request: Request, expert_id: str) -> ExpertPackage:
         )
         raise_expert_http_error(ExpertError(code, message, {"expert_id": expert_id}))
     return expert
-
-
-def _check_expert_enabled(request: Request, expert: ExpertPackage) -> None:
-    _builtin, states = get_expert_registries(request)
-    manifest = expert.manifest
-    kind = "team" if manifest is not None and manifest.expert_type == "team" else "expert"
-    if not states.is_enabled(kind, expert.name):
-        raise_expert_http_error(
-            ExpertError(
-                ExpertErrorCode.MODULE_DISABLED,
-                f"Expert {expert.name!r} is disabled.",
-                {"expert_id": expert.name},
-            )
-        )
 
 
 def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
@@ -206,17 +189,9 @@ async def list_experts(
     user_id: str = Depends(get_current_user),
 ) -> list[ExpertSummaryResponse]:
     _ = user_id
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     rows = []
     for expert in sorted(builtin.list_experts(), key=lambda item: item.name):
-        manifest = expert.manifest
-        kind = (
-            "team"
-            if manifest is not None and manifest.expert_type == "team"
-            else "expert"
-        )
-        if not states.is_enabled(kind, expert.name):
-            continue
         rows.append(_summary(expert, _expert_manifest(expert)))
     return rows
 
@@ -229,7 +204,6 @@ async def get_expert(
 ) -> ExpertSummaryResponse:
     _ = user_id
     expert = _find_expert(request, expert_id)
-    _check_expert_enabled(request, expert)
     return _summary(expert, _expert_manifest(expert))
 
 
@@ -295,14 +269,13 @@ async def _select_expert(
 ) -> ExpertStateResponse:
     deps = get_web_deps(request)
     await verify_session_owner(deps.session_store, session_id, user_id)
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     try:
         state = await select_session_expert(
             session_id,
             expert_id,
             session_store=deps.session_store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
     except ExpertError as exc:
         raise_expert_http_error(exc)

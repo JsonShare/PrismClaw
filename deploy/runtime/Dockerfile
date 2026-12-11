@@ -3,9 +3,8 @@
 # 构建上下文是**仓库根**（compose 中 `context: ../..`），因此所有 COPY 源
 # 都带 `backend/` 前缀。
 #
-# 构建：
-#   docker build -f deploy/runtime/Dockerfile --build-arg TEMPLATE_ID=standard-v1 \
-#     -t prismclaw/agent-standard:1.0.0.0 .
+# 构建（tag 自动产生，见 deploy/scripts/lib/image-tag.sh）：
+#   bash deploy/scripts/build-images.sh --no-base agent-standard agent-restricted
 #
 # 该镜像由 deploy/runtime/compose.yaml 静态声明为固定服务
 # （agent-standard / -restricted），不再有动态容器创建路径。
@@ -31,7 +30,7 @@ RUN if [ -n "${PIP_INDEX_URL}" ]; then \
 FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS node-src
 
 # docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
-ARG NPM_REGISTRY=https://registry.npmjs.org
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 COPY backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package.json \
      backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package-lock.json /bridge/
 RUN npm config set registry "${NPM_REGISTRY}" \
@@ -47,6 +46,9 @@ ARG OFFICECLI_VERSION=v1.0.163
 ARG TARGETARCH
 ARG OFFICECLI_URL=
 ARG APT_MIRROR=
+# 运行期也要联网：npx 型 stdio MCP 是 `npx -y <pkg>` 现拉包，npm 默认打
+# registry.npmjs.org（实测 29 KiB/s）。见下面写 /usr/local/etc/npmrc。
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 
 LABEL prismclaw.template_id=${TEMPLATE_ID}
 LABEL prismclaw.component=runtime-agent
@@ -79,6 +81,11 @@ COPY --from=node-src /usr/bin/node /usr/local/bin/node
 COPY --from=node-src /usr/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+# 镜像源写进全局 npmrc（$PREFIX/etc/npmrc）：运行期是 agentuser（UID 10002），
+# 用户级 ~/.npmrc 会被 HOME 变化带偏，全局级对任何用户/任何 cwd/以及 agent
+# 进程拉起的 npx 子进程都生效。
+RUN mkdir -p /usr/local/etc \
+    && printf 'registry=%s/\n' "${NPM_REGISTRY}" > /usr/local/etc/npmrc
 
 # Python 依赖（含 prismclaw 包）
 COPY --from=builder /install /usr/local

@@ -185,7 +185,7 @@ class SkillManifest(BaseModel):
 
 
 def qualified_id(owner: str | None, name: str) -> str:
-    """Return the policy/registry identity for an owned skill."""
+    """Return the registry/scoped identity for an owned skill."""
     return name if owner is None else f"{owner}:{name}"
 
 

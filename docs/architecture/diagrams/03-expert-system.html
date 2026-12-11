@@ -208,7 +208,7 @@
         <rect x="556" y="128" width="580" height="76" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
         <text x="570" y="148" fill="white" font-size="11" font-weight="600">会话属性约束</text>
         <text x="570" y="165" fill="#94a3b8" font-size="8">expert_id 单值 &#183; 仅 user 显式选择可激活（_ACTIVATION_SOURCES）</text>
-        <text x="570" y="181" fill="#94a3b8" font-size="8">被管理员抑制时：只有 user 来源可以覆盖</text>
+        <text x="570" y="181" fill="#94a3b8" font-size="8">包已删除或加载失败：EXPERT_NOT_FOUND / EXPERT_UNAVAILABLE</text>
         <text x="570" y="196" fill="#94a3b8" font-size="8">无 expert_id &#8594; 不注入人格，工具面不受限（restricted=False）</text>
 
         <line x1="620" y1="216" x2="620" y2="244" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowEmerald)"/>
@@ -222,7 +222,7 @@
         <text x="80" y="297" fill="white" font-size="11" font-weight="600">EnvironmentCatalog.snapshot()</text>
         <text x="80" y="314" fill="#94a3b8" font-size="8">infra/environment_catalog.py</text>
         <text x="80" y="330" fill="#94a3b8" font-size="8">&#8594; EnvironmentCatalogSnapshot</text>
-        <text x="80" y="346" fill="#94a3b8" font-size="8">&#123; expert_registry, capability_policy &#125;</text>
+        <text x="80" y="346" fill="#94a3b8" font-size="8">&#123; expert_registry &#125;（无 policy 参数 / 状态）</text>
         <text x="80" y="366" fill="#34d399" font-size="8">只读快照 &#183; 不写状态、不落库</text>
 
         <line x1="496" y1="328" x2="552" y2="328" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowEmerald)"/>
@@ -235,7 +235,7 @@
         <text x="570" y="366" fill="#34d399" font-size="8">replace(scope, member=True)：包集合不变，成员视图重新派生</text>
 
         <line x1="620" y1="396" x2="620" y2="424" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowEmerald)"/>
-        <text x="632" y="416" fill="#475569" font-size="7">registry + policy</text>
+        <text x="632" y="416" fill="#475569" font-size="7">registry snapshot</text>
 
         <!-- ========== LAYER 3: 目录层 ========== -->
         <rect x="40" y="426" width="1160" height="200" rx="12" fill="#0f172a" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
@@ -265,7 +265,7 @@
         <text x="700" y="477" fill="white" font-size="11" font-weight="600">注册表 registry/</text>
         <text x="700" y="494" fill="#94a3b8" font-size="8">ExpertRegistry</text>
         <text x="700" y="510" fill="#94a3b8" font-size="8">get / list_experts</text>
-        <text x="700" y="526" fill="#94a3b8" font-size="8">known_ids(kind)</text>
+        <text x="700" y="526" fill="#94a3b8" font-size="8">known_skill_ids()</text>
         <text x="700" y="542" fill="#94a3b8" font-size="8">descriptors.py &#183; identity.py</text>
         <text x="700" y="558" fill="#34d399" font-size="8">expert_id 的唯一索引</text>
 
@@ -341,15 +341,15 @@
         <text x="62" y="958" fill="#fbbf24" font-size="11" font-weight="600">5 配置与发布 Config &amp; Release</text>
 
         <rect x="66" y="966" width="340" height="184" rx="6" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
-        <text x="80" y="987" fill="white" font-size="11" font-weight="600">backend/configs/capability_policy.yaml</text>
-        <text x="80" y="1004" fill="#94a3b8" font-size="8">优先级：overrides &gt; bulk &gt; defaults</text>
-        <text x="80" y="1020" fill="#94a3b8" font-size="8">strict: true &#8594; 未显式启用的一律禁用</text>
-        <text x="80" y="1036" fill="#94a3b8" font-size="8">kind &#8712; &#123; expert, team, skill &#125;</text>
-        <text x="80" y="1052" fill="#94a3b8" font-size="8">来源：override / bulk / default / strict</text>
-        <text x="80" y="1068" fill="#94a3b8" font-size="8">CapabilityPolicyRegistry.snapshot()</text>
-        <text x="80" y="1084" fill="#fbbf24" font-size="8">禁用模块 &#8594; Scope(kind=rejected)</text>
-        <text x="80" y="1100" fill="#fbbf24" font-size="8">MODULE_DISABLED</text>
-        <text x="80" y="1128" fill="#94a3b8" font-size="7">infra/config/capability_policy.py</text>
+        <text x="80" y="987" fill="white" font-size="11" font-weight="600">资产目录即启停事实</text>
+        <text x="80" y="1004" fill="#94a3b8" font-size="8">目录存在且成功加载 &#8594; 专家 / 团队可用</text>
+        <text x="80" y="1020" fill="#94a3b8" font-size="8">删除包或技能目录 &#8594; 不再注册</text>
+        <text x="80" y="1036" fill="#94a3b8" font-size="8">无 YAML strict / defaults / bulk / overrides</text>
+        <text x="80" y="1052" fill="#94a3b8" font-size="8">无独立策略层，无热加载开关</text>
+        <text x="80" y="1068" fill="#fbbf24" font-size="8">skills 声明路径缺失：warning 并跳过</text>
+        <text x="80" y="1084" fill="#fbbf24" font-size="8">agents / 团队 lead、member MD：严格</text>
+        <text x="80" y="1100" fill="#94a3b8" font-size="8">启动全量同步 backend/.prismclaw &#8594; assets</text>
+        <text x="80" y="1128" fill="#94a3b8" font-size="7">infra/prismclaw_home.py &#183; infra/environment_catalog.py</text>
 
         <rect x="426" y="966" width="260" height="184" rx="6" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
         <text x="440" y="987" fill="white" font-size="11" font-weight="600">backend/configs/mcp.json</text>
@@ -363,13 +363,13 @@
 
         <rect x="706" y="966" width="430" height="184" rx="6" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
         <text x="720" y="987" fill="white" font-size="11" font-weight="600">infra/config/module_release.py</text>
-        <text x="720" y="1004" fill="#94a3b8" font-size="8">ReleaseDocument（版本化发布文档）</text>
-        <text x="720" y="1020" fill="#94a3b8" font-size="8">ModuleReleaseStore.publish / fetch_current</text>
-        <text x="720" y="1036" fill="#94a3b8" font-size="8">ModuleRuntimeCoordinator 热更新</text>
-        <text x="720" y="1052" fill="#94a3b8" font-size="8">assembly/experts/reload_service.py</text>
-        <text x="720" y="1068" fill="#94a3b8" font-size="8">&#8594; 重建 EnvironmentCatalog</text>
-        <text x="720" y="1084" fill="#94a3b8" font-size="8">（读侧快照指向新现实 expert_registry）</text>
-        <text x="720" y="1100" fill="#fbbf24" font-size="8">发布失败 &#8594; ReleaseValidationError</text>
+        <text x="720" y="1004" fill="#94a3b8" font-size="8">ReleaseDocument{version, packages, metadata, checksum}</text>
+        <text x="720" y="1020" fill="#94a3b8" font-size="8">checksum = SHA-256(packages + metadata)</text>
+        <text x="720" y="1036" fill="#fbbf24" font-size="8">旧 capability_policy 字段 / 旧 checksum 协议不兼容</text>
+        <text x="720" y="1052" fill="#fbbf24" font-size="8">发布端与消费端同批升级，重新发布当前文档</text>
+        <text x="720" y="1068" fill="#94a3b8" font-size="8">ModuleReleaseStore &#8594; Coordinator &#8594; 重建 bundle</text>
+        <text x="720" y="1084" fill="#94a3b8" font-size="8">&#8594; EnvironmentCatalog 仅指向新 expert_registry</text>
+        <text x="720" y="1100" fill="#fbbf24" font-size="8">旧当前文档不可读：按未发布处理并告警</text>
         <text x="720" y="1128" fill="#94a3b8" font-size="7">ModuleRuntimeCoordinator：assembly/runtime_coordinator.py</text>
 
         <!-- ========== 数据流 ========== -->
@@ -424,7 +424,7 @@
         <text x="1096" y="1294" fill="#fb7185" font-size="7" text-anchor="middle">engine/experts/scope.py</text>
 
         <text x="50" y="1336" fill="#475569" font-size="8">一条主链：选择 &#8594; 属性 &#8594; 快照 &#8594; 作用域 &#8594; 注入/裁剪 &#8594; 调用 &#8594; 治理；不存在隐式激活通道。</text>
-        <text x="50" y="1356" fill="#475569" font-size="8">运行期只读：EnvironmentCatalog 与 Scope 都是快照；写侧只经 capability_policy 与 ReleaseDocument。</text>
+        <text x="50" y="1356" fill="#475569" font-size="8">运行期只读：EnvironmentCatalog 与 Scope 都是快照；可用性来自已加载资产，发布只经 ReleaseDocument。</text>
 
         <!-- ========== 图例 ========== -->
         <text x="50" y="1404" fill="white" font-size="9" font-weight="600">图例</text>
@@ -477,7 +477,7 @@
           <li>&#8226; uninstalled &#8594; installed &#8594; loaded &#8594; active</li>
           <li>&#8226; active &#8596; inactive；unload 回到 installed</li>
           <li>&#8226; ReleaseDocument 经 ModuleRuntimeCoordinator 热更新</li>
-          <li>&#8226; 重建 EnvironmentCatalog 后下一次 run 生效</li>
+          <li>&#8226; skills 缺失 warning 跳过；agents / 团队关键校验严格</li>
         </ul>
       </div>
       <div class="card">
@@ -489,7 +489,7 @@
           <li>&#8226; 专家是会话属性：同一会话至多一个，只有用户显式选择可激活</li>
           <li>&#8226; 专家包禁止 hooks / MCP / LSP 声明；commands 可选</li>
           <li>&#8226; MCP 是部署级连接器，不参与专家工具面裁剪</li>
-          <li>&#8226; 启停只读 capability_policy，运行期不改包内容</li>
+          <li>&#8226; 资产目录即启停：存在且加载成功即可用，删除即不可用</li>
           <li>&#8226; 子代理不换专家、不派发同级成员</li>
         </ul>
       </div>

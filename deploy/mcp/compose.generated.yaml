@@ -7,14 +7,15 @@ services:
       context: ../../mcp_servers/china-law-mcp
       dockerfile: Dockerfile
       args:
-        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
-    image: prismclaw/mcp-china-law:1.0.0.0
+        UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-china-law:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       CLM_GLOBAL_LAW_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law
       CLM_ACTS_ROOT: ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/china-law
       CLM_JURISDICTIONS: china
+      CLM_UPSTREAM_WORKERS: ${MCP_LAW_UPSTREAM_WORKERS:-2}
       CLM_TOKEN: ${MCP_LAW_TOKEN:-}
     volumes:
     - ${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:${MCP_LAW_DATA_ROOT:-${HOME}/.prismclaw/database}/global-law:ro
@@ -25,15 +26,14 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
-          memory: 2g
+          cpus: '2.0'
+          memory: 3g
     healthcheck:
       test:
       - CMD
       - python
       - -c
-      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9003/health',
-        timeout=3).status==200 else 1)
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9003/health', timeout=3).status==200 else 1)
       interval: 30s
       timeout: 5s
       retries: 3
@@ -46,19 +46,18 @@ services:
       context: ../../mcp_servers/lightrag-mcp
       dockerfile: Dockerfile
       args:
-        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
-    image: prismclaw/mcp-lightrag:1.0.0.0
+        UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-lightrag:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       LIGHTRAG_TOKEN: ${LIGHTRAG_MCP_TOKEN:?set LIGHTRAG_MCP_TOKEN in deploy/.env}
-      LIGHTRAG_UPSTREAM_BASE_URL: ${LIGHTRAG_UPSTREAM_BASE_URL:?set LIGHTRAG_UPSTREAM_BASE_URL
-        to your LightRAG instance}
+      LIGHTRAG_UPSTREAM_BASE_URL: ${LIGHTRAG_UPSTREAM_BASE_URL:?set LIGHTRAG_UPSTREAM_BASE_URL to your LightRAG instance}
       LIGHTRAG_VERIFY_SSL: ${LIGHTRAG_VERIFY_SSL:-true}
       LIGHTRAG_CONNECT_TIMEOUT_S: ${LIGHTRAG_CONNECT_TIMEOUT_S:-20}
       LIGHTRAG_CALL_TIMEOUT_S: ${LIGHTRAG_CALL_TIMEOUT_S:-180}
       LIGHTRAG_READINESS_TIMEOUT_S: ${LIGHTRAG_READINESS_TIMEOUT_S:-5}
-      LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag}
+      LIGHTRAG_ALLOWED_BINDING_HOSTS: ${LIGHTRAG_ALLOWED_BINDING_HOSTS:-localhost,127.0.0.1,0.0.0.0,::1,lightrag,192.168.1.113}
       LIGHTRAG_ENABLED_TOOLS: ${LIGHTRAG_ENABLED_TOOLS:-query,query_data,get_documents_paginated,get_graph_labels,get_popular_labels,search_labels,check_entity_exists,get_pipeline_status,get_document_status_counts,get_health}
       LIGHTRAG_LOG_LEVEL: ${LIGHTRAG_MCP_LOG_LEVEL:-INFO}
     expose:
@@ -73,8 +72,7 @@ services:
       - CMD
       - python
       - -c
-      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9004/health',
-        timeout=3).status==200 else 1)
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9004/health', timeout=3).status==200 else 1)
       interval: 30s
       timeout: 5s
       retries: 3
@@ -87,10 +85,10 @@ services:
       context: ../../mcp_servers/web-search-mcp
       dockerfile: Dockerfile
       args:
-        UV_INDEX_URL: ${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-        APT_MIRROR: ${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}
-    image: prismclaw/mcp-web-search:1.0.0.0
+        UV_INDEX_URL: ${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        PIP_INDEX_URL: ${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}
+        APT_MIRROR: ${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}
+    image: prismclaw/mcp-web-search:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}
     environment:
       WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}
       WSM_TAVILY_API_KEYS: ${TAVILY_API_KEYS:-}
@@ -108,8 +106,7 @@ services:
       - CMD
       - python
       - -c
-      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9002/health',
-        timeout=3).status==200 else 1)
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9002/health', timeout=3).status==200 else 1)
       interval: 30s
       timeout: 5s
       retries: 3

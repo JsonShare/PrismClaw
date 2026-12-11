@@ -15,9 +15,9 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from prismclaw.engine.compression.preservation import (
     project_active_skill_invocation,
@@ -68,7 +68,6 @@ from prismclaw.engine.execution.loop.terminal import (
 from prismclaw.engine.execution.loop.trajectory_scope import setup_trajectory_early
 from prismclaw.engine.execution.loop.tree_writer import (
     _append,
-    _append_without_ingest,
     _persist_task_runtime_snapshot,
     _persist_task_spec_snapshot,
     _replace_entry,
@@ -100,12 +99,6 @@ from prismclaw.engine.execution.state.task_persistence import (
     _persist_execution_evidence,
     _set_resume_boundary,
 )
-from prismclaw.engine.experts.recommendation import (
-    GateInput,
-    collect_recent_gate_context,
-    decide_gate,
-)
-from prismclaw.engine.experts.selection import record_expert_gate_outcome
 from prismclaw.engine.foundation.telemetry import HotPathTelemetry, TurnProfiler
 from prismclaw.engine.hooks import (
     HookEvent,
@@ -135,9 +128,7 @@ from prismclaw.schema.agent.task_runtime import ConfirmationDecision
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.streaming import (
     AgentEvent,
-    Done,
     ErrorEvent,
-    ExpertRecommendGateEvent,
 )
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.skills import (
@@ -150,39 +141,6 @@ from prismclaw.schema.session.projection import SessionProjectionEngine
 from prismclaw.schema.session.types import SessionTree, generate_entry_id, now_iso
 
 logger = logging.getLogger(__name__)
-
-# wire 取值 → 门控结果记录的映射。显式列全而不是「非 opt_out 即 skipped」：
-# 新增 timeout（到点自动放行）时，旧写法会把它静默记成 skipped，两次走神就把
-# skip_count 推到 2、永久关闭推荐。
-_GATE_OUTCOME: dict[str, Literal["skipped", "opt_out", "timeout"]] = {
-    "skip": "skipped",
-    "opt_out": "opt_out",
-    "timeout": "timeout",
-}
-
-
-def _gate_attachments(attachments: list[Any]) -> list[dict[str, Any]]:
-    """原始请求附件 → gate 事件的 JSON-safe wire dict。
-
-    门控分支在附件路由之前 early-return，此处只透传首轮的原始附件，供前端重发时
-    原样带回；不做来源解析、不落盘。真正的路由仍由重发后正常路径的
-    ``route_attachments_for_turn`` 完成。
-    """
-    wire: list[dict[str, Any]] = []
-    for attachment in attachments:
-        if isinstance(attachment, dict):
-            wire.append(attachment)
-        elif hasattr(attachment, "model_dump"):
-            wire.append(attachment.model_dump(mode="json"))
-        elif is_dataclass(attachment) and not isinstance(attachment, type):
-            wire.append(asdict(attachment))
-        else:
-            logger.warning(
-                "gate attachment ignored: unsupported type %s",
-                type(attachment).__name__,
-            )
-    return wire
-
 
 def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
     """解析本次 run 的沙箱档位：只认 ``workspace_tag.sandbox_tier``。
@@ -449,67 +407,6 @@ class RunPreparer:
                     terminal_reason=TerminalReason.EARLY_EXIT,
                 )
 
-        if request.expert_recommend_decision is not None:
-            await record_expert_gate_outcome(
-                request.session_id,
-                session_store=deps.session_store,
-                decision=_GATE_OUTCOME[request.expert_recommend_decision],
-            )
-
-        last_gated_text, shown_ids = collect_recent_gate_context(tree)
-        gate_decision = decide_gate(
-            GateInput(
-                header=tree.header,
-                request=request,
-                deps=deps,
-                recovery_mode=recovery_mode,
-                recommend_decision=request.expert_recommend_decision,
-                last_gated_text=last_gated_text,
-                shown_ids=shown_ids,
-            )
-        )
-        if gate_decision.kind == "gate":
-            user_entry = MessageEntry(
-                id=generate_entry_id(set(tree.entries.keys())),
-                parent_id=tree.leaf_id,
-                timestamp=now_iso(),
-                role="user",
-                content=request.display_user_message or request.user_message,
-                enriched_content=None,
-                client_message_id=request.client_message_id,
-                pending_expert_gate=True,
-                metadata={
-                    "gated_text": request.user_message,
-                    "candidate_ids": [
-                        candidate.id for candidate in gate_decision.candidates
-                    ],
-                },
-            )
-            await _append_without_ingest(deps, tree, user_entry)
-            await record_expert_gate_outcome(
-                request.session_id,
-                session_store=deps.session_store,
-                decision="gated",
-            )
-            return EarlyExit(
-                events=_gate_exit_events(
-                    ExpertRecommendGateEvent(
-                        session_id=request.session_id,
-                        message_entry_id=user_entry.id,
-                        text=request.display_user_message or request.user_message,
-                        attachments=_gate_attachments(request.attachments),
-                        candidates=[
-                            candidate.to_wire() for candidate in gate_decision.candidates
-                        ],
-                        client_message_id=request.client_message_id,
-                        timeout_s=gate_decision.timeout_s,
-                    ),
-                    Done(),
-                ),
-                runtime=rt,
-                terminal_reason=TerminalReason.EXPERT_GATE,
-            )
-
         # ── Hook 收集 ──
         hook_context_injections: list[str] = []
 
@@ -674,7 +571,6 @@ class RunPreparer:
                 existing_user_entry.enriched_content = (
                     user_llm_content if user_llm_content != user_entry_content else None
                 )
-                existing_user_entry.pending_expert_gate = False
                 await _replace_entry(deps, tree, existing_user_entry)
                 tree.leaf_id = existing_user_entry.id
             else:
@@ -1321,10 +1217,6 @@ class RunPreparer:
             runtime=deps.runtime_client,
             workspace_tag=_workspace_tag,
         )
-        if deps.expert.environment_catalog is not None:
-            tool_ctx.capability_policy = (
-                deps.expert.environment_catalog.snapshot().capability_policy
-            )
         get_team_registry(tool_ctx, create=True)
 
         session_scope = rt.session_scope
@@ -1335,7 +1227,9 @@ class RunPreparer:
                 assert deps.expert.environment_catalog is not None
                 assert session_scope.expert is not None
                 catalog = deps.expert.environment_catalog.snapshot()
-                team_manifest = load_team_manifest(session_scope.expert)
+                team_manifest = load_team_manifest(
+                    session_scope.expert.root_path or session_scope.expert.path
+                )
                 team_info = team_manifest.team_info
                 if team_info is None:
                     raise RuntimeError("active team expert has no teamInfo")
@@ -1917,9 +1811,3 @@ class RunPreparer:
 async def _single_event_iter(event: AgentEvent) -> AsyncIterator[AgentEvent]:
     """Yield a single event as an async iterator, for EarlyExit paths."""
     yield event
-
-
-async def _gate_exit_events(*events: AgentEvent) -> AsyncIterator[AgentEvent]:
-    """Yield gate notification then terminal Done, in that exact order."""
-    for event in events:
-        yield event

@@ -15,8 +15,11 @@ services:
       args:
         PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
         # npm 默认走 npmmirror（说明见 app/compose.yaml 同名注释）
-        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
-    image: prismclaw/web:1.0.0.0
+        NPM_REGISTRY: ${NPM_REGISTRY-https://registry.npmmirror.com}
+    # tag 由 deploy/scripts/lib/image-tag.sh 统一产生（日期-短 sha）。这里用 `:?` 必填：
+    # 缺变量时构建/启动直接报错，而不是静默落到某个固定版本号上——那正是「忘了升版本」
+    # 导致 tag 与内容脱钩的老路。
+    image: "prismclaw/web:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
     ports:
       - "127.0.0.1:8080:80"
     healthcheck:

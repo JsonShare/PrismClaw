@@ -16,8 +16,6 @@ import ChatInputBox, { type ChatInputBoxProps } from './ChatInputBox'
 import type { RichInputHandle } from './RichInput'
 import { collectChips, encodeChip, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
-import ExpertGateCard from './ExpertGateCard'
-import ExpertHintBar from './ExpertHintBar'
 import QueueBar from './QueueBar'
 import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
 import { MessageSkeleton } from '../ui/Skeleton'
@@ -49,7 +47,6 @@ import { DRAFT_SESSION_KEY } from '../../stores/session'
 import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
-import { useExpertGate, isExpertGateActive, restoreDismissedExpertGate } from '../../hooks/chat/useExpertGate'
 import { usePhaseClock } from '../../hooks/chat/usePhaseClock'
 import { useExpertSelection } from '../../hooks/chat/useExpertSelection'
 import { useExpertsCatalog } from '../../hooks/chat/useExpertsCatalog'
@@ -208,111 +205,6 @@ export default function ChatArea({
   // resetSelections（发送后重置）与 flow 对象（传给 ClarifyCard）。
   const clarifyFlow = useClarifyFlow(conversationId, controller)
   const markMsgClarified = useChatStore((s) => s.markMsgClarified)
-  const expertGate = useChatStore((s) => s.convStates[conversationId]?.expertGate ?? null)
-  const expertHint = useChatStore((s) => s.convStates[conversationId]?.expertHint ?? null)
-  const setExpertGate = useChatStore((s) => s.setExpertGate)
-  useExpertGate(conversationId)
-
-  const [gatePrompt, setGatePrompt] = useState(false)
-  const gatePulseTimerRef = useRef<number | null>(null)
-  useEffect(() => {
-    return () => {
-      if (gatePulseTimerRef.current) window.clearTimeout(gatePulseTimerRef.current)
-    }
-  }, [])
-  // 选专家要等「清技能 → 选专家」两次网络往返，慢网下卡片毫无变化，
-  // 用户会以为点空了并反复点（会重复重发同一轮）。这里只给这条路径做进行中态。
-  // 锁用 ref：同一 tick 内的两次点击读到同一份 state，只靠 state 挡不住第二次。
-  const [gateSelectingId, setGateSelectingId] = useState<string | null>(null)
-  const gateSelectLock = useRef(false)
-
-  const promptGateDecision = useCallback(() => {
-    setGatePrompt(true)
-    if (gatePulseTimerRef.current) window.clearTimeout(gatePulseTimerRef.current)
-    gatePulseTimerRef.current = window.setTimeout(() => setGatePrompt(false), 3000)
-  }, [])
-
-  /** 真正的落决策：选专家 → 两次校验门控仍是同一轮 → 重发被拦下的首轮。 */
-  const decideGateSelect = useCallback(
-    async (id: string) => {
-      const gate = useChatStore.getState().convStates[conversationId]?.expertGate
-      if (!gate) return
-      const cleaned = await pruneSkillsForExpert(id, skills, skillsLoaded)
-      const latest = useChatStore.getState().convStates[conversationId]?.expertGate
-      if (!latest || latest.entryId !== gate.entryId) return
-      if (!cleaned) {
-        setExpertGate(conversationId, {
-          ...latest,
-          status: 'error',
-          errorCode: 'EXTERNAL_SKILLS_CONFLICT',
-        })
-        return
-      }
-      const selected = await selectExpert(id)
-      const afterSelect = useChatStore.getState().convStates[conversationId]?.expertGate
-      if (!afterSelect || afterSelect.entryId !== gate.entryId) return
-      if (!selected) {
-        setExpertGate(conversationId, { ...afterSelect, status: 'error', errorCode: 'expert_unavailable' })
-        return
-      }
-      setGatePrompt(false)
-      controller.resendGatedMessage()
-    },
-    [conversationId, controller, pruneSkillsForExpert, selectExpert, setExpertGate, skills, skillsLoaded],
-  )
-  // 点击入口只管上锁与解锁。成功时门控已被清、卡片随之卸载，finally 里的
-  // setState 落在已卸载组件上无副作用；锁保证只有第一次点击能进入决策。
-  const handleGateSelect = useCallback(
-    (id: string) => {
-      if (gateSelectLock.current) return
-      gateSelectLock.current = true
-      setGateSelectingId(id)
-      void decideGateSelect(id).finally(() => {
-        gateSelectLock.current = false
-        setGateSelectingId(null)
-      })
-    },
-    [decideGateSelect],
-  )
-  const handleGateSkip = useCallback(() => {
-    setGatePrompt(false)
-    // 跳过 ＝ 放行 + 保留弱推荐条（不是静音，也不是彻底收起）：用户只是这次不想
-    // 选，候选仍可能对后一轮有用。
-    controller.resendGatedMessage('skip', 'hint')
-  }, [controller])
-  const handleGateDismiss = useCallback(() => {
-    const gate = useChatStore.getState().convStates[conversationId]?.expertGate
-    if (gate) setExpertGate(conversationId, { ...gate, status: 'dismissed' })
-  }, [conversationId, setExpertGate])
-
-  // ── 弱推荐条：门控降级后的「建议」，不再阻断输入 ──
-  // 本轮已经放行（服务端到点自动 release 或用户点了跳过），所以点候选**不重发**，
-  // 只写会话级专家选择——本轮 loop 的 Scope 已在启动时算定，生效在下一轮。
-  const [hintPickingId, setHintPickingId] = useState<string | null>(null)
-  const hintPickLock = useRef(false)
-  const clearExpertHint = useChatStore((s) => s.clearExpertHint)
-  const handleHintPick = useCallback(
-    (id: string) => {
-      if (hintPickLock.current) return
-      hintPickLock.current = true
-      setHintPickingId(id)
-      void (async () => {
-        try {
-          const cleaned = await pruneSkillsForExpert(id, skills, skillsLoaded)
-          if (!cleaned) {
-            toast('该专家与当前技能冲突，请先取消相关技能', 'error')
-            return
-          }
-          if (await selectExpert(id)) clearExpertHint(conversationId)
-        } finally {
-          hintPickLock.current = false
-          setHintPickingId(null)
-        }
-      })()
-    },
-    [clearExpertHint, conversationId, pruneSkillsForExpert, selectExpert, skills, skillsLoaded, toast],
-  )
-
   const setMessageFeedback = useChatStore((s) => s.setMessageFeedback)
 
   // 对话宽度：新任务页面中间栏内容区的默认宽度（px），与右侧预览栏拖拽宽度相互独立
@@ -768,13 +660,13 @@ export default function ChatArea({
   const handlePickSuggestion = useCallback(
     async (prompt: string, expertId?: string) => {
       // 推荐项可带可选 expertId，但该字段由域子包自维护：可能不传，也可能指向
-      // 未部署 / 已禁用 / 拼错的专家。兼容策略——
+      // 未部署 / 已移除 / 拼错的专家。兼容策略——
       //   1) 未传 expertId：不选中，标准模式；
       //   2) 传了但不在可用专家目录：静默不选中，标准模式，不报错打断用户；
       //   3) 传了且可用：选中该专家。未选专家时作用域为 `none`、`tool_owners`
       //      为空，专家包技能全部不可见（skill_search 检索不到），模型只能用
       //      通用工具硬做，技能等于白给，故可用时必须同时选中。
-      // 可用目录取自 GET /api/experts（服务端已过滤禁用专家），由 useExpertsCatalog
+      // 可用目录取自 GET /api/experts（只含当前已加载专家），由 useExpertsCatalog
       // 模块级缓存；列表未加载完时判为不可用，安全降级到标准模式。
       //
       // 必须先 await 再填正文：空态也可能出现在「已建但无消息」的会话里，
@@ -1061,14 +953,6 @@ export default function ChatArea({
     if (!hasText && !hasImages && !hasFiles) return
     if (isUploading) return
     if (clarifyFlow.isClarifying) return
-    if (isExpertGateActive(conversationId)) {
-      // 拦截必须给可读的理由：输入框已有正文时 placeholder 被遮住，仅靠卡片重现
-      // 和描边脉冲，用户会以为「按了回车没反应」。
-      restoreDismissedExpertGate(conversationId)
-      promptGateDecision()
-      toast('请先选专家、跳过或收起卡片后再发送', 'error')
-      return
-    }
     const expertState = useSessionStore.getState().expertStates[conversationId || DRAFT_SESSION_KEY]
     if (expertState?.unavailable_reason) {
       toast('该专家当前不可用，消息未发送', 'error')
@@ -1163,7 +1047,6 @@ export default function ChatArea({
     input,
     isUploading,
     clarifyFlow,
-    promptGateDecision,
     controller,
     pendingAttachments,
     startPrefetch,
@@ -1199,9 +1082,7 @@ export default function ChatArea({
     [token, conversationId],
   )
 
-  const composerPlaceholder = gatePrompt
-    ? '请先选择专家或跳过'
-    : '发消息、发图片、发文件、创建定时任务、/快捷调用、@添加上下文'
+  const composerPlaceholder = '发消息、发图片、发文件、创建定时任务、/快捷调用、@添加上下文'
 
   // landing 与 normal 两处输入框共享同一组 props（此前是两份逐属性拷贝，
   // 仅 variant/placeholder/children 有差异，留在 JSX 处）。
@@ -1473,31 +1354,6 @@ export default function ChatArea({
             placeholder={composerPlaceholder}
           >
               <ClarifyCard flow={clarifyFlow} />
-
-              {!clarifyFlow.isClarifying && expertGate && expertGate.status !== 'dismissed' && (
-                <div className={gatePrompt ? 'rounded-[var(--radius-md)] ring-2 ring-[var(--c-ring)]' : ''}>
-                  <ExpertGateCard
-                    gate={expertGate}
-                    decidingId={gateSelectingId}
-                    token={token}
-                    onSelect={(id) => void handleGateSelect(id)}
-                    onSkip={handleGateSkip}
-                    onDismiss={handleGateDismiss}
-                  />
-                </div>
-              )}
-
-              {/* 弱推荐条：门控已降级（到点自动放行 / 点了跳过），候选退成一行
-                  建议。与卡片互斥——同一条消息只可能处于其中一种状态。 */}
-              {!clarifyFlow.isClarifying && !expertGate && expertHint && (
-                <ExpertHintBar
-                  hint={expertHint}
-                  token={token}
-                  pickingId={hintPickingId}
-                  onPick={handleHintPick}
-                  onDismiss={() => clearExpertHint(conversationId)}
-                />
-              )}
 
               {confirmationVisible && (
                 <div className="ml-5 mr-3 mt-3 mb-1 rounded-[var(--radius-md)] border border-[var(--c-divider)] bg-[var(--c-surface-2)] p-3">

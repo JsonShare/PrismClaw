@@ -2,8 +2,8 @@
 #
 # Build context: repo root (context: ../.. in deploy/web/compose.yaml).
 #
-#   docker build -f deploy/web/Dockerfile -t prismclaw/web:1.0.0.0 .
-#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/web/Dockerfile -t prismclaw/web-legal:1.0.0.0 .
+# 构建（tag 自动产生，见 deploy/scripts/lib/image-tag.sh）：
+#   bash deploy/scripts/build-images.sh --no-base web
 #
 # Stages (统一 Ubuntu 24.04 LTS 基础环境；先跑 deploy/scripts/build-base-images.sh):
 #   Stage 1: PC frontend build (base-node 20.20.2) → html root
@@ -27,8 +27,9 @@ COPY scripts/compile/domains.yaml ./scripts/compile/domains.yaml
 COPY scripts/compile/domains-registry.mjs ./scripts/compile/domains-registry.mjs
 COPY frontend/subpackages/ ./frontend/subpackages/
 COPY backend/src/subpackages/ ./backend/src/subpackages/
-# 不拷 frontend/.npmrc：它把 registry 指向国内镜像站，构建机不一定可达。
-ARG NPM_REGISTRY=https://registry.npmjs.org
+# 不拷 frontend/.npmrc：它只写了一行 registry=npmmirror，镜像里由下面的
+# npm config set registry 统一控制，免得两份配置各说各话。
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 # 锁文件是 lockfileVersion '9.0'（pnpm 9+ 格式），与 pnpm 10 兼容；
 # pnpm 9 会因 pnpm-workspace.yaml 无 packages 字段而报错，故钉 10。
 ARG PNPM_VERSION=10.34.4
@@ -50,7 +51,7 @@ RUN npm run build
 # bookworm-slim (glibc), NOT alpine: @tarojs/binding@4.3.2 ships only
 # darwin and linux-x64/arm64-gnu optional binaries, no musl build.
 FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS h5-builder
-ARG NPM_REGISTRY=https://registry.npmjs.org
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 WORKDIR /app/frontend-app
 
 # Install deps first from manifests alone so the layer is cached across

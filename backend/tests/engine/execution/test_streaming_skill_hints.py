@@ -5,7 +5,6 @@ from prismclaw.engine.execution.capabilities.catalog import (
 from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.execution.state.streaming import _route_skill_hints
 from prismclaw.engine.experts.scope import Scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -23,7 +22,7 @@ def _entry(
     )
 
 
-def test_streaming_hints_exclude_unenabled_package() -> None:
+def test_streaming_hints_exclude_other_package() -> None:
     entries = [
         _entry("shared-alpha", "ai-law"),
         _entry("shared-beta", "ai-law"),
@@ -33,7 +32,6 @@ def test_streaming_hints_exclude_unenabled_package() -> None:
     view = derive_skill_view(
         Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"})),
         catalog.list_skill_entries(),
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
 
     hints = _route_skill_hints(

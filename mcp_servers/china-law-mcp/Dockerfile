@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 #
 # china-law-mcp — 法条检索 MCP 服务（容器形态）。
 #

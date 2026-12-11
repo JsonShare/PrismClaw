@@ -61,12 +61,16 @@ class FakeVendor:
     def acts_by_name(self, names, corpus, sha):
         if names == ["missing"]:
             return []
+        if names == ["劳动合同法"]:
+            return [(1.0, "法律/劳动合同法", "劳动合同法")]
         return [(1.0, "法律/民法典", "民法典")]
 
     def act_dirs(self, corpus, sha):
-        return ("法律/民法典",)
+        return ("法律/民法典", "法律/劳动合同法")
 
     def names_under(self, corpus, sha, folder):
+        if folder == "法律/劳动合同法":
+            return (f"{folder}/第040条.md", f"{folder}/第041条.md")
         return (f"{folder}/第0585条.md", f"{folder}/第0563条.md")
 
     def read_headings(self, corpus, sha, names):
@@ -100,6 +104,29 @@ def test_find_provision_always_delegates_search_and_pagination(vendor):
     assert data == {"results": []}
     assert vendor.calls == [("find", before)]
     assert "resolved_citation" not in data
+
+
+def test_find_provision_resolves_multiple_chinese_articles_before_search(vendor):
+    text, data = vendor.HANDLERS["find_provision"](
+        {"query": "劳动合同法 第四十条 第四十一条 裁员", "max_results": 15}
+    )
+
+    assert [row["path"] for row in data["results"]] == [
+        "china/national/acts/法律/劳动合同法/第040条.md",
+        "china/national/acts/法律/劳动合同法/第041条.md",
+    ]
+    assert data["read_as"] == "citation"
+    assert data["citation_unresolved"] == ["裁员"]
+    assert vendor.calls == []
+    assert "第040条.md" in text and "第041条.md" in text
+
+
+def test_find_provision_citation_miss_falls_back_to_vendor(vendor):
+    text, data = vendor.HANDLERS["find_provision"]({"query": "劳动合同法 第九十九条 不存在的词"})
+
+    assert text == "search result"
+    assert data == {"results": []}
+    assert [name for name, _ in vendor.calls] == ["find"]
 
 
 def test_read_law_rewrites_pseudo_path(vendor):
@@ -163,9 +190,7 @@ def test_batch_limit_is_explicit_and_does_not_drop_silently(vendor, monkeypatch)
 
     monkeypatch.setitem(router._ORIGINALS, "__config__", CitationConfig(batch_limit=1))
 
-    _, data = vendor.HANDLERS["resolve_citation"](
-        {"citations": ["民法典585", "民法典563"]}
-    )
+    _, data = vendor.HANDLERS["resolve_citation"]({"citations": ["民法典585", "民法典563"]})
 
     assert data["received"] == 2
     assert data["limit"] == 1

@@ -42,7 +42,8 @@ services:
       dockerfile: deploy/app/Dockerfile
       args:
         PRISMCLAW_DOMAINS: ${PRISMCLAW_DOMAINS:-}
-    image: prismclaw/app:1.0.0.0
+    # tag 由 deploy/scripts/lib/image-tag.sh 统一产生，说明见 deploy/web/compose.yaml 同名注释。
+    image: "prismclaw/app:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
     ports:
       - "127.0.0.1:8001:8000"
     environment: *worker-env

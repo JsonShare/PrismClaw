@@ -4,12 +4,13 @@
 - 冻结段顺序与 stability（stable 连续位于 semi_stable 前）；
 - 冻结段不含请求级状态（时间戳 / refreshed_at / active skill / session id）；
 - 专家包子代理名与 repo_map 不出现在固定 prompt；
-- ``subagent_search`` 位于治理通用工具面；
+- ``search_plugins`` 位于治理通用工具面；
 - ``register_subagent_tools`` 按启用状态注册或清理子代理工具。
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from typing import cast
 
@@ -36,11 +37,11 @@ def _inputs() -> PromptInputs:
         workspace_id="ws-456",
         agent_id="agent-1",
         identity="你是 PrismClaw。",
-        preferences="<preferences>\n- 语言：跟随用户\n</preferences>",
+        preferences="<preferences>\n\n- 语言：跟随用户\n\n</preferences>",
         tools=[
             ("tool_search", "d"),
             ("skill_search", "d"),
-            ("subagent_search", "d"),
+            ("search_plugins", "d"),
             ("sub_agent", "d"),
             ("read", "d"),
             ("todo_write", "d"),
@@ -186,6 +187,53 @@ def test_frozen_contains_no_request_state() -> None:
         assert marker not in text
 
 
+def test_xml_sections_separate_tags_from_markdown_blocks() -> None:
+    """开始标签后的 Markdown 不能被 CommonMark 并入 HTML 块。"""
+    for section in build_frozen_prompt_sections(_inputs()):
+        for match in re.finditer(r"<([a-z_]+)>\n", section.text):
+            tag = match.group(1)
+            assert section.text[match.end():match.end() + 1] == "\n", (
+                section.name,
+                tag,
+                "开始标签后必须保留空行",
+            )
+        for match in re.finditer(r"\n</([a-z_]+)>", section.text):
+            tag = match.group(1)
+            start = match.start()
+            assert section.text[start - 1:start] == "\n", (
+                section.name,
+                tag,
+                "结束标签前必须保留空行",
+            )
+
+    preferences = _inputs().preferences
+    assert preferences is not None
+    assert "<preferences>\n\n- 语言：跟随用户\n\n</preferences>" in "\n".join(
+        section.text for section in build_frozen_prompt_sections(_inputs())
+    )
+
+
+def test_core_prompt_has_no_domain_specific_rules() -> None:
+    """核心规则不写业务要求；用户档案和能力目录不属于核心规则。"""
+    import asyncio
+
+    from prismclaw.engine.execution.request.system_prompt import (
+        build_per_turn_prompt_sections,
+    )
+
+    sections = build_frozen_prompt_sections(_inputs())
+    rule_sections = [
+        section for section in sections
+        if section.name not in {"role", "expert", "catalogs", "bootstrap"}
+    ]
+    text = "\n".join(section.text for section in rule_sections)
+    for marker in ("法律", "案号", "法院", "当事人", "NCCN", "药品说明书", "剂量", "临床"):
+        assert marker not in text, f"核心提示词出现业务专属措辞: {marker}"
+
+    dynamic = asyncio.run(build_per_turn_prompt_sections(_inputs()))
+    assert "domain_advisory" not in {section.name for section in dynamic}
+
+
 def test_expert_capability_names_not_in_frozen_prompt() -> None:
     text = "\n".join(s.text for s in build_frozen_prompt_sections(_inputs()))
     assert "docket-watcher" not in text
@@ -201,14 +249,14 @@ def test_workflow_section_requires_todo_write() -> None:
     assert "workflow" not in names
 
 
-def test_subagent_search_is_governed_universal_and_core_visible() -> None:
+def test_search_plugins_is_governed_universal_and_core_visible() -> None:
     from prismclaw.engine.toolkit.registry.governance import (
         _CORE_VISIBLE_TOOLS,
         _UNIVERSAL_TOOLS,
     )
 
-    assert "subagent_search" in _UNIVERSAL_TOOLS
-    assert "subagent_search" in _CORE_VISIBLE_TOOLS
+    assert "search_plugins" in _UNIVERSAL_TOOLS
+    assert "search_plugins" in _CORE_VISIBLE_TOOLS
     assert "todo_write" in _UNIVERSAL_TOOLS
     assert "todo_write" in _CORE_VISIBLE_TOOLS
 
@@ -270,7 +318,7 @@ def test_register_subagent_tools_installs_discovery(monkeypatch: pytest.MonkeyPa
     names = _register(monkeypatch, enabled=True)
     assert {
         "sub_agent",
-        "subagent_search",
+        "search_plugins",
     } <= names
 
 
@@ -278,7 +326,7 @@ def test_register_subagent_tools_clears_when_disabled(monkeypatch: pytest.Monkey
     names = _register(monkeypatch, enabled=False)
     assert not names & {
         "sub_agent",
-        "subagent_search",
+        "search_plugins",
     }
 
 
@@ -290,7 +338,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
 
     ``<skills>`` / ``<subagents>`` 的存在取决于可见集：项目技能逐个列名，
     专家包技能与专家包子代理只保留在目录中供 ``skill_search`` /
-    ``subagent_search`` 检索，不写入冻结 prompt。
+    ``search_plugins`` 检索，不写入冻结 prompt。
     """
     import asyncio
     from types import SimpleNamespace
@@ -303,7 +351,6 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     )
     from prismclaw.engine.execution.query.context_preparation import StaticContextBuilder
     from prismclaw.engine.experts.scope import Scope
-    from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
     from prismclaw.schema.agent.types import RunRequest
 
     # 假工具条目：llm_name + description
@@ -334,7 +381,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
                 _ToolEntry("read", "读文件"),
                 _ToolEntry("skill_search", "检索技能"),
                 _ToolEntry("sub_agent", "派生子代理"),
-                _ToolEntry("subagent_search", "检索子代理"),
+                _ToolEntry("search_plugins", "检索子代理"),
             ]
 
         def list_agent_entries(self) -> list[_AgentEntry]:
@@ -398,7 +445,6 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     skill_view = derive_skill_view(
         Scope(kind="none", tool_owners=frozenset({"test-pkg"})),
         catalog.list_skill_entries(),
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     snapshot = asyncio.run(
         builder._build_shell_snapshot(
@@ -413,7 +459,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
                 "read",
                 "skill_search",
                 "sub_agent",
-                "subagent_search",
+                "search_plugins",
             },
         )
     )
@@ -423,7 +469,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     # 项目技能名进入 available_skills；专家包技能不进
     assert "project-skill" in snapshot.available_skills
     assert "expert-skill" not in snapshot.available_skills
-    # 核心子代理 + 专家包子代理都在目录里（专家包子代理供 subagent_search 检索）
+    # 核心子代理 + 专家包子代理都在目录里（专家包子代理供 search_plugins 检索）
     agent_names = {a.name for a in snapshot.available_subagents}
     assert "architect" in agent_names
     assert "expert-agent" in agent_names

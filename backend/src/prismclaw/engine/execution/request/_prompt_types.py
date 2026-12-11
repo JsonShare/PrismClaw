@@ -15,7 +15,9 @@ from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
 def _wrap_xml(tag: str, content: str | None) -> str | None:
     if not content or not content.strip():
         return None
-    return f"<{tag}>\n{content.strip()}\n</{tag}>"
+    # 标签与 Markdown 之间保留空行：HTML 块会延续到空行，
+    # 否则紧随开始标签的标题和列表不会被解析为 Markdown。
+    return f"<{tag}>\n\n{content.strip()}\n\n</{tag}>"
 
 
 @dataclass(frozen=True)
@@ -23,7 +25,7 @@ class MarketplaceSummary:
     """专家包索引行（`<packages>` 的唯一数据源）。
 
     只承载"存在某个能力域"这一事实：包名、外层描述、技能计数。子专家包、
-    技能名、子代理名一律不进入固定 prompt，由 skill_search / subagent_search
+    技能名、子代理名一律不进入固定 prompt，由 skill_search / search_plugins
     逐级披露。
     """
 
@@ -40,7 +42,7 @@ class AvailableSubagentEntry:
     与派发时使用同一注册表，prompt 名单与运行时校验不可能漂移。
 
     ``expert_name is None`` 表示工作区核心子代理（进入 ``<subagents>``）；
-    专家包子代理只用于 ``<packages>`` 计数与 ``subagent_search`` 检索，其名称
+    专家包子代理只用于 ``<packages>`` 计数与 ``search_plugins`` 检索，其名称
     不进入固定 prompt。
     """
 
@@ -58,6 +60,8 @@ class PromptInputs:
     tools: Sequence[tuple[str, str]] = ()
     # 仅项目级技能名（用户主动安装、数量有界）；专家包技能走 skill_search。
     project_skill_names: tuple[str, ...] = ()
+    # 专家发现入口的常驻描述（recommend-experts 技能）；只进 frozen 段。
+    expert_discovery: str = ""
     # 专家包索引：`<packages>` 的技能计数与描述来源
     marketplace_summaries: Sequence[MarketplaceSummary] = ()
     available_subagents: Sequence[AvailableSubagentEntry] = ()

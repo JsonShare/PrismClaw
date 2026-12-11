@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 
 FROM prismclaw/base-python:3.12.7-ubuntu24.04 AS builder
 ARG UV_INDEX_URL=

@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from prismclaw.engine.experts import ExpertErrorCode
-from prismclaw.engine.experts.loading.data_dir import get_expert_data_dir
 from prismclaw.engine.experts.loading.discovery_engine import (
     ExpertDiscoveryEngine,
     ExpertLoader,
@@ -31,7 +30,6 @@ class _FakeStrategy:
         expert_id: ExpertID,
         install_path: Path,
         *,
-        enabled: bool = True,
         data_base_dir: Path | None = None,
     ) -> tuple[ExpertPackage | None, list[PackageError]]:
         self.load_calls.append(expert_id.canonical)
@@ -40,7 +38,6 @@ class _FakeStrategy:
                 name=expert_id.name,
                 source=expert_id.source,
                 path=str(install_path),
-                enabled=enabled,
                 expert_name=expert_id.name,
             ),
             [],

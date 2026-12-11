@@ -564,31 +564,6 @@ def test_r19_delegation_section_contains_evidence_rules():
     assert "不重叠的修改范围" in result
 
 
-def test_r19_domain_advisory_renders_registered_rules():
-    """领域规则（如医疗免责声明）由 domain_advisory 独立承载。"""
-    from prismclaw.engine.execution.request._disclaimer_registry import (
-        DomainAdvisoryRule,
-        register_advisory_rule,
-        unregister_advisory_rules,
-    )
-    from prismclaw.engine.execution.request._prompt_advisory import domain_advisory_section
-
-    register_advisory_rule(
-        DomainAdvisoryRule(
-            domain="test-domain",
-            title="免责声明（强制）",
-            body="必须附加免责声明。",
-        )
-    )
-    try:
-        result = domain_advisory_section()
-    finally:
-        unregister_advisory_rules("test-domain")
-    assert result is not None
-    assert "免责声明（强制）" in result
-    assert "必须附加免责声明" in result
-
-
 # ═══════════════════════════════════════════════════════════════
 # R20: 完整链路——从 evidence 收集到 prior_evidence 传递的端到端
 # ═══════════════════════════════════════════════════════════════

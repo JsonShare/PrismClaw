@@ -56,9 +56,9 @@ _PHRASE_CACHE_SIZE = 8
 # 交回 vendor，避免「看起来匹配但实际漏了变体形式」。
 _VENDOR_VARIANTS = frozenset(
     "\"'"
-    "\u2018\u2019\u201c\u201d"      # 弯单/双引号
+    "\u2018\u2019\u201c\u201d"  # 弯单/双引号
     "\u2010\u2011\u2012\u2013\u2014\u2015"  # 各种破折号
-    "-"                            # 半角连字符
+    "-"  # 半角连字符
 )
 
 # 当前 schema 版本。1 = 只有 bg 列；2 = bg + uni（单字查询）。
@@ -165,9 +165,7 @@ class Store:
     读写可并发）。
     """
 
-    def __init__(
-        self, db_path: Path, repo: Path | None = None, *, read_only: bool = False
-    ) -> None:
+    def __init__(self, db_path: Path, repo: Path | None = None, *, read_only: bool = False) -> None:
         self.db_path = db_path
         # 语料仓库路径：`lines()` 需要读原文。默认由 db 路径推导
         # （`<语料根>/../law-fts/law-fts.db` → `<语料根>`）。
@@ -215,8 +213,7 @@ class Store:
                 )
             if read_only:
                 raise RuntimeError(
-                    f"索引未初始化，只读模式下无法建表：{self.db_path}\n"
-                    "  请先在宿主机构建索引"
+                    f"索引未初始化，只读模式下无法建表：{self.db_path}\n  请先在宿主机构建索引"
                 )
             # 空库但表已按新 schema 建好（上面的 executescript 不会重建已存在的表）
             self.con.execute("DROP TABLE IF EXISTS fts")
@@ -297,6 +294,30 @@ class Store:
             ).fetchone()[0]
         matched = self._match_phrase(query, prefix)
         return None if matched is None else len(matched)
+
+    def candidate_paths(self, query: str, size: int, prefix: str | None = None) -> list[str] | None:
+        """Whole-text candidates for one word of a ``find_provision`` query.
+
+        Unlike :meth:`paths`, this deliberately does not apply the vendor's
+        whole-query phrase semantics: ``find_provision`` scores several words
+        against names and headings, so each word is an independent candidate
+        set.  ``None`` means the query cannot be expressed safely and the
+        caller must use its original git grep path.
+        """
+        expr = query_expr(query)
+        if expr is None:
+            return None
+        cond = "fts MATCH ?"
+        args: list = [expr]
+        if prefix:
+            cond += " AND m.path LIKE ?"
+            args.append(prefix + "%")
+        args.append(max(1, int(size)))
+        sql = (
+            "SELECT m.path FROM fts f JOIN meta m ON m.id=f.rowid "
+            f"WHERE {cond} ORDER BY m.path LIMIT ?"
+        )
+        return [r[0] for r in self.con.execute(sql, args)]
 
     def paths(
         self, query: str, after: str | None, size: int, prefix: str | None = None
@@ -385,10 +406,7 @@ class Store:
         if prefix:
             cond += " AND m.path LIKE ?"
             args.append(prefix + "%")
-        sql = (
-            "SELECT m.path FROM fts f JOIN meta m ON m.id=f.rowid "
-            f"WHERE {cond} ORDER BY m.path"
-        )
+        sql = f"SELECT m.path FROM fts f JOIN meta m ON m.id=f.rowid WHERE {cond} ORDER BY m.path"
         deadline = time.monotonic() + PHRASE_VERIFY_SECONDS
         out: list[str] = []
         for (rel,) in self.con.execute(sql, args):
@@ -434,8 +452,7 @@ class Store:
         查询时走 `cached_dir_counts()` 直接读。
         """
         rows = self.con.execute(
-            "SELECT substr(path, 1, instr(path, '/') - 1) AS d, COUNT(*) "
-            "FROM meta GROUP BY d"
+            "SELECT substr(path, 1, instr(path, '/') - 1) AS d, COUNT(*) FROM meta GROUP BY d"
         ).fetchall()
         return {d: n for d, n in rows if d}
 
@@ -467,9 +484,7 @@ class Store:
         """
         for candidate in (rel, rel.replace("\ufeff", "")):
             try:
-                return (self._repo / candidate).read_text(
-                    encoding="utf-8", errors="replace"
-                )
+                return (self._repo / candidate).read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
         return None

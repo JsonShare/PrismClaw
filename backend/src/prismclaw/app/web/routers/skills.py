@@ -23,7 +23,7 @@ from prismclaw.app.web._routes_helpers import (
 )
 from prismclaw.app.web.deps import get_web_deps, get_web_deps_from_app
 from prismclaw.app.web.routers.experts import (
-    get_expert_registries,
+    get_expert_registry,
     raise_expert_http_error,
     verify_session_owner,
 )
@@ -305,20 +305,13 @@ async def list_deployed_skills(
     user_id: str = Depends(get_current_user),
 ) -> list[SkillPackageResponse]:
     _ = user_id
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     experts = sorted(builtin.list_experts(), key=lambda expert: expert.name)
     groups: list[SkillPackageResponse] = []
     for expert in experts:
-        if expert.source == "experts":
-            manifest = expert.manifest
-            kind = "team" if manifest is not None and manifest.expert_type == "team" else "expert"
-            if not states.is_enabled(kind, expert.name):
-                continue
         skills = []
         for skill in expert.skills:
             skill_id = qualified_id(expert.name, skill.name)
-            if not states.is_enabled("skill", skill_id):
-                continue
             skills.append(
                 CatalogSkillResponse(
                     id=skill_id,
@@ -344,7 +337,6 @@ async def list_deployed_skills(
         descriptor.manifest
         for descriptor in extension_manager.iter_skill_descriptors()
         if descriptor.expert_name is None
-        and states.is_enabled("skill", qualified_id(None, descriptor.manifest.name))
     ]
     if base:
         groups.append(
@@ -374,14 +366,13 @@ async def replace_session_skills(
 ) -> SessionSkillSelectionResponse:
     deps = get_web_deps(request)
     await verify_session_owner(deps.session_store, session_id, user_id)
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     try:
         header = await replace_session_skill_selection(
             session_id,
             payload.selected_skill_ids,
             session_store=deps.session_store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
     except ExpertError as exc:
         raise_expert_http_error(exc)
@@ -401,12 +392,11 @@ async def remove_session_skill(
 ) -> SessionSkillSelectionResponse:
     deps = get_web_deps(request)
     await verify_session_owner(deps.session_store, session_id, user_id)
-    builtin, states = get_expert_registries(request)
+    builtin = get_expert_registry(request)
     state = await get_session_expert_state(
         session_id,
         session_store=deps.session_store,
         expert_registry=builtin,
-        capability_policy_registry=states,
     )
     selected = [item for item in state["selected_skill_ids"] if item != skill_id]
     try:
@@ -415,7 +405,6 @@ async def remove_session_skill(
             selected,
             session_store=deps.session_store,
             expert_registry=builtin,
-            capability_policy_registry=states,
         )
     except ExpertError as exc:
         raise_expert_http_error(exc)
@@ -446,7 +435,7 @@ async def list_skills(
     )
     # 专家包类型用于前端区分「专家 / 专家团」两个 tab；注册表缺失时降级为 None。
     try:
-        expert_registry, _states = get_expert_registries(request)
+        expert_registry = get_expert_registry(request)
     except RuntimeError:
         expert_registry = None
 

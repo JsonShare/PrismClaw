@@ -405,30 +405,6 @@ export interface WSServerToolClarifyRequest {
   }
 }
 
-export interface WSServerExpertRecommendGate {
-  type: 'expert.recommend_gate'
-  conversation_id: string
-  data: {
-    session_id: string
-    message_entry_id: string
-    text: string
-    /** 首轮原始附件：门控重发必须原样回传，否则用户上传的图片/文件会丢失。 */
-    attachments?: AttachmentBlock[]
-    /** 候选专家：后端恒下发头像 URL（`/api/experts/<id>/avatar`），需附加 `_token`。 */
-    candidates: Array<{
-      id: string
-      kind: string
-      name: string
-      description: string
-      scenarios: string[]
-      priority: number
-      avatar_url?: string
-    }>
-    client_message_id?: string | null
-    timeout_s?: number
-  }
-}
-
 export interface SubagentProgressItem {
   sub_session_id: string
   subagent_name: string
@@ -501,7 +477,6 @@ export type WSServerMessage =
   | WSServerRunSnapshot
   | WSServerRunKeepalive
   | WSServerToolClarifyRequest
-  | WSServerExpertRecommendGate
   | WSServerPing
   | WSServerError
   | WSExpertStateChanged

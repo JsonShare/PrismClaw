@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import re
 import subprocess
 import threading
 from contextlib import contextmanager
@@ -49,9 +50,7 @@ class VendorBackend:
         self.corpus = config.corpus
         self.cancelled_type = getattr(vendor, "Cancelled", ())
         self._names: dict[tuple[str, str], tuple[str, ...]] = {}
-        self._standard_articles: dict[
-            tuple[str, str], dict[tuple[int, str], tuple[str, ...]]
-        ] = {}
+        self._standard_articles: dict[tuple[str, str], dict[tuple[int, str], tuple[str, ...]]] = {}
         self._headings: dict[tuple[str, str], dict[str, str]] = {}
 
     def _call(self, fn: Any, *args: Any) -> Any:
@@ -99,9 +98,7 @@ class VendorBackend:
             return ()
         names_key = (sha, act_folder)
         if names_key not in self._names:
-            self._names[names_key] = tuple(
-                self.vendor.names_under(self.corpus, sha, act_folder)
-            )
+            self._names[names_key] = tuple(self.vendor.names_under(self.corpus, sha, act_folder))
         names = self._names[names_key]
         prefix = f"{act_folder}/"
         wanted = (article, branch)
@@ -122,9 +119,7 @@ class VendorBackend:
 
         # Non-standard filenames: read the act's headings at most once per request.
         if names_key not in self._headings:
-            self._headings[names_key] = self.vendor.read_headings(
-                self.corpus, sha, names
-            )
+            self._headings[names_key] = self.vendor.read_headings(self.corpus, sha, names)
         wanted_text = f"第{chinese_number_text(article)}条"
         heads = self._headings[names_key]
         candidates: list[str] = []
@@ -216,9 +211,135 @@ def _resolve_path_value(value: Any, resolver: CitationResolver) -> Any:
     if resolution.status == "not_a_citation":
         # Let the vendor's own path validator produce its normal correction.
         return value
-    raise _user_error(
-        _ORIGINALS["__vendor__"], _resolution_message(resolution), resolution
-    )
+    raise _user_error(_ORIGINALS["__vendor__"], _resolution_message(resolution), resolution)
+
+
+_FIND_ARTICLE_RE = re.compile(
+    r"第[0-9〇零一二两三四五六七八九十百千万]+条(?:之[一二三四五六七八九十]+)?"
+)
+
+
+def _find_article_queries(query: str) -> list[tuple[str, str]]:
+    """Extract ``(citation, remainder)`` for a Chinese act + article query.
+
+    ``parse_citation`` intentionally rejects multiple article numbers for the
+    single-citation API.  ``find_provision`` commonly receives a research
+    request such as "劳动合同法 第四十条 第四十一条 裁员"; splitting the article
+    clauses here lets each one use the deterministic resolver, while the
+    non-article words remain a fallback search.
+    """
+    text = str(query or "").strip()
+    matches = list(_FIND_ARTICLE_RE.finditer(text))
+    if not matches:
+        return []
+    first = matches[0]
+    act_text = text[: first.start()].strip(" 《》，,：:；;")
+    if not act_text:
+        return []
+    out: list[tuple[str, str]] = []
+    for index, match in enumerate(matches):
+        tail_start = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        tail = text[match.end() : tail_start].strip(" ，,、和及与")
+        # Between two article clauses only connectors are allowed; words there
+        # mean this is not a clean "act + article list" query.  Words after the
+        # last clause are kept as unresolved search terms.
+        if index + 1 < len(matches) and tail:
+            continue
+        citation = f"{act_text} {match.group(0)}"
+        remainder = text[match.end() :] if index + 1 == len(matches) else ""
+        out.append((citation, remainder))
+    return out
+
+
+def _resolved_find_rows(
+    resolutions: list[CitationResolution],
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for resolution in resolutions:
+        if resolution.status != "resolved" or not resolution.path or resolution.path in seen:
+            continue
+        seen.add(resolution.path)
+        article = f"第{resolution.article}条" if resolution.article else ""
+        rows.append(
+            {
+                "path": resolution.path,
+                "heading": article,
+                "score": 100,
+                "read_as": "citation",
+                "act": resolution.act,
+                "article": resolution.article,
+                "branch": resolution.branch,
+                "pin": resolution.pin,
+            }
+        )
+    return rows
+
+
+def _try_citation_find(
+    query: str, resolver: CitationResolver
+) -> tuple[list[dict], list[str]] | None:
+    queries = _find_article_queries(query)
+    if not queries:
+        return None
+    resolutions = [resolver.resolve(citation) for citation, _ in queries]
+    rows = _resolved_find_rows(resolutions)
+    if not rows:
+        return None
+    last_remainder = queries[-1][1]
+    unresolved = [w for w in re.split(r"[\s,，、;；]+", last_remainder) if w]
+    return rows, unresolved
+
+
+def _wrap_find_provision(original: Any) -> Any:
+    @functools.wraps(original)
+    def run(args: dict) -> tuple[str, dict]:
+        query = args.get("query")
+        if not isinstance(query, str) or args.get("offset"):
+            return original(args)
+        with _request_scope("find_provision") as resolver:
+            try:
+                hit = _try_citation_find(query, resolver)
+            except Exception:  # noqa: BLE001 - routing is an optimization, never a new failure
+                logger.warning("find_provision citation fast path failed", exc_info=True)
+                hit = None
+            if hit is None:
+                return original(args)
+            rows, unresolved = hit
+            try:
+                limit = max(1, min(int(args.get("max_results") or 15), 100))
+            except (TypeError, ValueError):
+                return original(args)
+            shown = rows[:limit]
+            lines = "\n".join(f"{row['path']}  {row['heading']}" for row in shown)
+            summary = (
+                f"{len(rows)} provision(s) resolved from the Chinese citation in {query!r}; "
+                "read_law each path for its text."
+            )
+            data = {
+                "summary": summary,
+                "results": shown,
+                "page": {
+                    "total": len(rows),
+                    "shown": len(shown),
+                    "offset": 0,
+                    "next_offset": None,
+                },
+                "read_as": "citation",
+                "citation_unresolved": unresolved,
+            }
+            if unresolved:
+                data["citation_note"] = (
+                    "These words were not used to choose the provision: "
+                    + " ".join(unresolved)
+                    + ". Use search_law or a keyword-only find_provision for text hits."
+                )
+                data["summary"] += " " + data["citation_note"]
+            return lines, data
+
+    run.__wrapped__ = original
+    run.__name__ = getattr(original, "__name__", "find_provision")
+    return run
 
 
 def _wrap_path_tool(name: str, original: Any) -> Any:
@@ -230,9 +351,7 @@ def _wrap_path_tool(name: str, original: Any) -> Any:
                 next_args["path"] = _resolve_path_value(next_args["path"], resolver)
             paths = next_args.get("paths")
             if isinstance(paths, list):
-                next_args["paths"] = [
-                    _resolve_path_value(value, resolver) for value in paths
-                ]
+                next_args["paths"] = [_resolve_path_value(value, resolver) for value in paths]
             return original(next_args)
 
     run.__wrapped__ = original
@@ -327,9 +446,7 @@ def _resolve_citation_tool(args: dict) -> tuple[str, dict]:
             _ORIGINALS["__vendor__"],
             "citations 必须是非空数组。",
         )
-    if has_single and (
-        not isinstance(raw_batch[0], str) or not raw_batch[0].strip()
-    ):
+    if has_single and (not isinstance(raw_batch[0], str) or not raw_batch[0].strip()):
         raise _user_error(_ORIGINALS["__vendor__"], "citation 必须是非空字符串。")
 
     received = len(raw_batch)
@@ -397,6 +514,10 @@ def install(vendor: Any, config: CitationConfig | None = None) -> None:
             original = vendor.HANDLERS[name]
             _ORIGINALS[name] = original
             vendor.HANDLERS[name] = _wrap_path_tool(name, original)
+    if "find_provision" in vendor.HANDLERS:
+        original = vendor.HANDLERS["find_provision"]
+        _ORIGINALS["find_provision_citation"] = original
+        vendor.HANDLERS["find_provision"] = _wrap_find_provision(original)
     if hasattr(vendor, "path_arg"):
         _ORIGINALS["path_arg"] = vendor.path_arg
         vendor.path_arg = _wrap_path_arg(vendor.path_arg)

@@ -240,7 +240,8 @@ code, pre {
   vertical-align: -0.12em;
   line-height: 1;
 }
-.md-emoji > svg { width: 0.7em; height: 0.7em; }
+/* 图标本体与所在位置的文字等大（徽章外框同为 1em）。 */
+.md-emoji > svg { width: 1em; height: 1em; }
 .md-emoji[data-tone="success"] { --md-emoji-color: var(--c-success); }
 .md-emoji[data-tone="warning"] { --md-emoji-color: var(--c-warning); }
 .md-emoji[data-tone="danger"]  { --md-emoji-color: var(--c-danger); }

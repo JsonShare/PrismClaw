@@ -6,7 +6,6 @@ import logging
 from prismclaw.app.web.chat.chat_protocol import (
     _get_session_queue,
 )
-from prismclaw.app.web.chat.gate_release import gate_release
 from prismclaw.app.web.connection import ConnectionState, send_event
 from prismclaw.app.web.protocol.messages import (
     SERVER_CHAT_DONE,
@@ -31,14 +30,6 @@ async def enqueue_chat(
             session_queue.set_task_manager(tm)
 
     conversation_id = msg.conversation_id
-
-    # 任何针对这条消息的入队都说明有路径在接管它 → 撤销到点自动放行。
-    # 判据用 client_message_id 而不是决策字段：选专家那条路径重发时不带 decision
-    # （专家 id 先经 REST 写好），按 decision 判会漏掉它，30s 后同一句话被放行第二遍。
-    # 取消点放在这里而不是 _run_chat：消息可能先在队列里排队，等它开始跑时定时器
-    # 早已到点。自动放行自己那一条的 cancel 自然落空（定时器已先出索引）。
-    if msg.client_message_id:
-        gate_release.cancel(conversation_id, msg.client_message_id)
 
     async def _handle(m: ChatSendMessage) -> None:
         from prismclaw.app.web.chat.chat_runner import _run_chat

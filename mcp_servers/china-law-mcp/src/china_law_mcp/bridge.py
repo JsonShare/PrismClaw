@@ -38,6 +38,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from .upstream import UpstreamPool
+
 logger = logging.getLogger("china_law_mcp.bridge")
 
 TOKEN_HEADER = "Authorization"
@@ -47,8 +49,8 @@ _EXEMPT_PATHS = {"/health", "/", "/stats"}
 
 
 @contextlib.asynccontextmanager
-async def _upstream(_server: Server[ClientSession]) -> AsyncIterator[ClientSession]:
-    """lifespan：拉起 stdio 子进程并完成 MCP 初始化，会话在整个 app 生命周期内复用。"""
+async def _upstream_session() -> AsyncIterator[ClientSession]:
+    """拉起一个 stdio 子进程并完成 MCP 初始化；连接断开时由上下文清理。"""
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "china_law_mcp"],
@@ -90,14 +92,14 @@ async def _upstream(_server: Server[ClientSession]) -> AsyncIterator[ClientSessi
 
 
 async def _list_tools(
-    ctx: ServerRequestContext[ClientSession, Any],
+    ctx: ServerRequestContext[UpstreamPool, Any],
     _params: types.PaginatedRequestParams | None,
 ) -> types.ListToolsResult:
     return await ctx.lifespan_context.list_tools()
 
 
 async def _call_tool(
-    ctx: ServerRequestContext[ClientSession, Any],
+    ctx: ServerRequestContext[UpstreamPool, Any],
     params: types.CallToolRequestParams,
 ) -> types.CallToolResult:
     return await ctx.lifespan_context.call_tool(params.name, params.arguments or {})
@@ -170,21 +172,28 @@ class _TokenAuthMiddleware(BaseHTTPMiddleware):
         if request.url.path in _EXEMPT_PATHS:
             return await call_next(request)
         auth = request.headers.get(TOKEN_HEADER, "")
-        if auth.lower().startswith("bearer "):
-            provided = auth[7:]
-        else:
-            provided = auth
+        provided = auth[7:] if auth.lower().startswith("bearer ") else auth
         if not hmac.compare_digest(provided, self._token):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         return await call_next(request)
 
 
-def build_http_app(token: str = "", version: str = "") -> Starlette:
+@contextlib.asynccontextmanager
+async def _upstream_pool(workers: int) -> AsyncIterator[UpstreamPool]:
+    pool = UpstreamPool(workers, _upstream_session)
+    await pool.start()
+    try:
+        yield pool
+    finally:
+        await pool.aclose()
+
+
+def build_http_app(token: str = "", version: str = "", workers: int = 2) -> Starlette:
     """ASGI app：lowlevel Server 的 /mcp 端点 + 免鉴权的 /health。"""
-    server: Server[ClientSession] = Server(
+    server: Server[UpstreamPool] = Server(
         "china-law-mcp",
         version=version,
-        lifespan=_upstream,
+        lifespan=lambda _server: _upstream_pool(workers),
         on_list_tools=_list_tools,
         on_call_tool=_call_tool,
     )
@@ -203,9 +212,9 @@ def build_http_app(token: str = "", version: str = "") -> Starlette:
     return app
 
 
-def serve(host: str, port: int, token: str = "", version: str = "") -> None:
+def serve(host: str, port: int, token: str = "", version: str = "", workers: int = 2) -> None:
     uvicorn.run(
-        build_http_app(token=token, version=version),
+        build_http_app(token=token, version=version, workers=workers),
         host=host,
         port=port,
         # log_config=None：不让 uvicorn 装自己的控制台 handler；

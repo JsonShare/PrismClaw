@@ -114,14 +114,14 @@ def register_subagent_tools(
     Returns the validated SubAgentConfig.
     """
     from prismclaw.engine.subagent import SubAgentExecutor, SubAgentTool
-    from prismclaw.engine.toolkit.registry.discovery import SubagentSearchTool
+    from prismclaw.engine.toolkit.registry.discovery import SearchPluginsTool
     from prismclaw.schema.config.config import SubAgentConfig
 
     subagent_config = SubAgentConfig.model_validate(settings.subagent.model_dump())
 
     for name in (
         "sub_agent",
-        "subagent_search",
+        "search_plugins",
         "subagent_control",
     ):
         registry.unregister(name)
@@ -168,7 +168,7 @@ def register_subagent_tools(
                 executor=executor,
             )
         )
-    registry.register(SubagentSearchTool(capability_catalog=capability_catalog))
+    registry.register(SearchPluginsTool(capability_catalog=capability_catalog))
     return subagent_config
 
 

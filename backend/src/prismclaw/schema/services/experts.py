@@ -22,7 +22,6 @@ class ExpertLoadProtocol(Protocol):
         expert_id: str,
         install_path: Path,
         *,
-        enabled: bool = True,
         data_base_dir: Path | None = None,
     ) -> tuple[Any | None, list[Any]]:
         """Load a expert, returning (loaded_expert | None, errors)."""

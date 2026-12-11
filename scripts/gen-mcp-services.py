@@ -112,12 +112,12 @@ def _compose_service(spec: dict[str, Any]) -> dict[str, Any]:
         "build": {
             "context": f"../../mcp_servers/{spec['dir']}",
             "dockerfile": "Dockerfile",
-            # 构建依赖源默认清华镜像（与 app/runtime/web compose 片段保持一致）；
-            # 环境变量可覆盖为官方源或其他镜像源。
+            # 构建依赖源默认清华镜像（与 app/runtime/web compose 片段保持一致）。
+            # 用 `-` 而非 `:-`：留空表示「用官方源」，`:-` 会把留空回填成镜像站。
             "args": {
-                "UV_INDEX_URL": "${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}",
-                "PIP_INDEX_URL": "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}",
-                "APT_MIRROR": "${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn}",
+                "UV_INDEX_URL": "${UV_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}",
+                "PIP_INDEX_URL": "${PIP_INDEX_URL-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple}",
+                "APT_MIRROR": "${APT_MIRROR-http://mirrors.tuna.tsinghua.edu.cn}",
             },
         },
         "image": spec["image"],
@@ -164,7 +164,13 @@ def render() -> dict[Path, str]:
         "services": {spec["name"]: _compose_service(spec) for spec in specs}
     }
     compose_text = GEN_NOTE + yaml.safe_dump(
-        compose_body, sort_keys=False, allow_unicode=True, default_flow_style=False
+        compose_body,
+        sort_keys=False,
+        allow_unicode=True,
+        default_flow_style=False,
+        # 不限宽：safe_dump 默认 80 列折行，而折行会把一个长标量拆成多行、并在拼接处
+        # 插入一个空格——image 里的 ${PRISMCLAW_TAG:?...} 被折开后值就变了。
+        width=4096,
     )
 
     deps_body = {

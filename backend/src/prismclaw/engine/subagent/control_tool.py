@@ -6,7 +6,6 @@ from dataclasses import replace
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-from prismclaw.engine.experts.scope import ToolSurface
 from prismclaw.engine.security.gate.types import ParallelTaskExtras
 from prismclaw.engine.subagent.core.executor import SubAgentExecutor
 from prismclaw.engine.subagent.runtime.collaboration import (
@@ -491,20 +490,13 @@ class SubagentControlTool:
         parent_ctx = _control_child_context(context)
         team_snapshot = agent.definition_snapshot.get("expert_team")
         if team_snapshot is not None:
-            surface = team_snapshot["tool_surface"]
             scope = parent_ctx.session_scope
+            # 成员面不重复存快照：resolve_subagent_surface 按 member=True 取作用域
+            # 自带的 member 槽位，这里只把身份标成成员。
             # session_scope 为 None 表示无作用域上下文（headless/测试/装配未就绪），
             # 保持 None 语义＝不限制，不凭空创建作用域。
             if scope is not None:
-                restored_surface = ToolSurface(
-                    active=frozenset(surface["active"]),
-                    deferred=frozenset(surface["deferred"]),
-                    member=frozenset(surface["member"]),
-                    restricted=surface["restricted"],
-                )
-                parent_ctx.session_scope = replace(
-                    scope, member=True, tool_surface=restored_surface
-                )
+                parent_ctx.session_scope = replace(scope, member=True)
             parent_ctx.team_registry = None
         return SubagentRunLaunch(
             manifest=manifest,

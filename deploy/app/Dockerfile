@@ -5,11 +5,10 @@
 # Stage 2:   Install Python deps into /install prefix
 # Stage 3:   Runtime (non-root, minimal)
 #
-# Build:
-#   docker build -f deploy/app/Dockerfile -t prismclaw/app:1.0.0.0 .
+# Build（tag 由 deploy/scripts/lib/image-tag.sh 产生，不要手写版本号）：
+#   bash deploy/scripts/build-images.sh --no-base prismclaw
 #
-# 私有化部署裁剪（只编译启用的域）：
-#   docker build --build-arg PRISMCLAW_DOMAINS=legal -f deploy/app/Dockerfile -t prismclaw/app-legal:1.0.0.0 .
+# 私有化部署裁剪（只编译启用的域）：在 deploy/.env 设 PRISMCLAW_DOMAINS，再执行同一条命令。
 #
 # Run (via compose):
 #   docker compose -f deploy/compose.multi.yaml up -d
@@ -47,7 +46,7 @@ RUN PRISMCLAW_DOMAINS=${PRISMCLAW_DOMAINS} node scripts/compile/domains-registry
 FROM prismclaw/base-node:20.20.2-ubuntu24.04 AS node-runtime
 
 # docx 桥的 ESM 依赖在此阶段安装：npm 缓存留在中间层，不进入最终镜像。
-ARG NPM_REGISTRY=https://registry.npmjs.org
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 COPY backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package.json \
      backend/src/prismclaw/engine/toolkit/office/docx_review_bridge/package-lock.json /bridge/
 RUN npm config set registry "${NPM_REGISTRY}" \
@@ -96,6 +95,9 @@ RUN if [ -n "${PIP_INDEX_URL}" ]; then export PIP_INDEX_URL="${PIP_INDEX_URL}"; 
 FROM prismclaw/base-python:3.12.7-ubuntu24.04
 # ARG 不跨阶段继承：runtime 阶段重新声明，apt 源覆盖才生效。
 ARG APT_MIRROR=
+# 运行期也要联网：npx 型 stdio MCP 是 `npx -y <pkg>` 现拉包，npm 默认打
+# registry.npmjs.org（实测 29 KiB/s）。这里把镜像源固化进镜像，见下面写 /usr/local/etc/npmrc。
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 WORKDIR /app
 
 # Runtime system deps: tini for signal forwarding, curl for healthcheck
@@ -152,6 +154,11 @@ COPY --from=node-runtime /usr/bin/node /usr/local/bin/node
 COPY --from=node-runtime /usr/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+# 镜像源写进全局 npmrc（$PREFIX/etc/npmrc = /usr/local/etc/npmrc），不是 ~/.npmrc：
+# 运行期用户是非 root（UID 10001），HOME 不固定，写用户级要么被覆盖要么 READONLY。
+# 全局级对任何用户、任何 cwd、以及 app 进程拉起的 npx 子进程都生效。
+RUN mkdir -p /usr/local/etc \
+    && printf 'registry=%s/\n' "${NPM_REGISTRY}" > /usr/local/etc/npmrc
 
 # docx 桥依赖：脚本已在 COPY backend/src/ 中，这里补入 node-runtime 阶段装好的 ESM 依赖。
 COPY --from=node-runtime /bridge/node_modules \

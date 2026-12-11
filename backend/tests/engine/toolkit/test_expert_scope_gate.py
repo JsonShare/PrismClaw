@@ -9,15 +9,9 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
 import pytest
 
-from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-from prismclaw.engine.execution.capabilities.discovery_runtime import (
-    SubagentDiscoveryRuntime,
-)
 from prismclaw.engine.execution.dispatch.execution_entry import (
     execute_preflighted_tool_calls,
 )
@@ -189,50 +183,3 @@ def test_hook_runs_when_scope_is_none() -> None:
 
 
 # ── 闸门 ④ 子代理目录 ──────────────────────────────────────────────────
-
-
-def _agent(name: str, expert: str | None) -> SimpleNamespace:
-    return SimpleNamespace(
-        name=name,
-        description="x",
-        expert_name=expert,
-        expert_description=None,
-    )
-
-
-@pytest.fixture()
-def discovery() -> SubagentDiscoveryRuntime:
-    catalog = SimpleNamespace(
-        list_agent_entries=lambda: [
-            _agent("a", "legal"),
-            _agent("b", "fin"),
-            _agent("core", None),
-        ]
-    )
-    return SubagentDiscoveryRuntime(
-        capability_catalog=cast(RuntimeCatalog, catalog)
-    )
-
-
-def _expert_names(
-    discovery: SubagentDiscoveryRuntime, scope: frozenset[str] | set[str] | None
-) -> set[str]:
-    return {agent.name for agent, is_core in discovery._candidates(scope) if not is_core}
-
-
-def test_expert_agents_filtered_by_scope(discovery: SubagentDiscoveryRuntime) -> None:
-    assert _expert_names(discovery, frozenset({"legal"})) == {"a"}
-
-
-def test_expert_agents_empty_scope(discovery: SubagentDiscoveryRuntime) -> None:
-    assert _expert_names(discovery, frozenset()) == set()
-
-
-def test_expert_agents_unfiltered_without_scope(discovery: SubagentDiscoveryRuntime) -> None:
-    assert _expert_names(discovery, None) == {"a", "b"}
-
-
-def test_core_agent_never_filtered_by_scope(discovery: SubagentDiscoveryRuntime) -> None:
-    """核心子代理不受专家包作用域约束，始终是检索兜底（D7）。"""
-    core_names = {agent.name for agent, is_core in discovery._candidates(frozenset()) if is_core}
-    assert core_names == {"core"}

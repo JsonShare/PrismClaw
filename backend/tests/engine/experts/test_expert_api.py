@@ -29,7 +29,6 @@ from prismclaw.engine.experts.registry.expert_registry import (
     ExpertRegistryIssue,
 )
 from prismclaw.engine.experts.scope import build_session_scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicyRegistry
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
@@ -118,11 +117,10 @@ def api_client(
         SkillManifest(name="pdf", name_zh="PDF 处理", description="pdf base skill")
     ]
     team = _expert_package(tmp_path, "clinical-team", expert_type="team")
-    disabled = _expert_package(tmp_path, "disabled-expert", skills=("blocked",))
     research = _expert_package(
         tmp_path,
         "research",
-        skills=("search", "disabled", *(f"skill-{index}" for index in range(21))),
+        skills=("search", *(f"skill-{index}" for index in range(21))),
     )
     categories = {
         "search": "信息检索",
@@ -143,7 +141,7 @@ def api_client(
             SkillManifest(name="blank-category", category="   "),
         ]
     )
-    experts = [writer, team, disabled, research]
+    experts = [writer, team, research]
     extension_manager = ExtensionManager()
     extension_manager.load_from_load_result(
         PackageLoadResult(enabled=experts, global_skills=global_skills)
@@ -159,18 +157,6 @@ def api_client(
             )
         ],
     )
-    state_path = tmp_path / "capability_policy.yaml"
-    state_path.write_text(
-        "version: 1\n"
-        "overrides:\n"
-        "  expert:\n"
-        "    disabled-expert: false\n"
-        "  skill:\n"
-        "    research:disabled: false\n",
-        encoding="utf-8",
-    )
-    states = CapabilityPolicyRegistry(state_path, catalog=builtin)
-
     header = SessionHeader(
         id=SESSION_ID,
         session_key="web:tester:default",
@@ -204,7 +190,6 @@ def api_client(
             expert=SimpleNamespace(
                 extension_manager=extension_manager,
                 expert_registry=builtin,
-                capability_policy_registry=states,
             )
         ),
     )
@@ -315,7 +300,7 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
 
 
 @pytest.mark.asyncio
-async def test_shipped_medical_capabilities_are_enabled_and_policy_has_no_unknown_ids() -> None:
+async def test_shipped_medical_capabilities_are_loaded() -> None:
     medical_ids = {
         "record-med", "translation-med", "case-analysis-med",
         "medication-safety-med", "patient-education-med", "medical-evidence-med",
@@ -326,37 +311,9 @@ async def test_shipped_medical_capabilities_are_enabled_and_policy_has_no_unknow
     }
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
     assert not result.errors
-    registry = ExpertRegistry(result.enabled)
-    policy = CapabilityPolicyRegistry(
-        # 正式部署文件被 gitignore；干净检出会回退到 example，因此发布契约
-        # 必须直接校验被跟踪的 example，而不是只校验本机可能不存在的正式文件。
-        BACKEND_ROOT / "configs" / "capability_policy.example.yaml",
-        catalog=registry,
-    )
-    assert policy.snapshot().issues == ()
 
     medical_packages = [package for package in result.enabled if package.name in medical_ids]
     assert {package.name for package in medical_packages} == medical_ids
-    for package in medical_packages:
-        kind = (
-            "team"
-            if package.manifest and package.manifest.expert_type == "team"
-            else "expert"
-        )
-        state = policy.state_of(kind, package.name)
-        # 显式覆盖而非依赖 defaults，确保 strict 部署下这些包仍被允许。
-        assert state.enabled is True
-        assert state.source == "override"
-
-    from prismclaw.engine.experts.recommendation import build_candidate
-
-    candidates = build_candidate(
-        registry,
-        policy,
-        tokens=[],
-        shown_ids=frozenset(),
-    )
-    assert medical_ids <= {candidate.id for candidate in candidates}
 
 
 def test_create_session_selects_expert_and_session_detail_returns_state(
@@ -507,7 +464,7 @@ def test_expert_member_avatar_served_from_manifest_path(
     assert served.content == b"\x89PNG\r\n\x1a\n"
 
 
-def test_skill_list_is_grouped_by_package_and_filters_disabled(
+def test_skill_list_is_grouped_by_package(
     api_client: tuple[TestClient, FakeRedisSessionStore],
 ) -> None:
     client, _ = api_client
@@ -521,7 +478,6 @@ def test_skill_list_is_grouped_by_package_and_filters_disabled(
     assert research["expert_description"] == "research package description"
     skill_ids = [skill["id"] for skill in research["skills"]]
     assert "research:search" in skill_ids
-    assert "research:disabled" not in skill_ids
     search = next(skill for skill in research["skills"] if skill["id"] == "research:search")
     assert search["name"] == "search"
     assert search["name_zh"] == "search 中文名"
@@ -646,7 +602,7 @@ def test_skill_list_carries_expert_category_and_qualified_identity(
         ),
     )
     monkeypatch.setattr(
-        skills_router, "get_expert_registries", lambda _request: (builtin, None)
+        skills_router, "get_expert_registry", lambda _request: builtin
     )
 
     response = client.get("/api/skills/list")
@@ -713,7 +669,6 @@ def test_skill_selection_scope_and_view_form_selected_package_union(
     client, store = api_client
     expert_deps = client.app.state.web_deps.runner_deps.expert
     registry: ExpertRegistry = expert_deps.expert_registry
-    states: CapabilityPolicyRegistry = expert_deps.capability_policy_registry
     writer = registry.get("writer")
     assert writer is not None
     writer.skills.append(
@@ -735,7 +690,6 @@ def test_skill_selection_scope_and_view_form_selected_package_union(
     assert base_persisted.header.selected_skill_ids == ["pdf"]
     base_catalog = EnvironmentCatalog(
         expert_registry=registry,
-        capability_policy_registry=states,
     ).snapshot()
     assert build_session_scope(base_persisted.header, base_catalog).tool_owners == frozenset()
 
@@ -754,7 +708,6 @@ def test_skill_selection_scope_and_view_form_selected_package_union(
     assert persisted.header.selected_skill_ids == ["pdf", "writer:draft"]
     catalog = EnvironmentCatalog(
         expert_registry=registry,
-        capability_policy_registry=states,
     ).snapshot()
     scope = build_session_scope(persisted.header, catalog)
     assert scope.tool_owners == frozenset({"writer"})
@@ -783,7 +736,7 @@ def test_skill_selection_scope_and_view_form_selected_package_union(
         for expert in registry.list_experts()
         for skill in expert.skills
     )
-    skill_view = derive_skill_view(scope, entries, policy=catalog.capability_policy)
+    skill_view = derive_skill_view(scope, entries)
     effective_ids = {
         qualified_id(owner, name)
         for owner, names in skill_view.surface.by_owner.items()
@@ -798,7 +751,6 @@ def test_skill_selection_scope_and_view_form_selected_package_union(
     [
         ("missing", 404, "EXPERT_NOT_FOUND"),
         ("broken", 409, "EXPERT_UNAVAILABLE"),
-        ("disabled-expert", 409, "MODULE_DISABLED"),
     ],
 )
 def test_expert_selection_and_detail_reject_unavailable_ids(
@@ -821,19 +773,11 @@ def test_expert_selection_and_detail_reject_unavailable_ids(
     assert _error_code(detail) == code
 
 
-def test_skill_selection_rejects_disabled_unknown_and_over_limit(
+def test_skill_selection_rejects_unknown_and_over_limit(
     api_client: tuple[TestClient, FakeRedisSessionStore],
 ) -> None:
     client, store = api_client
 
-    disabled = client.put(
-        f"/api/sessions/{SESSION_ID}/skills",
-        json={"selected_skill_ids": ["research:disabled"]},
-    )
-    disabled_expert = client.put(
-        f"/api/sessions/{SESSION_ID}/skills",
-        json={"selected_skill_ids": ["disabled-expert:blocked"]},
-    )
     unknown = client.put(
         f"/api/sessions/{SESSION_ID}/skills",
         json={"selected_skill_ids": ["research:missing"]},
@@ -843,10 +787,6 @@ def test_skill_selection_rejects_disabled_unknown_and_over_limit(
         json={"selected_skill_ids": [f"research:skill-{i}" for i in range(21)]},
     )
 
-    assert disabled.status_code == 409
-    assert _error_code(disabled) == "MODULE_DISABLED"
-    assert disabled_expert.status_code == 409
-    assert _error_code(disabled_expert) == "MODULE_DISABLED"
     assert unknown.status_code == 404
     assert _error_code(unknown) == "EXPERT_NOT_FOUND"
     assert over_limit.status_code == 400
@@ -854,6 +794,97 @@ def test_skill_selection_rejects_disabled_unknown_and_over_limit(
     persisted = asyncio.run(store.load(SESSION_ID))
     assert persisted is not None
     assert persisted.header.selected_skill_ids == ["research:search"]
+
+
+def _seed_stale_skill_selection(store: FakeRedisSessionStore, skill_ids: list[str]) -> None:
+    asyncio.run(
+        store.commit_events(
+            [
+                SessionEvent(
+                    seq=0,
+                    type=SessionEventType.REQUEST_HEADER,
+                    session_id=SESSION_ID,
+                    data={
+                        "type": "request/header",
+                        "header": {"selected_skill_ids": skill_ids},
+                        "reason": "test_asset_pruning",
+                    },
+                )
+            ]
+        )
+    )
+
+
+def test_put_skill_selection_preserves_stale_ids_but_rejects_new_unknown_ids(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+) -> None:
+    client, store = api_client
+    stale = ["writer:removed", "research:also-removed"]
+    _seed_stale_skill_selection(store, stale)
+
+    preserved = client.put(
+        f"/api/sessions/{SESSION_ID}/skills",
+        json={"selected_skill_ids": [*stale, "pdf"]},
+    )
+
+    assert preserved.status_code == 200
+    assert preserved.json()["selected_skill_ids"] == [*stale, "pdf"]
+
+    rejected = client.put(
+        f"/api/sessions/{SESSION_ID}/skills",
+        json={"selected_skill_ids": [*stale, "research:brand-new-unknown"]},
+    )
+
+    assert rejected.status_code == 404
+    persisted = asyncio.run(store.load(SESSION_ID))
+    assert persisted is not None
+    assert persisted.header.selected_skill_ids == [*stale, "pdf"]
+
+
+def test_delete_stale_skill_from_over_limit_legacy_list_is_allowed(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+) -> None:
+    client, _store = api_client
+    stale = [f"writer:removed-{index}" for index in range(22)]
+    _seed_stale_skill_selection(_store, stale)
+
+    response = client.delete(f"/api/sessions/{SESSION_ID}/skills/writer:removed-0")
+
+    assert response.status_code == 200
+    assert response.json()["selected_skill_ids"] == stale[1:]
+
+
+def test_over_limit_legacy_list_cannot_be_used_to_add_more_skills(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+) -> None:
+    client, store = api_client
+    stale = [f"writer:removed-{index}" for index in range(22)]
+    _seed_stale_skill_selection(store, stale)
+
+    response = client.put(
+        f"/api/sessions/{SESSION_ID}/skills",
+        json={"selected_skill_ids": [*stale, "pdf"]},
+    )
+
+    assert response.status_code == 400
+    assert _error_code(response) == "SKILL_SELECTION_LIMIT"
+
+
+def test_delete_stale_skill_succeeds_while_other_stale_ids_remain(
+    api_client: tuple[TestClient, FakeRedisSessionStore],
+) -> None:
+    client, store = api_client
+    _seed_stale_skill_selection(store, ["writer:removed", "research:also-removed"])
+
+    first = client.delete(f"/api/sessions/{SESSION_ID}/skills/writer:removed")
+
+    assert first.status_code == 200
+    assert first.json()["selected_skill_ids"] == ["research:also-removed"]
+
+    second = client.delete(f"/api/sessions/{SESSION_ID}/skills/research:also-removed")
+
+    assert second.status_code == 200
+    assert second.json()["selected_skill_ids"] == []
 
 
 def test_delete_skill_uses_qualified_identity_and_bare_base_name(

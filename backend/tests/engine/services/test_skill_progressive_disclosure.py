@@ -3,7 +3,7 @@
 覆盖对象:
 * ``skills_section()``：只列项目技能名（专家包技能走 skill_search）
 * ``packages_section()``：包名 + 外层描述 + skills/subagents 计数，不列具体能力
-* ``subagents_section()``：只列核心子代理 + 编排规则（专家包子代理走 subagent_search）
+* ``subagents_section()``：只列核心子代理 + 编排规则（专家包子代理走 search_plugins）
 * ``resolve_skill_reference()`` 单次名称解析契约（无后缀 / 包别名 / 偏好回退）
 * ``build_skill_execution()`` 错误消息路由（无自反文案）
 """
@@ -56,7 +56,7 @@ def _make_prompt_inputs(
         tools=tools
         or [
             ("skill_search", "search for a skill"),
-            ("subagent_search", "search for a subagent"),
+            ("search_plugins", "search for a subagent"),
             ("sub_agent", "delegate"),
         ],
         available_subagents=subagents or [],
@@ -280,7 +280,7 @@ class TestSubagentsSection:
         assert result.startswith("<subagents>")
         assert "`architect`" in result
         assert "docket-watcher" not in result
-        assert "`subagent_search`" in result
+        assert "`search_plugins`" in result
 
     def test_rules_live_in_delegation_section(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import (
@@ -530,6 +530,35 @@ class TestWorkspaceSectionSessionOutbox:
         assert "outbox/" in section
         assert "虚拟路径前缀契约" in section
         assert "PRISMCLAW_OUTBOX_DIR" in section
+
+    def test_workspace_contract_is_grouped_and_patch_arguments_match_tool(self) -> None:
+        from prismclaw.engine.execution.request.system_prompt import workspace_section
+
+        inputs = _make_prompt_inputs()
+        inputs.workspace_path = "/tmp/ws"
+        section = workspace_section(inputs)
+        assert section is not None
+
+        headings = [
+            "### 路径与写入边界",
+            "### PrismDoc 文稿",
+            "### 历史材料查找",
+            "### bash 环境变量",
+        ]
+        positions = [section.index(heading) for heading in headings]
+        assert positions == sorted(positions)
+
+        # document.patch 的真实 schema：外层 docId/baseRevision，逐项 edits。
+        assert "`edits[]`" in section
+        assert "`op`、`nodeId`" in section
+        assert "`markdown`" in section
+        assert "`docId` / `baseRevision`" in section
+        assert "按 nodeId 提交本轮要改的 Markdown 片段" not in section
+
+        # 历史检索的结论与故障必须分开，避免把报错当成“文件不存在”。
+        assert "零匹配" in section
+        assert "检索报错" in section
+        assert "不得说成文件不存在" in section
 
     def test_no_session_id_no_outbox_line(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import workspace_section

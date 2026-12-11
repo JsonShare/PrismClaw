@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     token: str = ""
     """HTTP 传输的共享 token（``CLM_TOKEN``）。留空则不校验鉴权。"""
 
+    upstream_workers: int = 2
+    """独立 stdio 上游进程数。vendor 的慢检索在单 worker 内串行，多实例才能并发。
+
+    每个进程会维护自己的 git/标题缓存并占用较多内存；在 2g 容器上限下默认 2，
+    不要再按 CPU 核数盲目调大。
+    """
+
     @property
     def global_law_path(self) -> Path:
         return Path(self.global_law_root).expanduser().resolve()

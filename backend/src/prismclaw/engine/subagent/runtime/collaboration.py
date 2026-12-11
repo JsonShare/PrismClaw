@@ -1046,7 +1046,7 @@ class SubagentCollaborationService:
 
 
 def build_definition_snapshot(launch: SubagentRunLaunch) -> dict[str, Any]:
-    from prismclaw.engine.subagent.tool_surface import SUBAGENT_TOOL_SURFACE
+    from prismclaw.engine.subagent.tool_surface import resolve_subagent_surface
 
     manifest = launch.manifest.model_dump(
         mode="json",
@@ -1054,7 +1054,8 @@ def build_definition_snapshot(launch: SubagentRunLaunch) -> dict[str, Any]:
         exclude_none=True,
     )
     scope = launch.parent_ctx.session_scope
-    surface = SUBAGENT_TOOL_SURFACE
+    # 与 _settle_tool_surface 同一份裁决：快照里记的就是子代理实际会用的面。
+    surface = resolve_subagent_surface(scope)
     schemas = launch.tool_registry.list_for_llm(sorted(surface.deferred))
     model = launch.manifest.model or getattr(launch.executor, "_default_model", None) or ""
     snapshot = {
@@ -1070,15 +1071,12 @@ def build_definition_snapshot(launch: SubagentRunLaunch) -> dict[str, Any]:
         "overrides": launch.overrides,
     }
     if scope is not None and scope.member:
+        # 只有团队成员的续跑需要这份快照：subagent_control 恢复时固定按成员重建，
+        # 而成员面的唯一来源就是这里。lead 不写——它的会话作用域本身已是 lead 面，
+        # 恢复时保持原样即可，写进来反而会被按成员降级。
         snapshot["expert_team"] = {
-            "team_name": scope.owner if scope.expert_type == "team" else None,
+            "team_name": scope.owner,
             "lead_agent": scope.lead_agent,
-            "tool_surface": {
-                "active": sorted(surface.active),
-                "deferred": sorted(surface.deferred),
-                "member": sorted(surface.member),
-                "restricted": surface.restricted,
-            },
         }
     return _json_safe(snapshot)
 

@@ -169,7 +169,7 @@ export function replaceEmojiIconsInHtml(html: string): string {
 /** iframe 内联 CSS，与外层 .md-emoji 样式对齐 */
 export const MD_EMOJI_IFRAME_CSS = `
 .md-emoji{--md-emoji-color:#59636e;display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;margin-right:.25em;border-radius:.22em;background:color-mix(in srgb,var(--md-emoji-color) 16%,transparent);color:var(--md-emoji-color);vertical-align:-.12em;line-height:1}
-.md-emoji>svg{width:.7em;height:.7em;display:block}
+.md-emoji>svg{width:1em;height:1em;display:block}
 .md-emoji[data-tone="success"]{--md-emoji-color:var(--color-text-success)}
 .md-emoji[data-tone="warning"]{--md-emoji-color:var(--color-text-warning)}
 .md-emoji[data-tone="danger"]{--md-emoji-color:var(--color-text-danger)}

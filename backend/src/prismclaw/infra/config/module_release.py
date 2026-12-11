@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _SKIPPED_DIRS = frozenset({"__pycache__", "node_modules"})
 _SKIPPED_FILES = frozenset({".gitkeep", ".DS_Store", "Thumbs.db"})
+_DOCUMENT_FIELDS = frozenset({"version", "packages", "metadata", "checksum"})
+_PACKAGE_FIELDS = frozenset({"manifest_hash", "shipped"})
 
 
 class ReleaseValidationError(ValueError):
@@ -59,7 +61,6 @@ class PackageRelease:
 class ReleaseDocument:
     version: int
     packages: Mapping[str, PackageRelease]
-    capability_policy: Mapping[str, Any]
     metadata: Mapping[str, Any]
     checksum: str
 
@@ -67,20 +68,24 @@ class ReleaseDocument:
     def from_dict(cls, raw: Mapping[str, Any]) -> ReleaseDocument:
         if not isinstance(raw, Mapping):
             raise ReleaseValidationError("RELEASE_SCHEMA_INVALID", "expected an object")
+        unknown_fields = sorted(set(raw) - _DOCUMENT_FIELDS)
+        if unknown_fields:
+            raise ReleaseValidationError(
+                "RELEASE_SCHEMA_INVALID", f"unsupported document fields: {unknown_fields}"
+            )
         version = raw.get("version")
         if type(version) is not int or version < 0:
             raise ReleaseValidationError(
                 "RELEASE_SCHEMA_INVALID", "version must be a non-negative integer"
             )
         packages = _parse_packages(raw.get("packages"))
-        capability_policy = _json_object(raw.get("capability_policy"), "capability_policy")
         metadata = _json_object(raw.get("metadata"), "metadata")
         checksum = raw.get("checksum")
         if not isinstance(checksum, str) or not _SHA256_RE.fullmatch(checksum):
             raise ReleaseValidationError(
                 "RELEASE_SCHEMA_INVALID", "checksum must be a lowercase SHA-256 hex digest"
             )
-        expected = _content_checksum(packages, capability_policy, metadata)
+        expected = _content_checksum(packages, metadata)
         if checksum != expected:
             raise ReleaseValidationError(
                 "RELEASE_CHECKSUM_MISMATCH", "document content does not match its checksum"
@@ -88,7 +93,6 @@ class ReleaseDocument:
         return cls(
             version=version,
             packages=MappingProxyType(packages),
-            capability_policy=MappingProxyType(capability_policy),
             metadata=MappingProxyType(metadata),
             checksum=checksum,
         )
@@ -103,7 +107,6 @@ class ReleaseDocument:
                 }
                 for package_id, package in sorted(self.packages.items())
             },
-            "capability_policy": _json_copy(self.capability_policy),
             "metadata": _json_copy(self.metadata),
             "checksum": self.checksum,
         }
@@ -113,7 +116,6 @@ def create_release_document(
     *,
     version: int,
     packages: Mapping[str, PackageRelease | Mapping[str, Any]],
-    capability_policy: Mapping[str, Any],
     metadata: Mapping[str, Any],
 ) -> ReleaseDocument:
     raw_packages = {
@@ -129,14 +131,12 @@ def create_release_document(
     }
     checksum = _content_checksum(
         _parse_packages(raw_packages),
-        _json_object(capability_policy, "capability_policy"),
         _json_object(metadata, "metadata"),
     )
     return ReleaseDocument.from_dict(
         {
             "version": version,
             "packages": raw_packages,
-            "capability_policy": capability_policy,
             "metadata": metadata,
             "checksum": checksum,
         }
@@ -245,7 +245,7 @@ return {next_version, encoded}
         try:
             return await self.fetch_version(version)
         except ReleaseValidationError as exc:
-            # 协议升级（如 module_states → capability_policy）后旧文档不再可读。
+            # 协议升级（如移除发布文档中的能力策略）后旧文档不再可读。
             # 不保留旧字段兼容分支：按「未发布」处理，控制面随后会因缺发布文档
             # 保持 not_ready，直到用当前发布工具重新发布一次。
             if exc.code != "RELEASE_SCHEMA_INVALID":
@@ -271,7 +271,6 @@ def build_local_release_document(
     package_roots: Mapping[str, str | Path],
     *,
     package_manifest: Mapping[str, Mapping[str, Any]] | None = None,
-    capability_policy: Mapping[str, Any],
     metadata: Mapping[str, Any],
     version: int = 0,
 ) -> ReleaseDocument:
@@ -300,7 +299,6 @@ def build_local_release_document(
     return create_release_document(
         version=version,
         packages=packages,
-        capability_policy=capability_policy,
         metadata=metadata,
     )
 
@@ -372,6 +370,12 @@ def _parse_packages(raw: object) -> dict[str, PackageRelease]:
             raise ReleaseValidationError(
                 "RELEASE_SCHEMA_INVALID", f"package {package_id} must be an object"
             )
+        unknown_fields = sorted(set(value) - _PACKAGE_FIELDS)
+        if unknown_fields:
+            raise ReleaseValidationError(
+                "RELEASE_SCHEMA_INVALID",
+                f"package {package_id} has unsupported fields: {unknown_fields}",
+            )
         manifest_hash = value.get("manifest_hash")
         shipped = value.get("shipped")
         if not isinstance(manifest_hash, str) or not _SHA256_RE.fullmatch(manifest_hash):
@@ -408,11 +412,10 @@ def _json_copy(raw: object) -> object:
 
 def _content_checksum(
     packages: Mapping[str, PackageRelease],
-    capability_policy: Mapping[str, Any],
     metadata: Mapping[str, Any],
 ) -> str:
     # Redis Lua 原子分配 version；checksum 只覆盖发布 payload，使旧文档可作为
-    # 更高 version 原样重发，同时仍能检测包、模块状态和发布元数据篡改。
+    # 更高 version 原样重发，同时仍能检测包和发布元数据篡改。
     payload = {
         "packages": {
             package_id: {
@@ -421,7 +424,6 @@ def _content_checksum(
             }
             for package_id, package in sorted(packages.items())
         },
-        "capability_policy": capability_policy,
         "metadata": metadata,
     }
     encoded = json.dumps(

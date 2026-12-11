@@ -14,7 +14,6 @@ from prismclaw.engine.experts.manifest.expert_schema import (
 )
 
 if TYPE_CHECKING:
-    from prismclaw.engine.experts.loading.load_result import ExpertPackage
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 
 
@@ -145,11 +144,17 @@ class TeamRegistry:
 
 
 def get_team_registry(context: ToolContext, *, create: bool = False) -> TeamRegistry | None:
+    """取本次 run 的团队注册表。
+
+    注册表按 (root session, root run) 建键；子代理持有的是自己的子会话 id，但在
+    生命周期树里它的 ``parent_session_id`` 仍指向派发它的那个会话，团队归属因此
+    由父会话决定——子代理替父会话查表，不能各查各的键。
+    """
     registry = context.team_registry
     if (
         isinstance(registry, TeamRegistry)
-        and registry.session_id == context.session_id
         and registry.run_id == context.request_id
+        and registry.session_id in (context.session_id, context.parent_session_id)
     ):
         return registry
     if not create:
@@ -166,14 +171,14 @@ def get_team_registry(context: ToolContext, *, create: bool = False) -> TeamRegi
     return registry
 
 
-def load_team_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
-    root = Path(expert.root_path or expert.path)
-    raw = json.loads((root / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
+def load_team_manifest(root: Path) -> ExpertPackageManifest:
+    """读包根的 ``.plugin/plugin.json`` 并校验它是合法的团队包。"""
+    raw = json.loads((Path(root) / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("team expert manifest must be a JSON object")
-    manifest = validate_expert_package(root, raw)
+    manifest = validate_expert_package(Path(root), raw)
     if manifest.expert_type != "team" or manifest.team_info is None:
-        raise ValueError(f"expert package {expert.name!r} is not a team")
+        raise ValueError(f"expert package {manifest.name!r} is not a team")
     return manifest
 
 

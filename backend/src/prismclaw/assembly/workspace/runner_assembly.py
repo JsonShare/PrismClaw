@@ -58,7 +58,6 @@ if TYPE_CHECKING:
     from prismclaw.app.gateway.worker_registry import WorkerRegistry
     from prismclaw.engine.dream.dispatch.dispatch import RedisDreamDispatchQueue
     from prismclaw.engine.mcp.client_manager import MCPClientManager
-    from prismclaw.infra.config.capability_policy import CapabilityCatalog
     from prismclaw.schema.agent.memory import MemoryGatewayProtocol
     from prismclaw.schema.trajectory.trajectory import TrajectoryPersistence
 
@@ -836,7 +835,6 @@ def assemble_runner_deps(
             lifecycle_manager=expert_runtime.expert_lifecycle_manager,
             environment_catalog=expert_runtime.environment_catalog,
             expert_registry=expert_runtime.expert_registry,
-            capability_policy_registry=expert_runtime.capability_policy_registry,
         ),
         persistence=PersistenceBundle(
             run_snapshot_store=run_snapshot_store,
@@ -867,8 +865,6 @@ async def create_agent_runner_deps(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     trajectory_persistence: TrajectoryPersistence | None = None,
     project_root: Path | str | None = None,
-    module_catalog: CapabilityCatalog | None = None,
-    capability_policy_path: Path | str | None = None,
     db_engine: AsyncEngine | None = None,
 ) -> AgentRunnerDeps:
     kernel_runtime = build_kernel_runtime(settings)
@@ -887,8 +883,6 @@ async def create_agent_runner_deps(
         project_root=project_root,
         task_manager=task_manager,
         base_mcp_manager=mcp_manager,
-        module_catalog=module_catalog,
-        capability_policy_path=capability_policy_path,
     )
     from prismclaw.engine.dream.runtime_client import NullDreamBoundary
 

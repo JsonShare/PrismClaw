@@ -199,16 +199,10 @@ class ModuleRuntimeCoordinator:
 
     async def _apply_document(self, document: ReleaseDocument) -> None:
         lifecycle = self._deps.expert.lifecycle_manager
-        registry = self._deps.expert.capability_policy_registry
-        if not isinstance(lifecycle, ExpertLifecycleManager) or registry is None:
+        if not isinstance(lifecycle, ExpertLifecycleManager):
             raise RuntimeError("module runtime candidate dependencies are not configured")
         runtime_candidate = await lifecycle.build_candidate()
         bundle = runtime_candidate.bundle
-        state_candidate = registry.build_candidate(
-            document.capability_policy,
-            version=document.version,
-            catalog=bundle.expert_registry,
-        )
         old_mcp = self._deps.expert.runtime_mcp_manager
 
         # 无 await 交换段：所有可能失败的候选构建和校验均已在此之前完成。
@@ -222,7 +216,6 @@ class ModuleRuntimeCoordinator:
             workspace_path=lifecycle.workspace_default_path,
             capability_layout=lifecycle.capability_layout,
         )
-        registry.commit(state_candidate)
         self._applied_version = document.version
 
         from prismclaw.assembly.experts.reload_service import (

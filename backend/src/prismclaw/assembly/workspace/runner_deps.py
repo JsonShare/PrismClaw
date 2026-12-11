@@ -6,6 +6,7 @@ from pathlib import Path
 from prismclaw.assembly.experts.expert_lifecycle import ExpertLifecycleManager
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps, ExpertBundle
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.infra.paths import build_project_capability_layout
 from prismclaw.infra.settings import Settings
 
@@ -73,6 +74,8 @@ async def build_workspace_scoped_runner_deps(
         capability_layout=capability_layout,
     )
     expert_runtime = await expert_lifecycle_manager.get_bundle()
+    if expert_runtime.expert_registry is None:
+        raise RuntimeError("workspace expert bundle has no expert registry")
     registry = getattr(base_deps, "tools", None)
     if not isinstance(registry, ToolRegistry):
         raise TypeError("AgentRunnerDeps.tools must be ToolRegistry for workspace scoping")
@@ -84,9 +87,10 @@ async def build_workspace_scoped_runner_deps(
             extension_manager=expert_runtime.extension_manager,
             lifecycle_manager=expert_lifecycle_manager,
             runtime_mcp_manager=base_deps.expert.runtime_mcp_manager,
-            environment_catalog=base_deps.expert.environment_catalog,
-            expert_registry=base_deps.expert.expert_registry,
-            capability_policy_registry=base_deps.expert.capability_policy_registry,
+            environment_catalog=EnvironmentCatalog(
+                expert_registry=expert_runtime.expert_registry
+            ),
+            expert_registry=expert_runtime.expert_registry,
         ),
     )
     refresh_runner_capabilities(

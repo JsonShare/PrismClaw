@@ -428,21 +428,6 @@ async def _append(
         await publish_trajectory_node(tree, entry)
 
 
-async def _append_without_ingest(
-    deps: AgentRunnerDeps,
-    tree: SessionTree,
-    entry: MessageEntry | CustomEntry,
-) -> None:
-    """落库 + 入树 + 轨迹留痕，但不写短期记忆（门控轮不调 LLM）。"""
-    if isinstance(entry, MessageEntry):
-        events = _message_entry_events(tree, entry)
-    else:
-        events = [_event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)]
-    await _commit_entry(deps, tree, entry, events)
-    if isinstance(entry, MessageEntry):
-        await publish_trajectory_node(tree, entry)
-
-
 async def _replace_entry(
     deps: AgentRunnerDeps,
     tree: SessionTree,

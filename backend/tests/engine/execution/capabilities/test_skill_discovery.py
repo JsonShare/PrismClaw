@@ -10,7 +10,6 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
 from prismclaw.engine.execution.capabilities.view import derive_skill_view
 from prismclaw.engine.execution.skills.scope_activation import resolve_in_scope
 from prismclaw.engine.experts.scope import Scope
-from prismclaw.infra.config.capability_policy import CapabilityPolicySnapshot
 from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -41,7 +40,6 @@ def test_search_and_fallback_use_only_supplied_surface() -> None:
     view = derive_skill_view(
         scope,
         catalog.list_skill_entries(),
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 
@@ -71,7 +69,6 @@ def test_search_equals_activatable() -> None:
     view = derive_skill_view(
         scope,
         catalog.list_skill_entries(),
-        policy=CapabilityPolicySnapshot(version=1, states={}),
     )
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 

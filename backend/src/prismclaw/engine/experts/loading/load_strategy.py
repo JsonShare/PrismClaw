@@ -37,7 +37,6 @@ class LoadStrategy(ABC):
         expert_id: ExpertID,
         install_path: Path,
         *,
-        enabled: bool = True,
         data_base_dir: Path | None = None,
     ) -> tuple[ExpertPackage | None, list[PackageError]]:
         """加载专家包，返回 (ExpertPackage | None, errors)。"""
@@ -67,7 +66,6 @@ class DeclarativeLoadStrategy(LoadStrategy):
         expert_id: ExpertID,
         install_path: Path,
         *,
-        enabled: bool = True,
         data_base_dir: Path | None = None,
     ) -> tuple[ExpertPackage | None, list[PackageError]]:
         effective_data_base_dir = (
@@ -76,7 +74,6 @@ class DeclarativeLoadStrategy(LoadStrategy):
         return await _load_declarative_expert(
             expert_id,
             install_path,
-            enabled=enabled,
             agent_loader=self._agent_loader,
             data_base_dir=effective_data_base_dir,
             dialect="declarative",

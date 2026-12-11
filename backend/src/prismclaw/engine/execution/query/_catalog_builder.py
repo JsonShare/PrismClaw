@@ -50,6 +50,28 @@ def _subagent_catalog_state(catalog: RuntimeCatalog | None) -> int:
     return len(catalog.list_agent_entries())
 
 
+def _build_expert_discovery(
+    *,
+    capability_catalog: RuntimeCatalog | None,
+    view: SkillView,
+    tool_summaries: Sequence[tuple[str, str]],
+) -> str:
+    """专家发现入口的常驻描述。
+
+    只从已解析的 skill manifest frontmatter 取 name + description；流程 A 的
+    工具面不含 `search_plugins`，此处自然返回空串，段不输出。技能未落地时
+    同样为空——新增技能会改变 skill_catalog_fingerprint，使 shell 缓存重建。
+    """
+    if "search_plugins" not in {name for name, _desc in tool_summaries}:
+        return ""
+    if capability_catalog is None:
+        return ""
+    entry = view.surface.by_name.get("recommend-experts")
+    if entry is None or not entry.description:
+        return ""
+    return f"`recommend-experts`：{entry.description}"
+
+
 def _build_available_skills_catalog(
     *,
     capability_catalog: RuntimeCatalog | None,
@@ -62,7 +84,7 @@ def _build_available_skills_catalog(
     - 项目技能：逐个列名。用户主动安装、数量有界，全量保留。
     - 专家包：只聚合包名 / 外层描述 / 技能计数；子专家包与具体技能不进入
       prompt，由 ``skill_search`` 检索、``activate_skill`` 按名激活。
-    - 部署禁用技能与作用域外技能已在派生 ``view.surface`` 时排除，此处不再重复过滤。
+    - 未加载技能与作用域外技能已在派生 ``view.surface`` 时排除，此处不再重复过滤。
 
     Returns ``(project_skill_names, marketplace_summaries)``。
     """
@@ -112,7 +134,7 @@ def _build_available_subagents_catalog(
     """子代理目录（全量，不截断）。
 
     单一数据源：``RuntimeCatalog.list_agent_entries()``，与派发时
-    校验使用同一注册表。专家包子代理保留在目录里供 ``subagent_search`` 检索
+    校验使用同一注册表。专家包子代理保留在目录里供 ``search_plugins`` 检索
     与 ``<packages>`` 计数，但名称不进入固定 prompt。
     """
     if capability_catalog is None:

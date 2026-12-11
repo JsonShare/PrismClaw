@@ -9,7 +9,7 @@
 port: 9002
 health_path: /health
 profile: mcp
-image: prismclaw/mcp-web-search:1.0.0.0
+image: "prismclaw/mcp-web-search:${PRISMCLAW_TAG:?未设置，请用 make docker-build 或 deploy/scripts 下的构建脚本}"
 
 env:
   WSM_TOKEN: ${WEB_SEARCH_MCP_TOKEN:?set WEB_SEARCH_MCP_TOKEN in deploy/.env}

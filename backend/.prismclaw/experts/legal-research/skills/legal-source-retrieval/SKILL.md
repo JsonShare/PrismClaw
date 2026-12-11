@@ -20,10 +20,10 @@ description: 执行真实法规、司法解释、监管材料和类案检索，�
 
 当前部署若提供 `china-law-mcp`，优先使用以下真实路径，不要声称它覆盖裁判文书或全部地方规则：
 
-1. 已知法律名称与条号：调用 `find_provision`，`query` 使用类似 `中华人民共和国民法典 第六百六十七条`，取得 `china/national/acts/...` 路径；若返回歧义，先解决法律名称或版本，不得猜测路径。
-2. 调用 `read_law` 读取该路径正文；需要历史版本时显式传 `date`，并记录返回的变更/效力信息。只拿到 `find_provision` 的路径或标题不等于已核验条文内容。
-3. 只知道关键词时用 `search_law`，限定 `jurisdiction: china`；搜索命中只是线索，仍需 `read_law` 读取原文。
-4. 批量核对引用时可用 `resolve_citation`（若当前服务版本提供），再对 resolved 的路径调用 `read_law`。`resolved` 只说明定位成功，不自动证明现行有效或支持本案命题。
+1. 已知法律名称与条号：**优先调用 `resolve_citation`**，单条用 `citation`、多条用 `citations` 数组（例如 `《中华人民共和国劳动合同法》第四十条`），取得 `china/national/acts/...` 路径；若返回 `ambiguous_act` / `ambiguous_article`，先解决法律名称或版本，不得猜测路径。旧版服务没有该工具时，才用 `find_provision` 作为降级。
+2. 调用 `read_law` 读取该路径正文；需要历史版本时显式传 `date`，并记录返回的变更/效力信息。只拿到定位工具的路径或标题不等于已核验条文内容。
+3. 只知道关键词时用 `search_law`，限定 `jurisdiction: china`；需要按标题/文件名定位时用 `find_provision`。搜索命中只是线索，仍需 `read_law` 读取原文。不要把“法律名 + 多个条号 + 关键词”混成一次 `find_provision`：条号交给 `resolve_citation`，关键词另走 `search_law`。
+4. `resolve_citation` 返回 `resolved` 只说明定位成功，不自动证明现行有效或支持本案命题；必须对 resolved 的路径调用 `read_law`。
 
 来源记录的 `tool` 写实际调用的工具名，`locator` 写返回的 `path` 与条款定位，`content` 摘录本次 `read_law` 实际返回的正文。必须保留 `read_law` 返回的语料截止日、最后官方核对日和 stale 提示；例如记录只到 2026-11-01、最后核对为 2026-10-28 时，只能写“库内版本显示生效，截至最后核对日”，不得写成“已核验今日现行有效”。工具提示可用 `list_jurisdictions` 等能力枚举其他语料、或明确本次只搜索部分语料时，先调用相应目录能力核查是否有所需材料及其访问路径，再判断覆盖范围；只搜索 `china/national/acts` 或关键词零命中，不足以断言整个服务没有裁判文书。确实未配置或核查后仍未取得裁判文书时，必须明确“未取得类案原文”及已核查范围，不得用搜索摘要或记忆虚构案号与裁判要旨。
 
