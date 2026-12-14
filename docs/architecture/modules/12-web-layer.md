@@ -557,9 +557,29 @@ PrismDoc 屏幕 tokens 与 Word 打印主题共用唯一事实源 `scripts/compi
 
 PrismDoc 导出不经过 Markdown 中转：`export/model.py` 将 JSONContent 解析为最小内容 IR，`export/compile.py` 直接生成段落、run、hyperlink、原生 numbering、checkbox SDT 和表格命令，`export/office.py` 按固定 200 条/批调用 OfficeCLI 并负责失败关闭与临时目录清理。保存后先执行 `officecli validate`，再由 `export/verify.py` 直接读取 `word/document.xml`、编号和超链接关系，逐块核对文本、Tab/段内换行及其位置、链接文本区间与 URL/锚点、关键行内格式（粗体/斜体/删除线/下划线/代码底纹/高亮，含链接内层 run 格式）、段落对齐、未知段落样式、表格结构、列表 start/level/实例唯一性和复选框状态；不一致即导出失败，不返回部分文件。有序列表使用原生连续编号，只消费 `start` 与层级，不把编辑器展示用的 `item.number` 当作另一套编号事实源。已软删文稿与不存在文稿一样不可导出。
 
-表格单元格使用独立的紧凑段落格式，不套用正文首行缩进与 1.5 倍行距；只有显式 `tableHeader` 所在行设置重复标题。H4–H6、列表/引用中的代码块与引用段落、列表嵌套均保留；列表/引用中的表格或 HR、单元格内列表等复杂嵌套不做近似几何转换，明确返回 `EXPORT_UNSUPPORTED_CONTENT`。有序/无序/任务列表保留真实结构，任务复选框不是 `[ ]` 文本。图片因当前内容模型只有 `src/alt`、导出链不读取二进制，块级或行内图片均保留 `[图片：alt]` 可见占位并返回 `image`；`colspan/rowspan/colwidth` 无法保真几何结构，但单元格文字和段落保留，返回 `table_layout`。其余已支持格式不再误报降级，未知节点/mark、参差表格和超过 63 列等无法保持内容/结构的情况返回 `EXPORT_UNSUPPORTED_CONTENT`。手动导出通过 `X-PrismDoc-Export-Degraded` 暴露降级代码，前端在导出状态行显示；自动导出记录相同代码。
+表格单元格使用独立的紧凑段落格式，不套用正文首行缩进与 1.5 倍行距；表头单元格的全部段落显式加粗，含表头单元格的行设置重复标题。H4–H6、列表/引用中的代码块与引用段落、列表嵌套均保留；列表/引用中的表格或 HR、单元格内列表或嵌套表等复杂结构不做近似转换，明确返回 `EXPORT_UNSUPPORTED_CONTENT`。有序/无序/任务列表保留真实结构，任务复选框不是 `[ ]` 文本。
 
-**边界**：Agent 经 bash/officecli、领域脚本等自由生成的 Word 属于另一条链路，不由 PrismDoc 导出模块扫描或改写，也不经过 chat/run 生命周期的隐式后处理。两者可以采用相近的版式参数，但实现与发布节奏独立，禁止技能反向 import `prismclaw.engine.document.export`。
+表格几何只有一套事实：首行逻辑跨度推导网格列数，普通表的 `Table.widths` 按列保存首选 CSS 像素宽度，IR 中的 `0` 表示该列未提供宽度，讨论表可使用空宽度；解析时把 ProseMirror 省略的纵向合并补成物理 `w:tc`，`rowspan=None` 表示 vMerge continuation，正数表示 restart，`colspan` 写 gridSpan。原始单元格宽度按跨度和出现行归一化；只要存在显式宽度，部分缺失列就按 A4 可打印宽度的剩余空间分配，完全未指定时不强行写网格/单元格宽度，而由 OfficeCLI 布局。ProseMirror 显式列宽必须为正数；负值、零、非有限值，以及重叠、越界、纵并超出表格、超宽或超过 63 列均失败关闭，不生成伪成功文件。回读时 `gridSpan` 一旦存在就必须带 ASCII 正整数 `w:val`，不能把缺失/空值默认为 1；`vMerge` 的裸元素表示 continuation，但显式空 `w:val` 在 restart/continuation 位置都无效。`Table.layout` 仅保留讨论表专用布局，不与普通 PrismDoc 表格混用。
+
+图片因导出链不读取二进制，块级、行内及单元格内图片均保留 `[图片：alt]` 可见占位并返回 `image`；这是当前唯一的常规内容降级码。其余已支持格式不再误报降级，未知节点/mark 和无法保持网格/内容的结构返回 `EXPORT_UNSUPPORTED_CONTENT`。手动导出通过 `X-PrismDoc-Export-Degraded` 暴露降级代码，前端在导出状态行显示；自动导出记录相同降级代码。自动导出本身失败时不删除 `.pdoc`，除服务端日志外，还通过现有 `output_files` 消息元数据持久化 `{code: auto_export_failed, format}` 警告；读取导出格式声明失败时只记录日志，不猜测 docx/pdf 格式。同一消息重复收尾时追加新的 `output_files` CustomEntry，GET messages/sync 按最大 `seq` 选择完整快照，不复用旧 entry 改写 parent 链；output 始终按 `data.message_id` 归属，不以 CustomEntry 的 parent 或当前 leaf 分支过滤——旧树 parent repair 可能重挂 parent，而目标消息仍由 `tree.order` 展示；若存在相同 seq 的旧/异常记录，只在同一 `message_id` 的最高 seq 候选内部沿 parent 链排除有候选后代的祖先，后继完整替换祖先；互不可比的末端才做顺序无关的文件/警告合并，不依赖 `entries` 字典顺序或 entry id，也不按当前 leaf 分支过滤；实时 outbox 帧与历史回放均携带该字段，消息交付区提示用户在文稿面板手动导出，不向客户端返回异常正文或服务器路径。历史响应仅在有效快照存在时返回 `output_files/export_warnings`，其中显式空数组是该字段的权威空值（例如只有警告的快照可令 `output_files=[]`），字段缺省表示没有快照；规范化后双空的记录不符合唯一写入点的持久化契约，投影直接忽略，不作为删除消息或撤销旧快照的墓碑；前端据此更新，不把缺省误当成清空旁路状态。只有最新有效快照含文件或有效导出警告、正文为空的助手消息才在后端投影和前端历史水合中保留；损坏或非字符串警告字段被丢弃，不会使整个消息列表失败。
+
+聊天回答导出与 PrismDoc 的服务端 Word/PDF 导出是两条独立链路。`MessageBubble` 的 Word `.doc` 与打印 HTML 共用同一份消毒后的正文/图片/文件卡内容；PDF 不再使用 jsPDF/html2canvas 整图裁剪，而是创建隔离的隐藏 iframe，调用浏览器原生打印，由用户在系统对话框选择打印机或“另存为 PDF”。打印样式允许代码块、长文和表格按语义跨页并重复表头，超高图片限制在 245mm 内；原生打印保留文本层。导出有防重入、失败提示及 afterprint/重入/卸载清理；若浏览器未发 afterprint，当前 iframe 在 30 分钟后兜底回收，重入和卸载会取消对应定时器且不会误删新实例。该行为只在 Chromium 定向样本验证，不等于系统打印对话框、Firefox/Safari 或桌面 PDF 查看器已完成人工验收；Word/WPS 打开效果也未签核。
+
+快速回归在 `backend/` 下执行：
+
+```bash
+conda run -n pyclaw python -m pytest tests/engine/document tests/app/web/test_prismdoc_export.py -q -m 'not render'
+```
+
+讨论单的真实 OfficeCLI 生成、结构回读与六候选 IR 往返另在 `backend/` 下运行；该套件要求 `officecli` 在 `PATH` 上，缺失时显式失败，不得 skip：
+
+```bash
+conda run -n pyclaw python -m pytest tests/engine/toolkit/test_discussion_sheet.py -q
+```
+
+GitHub Actions 的 `backend-prismdoc-export` job 在安装同一 OfficeCLI 后，将该文件与 PrismDoc 结构/导出测试一起执行。`backend-package` job 显式执行 `tests/test_agent_docx_style.py`、`tests/test_conversation_sync.py`、`tests/test_output_files_metadata.py` 与 `tests/test_reference_sources.py`，覆盖新 DOCX 排版/保护排除/原子写回、交付快照的 seq/增量水位、警告持久化、空正文保留及自动导出/排版异常后的 Done/outbox 收尾；前端统一 Node 步骤执行 `export-warnings`、`chat-store-delivery` 和 `delivery-terminal`，覆盖实时/历史字段层级与 settled 合并。上述结构命令不执行真实 LibreOffice 渲染；`-m render` 的测试必须在安装 OfficeCLI 与 LibreOffice 的环境单独运行，依赖缺失或转换失败不得记为 skip/pass。前端在 `frontend/` 下分别运行 `npm run test:prismdoc-screen`、`npm run test:prismdoc-interaction`、`npm run test:message-pdf`；前两者使用真实 Chromium/Tiptap，后者经真实消息菜单生成打印文档并用 PDF 文本/图像操作核对代码、表格、长文、混合 Markdown、图片和 Word 下载。三者不替代 Word、WPS、系统打印对话框或完整打印分页的人工验收。GitHub Actions 的普通导出 job 执行结构测试，独立 render job 执行渲染测试，前端 job 执行屏幕、交互和聊天打印回归；CI 实际运行结果仍以对应提交的 Actions 记录为准。
+
+**Agent 自由生成 Word 的排版边界**：Agent 经 bash/officecli、通用 Python 脚本等在会话 `outbox/` 中**本轮新建**的 `.docx`，会在聊天产物收尾、output metadata/OUTBOX 推送前调用 `agent_docx_style`，复用 PrismDoc 的 `PrintTheme` 统一中西文字体、字号、1.5 倍行距、正文缩进、标题、列表、表格边框/表头和 A4 页面；该步骤不是 PrismDoc IR 导出，不把自由 Word 转成 PrismDoc，也不改变其内容、编号、合并单元格、链接、图片和字符强调格式。旧 outbox 路径（包括本轮修改的旧文件）、符号链接/指向旧文件的硬链接、inbox 原件的字节副本、`submit_discussion_sheet` 等业务工具在成功结果 `runtime_control.evidence_files` 中声明的已验收 Word，以及含修订（含 `*Change`）、批注、数字签名、打开/写保护的文件均跳过；超大小/结构上限或损坏文件安全失败。排版采用整包非格式内容指纹校验、同目录临时文件和原子替换，失败保留原文件、不阻断 `chat.done`，并产生固定 `docx_style_failed` 警告（不携带路径或异常详情），经既有 output metadata、GET `/messages`、`/sync`、实时 OUTBOX 与前端水合链路展示。路径授权以本轮 workspace 为可信根，在 run 启动时固定根目录 identity；若该身份无法取得则本轮不授权排版并产生固定失败警告。逐级拒绝 `sessions`、会话目录、`outbox` 及其子目录中的符号链接，并在选择及写回前核对根、祖先与直接父目录 identity；最终 OUTBOX/metadata 文件列表也只接受固定 workspace/session/outbox identity 下的词法 outbox 后代，根或 outbox 被替换时不再把新根中的同名文件声明为本轮交付；这能阻止确定性的会话/ outbox 链接越界、目录替换及外部文件进入交付列表，但不等同于 `openat/renameat` 对所有精确并发竞态的绝对封闭。output metadata 持久化失败不会阻止 `chat.done`，进程内允许收尾重试并有最多三次短延迟后台补偿；连续存储故障、进程崩溃或重启后的持久对账恢复不在该机制的强保证范围内。该自动排版不覆盖 XLSX/PPTX/PDF/HTML，也不重排用户上传原件或合同审查件；真实 Word/WPS/LibreOffice 视觉与分页验收仍需单独执行。技能不得反向 import `prismclaw.engine.document.export` 的 IR/命令生成实现。
 
 ### 应用启动编排流
 

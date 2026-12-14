@@ -1,4 +1,5 @@
-/* PrismDoc 页面视图与阅读模式。数值统一来自 prismdoc-tokens.generated.css。 */
+/* PrismDoc 页面视图与阅读模式。基础版式 token 来自 prismdoc-tokens.generated.css；
+   暗色语义色与表格/代码的屏幕显式映射只在本文件覆盖，不改 DOCX 打印主题。 */
 .prismdoc-editor-host {
   height: 100%;
   overflow-y: auto;
@@ -21,6 +22,36 @@
   line-height: var(--pdoc-line-height);
   color: var(--pdoc-ink);
   -webkit-font-smoothing: antialiased;
+
+  /* 屏幕显式映射：OOXML 普通表格单元格与 CodeBlock 均为 10.5pt。
+     CSS px 按 96dpi 换算：10.5 * 96 / 72 = 14px。
+     行内 code run 不单独设字号，跟随所在段落。 */
+  --pdoc-table-font-size: 14px;
+  --pdoc-code-font-size: 14px;
+  --pdoc-muted-ink: var(--c-text-secondary);
+  --pdoc-link-ink: var(--c-accent, #185FA5);
+  --pdoc-code-ink: var(--pdoc-ink);
+  --pdoc-code-fill: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  --pdoc-quote-fill: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  --pdoc-quote-border: var(--c-accent, var(--c-border));
+  --pdoc-list-level-gap: 18.6667px;
+}
+
+/* 暗色只覆盖 PrismDoc 的语义 token。document-style.json 的 dark.text 仍是
+   打印/导出事实源，不能为了屏幕可读性去改 DOCX dark print theme。 */
+[data-theme='dark'] .prismdoc-editor {
+  --pdoc-ink: #E9EDF4;
+  --pdoc-heading-ink: #A9C7F5;
+  --pdoc-muted-ink: #ADB1B9;
+  --pdoc-link-ink: #8AB4F8;
+  --pdoc-code-ink: #E9EDF4;
+  --pdoc-code-fill: #1B1E24;
+  --pdoc-quote-fill: #161B22;
+  --pdoc-quote-border: #5B9BFF;
+  --pdoc-table-border-color: #66738A;
+  --pdoc-table-header-fill: #1B1E24;
+  --pdoc-table-row-fill: #0D1117;
+  --pdoc-table-alt-fill: #161B22;
 }
 
 .prismdoc-editor > * { margin: 0; }
@@ -36,17 +67,25 @@
 }
 
 .prismdoc-editor > h2,
-.prismdoc-editor > h3 {
+.prismdoc-editor > h3,
+.prismdoc-editor > h4,
+.prismdoc-editor > h5,
+.prismdoc-editor > h6 {
   margin: var(--pdoc-heading-before) 0 var(--pdoc-heading-after);
   font-family: var(--pdoc-font-heading);
   font-weight: var(--pdoc-heading-font-weight);
   text-align: justify;
   text-indent: var(--pdoc-first-line-indent);
   color: var(--pdoc-heading-ink);
+  /* OOXML Heading2-6 都有 keepNext；屏幕仅在分页媒体中表达同页倾向。 */
+  break-after: avoid-page;
 }
 
 .prismdoc-editor > h2 { font-size: var(--pdoc-h2-size); }
-.prismdoc-editor > h3 { font-size: var(--pdoc-h3-size); }
+.prismdoc-editor > h3,
+.prismdoc-editor > h4,
+.prismdoc-editor > h5,
+.prismdoc-editor > h6 { font-size: var(--pdoc-h3-size); }
 
 .prismdoc-editor > p {
   margin: 0 0 var(--pdoc-para-gap);
@@ -54,25 +93,52 @@
   text-align: justify;
 }
 
+.prismdoc-editor ul,
+.prismdoc-editor ol { margin: 0; }
 .prismdoc-editor > ul,
 .prismdoc-editor > ol { margin: 0 0 var(--pdoc-para-gap); }
 
-.prismdoc-editor > ul { padding-left: var(--pdoc-list-indent); }
-.prismdoc-editor ul { list-style: disc; }
-
-.prismdoc-editor > ol {
+/* 所有嵌套层级都重置原生标记；中文序号由 ChineseOrderedListExtension 的
+   data-cn-number Decoration 提供，start / number 属性仍由 Tiptap 管理。 */
+.prismdoc-editor ol {
   padding: 0;
   list-style: none;
 }
 
-.prismdoc-editor > ol > li {
-  display: block;
-  margin: 0;
-  text-indent: var(--pdoc-first-line-indent);
+.prismdoc-editor ul {
+  padding-left: var(--pdoc-list-indent);
+  list-style: disc;
 }
 
-.prismdoc-editor > ol > li::before { content: attr(data-cn-number) "、"; }
-.prismdoc-editor > ol > li > p { display: inline; margin: 0; text-indent: 0; }
+.prismdoc-editor ol > li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: .35em;
+  margin: 0;
+  text-indent: 0;
+}
+
+.prismdoc-editor ol > li::before {
+  content: attr(data-cn-number) "、";
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 2em;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* li 的直接内容都进入正文列；首段不再与 ::before 混在同一个 inline 行内。
+   后续段落、子列表因此自然另起一块，并共享同一内容左缘。 */
+.prismdoc-editor ol > li > * { grid-column: 2; min-width: 0; }
+.prismdoc-editor ol > li > p { margin: 0; text-indent: 0; }
+.prismdoc-editor ol > li > p + p { margin-top: .35em; }
+.prismdoc-editor ol ol,
+.prismdoc-editor ol ul,
+.prismdoc-editor ul ol,
+.prismdoc-editor ul ul { margin-top: .25em; }
+
+/* 有序列表的每个嵌套层级额外缩进；无序子列表保留自身 marker 和缩进。 */
+.prismdoc-editor ol ol { padding-left: var(--pdoc-list-level-gap); }
 .prismdoc-editor li > p { margin: 0; }
 .prismdoc-editor ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 .prismdoc-editor li[data-type="taskItem"] { display: flex; align-items: flex-start; gap: 8px; }
@@ -82,9 +148,9 @@
 .prismdoc-editor blockquote {
   margin: var(--pdoc-para-gap) 0;
   padding: 8px 14px;
-  border-left: 3px solid var(--c-accent, var(--c-border));
-  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
-  color: var(--c-text-secondary);
+  border-left: 3px solid var(--pdoc-quote-border);
+  background: var(--pdoc-quote-fill);
+  color: var(--pdoc-muted-ink);
 }
 
 .prismdoc-editor blockquote p { margin: 0; }
@@ -94,27 +160,32 @@
   padding: 10px 12px;
   border-radius: 6px;
   overflow-x: auto;
-  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  background: var(--pdoc-code-fill);
+  color: var(--pdoc-code-ink);
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--pdoc-code-font-size);
+  line-height: 1.5;
 }
 
 .prismdoc-editor code {
   padding: 1px 4px;
   border-radius: 3px;
-  background: var(--c-bg-subtle, rgba(24, 95, 165, .06));
+  background: var(--pdoc-code-fill);
+  color: var(--pdoc-code-ink);
   font-family: ui-monospace, monospace;
-  font-size: .92em;
+  font-size: inherit;
 }
 
-.prismdoc-editor pre code { padding: 0; background: none; }
-.prismdoc-editor a { color: var(--c-accent, #185FA5); text-decoration: underline; text-underline-offset: 2px; }
+.prismdoc-editor pre code { padding: 0; background: none; font-size: inherit; }
+.prismdoc-editor a { color: var(--pdoc-link-ink); text-decoration: underline; text-underline-offset: 2px; }
 
 .prismdoc-editor table {
   width: 100%;
   margin: var(--pdoc-para-gap) 0;
   border-collapse: collapse;
-  font-size: inherit;
+  font-size: var(--pdoc-table-font-size);
+  line-height: 1.5;
+  color: var(--pdoc-ink);
 }
 
 .prismdoc-editor th,
@@ -153,7 +224,10 @@
 }
 
 .prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h2,
-.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h3 { text-indent: 0; }
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h3,
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h4,
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h5,
+.prismdoc-editor-host.-pdoc-reading .prismdoc-editor > h6 { text-indent: 0; }
 
 .prismdoc-editor-host.-pdoc-reading .prismdoc-editor > p {
   text-indent: 0;

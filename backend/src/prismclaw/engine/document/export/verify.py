@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 
 from .model import (
     Break,
+    Cell,
     ExportDocument,
     HorizontalRule,
     ListBlock,
@@ -60,6 +61,13 @@ def _attr(element: ET.Element, prefix: str, name: str) -> str | None:
     return element.get(_qn(prefix, name))
 
 
+def _positive_decimal(element: ET.Element, prefix: str, name: str, context: str) -> int:
+    raw = _attr(element, prefix, name)
+    if raw is None or not raw.isascii() or not raw.isdigit() or int(raw) < 1:
+        raise VerificationError(f"{context}: w:{name} must be a positive integer, got {raw!r}")
+    return int(raw)
+
+
 def _child(element: ET.Element, path: str) -> ET.Element | None:
     return element.find(path, NS)
 
@@ -86,12 +94,17 @@ def _read_numbering(xml: bytes) -> Numbering:
     for abstract in root.findall("w:abstractNum", NS):
         abstract_id = int(_attr(abstract, "w", "abstractNumId") or "-1")
         levels: dict[int, tuple[str, int, str]] = {}
-        for level in abstract.findall("w:lvl", NS):
-            ilvl = int(_attr(level, "w", "ilvl") or "0")
-            fmt = _attr(_required_child(level, "w:numFmt", f"abstract {abstract_id}"), "w", "val")
-            start_node = _child(level, "w:start")
+        for level_node in abstract.findall("w:lvl", NS):
+            ilvl = int(_attr(level_node, "w", "ilvl") or "0")
+            fmt_node = _required_child(
+                level_node, "w:numFmt", f"abstract {abstract_id}",
+            )
+            fmt = _attr(fmt_node, "w", "val")
+            start_node = _child(level_node, "w:start")
             start = int(_attr(start_node, "w", "val") or "1") if start_node is not None else 1
-            text_node = _required_child(level, "w:lvlText", f"abstract {abstract_id} level {ilvl}")
+            text_node = _required_child(
+                level_node, "w:lvlText", f"abstract {abstract_id} level {ilvl}",
+            )
             text = _attr(text_node, "w", "val") or ""
             levels[ilvl] = (fmt or "", start, text)
         abstracts[abstract_id] = levels
@@ -108,11 +121,11 @@ def _read_numbering(xml: bytes) -> Numbering:
         starts[num_id] = {level: start for level, (_, start, _) in levels.items()}
         texts[num_id] = {level: text for level, (_, _, text) in levels.items()}
         for override in num.findall("w:lvlOverride", NS):
-            level = int(_attr(override, "w", "ilvl") or "0")
+            override_level = int(_attr(override, "w", "ilvl") or "0")
             start_node = _child(override, "w:startOverride")
             if start_node is not None:
-                starts[num_id][level] = int(
-                    _attr(start_node, "w", "val") or str(starts[num_id].get(level, 1))
+                starts[num_id][override_level] = int(
+                    _attr(start_node, "w", "val") or str(starts[num_id].get(override_level, 1))
                 )
     return Numbering(formats, starts, texts)
 
@@ -405,8 +418,14 @@ def _verify_paragraph(
     context: str,
     *,
     leading_spacer: bool = False,
+    force_bold: bool = False,
 ) -> None:
     expected_values = _expected_paragraph(expected)
+    if force_bold:
+        expected_values["formats"] = [
+            (text, (True, *formats[1:]))
+            for text, formats in expected_values["formats"]
+        ]
     actual_links = _normalize_links(actual["links"])
     expected_links = _normalize_links(expected_values["links"])
     actual_formats = _normalize_formats(actual["formats"])
@@ -537,12 +556,97 @@ def _verify_list(
     return cursor
 
 
+def _expected_grid_twips(table: Table) -> tuple[int, ...] | None:
+    if table.layout == "discussion_candidates":
+        return (1440, 2700, 2700, 2160)
+    if not any(table.widths):
+        return None
+    requested = [round(width * 15) if width else 0 for width in table.widths]
+    missing = sum(width == 0 for width in requested)
+    if missing:
+        share, remainder = divmod(9026 - sum(requested), missing)
+        iterator = iter(range(missing))
+        requested = [
+            width or share + (1 if next(iterator) < remainder else 0)
+            for width in requested
+        ]
+    return tuple(requested)
+
+
+def _verify_table_geometry(
+    table: ET.Element, expected: Table, path: str,
+) -> tuple[int, ...] | None:
+    grid = _child(table, "w:tblGrid")
+    if grid is None:
+        raise VerificationError(f"{path}: missing w:tblGrid")
+    columns = grid.findall("w:gridCol", NS)
+    if len(columns) != expected.column_count:
+        raise VerificationError(
+            f"{path}/tblGrid: expected {expected.column_count} columns, got {len(columns)}"
+        )
+    widths = _expected_grid_twips(expected)
+    if widths is not None:
+        actual = [_attr(column, "w", "w") for column in columns]
+        wanted = [str(width) for width in widths]
+        if actual != wanted:
+            raise VerificationError(
+                f"{path}/tblGrid: expected widths {wanted}, got {actual}"
+            )
+    return widths
+
+
+def _verify_cell_geometry(
+    cell: ET.Element, expected: Cell, path: str, widths: tuple[int, ...] | None,
+    grid_cursor: int, *, require_cell_width: bool,
+) -> None:
+    properties = _child(cell, "w:tcPr")
+    span = None if properties is None else _child(properties, "w:gridSpan")
+    actual_span = (
+        _positive_decimal(span, "w", "val", f"{path}/gridSpan")
+        if span is not None
+        else 1
+    )
+    if actual_span != expected.colspan:
+        raise VerificationError(
+            f"{path}: gridSpan expected {expected.colspan}, got {actual_span}"
+        )
+
+    merge = None if properties is None else _child(properties, "w:vMerge")
+    raw_merge = None if merge is None else _attr(merge, "w", "val")
+    if raw_merge == "":
+        raise VerificationError(f"{path}/vMerge: w:val must be restart or continue")
+    merge_value = "continue" if merge is not None and raw_merge is None else raw_merge
+    expected_merge = (
+        None if expected.rowspan == 1
+        else "continue" if expected.rowspan is None
+        else "restart"
+    )
+    if merge_value != expected_merge:
+        raise VerificationError(
+            f"{path}: vMerge expected {expected_merge!r}, got {merge_value!r}"
+        )
+
+    if widths is not None:
+        width = None if properties is None else _child(properties, "w:tcW")
+        if width is None and not require_cell_width:
+            return
+        actual_width = None if width is None else _attr(width, "w", "w")
+        actual_type = None if width is None else _attr(width, "w", "type")
+        expected_width = sum(widths[grid_cursor:grid_cursor + expected.colspan])
+        if actual_width != str(expected_width) or actual_type != "dxa":
+            raise VerificationError(
+                f"{path}: tcW expected {expected_width}/dxa, "
+                f"got {actual_width}/{actual_type}"
+            )
+
+
 def _verify_table(
     table: ET.Element,
     expected: Table,
     relationships: dict[str, str],
     path: str,
 ) -> None:
+    grid_widths = _verify_table_geometry(table, expected, path)
     rows = table.findall("w:tr", NS)
     if len(rows) != len(expected.rows):
         raise VerificationError(f"{path}: expected {len(expected.rows)} rows, got {len(rows)}")
@@ -560,10 +664,16 @@ def _verify_table(
             raise VerificationError(
                 f"{row_path}: header expected {expected_header}, got {header}"
             )
+        grid_cursor = 0
         for cell_index, (cell, expected_cell) in enumerate(
             zip(cells, expected_row.cells, strict=True), 1
         ):
             cell_path = f"{row_path}/tc[{cell_index}]"
+            _verify_cell_geometry(
+                cell, expected_cell, cell_path, grid_widths, grid_cursor,
+                require_cell_width=expected.layout != "discussion_candidates",
+            )
+            grid_cursor += expected_cell.colspan
             paragraphs = cell.findall("w:p", NS)
             if len(paragraphs) != len(expected_cell.paragraphs):
                 missing_path = f"{cell_path}/p[{len(paragraphs) + 1}]"
@@ -576,7 +686,9 @@ def _verify_table(
             ):
                 context = f"{cell_path}/p[{p_index}]"
                 actual = _paragraph_content(paragraph, relationships, context)
-                _verify_paragraph(actual, expected_paragraph, context)
+                _verify_paragraph(
+                    actual, expected_paragraph, context, force_bold=expected_cell.header,
+                )
                 _verify_plain_paragraph(paragraph, actual, context)
 
 

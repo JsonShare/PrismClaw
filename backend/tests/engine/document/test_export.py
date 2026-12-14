@@ -10,6 +10,8 @@ from unittest.mock import patch
 import pytest
 
 from prismclaw.engine.document.export import to_docx
+from prismclaw.engine.document.export.compile import _resolve_grid_twips
+from prismclaw.engine.document.export.model import UnsupportedContentError
 from prismclaw.engine.document.export.ooxml import ExportError
 from prismclaw.lib.office.convert import ConvertError, convert_bytes
 
@@ -44,17 +46,32 @@ def test_docx_is_real_ooxml_with_cjk_and_styles():
     content = _doc(
         {"type": "heading", "attrs": {"level": 1}, "content": [_text("股权转让纠纷民事起诉状")]},
         _p(_text("正文 ", bold={}), _text("粗体"), _text(" 与 "), _text("代码", code={})),
-        {"type": "table", "content": [{"type": "tableRow", "content": [
-            {"type": "tableHeader", "content": [_p(_text("项"))]},
-            {"type": "tableHeader", "content": [_p(_text("值"))]},
-        ]}, {"type": "tableRow", "content": [
-            {"type": "tableCell", "content": [_p(_text("甲"))]},
-            {"type": "tableCell", "content": [_p(_text("1"))]},
-        ]}]},
-        {"type": "bulletList", "content": [
-            {"type": "listItem", "content": [_p(_text("第一条"))]},
-            {"type": "listItem", "content": [_p(_text("第二条"))]},
-        ]},
+        {
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableHeader", "content": [_p(_text("项"))]},
+                        {"type": "tableHeader", "content": [_p(_text("值"))]},
+                    ],
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [_p(_text("甲"))]},
+                        {"type": "tableCell", "content": [_p(_text("1"))]},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "bulletList",
+            "content": [
+                {"type": "listItem", "content": [_p(_text("第一条"))]},
+                {"type": "listItem", "content": [_p(_text("第二条"))]},
+            ],
+        },
         {"type": "blockquote", "content": [_p(_text("引用说明"))]},
         {"type": "codeBlock", "content": [_text("print(1)")]},
         {"type": "horizontalRule"},
@@ -71,12 +88,114 @@ def test_docx_is_real_ooxml_with_cjk_and_styles():
     assert 'w:styleId="Heading1"' in styles_xml
 
 
+def test_merged_table_is_real_ooxml_with_gridspan_vmerge_and_widths():
+    content = _doc(
+        {
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {
+                            "type": "tableHeader",
+                            "attrs": {"colspan": 2, "colwidth": [300, 180]},
+                            "content": [_p(_text("合并表头"))],
+                        },
+                        {"type": "tableHeader", "content": [_p(_text("第三列"))]},
+                    ],
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {
+                            "type": "tableCell",
+                            "attrs": {"rowspan": 2},
+                            "content": [_p(_text("纵向"))],
+                        },
+                        {"type": "tableCell", "content": [_p(_text("甲"))]},
+                        {"type": "tableCell", "content": [_p(_text("乙"))]},
+                    ],
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [_p(_text("丙"))]},
+                        {"type": "tableCell", "content": [_p(_text("丁"))]},
+                    ],
+                },
+            ],
+        },
+    )
+
+    docx_bytes, degraded = to_docx(content)
+
+    assert degraded == []
+    document_xml, _ = _parts(docx_bytes)
+    assert 'w:gridSpan w:val="2"' in document_xml
+    assert 'w:vMerge w:val="restart"' in document_xml
+    # OfficeCLI serializes continuation as bare <w:vMerge/>, equivalent to
+    # w:val="continue" in OOXML.
+    assert "<w:vMerge />" in document_xml or "<w:vMerge/>" in document_xml
+    assert 'w:gridCol w:w="4500"' in document_xml
+    assert 'w:gridCol w:w="2700"' in document_xml
+    assert 'w:gridCol w:w="1826"' in document_xml
+    assert "合并表头" in document_xml and "纵向" in document_xml
+    assert document_xml.count("<w:tr>") == 3
+    # The vertical continuation cell is empty; its generated paragraph is not
+    # allowed to duplicate the origin text.
+    assert document_xml.count("纵向") == 1
+
+
+def test_long_and_multiparagraph_table_preserves_rows_and_repeats_header():
+    rows = [{
+        "type": "tableRow",
+        "content": [
+            {"type": "tableHeader", "content": [_p(_text("章节"))]},
+            {"type": "tableHeader", "content": [_p(_text("说明")), _p(_text("补充"))]},
+            {"type": "tableHeader", "content": [_p(_text("状态"))]},
+        ],
+    }]
+    for index in range(40):
+        rows.append({
+            "type": "tableRow",
+            "content": [
+                {"type": "tableCell", "content": [_p(_text(f"第{index + 1}行"))]},
+                {"type": "tableCell", "content": [
+                    _p(_text(f"说明{index + 1}第一段")),
+                    _p(_text(f"说明{index + 1}第二段")),
+                ]},
+                {"type": "tableCell", "content": [_p(_text("待核"))]},
+            ],
+        })
+
+    docx_bytes, degraded = to_docx(_doc({"type": "table", "content": rows}))
+
+    assert degraded == []
+    document_xml, _ = _parts(docx_bytes)
+    assert document_xml.count("<w:tr>") == 41
+    assert "w:tblHeader" in document_xml
+    assert "说明40第二段" in document_xml
+    assert document_xml.count("说明1第一段") == 1
+
+
+def test_grid_width_boundaries_reject_overflow_and_zero_width_columns():
+    with pytest.raises(UnsupportedContentError, match="exceed"):
+        _resolve_grid_twips([9027])
+    with pytest.raises(UnsupportedContentError, match="insufficient"):
+        _resolve_grid_twips([9026, 0])
+    widths = _resolve_grid_twips([4500, 2700, 0])
+    assert widths == (4500, 2700, 1826)
+    assert all(width > 0 for width in widths)
+
+
 def test_review_marks_not_rendered_as_highlight():
-    content = _doc(_p(
-        _text("保留", insertion={}),
-        _text("删除", deletion={}),
-        _text("加粗", bold={}),
-    ))
+    content = _doc(
+        _p(
+            _text("保留", insertion={}),
+            _text("删除", deletion={}),
+            _text("加粗", bold={}),
+        )
+    )
     docx_bytes, _ = to_docx(content)
     document_xml, _ = _parts(docx_bytes)
     assert "保留" in document_xml and "删除" in document_xml and "加粗" in document_xml
@@ -89,13 +208,25 @@ def test_document_typography_matches_legal_reference():
         {"type": "heading", "attrs": {"level": 1}, "content": [_text("标题")]},
         {"type": "heading", "attrs": {"level": 2}, "content": [_text("一、基本信息")]},
         _p(_text("这是一段正文。")),
-        {"type": "table", "content": [{"type": "tableRow", "content": [
-            {"type": "tableHeader", "content": [_p(_text("项"))]},
-            {"type": "tableHeader", "content": [_p(_text("值"))]},
-        ]}, {"type": "tableRow", "content": [
-            {"type": "tableCell", "content": [_p(_text("甲"))]},
-            {"type": "tableCell", "content": [_p(_text("1"))]},
-        ]}]},
+        {
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableHeader", "content": [_p(_text("项"))]},
+                        {"type": "tableHeader", "content": [_p(_text("值"))]},
+                    ],
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [_p(_text("甲"))]},
+                        {"type": "tableCell", "content": [_p(_text("1"))]},
+                    ],
+                },
+            ],
+        },
     )
     docx_bytes, _ = to_docx(content)
     document_xml, styles_xml = _parts(docx_bytes)
@@ -160,28 +291,28 @@ def test_soffice_missing_is_typed_not_silent():
     assert exc.value.kind == "missing"
 
 
+@pytest.mark.render
 def test_pdf_has_selectable_text_layer():
     if not shutil.which("officecli"):
-        pytest.skip("officecli not installed")
+        pytest.fail("officecli is required for the PDF text-layer test")
     content = _doc(_p(_text("PDF 文本层")))
     docx_bytes, _ = to_docx(content)
-    try:
-        pdf_bytes = convert_bytes(docx_bytes, "prismdoc.docx", "pdf")
-    except ConvertError as exc:
-        pytest.skip(f"LibreOffice/soffice 不可用，PDF 文本层未验证: {exc}")
+    pdf_bytes = convert_bytes(docx_bytes, "prismdoc.docx", "pdf")
     assert pdf_bytes[:4] == b"%PDF"
     assert b"/Font" in pdf_bytes
 
 
 def test_strike_highlight_and_underline_are_real_ooxml_without_degradation():
-    content = _doc(_p(
-        _text("A "),
-        _text("删除线", strike={}),
-        _text(" B "),
-        _text("高亮", highlight={}),
-        _text(" C "),
-        _text("下划线", underline={}),
-    ))
+    content = _doc(
+        _p(
+            _text("A "),
+            _text("删除线", strike={}),
+            _text(" B "),
+            _text("高亮", highlight={}),
+            _text(" C "),
+            _text("下划线", underline={}),
+        )
+    )
     docx_bytes, degraded = to_docx(content)
     document_xml, _ = _parts(docx_bytes)
     assert "w:strike" in document_xml

@@ -20,19 +20,35 @@ from .model import (
     ListBlock,
     ListItem,
     Paragraph,
+    ParagraphStyle,
     Run,
     Table,
+    UnsupportedContentError,
 )
 from .theme import PrintTheme
 
 Command = dict[str, Any]
 _HEADING_STYLES = ("Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6")
+_PARAGRAPH_STYLES: dict[ParagraphStyle, str] = {
+    "body": "Normal",
+    "heading1": _HEADING_STYLES[0],
+    "heading2": _HEADING_STYLES[1],
+    "heading3": _HEADING_STYLES[2],
+    "heading4": _HEADING_STYLES[3],
+    "heading5": _HEADING_STYLES[4],
+    "heading6": _HEADING_STYLES[5],
+    "code": "CodeBlock",
+    "quote": "Quote",
+    "discussion_compact": "DiscussionCompact",
+}
 _CELL_FONT_SIZE = "10.5pt"
 _DISCUSSION_CELL_FONT_SIZE = "8pt"
 _DISCUSSION_COL_WIDTHS = (1440, 2700, 2700, 2160)  # 16% / 30% / 30% / 24%，总计 9000 twips。
 _DISCUSSION_NOTE_ROW_HEIGHT = "40pt"  # 3 个空行，合计至少 120pt。
 _CODE_FONT = "Consolas"
 _CODE_FILL = "F2F2F2"
+# A4 11906 twips minus two 72pt (1440 twips) margins.
+_DEFAULT_CONTENT_WIDTH_TWIPS = 9026
 
 
 CompiledDocument = tuple[Command, ...]
@@ -93,20 +109,9 @@ def _paragraph_props(
     in_table: bool = False,
     in_list: bool = False,
     compact: bool = False,
+    cell_header: bool = False,
 ) -> dict[str, Any]:
-    style_map = {
-        "heading1": "Heading1",
-        "heading2": "Heading2",
-        "heading3": "Heading3",
-        "heading4": "Heading4",
-        "heading5": "Heading5",
-        "heading6": "Heading6",
-        "code": "CodeBlock",
-        "quote": "Quote",
-        "discussion_compact": "DiscussionCompact",
-        "body": "Normal",
-    }
-    props: dict[str, Any] = {"style": style_map[paragraph.style]}
+    props: dict[str, Any] = {"style": _PARAGRAPH_STYLES[paragraph.style]}
     if paragraph.align:
         props["align"] = paragraph.align
     if in_table:
@@ -120,6 +125,8 @@ def _paragraph_props(
             firstLineIndent="0pt",
             firstLineChars=0,
         )
+        if cell_header:
+            props["bold"] = "true"
     elif paragraph.style == "body":
         props.update(
             firstLineIndent="0pt" if in_list else th.first_line_indent,
@@ -138,9 +145,11 @@ def _write_paragraph(
     in_list: bool = False,
     compact: bool = False,
     keep_next: bool = False,
+    cell_header: bool = False,
 ) -> None:
     props = _paragraph_props(
         paragraph, th, in_table=in_table, in_list=in_list, compact=compact,
+        cell_header=cell_header,
     )
     if keep_next:
         props["keepNext"] = "true"
@@ -248,6 +257,36 @@ def _write_list(
     return p_index
 
 
+def _resolve_grid_twips(requested: list[int]) -> tuple[int, ...]:
+    specified = sum(requested)
+    if specified > _DEFAULT_CONTENT_WIDTH_TWIPS:
+        raise UnsupportedContentError(
+            "table column widths exceed the printable A4 content width"
+        )
+    missing = sum(width == 0 for width in requested)
+    if missing:
+        remaining = _DEFAULT_CONTENT_WIDTH_TWIPS - specified
+        if remaining < missing:
+            raise UnsupportedContentError(
+                "table leaves insufficient printable width for unspecified columns"
+            )
+        share, remainder = divmod(remaining, missing)
+        iterator = iter(range(missing))
+        requested = [
+            width or share + (1 if next(iterator) < remainder else 0) for width in requested
+        ]
+    if any(width <= 0 for width in requested):
+        raise UnsupportedContentError("table grid columns must all have positive widths")
+    return tuple(requested)
+
+def _table_grid_twips(table: Table) -> tuple[int, ...] | None:
+    """Resolve partial ProseMirror widths against the A4 content width."""
+    if not any(table.widths):
+        return None
+    requested = [round(width * 15) if width else 0 for width in table.widths]
+    return _resolve_grid_twips(requested)
+
+
 def _write_cell(
     commands: list[Command],
     cell: Cell,
@@ -258,38 +297,66 @@ def _write_cell(
     compact: bool = False,
 ) -> None:
     fill = (
-        th.table_header_fill if cell.header
-        else th.table_row_fill if row_index % 2 == 0
+        th.table_header_fill
+        if cell.header
+        else th.table_row_fill
+        if row_index % 2 == 0
         else th.table_alt_fill
     )
-    commands.append({"command": "set", "path": path, "props": {"fill": fill}})
+    props: dict[str, Any] = {"fill": fill}
+    if cell.colspan > 1:
+        props["colspan"] = cell.colspan
+    if cell.rowspan is None:
+        props["vmerge"] = "continue"
+    elif cell.rowspan > 1:
+        props["vmerge"] = "restart"
+    commands.append({"command": "set", "path": path, "props": props})
     first, *rest = cell.paragraphs
-    _write_paragraph(commands, f"{path}/p[1]", first, th, in_table=True, compact=compact)
+    _write_paragraph(
+        commands, f"{path}/p[1]", first, th,
+        in_table=True, compact=compact, cell_header=cell.header,
+    )
     for p_index, paragraph in enumerate(rest, 2):
-        commands.append({
+        commands.append(
+            {
             "command": "add",
             "parent": path,
             "type": "paragraph",
-            "props": _paragraph_props(paragraph, th, in_table=True, compact=compact),
-        })
+            "props": _paragraph_props(
+                paragraph, th, in_table=True, compact=compact, cell_header=cell.header,
+            ),
+            }
+        )
         _append_inline(commands, f"{path}/p[{p_index}]", paragraph)
 
 
 def _write_table(commands: list[Command], table: Table, table_index: int, th: PrintTheme) -> None:
     table_path = f"/body/tbl[{table_index}]"
-    cols = len(table.rows[0].cells)
+    cols = table.column_count
     candidate_layout = table.layout == "discussion_candidates"
     notes_layout = table.layout == "discussion_notes"
     add_props: dict[str, Any] = {
-        "rows": len(table.rows), "cols": cols, "width": "100%", "layout": "fixed",
+        "rows": len(table.rows),
+        "cols": cols,
+        "width": "100%",
+        "layout": "fixed",
     }
+    grid_widths: tuple[int, ...] | None = None
     if candidate_layout:
         if cols != 4:
             raise ValueError("discussion_candidates layout requires exactly four columns")
         add_props["colWidths"] = ",".join(str(width) for width in _DISCUSSION_COL_WIDTHS)
-    commands.append({
-        "command": "add", "parent": "/body", "type": "table", "props": add_props,
-    })
+    elif (grid_widths := _table_grid_twips(table)) is not None:
+        # ProseMirror stores CSS px at 96dpi; Word grid widths use twips.
+        add_props["colWidths"] = ",".join(str(width) for width in grid_widths)
+    commands.append(
+        {
+            "command": "add",
+            "parent": "/body",
+            "type": "table",
+            "props": add_props,
+        }
+    )
     table_props: dict[str, Any] = {
         "style": th.table_style,
         "border.all": th.table_border,
@@ -308,18 +375,36 @@ def _write_table(commands: list[Command], table: Table, table_index: int, th: Pr
             row_props["height"] = _DISCUSSION_NOTE_ROW_HEIGHT
         if row_props:
             commands.append({"command": "set", "path": row_path, "props": row_props})
+        grid_cursor = 0
         for cell_index, cell in enumerate(row.cells, 1):
             cell_path = f"{row_path}/tc[{cell_index}]"
             _write_cell(
-                commands, cell, cell_path, row_index, th, compact=candidate_layout,
+                commands,
+                cell,
+                cell_path,
+                row_index,
+                th,
+                compact=candidate_layout,
             )
+            if not candidate_layout and grid_widths is not None:
+                width_twips = sum(grid_widths[grid_cursor : grid_cursor + cell.colspan])
+                commands.append(
+                    {
+                        "command": "set",
+                        "path": cell_path,
+                        "props": {"width": width_twips, "skipGridSync": "true"},
+                    }
+            )
+            grid_cursor += cell.colspan
             if candidate_layout and header_row:
                 for p_index in range(1, len(cell.paragraphs) + 1):
-                    commands.append({
+                    commands.append(
+                        {
                         "command": "set",
                         "path": f"{cell_path}/p[{p_index}]",
                         "props": {"keepNext": "true"},
-                    })
+                        }
+                    )
 
 
 def _styles_and_page(th: PrintTheme) -> list[Command]:

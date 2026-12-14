@@ -202,6 +202,9 @@ class SubmitDiscussionSheetTool:
                 "submit_discussion_sheet：文件已发布，但交付回执不完整"
                 f"（{exc.reason}）；不要重复发布，也不要视为已完成交付。"
                 f"请人工核对完成状态。 path={exc.path}",
+                runtime_control=RuntimeControlArtifact(
+                    evidence_files=(_workspace_relative(exc.path, workspace),),
+                ),
             )
         except DiscussionSheetValidationError as exc:
             issues = "\n".join(f"- {path}" for path in exc.field_paths)
@@ -228,6 +231,7 @@ class SubmitDiscussionSheetTool:
                 f"（完成义务登记失败：{type(exc).__name__}）；"
                 "不要重复发布，也不要视为已完成交付。请人工核对完成状态。"
                 f" path={final_path}",
+                runtime_control=RuntimeControlArtifact(evidence_files=(target,)),
             )
         evidence_files = (target,)
         return text_result(

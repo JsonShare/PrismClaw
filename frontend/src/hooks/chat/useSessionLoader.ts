@@ -5,7 +5,8 @@ import { useChatStore } from '../../stores/chat'
 import { apiUrl } from '../../lib/system-adapter'
 import { isKnownTimelineNode } from '../../lib/chat/timelineSync'
 import { normalizeReferenceSource } from '../../lib/chat/referenceSources'
-import type { ContentBlock, Conversation, DocumentRef, FileChange, Message, ReferenceSource, TimelineNode, ToolCallInfo, WSState } from '../../types'
+import { normalizeExportWarnings } from '../../lib/chat/exportWarnings'
+import type { ContentBlock, Conversation, DocumentRef, ExportWarning, FileChange, Message, ReferenceSource, TimelineNode, ToolCallInfo, WSState } from '../../types'
 
 interface SessionListResponse {
   id: string
@@ -35,6 +36,7 @@ export interface MessageHistoryEntry {
   in_progress?: boolean
   feedback?: string | null
   output_files?: string[]
+  export_warnings?: ExportWarning[]
   file_changes?: FileChange[]
   timeline?: TimelineNode[]
   /** 结构化参考来源（后端 CustomEntry: reference_sources 回放） */
@@ -180,10 +182,20 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
       }
       if (e.feedback === 'up' || e.feedback === 'down') metadata = { ...(metadata ?? {}), feedback: e.feedback }
       else if (e.feedback === 'none') metadata = { ...(metadata ?? {}), feedback: null }
-      const outputFiles = Array.isArray(e.output_files)
-        ? e.output_files.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-        : []
-      if (outputFiles.length > 0) metadata = { ...(metadata ?? {}), outputFiles }
+      // 字段存在即代表该消息有完整 output_files 快照；空数组也是权威值，
+      // 用于清除实时阶段的旧警告。字段缺省表示从未有过快照，不覆盖旁路状态。
+      if (Object.hasOwn(e, 'output_files')) {
+        const outputFiles = Array.isArray(e.output_files)
+          ? e.output_files.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          : []
+        metadata = { ...(metadata ?? {}), outputFiles }
+      }
+      if (Object.hasOwn(e, 'export_warnings')) {
+        metadata = {
+          ...(metadata ?? {}),
+          exportWarnings: normalizeExportWarnings(e.export_warnings),
+        }
+      }
       const fileChanges = Array.isArray(e.file_changes)
         ? e.file_changes.filter(
             (c): c is FileChange => !!c && typeof c === 'object' && typeof (c as any).path === 'string',
@@ -238,7 +250,9 @@ export function mapHistoryEntries(entries: MessageHistoryEntry[]): Message[] {
         m.metadata?.deliveryError != null ||
         (m.timeline != null && m.timeline.length > 0) ||
         (m.metadata?.referenceSources?.length ?? 0) > 0 ||
-        (m.metadata?.documentRefs?.length ?? 0) > 0,
+        (m.metadata?.documentRefs?.length ?? 0) > 0 ||
+        (m.metadata?.outputFiles?.length ?? 0) > 0 ||
+        (m.metadata?.exportWarnings?.length ?? 0) > 0,
     )
 }
 

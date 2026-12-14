@@ -28,7 +28,7 @@ async function load(entry) {
 
 test('parseExportDegraded 读取多代码并忽略空响应头', async () => {
   const { parseExportDegraded } = await load('src/lib/chat/prismDocApi.ts')
-  assert.deepEqual(parseExportDegraded('image, table_layout'), ['image', 'table_layout'])
+  assert.deepEqual(parseExportDegraded('image, custom_warning'), ['image', 'custom_warning'])
   assert.deepEqual(parseExportDegraded(''), [])
   assert.deepEqual(parseExportDegraded(null), [])
 })
@@ -36,9 +36,8 @@ test('parseExportDegraded 读取多代码并忽略空响应头', async () => {
 test('导出状态有降级时可见，无降级时不打扰', async () => {
   const { exportStatusText } = await load('src/lib/chat/prismDocState.ts')
   assert.equal(exportStatusText('done', []), '已导出')
-  const degraded = exportStatusText('done', ['image', 'table_layout'])
+  const degraded = exportStatusText('done', ['image'])
   assert.match(degraded, /图片已替换为文字占位/)
-  assert.match(degraded, /表格文字已保留/)
   assert.equal(exportStatusText('running', []), '导出中…')
   assert.equal(exportStatusText('error', []), null)
 })

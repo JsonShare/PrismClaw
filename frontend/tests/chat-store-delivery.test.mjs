@@ -47,6 +47,40 @@ test('tombstone removal rebuilds indexes and applies later assistant update', ()
   assert.equal(conv.messages.find((m) => m.id === 'a2')?.content, '已修复')
 })
 
+test('settled output snapshot clears stale warnings without erasing absent metadata', () => {
+  const store = useChatStore.getState()
+  store.setMessages('c3', [
+    message('a1', {
+      seq: 10,
+      metadata: {
+        outputFiles: ['old.pdoc'],
+        exportWarnings: [{ code: 'auto_export_failed', format: 'pdf' }],
+        referenceSources: [{ title: '保留来源' }],
+      },
+    }),
+    message('a2', {
+      seq: 10,
+      metadata: { exportWarnings: [{ code: 'auto_export_failed', format: 'docx' }] },
+    }),
+  ], { settledSeq: 10 })
+
+  useChatStore.getState().applySettledMessages('c3', [
+    message('a1', {
+      seq: 20,
+      metadata: { outputFiles: [], exportWarnings: [] },
+    }),
+    message('a2', { seq: 20, content: '无 output_files 快照' }),
+  ], 20)
+
+  const byId = new Map(useChatStore.getState().convStates.c3.messages.map((m) => [m.id, m]))
+  assert.deepEqual(byId.get('a1').metadata.outputFiles, [])
+  assert.deepEqual(byId.get('a1').metadata.exportWarnings, [])
+  assert.deepEqual(byId.get('a1').metadata.referenceSources, [{ title: '保留来源' }])
+  assert.deepEqual(byId.get('a2').metadata.exportWarnings, [
+    { code: 'auto_export_failed', format: 'docx' },
+  ])
+})
+
 test('new system failure replaces previous decision in same turn', () => {
   const store = useChatStore.getState()
   store.setMessages('c2', [

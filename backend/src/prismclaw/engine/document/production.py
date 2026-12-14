@@ -11,6 +11,7 @@ LLM 的显式产出，不用正则猜用户消息。
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -67,7 +68,11 @@ def read_export_request(
         raw = source.read_text(encoding="utf-8").strip().lower()
     except OSError:
         return None
-    return raw if raw in ("docx", "pdf") else None
+    if raw == "docx":
+        return "docx"
+    if raw == "pdf":
+        return "pdf"
+    return None
 
 
 def materialize_prismdoc(
@@ -78,7 +83,8 @@ def materialize_prismdoc(
     workspace_id: str,
     message_id: str,
     outbox_rel: str,
-) -> tuple[DocumentStore, PrismDoc, dict, ReviewBatch] | None:
+    before_create: Callable[[], None] | None = None,
+) -> tuple[DocumentStore, PrismDoc, dict[str, Any], ReviewBatch] | None:
     """返回 ``(store, meta, envelope, batch)``；非法 / 空 / 读取失败返回 ``None``。
 
     ``outbox_rel`` 是 outbox 目录内的相对路径，必须收敛在其中，禁止路径穿越。
@@ -96,6 +102,8 @@ def materialize_prismdoc(
     if not markdown.strip():
         return None
 
+    if before_create is not None:
+        before_create()
     content, _ = markdown_to_nodes(markdown)
     store, meta, _result, envelope = create_document(
         session_root / DOCUMENTS_DIR_NAME,

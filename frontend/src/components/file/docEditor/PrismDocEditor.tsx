@@ -100,12 +100,40 @@ const NodeIdExtension = Extension.create({
   },
 })
 
-/** 与服务端 markdown_to_nodes 的表格结构一一对应的最小节点规格。 */
-function tableNode(name: string, tag: string, content: string, group?: string) {
+/** 与服务端 markdown_to_nodes 及导出模型对应的最小节点规格。 */
+function tableNode(name: string, tag: string, content: string, group?: string, cell = false) {
   return Node.create({
     name,
     ...(group ? { group } : {}),
     content,
+    ...(cell ? {
+      addAttributes() {
+        return {
+          colspan: {
+            default: 1,
+            parseHTML: element => Number(element.getAttribute('colspan') || 1),
+            renderHTML: attrs => (attrs.colspan > 1 ? { colspan: attrs.colspan } : {}),
+          },
+          rowspan: {
+            default: 1,
+            parseHTML: element => Number(element.getAttribute('rowspan') || 1),
+            renderHTML: attrs => (attrs.rowspan > 1 ? { rowspan: attrs.rowspan } : {}),
+          },
+          colwidth: {
+            default: null,
+            parseHTML: element => {
+              const value = element.getAttribute('data-colwidth')
+              if (!value) return null
+              const widths = value.split(',').map(Number).filter(width => Number.isFinite(width) && width > 0)
+              return widths.length ? widths : null
+            },
+            renderHTML: attrs => (Array.isArray(attrs.colwidth)
+              ? { 'data-colwidth': attrs.colwidth.join(',') }
+              : {}),
+          },
+        }
+      },
+    } : {}),
     parseHTML: () => [{ tag }],
     renderHTML: ({ HTMLAttributes }) => [tag, mergeAttributes(HTMLAttributes), 0],
   })
@@ -114,8 +142,8 @@ function tableNode(name: string, tag: string, content: string, group?: string) {
 const TABLE_NODES = [
   tableNode('table', 'table', 'tableRow+', 'block'),
   tableNode('tableRow', 'tr', '(tableHeader | tableCell)+'),
-  tableNode('tableHeader', 'th', 'paragraph+'),
-  tableNode('tableCell', 'td', 'paragraph+'),
+  tableNode('tableHeader', 'th', 'paragraph+', undefined, true),
+  tableNode('tableCell', 'td', 'paragraph+', undefined, true),
 ]
 
 type SelectionEditor = {

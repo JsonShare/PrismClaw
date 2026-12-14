@@ -11,7 +11,10 @@
     "postinstall": "file-viewer-assets-drawing",
     "preview": "vite preview",
     "test:e2e": "playwright test --config tests/playwright.config.ts",
-    "test:markdown-ast": "node --test tests/markdown-ast/*.test.mjs"
+    "test:markdown-ast": "node --test tests/markdown-ast/*.test.mjs",
+    "test:prismdoc-screen": "node --test tests/prismdoc-screen-contract.test.mjs tests/prismdoc-screen-browser.test.mjs",
+    "test:prismdoc-interaction": "node --test tests/prismdoc-interaction-browser.test.mjs",
+    "test:message-pdf": "node --test tests/message-pdf-browser.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -59,8 +62,6 @@
     "clsx": "^2.1.1",
     "hast-util-to-html": "9.0.5",
     "hast-util-to-jsx-runtime": "2.3.6",
-    "html2canvas": "^1.4.1",
-    "jspdf": "^4.2.1",
     "katex": "^0.16.47",
     "lucide-react": "^0.511.0",
     "mammoth": "^1.12.0",

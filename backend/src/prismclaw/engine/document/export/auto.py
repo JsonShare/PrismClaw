@@ -7,6 +7,7 @@ PDF 仍走 soffice；转换失败由调用方记录并 fail-open 到手动导出
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -28,6 +29,7 @@ def export_prismdoc(
     outbox_rel: str,
     store: DocumentStore,
     fmt: Literal["docx", "pdf"],
+    before_write: Callable[[], None] | None = None,
 ) -> str | None:
     """返回交付物相对键 ``sessions/<sid>/outbox/<标题>.<fmt>``。
 
@@ -50,7 +52,20 @@ def export_prismdoc(
     else:
         payload = docx_bytes
 
-    out = session_root / "outbox" / target_rel
+    outbox_root = session_root / "outbox"
+    out = outbox_root / target_rel
+
+    def _check_parent_links() -> None:
+        current = outbox_root
+        for part in target_rel.parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("export_parent_symlink")
+
+    _check_parent_links()
     out.parent.mkdir(parents=True, exist_ok=True)
+    _check_parent_links()
+    if before_write is not None:
+        before_write()
     out.write_bytes(payload)
     return f"sessions/{session_root.name}/outbox/{target_rel.as_posix()}"

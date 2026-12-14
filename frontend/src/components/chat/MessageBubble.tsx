@@ -14,6 +14,7 @@ import {
   splitAttachmentContent,
   type UploadedAttachmentDisplay,
 } from '../../lib/chat/attachments'
+import { exportWarningText } from '../../lib/chat/exportWarnings'
 import { imageBlockToDataUrl } from '../../lib/file/image'
 import { outputDownloadUrl } from '../../lib/file/outputFiles'
 
@@ -74,7 +75,7 @@ function formatDuration(ms: number): string {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   EXPORT · 正文导出（Word .doc + PDF 直接下载）
+   EXPORT · 正文导出（Word .doc + 浏览器打印 / 另存为 PDF）
    设计原则：
    1) 单一真相源 — Word 和 PDF 共用同一份 standalone HTML（样式/内容同源）。
    2) 导出完整正文：遍历 message.content 块并按原始顺序拼接 —
@@ -82,14 +83,12 @@ function formatDuration(ms: number): string {
       不臆造服务端拉取）；file → 文件卡。不含 timeline/reasoning/执行时长。
    3) 导出文档采用与聊天正文一致的排版层级，主题变量落地为固定亮色值；
       文档隔离于父页面，打印颜色保护不覆盖代码配色。
-   4) 边距不在 body 上写死：PDF 由 jsPDF 统一加 marginX/marginY，
-      Word 由 @page / 模板页边距控制，两侧边距一致、跨页稳定。
+   4) 页面边距由 @page 统一控制，Word 与浏览器打印共用 A4 页面规则。
    5) 正文经共享 Markdown AST/HAST 导出管线生成并执行白名单消毒，
       数学保留源定界符，普通代码块保留源码。
    6) Word 导出 .doc（Word 97-2003 "Web Page, Filtered" 单文件格式，
       mso 命名空间 + Generator 标记，原生打开无安全警告）。
-   7) PDF 走 jspdf + html2canvas：渲染去 padding 的 body 为整图，
-      再按顶层子块边界分页（块不被切断），直接 .pdf 下载。
+   7) PDF 使用浏览器原生打印分页，保留文本层并允许代码块、表格和长文跨页。
    ════════════════════════════════════════════════════════════════════════ */
 
 /**
@@ -97,7 +96,7 @@ function formatDuration(ms: number): string {
  */
 function buildExportCss(): string {
   return `
-    /* —— A4 页面定义（Word + 打印共用；jsPDF 走自身 format:'a4'）—— */
+    /* —— A4 页面定义（Word + 浏览器打印共用）—— */
     @page { size: A4; margin: 20mm; }
     @page WordSection1 { size: A4; margin: 20mm; }
     div.WordSection1 { page: WordSection1; }
@@ -265,10 +264,25 @@ function buildExportCss(): string {
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
-    /* —— 打印降级（@page 已在主 CSS 定义，这里仅微调字号）—— */
+    /* —— 浏览器原生打印：让长代码和表格按语义跨页，不使用整图裁剪 —— */
     @media print {
       html { font-size: 14px; }
       body { padding: 0; }
+      .code-block { overflow: visible; border-radius: 0; }
+      .code-block-body, pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }
+      table { overflow: visible; border-radius: 0; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+      .export-image { break-inside: avoid; page-break-inside: avoid; }
+      .export-image img {
+        width: auto !important;
+        height: auto !important;
+        max-width: 100% !important;
+        max-height: 245mm !important;
+        object-fit: contain;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
     }
   `.replace(/\s+/g, ' ').trim()
 }
@@ -352,7 +366,7 @@ function renderFileBlockHtml(file: FileBlock): string {
  * - file  → 文件卡
  * 块直接拼接为 body 子节点（无外层包裹），供 PDF 按块边界分页。
  */
-async function buildExportBodyHtml(content: string | ContentBlock[]): Promise<string> {
+function buildExportBodyHtml(content: string | ContentBlock[]): string {
   const sections: string[] = []
   if (typeof content === 'string') {
     sections.push(buildAnswerBodyHtml(content))
@@ -377,11 +391,11 @@ async function buildExportBodyHtml(content: string | ContentBlock[]): Promise<st
  * 内容格式：问题：xxx / 回答：yyy（两段式，不含 timeline/reasoning/执行时长）。
  * @param questionText 用户提问文本；为 null/空串时仅渲染回答。
  */
-async function buildStandaloneAnswerHtml(message: Message, questionText?: string | null): Promise<string> {
+function buildStandaloneAnswerHtml(message: Message, questionText?: string | null): string {
   const ts = formatTimestamp(message.timestamp)
   const hasQuestion = Boolean(questionText && questionText.trim())
 
-  const bodyInner = await buildExportBodyHtml(message.content)
+  const bodyInner = buildExportBodyHtml(message.content)
   const css = buildExportCss()
 
   // 问题段 HTML：仅当 questionText 非空时渲染
@@ -483,8 +497,8 @@ function formatTimestampForName(ts: number): string {
  *   让 Word/WPS 识别为原生 Word 文档、按 mso-* 字段处理段间距，打开时不弹"格式与扩展名不匹配"安全警告。
  * - 加 UTF-8 BOM，避免老版本 Word 在中文 Windows 上按 GBK 解析乱码。
  */
-async function exportAnswerAsWord(message: Message, questionText?: string | null): Promise<void> {
-  const fullHtml = await buildStandaloneAnswerHtml(message, questionText)
+function exportAnswerAsWord(message: Message, questionText?: string | null): void {
+  const fullHtml = buildStandaloneAnswerHtml(message, questionText)
   // 替换 <html> 开标签为 MSO 命名空间版本（不影响 HTML 在浏览器里的渲染）
   const msoHtml = fullHtml.replace(
     /^<html>/i,
@@ -511,141 +525,71 @@ async function exportAnswerAsWord(message: Message, questionText?: string | null
   triggerBlobDownload(blob, `${base}.doc`)
 }
 
-/* —————————————————————————————————— PDF（jspdf + html2canvas 直接下载） 导出 —————————————————————————————————— */
+/* —————————————————————————————————— 打印 / 另存为 PDF —————————————————————————————————— */
 
-/**
- * 导出为真正的 PDF 文件（直接触发 .pdf 下载，不再依赖浏览器打印对话框）。
- *
- * 流程：
- *   1. 动态 import jspdf + html2canvas（不拖慢主包）
- *   2. 把 standalone HTML 写进一个隐藏、同源的 iframe（隔离样式，可被 html2canvas 抓取）
- *   3. html2canvas 把去 padding 的 body 渲染成高清整图（scale=2）
- *   4. 按 body 顶层子块的边界分页：每块对齐到页首，块不被从中间切断；
- *      每页统一 marginX/marginY，跨页边距稳定。
- *   5. pdf.save() 直接下载
- *
- * 降级：若 html2canvas/jspdf 加载或渲染失败，退回 iframe 内 window.print()（用户选"另存为 PDF"）。
- */
-async function exportAnswerAsPdf(message: Message, questionText?: string | null): Promise<void> {
-  const fullHtml = await buildStandaloneAnswerHtml(message, questionText)
-  const qText = (questionText || '').trim()
-  const base = qText
-    ? sanitizeFilenameBase(qText, 10, true)
-    : sanitizeFilenameBase(
-        `${message.role === 'assistant' ? 'Answer' : 'Question'}-${formatTimestampForName(message.timestamp)}`,
-      )
+const PRINT_IFRAME_FALLBACK_CLEANUP_MS = 30 * 60 * 1000
 
-  // 1. 隐藏、同源 iframe 承载 standalone HTML（隔离样式 + 可被 html2canvas 抓取）
-  //    宽度设为 A4 在 96DPI 下的像素值（794px），让正文按 A4 页宽自然换行
+async function exportAnswerAsPdf(
+  message: Message,
+  questionText: string | null | undefined,
+  activeIframe: { current: HTMLIFrameElement | null; cleanup?: () => void },
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) return
+  activeIframe.cleanup?.()
   const iframe = document.createElement('iframe')
-  iframe.setAttribute('aria-hidden', 'true')
-  iframe.style.cssText =
-    'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;pointer-events:none;'
-  document.body.appendChild(iframe)
-  const idoc = iframe.contentDocument
-  if (!idoc) {
-    document.body.removeChild(iframe)
-    throw new Error('无法创建导出预览窗口')
+  activeIframe.current = iframe
+  let printWindow: Window | null = null
+  let cleanupTimer: number | undefined
+  const cleanup = () => {
+    if (cleanupTimer !== undefined) window.clearTimeout(cleanupTimer)
+    printWindow?.removeEventListener('afterprint', cleanup)
+    iframe.remove()
+    if (activeIframe.current === iframe) {
+      activeIframe.current = null
+      delete activeIframe.cleanup
+    }
   }
-  idoc.open()
-  idoc.write(fullHtml)
-  idoc.close()
+  activeIframe.cleanup = cleanup
 
   try {
-    // 等 iframe 加载 + 字体/图片就绪
-    await new Promise<void>((resolve) => {
-      const done = () => resolve()
-      if (idoc.readyState === 'complete') done()
-      else iframe.onload = done
-      // 兜底：最迟 1.2s 后强制继续，避免 onload 已错过导致卡死
-      setTimeout(done, 1200)
-    })
+    iframe.setAttribute('aria-hidden', 'true')
+    iframe.style.cssText =
+      'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;pointer-events:none;'
+    document.body.appendChild(iframe)
+    const idoc = iframe.contentDocument
+    printWindow = iframe.contentWindow
+    if (!idoc || !printWindow) throw new Error('无法创建打印预览窗口')
 
-    // 2. 动态加载 PDF 依赖
-    const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
-      import('jspdf'),
-      import('html2canvas'),
-    ])
-
-    // 3. 渲染正文为高清图片
-    const canvas = await html2canvas(idoc.body, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      useCORS: true,
-      logging: false,
-      windowWidth: 794,
-    })
-
-    // 4. 按顶层子块边界分页拼装 PDF（块不被切断，跨页边距一致，每段互不重叠）
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
-    const pageW = pdf.internal.pageSize.getWidth()
-    const pageH = pdf.internal.pageSize.getHeight()
-    const marginX = 20
-    const marginY = 20
-    const contentW = pageW - marginX * 2
-    const contentH = pageH - marginY * 2
-    const mmPerPx = contentW / canvas.width // mm→canvas px 换算（分页判定 + drawImage 尺寸共用）
-
-    // 每个顶层子块在 canvas 中的纵向位置（pxScale = canvas 像素 / 布局宽度 794）
-    const pxScale = canvas.width / 794
-    // 正文被 WordSection1 包裹，分页按其子块边界切分（块不被从中间切断）
-    const wordSection = idoc.querySelector('.WordSection1')
-    const sectionEl = (wordSection as HTMLElement) || idoc.body
-    const sectionRect = sectionEl.getBoundingClientRect()
-    const blocks = Array.from(sectionEl.children) as HTMLElement[]
-
-    // 计算每页正文在 canvas 中的起始 y（= 该页首个块的顶部）；块放不下剩余空间时起新页
-    const pageStartsCanvas: number[] = [0]
-    let curTop = 0
-    let curBottom = 0
-    for (const el of blocks) {
-      const r = el.getBoundingClientRect()
-      const top = (r.top - sectionRect.top) * pxScale
-      const h = r.height * pxScale
-      if (curBottom > 0 && top > curTop && top + h > curTop + contentH / mmPerPx) {
-        pageStartsCanvas.push(top)
-        curTop = top
-        curBottom = top + h
-      } else {
-        curBottom = Math.max(curBottom, top + h)
-      }
+    idoc.open()
+    idoc.write(buildStandaloneAnswerHtml(message, questionText))
+    idoc.close()
+    await Promise.all(Array.from(idoc.images).map(image => {
+      if (image.complete) return Promise.resolve()
+      return new Promise<void>(resolve => {
+        const done = () => {
+          signal.removeEventListener('abort', done)
+          resolve()
+        }
+        image.addEventListener('load', done, { once: true })
+        image.addEventListener('error', done, { once: true })
+        signal.addEventListener('abort', done, { once: true })
+      })
+    }))
+    if (signal.aborted || !iframe.isConnected) {
+      cleanup()
+      return
     }
-    pageStartsCanvas.push(canvas.height) // 末尾哨兵：最后一段到 canvas 底部
-
-    // 逐段把大图裁切成独立小图，每段对应一页 → 块不被切断、页间不重叠
-    for (let i = 0; i < pageStartsCanvas.length - 1; i++) {
-      const y0 = pageStartsCanvas[i]
-      const y1 = pageStartsCanvas[i + 1]
-      const segH = y1 - y0
-      if (segH <= 0) continue
-      if (i > 0) pdf.addPage()
-      const slice = document.createElement('canvas')
-      slice.width = canvas.width
-      slice.height = Math.ceil(segH)
-      const sctx = slice.getContext('2d')
-      if (!sctx) continue
-      sctx.fillStyle = '#ffffff'
-      sctx.fillRect(0, 0, slice.width, slice.height)
-      sctx.drawImage(canvas, 0, y0, canvas.width, segH, 0, 0, canvas.width, segH)
-      const sliceData = slice.toDataURL('image/jpeg', 0.92)
-      pdf.addImage(sliceData, 'JPEG', marginX, marginY, contentW, segH * mmPerPx, undefined, 'FAST')
-    }
-    pdf.save(`${base}.pdf`)
-  } catch (err) {
-    // 降级：iframe 内直接打印（用户选"另存为 PDF"）
-    console.error('[ExportPDF] 渲染失败，降级为打印：', err)
-    try {
-      iframe.focus()
-      iframe.contentWindow?.print()
-    } catch (e2) {
-      console.error('[ExportPDF] 打印降级也失败：', e2)
-      throw err
-    }
-  } finally {
-    // 打印降级分支用得到 iframe，延迟到下一帧再移除
-    setTimeout(() => {
-      try { document.body.removeChild(iframe) } catch { /* noop */ }
-    }, 500)
+    printWindow.addEventListener('afterprint', cleanup, { once: true })
+    iframe.focus()
+    printWindow.focus()
+    printWindow.print()
+    // Some embedded/WebKit paths may not emit afterprint. Keep the document
+    // alive for the dialog, but do not leave an invisible iframe behind forever.
+    cleanupTimer = window.setTimeout(cleanup, PRINT_IFRAME_FALLBACK_CLEANUP_MS)
+  } catch (error) {
+    cleanup()
+    throw error
   }
 }
 
@@ -819,9 +763,20 @@ export default function MessageBubble({
 
   // ─── 导出菜单（三点点 MoreHorizontal） ───────────────────────────────
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
-  const [isPreparingWord, setIsPreparingWord] = useState(false)
   const [isPreparingPdf, setIsPreparingPdf] = useState(false)
+  const [pdfError, setPdfError] = useState(false)
   const exportMenuRef = useRef<HTMLDivElement | null>(null)
+  const activePdfIframeRef = useRef<{
+    current: HTMLIFrameElement | null
+    cleanup?: () => void
+  }>({ current: null })
+  const pdfAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => {
+    pdfAbortRef.current?.abort()
+    pdfAbortRef.current = null
+    activePdfIframeRef.current.cleanup?.()
+  }, [])
 
   // 外部点击关闭 + Esc 关闭（只有菜单打开时注册，减少全局监听器数量）
   useEffect(() => {
@@ -844,23 +799,25 @@ export default function MessageBubble({
     }
   }, [exportMenuOpen])
 
-  const handleExportWord = useCallback(async () => {
-    try {
-      setIsPreparingWord(true)
-      await exportAnswerAsWord(message, questionText)
-    } finally {
-      setIsPreparingWord(false)
-      setExportMenuOpen(false)
-    }
+  const handleExportWord = useCallback(() => {
+    exportAnswerAsWord(message, questionText)
+    setExportMenuOpen(false)
   }, [message, questionText])
 
   const handleExportPdf = useCallback(async () => {
+    if (pdfAbortRef.current) return
+    const controller = new AbortController()
+    pdfAbortRef.current = controller
+    setPdfError(false)
+    setIsPreparingPdf(true)
     try {
-      setIsPreparingPdf(true)
-      await exportAnswerAsPdf(message, questionText)
+      await exportAnswerAsPdf(message, questionText, activePdfIframeRef.current, controller.signal)
+      if (!controller.signal.aborted) setExportMenuOpen(false)
+    } catch {
+      if (!controller.signal.aborted) setPdfError(true)
     } finally {
-      setIsPreparingPdf(false)
-      setExportMenuOpen(false)
+      if (pdfAbortRef.current === controller) pdfAbortRef.current = null
+      if (!controller.signal.aborted) setIsPreparingPdf(false)
     }
   }, [message, questionText])
 
@@ -1096,7 +1053,7 @@ export default function MessageBubble({
                     />
                   ) : null}
 
-                {!isStreaming && (renderedAttachments.length > 0 || displayOutputFiles.length > 0) ? (
+                {!isStreaming && (renderedAttachments.length > 0 || displayOutputFiles.length > 0 || (message.metadata?.exportWarnings?.length ?? 0) > 0) ? (
                   // 左右内边距必须与正文（下方 RichMarkdown 容器的 px-1）一致：
                   // 之前是 px-3（12px），标题、交付物卡片左缘都比正文内缩 8px，
                   // 右侧「下载全部」也比正文右缘内缩 8px，看起来整块错位。
@@ -1127,6 +1084,21 @@ export default function MessageBubble({
                         </div>
                       )}
                     </div>
+                    {(message.metadata?.exportWarnings?.length ?? 0) > 0 && (
+                      <div className="mb-3 space-y-1.5" role="status">
+                        {message.metadata?.exportWarnings?.map(warning => (
+                          <div
+                            key={`${warning.code}:${warning.format}`}
+                            className="flex items-start gap-2 rounded-[var(--radius-card)] border border-[color-mix(in_srgb,var(--c-warning)_22%,transparent)] bg-[var(--c-warning-soft)] px-3 py-2 text-[length:var(--fs-sm)] text-[var(--c-text-secondary)]"
+                          >
+                            <AlertCircle size={14} className="mt-0.5 shrink-0 text-[var(--c-warning)]" />
+                            <span>
+                              {exportWarningText(warning)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <div className="grid grid-cols-5 gap-2">
                       {renderedAttachments.map((attachment, index) => {
                         if ('type' in attachment && attachment.type === 'image') {
@@ -1268,19 +1240,12 @@ export default function MessageBubble({
                           <button
                             type="button"
                             role="menuitem"
-                            disabled={isPreparingWord}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={handleExportWord}
-                            className={`flex w-full items-center gap-2 rounded-t-[7px] px-3 py-1.5 text-left text-[length:var(--fs-sm)] text-[var(--c-text-primary)]/90 hover:bg-[var(--c-surface-2)]/70 transition-colors ${
-                              isPreparingWord ? 'opacity-50 cursor-not-allowed' : ''
-                            }`}
+                            className="flex w-full items-center gap-2 rounded-t-[7px] px-3 py-1.5 text-left text-[length:var(--fs-sm)] text-[var(--c-text-primary)]/90 hover:bg-[var(--c-surface-2)]/70 transition-colors"
                           >
-                            {isPreparingWord ? (
-                              <Loader2 size={14} className="shrink-0 text-[var(--c-accent)] animate-spin" />
-                            ) : (
-                              <FileText size={14} className="shrink-0 text-[var(--c-text-secondary)]/70" />
-                            )}
-                            <span>{isPreparingWord ? '准备中…' : '下载为 Word'}</span>
+                            <FileText size={14} className="shrink-0 text-[var(--c-text-secondary)]/70" />
+                            <span>下载为 Word</span>
                           </button>
                           <button
                             type="button"
@@ -1297,7 +1262,7 @@ export default function MessageBubble({
                             ) : (
                               <Download size={14} className="shrink-0 text-[var(--c-text-secondary)]/70" />
                             )}
-                            <span>{isPreparingPdf ? '准备中…' : '下载为 PDF'}</span>
+                            <span>{isPreparingPdf ? '准备中…' : pdfError ? '打印准备失败，请重试' : '打印 / 另存为 PDF'}</span>
                           </button>
                         </div>
                       ) : null}

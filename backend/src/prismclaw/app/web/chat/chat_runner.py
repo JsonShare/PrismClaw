@@ -4,7 +4,8 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from prismclaw.app.web.chat.chat_protocol import SessionQueue
@@ -39,6 +40,7 @@ from prismclaw.app.web.chat.chat_office import (
     _dedupe_simple,
     _extract_presented_paths,
     _filter_existing_output_files,
+    _output_delivery_root_valid,
     _persist_file_changes_metadata,
     _persist_reference_sources_metadata,
 )
@@ -72,6 +74,10 @@ from prismclaw.engine.document import (
     materialize_prismdoc,
     read_export_request,
     split_prismdoc_keys,
+)
+from prismclaw.engine.document.agent_docx_style import (
+    normalize_agent_docx,
+    should_style_new_outbox_docx,
 )
 from prismclaw.engine.execution.control.artifacts import (
     ArtifactScanner,
@@ -110,6 +116,7 @@ from prismclaw.schema.shared.reference_block import (
 from prismclaw.schema.shared.tool_markup import MarkupStreamFilter
 
 logger = logging.getLogger(__name__)
+_OUTPUT_METADATA_RETRY_DELAYS = (0.2, 1.0, 2.0)
 
 
 async def _last_assistant_message_id(deps: AgentDeps, session_id: str) -> str | None:
@@ -254,6 +261,45 @@ def _terminal_error_payload(
     if is_delivery_failure and review_decision_id:
         payload["review_decision_id"] = review_decision_id
     return payload
+
+
+def auto_export_failure_warning(fmt: object) -> dict[str, str] | None:
+    """只暴露可执行的格式信息，不向聊天元数据泄漏异常或服务器路径。"""
+    if not isinstance(fmt, str) or fmt not in {"docx", "pdf"}:
+        return None
+    return {"code": "auto_export_failed", "format": fmt}
+
+
+def _verified_business_docx_keys(tool_name: str, result: Any) -> set[str]:
+    """Return accepted business-tool DOCX evidence that must not be restyled."""
+    if tool_name != "submit_discussion_sheet":
+        return set()
+    runtime_control = getattr(result, "runtime_control", None)
+    keys: set[str] = set()
+    for evidence in getattr(runtime_control, "evidence_files", ()) or ():
+        normalized = str(evidence).replace("\\", "/")
+        if normalized.lower().endswith(".docx") and "/outbox/" in normalized:
+            rel = normalized.rsplit("/outbox/", 1)[-1]
+            keys.add(f"outbox/{rel}")
+    return keys
+
+
+def _is_outbox_change_path(raw_path: object, session_name: str) -> bool:
+    normalized = str(raw_path or "").replace("\\", "/").lstrip("/")
+    return (
+        normalized.startswith("outbox/")
+        or normalized.startswith(f"sessions/{session_name}/outbox/")
+        or f"/sessions/{session_name}/outbox/" in normalized
+    )
+
+
+def _trusted_root_identity(path: Path) -> tuple[int, int] | None:
+    """Pin the workspace root; callers must fail closed when this is None."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino
 
 
 async def _run_chat(
@@ -517,10 +563,15 @@ async def _run_chat(
     tool_call_meta: dict[str, tuple[str, dict[str, Any]]] = {}
     active_tool_call_ids: set[str] = set()
     output_files: list[str] = []
+    verified_business_docx: set[str] = set()
     # session 级 outbox 扫描（只看本 session 的产出）
     from prismclaw.infra.workspace_paths import ensure_session_layout
 
     session_root = ensure_session_layout(tool_workspace_path, session_id)
+    trusted_root_identity = _trusted_root_identity(tool_workspace_path)
+    session_root_identity = _trusted_root_identity(session_root)
+    outbox_root_identity = _trusted_root_identity(session_root / "outbox")
+    documents_root_identity = _trusted_root_identity(session_root / "documents")
     _outbox_scope = Scope(kind="session", root=str(session_root), prefixes=("outbox",))
     outbox_baseline = ArtifactScanner(session_root).scan(_outbox_scope)
     file_changes: list[dict[str, Any]] = []
@@ -529,6 +580,20 @@ async def _run_chat(
     session_queue.get_or_create_web_runtime_projection(msg.conversation_id).timeline_snapshot = None
     assistant_message_id: str | None = None
     terminal_done_sent = False
+    artifacts_finalized = False
+    artifact_warnings: list[dict[str, str]] = []
+    docx_style_scan_done = False
+    prismdoc_finalized = False
+    prismdoc_exported_files: list[str] = []
+    created_doc: tuple[Any, dict[str, Any], Any] | None = None
+    output_metadata_persisted = False
+    metadata_retry_spawned = False
+    outbox_sent = False
+    document_created_sent = False
+    file_changes_sent = False
+    file_changes_metadata_persisted = False
+    reference_metadata_persisted = False
+    artifact_reference_sources: list[ReferenceSource] | None = None
 
     # —— chat.start：新任务的第一个事件，早于任何 task.timeline / task.runtime / chat.delta。
     # 前端收到后无条件清掉上一轮残留的 timeline / activeTaskRuntime / phase，
@@ -596,34 +661,141 @@ async def _run_chat(
         正常与异常终态共用同一策略：优先 LLM 声明的文件（与本次 outbox 增量
         取交集，交集为空退回声明），未声明时用增量兜底。
         """
+        nonlocal artifacts_finalized, artifact_warnings, prismdoc_finalized, created_doc
+        nonlocal docx_style_scan_done
+        nonlocal output_metadata_persisted, outbox_sent, prismdoc_exported_files
+        nonlocal metadata_retry_spawned
+        nonlocal document_created_sent, file_changes_sent, file_changes_metadata_persisted
+        nonlocal reference_metadata_persisted, artifact_reference_sources
+        if artifacts_finalized:
+            return
+        if reference_sources is not None:
+            artifact_reference_sources = reference_sources
+        reference_sources = artifact_reference_sources
         _current = ArtifactScanner(tool_workspace_path).scan(_outbox_scope)
         auto_scanned = [
             path
             for path, signature in _current.items()
             if outbox_baseline.get(path) != signature
         ]
-        auto_set = set(auto_scanned)
-        if output_files:
-            validated = [f for f in output_files if f in auto_set]
-            all_output_files = validated if validated else output_files
-        else:
-            all_output_files = auto_scanned
+        # Declarations and this turn's delta are additive: a stale or narrow
+        # present_files list must not hide another new outbox deliverable.
+        all_output_files = [*output_files, *auto_scanned]
         final_output_files = _filter_existing_output_files(
             _dedupe_simple(all_output_files),
             tool_workspace_path,
             session_root=session_root,
+            expected_root=trusted_root_identity,
+            expected_session=session_root_identity,
+            expected_outbox=outbox_root_identity,
         )
         # AI 写的格式声明是产出侧控制信息，不作为交付物展示。
         final_output_files = [
             f for f in final_output_files if not f.endswith(EXPORT_REQUEST_SUFFIX)
         ]
+        export_warnings = artifact_warnings
+        # Agent 自由生成的新 Word 先统一排版；PrismDoc 自动导出的 DOCX 在
+        # 后面生成，不会被二次处理。旧 outbox 文件即使本轮被修改也不强排。
+        if (auto_scanned or final_output_files) and not docx_style_scan_done:
+            inbox_root = session_root / "inbox"
+            outbox_root = session_root / "outbox"
+            candidates = [
+                path for path in outbox_root.rglob("*")
+                if path.is_file()
+                and path.suffix.lower() == ".docx"
+                and not any(part.startswith(".") for part in path.relative_to(outbox_root).parts)
+            ] if outbox_root.is_dir() else []
+            for path in candidates:
+                rel = path.relative_to(outbox_root).as_posix()
+                try:
+                    identities: list[tuple[int, int]] = []
+                    ancestors: list[tuple[str, int, int]] = []
+                    eligible, reason = await asyncio.to_thread(
+                        should_style_new_outbox_docx,
+                        path,
+                        session_root=session_root,
+                        baseline=outbox_baseline,
+                        outbox_key=f"outbox/{rel}",
+                        inbox_root=inbox_root,
+                        excluded_keys=verified_business_docx,
+                        parent_identity=identities,
+                        trusted_root=tool_workspace_path,
+                        ancestor_identities=ancestors,
+                        expected_root=trusted_root_identity,
+                        expected_session=session_root_identity,
+                        expected_outbox=outbox_root_identity,
+                    )
+                    if not eligible:
+                        if reason in {
+                            "trusted_root_changed",
+                            "trusted_root_unavailable",
+                            "trusted_session_changed",
+                            "trusted_session_unavailable",
+                            "trusted_outbox_changed",
+                            "outside_trusted_root",
+                            "stat_failed",
+                        }:
+                            logger.warning(
+                                "web.docx.style_authorization_failed file=%s reason=%s",
+                                rel,
+                                reason,
+                            )
+                            warning = {"code": "docx_style_failed", "format": "docx"}
+                            if warning not in export_warnings:
+                                export_warnings.append(warning)
+                        continue
+                    expected_parent = identities[0] if identities else None
+                    styled = await asyncio.to_thread(
+                        normalize_agent_docx,
+                        path,
+                        expected_parent=expected_parent,
+                        trusted_root=tool_workspace_path,
+                        expected_ancestors=ancestors,
+                        expected_root=trusted_root_identity,
+                        expected_session=session_root_identity,
+                        expected_outbox=outbox_root_identity,
+                        session_name=session_root.name,
+                    )
+                    if not styled.changed and styled.reason not in {
+                        "revisions", "protected", "signature", "comments",
+                    }:
+                        logger.info("web.docx.style_noop file=%s reason=%s", rel, styled.reason)
+                except Exception:
+                    logger.warning("web.docx.style_failed file=%s", rel, exc_info=True)
+                    warning = {"code": "docx_style_failed", "format": "docx"}
+                    if warning not in export_warnings:
+                        export_warnings.append(warning)
+            # Only the first completed scan may style candidates. On retry,
+            # newly created PrismDoc exports must not enter this scan again.
+            docx_style_scan_done = True
+
         # ── 默认文稿归属登记 + 自动导出（§5.2 / P3-02 / §9 / P4-05）──
         # AI 把默认文稿写成 outbox/<标题>.pdoc（Markdown 正文）；用户明确要
         # Word / PDF 时另写一份纯文本格式声明（EXPORT_REQUEST_SUFFIX）。这里
         # 先落地实体与派生导出，再统一推送 / 落库：帧顺序仍为 OUTBOX →
         # DOCUMENT_CREATED，与改动前一致；声明文件不作为交付物展示。
-        _created_doc: tuple[Any, dict[str, Any], Any] | None = None
-        if final_output_files and anchor_id:
+        delivery_identity = {
+            "expected_root": trusted_root_identity,
+            "expected_session": session_root_identity,
+            "expected_outbox": outbox_root_identity,
+            "expected_documents": documents_root_identity,
+        }
+        def _guard_delivery_root() -> None:
+            if not _output_delivery_root_valid(
+                tool_workspace_path, session_root=session_root, **delivery_identity,
+            ):
+                raise ValueError("delivery_root_changed")
+
+        delivery_root_valid = _output_delivery_root_valid(
+            tool_workspace_path, session_root=session_root, **delivery_identity,
+        )
+        if not delivery_root_valid:
+            final_output_files = []
+            file_changes[:] = [
+                change for change in file_changes
+                if not _is_outbox_change_path(change.get("path"), session_root.name)
+            ]
+        if not prismdoc_finalized and final_output_files and anchor_id and delivery_root_valid:
             # 只登记本轮首次出现的新标题：同名 .pdoc 若已在本轮基线里，
             # 说明是整篇重写（应走 document.patch），再 materialize 一份会
             # 另起 docId、右栏用户已确认的手改不再跟随。换标题写第二份文稿
@@ -636,6 +808,10 @@ async def _run_chat(
                     "web.document.rewrite_ignored files=%s", _rewritten_pdocs
                 )
             for _key in _pdoc_keys[:1]:
+                if not _output_delivery_root_valid(
+                    tool_workspace_path, session_root=session_root, **delivery_identity,
+                ):
+                    break
                 _rel = _key.split("/outbox/", 1)[-1]
                 try:
                     _materialized = await asyncio.to_thread(
@@ -646,6 +822,7 @@ async def _run_chat(
                         workspace_id=effective_workspace_id,
                         message_id=anchor_id,
                         outbox_rel=_rel,
+                        before_create=_guard_delivery_root,
                     )
                 except Exception:
                     logger.warning("web.document.production_failed", exc_info=True)
@@ -655,6 +832,11 @@ async def _run_chat(
                 _store, _meta, _envelope, _batch = _materialized
                 # P4-05：只在 AI 显式声明格式时自动导出一次；失败不影响
                 # PrismDoc 本身（用户仍可在右栏手动导出），不静默改格式。
+                _fmt: Literal["docx", "pdf"] | None = None
+                if not _output_delivery_root_valid(
+                    tool_workspace_path, session_root=session_root, **delivery_identity,
+                ):
+                    continue
                 try:
                     _fmt = await asyncio.to_thread(
                         read_export_request,
@@ -668,37 +850,115 @@ async def _run_chat(
                             outbox_rel=_rel,
                             store=_store,
                             fmt=_fmt,
+                            before_write=_guard_delivery_root,
                         )
                         if _fmt
                         else None
                     )
                 except Exception:
                     logger.warning("web.document.auto_export_failed", exc_info=True)
+                    if (export_warning := auto_export_failure_warning(_fmt)) is not None:
+                        export_warnings.append(export_warning)
                     _exported = None
                 if _exported:
                     final_output_files.append(_exported)
-                _created_doc = (_meta, _envelope, _batch)
+                    prismdoc_exported_files.append(_exported)
+                created_doc = (_meta, _envelope, _batch)
+            prismdoc_finalized = True
+        final_output_files.extend(prismdoc_exported_files)
+        final_output_files = _filter_existing_output_files(
+            _dedupe_simple(final_output_files),
+            tool_workspace_path,
+            session_root=session_root,
+            **delivery_identity,
+        )
 
-        if final_output_files:
-            # 先落库再推送：交付物已持久化，推送失败可由重连 sync 读回。
-            # 这里只用短退避，避免右栏刷新失败把整轮 chat.done 拖后 ~31s。
-            if anchor_id:
-                await persist_output_files_metadata(
+        if (final_output_files or export_warnings) and anchor_id and not output_metadata_persisted:
+            # The persistence helper reports swallowed store failures; only
+            # mark durable success so terminal retry can append once later.
+            output_metadata_persisted = await persist_output_files_metadata(
+                deps.session_store,
+                session_id=session_id,
+                message_id=anchor_id,
+                files=final_output_files,
+                export_warnings=export_warnings,
+            )
+            if output_metadata_persisted and not _output_delivery_root_valid(
+                tool_workspace_path, session_root=session_root, **delivery_identity,
+            ):
+                final_output_files = []
+                output_metadata_persisted = await persist_output_files_metadata(
                     deps.session_store,
                     session_id=session_id,
                     message_id=anchor_id,
-                    files=final_output_files,
+                    files=[],
+                    export_warnings=export_warnings,
+                    force=True,
                 )
+            if not output_metadata_persisted and not metadata_retry_spawned:
+                metadata_retry_spawned = True
+                files_snapshot = list(final_output_files)
+                warnings_snapshot = [dict(item) for item in export_warnings]
+
+                async def _retry_output_metadata() -> None:
+                    nonlocal output_metadata_persisted
+                    for delay in _OUTPUT_METADATA_RETRY_DELAYS:
+                        await asyncio.sleep(delay)
+                        if output_metadata_persisted:
+                            return
+                        safe_files = (
+                            files_snapshot
+                            if _output_delivery_root_valid(
+                                tool_workspace_path,
+                                session_root=session_root,
+                                **delivery_identity,
+                            )
+                            else []
+                        )
+                        if await persist_output_files_metadata(
+                            deps.session_store,
+                            session_id=session_id,
+                            message_id=anchor_id,
+                            files=safe_files,
+                            export_warnings=warnings_snapshot,
+                            force=not safe_files and not warnings_snapshot,
+                        ):
+                            output_metadata_persisted = True
+                            return
+                    logger.warning("web.outbox.persist.retry_exhausted")
+
+                _spawn_background(
+                    _retry_output_metadata(), label="output-metadata-retry",
+                    session_queue=session_queue,
+                )
+        if not _output_delivery_root_valid(
+            tool_workspace_path, session_root=session_root, **delivery_identity,
+        ):
+            final_output_files = []
+        if (final_output_files or export_warnings) and not outbox_sent:
+            # 先落库再推送：交付物已持久化，推送失败可由重连 sync 读回。
+            # 这里只用短退避，避免右栏刷新失败把整轮 chat.done 拖后 ~31s。
+            # At-most-once for the live frame: transport may have sent it
+            # before raising. Durable metadata plus sync can recover it.
+            outbox_sent = True
             await send_event_reliable(
                 state,
                 SERVER_OUTBOX,
                 msg.conversation_id,
-                {"message_id": anchor_id, "files": final_output_files},
+                {
+                    "message_id": anchor_id,
+                    "files": final_output_files,
+                    "export_warnings": export_warnings,
+                },
                 backoff=INTERACTIVE_BACKOFF,
             )
 
-        if _created_doc is not None and anchor_id:
-            _meta, _envelope, _batch = _created_doc
+        if created_doc is not None and not _output_delivery_root_valid(
+            tool_workspace_path, session_root=session_root, **delivery_identity,
+        ):
+            created_doc = None
+        if created_doc is not None and anchor_id and not document_created_sent:
+            _meta, _envelope, _batch = created_doc
             await persist_document_ref_metadata(
                 deps.session_store,
                 session_id=session_id,
@@ -707,41 +967,70 @@ async def _run_chat(
                 revision=_meta.headRevision,
                 batch_id=_batch.id,
             )
-            await send_event(
-                state,
-                SERVER_DOCUMENT_CREATED,
-                msg.conversation_id,
-                {
-                    "conversationId": msg.conversation_id,
-                    "envelope": _envelope,
-                    "batchId": _batch.id,
-                    "title": _meta.title,
-                    "schemaVersion": _meta.schemaVersion,
-                },
-            )
+            if _output_delivery_root_valid(
+                tool_workspace_path, session_root=session_root, **delivery_identity,
+            ):
+                document_created_sent = True
+                await send_event(
+                    state,
+                    SERVER_DOCUMENT_CREATED,
+                    msg.conversation_id,
+                    {
+                        "conversationId": msg.conversation_id,
+                        "envelope": _envelope,
+                        "batchId": _batch.id,
+                        "title": _meta.title,
+                        "schemaVersion": _meta.schemaVersion,
+                    },
+                )
 
-
+        if not _output_delivery_root_valid(
+            tool_workspace_path, session_root=session_root, **delivery_identity,
+        ):
+            file_changes[:] = [
+                change for change in file_changes
+                if not _is_outbox_change_path(change.get("path"), session_root.name)
+            ]
         if file_changes:
-            await send_event(
-                state,
-                SERVER_FILE_CHANGES,
-                msg.conversation_id,
-                {"message_id": anchor_id, "changes": file_changes},
-            )
-            if anchor_id:
+            if not file_changes_sent:
+                file_changes_sent = True
+                await send_event(
+                    state,
+                    SERVER_FILE_CHANGES,
+                    msg.conversation_id,
+                    {"message_id": anchor_id, "changes": file_changes},
+                )
+            if not _output_delivery_root_valid(
+                tool_workspace_path, session_root=session_root, **delivery_identity,
+            ):
+                file_changes[:] = [
+                    change for change in file_changes
+                    if not _is_outbox_change_path(change.get("path"), session_root.name)
+                ]
+            if anchor_id and file_changes and not file_changes_metadata_persisted:
                 await _persist_file_changes_metadata(
                     deps.session_store,
                     session_id=session_id,
                     message_id=anchor_id,
                     changes=file_changes,
                 )
-        if reference_sources and anchor_id:
+                file_changes_metadata_persisted = True
+        if reference_sources and anchor_id and not reference_metadata_persisted:
             await _persist_reference_sources_metadata(
                 deps.session_store,
                 session_id=session_id,
                 message_id=anchor_id,
                 sources=[s.model_dump() for s in reference_sources],
             )
+            reference_metadata_persisted = True
+        # Do not close the retry gate while output metadata is still missing.
+        # Live OUTBOX may already have been sent; its own flag prevents duplicates.
+        if final_output_files or export_warnings:
+            if not anchor_id or not output_metadata_persisted:
+                return
+        # Mark only after the full finalization succeeds; a failed attempt
+        # from the normal path can still be retried by the terminal-error path.
+        artifacts_finalized = True
 
     async def _finalize_terminated_run(
         *,
@@ -1065,6 +1354,9 @@ async def _run_chat(
                             session_root=session_root,
                         )
                     )
+                verified_business_docx.update(
+                    _verified_business_docx_keys(tool_name, event.result)
+                )
 
                 if (
                     tool_name == "document.patch"

@@ -50,7 +50,7 @@ def _transform_document(data: bytes, transform) -> bytes:
 @pytest.fixture(scope="module")
 def valid_docx() -> bytes:
     if not shutil.which("officecli"):
-        pytest.skip("officecli not installed")
+        pytest.fail("officecli is required for OOXML verification tests")
     payload, _ = to_docx(source())
     return payload
 
@@ -217,6 +217,182 @@ def test_injected_format_loss_is_rejected(tmp_path: Path, mark: str, tag: str):
         xml = zf.read("word/document.xml")
     mutated = _transform_document(xml, remove_format)
     path = tmp_path / f"missing-{mark}.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="formats mismatch"):
+        verify_docx(path, parse_document(content))
+
+
+def merged_table_source() -> dict:
+    return {"type": "doc", "content": [{
+        "type": "table",
+        "content": [
+            {"type": "tableRow", "content": [
+                {"type": "tableHeader", "attrs": {"colspan": 2, "colwidth": [300, 180]},
+                 "content": [p("合并表头")]},
+                {"type": "tableHeader", "content": [p("第三列")]},
+            ]},
+            {"type": "tableRow", "content": [
+                {"type": "tableCell", "attrs": {"rowspan": 2}, "content": [p("纵向")]},
+                {"type": "tableCell", "content": [p("甲")]},
+                {"type": "tableCell", "content": [p("乙")]},
+            ]},
+            {"type": "tableRow", "content": [
+                {"type": "tableCell", "content": [p("丙")]},
+                {"type": "tableCell", "content": [p("丁")]},
+            ]},
+        ],
+    }]}
+
+
+@pytest.fixture(scope="module")
+def merged_docx() -> bytes:
+    if not shutil.which("officecli"):
+        pytest.fail("officecli is required for OOXML table geometry verification")
+    payload, _ = to_docx(merged_table_source())
+    return payload
+
+
+def _document_xml(payload: bytes) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        return zf.read("word/document.xml")
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "-1", "1.5", "abc"])
+def test_present_gridspan_requires_explicit_positive_integer(
+    value: str | None, tmp_path: Path
+):
+    payload, _ = to_docx(source())
+
+    def inject_gridspan(body: ET.Element) -> None:
+        cell = body.find(f".//{{{W}}}tc")
+        assert cell is not None
+        properties = cell.find(f"{{{W}}}tcPr")
+        assert properties is not None
+        span = ET.Element(f"{{{W}}}gridSpan")
+        if value is not None:
+            span.set(f"{{{W}}}val", value)
+        properties.insert(0, span)
+
+    mutated = _transform_document(_document_xml(payload), inject_gridspan)
+    path = tmp_path / f"invalid-gridspan-{value or 'missing'}.docx"
+    _write_docx_with_document_xml(payload, path, mutated)
+    with pytest.raises(VerificationError, match="gridSpan.*positive integer"):
+        verify_docx(path, parse_document(source()))
+
+
+@pytest.mark.parametrize("mutation,expected", [
+    ("remove_gridcol", "tblGrid: expected 3 columns"),
+    ("change_gridcol_width", "tblGrid: expected widths"),
+    ("remove_gridspan", "gridSpan expected 2"),
+    ("remove_vmerge", "vMerge expected 'restart'"),
+    ("remove_tcw", "tcW expected 7200/dxa"),
+    ("tcw_wrong_type", "tcW expected 7200/dxa"),
+    ("tcw_missing_width", "tcW expected 7200/dxa"),
+    ("tcw_missing_type", "tcW expected 7200/dxa"),
+    ("empty_vmerge_value", "vMerge: w:val must be restart or continue"),
+    ("empty_continue_vmerge_value", "vMerge: w:val must be restart or continue"),
+    ("remove_continue_vmerge", "vMerge expected 'continue'"),
+])
+def test_table_geometry_loss_is_rejected(
+    merged_docx: bytes, tmp_path: Path, mutation: str, expected: str,
+):
+    def transform(body: ET.Element) -> None:
+        table = body.find(f"{{{W}}}tbl")
+        assert table is not None
+        if mutation in {"remove_gridcol", "change_gridcol_width"}:
+            grid = table.find(f"{{{W}}}tblGrid")
+            assert grid is not None
+            columns = grid.findall(f"{{{W}}}gridCol")
+            if mutation == "remove_gridcol":
+                grid.remove(columns[0])
+            else:
+                columns[0].set(f"{{{W}}}w", "1")
+            return
+        first_cell = table.find(f".//{{{W}}}tc")
+        assert first_cell is not None
+        properties = first_cell.find(f"{{{W}}}tcPr")
+        assert properties is not None
+        if mutation in {
+            "remove_gridspan", "remove_tcw", "tcw_wrong_type",
+            "tcw_missing_width", "tcw_missing_type",
+        }:
+            if mutation == "remove_gridspan":
+                element = properties.find(f"{{{W}}}gridSpan")
+            else:
+                element = properties.find(f"{{{W}}}tcW")
+            assert element is not None
+            if mutation == "tcw_wrong_type":
+                element.set(f"{{{W}}}type", "pct")
+                return
+            if mutation == "tcw_missing_width":
+                del element.attrib[f"{{{W}}}w"]
+                return
+            if mutation == "tcw_missing_type":
+                del element.attrib[f"{{{W}}}type"]
+                return
+            properties.remove(element)
+            return
+
+        row_index = (
+            2 if mutation in {"remove_continue_vmerge", "empty_continue_vmerge_value"} else 1
+        )
+        row = table.findall(f"{{{W}}}tr")[row_index]
+        first_cell = row.find(f"{{{W}}}tc")
+        assert first_cell is not None
+        properties = first_cell.find(f"{{{W}}}tcPr")
+        assert properties is not None
+        element = properties.find(f"{{{W}}}vMerge")
+        assert element is not None
+        if mutation in {"empty_vmerge_value", "empty_continue_vmerge_value"}:
+            element.set(f"{{{W}}}val", "")
+            return
+        if mutation == "remove_continue_vmerge":
+            assert element.get(f"{{{W}}}val") is None
+        properties.remove(element)
+
+    mutated = _transform_document(_document_xml(merged_docx), transform)
+    path = tmp_path / f"{mutation}.docx"
+    _write_docx_with_document_xml(merged_docx, path, mutated)
+    with pytest.raises(VerificationError, match=expected):
+        verify_docx(path, parse_document(merged_table_source()))
+
+
+def test_valid_merged_table_geometry_passes_ooxml_verification(
+    merged_docx: bytes, tmp_path: Path,
+):
+    path = tmp_path / "merged.docx"
+    path.write_bytes(merged_docx)
+    verify_docx(path, parse_document(merged_table_source()))
+
+
+def test_table_header_bold_is_a_distinct_print_contract(tmp_path: Path):
+    content = {"type": "doc", "content": [
+        {"type": "table", "content": [
+            {"type": "tableRow", "content": [
+                {"type": "tableHeader", "content": [p("表头")]},
+            ]},
+            {"type": "tableRow", "content": [
+                {"type": "tableCell", "content": [p("正文")]},
+            ]},
+        ]},
+    ]}
+    payload, _ = to_docx(content)
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        assert zf.read("word/document.xml").count(b"<w:b") >= 1
+
+    def remove_header_bold(body: ET.Element) -> None:
+        header_cell = body.find(f".//{{{W}}}tr[1]/{{{W}}}tc")
+        assert header_cell is not None
+        run_props = header_cell.find(f".//{{{W}}}r/{{{W}}}rPr")
+        assert run_props is not None
+        bold = run_props.find(f"{{{W}}}b")
+        assert bold is not None
+        run_props.remove(bold)
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        xml = zf.read("word/document.xml")
+    mutated = _transform_document(xml, remove_header_bold)
+    path = tmp_path / "missing-header-bold.docx"
     _write_docx_with_document_xml(payload, path, mutated)
     with pytest.raises(VerificationError, match="formats mismatch"):
         verify_docx(path, parse_document(content))

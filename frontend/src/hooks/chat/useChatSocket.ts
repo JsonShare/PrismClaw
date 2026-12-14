@@ -5,6 +5,7 @@ import { useSessionStore } from '../../stores/session'
 import { useTaskStore } from '../../stores/tasks'
 import { apiUrl } from '../../lib/system-adapter'
 import { normalizeReferenceSource } from '../../lib/chat/referenceSources'
+import { outputFilesMetadataPatch } from '../../lib/chat/exportWarnings'
 import { mapHistoryEntries } from './useSessionLoader'
 import type { MessageHistoryEntry } from './useSessionLoader'
 import type {
@@ -427,10 +428,11 @@ export function useChatSocket(
         break
 
       case 'event:outbox': {
-        const files = extractMetaList<string>(msg.data, 'files', (p) => typeof p === 'string' && p.trim().length > 0)
+        const metadataPatch = outputFilesMetadataPatch(msg.data)
+        const files = metadataPatch?.outputFiles ?? []
         const targetId = convId ? resolveTargetMessageId(msg.data) : null
-        if (targetId && files.length > 0) {
-          mergeOrBufferMetadata(convId!, targetId, { outputFiles: files })
+        if (targetId && metadataPatch) {
+          mergeOrBufferMetadata(convId!, targetId, metadataPatch)
         }
         if (files.length > 0) {
           // 通知咨询页右栏重新扫描 outbox（交付物目录可能已变化）

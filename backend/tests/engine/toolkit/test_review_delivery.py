@@ -1,8 +1,12 @@
+import ctypes
 import hashlib
+import importlib.util
 import io
 import json
+import math
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -11,10 +15,12 @@ import pytest
 from docx import Document
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
+    ArrayObject,
     DecodedStreamObject,
     DictionaryObject,
     FloatObject,
     NameObject,
+    RectangleObject,
     TextStringObject,
 )
 
@@ -24,6 +30,12 @@ TEXT = "Buyer shall pay within 30 days after invoice."
 CN_CLAUSE = "第4.2条 买方应于收到发票后30日内付款。"
 CN_OTHER = "第4.3条 本合同适用中华人民共和国法律。"
 TEXT_SECOND = "The governing law is the law of Singapore."
+_PROBE_PATH = Path(__file__).resolve().parents[4] / "scripts/audit/pdf_layout_probe.py"
+_SPEC = importlib.util.spec_from_file_location("review_delivery_pdf_probe", _PROBE_PATH)
+assert _SPEC is not None and _SPEC.loader is not None
+_pdf_probe = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = _pdf_probe
+_SPEC.loader.exec_module(_pdf_probe)
 
 
 def finding(**changes):
@@ -75,18 +87,37 @@ def pdf_bytes(*pages):
     return output.getvalue()
 
 
+def tilted_pdf_bytes(angle: float, text: str = TEXT) -> bytes:
+    """Single-line PDF with a rotated text matrix, not a rotated page /Rotate."""
+    source = pdf_bytes(text)
+    writer = PdfWriter()
+    writer.clone_document_from_reader(PdfReader(io.BytesIO(source)))
+    page = writer.pages[0]
+    cosine, sine = math.cos(angle), math.sin(angle)
+    stream = DecodedStreamObject()
+    escaped = text.replace("(", "\\(").replace(")", "\\)")
+    stream.set_data(
+        f"q {cosine:.9f} {sine:.9f} {-sine:.9f} {cosine:.9f} 72 700 cm "
+        f"BT /F1 12 Tf ({escaped}) Tj ET Q".encode()
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
 def unicode_pdf_bytes(text: str) -> bytes:
     from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
     from reportlab.pdfgen import canvas
 
-    font_path = Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
-    if not font_path.is_file():
-        pytest.skip("Unicode test font is unavailable")
-    pdfmetrics.registerFont(TTFont("ReviewDeliveryUnicode", str(font_path)))
+    if "STSong-Light" not in pdfmetrics.getRegisteredFontNames():
+        # ReportLab's Asian font support uses standard CID fonts and does not
+        # depend on a host-installed Unicode TTF or platform-specific path.
+        pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light", isVertical=False))
     output = io.BytesIO()
     pdf = canvas.Canvas(output)
-    pdf.setFont("ReviewDeliveryUnicode", 12)
+    pdf.setFont("STSong-Light", 12)
     pdf.drawString(72, 720, text)
     pdf.save()
     return output.getvalue()
@@ -801,6 +832,387 @@ def test_pdf_uses_normalized_full_text_mapping(source_text, quote):
     assert len(item["quad_points"]) >= 8
 
 
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_pdf_cross_line_quote_survives_rotation_and_line_order(rotation):
+    quote = "within 30 days"
+    source = pdf_bytes("Buyer shall pay within\n30 days after invoice.")
+    source = with_rotation(source, rotation)
+    item = resolve(source, [finding(
+        anchor={"quote": quote}, original_text=quote, recommended_text="within 14 days",
+    )], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert item["hit_count"] == 1
+    assert len(item["quad_points"]) == 16
+
+
+def two_column_pdf_bytes() -> bytes:
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(72, 700, "Left alpha one")
+    pdf.drawString(72, 680, "Left gamma two")
+    pdf.drawString(330, 700, "Right beta one")
+    pdf.drawString(330, 680, "Right delta two")
+    pdf.save()
+    return output.getvalue()
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_multiline_columns_are_matched_independently_even_when_lines_reverse(rotation):
+    source = with_rotation(two_column_pdf_bytes(), rotation)
+    left = resolve(source, [finding(anchor={"quote": "Left alpha one"})], "pdf")[0]
+    right = resolve(source, [finding(anchor={"quote": "Right beta one"})], "pdf")[0]
+    assert left["status"] == "located" and left["hit_count"] == 1, left
+    assert right["status"] == "located" and right["hit_count"] == 1, right
+    # Adjacent lines from the same reading sequence remain matchable.
+    left_cross_line = resolve(source, [finding(
+        anchor={"quote": "Left alpha one Left gamma two"},
+    )], "pdf")[0]
+    assert left_cross_line["status"] == "located", left_cross_line
+    assert len(left_cross_line["quad_points"]) == 16
+
+    crossing_quotes = [
+        "Left alpha one Right beta one",
+        "Right beta one Left gamma two",
+        "Left gamma two Right delta two",
+        "Right delta two Left alpha one",
+    ]
+    for quote in crossing_quotes:
+        item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
+        assert item["status"] == "not_found", (quote, item)
+        assert item["quad_points"] == []
+
+
+def overlapping_long_line_columns_pdf_bytes(*, narrow: bool = False) -> bytes:
+    """Independent Review R1 counterexamples for horizontal-overlap grouping."""
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    if narrow:
+        pdf.drawString(72, 700, "Left alpha one")
+        pdf.drawString(150, 700, "Right beta one")
+        pdf.drawString(72, 680, "Left gamma two")
+        pdf.drawString(150, 680, "Right delta two")
+    else:
+        pdf.drawString(72, 720, "Left alpha long line reaches beyond x330 and keeps going")
+        pdf.drawString(72, 680, "Left gamma long line reaches beyond x330 and keeps going")
+        pdf.drawString(330, 700, "Right beta one")
+        pdf.drawString(330, 660, "Right delta two")
+    pdf.save()
+    return output.getvalue()
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("narrow", [False, True], ids=["long-overlap", "narrow-gap"])
+def test_r1_column_counterexamples_cannot_write_cross_column_highlights(narrow, rotation):
+    source = with_rotation(overlapping_long_line_columns_pdf_bytes(narrow=narrow), rotation)
+    quote = (
+        "Left alpha one Right beta one" if narrow
+        else "Left alpha long line reaches beyond x330 and keeps going Right beta one"
+    )
+    item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
+
+    assert item["status"] == "not_found", item
+    assert item["hit_count"] == 0
+    assert item["quad_points"] == []
+
+
+def same_line_columns_pdf_bytes() -> bytes:
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 72 700 Td (Left alpha one) Tj "
+        b"1 0 0 1 330 700 Tm (Right beta one) Tj ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def test_same_text_line_columns_cannot_join_in_one_quote():
+    source = same_line_columns_pdf_bytes()
+    left = resolve(source, [finding(anchor={"quote": "Left alpha one"})], "pdf")[0]
+    right = resolve(source, [finding(anchor={"quote": "Right beta one"})], "pdf")[0]
+    assert left["status"] == "located"
+    assert right["status"] == "located"
+    crossing = resolve(source, [finding(
+        anchor={"quote": "Left alpha one Right beta one"},
+    )], "pdf")[0]
+    assert crossing["status"] == "not_found", crossing
+
+
+@pytest.mark.parametrize(
+    ("first_x", "second_x"), [(100, 72), (72, 96)], ids=["first-indent", "hanging"],
+)
+def test_indented_cross_line_quote_fails_closed_instead_of_guessing_column_path(
+    first_x, second_x,
+):
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(first_x, 720, "Buyer shall pay within")
+    pdf.drawString(second_x, 700, "30 days after invoice.")
+    pdf.save()
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "within 30 days"},
+    )], "pdf")[0]
+
+    assert item["status"] == "not_found", item
+    assert item["quad_points"] == []
+
+
+def test_font_change_within_same_text_object_chain_keeps_phrase_matchable():
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    text = pdf.beginText(72, 700)
+    text.setFont("Helvetica-Bold", 11)
+    text.textOut("Buyer ")
+    text.setFont("Helvetica", 11)
+    text.textOut("shall pay")
+    pdf.drawText(text)
+    pdf.save()
+
+    item = resolve(output.getvalue(), [finding(anchor={"quote": "Buyer shall"})], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert item["hit_count"] == 1
+    assert item["quad_points"]
+
+
+def test_tj_array_font_continuation_handles_space_at_object_boundary():
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 1 0 0 1 72 700 Tm [(Buyer) 0 ( shall)] TJ "
+        b"/F1 11 Tf [( pay)] TJ ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "Buyer shall pay"},
+    )], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert item["hit_count"] == 1
+    assert item["quad_points"]
+
+
+def test_same_bt_tm_column_jump_is_not_a_font_continuation():
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    fonts = {}
+    for name, base_font in (("F1", "Helvetica"), ("F2", "Helvetica-Bold")):
+        fonts[NameObject(f"/{name}")] = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(f"/{base_font}"),
+        })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject(fonts),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 1 0 0 1 72 700 Tm (Left alpha one) Tj "
+        b"/F2 11 Tf 1 0 0 1 150 700 Tm (Right beta one) Tj ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "Left alpha one Right beta one"},
+    )], "pdf")[0]
+
+    assert item["status"] == "not_found", item
+    assert item["quad_points"] == []
+
+
+def test_same_bt_tj_numeric_shift_column_jump_is_not_a_font_continuation():
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    fonts = {}
+    for name, base_font in (("F1", "Helvetica"), ("F2", "Helvetica-Bold")):
+        fonts[NameObject(f"/{name}")] = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(f"/{base_font}"),
+        })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject(fonts),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 1 0 0 1 72 700 Tm (Left alpha one) Tj "
+        b"/F2 11 Tf [-752.909 (Right beta one)] TJ ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "Left alpha one Right beta one"},
+    )], "pdf")[0]
+
+    assert item["status"] == "not_found", item
+    assert item["quad_points"] == []
+
+
+def test_pypdf_reader_failure_only_disables_optional_font_evidence(monkeypatch):
+    import pypdf
+
+    source = pdf_bytes("Buyer shall pay")
+
+    def fail_reader(*_args, **_kwargs):
+        raise pypdf.errors.PdfReadError("broken optional content stream")
+
+    # _resolve_pdf imports pypdf locally, so patch the shared module attribute.
+    monkeypatch.setattr(pypdf, "PdfReader", fail_reader)
+
+    item = resolve(source, [finding(anchor={"quote": "Buyer"})], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert item["quad_points"]
+
+
+def test_nonadjacent_lines_cannot_skip_an_intervening_line():
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(72, 700, "Alpha first line")
+    pdf.drawString(140, 680, "Beta indented middle")
+    pdf.drawString(72, 660, "Gamma last line")
+    pdf.save()
+    source = output.getvalue()
+    skipped = resolve(source, [finding(
+        anchor={"quote": "Alpha first line Gamma last line"},
+    )], "pdf")[0]
+    assert skipped["status"] == "not_found", skipped
+    middle = resolve(source, [finding(anchor={"quote": "Beta indented middle"})], "pdf")[0]
+    assert middle["status"] == "located", middle
+
+
+def test_wide_header_does_not_join_columns():
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(72, 730, "WIDE HEADER EXTENDS PAST RIGHT COLUMN START")
+    pdf.drawString(72, 700, "Left alpha one")
+    pdf.drawString(72, 680, "Left gamma two")
+    pdf.drawString(330, 700, "Right beta one")
+    pdf.drawString(330, 680, "Right delta two")
+    pdf.save()
+    source = output.getvalue()
+    for quote in ("Left alpha one Right beta one", "Right beta one Left gamma two"):
+        item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
+        assert item["status"] == "not_found", item
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_line_start_degenerate_ligature_chars_are_not_dropped(rotation):
+    source = unicode_pdf_bytes("ﬁrm obligation")
+    source = with_rotation(source, rotation)
+    item = resolve(source, [finding(anchor={"quote": "firm obligation"})], "pdf")[0]
+    assert item["status"] == "located", item
+
+
+def test_combining_accent_does_not_create_a_visual_split():
+    class CombiningTextPage(_CharBoxes):
+        def count_chars(self):
+            return 3
+
+        def get_text_range(self, index, count):
+            return ["e", "\u0301", "c"][index]
+
+    boxes = [(90, 700, 96, 707), (93, 706, 96, 710), (100, 700, 106, 707)]
+    lines = delivery._visual_lines(CombiningTextPage(boxes), frozenset())
+    assert lines == [[[0, 1, 2]]]
+
+
+def test_page_number_and_short_header_do_not_disable_body_cross_line_quote():
+    source = pdf_bytes("Buyer shall pay within\n30 days after invoice.")
+    writer = PdfWriter()
+    writer.clone_document_from_reader(PdfReader(io.BytesIO(source)))
+    page = writer.pages[0]
+    extra = DecodedStreamObject()
+    extra.set_data(
+        b"q BT /F1 11 Tf 540 40 Td (2) Tj ET Q "
+        b"q BT /F1 11 Tf 260 730 Td (SHORT TITLE) Tj ET Q"
+    )
+    original_stream = page.get_contents()
+    assert original_stream is not None
+    page[NameObject("/Contents")] = ArrayObject([
+        writer._add_object(original_stream), writer._add_object(extra),
+    ])
+    output = io.BytesIO()
+    writer.write(output)
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "within 30 days"},
+    )], "pdf")[0]
+    assert item["status"] == "located", item
+
+
+def test_narrow_same_line_columns_cannot_join():
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 72 700 Td (Left alpha one) Tj "
+        b"1 0 0 1 182 700 Tm (Right beta one) Tj "
+        b"72 680 Td (Left gamma two) Tj "
+        b"1 0 0 1 182 680 Tm (Right delta two) Tj ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    source = output.getvalue()
+    for quote in ("Left alpha one Right beta one", "Right beta one Left gamma two"):
+        item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
+        assert item["status"] == "not_found", (quote, item)
+
+
 def test_pdf_first_page_geometry_does_not_use_last_page_text():
     source = pdf_bytes("TARGET", "x")
 
@@ -852,19 +1264,13 @@ def test_pdf_counts_normalized_hits_across_pages_including_overlaps():
 
 def test_pdf_unmappable_char_span_does_not_guess_geometry(monkeypatch):
     source = unicode_pdf_bytes("ABC")
-    monkeypatch.setattr(delivery, "_pdf_char_span", lambda *_args: None)
+    monkeypatch.setattr(delivery, "_pdf_match_char_span", lambda *_args: None)
 
     item = delivery._resolve_pdf(source, [finding(anchor={"quote": "B"})])[0]
 
     assert item["status"] == "geometry_unavailable"
     assert item["hit_count"] == 1
     assert item["quad_points"] == []
-
-
-def test_pdf_text_index_uses_utf16_code_units():
-    assert delivery._pdf_text_index("😀B", 0) == 0
-    assert delivery._pdf_text_index("😀B", 1) == 2
-    assert delivery._pdf_text_index("😀B", 2) == 3
 
 
 def test_operations_cover_only_actual_edit_spans():
@@ -1003,6 +1409,58 @@ def test_pdf_annotation_identity_bijection():
         assert bottom <= py0 and py1 <= top, f"{name} 的弹窗纵向越出 CropBox"
     # 两张 Highlight + 两个 Popup；多出来的那具对象就是孤儿弹窗。
     assert annot_count(artifact) == 2 * len(named)
+
+
+def test_new_review_annotations_preserve_existing_annotations_and_page_tree():
+    source = _pdf_probe.add_annotation(pdf_bytes(), nm="existing-contract-note")
+    before_reader = PdfReader(io.BytesIO(source))
+    before_mediabox = [list(page.mediabox) for page in before_reader.pages]
+    before_resources = [page.get("/Resources") for page in before_reader.pages]
+    before_contents = [page.get_contents().get_data() for page in before_reader.pages]
+
+    item = resolve(source, [finding()], "pdf")[0]
+    artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
+    assert artifact is not None
+
+    diff = _pdf_probe.diff_annotations(source, artifact)
+    assert diff["existing_preserved"] is True, diff
+    assert diff["removed_or_unmatched_existing"] == []
+    assert len(diff["modified_existing"]) == 0
+    assert {item["nm"] for item in diff["added"] if item["subtype"] == "/Highlight"} == {"F1"}
+
+    after_reader = PdfReader(io.BytesIO(artifact))
+    assert [list(page.mediabox) for page in after_reader.pages] == before_mediabox
+    assert [page.get("/Resources") for page in after_reader.pages] == before_resources
+    assert [page.get_contents().get_data() for page in after_reader.pages] == before_contents
+    assert len(after_reader.pages) == len(before_reader.pages)
+
+
+def test_rotated_nonzero_crop_delivery_keeps_boxes_and_popup_inside_crop():
+    source = pdf_bytes("Buyer shall pay within\n30 days after invoice.")
+    writer = PdfWriter()
+    writer.clone_document_from_reader(PdfReader(io.BytesIO(source)))
+    page = writer.pages[0]
+    page.rotate(90)
+    page.cropbox = RectangleObject((20, 30, 590, 792))
+    output = io.BytesIO()
+    writer.write(output)
+    source = output.getvalue()
+
+    quote = "30 days after invoice."
+    item = resolve(source, [finding(
+        anchor={"quote": quote}, original_text=quote, recommended_text="14 days after invoice.",
+    )], "pdf")[0]
+    assert item["status"] == "located"
+    artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
+    assert artifact is not None
+    reread = PdfReader(io.BytesIO(artifact))
+    assert int(reread.pages[0].rotation) == 90
+    assert tuple(float(v) for v in reread.pages[0].cropbox) == pytest.approx((20, 30, 590, 792))
+    left, bottom, right, top = cropbox_of(artifact)
+    for annot in annots_on_page(artifact):
+        rect = [float(v) for v in annot["/Rect"]]
+        assert left <= rect[0] <= rect[2] <= right
+        assert bottom <= rect[1] <= rect[3] <= top
 
 
 def test_pdf_highlights_are_printable_and_translucent():
@@ -1189,14 +1647,86 @@ def _line(top, count, start=72.0, step=6.0, height=11.0, drift=0.0):
             for index in range(count)]
 
 
-def test_quad_from_hit_groups_by_adjacency():
+def test_quad_from_char_indices_groups_by_adjacency():
     """分段必须看相邻字符：基线倾斜与同基线大空隙都不能误拆误并。"""
     tilted = _line(700.0, 40, drift=0.27)
-    assert len(delivery._quad_from_hit(_CharBoxes(tilted), 0, 40)) == 8, "倾斜基线不得裂成多段"
+    assert len(delivery._quad_from_char_indices(_CharBoxes(tilted), range(40))) == 8
     two_blocks = _line(700.0, 10) + _line(700.0, 10, start=400.0)
-    assert len(delivery._quad_from_hit(_CharBoxes(two_blocks), 0, 20)) == 16, "同一行两栏必须断开"
+    assert len(delivery._quad_from_char_indices(_CharBoxes(two_blocks), range(20))) == 16
     two_lines = _line(700.0, 10) + _line(678.0, 10)
-    assert len(delivery._quad_from_hit(_CharBoxes(two_lines), 0, 20)) == 16, "跨行必须分段"
+    assert len(delivery._quad_from_char_indices(_CharBoxes(two_lines), range(20))) == 16
+
+
+@pytest.mark.parametrize("text", [TEXT, "Buy", "Bu", "B", "W"])
+@pytest.mark.parametrize("angle", [0.0, 0.12, -0.12])
+def test_pdf_quad_follows_character_baseline_for_long_and_short_quotes(text, angle):
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_raw
+
+    source = tilted_pdf_bytes(angle, text)
+    current_finding = finding(anchor={"quote": text}, original_text=text, recommended_text=text)
+    item = resolve(source, [current_finding], "pdf")[0]
+    assert item["status"] == "located", item
+    actual = item["quad_points"]
+    assert len(actual) == 8
+
+    document = pdfium.PdfDocument(source)
+    textpage = document[0].get_textpage()
+    raw = textpage.raw
+    visible_indices = [
+        index for index in range(textpage.count_chars())
+        if textpage.get_charbox(index)[2] > textpage.get_charbox(index)[0]
+    ]
+    origins = {}
+    for index in visible_indices:
+        x, y = ctypes.c_double(), ctypes.c_double()
+        assert pdfium_raw.FPDFText_GetCharOrigin(raw, index, ctypes.byref(x), ctypes.byref(y))
+        origins[index] = (x.value, y.value)
+    first_origin = origins[visible_indices[0]]
+    last_origin = origins[visible_indices[-1]]
+    if len(visible_indices) > 1:
+        baseline_angle = math.atan2(
+            last_origin[1] - first_origin[1], last_origin[0] - first_origin[0],
+        )
+    else:
+        # The source fixture applies this exact text matrix. Do not derive the
+        # expected angle from FPDFText_GetCharAngle, whose sign differs here.
+        baseline_angle = angle
+    cosine, sine = math.cos(baseline_angle), math.sin(baseline_angle)
+
+    # Independent oracle: project every real character box onto the origin-derived
+    # baseline, rather than comparing the implementation with its own resolver.
+    projections = []
+    for index in visible_indices:
+        box = textpage.get_charbox(index)
+        for x, y in ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3])):
+            dx, dy = x - first_origin[0], y - first_origin[1]
+            projections.append((cosine * dx + sine * dy, -sine * dx + cosine * dy))
+    u0, u1 = min(u for u, _ in projections), max(u for u, _ in projections)
+    v0, v1 = min(v for _, v in projections), max(v for _, v in projections)
+    expected_uv = [(u0, v1), (u1, v1), (u0, v0), (u1, v0)]
+    expected_points = [
+        (first_origin[0] + cosine * u - sine * v, first_origin[1] + sine * u + cosine * v)
+        for u, v in expected_uv
+    ]
+    actual_points = list(zip(actual[0::2], actual[1::2], strict=True))
+    for actual_point, expected_point in zip(actual_points, expected_points, strict=True):
+        assert math.dist(actual_point, expected_point) < 2.0, (
+            text, angle, actual_points, expected_points
+        )
+
+    if text == TEXT:
+        edge = math.dist(actual_points[0], actual_points[1])
+        assert 220 < edge < 245, (
+            "the long quad edge must follow the text, not its axis-aligned width"
+        )
+    if angle == 0.0:
+        xs, ys = actual[0::2], actual[1::2]
+        boxes = [textpage.get_charbox(index) for index in visible_indices]
+        assert min(xs) == pytest.approx(min(box[0] for box in boxes), abs=0.02)
+        assert max(xs) == pytest.approx(max(box[2] for box in boxes), abs=0.02)
+        assert min(ys) == pytest.approx(min(box[1] for box in boxes), abs=0.02)
+        assert max(ys) == pytest.approx(max(box[3] for box in boxes), abs=0.02)
 
 
 @pytest.mark.parametrize("rotation,quadrant", [

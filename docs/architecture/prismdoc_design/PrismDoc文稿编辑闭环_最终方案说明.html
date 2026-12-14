@@ -382,10 +382,10 @@ export interface Settlement {
 <tr><td>nodeId 在 Tiptap 编辑中丢失</td><td>高</td><td>只读 attribute + 保存前校验；复制粘贴产生的新块由服务端重新分配</td></tr>
 <tr><td>soffice 部署依赖 / CJK 字体</td><td>中</td><td>Dockerfile 已装 <code>libreoffice-writer</code> + CJK 字体；<code>convert.py</code> 独立 profile 避免并发锁；缺失只给 .docx。<strong>生产镜像构建与字体仍待部署环境验收</strong></td></tr>
 <tr><td>事件序列膨胀</td><td>中</td><td>snapshot compaction；<strong>阈值待定</strong>（建议每 50 事件或 200KB）</td></tr>
-<tr><td>导出内容保真</td><td>中</td><td>直接消费 JSONContent；未知节点/mark fail-closed，图片与无法保真的表格几何返回稳定降级代码；保存后以 OOXML 回读校验阻止不完整文件</td></tr>
+<tr><td>导出内容保真</td><td>中</td><td>直接消费 JSONContent；未知节点/mark 与非法表格网格 fail-closed，图片保留可见占位并返回 <code>image</code> 降级；合法 colspan/rowspan/colwidth 已写入 gridSpan/vMerge/网格宽度。保存后以 OOXML 回读校验阻止不完整文件</td></tr>
 <tr><td>多标签页同时编辑</td><td>低</td><td>CAS + 增量补拉已覆盖；极端情况降级为后到者只读</td></tr>
 <tr><td>自动保存 commit 失败后的本地末态</td><td>中（已重构）</td><td>方案 A：基准不推进、末态保留、下次编辑重算 diff。<strong>剩余边界</strong>：失败后若不再编辑则无自动重试；冲突态「刷新后重试」会 GET HEAD 覆盖本地未提交内容</td></tr>
-<tr><td>导出链行内 mark</td><td>低（已重构）</td><td>不再经过 Markdown 或正则二次解析；粗体、斜体、删除线、下划线、高亮、代码、链接及链接内层格式由原生 run/hyperlink 写入并回读校验。剩余限制是图片不嵌入、合并单元格不复制几何，二者均显式降级</td></tr>
+<tr><td>导出链行内 mark</td><td>低（已重构）</td><td>不再经过 Markdown 或正则二次解析；粗体、斜体、删除线、下划线、高亮、代码、链接及链接内层格式由原生 run/hyperlink 写入并回读校验。剩余限制是图片不嵌入（显式 <code>image</code> 降级），以及嵌套表等复杂结构不支持；合并单元格几何已保留，非法网格明确失败</td></tr>
 <tr><td>发送前 await 增加延迟</td><td>低</td><td>无改动时 <code>settleDraft()</code> 零网络立即返回；有改动一次 commit。测量后再决定是否只对 <code>activeDocId</code> 消息启用</td></tr>
 <tr><td>注册句柄失效 / 工具门误拦</td><td>低</td><td>父层 docId 校验 + 闭包 generation；工具门按 sessionId + ownerUserId + sourcePath 精确匹配，S4 可独立回滚</td></tr>
 </table>

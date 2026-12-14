@@ -37,7 +37,6 @@ export interface DocumentViewState {
 
 const EXPORT_DEGRADED_LABELS: Record<string, string> = {
   image: '图片已替换为文字占位',
-  table_layout: '合并单元格/列宽未保留，表格文字已保留',
 }
 
 export function exportStatusText(status: ExportState, degraded: string[]): string | null {

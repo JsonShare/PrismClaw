@@ -360,6 +360,10 @@ async def test_published_hash_failure_says_published_without_receipt(
     published = list((tmp_path / "sessions" / "s1" / "outbox").rglob(FILENAME))
     assert len(published) == 1
     assert published[0].read_bytes() == b"complete verified document"
+    assert result.runtime_control is not None
+    assert result.runtime_control.evidence_files == (
+        published[0].relative_to(tmp_path).as_posix(),
+    )
 
 
 @pytest.mark.asyncio

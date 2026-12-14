@@ -222,16 +222,241 @@ def test_link_normalization_preserves_reserved_character_escapes():
     assert normalize_link("https://e.test/100%") == "https://e.test/100%"
 
 
-def test_inline_image_and_sized_cell_keep_text_with_explicit_layout_degradation():
-    parsed = parse_document(doc({"type": "paragraph", "content": [
-        {"type": "text", "text": "前"},
-        {"type": "image", "attrs": {"alt": "截图"}},
-        {"type": "text", "text": "后"},
-    ]}, {"type": "table", "content": [{"type": "tableRow", "content": [
-        {"type": "tableCell", "attrs": {"colspan": 2}, "content": [p("保留文字")]},
-        {"type": "tableCell", "content": []},
-    ]}]}))
-    assert parsed.degraded == ("image", "table_layout")
+def test_merged_table_grid_preserves_spans_and_generates_vmerge_continuation():
+    table_node = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {
+                        "type": "tableHeader",
+                        "attrs": {"colspan": 2, "colwidth": [300, 180]},
+                        "content": [p("合并表头")],
+                    },
+                    {"type": "tableHeader", "content": [p("第三列")]},
+                ],
+            },
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "attrs": {"rowspan": 2}, "content": [p("纵向")]},
+                    {"type": "tableCell", "content": [p("甲")]},
+                    {"type": "tableCell", "content": [p("乙")]},
+                ],
+            },
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "content": [p("丙")]},
+                    {"type": "tableCell", "content": [p("丁")]},
+                ],
+            },
+        ],
+    }
+
+    parsed = parse_document(doc(table_node))
+
+    table = parsed.blocks[0]
+    assert table.column_count == 3
+    assert table.widths == (300, 180, 0)
+    assert len(table.rows) == 3
+    assert [len(row.cells) for row in table.rows] == [2, 3, 3]
+    assert table.rows[1].cells[0].rowspan == 2
+    assert table.rows[2].cells[0].rowspan is None
+    assert table.rows[2].cells[0].paragraphs[0].parts == ()
+    assert parsed.degraded == ()
+
+
+def test_parallel_rowspans_and_horizontal_continuation_map_to_correct_origins():
+    table_node = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "attrs": {"rowspan": 2}, "content": [p("左纵")]},
+                    {
+                        "type": "tableCell",
+                        "attrs": {"colspan": 2, "rowspan": 2},
+                        "content": [p("中间跨两行两列")],
+                    },
+                    {"type": "tableCell", "attrs": {"rowspan": 2}, "content": [p("右纵")]},
+                ],
+            },
+            # All cells in this row are covered; ProseMirror may omit them.
+            {"type": "tableRow", "content": []},
+        ],
+    }
+
+    parsed = parse_document(doc(table_node))
+
+    row = parsed.blocks[0].rows[1]
+    assert [cell.rowspan for cell in row.cells] == [None, None, None]
+    assert [cell.colspan for cell in row.cells] == [1, 2, 1]
+    assert [cell.paragraphs[0].parts for cell in row.cells] == [(), (), ()]
+
+
+def test_tiptap_default_null_colwidth_is_accepted():
+    table_node = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {
+                        "type": "tableCell",
+                        "attrs": {"colspan": 1, "rowspan": 1, "colwidth": None},
+                        "content": [p("A")],
+                    },
+                    {
+                        "type": "tableCell",
+                        "attrs": {"colspan": 1, "rowspan": 1, "colwidth": None},
+                        "content": [p("B")],
+                    },
+                ],
+            }
+        ],
+    }
+    parsed = parse_document(doc(table_node))
+    assert parsed.blocks[0].widths == (0, 0)
+
+
+def test_rowspan_three_keeps_origin_for_every_continuation_row():
+    table_node = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "attrs": {"rowspan": 3}, "content": [p("纵向三行")]},
+                    {"type": "tableCell", "content": [p("甲")]},
+                ],
+            },
+            {"type": "tableRow", "content": [{"type": "tableCell", "content": [p("乙")]}]},
+            {"type": "tableRow", "content": [{"type": "tableCell", "content": [p("丙")]}]},
+        ],
+    }
+    parsed = parse_document(doc(table_node))
+    rows = parsed.blocks[0].rows
+    assert len(rows) == 3
+    for row in rows[1:]:
+        continuation = row.cells[0]
+        assert continuation.rowspan is None
+        assert continuation.header is False
+        assert continuation.paragraphs[0].parts == ()
+    assert sum("纵向三行" in paragraph_text(cell.paragraphs[0]) for row in rows for cell in row.cells) == 1
+
+
+def test_multiparagraph_cell_keeps_paragraphs_and_header_state():
+    node = {
+        "type": "table",
+        "content": [
+            {"type": "tableRow", "content": [
+                {"type": "tableHeader", "content": [p("表头一"), p("表头二")]},
+            ]},
+            {"type": "tableRow", "content": [
+                {"type": "tableCell", "content": [p("正文一"), p("正文二"), p("正文三")]},
+            ]},
+        ],
+    }
+    table = parse_document(doc(node)).blocks[0]
+    assert len(table.rows) == 2
+    assert [len(cell.paragraphs) for row in table.rows for cell in row.cells] == [2, 3]
+    assert table.rows[0].cells[0].header is True
+    assert table.rows[1].cells[0].header is False
+
+
+def test_nested_table_is_explicitly_unsupported_not_flattened():
+    nested = {"type": "table", "content": [{"type": "tableRow", "content": [
+        {"type": "tableCell", "content": [p("嵌套内容")]},
+    ]}]}
+    outer = {"type": "table", "content": [{"type": "tableRow", "content": [
+        {"type": "tableCell", "content": [nested]},
+    ]}]}
+    with pytest.raises(UnsupportedContentError, match="expected paragraph"):
+        parse_document(doc(outer))
+
+
+@pytest.mark.parametrize("width", [float("nan"), float("inf"), 0, -1])
+def test_invalid_colwidth_fails_closed(width):
+    table_node = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {
+                        "type": "tableCell",
+                        "attrs": {"colwidth": [width]},
+                        "content": [p("A")],
+                    }
+                ],
+            }
+        ],
+    }
+    with pytest.raises(UnsupportedContentError):
+        parse_document(doc(table_node))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # First row establishes two columns; second row only covers one.
+        [
+            [{"content": [p("A")]}, {"content": [p("B")]}],
+            [{"content": [p("C")]}],
+        ],
+        # Horizontal span exceeds the declared grid.
+        [
+            [{"content": [p("A")]}, {"content": [p("B")]}],
+            [{"attrs": {"colspan": 3}, "content": [p("C")]}],
+        ],
+        # Rowspan extends beyond the supplied rows.
+        [
+            [{"attrs": {"rowspan": 2}, "content": [p("A")]}, {"content": [p("B")]}],
+        ],
+    ],
+)
+def test_invalid_or_incomplete_table_grid_fails_closed(rows):
+    table_node = {
+        "type": "table",
+        "content": [{"type": "tableRow", "content": [{"type": "tableCell", **cell} for cell in row]} for row in rows],
+    }
+    with pytest.raises(UnsupportedContentError):
+        parse_document(doc(table_node))
+
+
+def test_inline_image_and_colspan_keep_text_without_layout_degradation():
+    parsed = parse_document(
+        doc(
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "text", "text": "前"},
+                    {"type": "image", "attrs": {"alt": "截图"}},
+                    {"type": "text", "text": "后"},
+                ],
+            },
+            {
+                "type": "table",
+                "content": [
+                    {
+                        "type": "tableRow",
+                        "content": [
+                            {
+                                "type": "tableCell",
+                                "attrs": {"colspan": 2},
+                                "content": [p("保留文字")],
+                            },
+                            {"type": "tableCell", "content": []},
+                        ],
+                    }
+                ],
+            },
+        )
+    )
+    assert parsed.degraded == ("image",)
     assert "截图" in paragraph_text(parsed.blocks[0])
     cell = parsed.blocks[1].rows[0].cells[0]
     assert paragraph_text(cell.paragraphs[0]) == "保留文字"

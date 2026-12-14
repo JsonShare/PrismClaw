@@ -67,10 +67,18 @@ browser = [
     "playwright>=1.63.0",
     "numpy>=2.4.6",
 ]
+test = [
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.3.0",
+    "reportlab>=4.0",
+    "lxml>=5.0",
+]
 # 业务域功能模块由 scripts/compile/domains.yaml + scripts/compile/domains-registry.mjs 统一管理
 dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=1.3.0",
+    "reportlab>=4.0",
+    "lxml>=5.0",
     "pytest-cov>=7.1.0",
     "testcontainers[redis,postgres]>=4.14.2",
     "respx>=0.23.1",
@@ -100,6 +108,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: requires real Redis at PRISMCLAW_TEST_REDIS_* env vars",
     "e2e: end-to-end tests requiring real LLM API (PRISMCLAW_LLM_API_KEY env var)",
+    "render: requires LibreOffice and performs actual document rendering",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning:websockets.legacy",

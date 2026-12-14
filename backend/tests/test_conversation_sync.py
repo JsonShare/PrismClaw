@@ -20,6 +20,7 @@ from prismclaw.schema.agent.session import SessionHeader
 from prismclaw.schema.agent.task_runtime import AcceptanceEvaluation, ReviewDecisionRecord
 from prismclaw.schema.session.types import (
     EXECUTION_TIMELINE_CUSTOM_TYPE,
+    OUTPUT_FILES_CUSTOM_TYPE,
     REVIEW_DECISION_CUSTOM_TYPE,
     CustomEntry,
     MessageEntry,
@@ -145,6 +146,411 @@ def _patch_verify(monkeypatch, tree: SessionTree):
     monkeypatch.setattr(routes_mod, "_load_and_verify", _fake_verify)
 
 
+def test_messages_replay_output_export_warnings(monkeypatch):
+    warning_entry = CustomEntry(
+        id="output-1",
+        parent_id=None,
+        seq=3,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1",
+            "files": ["sessions/s1/outbox/报告.pdoc"],
+            "export_warnings": [
+                {"code": "auto_export_failed", "format": "pdf"},
+                {"code": "docx_style_failed", "format": "docx"},
+                {"code": "docx_style_failed", "format": "../../secret"},
+                {"code": "invalid", "format": "docx"},
+                {"code": "auto_export_failed", "format": "exe"},
+                {"code": "auto_export_failed", "format": []},
+            ],
+        },
+    )
+    tree = _tree(CID, [_user("u1", 1), _assistant("a1", 2, "正文"), warning_entry])
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        page = await get_messages(
+            _fake_request(SessionQueue()),
+            session_id=CID,
+            offset=0,
+            limit=50,
+            user_id="admin",
+        )
+        assistant = next(message for message in page if message["id"] == "a1")
+        assert assistant["output_files"] == ["sessions/s1/outbox/报告.pdoc"]
+        assert assistant["export_warnings"] == [
+            {"code": "auto_export_failed", "format": "pdf"},
+            {"code": "docx_style_failed", "format": "docx"},
+        ]
+
+    _run(run())
+
+
+def test_empty_assistant_with_output_metadata_is_retained(monkeypatch):
+    output_entry = CustomEntry(
+        id="output-empty",
+        parent_id=None,
+        seq=3,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1",
+            "files": [],
+            "export_warnings": [{"code": "auto_export_failed", "format": "docx"}],
+        },
+    )
+    tree = _tree(CID, [_user("u1", 1), _assistant("a1", 2, ""), output_entry])
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        page = await get_messages(
+            _fake_request(SessionQueue()),
+            session_id=CID,
+            offset=0,
+            limit=50,
+            user_id="admin",
+        )
+        assert [message["id"] for message in page] == ["u1", "a1"]
+        assert page[1]["export_warnings"] == [
+            {"code": "auto_export_failed", "format": "docx"}
+        ]
+
+    _run(run())
+
+
+def test_messages_use_latest_output_snapshot_by_seq(monkeypatch):
+    new_entry = CustomEntry(
+        id="output-new",
+        parent_id=None,
+        seq=4,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={"message_id": "a1", "files": ["sessions/s1/outbox/new.pdoc"]},
+    )
+    old_entry = CustomEntry(
+        id="output-old",
+        parent_id=None,
+        seq=3,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1",
+            "files": ["sessions/s1/outbox/old.pdoc"],
+            "export_warnings": [{"code": "auto_export_failed", "format": "pdf"}],
+        },
+    )
+    # 故意让字典插入顺序与 seq 相反，防止投影依赖 entries 的遍历顺序。
+    tree = _tree(CID, [_user("u1", 1), _assistant("a1", 2, "正文"), new_entry, old_entry])
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        page = await get_messages(
+            _fake_request(SessionQueue()),
+            session_id=CID,
+            offset=0,
+            limit=50,
+            user_id="admin",
+        )
+        assistant = next(message for message in page if message["id"] == "a1")
+        assert assistant["output_files"] == ["sessions/s1/outbox/new.pdoc"]
+        assert assistant["export_warnings"] == []
+
+    _run(run())
+
+
+def test_same_seq_causal_successor_supersedes_old_snapshot(monkeypatch):
+    async def run() -> None:
+        for reverse in (False, True):
+            old = CustomEntry(
+                id=f"output-old-{reverse}",
+                parent_id="a1",
+                seq=5,
+                custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+                data={
+                    "message_id": "a1",
+                    "files": ["old.pdoc"],
+                    "export_warnings": [
+                        {"code": "auto_export_failed", "format": "pdf"}
+                    ],
+                },
+            )
+            successor = CustomEntry(
+                id=f"output-successor-{reverse}",
+                parent_id=old.id,
+                seq=5,
+                custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+                data={
+                    "message_id": "a1",
+                    "files": [],
+                    "export_warnings": [
+                        {"code": "auto_export_failed", "format": "docx"}
+                    ],
+                },
+            )
+            first = _assistant("a1", 2, "")
+            first = first.model_copy(update={"parent_id": "u1"})
+            tree = _tree(CID, [_user("u1", 1), first])
+            ordered = [successor, old] if reverse else [old, successor]
+            tree.entries.update({entry.id: entry for entry in ordered})
+            tree.leaf_id = successor.id
+            _patch_verify(monkeypatch, tree)
+            page = await get_messages(
+                _fake_request(SessionQueue()),
+                session_id=CID,
+                offset=0,
+                limit=50,
+                user_id="admin",
+            )
+            assistant = next(message for message in page if message["id"] == "a1")
+            assert assistant["output_files"] == []
+            assert assistant["export_warnings"] == [
+                {"code": "auto_export_failed", "format": "docx"}
+            ]
+            from prismclaw.app.web import routes as routes_mod
+
+            snapshots = routes_mod._output_snapshots(tree)
+            count = sum(
+                1
+                for item in routes_mod._build_display_messages(
+                    tree,
+                    retain_ids=routes_mod._metadata_retain_ids(tree, snapshots),
+                )
+                if not item.get("projection_only")
+            )
+            assert count == 2
+            result = await _sync(SessionQueue(), after_seq=2)
+            synced = next(message for message in result["messages"] if message["id"] == "a1")
+            assert synced["output_files"] == []
+            assert synced["export_warnings"] == [
+                {"code": "auto_export_failed", "format": "docx"}
+            ]
+
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+    _run(run())
+
+
+def test_invalid_empty_output_does_not_clear_valid_snapshot_or_sync(monkeypatch):
+    old = CustomEntry(
+        id="output-old", parent_id="a1", seq=5,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={"message_id": "a1", "files": ["old.pdoc"]},
+    )
+    empty = CustomEntry(
+        id="output-empty", parent_id="output-old", seq=6,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={"message_id": "a1", "files": [], "export_warnings": []},
+    )
+    first = _assistant("a1", 2, "")
+    tree = _tree(CID, [_user("u1", 1), first, old, empty])
+    tree.order = ["u1", "a1"]
+    tree.leaf_id = empty.id
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        result = await _sync(SessionQueue(), after_seq=5)
+        synced = next(message for message in result["messages"] if message["id"] == "a1")
+        assert synced["output_files"] == ["old.pdoc"]
+        assert synced["seq"] == 6
+        assert result["settled_seq"] == 6
+        page = await get_messages(
+            _fake_request(SessionQueue()), session_id=CID,
+            offset=0, limit=50, user_id="admin",
+        )
+        assistant = next(message for message in page if message["id"] == "a1")
+        assert assistant["output_files"] == ["old.pdoc"]
+
+    _run(run())
+
+
+def test_same_seq_cycle_shared_ancestor_is_order_independent():
+    from prismclaw.app.web import routes as routes_mod
+
+    for reverse in (False, True):
+        old = CustomEntry(
+            id="output-old", parent_id="anchor", seq=5,
+            custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+            data={"message_id": "a1", "files": ["old.pdoc"]},
+        )
+        anchor = CustomEntry(
+            id="anchor", parent_id=old.id, seq=4,
+            custom_type="run_snapshot", data={},
+        )
+        clear = CustomEntry(
+            id="output-clear", parent_id=anchor.id, seq=5,
+            custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+            data={
+                "message_id": "a1",
+                "files": [],
+                "export_warnings": [{"code": "auto_export_failed", "format": "docx"}],
+            },
+        )
+        entries = [old, anchor, clear]
+        tree = _tree(CID, [_user("u1", 1), _assistant("a1", 2, "")])
+        tree.entries.update({entry.id: entry for entry in entries})
+        candidates = [clear, old] if reverse else [old, clear]
+        terminals = routes_mod._output_causal_terminals(tree, candidates)
+        assert [entry.id for entry in terminals] == ["output-clear"]
+
+
+def test_same_seq_output_snapshots_merge_without_dict_or_parent_order(monkeypatch):
+    async def run() -> None:
+        entries = [
+            CustomEntry(
+                id="output-b",
+                parent_id=None,
+                seq=5,
+                custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+                data={
+                    "message_id": "a1",
+                    "files": ["b.pdoc"],
+                    "export_warnings": [
+                        {"code": "auto_export_failed", "format": "pdf"}
+                    ],
+                },
+            ),
+            CustomEntry(
+                id="output-a",
+                parent_id=None,
+                seq=5,
+                custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+                data={
+                    "message_id": "a1",
+                    "files": ["a.pdoc"],
+                    "export_warnings": [
+                        {"code": "auto_export_failed", "format": "docx"}
+                    ],
+                },
+            ),
+        ]
+        for reverse in (False, True):
+            tree = _tree(CID, [_user("u1", 0), _assistant("a1", 0, "正文")])
+            ordered = list(reversed(entries)) if reverse else entries
+            tree.entries.update({entry.id: entry for entry in ordered})
+            _patch_verify(monkeypatch, tree)
+            result = await _sync(SessionQueue(), after_seq=2)
+            assistant = next(message for message in result["messages"] if message["id"] == "a1")
+            assert assistant["output_files"] == ["a.pdoc", "b.pdoc"]
+            assert assistant["export_warnings"] == [
+                {"code": "auto_export_failed", "format": "docx"},
+                {"code": "auto_export_failed", "format": "pdf"},
+            ]
+
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+    _run(run())
+
+
+def test_output_snapshot_survives_later_chain_and_empty_assistant_retained(monkeypatch):
+    user = _user("u1", 1)
+    first = _assistant("a1", 2, "")
+    first = first.model_copy(update={"parent_id": "u1"})
+    output = CustomEntry(
+        id="output-a1",
+        parent_id=first.id,
+        seq=7,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1",
+            "files": ["sessions/s1/outbox/report.pdoc"],
+            "export_warnings": [],
+        },
+    )
+    second_user = _user("u2", 8)
+    second = _assistant("a2", 9, "第二轮")
+    # output 不在 order 中；后续消息沿 parent 链跳过它，模拟旧树/修复后的
+    # 非连续 parent 关系。a1 仍由 order 展示，不能因 output 不在链上丢失。
+    second_user = second_user.model_copy(update={"parent_id": first.id})
+    second = second.model_copy(update={"parent_id": second_user.id})
+    tree = _tree(CID, [user, first, output, second_user, second])
+    tree.order = [user.id, first.id, second_user.id, second.id]
+    tree.leaf_id = second.id
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        page = await get_messages(
+            _fake_request(SessionQueue()),
+            session_id=CID,
+            offset=0,
+            limit=50,
+            user_id="admin",
+        )
+        assert [message["id"] for message in page] == ["u1", "a1", "u2", "a2"]
+        assistant = next(message for message in page if message["id"] == "a1")
+        assert assistant["output_files"] == ["sessions/s1/outbox/report.pdoc"]
+        from prismclaw.app.web import routes as routes_mod
+
+        snapshots = routes_mod._output_snapshots(tree)
+        count = sum(
+            1
+            for item in routes_mod._build_display_messages(
+                tree,
+                retain_ids=routes_mod._metadata_retain_ids(tree, snapshots),
+            )
+            if not item.get("projection_only")
+        )
+        assert count == len(page)
+        result = await _sync(SessionQueue(), after_seq=2)
+        synced = next(message for message in result["messages"] if message["id"] == "a1")
+        assert synced["output_files"] == ["sessions/s1/outbox/report.pdoc"]
+
+    _run(run())
+
+
+def test_reparented_legacy_output_is_still_read_by_message_id():
+    from prismclaw.schema.session.types import _repair_parent_chain
+
+    user = _user("u1", 1)
+    first = _assistant("a1", 2, "正文")
+    output = CustomEntry(
+        id="output-legacy",
+        parent_id=None,
+        seq=7,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={"message_id": "a1", "files": ["legacy.pdoc"]},
+    )
+    second_user = _user("u2", 8)
+    second = _assistant("a2", 9, "第二轮")
+    tree = _tree(CID, [user, first, second_user, second])
+    tree.entries[output.id] = output
+    tree.leaf_id = second.id
+    _repair_parent_chain(tree)
+    assert output.parent_id == second.id
+
+    from prismclaw.app.web import routes as routes_mod
+
+    snapshots = routes_mod._output_snapshots(tree)
+    assert snapshots["a1"][1] == ["legacy.pdoc"]
+
+
+def test_sync_replays_output_snapshot_updated_after_message_seq(monkeypatch):
+    output_entry = CustomEntry(
+        id="output-updated",
+        parent_id=None,
+        seq=7,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1",
+            "files": ["sessions/s1/outbox/报告.docx"],
+            "export_warnings": [],
+        },
+    )
+    tree = _tree(CID, [_user("u1", 1), _assistant("a1", 2, "正文"), output_entry])
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        result = await _sync(SessionQueue(), after_seq=2)
+        assert result["settled_seq"] == 7
+        assert [message["id"] for message in result["messages"]] == ["a1"]
+        assert result["messages"][0]["seq"] == 7
+        assert result["messages"][0]["output_files"] == [
+            "sessions/s1/outbox/报告.docx"
+        ]
+
+    _run(run())
+
+
 def _activate(sq: SessionQueue, cid: str) -> None:
     # 与生产顺序一致：先建投影（细节 idle，流式生成形态），再置 RunControl。
     sq.get_or_create_web_runtime_projection(cid)
@@ -225,7 +631,12 @@ def test_sync_many_groups_with_single_review_seq_does_not_skip_last_group(monkey
         CustomEntry(
             id="spec1", parent_id=None, seq=299,
             custom_type=TASK_SPEC_CUSTOM_TYPE,
-            data={"task_id": "task-1", "session_id": CID, "goal": "g", "source_user_entry_id": "u1"},
+            data={
+                "task_id": "task-1",
+                "session_id": CID,
+                "goal": "g",
+                "source_user_entry_id": "u1",
+            },
         ),
         CustomEntry(
             id="review1", parent_id=None, seq=300,
@@ -272,7 +683,12 @@ def test_sync_page_does_not_split_same_seq_update_group(monkeypatch):
             CustomEntry(
                 id=f"spec{i}", parent_id=None, seq=700 + i,
                 custom_type="task_spec_snapshot",
-                data={"task_id": f"task-{i}", "session_id": CID, "goal": "g", "source_user_entry_id": uid},
+                data={
+                    "task_id": f"task-{i}",
+                    "session_id": CID,
+                    "goal": "g",
+                    "source_user_entry_id": uid,
+                },
             ),
             CustomEntry(
                 id=f"fail-entry{i}", parent_id=None, seq=500 + i,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -441,18 +440,24 @@ def test_compile_uses_supported_discussion_layout_properties():
     assert footer["props"]["text"] == "病例分析草稿，待执业医师结合原始资料复核"
 
 
-def test_ordinary_prismdoc_table_keeps_default_layout_and_special_attrs_are_not_opened():
+def test_ordinary_prismdoc_table_keeps_discussion_layout_disabled_and_preserves_structure():
     def source(attrs: JSON | None = None, table_attrs: JSON | None = None) -> JSON:
         cell: JSON = {
-            "type": "tableCell", "content": [{
-                "type": "paragraph", "content": [{"type": "text", "text": "普通表格"}],
-            }],
+            "type": "tableCell",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [{"type": "text", "text": "普通表格"}],
+                }
+            ],
         }
         if attrs is not None:
             cell["attrs"] = attrs
-        table: JSON = {
-            "type": "table", "content": [{"type": "tableRow", "content": [cell]}],
-        }
+        row = {"type": "tableRow", "content": [cell]}
+        rows = [row]
+        if (attrs or {}).get("rowspan", 1) > 1:
+            rows.append({"type": "tableRow", "content": []})
+        table: JSON = {"type": "table", "content": rows}
         if table_attrs is not None:
             table["attrs"] = table_attrs
         return {"type": "doc", "content": [table]}
@@ -461,24 +466,28 @@ def test_ordinary_prismdoc_table_keeps_default_layout_and_special_attrs_are_not_
         document = parse_document(source(attrs))
         table = document.blocks[0]
         assert isinstance(table, Table) and table.layout == "default"
-        assert "table_layout" in document.degraded
+        assert document.degraded == ()
         commands = compile_document(document, LIGHT)
-        assert not any("colWidths" in command.get("props", {}) for command in commands)
         assert not any("cantSplit" in command.get("props", {}) for command in commands)
-        assert not any("colspan" in command.get("props", {}) for command in commands)
+        if "colwidth" in attrs:
+            assert any("colWidths" in command.get("props", {}) for command in commands)
+        if "colspan" in attrs:
+            assert any(command.get("props", {}).get("colspan") == 2 for command in commands)
+        if "rowspan" in attrs:
+            assert any(command.get("props", {}).get("vmerge") == "restart" for command in commands)
 
     hidden_layout = parse_document(source(table_attrs={"layout": "discussion_candidates"}))
     assert hidden_layout.blocks[0].layout == "default"
     ordinary_commands = compile_document(hidden_layout, LIGHT)
     assert not any("colWidths" in command.get("props", {}) for command in ordinary_commands)
     ordinary_table_set = next(
-        command for command in ordinary_commands
+        command
+        for command in ordinary_commands
         if command["command"] == "set" and command["path"] == "/body/tbl[1]"
     )
     assert ordinary_table_set["props"]["padding"] == 160
 
 
-@pytest.mark.skipif(not shutil.which("officecli"), reason="officecli 未安装")
 def test_six_candidate_docx_passes_ir_roundtrip(tmp_path: Path):
     content = payload(6)
     content["discussion_notes"] = "复核后记录。"

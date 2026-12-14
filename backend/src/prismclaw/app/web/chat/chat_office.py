@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -72,37 +73,109 @@ def _extract_presented_paths(
     return validated
 
 
+def _same_directory_identity(path: Path, expected: tuple[int, int] | None) -> bool:
+    if expected is None:
+        return False
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return (info.st_dev, info.st_ino) == expected
+
+
+def _output_delivery_root_valid(
+    workspace_root: Path | None,
+    *,
+    session_root: Path,
+    expected_root: tuple[int, int] | None,
+    expected_session: tuple[int, int] | None,
+    expected_outbox: tuple[int, int] | None,
+    expected_documents: tuple[int, int] | None = None,
+) -> bool:
+    if workspace_root is None or not all(
+        (expected_root, expected_session, expected_outbox)
+    ):
+        return False
+    if not (
+        _same_directory_identity(workspace_root, expected_root)
+        and _same_directory_identity(session_root, expected_session)
+        and _same_directory_identity(session_root / "outbox", expected_outbox)
+        and (
+            expected_documents is None
+            or _same_directory_identity(session_root / "documents", expected_documents)
+        )
+    ):
+        logger.warning("web.outbox.delivery_root_changed")
+        return False
+
+    workspace_abs = Path(os.path.abspath(workspace_root))
+    outbox_root = Path(os.path.abspath(session_root / "outbox"))
+    try:
+        relative = outbox_root.relative_to(workspace_abs)
+    except ValueError:
+        return False
+    current = workspace_abs
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            logger.warning("web.outbox.delivery_symlink path=%s", current.name)
+            return False
+    return True
+
+
 def _filter_existing_output_files(
     paths: list[str],
     workspace_root: Path | None,
     *,
     session_root: Path,
+    expected_root: tuple[int, int] | None,
+    expected_session: tuple[int, int] | None,
+    expected_outbox: tuple[int, int] | None,
+    expected_documents: tuple[int, int] | None = None,
 ) -> list[str]:
-    """把会话相对键补成 ``sessions/<sid>/outbox/<rel>``，只保留磁盘上存在的文件。"""
-    if workspace_root is None:
+    """Deliver only lexical outbox descendants of the pinned session tree."""
+    if not _output_delivery_root_valid(
+        workspace_root,
+        session_root=session_root,
+        expected_root=expected_root,
+        expected_session=expected_session,
+        expected_outbox=expected_outbox,
+        expected_documents=expected_documents,
+    ):
         return []
+    assert workspace_root is not None
+    outbox_root = Path(os.path.abspath(session_root / "outbox"))
 
-    outbox_root = (session_root.resolve() / "outbox").resolve()
     rel_prefix = f"sessions/{session_root.name}/outbox/"
-
     validated: list[str] = []
     for raw in paths:
         if not isinstance(raw, str) or not raw.strip():
             continue
         normalized = raw.strip().replace("\\", "/")
-        full = (outbox_root.parent / normalized).resolve()
-        if not full.is_file():
-            alt = (workspace_root / normalized).resolve()
-            if alt.is_file():
-                full = alt
-        try:
-            rel = full.relative_to(outbox_root)
-        except ValueError:
-            continue
-        if not full.is_file():
-            logger.warning("web.outbox.file_missing_at_done: %s", str(full))
-            continue
-        validated.append(f"{rel_prefix}{rel.as_posix()}")
+        candidates = (
+            Path(os.path.abspath(session_root / normalized)),
+            Path(os.path.abspath(workspace_root / normalized)),
+        )
+        for full in candidates:
+            try:
+                rel = full.relative_to(outbox_root)
+            except ValueError:
+                continue
+            if not full.is_file() or full.is_symlink():
+                continue
+            parent = full.parent
+            symlink_component = False
+            while parent != outbox_root and outbox_root in parent.parents:
+                if parent.is_symlink():
+                    symlink_component = True
+                    break
+                parent = parent.parent
+            if symlink_component:
+                continue
+            validated.append(f"{rel_prefix}{rel.as_posix()}")
+            break
+        else:
+            logger.warning("web.outbox.file_missing_at_done")
     return _dedupe_simple(validated)
 
 

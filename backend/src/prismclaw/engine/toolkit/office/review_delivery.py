@@ -19,9 +19,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,6 +38,7 @@ from prismclaw.schema.agent.review_errors import ReviewError
 if TYPE_CHECKING:
     # 仅用于类型标注：pypdf 在函数内延迟导入，模块级导入会拖慢启动。
     from pypdf import PageObject
+    from pypdfium2 import PdfPage, PdfTextPage
 
 _SEVERITIES = frozenset({"high", "medium", "low"})
 _PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
@@ -587,26 +589,53 @@ def _resolve_docx(finding: dict[str, Any], document: DocumentText) -> dict[str, 
     return item
 
 
-def _quad_from_hit(textpage: object, index: int, count: int) -> list[float]:
-    """把命中区间的字符按行合成 QuadPoints（左上/右上/左下/右下，每 quad 8 数）。
+def _char_matrix_angle(textpage: PdfTextPage, char_index: int) -> float | None:
+    raw_page = getattr(textpage, "raw", None)
+    if raw_page is None:
+        return None
+    from pypdfium2.raw import FS_MATRIX, FPDFText_GetMatrix
+
+    matrix = FS_MATRIX()
+    if not FPDFText_GetMatrix(raw_page, char_index, matrix):
+        return None
+    return math.atan2(float(matrix.b), float(matrix.a))
+
+
+def _char_origin(textpage: PdfTextPage, char_index: int) -> tuple[float, float] | None:
+    import ctypes
+
+    raw_page = getattr(textpage, "raw", None)
+    if raw_page is None:
+        return None
+    from pypdfium2.raw import FPDFText_GetCharOrigin
+
+    x, y = ctypes.c_double(), ctypes.c_double()
+    if not FPDFText_GetCharOrigin(raw_page, char_index, ctypes.byref(x), ctypes.byref(y)):
+        return None
+    return x.value, y.value
+
+
+def _quad_from_char_indices(textpage: PdfTextPage, indices: Iterable[int]) -> list[float]:
+    """把命中字符按视觉行合成 QuadPoints（每 quad 8 数）。
 
     分段只看相邻可见字符：倾斜基线逐字漂移，用「与行首差」会把一行越切
     越碎；同基线但中间隔开大空隙（分栏）则必须断开。空格的字形框往往
     退化成一条零高细线，只能作为水平邻接证据，不能刷新垂直基准。
     """
-    segments: list[list[tuple[float, float, float, float]]] = []
+    segments: list[list[tuple[int, tuple[float, float, float, float]]]] = []
     previous: tuple[float, float, float, float] | None = None
-    for char_index in range(index, index + count):
-        left, bottom, right, top = textpage.get_charbox(char_index)
+    for char_index in indices:
+        box = textpage.get_charbox(char_index)
+        left, bottom, right, top = box
         if right <= left:
             continue
         if previous is None:
             if top > bottom:
-                segments.append([(left, bottom, right, top)])
-                previous = (left, bottom, right, top)
+                segments.append([(char_index, box)])
+                previous = box
             continue
 
-        prev_left, prev_bottom, prev_right, prev_top = previous
+        prev_bottom, prev_right, prev_top = previous[1:]
         # 以字高而非字宽作为阈值：窄字形（l/i）会让「两字宽」误把正常词距
         # 判成分栏，而分栏空隙通常是数十个字形宽。
         height = max(prev_top - prev_bottom, top - bottom, 1.0)
@@ -614,49 +643,435 @@ def _quad_from_hit(textpage: object, index: int, count: int) -> list[float]:
         if top - bottom < 0.3 * height:
             # 空格等退化字形：仅当水平相邻且垂直中心接近时并入当前段。
             if adjacent and abs((bottom + top) - (prev_bottom + prev_top)) <= 1.2 * height:
-                segments[-1].append((left, bottom, right, top))
+                segments[-1].append((char_index, box))
             continue
 
         # 相邻字符的垂直中心接近即视为同一行；基线倾斜逐步漂移也在容差内。
         same_row = abs((bottom + top) - (prev_bottom + prev_top)) <= 1.2 * height
         if adjacent and same_row:
-            segments[-1].append((left, bottom, right, top))
+            segments[-1].append((char_index, box))
         else:
-            segments.append([(left, bottom, right, top)])
-        previous = (left, bottom, right, top)
+            segments.append([(char_index, box)])
+        previous = box
 
     quad: list[float] = []
-    for parts in sorted(segments, key=lambda s: max(p[3] for p in s), reverse=True):
-        x0 = min(part[0] for part in parts)
-        x1 = max(part[2] for part in parts)
-        y0 = min(part[1] for part in parts)
-        y1 = max(part[3] for part in parts)
-        quad.extend([x0, y1, x1, y1, x0, y0, x1, y0])
+    for parts in sorted(segments, key=lambda s: max(box[3] for _, box in s), reverse=True):
+        # Character boxes are axis-aligned even for rotated text. Use the text
+        # matrix for the baseline; glyph-center covariance is unreliable for
+        # short words because ascenders/descenders look like a slope.
+        first_index = parts[0][0]
+        last_index = parts[-1][0]
+        angle = _char_matrix_angle(textpage, first_index)
+        if angle is None:
+            first_origin = _char_origin(textpage, first_index)
+            last_origin = _char_origin(textpage, last_index)
+            if first_origin and last_origin and last_origin[0] != first_origin[0]:
+                angle = math.atan2(
+                    last_origin[1] - first_origin[1], last_origin[0] - first_origin[0],
+                )
+            else:
+                angle = 0.0
+        cosine, sine = math.cos(angle), math.sin(angle)
+        projected = [
+            (cosine * x + sine * y, -sine * x + cosine * y)
+            for _, box in parts
+            for x, y in ((box[0], box[1]), (box[2], box[1]), (box[0], box[3]), (box[2], box[3]))
+        ]
+        u0 = min(u for u, _ in projected)
+        u1 = max(u for u, _ in projected)
+        v0 = min(v for _, v in projected)
+        v1 = max(v for _, v in projected)
+        # PDF QuadPoints order is upper-left, upper-right, lower-left, lower-right
+        # along the reading direction, with "upper" defined by the baseline normal.
+        for u, v in ((u0, v1), (u1, v1), (u0, v0), (u1, v0)):
+            quad.extend((cosine * u - sine * v, sine * u + cosine * v))
     return quad
 
 
-def _pdf_text_index(text: str, code_point_index: int) -> int:
-    """PDFium text indices count UTF-16 code units, unlike Python."""
-    return len(text[:code_point_index].encode("utf-16-le")) // 2
+@dataclass(frozen=True)
+class PdfTextOrder:
+    """Independently matchable reading path and direct raw character indices."""
+
+    text: str
+    chars: tuple[int, ...]
 
 
-def _pdf_char_span(
-    textpage: object, text: str, start: int, end: int
-) -> tuple[int, int] | None:
-    """Map extracted-text indices to PDFium's internal character array."""
-    from pypdfium2.raw import FPDFText_GetCharIndexFromTextIndex
+def _raw_line_indices(textpage: PdfTextPage) -> list[list[int]]:
+    lines: list[list[int]] = []
+    current: list[int] = []
+    for index in range(textpage.count_chars()):
+        char = textpage.get_text_range(index, 1)
+        if char in ("\r", "\n"):
+            if current:
+                lines.append(current)
+                current = []
+        else:
+            # Empty extraction results may still occupy an internal index;
+            # retain them here and omit them only when constructing text.
+            current.append(index)
+    if current:
+        lines.append(current)
+    return lines
 
-    raw = textpage.raw  # type: ignore[attr-defined]
-    first = FPDFText_GetCharIndexFromTextIndex(raw, _pdf_text_index(text, start))
-    last = FPDFText_GetCharIndexFromTextIndex(
-        raw, _pdf_text_index(text, max(start, end - 1))
-    )
-    if first < 0 or last < first:
+
+def _visible_char_box(
+    textpage: PdfTextPage, index: int, char: str,
+) -> tuple[float, float, float, float] | None:
+    if not char or char.isspace() or any(unicodedata.combining(unit) for unit in char):
         return None
-    return first, last - first + 1
+    left, bottom, right, top = textpage.get_charbox(index)
+    if top - bottom < 0.05 or right <= left:
+        return None
+    return left, bottom, right, top
+
+
+def _text_object_id(textpage: PdfTextPage, index: int) -> int | None:
+    """Return stable identity for the PDF text object owning a raw character."""
+    raw_page = getattr(textpage, "raw", None)
+    if raw_page is None:
+        return None
+    import ctypes
+
+    from pypdfium2.raw import FPDFText_GetTextObject
+
+    obj = FPDFText_GetTextObject(raw_page, index)
+    return ctypes.cast(obj, ctypes.c_void_p).value if obj else None
+
+
+def _text_matrix_origin(textpage: PdfTextPage, index: int) -> tuple[float, float] | None:
+    raw_page = getattr(textpage, "raw", None)
+    if raw_page is None:
+        return None
+    from pypdfium2.raw import FS_MATRIX, FPDFText_GetMatrix
+
+    matrix = FS_MATRIX()
+    if not FPDFText_GetMatrix(raw_page, index, matrix):
+        return None
+    return float(matrix.e), float(matrix.f)
+
+
+def _display_operand_text(operands: list[Any]) -> str:
+    from pypdf.generic import TextStringObject
+
+    if not operands:
+        return ""
+    value = operands[0]
+    if isinstance(value, TextStringObject):
+        return str(value)
+    if isinstance(value, list):
+        return "".join(str(item) for item in value if isinstance(item, TextStringObject))
+    return ""
+
+
+def _compact_pdf_text(value: str) -> str:
+    return "".join(char for char in _normalize(value) if not char.isspace())
+
+
+def _tj_has_positioning_adjustment(operands: list[Any]) -> bool:
+    """Return True when a TJ array can move the text matrix between glyph runs."""
+    if not operands or not isinstance(operands[0], list):
+        return False
+    return any(
+        isinstance(item, (int, float)) and not isinstance(item, bool)
+        and float(item) != 0.0
+        for item in operands[0]
+    )
+
+
+def _font_continuation_edges(
+    source_page: PageObject, pdf_page: PdfPage, textpage: PdfTextPage,
+) -> frozenset[tuple[int, int]]:
+    """Prove adjacent text objects are font-only continuations in one BT.
+
+    Content-stream display operations must correspond one-to-one with PDFium
+    text objects.  Otherwise no edge is trusted.  Form XObjects and reordered or
+    unsupported content therefore fall back to fail-closed line splitting.
+    """
+    import ctypes
+
+    from pypdf.generic import ContentStream
+    from pypdfium2.raw import (
+        FPDF_PAGEOBJ_TEXT,
+        FPDFPage_CountObjects,
+        FPDFPage_GetObject,
+        FPDFPageObj_GetType,
+        FPDFTextObj_GetText,
+    )
+
+    try:
+        content = ContentStream(source_page.get_contents(), source_page.pdf)
+        display_texts: list[str] = []
+        allowed_display_edges: set[tuple[int, int]] = set()
+        in_text = False
+        previous_display: int | None = None
+        for operands, operator in content.operations:
+            if operator == b"BT":
+                in_text = True
+                previous_display = None
+                continue
+            if operator == b"ET":
+                in_text = False
+                previous_display = None
+                continue
+            if operator in (b"Tj", b"TJ"):
+                if not in_text:
+                    previous_display = None
+                    continue
+                current = len(display_texts)
+                display_texts.append(_display_operand_text(operands))
+                shifted = _tj_has_positioning_adjustment(operands)
+                if previous_display is not None and not shifted:
+                    allowed_display_edges.add((previous_display, current))
+                # A nonzero adjustment in the current TJ can jump to another
+                # column even without Tm/Td. It must not seed a following edge.
+                previous_display = None if shifted else current
+                continue
+            if operator not in (b"Tf", b"TL"):
+                # Includes Tm/Td/TD/T*, graphics state and XObject invocation.
+                previous_display = None
+
+        objects: list[tuple[int, str]] = []
+        for object_index in range(FPDFPage_CountObjects(pdf_page.raw)):
+            obj = FPDFPage_GetObject(pdf_page.raw, object_index)
+            if FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_TEXT:
+                continue
+            length = FPDFTextObj_GetText(obj, textpage.raw, None, 0)
+            if length < 0 or length % 2:
+                return frozenset()
+            buffer = (ctypes.c_ushort * (length // 2))()
+            written = FPDFTextObj_GetText(obj, textpage.raw, buffer, length)
+            if written != length:
+                return frozenset()
+            text = ctypes.string_at(buffer, length).decode("utf-16-le")
+            text = text.removesuffix("\x00")
+            object_id = ctypes.cast(obj, ctypes.c_void_p).value
+            if object_id is None:
+                return frozenset()
+            objects.append((object_id, text))
+
+        if len(objects) != len(display_texts):
+            return frozenset()
+        for (_, object_text), display_text in zip(objects, display_texts, strict=True):
+            if _compact_pdf_text(object_text) != _compact_pdf_text(display_text):
+                return frozenset()
+        return frozenset(
+            (objects[previous][0], objects[current][0])
+            for previous, current in allowed_display_edges
+        )
+    except (KeyError, TypeError, ValueError, UnicodeError):
+        return frozenset()
+
+
+def _visual_lines(
+    textpage: PdfTextPage, font_edges: frozenset[tuple[int, int]],
+) -> list[list[list[int]]]:
+    """Split at unexplained gaps and separate unproven objects on one raw line."""
+    lines: list[list[list[int]]] = []
+    for raw_line in _raw_line_indices(textpage):
+        runs: list[list[int]] = []
+        current: list[int] = []
+        previous_box: tuple[float, float, float, float] | None = None
+        previous_object: int | None = None
+        previous_origin: tuple[float, float] | None = None
+        for index in raw_line:
+            char = textpage.get_text_range(index, 1)
+            box = _visible_char_box(textpage, index, char)
+            object_id = _text_object_id(textpage, index)
+            origin = _text_matrix_origin(textpage, index) if box is not None else None
+            split = False
+            if current and previous_box is not None and box is not None:
+                height = max(previous_box[3] - previous_box[1], box[3] - box[1], 1.0)
+                split = box[0] - previous_box[2] > max(12.0, 1.5 * height)
+            font_continuation = (
+                previous_object is not None and object_id is not None
+                and (previous_object, object_id) in font_edges
+            )
+            if (
+                current and object_id is not None and previous_object is not None
+                and object_id != previous_object and not font_continuation
+            ):
+                # Distinct objects at ordinary word spacing are indistinguishable
+                # from columns by geometry alone. Never bridge them speculatively.
+                split = True
+            if (
+                current and origin is not None and previous_origin is not None
+                and math.hypot(
+                    origin[0] - previous_origin[0], origin[1] - previous_origin[1],
+                ) > 1.0
+                and not font_continuation
+            ):
+                split = True
+            if split:
+                runs.append(current)
+                current = []
+                previous_box = None
+                previous_object = None
+                previous_origin = None
+            current.append(index)
+            if object_id is not None and object_id != previous_object:
+                # PDFium can attach a space at a object boundary while giving it
+                # no visible box/matrix. Do not compare the next glyph's origin
+                # with the preceding object after that boundary.
+                previous_origin = None
+            if box is not None:
+                previous_box = box
+                previous_origin = origin
+            if object_id is not None:
+                previous_object = object_id
+        if current:
+            runs.append(current)
+        lines.append(runs)
+    return lines
+
+
+def _run_geometry(
+    textpage: PdfTextPage, run: list[int],
+) -> tuple[float, float, float] | None:
+    """Return left origin, baseline and visible height for one raw-line run."""
+    visible = [
+        (index, box) for index in run
+        if (box := _visible_char_box(textpage, index, textpage.get_text_range(index, 1)))
+        is not None
+    ]
+    if not visible:
+        return None
+    first_index, first_box = visible[0]
+    origin = _char_origin(textpage, first_index)
+    left = origin[0] if origin is not None else first_box[0]
+    baseline = origin[1] if origin is not None else (first_box[1] + first_box[3]) / 2
+    top = max(box[3] for _, box in visible)
+    bottom = min(box[1] for _, box in visible)
+    return left, baseline, max(top - bottom, 1.0)
+
+
+def _reading_sequences(
+    textpage: PdfTextPage, lines: list[list[list[int]]],
+) -> list[list[list[int]]]:
+    """Connect only unique, left-aligned continuations on adjacent raw lines.
+
+    Horizontal overlap is not evidence of column membership: long lines can
+    cross another column's x-range, and PDFium can place two columns on one raw
+    line.  Runs on the same raw line are therefore never concatenated, and a
+    line cannot skip an intervening raw line.  Missing or ambiguous geometry
+    starts a new sequence instead of producing a speculative highlight.
+    """
+    sequences: list[list[list[int]]] = []
+    # run, geometry, path, direction of the last baseline step (-1/0/1)
+    previous: list[tuple[
+        list[int], tuple[float, float, float], list[list[int]], int,
+    ]] = []
+    for line in lines:
+        current: list[tuple[list[int], tuple[float, float, float]]] = []
+        for run in line:
+            geometry = _run_geometry(textpage, run)
+            if geometry is not None:
+                current.append((run, geometry))
+
+        candidates: list[list[int]] = []
+        for _, geometry in current:
+            left, baseline, height = geometry
+            matches: list[int] = []
+            for previous_index, (_, previous_geometry, _, _) in enumerate(previous):
+                previous_left, previous_baseline, previous_height = previous_geometry
+                scale = max(height, previous_height)
+                if abs(left - previous_left) > max(3.0, 0.45 * scale):
+                    continue
+                pitch = abs(baseline - previous_baseline)
+                if not 0.5 * scale <= pitch <= max(56.0, 6.0 * scale):
+                    continue
+                matches.append(previous_index)
+            candidates.append(matches)
+
+        chosen: dict[int, int] = {}
+        for matches in candidates:
+            if len(matches) == 1:
+                previous_index = matches[0]
+                chosen[previous_index] = chosen.get(previous_index, 0) + 1
+
+        next_previous: list[tuple[
+            list[int], tuple[float, float, float], list[list[int]], int,
+        ]] = []
+        for (run, geometry), matches in zip(current, candidates, strict=True):
+            connected = False
+            if len(matches) == 1:
+                previous_index = matches[0]
+                if chosen[previous_index] == 1:
+                    _, previous_geometry, path, previous_direction = previous[previous_index]
+                    delta = geometry[1] - previous_geometry[1]
+                    direction = 1 if delta > 0 else -1
+                    if previous_direction == 0 or previous_direction == direction:
+                        if direction < 0:
+                            path.append(run)
+                        else:
+                            # PDFium emits bottom-to-top raw lines on some /Rotate 90
+                            # pages. Preserve reading order without a global y sort.
+                            path.insert(0, run)
+                        next_previous.append((run, geometry, path, direction))
+                        connected = True
+            if not connected:
+                path = [run]
+                sequences.append(path)
+                next_previous.append((run, geometry, path, 0))
+        previous = next_previous
+    return sequences
+
+
+def _direct_text_order(
+    textpage: PdfTextPage, runs: list[list[int]],
+) -> PdfTextOrder:
+    text_parts: list[str] = []
+    char_map: list[int] = []
+    for line_index, line_chars in enumerate(runs):
+        if line_index:
+            text_parts.append("\n")
+            char_map.append(-1)
+        for char_index in line_chars:
+            char = textpage.get_text_range(char_index, 1)
+            if not char or char in ("\r", "\n"):
+                continue
+            text_parts.append(char)
+            char_map.append(char_index)
+    text = "".join(text_parts)
+    if len(text) != len(char_map):
+        raise FindingsError("PDF character mapping is inconsistent")
+    return PdfTextOrder(text, tuple(char_map))
+
+
+def _pdf_text_orders(
+    textpage: PdfTextPage, font_edges: frozenset[tuple[int, int]],
+) -> tuple[PdfTextOrder, ...]:
+    """Return independently matchable, explicitly ordered reading paths."""
+    lines = _visual_lines(textpage, font_edges)
+    if not lines:
+        return ()
+    sequences = _reading_sequences(textpage, lines)
+    return tuple(_direct_text_order(textpage, sequence) for sequence in sequences)
+
+
+def _pdf_match_char_span(
+    textpage: PdfTextPage, order: PdfTextOrder, mapper: TextMap, start: int, end: int,
+) -> tuple[int, ...] | None:
+    source_span = mapper.source_span(start, end)
+    if source_span is None or order.chars is None:
+        return None
+    first, last = source_span
+    selected = tuple(
+        raw_index for raw_index in order.chars[first:last] if raw_index >= 0
+    )
+    if not selected:
+        return None
+    # Multiple extracted code points may share one PDFium raw index. Compare
+    # unique raw characters, not repeated entries from the source map.
+    raw_quote = "".join(
+        textpage.get_text_range(index, 1) for index in dict.fromkeys(selected)
+    )
+    if _normalize(raw_quote) != mapper.normalized[start:end]:
+        return None
+    return selected
 
 
 def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    import pypdf
     import pypdfium2
 
     try:
@@ -665,13 +1080,32 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
         # 报成「校验 findings」会让用户照着错的方向反复改输入。
         raise FindingsError("原件无法解析（PDF 损坏、加密或不是 PDF）") from exc
     try:
-        page_maps: list[tuple[object, str, TextMap]] = []
+        try:
+            source_pdf = pypdf.PdfReader(io.BytesIO(base_bytes), strict=False)
+        except (ValueError, TypeError, pypdf.errors.PdfReadError):
+            source_pdf = None
+        page_maps: list[
+            tuple[PdfTextPage, tuple[tuple[PdfTextOrder, TextMap], ...]]
+        ] = []
         has_text = False
         for page_index in range(len(pdf)):
-            textpage = pdf[page_index].get_textpage()
-            text = textpage.get_text_range()
-            mapper = TextMap.build(text)
-            page_maps.append((textpage, text, mapper))
+            pdf_page = pdf[page_index]
+            textpage = pdf_page.get_textpage()
+            font_edges: frozenset[tuple[int, int]] = frozenset()
+            if source_pdf is not None and page_index < len(source_pdf.pages):
+                try:
+                    font_edges = _font_continuation_edges(
+                        source_pdf.pages[page_index], pdf_page, textpage,
+                    )
+                except Exception:
+                    # Content-stream evidence is optional. Unexpected parser or
+                    # object-shape failures must not disable ordinary PDF search.
+                    font_edges = frozenset()
+            groups = tuple(
+                (order, TextMap.build(order.text))
+                for order in _pdf_text_orders(textpage, font_edges)
+            )
+            page_maps.append((textpage, groups))
             has_text = has_text or textpage.count_chars() > 0
 
         normalized_quotes = [
@@ -689,27 +1123,29 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                 "hit_count": 0,
             }
             matches: list[dict[str, Any]] = []
-            for page_index, (textpage, page_text, mapper) in enumerate(page_maps):
-                for start, end in mapper.find_all(quote):
-                    source_span = mapper.source_span(start, end)
-                    char_span = (
-                        _pdf_char_span(textpage, page_text, *source_span)
-                        if source_span is not None
-                        else None
-                    )
-                    if char_span is None:
-                        matches.append(
-                            {"page": page_index, "quad_points": [], "mapping_failed": True}
+            for page_index, (textpage, groups) in enumerate(page_maps):
+                for order, mapper in groups:
+                    for start, end in mapper.find_all(quote):
+                        char_indices = _pdf_match_char_span(
+                            textpage, order, mapper, start, end,
                         )
-                        continue
-                    index, count = char_span
-                    matches.append(
-                        {
-                            "page": page_index,
-                            "quad_points": _quad_from_hit(textpage, index, count),
-                            "mapping_failed": False,
-                        }
-                    )
+                        quads = (
+                            _quad_from_char_indices(textpage, char_indices)
+                            if char_indices is not None else []
+                        )
+                        mapping_failed = char_indices is None
+                        if mapping_failed:
+                            matches.append(
+                                {"page": page_index, "quad_points": [], "mapping_failed": True}
+                            )
+                            continue
+                        matches.append(
+                            {
+                                "page": page_index,
+                                "quad_points": quads,
+                                "mapping_failed": False,
+                            }
+                        )
             item["hit_count"] = len(matches)
             if len(matches) == 1:
                 match = matches[0]

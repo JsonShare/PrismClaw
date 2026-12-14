@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -65,6 +66,9 @@ class ListBlock:
 class Cell:
     paragraphs: tuple[Paragraph, ...]
     header: bool = False
+    colspan: int = 1
+    # None is an OOXML vertical-merge continuation and carries no content.
+    rowspan: int | None = 1
 
 
 @dataclass(frozen=True)
@@ -78,8 +82,14 @@ type TableLayout = Literal["default", "discussion_candidates", "discussion_notes
 @dataclass(frozen=True)
 class Table:
     rows: tuple[Row, ...]
-    # 仅用于内部专用模板；PrismDoc 不接受通用布局/列宽透传。
+    # 仅用于内部专用模板；通用 PrismDoc 表格使用显式网格宽度。
     layout: TableLayout = "default"
+    # ProseMirror colwidth values are CSS pixels; zero means unspecified.
+    widths: tuple[int, ...] = ()
+
+    @property
+    def column_count(self) -> int:
+        return sum(cell.colspan for cell in self.rows[0].cells)
 
 
 @dataclass(frozen=True)
@@ -199,7 +209,7 @@ def _image_parts(node: JSONNode) -> tuple[InlinePart, ...]:
     return tuple(parts)
 
 
-def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePart, ...]:
+def _inline(node: JSONNode, degraded: set[str]) -> tuple[InlinePart, ...]:
     parts: list[InlinePart] = []
 
     def walk(current: JSONNode) -> None:
@@ -213,8 +223,7 @@ def _inline(node: JSONNode, degraded: set[str] | None = None) -> tuple[InlinePar
             if _children(current, "image"):
                 raise UnsupportedContentError("image cannot contain child content")
             parts.extend(_image_parts(current))
-            if degraded is not None:
-                degraded.add("image")
+            degraded.add("image")
             return
         if typ != "text":
             raise UnsupportedContentError(f"unsupported inline node: {typ!r}")
@@ -281,7 +290,7 @@ def _children(node: JSONNode, expected: str) -> list[JSONNode]:
 
 
 def _paragraph(
-    node: JSONNode, style: ParagraphStyle = "body", degraded: set[str] | None = None,
+    node: JSONNode, degraded: set[str], style: ParagraphStyle = "body",
 ) -> Paragraph:
     if style == "body" and node.get("type") == "heading":
         level = _integer_attr(node, "level", default=1)
@@ -296,13 +305,13 @@ def _paragraph(
 
 
 def _paragraphs(
-    nodes: list[JSONNode], style: ParagraphStyle = "body", degraded: set[str] | None = None,
+    nodes: list[JSONNode], degraded: set[str], style: ParagraphStyle = "body",
 ) -> tuple[Paragraph, ...]:
     out: list[Paragraph] = []
     for node in nodes:
         if node.get("type") != "paragraph":
             raise UnsupportedContentError(f"expected paragraph, got {node.get('type')!r}")
-        out.append(_paragraph(node, style, degraded))
+        out.append(_paragraph(node, degraded, style))
     return tuple(out)
 
 
@@ -313,11 +322,11 @@ def _quote_blocks(
     for child in _children(node, "blockquote"):
         typ = child.get("type")
         if typ == "paragraph":
-            blocks.append(_paragraph(child, "quote", degraded))
+            blocks.append(_paragraph(child, degraded, "quote"))
         elif typ == "heading":
             blocks.append(_paragraph(child, degraded=degraded))
         elif typ == "codeBlock":
-            blocks.append(_paragraph(child, "code", degraded))
+            blocks.append(_paragraph(child, degraded, "code"))
         elif typ in ("bulletList", "orderedList", "taskList"):
             blocks.append(_list(child, degraded, depth))
         else:
@@ -353,7 +362,7 @@ def _list(node: JSONNode, degraded: set[str], depth: int = 0) -> ListBlock:
             if typ in ("paragraph", "heading"):
                 content.append(_paragraph(child, degraded=degraded))
             elif typ == "codeBlock":
-                content.append(_paragraph(child, "code", degraded))
+                content.append(_paragraph(child, degraded, "code"))
             elif typ == "blockquote":
                 for quoted in _quote_blocks(child, degraded, depth + 1):
                     if not isinstance(quoted, (Paragraph, ListBlock)):
@@ -375,34 +384,118 @@ def _list(node: JSONNode, degraded: set[str], depth: int = 0) -> ListBlock:
     return ListBlock(ordered, start, tuple(items), task=task)
 
 
+def _positive_span(attrs: dict[str, Any], name: str) -> int:
+    value = attrs.get(name, 1)
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 63:
+        raise UnsupportedContentError(f"table {name} must be an integer in 1..63: {value!r}")
+    return value
+
+def _colwidths(attrs: dict[str, Any], colspan: int) -> tuple[int, ...] | None:
+    value = attrs.get("colwidth")
+    # ProseMirror serializes the default null explicitly after a Tiptap roundtrip.
+    if value is None:
+        return None
+    if (
+        not isinstance(value, list)
+        or len(value) != colspan
+        or any(
+            isinstance(width, bool)
+            or not isinstance(width, (int, float))
+            or not math.isfinite(width)
+            or width <= 0
+            for width in value
+        )
+    ):
+        raise UnsupportedContentError(
+            f"table colwidth must contain {colspan} positive finite numbers: {value!r}"
+        )
+    return tuple(int(round(width)) for width in value)
+
+def _expand_table_grid(
+    rows: list[Row], cell_widths: list[tuple[tuple[int, ...] | None, ...]],
+) -> tuple[tuple[Row, ...], tuple[int, ...]]:
+    """Validate spans and emit physical rows, including vMerge continuations.
+
+    ProseMirror omits cells covered by a vertical span in following rows, while
+    OOXML requires an actual continuation ``w:tc``. Horizontal gridSpan cells
+    remain one physical cell.
+    """
+    column_count = sum(cell.colspan for cell in rows[0].cells)
+    if column_count > 63:
+        raise UnsupportedContentError("Word table supports at most 63 columns")
+    # column -> (exclusive last row, origin cell), retained for every continuation row.
+    occupied: dict[int, tuple[int, Cell]] = {}
+    physical_rows: list[Row] = []
+    widths: list[list[int]] = [[] for _ in range(column_count)]
+
+    for row_index, row in enumerate(rows):
+        cursor = 0
+        physical: list[Cell] = []
+        cell_index = 0
+        while cursor < column_count or cell_index < len(row.cells):
+            if cursor in occupied and occupied[cursor][0] > row_index:
+                origin = occupied[cursor][1]
+                physical.append(Cell((Paragraph(),), origin.header, origin.colspan, None))
+                cursor += origin.colspan
+                continue
+            if cell_index >= len(row.cells):
+                raise UnsupportedContentError(
+                    f"table row {row_index + 1} has no cell for column {cursor + 1}"
+                )
+            cell = row.cells[cell_index]
+            cell_index += 1
+            requested_widths = cell_widths[row_index][cell_index - 1]
+            start = cursor
+            end = start + cell.colspan
+            if end > column_count:
+                raise UnsupportedContentError("table row exceeds declared grid columns")
+            for column in range(start, end):
+                if column in occupied and occupied[column][0] > row_index:
+                    raise UnsupportedContentError("overlapping table spans")
+                if cell.rowspan is not None and cell.rowspan > 1:
+                    occupied[column] = (row_index + cell.rowspan, cell)
+                if requested_widths is not None:
+                    widths[column].append(requested_widths[column - start])
+            physical.append(cell)
+            cursor = end
+        physical_rows.append(Row(tuple(physical)))
+
+    # Only rows explicitly supplied by ProseMirror are iterated. A rowspan that
+    # extends beyond the last row is invalid rather than silently truncated.
+    for column, (until_row, _origin) in occupied.items():
+        if until_row > len(rows):
+            raise UnsupportedContentError(f"rowspan at column {column + 1} extends past table")
+    preferred = tuple(sorted(values)[len(values) // 2] if values else 0 for values in widths)
+    return tuple(physical_rows), preferred
+
+
 def _table(node: JSONNode, degraded: set[str]) -> Table:
     rows: list[Row] = []
+    cell_widths: list[tuple[tuple[int, ...] | None, ...]] = []
     for row_node in _children(node, "table"):
         if row_node.get("type") != "tableRow":
             raise UnsupportedContentError(f"table child must be tableRow: {row_node.get('type')!r}")
         cells: list[Cell] = []
+        row_widths: list[tuple[int, ...] | None] = []
         for cell_node in _children(row_node, "table row"):
             typ = cell_node.get("type")
             if typ not in ("tableCell", "tableHeader"):
                 raise UnsupportedContentError(f"unsupported table cell: {typ!r}")
             attrs = _attrs(cell_node)
-            if any(key in attrs for key in ("colspan", "rowspan", "colwidth")):
-                degraded.add("table_layout")
+            colspan = _positive_span(attrs, "colspan")
+            rowspan = _positive_span(attrs, "rowspan")
+            colwidths = _colwidths(attrs, colspan)
             paragraphs = _paragraphs(_children(cell_node, "table cell"), degraded=degraded)
             if not paragraphs:
                 paragraphs = (Paragraph(),)
-            cells.append(Cell(paragraphs, typ == "tableHeader"))
-        if not cells:
-            raise UnsupportedContentError("empty table row")
+            cells.append(Cell(paragraphs, typ == "tableHeader", colspan, rowspan))
+            row_widths.append(colwidths)
         rows.append(Row(tuple(cells)))
-    if not rows:
+        cell_widths.append(tuple(row_widths))
+    if not rows or not rows[0].cells:
         raise UnsupportedContentError("empty table")
-    widths = {len(row.cells) for row in rows}
-    if len(widths) != 1:
-        raise UnsupportedContentError("ragged table rows cannot preserve table geometry")
-    if len(rows[0].cells) > 63:
-        raise UnsupportedContentError("Word table supports at most 63 columns")
-    return Table(tuple(rows))
+    physical_rows, widths = _expand_table_grid(rows, cell_widths)
+    return Table(physical_rows, widths=widths)
 
 
 def parse_document(content: JSONNode) -> ExportDocument:
@@ -417,7 +510,7 @@ def parse_document(content: JSONNode) -> ExportDocument:
         if typ in ("paragraph", "heading"):
             blocks.append(_paragraph(node, degraded=degraded))
         elif typ == "codeBlock":
-            blocks.append(_paragraph(node, "code", degraded))
+            blocks.append(_paragraph(node, degraded, "code"))
         elif typ == "blockquote":
             blocks.extend(_quote_blocks(node, degraded))
         elif typ in ("bulletList", "orderedList", "taskList"):

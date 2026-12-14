@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     from prismclaw.schema.trajectory.trajectory import TrajectoryPersistence
 from prismclaw.schema.document import DOCUMENT_REF_CUSTOM_TYPE, DocumentRefData
 from prismclaw.schema.session.ids import build_web_session_key
+from prismclaw.schema.session.output_files_metadata import normalize_export_warnings
 from prismclaw.schema.session.types import (
     EXECUTION_TIMELINE_CUSTOM_TYPE,
     FEEDBACK_CUSTOM_TYPE,
@@ -381,12 +382,129 @@ def _mark_in_progress(messages: list[dict[str, Any]], run_state: str) -> None:
         item["in_progress"] = item is target
 
 
-def _metadata_retain_ids(tree: SessionTree) -> set[str]:
+def _merge_output_entry_values(
+    entries: list[tuple[list[str], list[dict[str, str]]]],
+) -> tuple[list[str], list[dict[str, str]]]:
+    files = sorted(
+        set(path for entry_files, _ in entries for path in entry_files)
+    )
+    warnings = sorted(
+        {
+            (item["code"], item["format"]): item
+            for _, entry_warnings in entries
+            for item in entry_warnings
+        }.values(),
+        key=lambda item: (item["code"], item["format"]),
+    )
+    return files, warnings
+
+
+def _output_causal_terminals(
+    tree: SessionTree,
+    candidates: list[CustomEntry],
+) -> list[CustomEntry]:
+    """排除同组候选中存在于另一候选祖先链上的旧节点。
+
+    每个候选只需找到最近的候选祖先；更远的候选祖先会由那条候选边继续标记。
+    ``nearest`` 记忆非候选节点上方最近的候选，不能用“已访问”代替结论，否则
+    从环上不同入口进入共享链会受遍历顺序影响。损坏环在本次 path 内成环时
+    记为无候选出口；候选自身成环会在再次遇到该候选时停止。
+    """
+    candidate_ids = {entry.id for entry in candidates}
+    if len(candidate_ids) < 2:
+        return candidates
+    non_terminal: set[str] = set()
+    nearest: dict[str, str | None] = {}
+
+    for entry in candidates:
+        current = entry.parent_id
+        path: list[str] = []
+        visiting: set[str] = set()
+        ancestor: str | None = None
+        while current is not None:
+            if current in candidate_ids:
+                ancestor = current
+                break
+            if current in nearest:
+                ancestor = nearest[current]
+                break
+            if current in visiting:
+                ancestor = None
+                break
+            visiting.add(current)
+            path.append(current)
+            parent = tree.entries.get(current)
+            current = parent.parent_id if parent is not None else None
+        for node_id in path:
+            nearest[node_id] = ancestor
+        if ancestor is not None and ancestor != entry.id:
+            non_terminal.add(ancestor)
+    return [entry for entry in candidates if entry.id not in non_terminal] or candidates
+
+
+def _output_snapshots(
+    tree: SessionTree,
+) -> dict[str, tuple[int, list[str], list[dict[str, str]]]]:
+    """按 message_id 返回最大 seq 的有效 output_files 状态。
+
+    output 的归属是 data.message_id，不是 CustomEntry 的 parent：旧树修复
+    可能重挂 parent，而目标消息仍由 tree.order 展示。双空记录不符合唯一
+    写入点的持久化契约，直接忽略，不能充当删除消息的墓碑。seq 不同则较大
+    值完整替换旧快照；同 seq 先排除有候选后代的祖先，再合并不可比末端。
+    """
+    candidates: dict[
+        str, list[tuple[CustomEntry, list[str], list[dict[str, str]]]]
+    ] = {}
+    for entry in tree.entries.values():
+        if not isinstance(entry, CustomEntry) or entry.custom_type != OUTPUT_FILES_CUSTOM_TYPE:
+            continue
+        data = entry.data or {}
+        mid = data.get("message_id")
+        if not isinstance(mid, str):
+            continue
+        raw_files = data.get("files")
+        files = (
+            [f.strip() for f in raw_files if isinstance(f, str) and f.strip()]
+            if isinstance(raw_files, list)
+            else []
+        )
+        warnings = normalize_export_warnings(data.get("export_warnings"))
+        # 唯一生产写入点拒绝双空快照。异常/导入树里的双空记录不是删除消息
+        # 的墓碑；忽略它，避免撤销仍有效的旧交付物及其增量 retain 依据。
+        if not files and not warnings:
+            continue
+        candidates.setdefault(mid, []).append((entry, files, warnings))
+
+    snapshots: dict[str, tuple[int, list[str], list[dict[str, str]]]] = {}
+    for mid, message_entries in candidates.items():
+        latest_seq = max(entry.seq for entry, _, _ in message_entries)
+        latest = [item[0] for item in message_entries if item[0].seq == latest_seq]
+        terminals = _output_causal_terminals(tree, latest)
+        terminal_ids = {entry.id for entry in terminals}
+        selected = [
+            item for item in message_entries
+            if item[0].seq == latest_seq and item[0].id in terminal_ids
+        ]
+        if len(selected) == 1:
+            _, files, warnings = selected[0]
+        else:
+            files, warnings = _merge_output_entry_values(
+                [(item[1], item[2]) for item in selected]
+            )
+        snapshots[mid] = (latest_seq, files, warnings)
+    return snapshots
+
+
+def _metadata_retain_ids(
+    tree: SessionTree,
+    output_snapshots: dict[str, tuple[int, list[str], list[dict[str, str]]]],
+) -> set[str]:
     """挂着元数据 CustomEntry 的 message_id 集合。
 
     /sessions/{id} 的 message_count 与 /messages 的返回必须同源，否则分页
     切片会把"正文为空但挂元数据"的回合裁掉（其 seq 已被水位越过，增量也
-    补不回来）。execution_timeline 与 document_ref 都属此类。
+    补不回来）。execution_timeline、document_ref 以及最新交付快照中的文件
+    或有效警告都属此类；已被后续快照清空的旧条目不再保留空正文。
     """
     retain: set[str] = set()
     for entry in tree.entries.values():
@@ -401,8 +519,11 @@ def _metadata_retain_ids(tree: SessionTree) -> set[str]:
         mid = data.get("message_id")
         if not isinstance(mid, str):
             continue
-        # document_ref 无 nodes；时间线必须有 nodes 才算有效挂靠。
+        # document_ref 无 nodes；时间线必须有 nodes。
         if entry.custom_type == DOCUMENT_REF_CUSTOM_TYPE or data.get("nodes"):
+            retain.add(mid)
+    for mid, (_seq, files, warnings) in output_snapshots.items():
+        if files or warnings:
             retain.add(mid)
     return retain
 
@@ -435,7 +556,7 @@ def _build_conversation_messages(
             )
 
     feedback_by_message: dict[str, str] = {}
-    output_files_by_message: dict[str, list[str]] = {}
+    output_snapshots = _output_snapshots(tree)
     file_changes_by_message: dict[str, list[dict[str, Any]]] = {}
     execution_timeline_by_message: dict[str, list[dict[str, Any]]] = {}
     reference_sources_by_message: dict[str, list[dict[str, Any]]] = {}
@@ -452,16 +573,13 @@ def _build_conversation_messages(
             continue
         data = entry.data or {}
         mid = data.get("message_id")
-        if entry.custom_type == FEEDBACK_CUSTOM_TYPE:
+        if entry.custom_type == OUTPUT_FILES_CUSTOM_TYPE:
+            # 已由 _output_snapshots 按 seq 统一处理，此处仍需推进 meta_seq。
+            pass
+        elif entry.custom_type == FEEDBACK_CUSTOM_TYPE:
             vote = data.get("vote")
             if isinstance(mid, str) and isinstance(vote, str) and vote in ("up", "down", "none"):
                 feedback_by_message[mid] = vote
-        elif entry.custom_type == OUTPUT_FILES_CUSTOM_TYPE:
-            files = data.get("files")
-            if isinstance(mid, str) and isinstance(files, list):
-                cleaned = [f.strip() for f in files if isinstance(f, str) and f.strip()]
-                if cleaned:
-                    output_files_by_message[mid] = cleaned
         elif entry.custom_type == FILE_CHANGES_CUSTOM_TYPE:
             changes = data.get("changes")
             if isinstance(mid, str) and isinstance(changes, list):
@@ -505,7 +623,7 @@ def _build_conversation_messages(
     display = _build_display_messages(
         tree,
         review_utils=deps.review_utils,
-        retain_ids=_metadata_retain_ids(tree),
+        retain_ids=_metadata_retain_ids(tree, output_snapshots),
         include_tombstones=include_tombstones,
     )
     for item in display:
@@ -513,7 +631,9 @@ def _build_conversation_messages(
         if not isinstance(mid, str):
             continue
         item["feedback"] = feedback_by_message.get(mid)
-        item["output_files"] = output_files_by_message.get(mid, [])
+        if (snapshot := output_snapshots.get(mid)) is not None:
+            item["output_files"] = snapshot[1]
+            item["export_warnings"] = snapshot[2]
         changes = file_changes_by_message.get(mid, [])
         for change in changes:
             path = change.get("path")
@@ -758,9 +878,12 @@ async def get_session(
     h = tree.header
     # 与 /messages 的列表同源：正文为空但有时间线的回合也计入，否则分页
     # 取最后一页时会被裁掉。
+    output_snapshots = _output_snapshots(tree)
     msg_count = sum(
         1
-        for item in _build_display_messages(tree, retain_ids=_metadata_retain_ids(tree))
+        for item in _build_display_messages(
+            tree, retain_ids=_metadata_retain_ids(tree, output_snapshots)
+        )
         if not item.get("projection_only")
     )
     builtin = get_expert_registry(request)

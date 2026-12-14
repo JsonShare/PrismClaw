@@ -114,6 +114,7 @@ export interface MessageMetadata {
   clarifyRequest?: { approvalId: string; toolCallId: string } | null
   referenceSources?: ReferenceSource[]
   outputFiles?: string[]
+  exportWarnings?: ExportWarning[]
   /** 后端经 event:file_changes 注入的文件变更审阅数据（来自 ToolResult.metadata["file_change"]） */
   fileChanges?: FileChange[]
   /** SessionTree document_ref 回放：文稿引用（4 个标量，不含正文） */
@@ -121,6 +122,11 @@ export interface MessageMetadata {
   interrupted?: boolean
   /** 完成内核持久化的交付失败；只在终态为 blocked_no_progress 时存在。 */
   deliveryError?: DeliveryError | null
+}
+
+export interface ExportWarning {
+  code: 'auto_export_failed' | 'docx_style_failed'
+  format: 'docx' | 'pdf'
 }
 
 export interface DeliveryError {
@@ -306,7 +312,11 @@ export interface WSServerQuestions {
 export interface WSServerOutbox {
   type: 'event:outbox'
   conversation_id: string
-  data: { message_id?: string; files: string[] }
+  data: {
+    message_id?: string
+    files?: string[]
+    export_warnings?: ExportWarning[]
+  }
 }
 
 export interface WSServerFileChanges {
