@@ -77,6 +77,7 @@ async def persist_output_files_metadata(
             "message_id": message_id,
             "files": normalized,
             "export_warnings": warnings,
+            **({"clear": True} if force and not normalized and not warnings else {}),
         },
     )
     try:

@@ -43,7 +43,7 @@ test.describe('执行内容精简咨询框', () => {
     await openCreate(page)
     const modal = page.getByText('新建定时任务').locator('xpath=ancestor::div[contains(@class,"overlay-panel")][1]')
 
-    await expect(page.getByLabel('切换工作区')).toBeVisible()
+    await expect(page.getByRole('button', { name: '默认工作区', exact: true })).toBeVisible()
     await expect(page.getByLabel('选择专家或技能')).toBeVisible()
     await expect(page.getByLabel('语音输入')).toBeVisible()
     await expect(page.getByLabel('发送', { exact: true })).toHaveCount(0)
@@ -68,15 +68,19 @@ test.describe('执行内容精简咨询框', () => {
     expect(await menu.evaluate((el) => Boolean(el.closest('.overflow-y-auto')))).toBe(false)
   })
 
-  test('展开子面板时主菜单收起，始终只有一个浮层', async ({ page }) => {
+  test('展开专家子面板时主菜单保持可见，两个浮层互不覆盖', async ({ page }) => {
     await openCreate(page)
     await page.getByLabel('选择专家或技能').click()
-    const panels = page.locator('[data-floating-panel]')
-    await expect(panels).toHaveCount(1)
-    // hover 专家项 100ms 后展开子面板（PlusMenu 的 submenu 行为）
-    await panels.getByText('专家').hover()
-    await expect(page.getByPlaceholder('搜索专家')).toBeVisible()
-    await expect(panels).toHaveCount(1)
-    await expect(panels.first().getByText('技能', { exact: true })).toHaveCount(0)
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await menu.getByText('专家', { exact: true }).hover()
+    const expertSearch = page.getByPlaceholder('搜索专家')
+    await expect(expertSearch).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: /专家/ })).toBeVisible()
+    const menuBox = await menu.boundingBox()
+    const panelBox = await expertSearch.locator('xpath=ancestor::div[contains(@class,"overlay-panel")][1]').boundingBox()
+    expect(menuBox).not.toBeNull()
+    expect(panelBox).not.toBeNull()
+    expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(panelBox!.x)
   })
 })

@@ -90,7 +90,6 @@ def _output_delivery_root_valid(
     expected_root: tuple[int, int] | None,
     expected_session: tuple[int, int] | None,
     expected_outbox: tuple[int, int] | None,
-    expected_documents: tuple[int, int] | None = None,
 ) -> bool:
     if workspace_root is None or not all(
         (expected_root, expected_session, expected_outbox)
@@ -100,10 +99,6 @@ def _output_delivery_root_valid(
         _same_directory_identity(workspace_root, expected_root)
         and _same_directory_identity(session_root, expected_session)
         and _same_directory_identity(session_root / "outbox", expected_outbox)
-        and (
-            expected_documents is None
-            or _same_directory_identity(session_root / "documents", expected_documents)
-        )
     ):
         logger.warning("web.outbox.delivery_root_changed")
         return False
@@ -131,7 +126,6 @@ def _filter_existing_output_files(
     expected_root: tuple[int, int] | None,
     expected_session: tuple[int, int] | None,
     expected_outbox: tuple[int, int] | None,
-    expected_documents: tuple[int, int] | None = None,
 ) -> list[str]:
     """Deliver only lexical outbox descendants of the pinned session tree."""
     if not _output_delivery_root_valid(
@@ -140,7 +134,6 @@ def _filter_existing_output_files(
         expected_root=expected_root,
         expected_session=expected_session,
         expected_outbox=expected_outbox,
-        expected_documents=expected_documents,
     ):
         return []
     assert workspace_root is not None

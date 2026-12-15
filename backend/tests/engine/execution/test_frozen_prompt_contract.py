@@ -137,6 +137,42 @@ def test_frozen_section_order_and_stability() -> None:
     assert stabilities[-1] == "semi_stable"
 
 
+def test_full_deployment_section_order_is_the_cache_prefix() -> None:
+    """满配形态的段序就是 provider 前缀缓存的前缀字节序。
+
+    上一版金名单只有 9 段（夹具没有专家人格 / 专家入口 / 项目约定），
+    于是 `expert`、`expert_discovery`、`bootstrap` 三个位置没有任何断言——
+    往这三处插入一段不会红，而缓存断点会整体错位。
+    """
+    inputs = replace(
+        _inputs(),
+        expert_persona="<expert_persona>\n\n专家人格\n\n</expert_persona>",
+        expert_discovery=(
+            "<expert_discovery>\n<recommend-experts>检索专家</recommend-experts>\n"
+            "</expert_discovery>"
+        ),
+        tools=[*_inputs().tools, ("document.patch", "d"), ("bash", "d")],
+    )
+    sections = build_frozen_prompt_sections(inputs, bootstrap="项目约定内容")
+    assert [s.name for s in sections] == [
+        "role",
+        "expert",
+        "principles",
+        "rich_output",
+        "tools",
+        "delegation",
+        "workspace",
+        "data_safety",
+        "reference_sources",
+        "expert_discovery",
+        "catalogs",
+        "bootstrap",
+    ]
+    # stable 必须连续在前：断点后方才是随注册表变化的内容。
+    stabilities = [s.stability for s in sections]
+    assert stabilities == ["stable"] * 10 + ["semi_stable"] * 2
+
+
 def test_expert_persona_is_one_complete_critical_section_after_role() -> None:
     body = "\n".join(f"Expert rule {i}: preserve every requirement." for i in range(1500))
     persona = build_expert_agent_prompt(

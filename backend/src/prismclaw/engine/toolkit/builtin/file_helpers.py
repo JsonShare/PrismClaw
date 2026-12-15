@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import difflib
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import (
     require_runtime,
@@ -98,14 +98,75 @@ def _blocked_binary_extension(path: str) -> str | None:
     return None
 
 
-def _binary_write_guidance(verb: str, ext: str) -> str:
-    """统一的拦截错误文案，指向办公技能或通用编程方式。"""
+# 后缀 → 技能名里期望出现的特征词。用特征词而非完整技能名匹配，
+# 技能改名（如 officecli-docx → word-writer，只要名字/description 仍含 docx）
+# 也能命中；绝不在这里硬编码具体技能名，那正是本函数要修的 bug。
+_OFFICE_SKILL_HINT_BY_EXT: dict[str, tuple[str, ...]] = {
+    ".docx": ("docx", "word"),
+    ".xlsx": ("xlsx", "excel"),
+    ".pptx": ("pptx", "powerpoint"),
+    ".pdf": ("pdf",),
+}
+
+
+class _SkillCatalogLike(Protocol):
+    """最小契约：只需能列出技能条目，避免与 capabilities 模块循环依赖。"""
+
+    def list_skill_entries(self) -> list[Any]: ...
+
+
+def office_skill_names_for_ext(catalog: _SkillCatalogLike | None, ext: str) -> tuple[str, ...]:
+    """从运行时技能目录取该后缀可用的真实技能名，供拦截文案引用。
+
+    catalog 缺失或无匹配时返回空 tuple——调用方据此省略举例，绝不编造名字。
+    只取项目级技能（``expert_name is None``）：专家包内同名技能需先选专家，
+    不适合作为通用新建文档的建议。
+    """
+    if catalog is None:
+        return ()
+    hints = _OFFICE_SKILL_HINT_BY_EXT.get(ext.lower(), ())
+    if not hints:
+        return ()
+    # 精确命中只看后缀词本身（docx/xlsx/pptx/pdf）：名字含它才是主技能。
+    # word/excel/powerpoint 这类别名只用于 description 兜底，不能当精确命中，
+    # 否则 word-writer、excel-analysis 会被误当成主技能举出来。
+    exact_hint = ext.lower().lstrip(".")
+    try:
+        entries = catalog.list_skill_entries()
+    except Exception:
+        return ()
+    by_name: list[str] = []
+    by_desc: list[str] = []
+    for entry in entries:
+        if getattr(entry, "expert_name", None) is not None:
+            continue
+        name = getattr(entry, "name", "")
+        manifest = getattr(entry, "manifest", None)
+        description = getattr(manifest, "description", "") or ""
+        if exact_hint in name.lower():
+            if name not in by_name:
+                by_name.append(name)
+        elif any(hint in description.lower() for hint in hints) and name not in by_desc:
+            by_desc.append(name)
+    return tuple((by_name or by_desc)[:2])
+
+
+def _binary_write_guidance(verb: str, ext: str, *, skill_names: tuple[str, ...] = ()) -> str:
+    """统一的拦截错误文案，指向办公技能或通用编程方式。
+
+    ``skill_names`` 由调用方从运行时技能目录动态提供；缺失时省略举例，
+    避免引导模型去激活不存在的技能名（历史 bug：文案写死 docx/pptx/
+    excel-analysis，实际部署的是 officecli-docx 等，导致激活失败死循环）。
+    """
+    skill_hint = (
+        f"（如 {'、'.join(skill_names)}）" if skill_names else ""
+    )
     return (
         f"{verb}：拒绝把纯文本写入 '{ext}' 文件。真正的 {ext} 是二进制文档"
         f"（Office/ODF/EPUB 等采用 zip 容器结构），在此写入 UTF-8 文本会生成"
         f"损坏的文件，既无法打开也无法预览。正确做法：\n"
-        f"  • 新建 .docx/.xlsx/.pptx：使用已安装的办公文件技能"
-        f"（如 docx、pptx、excel-analysis），或通过 bash 工具以编程方式生成。\n"
+        f"  • 新建 {ext}：使用已安装的办公文件技能{skill_hint}"
+        f"，或通过 bash 工具以编程方式生成。\n"
         f"  • 修改已有的二进制文档：先用 read 工具读取，"
         f"再通过 bash 或 Python 脚本以编程方式编辑。\n"
         f"  • 若只需要纯文本/Markdown 交付物，请改用文本后缀（.md/.txt）写入。"

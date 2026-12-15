@@ -212,7 +212,7 @@ class DeliveryRequest:
     report: Path
     source_path: str
     source_ref: str = ""
-    author: str = "PrismClaw 合同审查"
+    author: str = "PrismClaw"
 
 
 def validate_findings(payload: object) -> dict[str, Any]:

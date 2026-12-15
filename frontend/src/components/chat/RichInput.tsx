@@ -334,12 +334,14 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     return serializeForTrigger(holder)
   }, [])
 
-  /** 当前编辑区内选区；焦点在别处（如面板搜索框）时回落到最后一次光标位置 */
+  /** 当前编辑区内选区；焦点在面板等其他控件时只使用最后保存的光标。 */
   const currentRange = useCallback((el: HTMLElement): Range | null => {
-    const sel = window.getSelection()
-    if (sel && sel.rangeCount > 0) {
-      const range = sel.getRangeAt(0)
-      if (el.contains(range.startContainer)) return range
+    if (document.activeElement === el) {
+      const sel = window.getSelection()
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0)
+        if (el.contains(range.startContainer)) return range
+      }
     }
     const saved = lastRangeRef.current
     if (saved && el.contains(saved.startContainer)) return saved
@@ -598,18 +600,27 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     return true
   }, [emit])
 
+  const restoreFocus = useCallback(() => {
+    const el = editorRef.current
+    if (!el) return
+    const saved = lastRangeRef.current
+    el.focus()
+    if (saved && el.contains(saved.startContainer)) {
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(saved)
+      // focus 事件可能已把浏览器的默认起始选区写回 lastRangeRef；
+      // 恢复后必须以显式还原的 Range 为准。
+      lastRangeRef.current = saved.cloneRange()
+      emitCaret()
+    } else {
+      placeCaretAtEnd()
+      emitCaret()
+    }
+  }, [emitCaret, placeCaretAtEnd])
+
   useImperativeHandle(ref, () => ({
-    focus: () => {
-      const el = editorRef.current
-      if (!el) return
-      el.focus()
-      const saved = lastRangeRef.current
-      if (saved && el.contains(saved.startContainer)) {
-        const sel = window.getSelection()
-        sel?.removeAllRanges()
-        sel?.addRange(saved)
-      }
-    },
+    focus: restoreFocus,
     focusEnd: () => {
       const el = editorRef.current
       if (!el) return
@@ -622,7 +633,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
     insertChip,
     removeChip,
     deleteBeforeCaret,
-  }), [deleteBeforeCaret, emitCaret, insertChip, placeCaretAtEnd, removeChip])
+  }), [deleteBeforeCaret, emitCaret, insertChip, placeCaretAtEnd, removeChip, restoreFocus])
 
   const handleInput = useCallback(() => {
     if (composingRef.current) {
@@ -723,6 +734,7 @@ const RichInput = forwardRef<RichInputHandle, RichInputProps>(function RichInput
           // doc / file 卡片都是本地 marker，直接删 DOM，不惊动外部选择状态
           removeChip(chipEl.dataset.kind as ChipKind, chipEl.dataset.value ?? '')
         }
+        restoreFocus()
       }}
       onKeyDown={handleKeyDown}
       onPaste={handlePaste}

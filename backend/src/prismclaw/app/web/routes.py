@@ -469,9 +469,9 @@ def _output_snapshots(
             else []
         )
         warnings = normalize_export_warnings(data.get("export_warnings"))
-        # 唯一生产写入点拒绝双空快照。异常/导入树里的双空记录不是删除消息
-        # 的墓碑；忽略它，避免撤销仍有效的旧交付物及其增量 retain 依据。
-        if not files and not warnings:
+        # 双空记录只有显式 clear 墓碑才可撤销旧快照；异常/导入树里的双空
+        # 记录仍忽略，避免误删仍有效的交付物及增量 retain 依据。
+        if not files and not warnings and data.get("clear") is not True:
             continue
         candidates.setdefault(mid, []).append((entry, files, warnings))
 
@@ -509,6 +509,12 @@ def _metadata_retain_ids(
     retain: set[str] = set()
     for entry in tree.entries.values():
         if not isinstance(entry, CustomEntry):
+            continue
+        if entry.custom_type == OUTPUT_FILES_CUSTOM_TYPE:
+            if (entry.data or {}).get("clear") is True:
+                mid = (entry.data or {}).get("message_id")
+                if isinstance(mid, str):
+                    retain.add(mid)
             continue
         if entry.custom_type not in (
             EXECUTION_TIMELINE_CUSTOM_TYPE,
@@ -626,6 +632,14 @@ def _build_conversation_messages(
         retain_ids=_metadata_retain_ids(tree, output_snapshots),
         include_tombstones=include_tombstones,
     )
+    cleared_output_seqs: dict[str, int] = {}
+    for entry in tree.entries.values():
+        if not isinstance(entry, CustomEntry) or entry.custom_type != OUTPUT_FILES_CUSTOM_TYPE:
+            continue
+        data = entry.data or {}
+        mid = data.get("message_id")
+        if data.get("clear") is True and isinstance(mid, str):
+            cleared_output_seqs[mid] = max(cleared_output_seqs.get(mid, 0), entry.seq)
     for item in display:
         mid = item.get("id")
         if not isinstance(mid, str):
@@ -634,6 +648,7 @@ def _build_conversation_messages(
         if (snapshot := output_snapshots.get(mid)) is not None:
             item["output_files"] = snapshot[1]
             item["export_warnings"] = snapshot[2]
+            item["output_cleared"] = cleared_output_seqs.get(mid) == snapshot[0]
         changes = file_changes_by_message.get(mid, [])
         for change in changes:
             path = change.get("path")

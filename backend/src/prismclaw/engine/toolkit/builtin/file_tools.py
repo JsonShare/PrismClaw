@@ -16,6 +16,7 @@ from prismclaw.engine.toolkit.builtin.file_helpers import (
     _ws_kind,
     _ws_root,
     build_file_change,
+    office_skill_names_for_ext,
     session_root,
 )
 from prismclaw.engine.toolkit.file.file_mutation_queue import with_file_mutation_queue
@@ -626,7 +627,12 @@ class WriteTool:
 
         blocked_ext = _blocked_binary_extension(raw_path)
         if blocked_ext is not None:
-            return error_result(call_id, _binary_write_guidance("write", blocked_ext))
+            skill_names = office_skill_names_for_ext(
+                getattr(context, "capability_catalog", None), blocked_ext
+            )
+            return error_result(
+                call_id, _binary_write_guidance("write", blocked_ext, skill_names=skill_names)
+            )
 
         if context.abort.is_set():
             return error_result(call_id, "write：已中止")
@@ -790,7 +796,12 @@ class EditTool:
 
         blocked_ext = _blocked_binary_extension(raw_path)
         if blocked_ext is not None:
-            return error_result(call_id, _binary_write_guidance("edit", blocked_ext))
+            skill_names = office_skill_names_for_ext(
+                getattr(context, "capability_catalog", None), blocked_ext
+            )
+            return error_result(
+                call_id, _binary_write_guidance("edit", blocked_ext, skill_names=skill_names)
+            )
 
         if context.abort.is_set():
             return error_result(call_id, "edit：已中止")

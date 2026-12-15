@@ -1232,6 +1232,7 @@ code, pre {
   width: 14px;
   height: 14px;
   transform: translateY(-50%);
+  pointer-events: none;
   transition: opacity .15s ease;
 }
 .rich-input .input-chip-label {
@@ -1239,7 +1240,7 @@ code, pre {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* × 与图标同槽：静止透明且不吃指针事件，悬浮时淡入并把图标淡出 */
+/* × 与图标同槽：静止透明但保留图标槽点击区，悬浮时淡入并把图标淡出 */
 .rich-input .input-chip-remove {
   position: absolute;
   left: 7px;
@@ -1258,7 +1259,7 @@ code, pre {
   line-height: 1;
   cursor: pointer;
   opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
   transition: opacity .15s ease;
 }
 .rich-input .input-chip:hover > svg,

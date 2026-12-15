@@ -50,6 +50,38 @@ def _subagent_catalog_state(catalog: RuntimeCatalog | None) -> int:
     return len(catalog.list_agent_entries())
 
 
+# 专家发现的常驻提示。
+#
+# 三处分工（2026-12-14 三次修正，按用途而非按内容切分）：
+#   1. 技能 description —— 触发判据的唯一来源。它同时被 <expert_discovery> 逐字嵌入，
+#      所以改一处即两处生效，结构上不可能漂移。判据的写法见 SKILL.md frontmatter。
+#   2. 本常量 —— description 装不下的两件事：①「命中即先查」这个动作及其违反方式；
+#      ② 查到之后的处置。SKILL.md 正文的工作流与规则留在激活后，不进固定 prompt。
+#   3. SKILL.md 正文 —— 激活后的操作流程，因此不再复述判据（复述就是第三个漂移源）。
+#
+# 判据从「后果 / 规范 / 核验」换成「任务形态」四类，原因是前者要求模型评估自身产出的
+# 严重性，而模型系统性低估——13 页 NDA 审查三条判据全中却 0 次 `search_plugins` 就是证据；
+# 「这是不是一次深入调研、要不要一个专职角色」是任务表面的形态特征，一眼可判。
+#
+# 但只换判据不够：实测 30 个会话里 `recommend-experts` 激活 0 次，模型的第一个动作
+# 永远是读输入，进入「读 → 答」轨迹后不再回头做能力匹配。WorkBuddy 的
+# plugin-recommendation.md 之所以有效，靠的是一句否定式禁令——
+# 「search Experts **instead of answering from general knowledge**」——它把「不检索就作答」
+# 直接命名为错误行为。正面的「该做什么」无法打断既有轨迹，否定式的「你正在做的事是错的」
+# 才能。故本常量补上违反方式，并把动作挂进「理解」阶段，避免与 L1 第 1 步
+# 「能直接回答的直接回答」争优先级——后者讲的是一次任务的边界，前者讲的是这次任务由谁来做，
+# 二者不在同一层，不必裁决。
+_EXPERT_DISCOVERY_RULES = """命中上述任一类形态时，先调用 `search_plugins` 比对候选，再开始作答。
+这是「理解」阶段的一部分——先判断这件事该由谁来做，再判断怎么做；只查不派发，不算扩大范围。
+不得以「我已经知道怎么做」「先把材料读完再说」为由跳过检索：凭通用知识直接交付专业判断，
+是本系统明确拒绝的做法。
+
+未命中（查一两个事实、改格式、调代码、按用户既有指令执行）时直接做，不检索。
+
+查到之后：说明推荐哪个（些）专家、为何匹配、采用后能改善什么，由用户决定是否切换；
+同一候选只说一次；都不合适就静默继续，不要提「未找到专家」。"""
+
+
 def _build_expert_discovery(
     *,
     capability_catalog: RuntimeCatalog | None,
@@ -58,9 +90,11 @@ def _build_expert_discovery(
 ) -> str:
     """专家发现入口的常驻描述。
 
-    只从已解析的 skill manifest frontmatter 取 name + description；流程 A 的
-    工具面不含 `search_plugins`，此处自然返回空串，段不输出。技能未落地时
-    同样为空——新增技能会改变 skill_catalog_fingerprint，使 shell 缓存重建。
+    从已解析的 skill manifest frontmatter 取 name + description 逐字嵌入，再追加
+    description 装不下的动作指令；触发判据只有 description 这一份来源，本函数不另写。
+    流程 A 的工具面不含 `search_plugins`，此处自然返回空串，段不输出。
+    技能未落地时同样为空——新增技能会改变 skill_catalog_fingerprint，使 shell
+    缓存重建。
     """
     if "search_plugins" not in {name for name, _desc in tool_summaries}:
         return ""
@@ -69,7 +103,7 @@ def _build_expert_discovery(
     entry = view.surface.by_name.get("recommend-experts")
     if entry is None or not entry.description:
         return ""
-    return f"`recommend-experts`：{entry.description}"
+    return f"`recommend-experts`：{entry.description}\n\n{_EXPERT_DISCOVERY_RULES}"
 
 
 def _build_available_skills_catalog(

@@ -91,6 +91,9 @@ def test_delegation_forbids_subagent_rich_output() -> None:
 
 def test_principles_chart_data_truthfulness_clause() -> None:
     sections = build_frozen_prompt_sections(_inputs())
-    principles = sections[[s.name for s in sections].index("principles")]
-    assert "不得凭记忆重构已被压缩的历史工具结果" in principles.text
-    assert "不得编造路径" in principles.text
+    by_name = {s.name: s for s in sections}
+    assert "不得凭记忆重构已被压缩的历史工具结果" in by_name["principles"].text
+    # 「不得编造路径」原先也钉在 principles；2026-12-14 整合时收敛到 rich_output 的
+    # src 契约（禁止编造路径 / 禁止外部链接），措辞更强且与围栏语法同段，故改钉此处。
+    assert "禁止编造路径" in by_name["rich_output"].text
+    assert "不得编造路径" not in by_name["principles"].text

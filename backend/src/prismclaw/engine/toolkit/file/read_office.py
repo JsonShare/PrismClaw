@@ -465,7 +465,13 @@ def _ocr_from_jpeg(
     record_vision_attempt(target, page)
     text, error = ocr_image(jpeg, deadline=deadline)
     if error:
-        return [Block(kind="unsupported", page=page, index=1, text=f"该页 OCR 失败：{error}")]
+        message = f"该页 OCR 失败：{error}"
+        if text.strip():
+            message += (
+                "\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n"
+                + text
+            )
+        return [Block(kind="unsupported", page=page, index=1, text=message)]
     blocks = build_ocr_page_blocks(
         page, text, jpeg, workspace_path=workspace_path, source_rel_path=source_rel
     )

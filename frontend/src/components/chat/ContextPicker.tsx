@@ -1,17 +1,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Check, FileText, Image as ImageIcon, LoaderCircle, Search } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Check, FileText, Image as ImageIcon, LoaderCircle } from 'lucide-react'
 import type { Message } from '../../types/chat'
 import { conversationRefs, type ContextRef } from '../../lib/chat/contextRefs'
 import { displayTitle, middleEllipsis, relativeDir } from '../../lib/chat/displayName'
 import { useWorkspaceFileSearch } from '../../hooks/chat/useWorkspaceFileSearch'
-import { HairlineDivider } from '../ui/HairlineDivider'
 
 // ---------------------------------------------------------------------------
-// ContextPicker - 引用文件面板（`@` 触发 / ➕ 菜单入口）
+// ContextPicker - `@` 触发的引用文件面板
 //
 // 两组：工作区文件（空查询为最近产出物）、对话中的文件。
-// `@` 模式下查询串来自输入框，面板不渲染搜索框；面板模式自持搜索框，
-// 供不便于键盘触发的移动端使用。选中即 chip，正文不留 `@` 标记。
+// 查询串来自输入框，面板不渲染搜索框；选中即插入正文文件卡片。
 // ---------------------------------------------------------------------------
 
 export interface ContextPickerHandle {
@@ -20,17 +19,20 @@ export interface ContextPickerHandle {
 
 export interface ContextPickerProps {
   open: boolean
-  /** 有值 = 触发模式（查询串来自输入框）；undefined = 面板模式 */
-  query?: string
+  /** 查询串来自输入框；空字符串表示默认列表。 */
+  query: string
   workspaceId: string
   token: string | null
   messages: Message[]
   selectedPaths: string[]
+  /** 文件卡片与文稿段落合计的已引用数量。 */
+  selectedCount: number
   maxSelected: number
-  onToggle: (ref: ContextRef) => void
-  onClose: () => void
-  /** 触发面板贴输入框左缘；➕ 飞出面贴在菜单右侧 */
-  position?: 'anchor' | 'flyout'
+  /** 返回是否真正完成选择；达到上限时为 false，面板与触发串保持原状。 */
+  onPick: (ref: ContextRef) => boolean
+  /** portal 到 body 并使用宿主计算的 fixed 坐标，避免被输入卡层叠上下文遮挡。 */
+  floating?: boolean
+  floatingStyle?: React.CSSProperties
 }
 
 function matchesQuery(ref: ContextRef, query: string): boolean {
@@ -49,21 +51,18 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
     token,
     messages,
     selectedPaths,
+    selectedCount,
     maxSelected,
-    onToggle,
-    onClose,
-    position = 'anchor',
+    onPick,
+    floating = false,
+    floatingStyle,
   },
   ref,
 ) {
-  const triggerMode = query !== undefined
-  const [search, setSearch] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
 
-  const effectiveQuery = triggerMode ? query : search
+  const effectiveQuery = query
   const { files: workspaceFiles, loading, failed } = useWorkspaceFileSearch({
     token,
     workspaceId,
@@ -96,25 +95,6 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
     itemRefs.current[safeIndex]?.scrollIntoView({ block: 'nearest' })
   }, [safeIndex])
 
-  // 面板模式：打开时聚焦搜索框，关闭时清空（下次打开从默认组开始）
-  useEffect(() => {
-    if (!open) {
-      setSearch('')
-      return
-    }
-    if (!triggerMode) requestAnimationFrame(() => inputRef.current?.focus())
-  }, [open, triggerMode])
-
-  // 点击外部关闭（触发模式由输入框统一管理，这里仅面板模式生效）
-  useEffect(() => {
-    if (!open || triggerMode) return
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open, triggerMode, onClose])
-
   useImperativeHandle(
     ref,
     () => ({
@@ -127,23 +107,22 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
             if (items.length > 0) setActiveIndex((i) => (Math.min(i, items.length - 1) - 1 + items.length) % items.length)
             return true
           case 'Enter':
-            if (items.length > 0) onToggle(items[safeIndex])
+            if (items.length === 0) return false
+            onPick(items[safeIndex])
             return true
           default:
             return false
         }
       },
     }),
-    [items, safeIndex, onToggle],
+    [items, safeIndex, onPick],
   )
 
   if (!open) return null
 
-  const atLimit = selectedPaths.length >= maxSelected
-
   const renderItem = (item: ContextRef, index: number) => {
     const isSelected = selectedPaths.includes(item.path)
-    const blocked = atLimit && !isSelected
+    const blocked = selectedCount >= maxSelected && !isSelected
     const title = displayTitle(item)
     const dir = relativeDir(item.path)
     return (
@@ -152,7 +131,9 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
         ref={(el) => { itemRefs.current[index] = el }}
         type="button"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => { if (blocked) return; onToggle(item); if (triggerMode) onClose() }}
+        onMouseEnter={() => setActiveIndex(index)}
+        aria-disabled={blocked}
+        onClick={() => onPick(item)}
         title={dir ? `${dir}/${title}` : title}
         className={"group w-full flex items-start gap-2.5 px-2.5 py-1.5 rounded-[var(--radius-md)] text-left transition-colors focus:outline-none "
           + (blocked ? "opacity-40 cursor-not-allowed " : "cursor-pointer ")
@@ -178,52 +159,18 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
     )
   }
 
-  return (
+  const panel = (
     <div
-      ref={panelRef}
-      className={"overlay-panel absolute bottom-full mb-2 w-80 flex flex-col rounded-[var(--radius-card)] overflow-hidden z-50 "
-        + (position === 'flyout' ? 'left-[248px]' : 'left-0')}
-      style={{ maxWidth: 'min(calc(100vw - 2rem), 20rem)', maxHeight: 'min(20rem, 60vh)' }}
+      data-floating-panel={floating ? '' : undefined}
+      className={`overlay-panel flex w-80 flex-col overflow-hidden rounded-[var(--radius-card)] ${
+        floating ? 'fixed z-[60]' : 'absolute bottom-full left-0 z-50 mb-2'
+      }`}
+      style={{
+        maxWidth: 'min(calc(100vw - 24px), 20rem)',
+        maxHeight: 'min(20rem, 60vh)',
+        ...(floating ? floatingStyle : undefined),
+      }}
     >
-      {!triggerMode && (
-        <>
-          <div className="shrink-0 px-2.5 pt-2.5 pb-1.5">
-            <div className="relative">
-              <Search
-                size={14}
-                strokeWidth={2}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--c-text-secondary)] pointer-events-none"
-              />
-              <input
-                ref={inputRef}
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  // 搜索框在 <form> 内，Enter 会触发隐式提交把消息发出去
-                  if (e.key === 'Escape') {
-                    e.preventDefault()
-                    onClose()
-                  } else if (e.key === 'Enter') {
-                    e.preventDefault()
-                    if (items.length > 0) onToggle(items[safeIndex])
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault()
-                    if (items.length > 0) setActiveIndex((i) => (Math.min(i, items.length - 1) + 1) % items.length)
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    if (items.length > 0) setActiveIndex((i) => (Math.min(i, items.length - 1) - 1 + items.length) % items.length)
-                  }
-                }}
-                placeholder="搜索工作区文件"
-                className="w-full pl-8 pr-2.5 py-1.5 rounded-[var(--radius-md)] bg-[var(--c-surface-2)] text-[length:var(--fs-sm)] text-[var(--c-text)] placeholder:text-[var(--c-text-secondary)]/70 outline-none focus:bg-[var(--c-surface-3)] transition-colors"
-              />
-            </div>
-          </div>
-          <HairlineDivider className="mx-2 shrink-0" />
-        </>
-      )}
-
       <div className="min-h-0 overflow-y-auto p-1">
         {loading && (
           <div className="flex items-center justify-center py-6 text-[length:var(--fs-sm)] text-[var(--c-text-secondary)]">
@@ -254,14 +201,16 @@ const ContextPicker = forwardRef<ContextPickerHandle, ContextPickerProps>(functi
         )}
       </div>
 
-      {selectedPaths.length > 0 && (
-        <div className="shrink-0 px-3 py-1.5 border-t border-[var(--c-border)]/50 text-[length:var(--fs-xs)] text-[var(--c-text-secondary)]">
-          已引用 {selectedPaths.length}/{maxSelected}
-          {atLimit && <span className="ml-1 text-[var(--c-warning)]">已达上限</span>}
+      {selectedCount > 0 && (
+        <div className="shrink-0 border-t border-[var(--c-border)]/50 px-3 py-1.5 text-[length:var(--fs-xs)] text-[var(--c-text-secondary)]">
+          已引用 {selectedCount}/{maxSelected}
+          {selectedCount >= maxSelected && <span className="ml-1 text-[var(--c-warning)]">已达上限</span>}
         </div>
       )}
     </div>
   )
+
+  return floating ? createPortal(panel, document.body) : panel
 })
 
 export default ContextPicker

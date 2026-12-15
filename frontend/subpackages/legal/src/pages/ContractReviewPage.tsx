@@ -378,7 +378,7 @@ export function ContractReviewPage() {
                   className="cr-inp"
                   aria-label="审阅人"
                   maxLength={30}
-                  placeholder="可留空，留空时对话落款为「未署名审阅」"
+                  placeholder="可留空，留空时使用默认审阅人「PrismClaw」"
                   value={form.reviewer}
                   onChange={(event) => {
                     const value = event.target.value

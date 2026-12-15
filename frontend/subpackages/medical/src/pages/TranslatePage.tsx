@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { Check, FileText, Plus, Sparkles, X } from 'lucide-react'
+import { FileText, Plus, Sparkles, X } from 'lucide-react'
 import sendIcon from '@/images/other_icon/send.png'
 import { submitHandoff } from '@/domains/handoff'
-import { DIRECTIONS, type Direction } from '../data/directions'
 import { MEDICAL_TRANSLATION_EXPERT_ID, MEDICAL_TRANSLATION_SKILL } from '../data/expert'
 import { QUERIES } from '../data/queries'
-import { buildPrompt } from '../lib/prompt'
 
 /**
  * 翻译页的附件：**只选不传**。
@@ -52,18 +50,13 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
  * `quickPrompts`。
  */
 export function TranslatePage() {
-  const [direction, setDirection] = useState<Direction>('中文 → English')
-  /** 当前正文是否由某条推荐问题套模板生成；-1 = 未绑定 */
-  const [templateIndex, setTemplateIndex] = useState(-1)
   const [bodyText, setBodyText] = useState('')
   const [attachments, setAttachments] = useState<MedFile[]>([])
   const [notice, setNotice] = useState<string | null>(null)
-  const [popOpen, setPopOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
 
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const chipWrapRef = useRef<HTMLSpanElement | null>(null)
 
   /**
    * 发送前置条件的**唯一判定源**：null = 可以发，否则是给用户看的原因。
@@ -89,7 +82,7 @@ export function TranslatePage() {
     el.style.height = `${Math.min(el.scrollHeight, max)}px`
   }, [])
 
-  // 正文变化（含套模板、切方向重写）后同步高度
+  // 正文变化（含推荐示例填入）后同步高度
   useEffect(() => {
     autoGrow()
   }, [bodyText, autoGrow])
@@ -154,49 +147,10 @@ export function TranslatePage() {
     [handleFilesPicked],
   )
 
-  /* ── 语言方向 ─────────────────────────────────────────────── */
-
-  const handleDirectionChange = useCallback(
-    (next: Direction) => {
-      setDirection(next)
-      // 已套用模板且未改动正文时，开头语随方向同步改写
-      if (templateIndex >= 0) {
-        setBodyText(buildPrompt(QUERIES[templateIndex], next))
-      }
-      setPopOpen(false)
-    },
-    [templateIndex],
-  )
-
-  // 浮层：点外部 / Esc / 页面滚动时关闭。
-  // 滚动必须关：浮层绝对定位在 `.med-page`（overflow-y: auto）内，页面滚下去后
-  // 浮层会被容器上边界裁掉，只剩半截。
-  useEffect(() => {
-    if (!popOpen) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (!chipWrapRef.current?.contains(event.target as Node)) setPopOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPopOpen(false)
-    }
-    const onScroll = () => setPopOpen(false)
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    // capture 阶段才能捕获任意滚动容器的 scroll（scroll 不冒泡）
-    window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onScroll, true)
-    }
-  }, [popOpen])
-
   /* ── 正文输入 ─────────────────────────────────────────────── */
 
   const handleBodyChange = useCallback((value: string) => {
     setBodyText(value)
-    // 用户改动正文后不再跟随方向重写
-    setTemplateIndex(-1)
     setNotice(null)
   }, [])
 
@@ -204,10 +158,7 @@ export function TranslatePage() {
 
   const handlePickQuery = useCallback((index: number) => {
     const q = QUERIES[index]
-    // 示例自带方向，点击后同步切换，避免 chip 与正文不一致
-    setDirection(q.dir)
-    setTemplateIndex(index)
-    setBodyText(buildPrompt(q))
+    setBodyText(q.source)
     setNotice(null)
     bodyRef.current?.focus()
     // 光标移到末尾，用户可直接续写
@@ -245,7 +196,6 @@ export function TranslatePage() {
     }
     setNotice(null)
     setBodyText('')
-    setTemplateIndex(-1)
     setAttachments([])
   }, [attachments, bodyText, sendBlockReason])
 
@@ -323,55 +273,6 @@ export function TranslatePage() {
                   event.target.value = ''
                 }}
               />
-
-              <span className="med-chip-wrap" ref={chipWrapRef}>
-                <button
-                  type="button"
-                  className="med-chip"
-                  aria-haspopup="listbox"
-                  aria-expanded={popOpen}
-                  onClick={() => setPopOpen((prev) => !prev)}
-                >
-                  <i className="med-chip__dot" aria-hidden="true" />
-                  <span className="med-chip__text">{direction}</span>
-                  <svg
-                    className="med-chip__caret"
-                    width="10"
-                    height="10"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 6.5 8 10.5 12 6.5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                {popOpen && (
-                  <div className="med-pop" role="listbox">
-                    {DIRECTIONS.map((item) => {
-                      const selected = item === direction
-                      return (
-                        <button
-                          key={item}
-                          type="button"
-                          className={`med-pop__item${selected ? ' is-sel' : ''}`}
-                          role="option"
-                          aria-selected={selected}
-                          onClick={() => handleDirectionChange(item)}
-                        >
-                          <span>{item}</span>
-                          <Check className="med-pop__check" size={12} strokeWidth={1.7} />
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </span>
             </div>
 
             <div className="med-composer__right">
@@ -425,7 +326,7 @@ export function TranslatePage() {
                 key={q.summary}
                 type="button"
                 className="med-card"
-                title={buildPrompt(q)}
+                title={q.source}
                 onClick={() => handlePickQuery(index)}
               >
                 <span className="med-card__title">

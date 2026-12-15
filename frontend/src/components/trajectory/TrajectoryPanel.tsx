@@ -34,11 +34,11 @@ interface TrajectoryPanelProps {
 
 // Inspector 宽度常量
 const INSPECTOR_MIN_WIDTH = 320
-const INSPECTOR_MAX_WIDTH = 720
+const INSPECTOR_MAX_WIDTH = 960
 const LEDGER_MIN_WIDTH = 280
 const INSPECTOR_RESIZE_STEP = 16
 
-/** 将 Inspector 宽度限制在 [320, min(720, split − 280)] 范围内。 */
+/** 将 Inspector 宽度限制在 [320, min(960, split − 280)] 范围内。 */
 function clampInspectorWidth(width: number, splitWidth: number): number {
   const maxWidth = Math.max(
     INSPECTOR_MIN_WIDTH,
@@ -240,7 +240,7 @@ export function TrajectoryPanel({
       open={open}
       onClose={onClose}
       title="运行轨迹"
-      maxWidth="max-w-7xl"
+      maxWidth="max-w-[min(1680px,calc(100vw-32px))]"
       panelClassName="h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] flex flex-col"
       headerRight={
         <button

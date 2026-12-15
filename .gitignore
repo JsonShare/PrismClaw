@@ -86,3 +86,4 @@ deploy/dist/
 .tmp*/
 .workbuddy*/
 .trae*/
+backend/.pytest_tmp/

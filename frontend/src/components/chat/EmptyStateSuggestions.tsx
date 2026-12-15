@@ -25,12 +25,8 @@ const MAX_ROWS = 3
 const DEFAULT_GROUPS = (defaultSuggestions as { groups: DomainSuggestionGroup[] }).groups
 
 interface Props {
-    /**
-     * 点击推荐项。`expertId` 来自案例数据的可选字段：有值时调用方应把该专家
-     * 写进草稿态，否则专家包技能在未选专家的会话里完全不可见（作用域为
-     * `none` 时 `tool_owners` 为空，`skill_search` 检索不到任何专家技能）。
-     */
-    onPick: (prompt: string, expertId?: string) => void | Promise<void>
+    /** 点击推荐项；expertId / skillIds 由案例数据声明，核心负责写入会话路由。 */
+    onPick: (prompt: string, expertId?: string, skillIds?: string[]) => void | Promise<void>
 }
 
 export default function EmptyStateSuggestions({onPick}: Props) {
@@ -129,7 +125,7 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                 <div
                     ref={railRef}
                     onScroll={syncArrows}
-                    className="flex items-center gap-[18px] overflow-x-auto pl-7
+                    className="flex items-center gap-[18px] overflow-x-auto pl-2
                      [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                     {/* 「全部」= 不筛选分组，各分组轮换展示一条案例，默认选中 */}
@@ -214,14 +210,14 @@ export default function EmptyStateSuggestions({onPick}: Props) {
             {/* 分组行高 32px、案例行高 42px，两者的文字都是垂直居中：
                 只留 4px 会让「分组下划线 → 首条案例」比「案例之间」窄 6px，
                 这里补到 10px，让下划线到首条案例的留白与案例间距一致。 */}
-            <div className="-mx-3 mt-2.5 flex flex-col pl-7">
+            <div className="mt-2.5 flex flex-col">
                 {rows.map((row) => (
                     <button
                         key={`${row.group ?? 'flat'}-${row.item.prompt}`}
                         type="button"
-                        onClick={() => void onPick(row.item.prompt, row.item.expertId)}
+                        onClick={() => void onPick(row.item.prompt, row.item.expertId, row.item.skillIds)}
                         title={row.item.title ? row.item.prompt : undefined}
-                        className="group flex min-h-[42px] w-full items-center gap-3 rounded-[8px] px-3 py-2
+                        className="group flex min-h-[42px] w-full items-center gap-3 rounded-[8px] py-2 pl-2 pr-3
                          text-left transition-colors hover:bg-[var(--c-hover-bg)] cursor-pointer"
                     >
                         {row.group && (
@@ -250,7 +246,7 @@ export default function EmptyStateSuggestions({onPick}: Props) {
                 ))}
             </div>
 
-            <div className="mt-1 pl-7">
+            <div className="mt-1 pl-2">
                 <button
                     type="button"
                     onClick={() => setSeed((s) => s + 1)}

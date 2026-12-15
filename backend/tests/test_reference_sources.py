@@ -406,6 +406,7 @@ async def test_new_agent_docx_is_styled_before_outbox_and_failure_is_nonfatal(
     assert len(done) == 1 and done[0]["message_id"] == "a1"
     outbox = [data for event, data in frames if event == SERVER_OUTBOX]
     assert len(outbox) == 1
+    assert any("good.docx" in path for path in outbox[0]["files"])
     expected_warnings = [{"code": "docx_style_failed", "format": "docx"}]
     assert outbox[0]["export_warnings"] == expected_warnings
     assert persisted[0]["export_warnings"] == expected_warnings

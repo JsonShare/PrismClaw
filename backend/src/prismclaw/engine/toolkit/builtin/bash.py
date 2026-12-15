@@ -35,6 +35,7 @@ def _bash_description() -> str:
         "      export PRISMCLAW_CONTEXT_BLOCKS_DIR=$PWD/context_blocks\n"
         "      export PRISMCLAW_REQUEST_ID=<current run/request id>\n"
         "      export PRISMCLAW_OUTBOX_DIR=$PWD/outbox\n"
+        "      export PRISMCLAW_TOOL_RESULTS_DIR=$PWD/tool_results\n"
         "      export PRISMCLAW_UPLOADS_DIR=$PWD/inbox\n"
         "      export OFFICECLI_RESIDENT_FLUSH=each\n"
         "  • So CWD is always the session root at call start.\n"

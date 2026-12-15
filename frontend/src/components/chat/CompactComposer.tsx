@@ -259,7 +259,7 @@ export default function CompactComposer({
             open={skillPanelOpen}
             floating
             floatingStyle={subStyle}
-            onClose={() => setSkillPanelOpen(false)}
+            onClose={() => { setSkillPanelOpen(false); focusAfter() }}
             selected={selectedSkillIds}
             onChange={handleSkillToggle}
             skills={visibleSkills}

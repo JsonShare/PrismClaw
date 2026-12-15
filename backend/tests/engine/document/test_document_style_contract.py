@@ -79,7 +79,7 @@ def test_frontend_tokens_follow_line_and_spacing_contract():
         return f'{text}px'
 
     expected = {
-        '--pdoc-line-height': body['size_pt'] * body['line_spacing']['multiple'],
+        '--pdoc-line-height': body['size_pt'] * body['line_spacing']['screen_multiple'],
         '--pdoc-para-gap': body['space_after_pt'],
         '--pdoc-heading-before': headings['space_before_pt'],
         '--pdoc-heading-after': headings['space_after_pt'],

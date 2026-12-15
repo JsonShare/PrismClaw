@@ -73,7 +73,7 @@ class ProviderPreparedRequest:  # 预处理请求
 - **重试逻辑**：3 次尝试，瞬态错误自动重试，非流式降级回退
 - **上下文 payload 传输**：`ProviderRequestAdapter` 仅两种模式——有 payload 时渲染为尾部 `<system-context>` 消息；无 payload（辅助调用）时直接发送。
 - **工具调用参数消毒**：`_sanitize_tool_call_arguments_json()` 修复畸形 JSON
-- **Qwen thinking 禁用**：非 DashScope 的 OpenAI 兼容端点自动关闭 thinking 模式
+- **思考模式三态开关**：`models.yaml` 的模型级 `enable_thinking` 为 `false`/`true` 时，向非 DashScope 的 OpenAI/vLLM 兼容端点显式下发 `chat_template_kwargs.enable_thinking`；缺省或 `null` 不覆盖端点默认值。主对话与图片 OCR 共用该解析逻辑，旧 `disable_thinking` 仅在配置加载时反向迁移（旧 `false` 不解释为强制开启）。
 
 ### ProviderResolver
 

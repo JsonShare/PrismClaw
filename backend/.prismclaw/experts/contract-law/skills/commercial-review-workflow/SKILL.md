@@ -70,7 +70,7 @@ submit_review_findings({
     "stance": "<我方立场>",
     "strictness": "<审查口径>",
     "contract_type": "<合同类型>",
-    "reviewer": "<审阅人>"
+    "reviewer": "<原样使用用户在任务文本中填写的审阅人；未填写时传 PrismClaw>"
   }
 })
 ```

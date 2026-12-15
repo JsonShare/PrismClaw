@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react'
 import { DocxEditor, type DocxEditorRef } from '@eigenpal/docx-editor-react'
 import { acceptAllChanges, rejectAllChanges } from '@eigenpal/docx-editor-core/prosemirror/commands'
 import '@eigenpal/docx-editor-react/styles.css'
+import './docx-review.css'
 import { docxNativeReviewArtifactUrl } from '../../../lib/file/fileReview'
 
 export interface DocxReviewHostRef {
@@ -108,7 +109,7 @@ export const DocxReviewHost = forwardRef<DocxReviewHostRef, DocxReviewHostProps>
     }
 
     return (
-      <div className="h-full overflow-hidden bg-white">
+      <div className="docx-review-host h-full overflow-hidden bg-white">
         <DocxEditor
           ref={editorRef}
           documentBuffer={buffer}

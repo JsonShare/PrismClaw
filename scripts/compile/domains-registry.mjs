@@ -275,7 +275,7 @@ function generateLazyMapTs(enabledDomains) {
   // 空态「试一试」案例 —— 仅包含存在 recommended-queries.json 的启用域。
   // 类型写在这里而不是反向 import src/：生成产物不应依赖业务代码。
   lines.push('// 空态「试一试」案例结构')
-  lines.push('export interface DomainSuggestionItem { title?: string; prompt: string; expertId?: string }')
+  lines.push('export interface DomainSuggestionItem { title?: string; prompt: string; expertId?: string; skillIds?: string[] }')
   lines.push('export interface DomainSuggestionGroup { title: string; items: DomainSuggestionItem[] }')
   lines.push('')
   lines.push('// 空态「试一试」案例 — 仅含配置了 recommended-queries.json 的启用域；查不到即回落默认池')

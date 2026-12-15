@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
 from prismclaw.engine.context.projection_models import ProjectionMessageSet
-from prismclaw.schema.agent.session import ProjectionInputMessage
+from prismclaw.engine.execution.checkpoint.models import InvokedSkillState
+from prismclaw.schema.agent.session import ProjectionInputMessage, SystemReminderProjection
 from prismclaw.schema.session.projection import SessionProjectionEngine
 from prismclaw.schema.session.types import SessionTree
 
@@ -175,6 +176,58 @@ def _build_query_runtime_context(
     )
 
 
+def _message_text(message: ProjectionInputMessage) -> str:
+    if isinstance(message, SystemReminderProjection):
+        return (message.text or "").strip()
+    content = message.get("content")
+    return content.strip() if isinstance(content, str) else ""
+
+
+def _active_skill_instruction_messages(
+    tool_ctx: ToolContext,
+    existing_messages: Iterable[ProjectionInputMessage],
+) -> list[SystemReminderProjection]:
+    """Replay active skill instructions into every LLM iteration.
+
+    Startup activation travels through the one-shot pending-message queue;
+    model-driven activation uses pending meta messages, but that queue is not
+    reconstructed from the durable invocation state after restore. The full
+    instruction is not a session-tree message in either case. Replaying the
+    current records makes the skill directory and workflow survive later tool
+    batches and restoration. Only records matching the current active identities
+    are replayed; exact-text dedupe avoids duplicating an instruction already
+    present in another channel.
+    """
+    raw_state = getattr(tool_ctx, "invoked_skill_state", None)
+    if raw_state is None:
+        return []
+    try:
+        state = InvokedSkillState.model_validate(raw_state)
+    except ValueError:
+        return []
+    active = state.active_invocation
+    if active is None or not active.is_active:
+        return []
+
+    active_identities = {
+        (identity.name, identity.expert_name) for identity in active.identities
+    }
+    known_texts = {
+        text for message in existing_messages if (text := _message_text(message))
+    }
+    replayed: list[SystemReminderProjection] = []
+    for record in state.records:
+        identity_key = (record.identity.name, record.identity.expert_name)
+        instruction = record.rendered_prompt_fragment.strip()
+        if identity_key not in active_identities or not instruction:
+            continue
+        if instruction in known_texts:
+            continue
+        known_texts.add(instruction)
+        replayed.append(SystemReminderProjection.text_reminder(instruction))
+    return replayed
+
+
 def _build_source_query_loop_state(
     *,
     tree: SessionTree,
@@ -214,6 +267,12 @@ def _build_source_query_loop_state(
 
     if pending_meta_messages is not None:
         source_meta_messages.extend(pending_meta_messages)
+    source_meta_messages.extend(
+        _active_skill_instruction_messages(
+            tool_ctx,
+            (*source_meta_messages, *(appended_messages_override or ())),
+        )
+    )
     source_message_set = ProjectionMessageSet(
         messages=source_messages,
         meta_messages=source_meta_messages,

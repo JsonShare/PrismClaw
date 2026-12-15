@@ -57,24 +57,24 @@ def _model_entry(
     return None
 
 
-def _should_disable_thinking(
+def _resolve_enable_thinking(
     *,
     model: str,
     providers: Mapping[str, ProviderConfig],
     api_base: str | None,
     override: bool | None = None,
-) -> bool:
-    """按 ``models.yaml`` 中模型声明的 ``disable_thinking`` 决定是否下发 enable_thinking=False。
+) -> bool | None:
+    """解析是否向 vLLM 兼容端点显式传递 ``chat_template_kwargs.enable_thinking``。
 
-    该开关是模型/端点能力问题（vLLM 通用约定），由配置声明而非模型名前缀推断；
-    DashScope 官方端点原生支持思考模式控制，不强制关闭。
+    ``None`` 表示不覆盖端点默认值；旧 ``disable_thinking`` 已在 ModelEntry
+    校验期反向迁移。DashScope 官方端点使用原生思考控制，不下发该扩展。
     """
     if "dashscope" in (api_base or "").lower():
-        return False
+        return None
     if override is not None:
         return override
     entry = _model_entry(model, providers)
-    return bool(entry is not None and entry.disable_thinking)
+    return entry.enable_thinking if entry is not None else None
 
 
 # llm_request_start 的输入规模估算：中英混合文本约 1 token / 3 字节
@@ -488,7 +488,7 @@ class LiteLLMClient:
         providers: Mapping[str, ProviderConfig] | None = None,
         default_provider: str | None = None,
         unknown_prefix_policy: Literal["fail", "default"] = "fail",
-        disable_thinking: bool | None = None,
+        enable_thinking: bool | None = None,
     ) -> None:
         from prismclaw.engine.services.llm.provider_resolver import _normalize_base_url
 
@@ -503,7 +503,7 @@ class LiteLLMClient:
             self._fallback_base = _normalize_base_url(api_base) if api_base else None
         self._default_provider = default_provider
         self._unknown_prefix_policy: Literal["fail", "default"] = unknown_prefix_policy
-        self._disable_thinking = disable_thinking
+        self._enable_thinking = enable_thinking
 
     async def stream(
         self,
@@ -574,21 +574,20 @@ class LiteLLMClient:
             extra["custom_llm_provider"] = llm_provider
         if temperature is not None:
             extra["temperature"] = temperature
-        _thinking_disabled = _should_disable_thinking(
+        _enable_thinking = _resolve_enable_thinking(
             model=effective_model,
             providers=self._providers,
             api_base=api_base,
-            override=self._disable_thinking,
+            override=self._enable_thinking,
         )
-        if _thinking_disabled:
-            extra["chat_template_kwargs"] = {"enable_thinking": False}
+        if _enable_thinking is not None:
+            extra["chat_template_kwargs"] = {"enable_thinking": _enable_thinking}
             logger.info(
-                "thinking_disable model=%s provider=%s api_base=%s — "
-                "下发了 enable_thinking=False；若请求仍产 reasoning token，"
-                "说明端点/litellm 未透传或该模型版本强制思考",
+                "thinking_override model=%s provider=%s api_base=%s enable_thinking=%s",
                 effective_model,
                 llm_provider or "",
                 api_base or "",
+                _enable_thinking,
             )
         # max_tokens 硬上限：按模型配置下发，并钳制到「窗口 − 估算输入 − 余量」。
         # max_output_tokens 可能等于整窗，prompt 较大时直接下发会越窗，触发

@@ -17,6 +17,14 @@ from prismclaw.engine.dream.models import (
     DreamPublishableMemory,
     DreamPublishResult,
 )
+from prismclaw.engine.dream.prompts import (
+    ARCHIVE_SUMMARY_PROMPT,
+    LIGHT_SLEEP_CONSOLIDATION_PROMPT,
+    MEMORY_FIDELITY_CONTRACT,
+    MEMORY_FIDELITY_SUBSET_ARCHIVE,
+    TYPE_TAXONOMY,
+    TYPE_VOCAB,
+)
 from prismclaw.engine.dream.publishing import (
     build_publishable_rem_artifacts as _build_publishable_rem_artifacts,
 )
@@ -34,7 +42,7 @@ from prismclaw.schema.dream.dream_types import DreamAuditEntry, DreamAuditStatus
 from prismclaw.schema.llm.request import PackedLLMRequest
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.classify import normalize_type
-from prismclaw.schema.memory.memory_types import MemoryEntry
+from prismclaw.schema.memory.memory_types import MemoryEntry, format_memory_header
 from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
 
 if TYPE_CHECKING:
@@ -282,18 +290,12 @@ class DreamEngine:
 
         # Use LLM to review candidates
         contents = "\\n---\\n".join([f"ID: {c.id}\\nContent: {c.content}" for c in candidates])
-        prompt = (
-            "你是一个记忆整理引擎（浅睡阶段）。请审视以下短期记忆，提取出确定的、长期有效的事实或规则。\n"
-            "忽略闲聊、临时确认或无效信息。\n"
-            "如果有重复内容，请合并。\n"
-            "【V4 架构要求：Contextual Chunking】在提取每个事实/规则时，"
-            "必须在前置生成一段 `<context>...</context>`，"
-            "简要说明这个事实产生的背景（比如：在解决某个报错时、在讨论某个特定的业务逻辑时），以便在脱离当前对话流后仍具有清晰的语境。\n"
-            '请以 JSON 格式输出，格式为一个列表：[{"original_ids": ["id1", "id2"], '
-            '"context": "...", "consolidated_fact": "...", '
-            '"type": "fact|preference|constraint|observation|decision|procedure"}]\n'
-            "type 必须取上述受控值之一；procedure 表示可复用工作流（写入 L3），其余类型写入 L2。\n"
-            f"记忆列表:\n{contents}"
+        candidate_ids = {c.id for c in candidates}
+        prompt = LIGHT_SLEEP_CONSOLIDATION_PROMPT.format(
+            memory_fidelity_contract=MEMORY_FIDELITY_CONTRACT,
+            type_taxonomy=TYPE_TAXONOMY,
+            type_vocab=TYPE_VOCAB,
+            contents=contents,
         )
 
         promoted_count = 0
@@ -355,8 +357,23 @@ class DreamEngine:
                 # Cleanup: 下架被合并的原件——必须 archive（L2 status=archived
                 # + L1 驱逐），仅删 L1 索引会让原件继续 active、与合并件并存
                 # 制造副本（SDD D4）。
-                await self._cleanup_light_sleep_source_ids(session_key, orig_ids)
-                dedup_count += len(orig_ids)
+                # 保真兜底：只有合并件确有正文才下架原件。上方 `if not fact_body:
+                # continue` 已挡空正文，这里显式守卫，避免未来改动让空合并件
+                # archive 掉原件、造成信息不可逆丢失。
+                # 白名单：archive 是破坏性操作，模型幻觉出的 id 会误下架无关条目，
+                # 因此只接受本次 candidates 里真实存在的 id。
+                if fact_body.strip():
+                    valid_ids = [
+                        source_id for source_id in orig_ids if source_id in candidate_ids
+                    ]
+                    if len(valid_ids) != len(orig_ids):
+                        logger.warning(
+                            "[%s] light sleep dropped unknown original_ids: %s",
+                            session_key,
+                            sorted(set(orig_ids) - set(valid_ids)),
+                        )
+                    await self._cleanup_light_sleep_source_ids(session_key, valid_ids)
+                    dedup_count += len(valid_ids)
 
         except Exception as e:
             logger.warning("[%s] Light sleep LLM processing failed: %s", session_key, e)
@@ -690,7 +707,7 @@ class DreamEngine:
         archive_inputs: list[Any] | None = None,
     ) -> tuple[str, int]:
         memory_items = [
-            f"- [{entry.layer}:{entry.type}] {entry.content}"
+            f"- {format_memory_header(entry.type, entry.id)} {entry.content}"
             for entry in entries
             if isinstance(entry.content, str) and entry.content.strip()
         ]
@@ -701,13 +718,11 @@ class DreamEngine:
         ]
         if not memory_items and not archive_items:
             return "", 0
-        prompt = (
-            "你是一个跨会话记忆归并引擎。请基于以下长期记忆与既有归档摘要，输出一段可检索的归并摘要。"
-            "要求：保留用户偏好、稳定规则、可复用流程和重要历史决策；删除重复表述；"
-            "不要输出 JSON，不要写解释，只输出摘要正文。\n"
-            f"session_key: {session_key}\n"
-            f"memory_items:\n{chr(10).join(memory_items) or '- none'}\n"
-            f"archive_inputs:\n{chr(10).join(archive_items) or '- none'}"
+        prompt = ARCHIVE_SUMMARY_PROMPT.format(
+            memory_fidelity_subset=MEMORY_FIDELITY_SUBSET_ARCHIVE,
+            session_key=session_key,
+            memory_items="\n".join(memory_items) or "- none",
+            archive_items="\n".join(archive_items) or "- none",
         )
         try:
             response = await self._llm.complete(

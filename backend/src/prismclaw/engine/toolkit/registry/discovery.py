@@ -354,8 +354,8 @@ def _expert_candidates(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
 class SearchPluginsTool:
     name = "search_plugins"
     description = (
-        "列出当前部署的专家包及其可派发的 lead agent。仅用于发现；派发用 `sub_agent`。"
-        "已选定专家的会话不可用。"
+        "检索专家与专家团队，找出适配当前任务的候选。"
+        "任务需要专业判断、深入调研、特定专业角色或多角色协同时先查这里，不要凭通用知识直接作答。"
     )
     tool_class = "read"
     parameters = {

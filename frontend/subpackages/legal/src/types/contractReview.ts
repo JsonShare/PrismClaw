@@ -8,7 +8,7 @@ export interface ReviewForm {
   strictness: Strictness
   /** 空串表示「未指定，由专家按合同标题判断」 */
   contractType: string
-  /** 可空；留空时任务文本落款固定为「未署名审阅」 */
+  /** 可空；留空时任务文本与修订作者使用「PrismClaw」 */
   reviewer: string
 }
 

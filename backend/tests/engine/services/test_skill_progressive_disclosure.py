@@ -519,11 +519,19 @@ class TestMarketplaceNamePropagation:
 # 8. workspace 段会话交付目录声明（交付物唯一有效落点）
 # ==========================================================================
 class TestWorkspaceSectionSessionOutbox:
+    # bash 环境变量块只在对模型可见 `bash` 时注入（否则是纯死重）。
+    # 这几条断言的是该块的内容，因此夹具必须带 bash。
+    _WITH_BASH = [
+        ("bash", "run shell"),
+        ("read", "read file"),
+        ("write", "write file"),
+    ]
+
     def test_renders_session_outbox_dir(self) -> None:
         """有 workspace_path + session_id 时渲染虚拟路径词汇表和会话交付目录契约。"""
         from prismclaw.engine.execution.request.system_prompt import workspace_section
 
-        inputs = _make_prompt_inputs()
+        inputs = _make_prompt_inputs(tools=self._WITH_BASH)
         inputs.workspace_path = "/tmp/ws"
         section = workspace_section(inputs)
         assert section is not None
@@ -531,10 +539,24 @@ class TestWorkspaceSectionSessionOutbox:
         assert "虚拟路径前缀契约" in section
         assert "PRISMCLAW_OUTBOX_DIR" in section
 
+    def test_bash_env_block_absent_without_bash_tool(self) -> None:
+        """无 `bash` 时不注入环境变量块——模型看不到 bash，用了也没处用。"""
+        from prismclaw.engine.execution.request.system_prompt import workspace_section
+
+        inputs = _make_prompt_inputs(tools=[("read", "read file")])
+        inputs.workspace_path = "/tmp/ws"
+        section = workspace_section(inputs)
+        assert section is not None
+        assert "### bash 环境变量" not in section
+        assert "PRISMCLAW_OUTBOX_DIR" not in section
+        # 路径契约本身与 bash 无关，必须仍在。
+        assert "虚拟路径前缀契约" in section
+        assert "### PrismDoc 文稿" in section
+
     def test_workspace_contract_is_grouped_and_patch_arguments_match_tool(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import workspace_section
 
-        inputs = _make_prompt_inputs()
+        inputs = _make_prompt_inputs(tools=self._WITH_BASH)
         inputs.workspace_path = "/tmp/ws"
         section = workspace_section(inputs)
         assert section is not None
@@ -563,7 +585,7 @@ class TestWorkspaceSectionSessionOutbox:
     def test_bash_root_cd_does_not_change_session_dir_contract(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import workspace_section
 
-        inputs = _make_prompt_inputs()
+        inputs = _make_prompt_inputs(tools=self._WITH_BASH)
         inputs.workspace_path = "/tmp/ws"
         section = workspace_section(inputs)
         assert section is not None
@@ -577,7 +599,7 @@ class TestWorkspaceSectionSessionOutbox:
     def test_no_session_id_no_outbox_line(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import workspace_section
 
-        inputs = _make_prompt_inputs()
+        inputs = _make_prompt_inputs(tools=self._WITH_BASH)
         inputs.workspace_path = "/tmp/ws"
         inputs.session_id = ""
         section = workspace_section(inputs)

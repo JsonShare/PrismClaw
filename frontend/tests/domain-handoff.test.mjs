@@ -147,15 +147,25 @@ test('medical workbench routes resolve to shipped, lead-declared skills', async 
   }
 })
 
-test('medical recommended queries only select existing workbench experts', async () => {
+test('medical recommended queries carry only source text and explicit skill routes', async () => {
   const raw = await readFile(
     new URL('../subpackages/medical/recommended-queries.json', import.meta.url),
     'utf8',
   )
-  const items = JSON.parse(raw).groups.flatMap((group) => group.items)
+  const groups = JSON.parse(raw).groups
+  const items = groups.flatMap((group) => group.items)
   assert.equal(items.length, 8)
-  const allowed = new Set(medicalRoutes.map((route) => route.expertId))
+  const routesByExpert = new Map(medicalRoutes.map((route) => [route.expertId, route]))
   for (const item of items) {
-    assert.ok(allowed.has(item.expertId), `${item.title}: unexpected expertId ${item.expertId}`)
+    const route = routesByExpert.get(item.expertId)
+    assert.ok(route, `${item.title}: unexpected expertId ${item.expertId}`)
+    assert.deepEqual(item.skillIds, [route.skillId], item.title)
+    assert.ok(!/^(中文|English|自动识别)翻译成|^整理病历：/.test(item.prompt), item.title)
+    assert.ok(!item.prompt.includes('\n\n'), `${item.title}: delivery note must not be embedded`)
   }
+
+  const queries = await loadMedicalTs('../subpackages/medical/src/data/queries.ts')
+  const recordQueries = await loadMedicalTs('../subpackages/medical/src/data/recordQueries.ts')
+  assert.deepEqual(queries.QUERIES.map((q) => q.source), groups[1].items.map((i) => i.prompt))
+  assert.deepEqual(recordQueries.RECORD_QUERIES.map((q) => q.source), groups[0].items.map((i) => i.prompt))
 })

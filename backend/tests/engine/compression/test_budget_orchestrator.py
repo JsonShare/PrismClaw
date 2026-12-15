@@ -339,9 +339,10 @@ def test_evict_rank_covers_all_truncatable_static_sections():
     ranks = {s.name: s.metadata.get("evict_rank") for s in sections if s.truncatable}
     assert all(rank is not None for rank in ranks.values()), f"可裁剪段缺 evict_rank: {ranks}"
     assert ranks["bootstrap"] == 0
-    assert ranks["workspace"] == 1
-    assert ranks["catalogs"] == 2
-    assert ranks["tools"] == 3
+    assert ranks["catalogs"] == 1
+    assert ranks["reference_sources"] == 2
+    assert ranks["workspace"] == 3
+    assert ranks["tools"] == 4
     assert ranks["tools"] == max(ranks.values())
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 
 class ModelModalities(BaseModel):
@@ -33,16 +33,35 @@ class ModelEntry(BaseModel):
             "context_window to derive the effective window."
         ),
     )
-    disable_thinking: bool = Field(
-        default=False,
+    enable_thinking: bool | None = Field(
+        default=None,
         description=(
-            "是否强制关闭该模型的思考模式（下发 chat_template_kwargs.enable_thinking=False）。"
-            "适用于 vLLM 等兼容端点上 function-calling 会陷入长 reasoning 循环的模型"
-            "（qwen/glm 系实证）；DashScope 官方端点不生效，其原生支持思考控制。"
+            "思考模式开关：false 下发 chat_template_kwargs.enable_thinking=False，"
+            "true 下发 True，null/缺省不覆盖端点默认值。"
+            "DashScope 官方端点使用原生思考控制，不下发该 vLLM 扩展。"
         ),
     )
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_disable_thinking(cls, value: object) -> object:
+        if not isinstance(value, dict) or "disable_thinking" not in value:
+            return value
+        data = dict(value)
+        legacy = data.pop("disable_thinking")
+        if "enable_thinking" in data:
+            raise ValueError(
+                "disable_thinking 是已废弃的反向开关，不能与 enable_thinking 同时出现；"
+                "请只保留 enable_thinking"
+            )
+        if legacy is not None:
+            legacy = TypeAdapter(bool).validate_python(legacy)
+            # 旧字段默认 false 只表示“未强制关闭”，不能反向解释为强制开启。
+            if legacy:
+                data["enable_thinking"] = False
+        return data
 
 
 class ProviderConfig(BaseModel):

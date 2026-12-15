@@ -10,6 +10,7 @@ from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
+from docx.shared import RGBColor
 from lxml import etree
 
 from prismclaw.engine.document.agent_docx_style import (
@@ -544,7 +545,65 @@ def test_inherited_indent_and_heading_chars_are_explicit(tmp_path: Path) -> None
         assert _attr(ind, "firstLineChars") == "0", text
 
 
-def test_landscape_page_and_h2_character_indent_follow_baseline(tmp_path: Path) -> None:
+def test_all_text_colors_become_black_without_theme_color(tmp_path: Path) -> None:
+    target = tmp_path / "black-text.docx"
+    doc = Document()
+    heading = doc.add_heading("蓝色标题", level=2)
+    heading.runs[0].font.color.rgb = RGBColor(0x2F, 0x54, 0x96)
+    body = doc.add_paragraph("红色正文与强调")
+    body.runs[0].font.color.rgb = RGBColor(0xC0, 0x00, 0x00)
+    body.runs[0].bold = True
+    body.runs[0].underline = True
+    doc.save(target)
+
+    with zipfile.ZipFile(target) as package:
+        members = {name: package.read(name) for name in package.namelist()}
+    root = etree.fromstring(members["word/document.xml"])
+    run_props = root.findall(f".//{{{W}}}r/{{{W}}}rPr")
+    theme_color = run_props[0].find(f"{{{W}}}color")
+    if theme_color is None:
+        theme_color = etree.SubElement(run_props[0], f"{{{W}}}color")
+    theme_color.set(f"{{{W}}}val", "2F5496")
+    theme_color.set(f"{{{W}}}themeColor", "accent1")
+    members["word/document.xml"] = etree.tostring(root)
+    with zipfile.ZipFile(target, "w") as package:
+        for name, data in members.items():
+            package.writestr(name, data)
+
+    normalize_agent_docx(target)
+    document = _xml(target)
+    colors = document.findall(f".//{{{W}}}r/{{{W}}}rPr/{{{W}}}color")
+    assert colors
+    for color in colors:
+        assert _attr(color, "val") == "000000"
+        assert color.get(f"{{{W}}}themeColor") is None
+        assert color.get(f"{{{W}}}themeShade") is None
+        assert color.get(f"{{{W}}}themeTint") is None
+    styles = _xml(target, "word/styles.xml")
+    style_colors = styles.findall(f".//{{{W}}}rPr/{{{W}}}color")
+    assert style_colors
+    assert all(_attr(color, "val") == "000000" for color in style_colors)
+    assert all(color.get(f"{{{W}}}themeColor") is None for color in style_colors)
+    assert document.find(f".//{{{W}}}r/{{{W}}}rPr/{{{W}}}b") is not None
+    assert document.find(f".//{{{W}}}r/{{{W}}}rPr/{{{W}}}u") is not None
+
+
+def test_explicit_normal_style_alignment_is_preserved(tmp_path: Path) -> None:
+    target = tmp_path / "normal-right.docx"
+    doc = Document()
+    doc.styles["Normal"].paragraph_format.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    doc.add_paragraph("继承右对齐")
+    doc.save(target)
+    normalize_agent_docx(target)
+    styles = _xml(target, "word/styles.xml")
+    normal = styles.find(f".//{{{W}}}style[@{{{W}}}styleId='Normal']")
+    assert normal is not None
+    jc = normal.find(f"{{{W}}}pPr/{{{W}}}jc")
+    assert jc is not None
+    assert _attr(jc, "val") == "right"
+
+
+def test_landscape_page_and_h2_have_no_first_line_indent(tmp_path: Path) -> None:
     target = tmp_path / "landscape-h2.docx"
     doc = Document()
     section = doc.sections[0]
@@ -565,7 +624,44 @@ def test_landscape_page_and_h2_character_indent_follow_baseline(tmp_path: Path) 
         if style.get(f"{{{W}}}styleId") == "Heading2"
     )
     ind = h2.find(f"{{{W}}}pPr/{{{W}}}ind")
-    assert _attr(ind, "firstLineChars") == "200"
+    assert _attr(ind, "firstLine") == "0"
+    assert _attr(ind, "firstLineChars") == "0"
+
+
+def test_all_headings_drop_left_and_hanging_indent_but_body_keeps_first_line(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "heading-indents.docx"
+    doc = Document()
+    for level in range(1, 4):
+        heading = doc.add_heading(f"标题 {level}", level=level)
+        ppr = heading._p.get_or_add_pPr()
+        ind = ppr.get_or_add_ind()
+        ind.set(f"{{{W}}}left", "840")
+        ind.set(f"{{{W}}}leftChars", "300")
+        ind.set(f"{{{W}}}hanging", "280")
+        ind.set(f"{{{W}}}hangingChars", "100")
+    doc.add_paragraph("正文应保留两字符首行缩进")
+    doc.save(target)
+
+    normalize_agent_docx(target)
+    root = _xml(target)
+    for level in range(1, 4):
+        paragraph = next(
+            p for p in root.findall(f".//{{{W}}}body/{{{W}}}p")
+            if f"标题 {level}" in "".join(p.itertext())
+        )
+        ind = paragraph.find(f"{{{W}}}pPr/{{{W}}}ind")
+        assert _attr(ind, "firstLine") == "0"
+        assert _attr(ind, "firstLineChars") == "0"
+        for attr in ("left", "leftChars", "hanging", "hangingChars"):
+            assert ind.get(f"{{{W}}}{attr}") is None, (level, attr)
+    body_ind = next(
+        p for p in root.findall(f".//{{{W}}}body/{{{W}}}p")
+        if "正文应保留" in "".join(p.itertext())
+    ).find(f"{{{W}}}pPr/{{{W}}}ind")
+    assert _attr(body_ind, "firstLine") == "560"
+    assert _attr(body_ind, "firstLineChars") == "200"
 
 
 def test_based_on_heading_custom_style_inherits_title_role(tmp_path: Path) -> None:

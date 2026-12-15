@@ -290,6 +290,14 @@ class SubmitReviewFindingsTool:
             )
         if not isinstance(review, dict):
             return error_result(call_id, "submit_review_findings：review 必须是对象。")
+        raw_reviewer = review.get("reviewer")
+        author = raw_reviewer.strip() if isinstance(raw_reviewer, str) else ""
+        if not author:
+            author = "PrismClaw"
+        if len(author) > 30:
+            return error_result(
+                call_id, "submit_review_findings：review.reviewer 最多 30 个字符。"
+            )
         if not context.session_id or not context.workspace_path:
             return error_result(
                 call_id, "submit_review_findings：缺少会话上下文，无法确定交付目录。"
@@ -342,6 +350,7 @@ class SubmitReviewFindingsTool:
                     report=job_dir / "apply_report.json",
                     source_ref=source_identity["ref"],
                     source_path=source_identity["path"],
+                    author=author,
                 )
             )
         except FindingsValidationError as exc:

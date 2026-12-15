@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Square, Plus, X, LoaderCircle, Sparkles, Mic, Pause,
 } from 'lucide-react'
@@ -8,9 +8,8 @@ import FileIcon from '../file/FileIcon'
 import PlusMenu from './PlusMenu'
 import type { PlusMenuAction } from './PlusMenu'
 import SkillSelector from './SkillSelector'
+import type { SkillSelectorHandle } from './SkillSelector'
 import PluginSelector, { expertLocalizedText } from './PluginSelector'
-import AbilityMenu from './AbilityMenu'
-import type { AbilityMenuHandle, AbilityPick } from './AbilityMenu'
 import ContextPicker from './ContextPicker'
 import type { ContextPickerHandle } from './ContextPicker'
 import { useItemTooltip } from './useItemTooltip'
@@ -192,14 +191,13 @@ export default function ChatInputBox({
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
   const [skillPanelOpen, setSkillPanelOpen] = useState(false)
   const [pluginPanelOpen, setPluginPanelOpen] = useState(false)
-  const [contextFlyoutOpen, setContextFlyoutOpen] = useState(false)
   const [fileLibraryOpen, setFileLibraryOpen] = useState(false)
   const { toast } = useToast()
   const toolbarRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   // 悬浮离开工具栏后延迟收起子面板的定时器（hover-intent，避免「粘滞」）
   const collapseTimer = useRef<number | null>(null)
-  const abilityRef = useRef<AbilityMenuHandle>(null)
+  const abilityRef = useRef<SkillSelectorHandle>(null)
   const contextRefRef = useRef<ContextPickerHandle>(null)
   const plusBtnRef = useRef<HTMLButtonElement>(null)
   /**
@@ -215,6 +213,7 @@ export default function ChatInputBox({
    */
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({})
   const [subStyle, setSubStyle] = useState<React.CSSProperties>({})
+  const [triggerStyle, setTriggerStyle] = useState<React.CSSProperties>({})
   const anchorPopovers = useCallback(() => {
     const rect = plusBtnRef.current?.getBoundingClientRect()
     if (!rect) return
@@ -233,7 +232,13 @@ export default function ChatInputBox({
       toRight + SUB_PANEL_WIDTH <= window.innerWidth - VIEWPORT_EDGE
         ? toRight
         : Math.max(VIEWPORT_EDGE, menuLeft - SUB_PANEL_WIDTH - POPOVER_GAP)
-    setSubStyle({ left: subLeft, top: 'auto', bottom })
+    const availableHeight = cardTop - VIEWPORT_EDGE - POPOVER_GAP
+    setSubStyle({
+      left: subLeft,
+      top: 'auto',
+      bottom,
+      maxHeight: Math.min(416, Math.max(160, availableHeight)),
+    })
   }, [])
 
   const activeConvId = useSessionStore((s) => s.activeConvId)
@@ -316,7 +321,6 @@ export default function ChatInputBox({
     dismissTrigger()
     setSkillPanelOpen(false)
     setPluginPanelOpen(false)
-    setContextFlyoutOpen(false)
     switch (action) {
       case 'upload':
         setPlusMenuOpen(false)
@@ -351,7 +355,7 @@ export default function ChatInputBox({
   // portal 出去的浮层已经不在 toolbarRef 的 DOM 子树里，只看 contains() 会把
   // 「点面板里的项」判成点外部，面板当场全关——因此浮层自身也算内部。
   useEffect(() => {
-    const anyOpen = plusMenuOpen || skillPanelOpen || pluginPanelOpen || contextFlyoutOpen
+    const anyOpen = plusMenuOpen || skillPanelOpen || pluginPanelOpen
     if (!anyOpen) return
     const handler = (e: MouseEvent) => {
       const target = e.target
@@ -360,12 +364,11 @@ export default function ChatInputBox({
         setPlusMenuOpen(false)
         setSkillPanelOpen(false)
         setPluginPanelOpen(false)
-        setContextFlyoutOpen(false)
       }
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [plusMenuOpen, skillPanelOpen, pluginPanelOpen, contextFlyoutOpen])
+  }, [plusMenuOpen, skillPanelOpen, pluginPanelOpen])
 
   // 悬浮离开工具栏区域后延迟收起子面板；重新进入则取消。
   // 浮层已 portal 到 body，指针从 ➕ / 菜单项移向浮层时必然先触发一次 leave，
@@ -384,7 +387,6 @@ export default function ChatInputBox({
       if (document.querySelector('[data-floating-panel]:hover')) return
       setSkillPanelOpen(false)
       setPluginPanelOpen(false)
-      setContextFlyoutOpen(false)
     }, 200)
   }, [cancelCollapse])
 
@@ -402,15 +404,46 @@ export default function ChatInputBox({
     setPlusMenuOpen(false)
     setSkillPanelOpen(false)
     setPluginPanelOpen(false)
-    setContextFlyoutOpen(false)
   }, [triggerKind])
+
+  const anchorTriggerPopover = useCallback(() => {
+    const anchor = toolbarRef.current?.getBoundingClientRect()
+    const cardTop = formRef.current?.getBoundingClientRect().top
+    if (!anchor || cardTop === undefined) return
+    const width = triggerKind === 'at' ? 320 : SUB_PANEL_WIDTH
+    setTriggerStyle({
+      left: Math.max(
+        VIEWPORT_EDGE,
+        Math.min(anchor.left, window.innerWidth - width - VIEWPORT_EDGE),
+      ),
+      top: 'auto',
+      bottom: window.innerHeight - cardTop + POPOVER_GAP,
+      maxHeight: Math.min(
+        triggerKind === 'at' ? 320 : 416,
+        Math.max(160, cardTop - VIEWPORT_EDGE - POPOVER_GAP),
+      ),
+    })
+  }, [triggerKind])
+
+  useLayoutEffect(() => {
+    if (!triggerKind) return
+    anchorTriggerPopover()
+    const observer = new ResizeObserver(anchorTriggerPopover)
+    if (formRef.current) observer.observe(formRef.current)
+    window.addEventListener('resize', anchorTriggerPopover)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', anchorTriggerPopover)
+    }
+  }, [triggerKind, anchorTriggerPopover])
 
   // 触发面板打开时，点击输入框/面板/发送按钮以外的区域关闭
   useEffect(() => {
     if (!trigger) return
     const handler = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (formRef.current?.contains(target)) return
+      const target = e.target
+      if (target instanceof Element && target.closest('[data-floating-panel]')) return
+      if (formRef.current?.contains(target as Node)) return
       dismissTrigger()
     }
     document.addEventListener('mousedown', handler)
@@ -497,36 +530,42 @@ export default function ChatInputBox({
     })
   }, [activeConvId, queueSessionMutation, toast, token])
 
-  const handleAbilityPick = useCallback((pick: AbilityPick) => {
+  const handleAbilityPick = useCallback((skillId: string) => {
     consumeTrigger()
-    void handleSkillToggle(pick.name)
+    void handleSkillToggle(skillId)
     editorRef.current?.focus()
   }, [consumeTrigger, editorRef, handleSkillToggle])
 
-  // 技能面板保持展开以便多选；仅在服务端确认后更新 chip。
+  const closeTriggerSkill = useCallback(() => {
+    dismissTrigger()
+    editorRef.current?.focus()
+  }, [dismissTrigger, editorRef])
+
+  const closeManualSkillPanel = useCallback(() => {
+    setSkillPanelOpen(false)
+    editorRef.current?.focus()
+  }, [editorRef])
+
+  // 面板单选即关闭；仅在服务端确认后更新 chip。
   const handleSkillPanelPick = useCallback((skillId: string) => {
     setPlusMenuOpen(false)
     void handleSkillToggle(skillId)
   }, [handleSkillToggle])
-  const handleContextToggle = useCallback((ref: ContextRef) => {
+  const handleContextPick = useCallback((ref: ContextRef): boolean => {
     const editor = editorRef.current
-    if (!editor) return
-    if (fileChips.some((c) => c.value === ref.path)) {
-      editor.removeChip('file', ref.path)
-      return
+    if (!editor) return false
+    const alreadySelected = fileChips.some((c) => c.value === ref.path)
+    if (!alreadySelected && refChips.length >= MAX_CONTEXT_REFS) {
+      toast(`最多引用 ${MAX_CONTEXT_REFS} 个文件或文稿段落`, 'info')
+      return false
     }
-    if (refChips.length >= MAX_CONTEXT_REFS) return
-    editor.insertChip({ kind: 'file', value: ref.path })
-  }, [fileChips, refChips, editorRef])
-
-  const handleContextPick = useCallback((ref: ContextRef) => {
-    // 必须先吃掉 `@query` 再插卡片：反序会让 deleteBeforeCaret 的删除区间
-    // （从触发串起点到插入后的光标处）跨过刚插入的卡片，把它整块删掉。
+    // 必须先吃掉 `@query` 再插卡片：反序会让删除区间跨过刚插入的卡片。
     consumeTrigger()
-    handleContextToggle(ref)
-    // 面板即将随触发串消失，焦点交回编辑器，用户可以接着输入
-    editorRef.current?.focus()
-  }, [consumeTrigger, handleContextToggle, editorRef])
+    if (alreadySelected) editor.removeChip('file', ref.path)
+    else editor.insertChip({ kind: 'file', value: ref.path })
+    editor.focus()
+    return true
+  }, [consumeTrigger, fileChips, refChips, editorRef, toast])
 
   // 发送后让输入框失焦（移动端同时收起键盘），避免发送完仍停在输入框里。
   // 触发面板未选中就直接发送时，先把未完成的触发串删掉，避免把 `/xxx`、`@xxx` 当正文发出去。
@@ -547,7 +586,7 @@ export default function ChatInputBox({
     return menu?.handleKeyDown(e) ?? false
   }, [trigger, dismissTrigger])
 
-  const anySubPanelOpen = plusMenuOpen || skillPanelOpen || pluginPanelOpen || contextFlyoutOpen
+  const anySubPanelOpen = plusMenuOpen || skillPanelOpen || pluginPanelOpen
   // 输入栏图标按钮悬浮提示：复用项目既有 portal tooltip（.tooltip-bubble），
   // 规避原生 title 的浏览器级延迟（~0.5–1.5s）与 transform 祖先导致的定位偏移。
   const { show: showTip, hide: hideTip, render: tipEl } = useItemTooltip()
@@ -647,7 +686,7 @@ export default function ChatInputBox({
             <div className="relative flex items-center" ref={toolbarRef} onMouseEnter={cancelCollapse} onMouseLeave={scheduleCollapse}>
             {/* 打开面板时先收起按钮自身的悬浮提示：tooltip 是 z-60 的 portal，
                 会压在 z-50 的面板上，把首项的图标/文字盖掉一截。 */}
-            <button type="button" ref={plusBtnRef} onClick={() => { hideTip(); dismissTrigger(); const next = !plusMenuOpen; if (next) anchorPopovers(); setPlusMenuOpen(next); setSkillPanelOpen(false); setPluginPanelOpen(false); setContextFlyoutOpen(false) }} disabled={isUploading || isStreaming || isClarifying}
+            <button type="button" ref={plusBtnRef} onClick={() => { hideTip(); dismissTrigger(); const next = !plusMenuOpen; if (next) anchorPopovers(); setPlusMenuOpen(next); setSkillPanelOpen(false); setPluginPanelOpen(false) }} disabled={isUploading || isStreaming || isClarifying}
               className="btn btn-circle btn-ghost"
               data-state={anySubPanelOpen ? 'accent' : undefined}
               aria-label="添加" onMouseEnter={(e) => showTip(e, '添加', true)} onMouseLeave={hideTip}><Plus size={18} strokeWidth={2} /></button>
@@ -682,7 +721,7 @@ export default function ChatInputBox({
                 </span>
                 <button
                   type="button"
-                  onClick={() => { setPlusMenuOpen(true); handlePlusAction('expert') }}
+                  onClick={() => { anchorPopovers(); setPlusMenuOpen(true); handlePlusAction('expert') }}
                   className="ml-1.5 min-w-0 truncate text-left text-[var(--c-text)]"
                 >
                   {expertName}
@@ -699,7 +738,6 @@ export default function ChatInputBox({
               onHoverItem={(action) => {
                 if (action !== 'expert') setPluginPanelOpen(false)
                 if (action !== 'skill') setSkillPanelOpen(false)
-                setContextFlyoutOpen(false)
               }}
             />
             <FileLibraryModal
@@ -711,27 +749,20 @@ export default function ChatInputBox({
               maxSelect={maxRefFiles}
               onConfirm={(items) => onAddRefs?.(items)}
             />
-            <SkillSelector open={skillPanelOpen} onClose={() => setSkillPanelOpen(false)} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={visibleSkills} loading={skillsLoading} floating floatingStyle={subStyle} />
+            <SkillSelector open={skillPanelOpen} onClose={closeManualSkillPanel} selected={selectedSkillIds} onChange={handleSkillPanelPick} skills={visibleSkills} loading={skillsLoading} floating floatingStyle={subStyle} />
             <PluginSelector open={pluginPanelOpen} onClose={() => setPluginPanelOpen(false)} selected={expertState.expert_id} onChange={handleExpertPanelPick} experts={experts} loading={expertsLoading} token={token} floating floatingStyle={subStyle} />
-            <ContextPicker
-              open={contextFlyoutOpen}
-              onClose={() => setContextFlyoutOpen(false)}
-              workspaceId={workspaceId}
-              token={token}
-              messages={conversationMessages}
-              selectedPaths={fileChips.map((c) => c.value)}
-              maxSelected={MAX_CONTEXT_REFS}
-              onToggle={handleContextToggle}
-              position="flyout"
-            />
             {trigger?.kind === 'slash' && (
-              <AbilityMenu
+              <SkillSelector
                 ref={abilityRef}
+                open
                 query={trigger.query}
-                selected={selectedSkillIds.map((name) => ({ kind: 'skill' as const, name }))}
+                onClose={closeTriggerSkill}
+                selected={selectedSkillIds}
+                onChange={handleAbilityPick}
                 skills={visibleSkills}
                 loading={skillsLoading}
-                onPick={handleAbilityPick}
+                floating
+                floatingStyle={triggerStyle}
               />
             )}
             {trigger?.kind === 'at' && (
@@ -739,13 +770,15 @@ export default function ChatInputBox({
                 ref={contextRefRef}
                 open
                 query={trigger.query}
-                onClose={dismissTrigger}
                 workspaceId={workspaceId}
                 token={token}
                 messages={conversationMessages}
                 selectedPaths={fileChips.map((c) => c.value)}
+                selectedCount={refChips.length}
                 maxSelected={MAX_CONTEXT_REFS}
-                onToggle={handleContextPick}
+                onPick={handleContextPick}
+                floating
+                floatingStyle={triggerStyle}
               />
             )}
           </div>

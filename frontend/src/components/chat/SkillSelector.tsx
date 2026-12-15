@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, LoaderCircle, Search } from 'lucide-react'
 import { monogram } from './monogram'
@@ -11,6 +11,10 @@ export interface SkillCatalogItem {
   pluginName: string
 }
 
+export interface SkillSelectorHandle {
+  handleKeyDown: (e: React.KeyboardEvent) => boolean
+}
+
 export interface SkillSelectorProps {
   open: boolean
   onClose: () => void
@@ -19,6 +23,8 @@ export interface SkillSelectorProps {
   /** 已按当前专家作用域过滤好的可见技能。 */
   skills: SkillCatalogItem[]
   loading: boolean
+  /** 传入查询串即为 `/` 快捷模式：作为搜索框初始值，并在焦点回到编辑器时同步。 */
+  query?: string
   /**
    * 浮层定位：置于滚动容器内（如定时任务弹窗）时开 true，面板 portal 到 body
    * 并用 fixed 定位，避免被 overflow-y-auto 裁切。默认 false 保持咨询框的绝对定位。
@@ -32,17 +38,19 @@ export interface SkillSelectorProps {
 const isBasePackage = (pluginName: string) => pluginName === 'base'
 const groupOrder = (pluginName: string) => (isBasePackage(pluginName) ? 1 : 0)
 
-export default function SkillSelector({
-  open, onClose, selected, onChange, skills, loading, floating = false, floatingStyle,
-}: SkillSelectorProps) {
-  const [query, setQuery] = useState('')
+const SkillSelector = forwardRef<SkillSelectorHandle, SkillSelectorProps>(function SkillSelector({
+  open, onClose, selected, onChange, skills, loading, query, floating = false, floatingStyle,
+}, ref) {
+  const triggerMode = query !== undefined
+  const [search, setSearch] = useState(query ?? '')
+  const [activeIndex, setActiveIndex] = useState(0)
   const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const effectiveQuery = search
 
-  // 可见性由父级统一计算（visibleSkills）；这里只做关键词过滤与分组，
-  // 不再重复一套「专家技能该不该显示」的判断。
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = effectiveQuery.trim().toLowerCase()
     if (!q) return skills
     return skills.filter((skill) =>
       skill.name.toLowerCase().includes(q)
@@ -50,7 +58,7 @@ export default function SkillSelector({
       || skill.description.toLowerCase().includes(q)
       || skill.pluginName.toLowerCase().includes(q),
     )
-  }, [skills, query])
+  }, [skills, effectiveQuery])
 
   const groups = useMemo(() => {
     const byPlugin = new Map<string, SkillCatalogItem[]>()
@@ -63,14 +71,27 @@ export default function SkillSelector({
       .sort((a, b) => groupOrder(a.pluginName) - groupOrder(b.pluginName))
   }, [filtered])
 
-  // 关闭时机由宿主统一负责（面板已 portal 到 body，宿主是唯一同时掌握主菜单与
-  // 子面板开关状态的一方）。再挂一份「点面板外就关」的监听，点 ➕ 菜单里的另一项
-  // 会先被本组件判成外部点击，与宿主的展开动作互相打断。
+  const items = useMemo(() => groups.flatMap((group) => group.items), [groups])
+  const safeIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1)
+
   useEffect(() => {
     if (!open) return
-    setQuery('')
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }, [open])
+    setActiveIndex(0)
+    if (!triggerMode) {
+      setSearch('')
+      requestAnimationFrame(() => inputRef.current?.focus())
+    }
+  }, [open, triggerMode])
+
+  useEffect(() => {
+    if (open && triggerMode) setSearch(query ?? '')
+  }, [open, query, triggerMode])
+
+  useEffect(() => setActiveIndex(0), [effectiveQuery])
+
+  useEffect(() => {
+    itemRefs.current[safeIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [safeIndex])
 
   const handleSelect = useCallback((skill: SkillCatalogItem) => {
     onChange(skill.id)
@@ -78,8 +99,31 @@ export default function SkillSelector({
     onClose()
   }, [onChange, onClose])
 
+  const handleKeyDown = useCallback((e: React.KeyboardEvent): boolean => {
+    switch (e.key) {
+      case 'Escape':
+        onClose()
+        return true
+      case 'ArrowDown':
+        if (items.length > 0) setActiveIndex((i) => (Math.min(i, items.length - 1) + 1) % items.length)
+        return true
+      case 'ArrowUp':
+        if (items.length > 0) setActiveIndex((i) => (Math.min(i, items.length - 1) - 1 + items.length) % items.length)
+        return true
+      case 'Enter':
+      case 'Tab':
+        if (items.length > 0) handleSelect(items[safeIndex])
+        return true
+      default:
+        return false
+    }
+  }, [items, safeIndex, handleSelect, onClose])
+
+  useImperativeHandle(ref, () => ({ handleKeyDown }), [handleKeyDown])
+
   if (!open) return null
 
+  let itemIndex = 0
   const panel = (
     <div
       ref={panelRef}
@@ -87,9 +131,15 @@ export default function SkillSelector({
       className={`overlay-panel flex w-[360px] flex-col overflow-hidden rounded-[var(--radius-card)] ${
         floating
           ? 'fixed z-[60]'
-          : 'absolute left-[248px] bottom-full z-50 mb-2'
+          : triggerMode
+            ? 'absolute left-0 bottom-full z-50 mb-2'
+            : 'absolute left-[248px] bottom-full z-50 mb-2'
       }`}
-      style={{ maxWidth: 'calc(100vw - 24px)', maxHeight: 'min(26rem, calc(100vh - 6rem))', ...(floating ? floatingStyle : undefined) }}
+      style={{
+        maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'min(26rem, calc(100vh - 6rem))',
+        ...(floating ? floatingStyle : undefined),
+      }}
     >
       <div className="shrink-0 px-3 pb-2 pt-3">
         <div className="relative">
@@ -101,8 +151,11 @@ export default function SkillSelector({
           <input
             ref={inputRef}
             type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (handleKeyDown(e)) e.preventDefault()
+            }}
             placeholder="搜索技能"
             className="h-10 w-full rounded-[var(--radius-md)] bg-[var(--c-surface-2)] pl-9 pr-3
              text-[length:var(--fs-sm)] text-[var(--c-text)] outline-none
@@ -118,26 +171,35 @@ export default function SkillSelector({
         )}
         {!loading && filtered.length === 0 && (
           <div className="py-6 text-center text-[length:var(--fs-sm)] text-[var(--c-text-secondary)]">
-            {query ? '没有匹配的技能' : '暂无可用技能'}
+            {effectiveQuery ? '没有匹配的技能' : '暂无可用技能'}
           </div>
         )}
-        {!loading && groups.map(({ pluginName, items }) => (
+        {!loading && groups.map(({ pluginName, items: groupItems }) => (
           <div key={pluginName}>
             <div className="px-2.5 pb-1 pt-2 text-[length:var(--fs-xs)] font-medium text-[var(--c-text-secondary)]">
               {isBasePackage(pluginName) ? '内置技能' : '专家技能'}
             </div>
-            {items.map((skill) => {
+            {groupItems.map((skill) => {
+              const index = itemIndex++
               const isSelected = selected.includes(skill.id)
+              const isActive = index === safeIndex
               const label = skill.nameZh || skill.name
               return (
                 <button
                   key={skill.id}
+                  ref={(el) => { itemRefs.current[index] = el }}
                   type="button"
                   title={skill.description || label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => handleSelect(skill)}
                   className={`flex w-full cursor-pointer items-start gap-3 rounded-[var(--radius-md)]
                    px-2.5 py-2.5 text-left transition-colors focus:outline-none ${
-                    isSelected ? 'bg-[var(--c-select-bg)]' : 'hover:bg-[var(--c-hover-bg)] focus:bg-[var(--c-hover-bg)]'
+                    isSelected
+                      ? 'bg-[var(--c-select-bg)]'
+                      : isActive
+                        ? 'bg-[var(--c-hover-bg)]'
+                        : 'hover:bg-[var(--c-hover-bg)]'
                   }`}
                 >
                   <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[9px]
@@ -149,8 +211,6 @@ export default function SkillSelector({
                       {label}
                     </span>
                     {skill.description && (
-                      // 最多 3 行，超出省略；完整描述靠整行的 title 悬浮查看。
-                      // 不要加 block：line-clamp 依赖 display:-webkit-box，两者抢同一属性。
                       <span className="mt-0.5 line-clamp-3 text-[length:var(--fs-xs)] text-[var(--c-text-secondary)]">
                         {skill.description}
                       </span>
@@ -167,4 +227,6 @@ export default function SkillSelector({
   )
 
   return floating ? createPortal(panel, document.body) : panel
-}
+})
+
+export default SkillSelector

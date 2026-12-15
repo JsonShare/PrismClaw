@@ -22,7 +22,8 @@
     "size_pt": 14,
     "line_spacing": {
       "word": "1.5x",
-      "multiple": 1.5
+      "multiple": 1.5,
+      "screen_multiple": 1.75
     },
     "space_after_pt": 0,
     "first_line_indent_pt": 28,

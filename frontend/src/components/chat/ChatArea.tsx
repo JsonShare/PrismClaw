@@ -43,7 +43,13 @@ import { apiUrl } from '../../lib/system-adapter'
 import { getDocumentQuote } from '../../lib/chat/prismDocApi'
 import { useToast } from '../../lib/toast'
 import { useChatStore, useSessionStore } from '../../stores'
-import { DRAFT_SESSION_KEY } from '../../stores/session'
+import {
+  beginExpertStateSync,
+  commitSelectedSkillIdsSync,
+  DRAFT_SESSION_KEY,
+  EMPTY_EXPERT_STATE,
+  queueSessionMutation,
+} from '../../stores/session'
 import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
@@ -657,8 +663,41 @@ export default function ChatArea({
     focusAfter: () => focusInputAtEnd(),
   })
 
+  const applySuggestedSkills = useCallback(async (skillIds: string[]) => {
+    const requested = [...new Set(skillIds.filter(Boolean))]
+    if (requested.length === 0) return true
+    const sessionKey = activeConvId ?? DRAFT_SESSION_KEY
+    const current = useSessionStore.getState().expertStates[sessionKey] ?? EMPTY_EXPERT_STATE
+    const nextIds = [...new Set([...current.selected_skill_ids, ...requested])]
+    if (nextIds.length === current.selected_skill_ids.length) return true
+
+    if (!activeConvId) {
+      useSessionStore.getState().setSelectedSkillIds(DRAFT_SESSION_KEY, nextIds)
+      return true
+    }
+
+    const conversationId = activeConvId
+    try {
+      await queueSessionMutation(conversationId, async () => {
+        const version = beginExpertStateSync(conversationId)
+        const res = await fetch(apiUrl(`/api/sessions/${encodeURIComponent(conversationId)}/skills`), {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ selected_skill_ids: nextIds }),
+        })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = await res.json() as { selected_skill_ids: string[] }
+        commitSelectedSkillIdsSync(conversationId, version, data.selected_skill_ids)
+      })
+      return true
+    } catch {
+      toast('技能选择失败，请重试', 'error')
+      return false
+    }
+  }, [activeConvId, token, toast])
+
   const handlePickSuggestion = useCallback(
-    async (prompt: string, expertId?: string) => {
+    async (prompt: string, expertId?: string, skillIds?: string[]) => {
       // 推荐项可带可选 expertId，但该字段由域子包自维护：可能不传，也可能指向
       // 未部署 / 已移除 / 拼错的专家。兼容策略——
       //   1) 未传 expertId：不选中，标准模式；
@@ -677,10 +716,14 @@ export default function ChatArea({
         const cleaned = await pruneSkillsForExpert(expertId, skills, skillsLoaded)
         if (cleaned) await selectExpert(expertId)
       }
+      if (skillIds && skillIds.length > 0) {
+        const applied = await applySuggestedSkills(skillIds)
+        if (!applied) return
+      }
       setInput(prompt)
       focusInputAtEnd()
     },
-    [focusInputAtEnd, selectExpert, pruneSkillsForExpert, isExpertAvailable, skills, skillsLoaded],
+    [applySuggestedSkills, focusInputAtEnd, selectExpert, pruneSkillsForExpert, isExpertAvailable, skills, skillsLoaded],
   )
 
   // 跨页预填：文本进输入框，附件进待发区。

@@ -102,6 +102,21 @@ def test_global_skill_cannot_expand_root_to_sibling_assets(tmp_path: Path) -> No
     assert "path escapes package root" in rendered
 
 
+def test_inlined_reference_substitutes_skill_dir_placeholder(tmp_path: Path) -> None:
+    skill_file, _ = _skill(tmp_path, "读取 `references/local.md`。")
+    local = skill_file.parent / "references" / "local.md"
+    local.parent.mkdir(parents=True)
+    local.write_text(
+        'python3 "${SKILL_DIR}/scripts/check.py"',
+        encoding="utf-8",
+    )
+
+    rendered = _inline_referenced_docs(skill_file.read_text(), skill_file)
+
+    assert f'python3 "{skill_file.parent}/scripts/check.py"' in rendered
+    assert "${SKILL_DIR}" not in rendered
+
+
 def test_path_escape_is_not_inlined(tmp_path: Path) -> None:
     skill_file, _ = _skill(tmp_path, "见[外部](../../../../outside/secret.md)。")
     outside = tmp_path / "outside" / "secret.md"

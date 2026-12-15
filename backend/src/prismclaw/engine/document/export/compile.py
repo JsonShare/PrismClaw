@@ -579,7 +579,17 @@ def compile_document(document: ExportDocument, th: PrintTheme) -> CompiledDocume
             commands.append({
                 "command": "set",
                 "path": path,
-                "props": {"pbdr.bottom": "single;6;BFBFBF"},
+                "props": {
+                    # Fourth descriptor is w:pBdr/w:bottom@w:space in points.
+                    # Keep the empty rule paragraph compact and independent
+                    # from Normal's 1.5x line spacing and 2-char first indent.
+                    "pbdr.bottom": "single;6;BFBFBF;6",
+                    "spaceBefore": "10pt",
+                    "spaceAfter": "12pt",
+                    "lineSpacing": "1x",
+                    "firstLineIndent": "0pt",
+                    "firstLineChars": 0,
+                },
             })
         else:  # pragma: no cover - 类型系统已穷尽 Block
             raise TypeError(f"unsupported block: {type(block).__name__}")

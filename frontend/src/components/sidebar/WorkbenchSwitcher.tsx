@@ -224,9 +224,13 @@ export function WorkbenchSwitcher() {
               onClick={() => setActiveDomain(null)}
               title="取消选择"
               aria-label="取消选择"
-              className="w-[18px] h-[18px] mr-[2px] shrink-0 rounded-full grid place-items-center hover:bg-[color-mix(in_srgb,var(--c-text)_10%,transparent)] transition-colors cursor-pointer"
+              className="w-[18px] h-[18px] mr-[2px] shrink-0 rounded-full grid place-items-center text-[var(--c-text-secondary)] hover:text-[var(--c-text)] hover:bg-[color-mix(in_srgb,var(--c-text)_10%,transparent)] transition-colors cursor-pointer"
             >
-              <img src={iconClose} alt="" className="w-[13px] h-[13px] object-contain" draggable={false} />
+              <span
+                className="h-[14px] w-[14px] bg-current"
+                style={maskStyle(iconClose)}
+                aria-hidden="true"
+              />
             </button>
           </>
         )}

@@ -7,6 +7,10 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
+from prismclaw.engine.experts.manifest.substitution import (
+    build_expert_variables,
+    substitute_variables,
+)
 from prismclaw.schema.shared.utils import estimate_tokens
 
 _logger = logging.getLogger(__name__)
@@ -142,6 +146,10 @@ def _inline_referenced_docs(body: str | None, skill_file_path: str | Path) -> st
             _logger.warning("skill_ref_load_failed path=%s err=%s", ref_file, exc)
             skipped.append((str(ref_file), "read error", ref_file))
             continue
+        content = substitute_variables(
+            content,
+            build_expert_variables(expert_root=root, skill_dir=skill_dir),
+        )
         file_tokens = estimate_tokens(content)
         if file_tokens > _max_single:
             skipped.append((str(ref_file), f"too large: ~{file_tokens} tokens", ref_file))

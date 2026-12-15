@@ -46,7 +46,7 @@ const INPUT_LABEL: Record<SourceKind, string> = {
  * 调用方式与模型输出格式归技能契约，域不代写，避免形成第二套执行契约。
  */
 export function buildReviewText(form: ReviewForm, source: { kind: SourceKind; name: string }): string {
-  const reviewer = form.reviewer.trim() || '未署名审阅'
+  const reviewer = form.reviewer.trim() || 'PrismClaw'
   const type = form.contractType || '未指定，请按合同标题判断'
   // 交付期望按真实输入能力派生：粘贴文本没有原件副本，不能承诺修订版/批注版。
   const deliverable =

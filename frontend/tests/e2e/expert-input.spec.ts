@@ -94,6 +94,243 @@ test.describe('专家与技能输入区', () => {
     await expect(send).toBeEnabled()
   })
 
+  test('/ 与手动技能面板一致，/ 和 @ 浮层均不压入输入卡', async ({ page }) => {
+    await page.route('**/api/**', async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      const json = (body: unknown) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+      if (path === '/api/workspaces') {
+        return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
+      }
+      if (path === '/api/sessions') {
+        return json({
+          items: [{ id: SESSION_ID, title: '技能弹框测试', created_at: '2026-01-01T00:00:00Z' }],
+          has_more: false,
+        })
+      }
+      if (path === `/api/conversations/${SESSION_ID}/sync`) {
+        return json({ settled_seq: 0, run_state: 'idle', messages: [], has_more: false })
+      }
+      if (path === `/api/sessions/${SESSION_ID}`) {
+        return json({ id: SESSION_ID, message_count: 0, expert_state: emptyExpertState })
+      }
+      if (path === `/api/sessions/${SESSION_ID}/messages`) return json([])
+      if (path === '/api/experts') return json([])
+      if (path === '/api/skills') {
+        return json([{
+          expert_name: 'base',
+          expert_description: '全局基础技能',
+          skills: [
+            { id: 'pdf', name: 'pdf', name_zh: 'PDF 处理', description: '处理 PDF 文件' },
+            { id: 'recommend', name: 'recommend', name_zh: '推荐专家', description: '推荐合适的专家与专家团' },
+          ],
+        }])
+      }
+      if (path === '/api/skills/list') return json([])
+      if (path === '/api/workspaces/outbox') return json({ items: [], files: [] })
+      return json({})
+    })
+
+    await page.goto('/')
+    const editor = page.getByRole('textbox', { name: /发消息/ })
+    const composer = page.locator('form.input-surface')
+    const composerBox = await composer.boundingBox()
+    expect(composerBox).not.toBeNull()
+
+    await editor.fill('/')
+    const quickPanel = page.locator('.overlay-panel').filter({ hasText: '推荐专家' }).last()
+    await expect(quickPanel).toBeVisible()
+    await expect.soft(quickPanel.getByPlaceholder('搜索技能')).toBeVisible()
+    await expect.soft(quickPanel.getByText('内置技能', { exact: true })).toBeVisible()
+    const quickBox = await quickPanel.boundingBox()
+    expect(quickBox).not.toBeNull()
+    expect.soft(quickBox!.width).toBe(360)
+    expect.soft(quickBox!.y + quickBox!.height).toBeLessThan(composerBox!.y)
+
+    await page.keyboard.press('Escape')
+    await editor.fill('')
+    await page.getByRole('button', { name: '添加', exact: true }).click()
+    await page.getByRole('menuitem', { name: '技能', exact: true }).click()
+    const manualPanel = page.getByPlaceholder('搜索技能')
+      .locator('xpath=ancestor::div[contains(@class,"overlay-panel")][1]')
+    await expect(manualPanel).toBeVisible()
+    const manualBox = await manualPanel.boundingBox()
+    expect(manualBox).not.toBeNull()
+    expect(manualBox!.width).toBe(quickBox!.width)
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeFocused()
+
+    await editor.fill('@')
+    const atPanel = page.locator('.overlay-panel').filter({ hasText: '暂无可引用的文件' }).last()
+    await expect(atPanel).toBeVisible()
+    const atBox = await atPanel.boundingBox()
+    expect(atBox).not.toBeNull()
+    expect.soft(atBox!.y + atBox!.height).toBeLessThan(composerBox!.y)
+  })
+
+  test('/ 搜索框选择保留原光标位置，技能 chip 可直接鼠标移除', async ({ page }) => {
+    let selectedSkillIds: string[] = []
+    await page.route('**/api/**', async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      const json = (body: unknown) => route.fulfill({
+        status: 200, contentType: 'application/json', body: JSON.stringify(body),
+      })
+      if (path === '/api/workspaces') return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
+      if (path === '/api/sessions') {
+        return json({
+          items: [{ id: SESSION_ID, title: '光标回归', created_at: '2026-01-01T00:00:00Z' }],
+          has_more: false,
+        })
+      }
+      if (path === `/api/conversations/${SESSION_ID}/sync`) {
+        return json({ settled_seq: 0, run_state: 'idle', messages: [], has_more: false })
+      }
+      if (path === `/api/sessions/${SESSION_ID}`) {
+        return json({
+          id: SESSION_ID,
+          message_count: 0,
+          expert_state: { ...emptyExpertState, selected_skill_ids: selectedSkillIds },
+        })
+      }
+      if (path === `/api/sessions/${SESSION_ID}/messages`) return json([])
+      if (path === '/api/experts' || path === '/api/skills/list') return json([])
+      if (path === '/api/skills') {
+        return json([{
+          expert_name: 'base',
+          skills: [
+            { id: 'pdf', name: 'pdf', name_zh: 'PDF 处理', description: '处理 PDF' },
+            { id: 'docx', name: 'docx', name_zh: 'Word 处理', description: '处理 Word' },
+          ],
+        }])
+      }
+      if (path === `/api/sessions/${SESSION_ID}/skills` && request.method() === 'PUT') {
+        selectedSkillIds = request.postDataJSON().selected_skill_ids
+        return json({ session_id: SESSION_ID, selected_skill_ids: selectedSkillIds })
+      }
+      const deletePrefix = `/api/sessions/${SESSION_ID}/skills/`
+      if (path.startsWith(deletePrefix) && request.method() === 'DELETE') {
+        selectedSkillIds = selectedSkillIds.filter((id) => id !== 'docx')
+        return json({ session_id: SESSION_ID, selected_skill_ids: selectedSkillIds })
+      }
+      return json({})
+    })
+
+    await page.goto('/')
+    const editor = page.getByRole('textbox', { name: /发消息/ })
+    await editor.click()
+    await page.keyboard.type('保留这段正文 /pd')
+    const search = page.getByPlaceholder('搜索技能')
+    await expect(search).toBeVisible()
+    await search.fill('word')
+    await search.press('Enter')
+
+    const chip = editor.locator('[data-chip][data-kind="skill"][data-value="docx"]')
+    await expect(chip).toHaveCount(1)
+    const order = await editor.evaluate((el) => Array.from(el.childNodes).map((node) => (
+      node.nodeType === Node.ELEMENT_NODE && node instanceof HTMLElement && node.dataset.chip !== undefined
+        ? '[skill]'
+        : node.textContent ?? ''
+    )).join('|'))
+    expect(order.startsWith('保留这段正文 |[skill]')).toBe(true)
+
+    await page.getByRole('button', { name: '移除技能 docx', exact: true }).click()
+    await expect(chip).toHaveCount(0)
+    await expect.poll(() => selectedSkillIds).toEqual([])
+    await expect(editor).toContainText('保留这段正文')
+  })
+
+  test('@ 选择保留正文与文件 marker，达到上限后不消费触发串', async ({ page }) => {
+    let chatContent: string | null = null
+    const fileCount = 20
+    const initialFiles = Array.from({ length: fileCount }, (_, i) => ({
+      path: `outbox/f${i}.docx`, kind: 'file',
+    }))
+
+    await page.routeWebSocket('**/api/ws', (ws) => {
+      setTimeout(() => ws.send(frame('hello')), 30)
+      ws.onMessage((message) => {
+        const raw = String(message)
+        if (raw.includes('"identify"')) {
+          ws.send(frame('ready', { conversations: [], protocol_version: 1 }))
+          return
+        }
+        const data = JSON.parse(raw) as { type?: string; content?: string }
+        if (data.type === 'chat.send') chatContent = data.content ?? ''
+      })
+    })
+
+    await page.route('**/api/**', async (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const path = url.pathname
+      const json = (body: unknown) => route.fulfill({
+        status: 200, contentType: 'application/json', body: JSON.stringify(body),
+      })
+      if (path === '/api/workspaces') return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
+      if (path === '/api/sessions' && request.method() === 'GET') return json({ items: [], has_more: false })
+      if (path === '/api/sessions' && request.method() === 'POST') {
+        return json({ session_id: SESSION_ID, expert_state: emptyExpertState })
+      }
+      if (path === `/api/conversations/${SESSION_ID}/sync`) {
+        return json({ settled_seq: 0, run_state: 'idle', messages: [], has_more: false })
+      }
+      if (path === '/api/experts' || path === '/api/skills' || path === '/api/skills/list') return json([])
+      if (path === '/api/files/search') {
+        const query = url.searchParams.get('query') ?? ''
+        if (query === 'overflow') return json({ matches: [{ path: 'outbox/overflow.docx', kind: 'file' }] })
+        const matched = /^f(\d+)$/.exec(query)
+        if (matched) {
+          return json({ matches: [{ path: `outbox/f${matched[1]}.docx`, kind: 'file' }] })
+        }
+        return json({ matches: initialFiles })
+      }
+      if (path === '/api/workspaces/outbox') return json({ items: [] })
+      return json({})
+    })
+
+    await page.goto('/')
+    const editor = page.getByRole('textbox', { name: /发消息/ })
+    await page.waitForTimeout(400)
+    await editor.click()
+    await page.keyboard.type('请参考 ')
+    for (let i = 0; i < fileCount; i += 1) {
+      await page.keyboard.type(`@f${i}`)
+      const item = page.getByRole('button', { name: new RegExp(`f${i}\\.docx`) })
+      await item.waitFor()
+      await page.keyboard.press('Enter')
+      await expect(editor.locator(`[data-value="outbox/f${i}.docx"]`)).toHaveCount(1)
+    }
+    await expect(editor.locator('[data-kind="file"]')).toHaveCount(fileCount)
+
+    await page.keyboard.type(' @overflow')
+    const overflow = page.getByRole('button', { name: /overflow\.docx/ })
+    await overflow.waitFor()
+    await expect(overflow).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('[data-kind="file"]')).toHaveCount(fileCount)
+    await expect(editor).toContainText('@overflow')
+    await expect(page.getByText('最多引用 20 个文件或文稿段落', { exact: true })).toBeVisible()
+
+    // 删除一个已有引用后，额度恢复；选择新文件应清除触发串并插入卡片。
+    await page.getByRole('button', { name: '移除文件 f0.docx', exact: true }).click()
+    await expect(editor.locator('[data-kind="file"]')).toHaveCount(fileCount - 1)
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('[data-kind="file"]')).toHaveCount(fileCount)
+    await expect(editor).not.toContainText('@overflow')
+
+    await page.keyboard.type(' 总结')
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    await expect.poll(() => chatContent).not.toBeNull()
+    expect(chatContent).toContain('<|file|outbox%2Foverflow.docx|>')
+    expect(chatContent).toContain('请参考')
+    expect(chatContent).toContain('总结')
+  })
+
   test('技能 chip 可增删，发送后随本轮清空', async ({ page }) => {
     let selectedSkillIds: string[] = []
     const messages: Array<Record<string, unknown>> = []

@@ -39,6 +39,23 @@ def test_hard_break_is_a_separate_run():
     assert len(breaks) == 1
 
 
+def test_horizontal_rule_has_text_and_border_spacing():
+    source = doc(
+        p("上文"),
+        {"type": "horizontalRule"},
+        p("下文"),
+    )
+    commands = compile_source(source)
+    rule = next(command for command in commands if command.get("path") == "/body/p[2]")
+    props = rule["props"]
+    assert props["pbdr.bottom"] == "single;6;BFBFBF;6"
+    assert props["spaceBefore"] == "10pt"
+    assert props["spaceAfter"] == "12pt"
+    assert props["lineSpacing"] == "1x"
+    assert props["firstLineIndent"] == "0pt"
+    assert props["firstLineChars"] == 0
+
+
 def test_link_is_native_hyperlink_with_href_and_marks():
     source = doc({"type": "paragraph", "content": [
         {"type": "text", "text": "官网", "marks": [

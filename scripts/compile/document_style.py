@@ -59,7 +59,7 @@ def render_css(style: dict) -> str:
     page_width = mm_to_px(page['width_mm'])
     page_height = mm_to_px(page['height_mm'])
     margin = pt_to_px(page['margin_pt'])
-    line_height = pt_to_px(body['size_pt'] * body['line_spacing']['multiple'])
+    line_height = pt_to_px(body['size_pt'] * body['line_spacing']['screen_multiple'])
     values = {
         '--pdoc-page-width': px(page_width),
         '--pdoc-page-height': px(page_height),

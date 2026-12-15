@@ -54,21 +54,12 @@ def _pt(value: str) -> float:
 
 def _heading_spec(
     canonical: str, theme: PrintTheme,
-) -> tuple[float, Literal["heading", "title"], str, int]:
+) -> tuple[float, Literal["heading", "title"], str]:
     if canonical in {"Title", "Heading1"}:
-        return (
-            _pt(theme.heading_size), "title", theme.title_align,
-            round(_pt(theme.title_first_line_indent) * 20),
-        )
+        return _pt(theme.heading_size), "title", theme.title_align
     if canonical == "Heading2":
-        return (
-            _pt(theme.heading2_size), "heading", theme.heading_align,
-            round(_pt(theme.heading_first_line_indent) * 20),
-        )
-    return (
-        _pt(theme.heading3_size), "heading", theme.heading_align,
-        round(_pt(theme.heading_first_line_indent) * 20),
-    )
+        return _pt(theme.heading2_size), "heading", theme.heading_align
+    return _pt(theme.heading3_size), "heading", theme.heading_align
 
 
 @dataclass(frozen=True)
@@ -290,6 +281,13 @@ def _set_on_off(parent: etree._Element, tag: str, enabled: bool = True) -> None:
     node.set(f"{W}val", "1" if enabled else "0")
 
 
+def _set_font_color(rpr: etree._Element) -> None:
+    color = _get_or_add(rpr, "color")
+    color.set(f"{W}val", "000000")
+    for attr in ("themeColor", "themeShade", "themeTint"):
+        color.attrib.pop(f"{W}{attr}", None)
+
+
 def _set_fonts(
     rpr: etree._Element,
     theme: PrintTheme,
@@ -309,6 +307,7 @@ def _set_fonts(
     for tag in ("sz", "szCs"):
         node = _get_or_add(rpr, tag)
         node.set(f"{W}val", str(round(size_pt * 2)))
+    _set_font_color(rpr)
 
 
 def _set_spacing(
@@ -322,6 +321,7 @@ def _set_spacing(
     align: str | None = None,
     keep_next: bool = False,
     preserve_existing_indent: bool = False,
+    preserve_existing_align: bool = False,
 ) -> None:
     spacing = _get_or_add(ppr, "spacing")
     spacing.set(f"{W}before", str(before))
@@ -355,7 +355,9 @@ def _set_spacing(
             ind.set(f"{W}firstLineChars", str(first_line_chars))
             for attr in ("hanging", "hangingChars"):
                 ind.attrib.pop(f"{W}{attr}", None)
-    if align is not None:
+    if align is not None and not (
+        preserve_existing_align and ppr.find(f"{W}jc") is not None
+    ):
         jc = _get_or_add(ppr, "jc")
         # python-docx enum name vs ST_Jc schema token.
         jc.set(f"{W}val", "both" if align == "justify" else align)
@@ -444,6 +446,7 @@ def _configure_styles(styles_root: etree._Element, theme: PrintTheme) -> dict[st
     _set_spacing(
         ppr, after=round(_pt(theme.body_space_after) * 20),
         first_line=round(_pt(theme.first_line_indent) * 20), align=theme.body_align,
+        preserve_existing_align=True,
     )
     rpr = _get_or_add(normal, "rPr")
     _set_fonts(rpr, theme, size_pt=_pt(theme.body_size))
@@ -453,15 +456,16 @@ def _configure_styles(styles_root: etree._Element, theme: PrintTheme) -> dict[st
     heading_bold = theme.heading_bold == "true"
     for canonical in ("Title", *(f"Heading{i}" for i in range(1, 7))):
         style = _ensure_style(styles_root, canonical, canonical)
-        size, role, align, indent = _heading_spec(canonical, theme)
+        size, role, align = _heading_spec(canonical, theme)
         ppr = _get_or_add(style, "pPr")
         _set_spacing(
             ppr, before=heading_before, after=heading_after,
-            first_line=indent,
-            first_line_chars=0 if canonical in {"Title", "Heading1"} else 200,
+            first_line=None,
+            first_line_chars=0,
             align=align,
             keep_next=theme.heading_keep_next == "true",
         )
+        _reset_heading_indent(ppr)
         rpr = _get_or_add(style, "rPr")
         _set_fonts(rpr, theme, role, size)
         _set_on_off(rpr, "b", heading_bold)
@@ -473,6 +477,8 @@ def _configure_styles(styles_root: etree._Element, theme: PrintTheme) -> dict[st
             continue
         ppr = _get_or_add(list_style, "pPr")
         _set_spacing(ppr, line=320, first_line=None)
+    for rpr in styles_root.iter(f"{W}rPr"):
+        _set_font_color(rpr)
     return heading_map
 
 
@@ -485,6 +491,20 @@ def _paragraph_style_id(ppr: etree._Element | None) -> str:
 
 def _is_list_paragraph(ppr: etree._Element | None) -> bool:
     return ppr is not None and ppr.find(f"{W}numPr") is not None
+
+
+def _reset_heading_indent(ppr: etree._Element) -> None:
+    ind = ppr.find(f"{W}ind")
+    if ind is None:
+        ind = _get_or_add(ppr, "ind")
+    for attr in (
+        "left", "leftChars", "start", "startChars",
+        "right", "rightChars", "end", "endChars",
+        "hanging", "hangingChars",
+    ):
+        ind.attrib.pop(f"{W}{attr}", None)
+    ind.set(f"{W}firstLine", "0")
+    ind.set(f"{W}firstLineChars", "0")
 
 
 def _clear_direct_baseline(
@@ -501,18 +521,17 @@ def _clear_direct_baseline(
     if in_table:
         _set_spacing(ppr, line=240, before=0, after=0, first_line=None)
     elif heading:
-        size, role, default_align, indent = _heading_spec(heading, theme)
+        size, role, default_align = _heading_spec(heading, theme)
         effective_align = align or default_align
         _set_spacing(
             ppr,
             before=round(_pt(theme.heading_space_before) * 20),
             after=round(_pt(theme.heading_space_after) * 20),
-            first_line=(
-                indent if effective_align not in {"center", "right", "end"} else None
-            ),
-            first_line_chars=0 if heading in {"Title", "Heading1"} else 200,
+            first_line=None,
+            first_line_chars=0,
             align=effective_align, keep_next=theme.heading_keep_next == "true",
         )
+        _reset_heading_indent(ppr)
     elif list_item:
         # numPr/hanging indent belongs to the numbering definition; only line
         # spacing is normalized here.
@@ -532,7 +551,7 @@ def _clear_direct_baseline(
     for run in paragraph.iter(f"{W}r"):
         rpr = _get_or_add(run, "rPr")
         if heading:
-            size, role, _align, _indent = _heading_spec(heading, theme)
+            size, role, _align = _heading_spec(heading, theme)
             _set_fonts(rpr, theme, role, size)
             # Bold is inherited from the heading style. Do not overwrite
             # explicit run-level emphasis, including intentional non-bold.
@@ -597,7 +616,7 @@ def _configure_pages(document_root: etree._Element, theme: PrintTheme) -> None:
 
 _MUTABLE_FORMATTING_PATHS = {
     "pPr": {"spacing", "ind", "jc", "keepNext", "snapToGrid"},
-    "rPr": {"rFonts", "sz", "szCs"},
+    "rPr": {"rFonts", "sz", "szCs", "color"},
     "tblPr": {"tblBorders", "tblCellMar"},
     "trPr": {"tblHeader"},
     "tcPr": {"shd"},

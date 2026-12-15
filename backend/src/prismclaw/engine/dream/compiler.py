@@ -8,6 +8,13 @@ from typing import Any
 
 from prismclaw.engine.dream.candidates import DreamCandidateStore, DreamMemoryCandidate
 from prismclaw.engine.dream.models import DreamPublishableMemory, DreamPublishResult
+from prismclaw.engine.dream.prompts import (
+    EXTRACT_CANDIDATE_MEMORIES_PROMPT,
+    MEMORY_FIDELITY_CONTRACT,
+    MERGE_JUDGE_PROMPT,
+    TYPE_TAXONOMY,
+    TYPE_VOCAB,
+)
 from prismclaw.engine.dream.publishing import (
     append_unique_ref,
     build_publishable_memory,
@@ -167,17 +174,13 @@ class DreamCompiler:
         session_key: str,
         candidate: DreamMemoryCandidate,
     ) -> tuple[list[dict[str, Any]], int]:
-        prompt = (
-            "你是一个长期记忆编译器。请从给定会话片段中提取值得进入长期记忆的结构化候选。"
-            "只保留稳定偏好、约束、事实、可复用流程。"
-            "输出 JSON 数组，每项包含 "
-            "type（fact|preference|constraint|observation|decision|procedure）、"
-            "memory_kind、content、entity_key、confidence、"
-            "scope、evidence_count、prerequisites、steps。"
-            "如果没有合适候选，输出 []。\n"
-            f"session_key: {session_key}\n"
-            f"candidate_kind: {candidate.kind}\n"
-            f"candidate_content:\n{candidate.content}"
+        prompt = EXTRACT_CANDIDATE_MEMORIES_PROMPT.format(
+            memory_fidelity_contract=MEMORY_FIDELITY_CONTRACT,
+            type_taxonomy=TYPE_TAXONOMY,
+            type_vocab=TYPE_VOCAB,
+            session_key=session_key,
+            candidate_kind=candidate.kind,
+            candidate_content=candidate.content,
         )
         try:
             response = await self._llm.complete(
@@ -289,16 +292,27 @@ class DreamCompiler:
                 "temporal_updates": 0,
                 "published_memory_ids": [target.id],
                 "published_memory_kinds": [
-                    infer_memory_kind(None, layer=target.layer, type_=target.type)
+                    infer_memory_kind(layer=target.layer, type_=target.type)
                 ],
             }, llm_cost
 
         if action == "refine":
+            # 保留原意优先：既有 procedure 不得被任何非 procedure 候选静默降层
+            # （候选可能是 fact/observation/preference/decision，不止 constraint）。
+            # judge 已用 prompt 要求保留 steps；这里做机械兜底。真正废弃流程应走
+            # contradict 分支（有 supersedes + status=superseded），不走 refine。
+            final_type = (
+                target.type
+                if target.type == "procedure" and memory_type != "procedure"
+                else memory_type
+            )
+            final_layer = "L3" if final_type == "procedure" else "L2"
             await self._memory.store(
                 session_key,
                 target.model_copy(
                     update={
-                        "type": memory_type,
+                        "type": final_type,
+                        "layer": final_layer,
                         "content": merged_content or content,
                         "entity_key": preferred_str(
                             decision.get("entity_key"), extracted.get("entity_key")
@@ -326,7 +340,7 @@ class DreamCompiler:
                 "temporal_updates": 0,
                 "published_memory_ids": [target.id],
                 "published_memory_kinds": [
-                    infer_memory_kind(None, layer=target.layer, type_=target.type)
+                    infer_memory_kind(layer=final_layer, type_=final_type)
                 ],
             }, llm_cost
 
@@ -411,15 +425,12 @@ class DreamCompiler:
             f"status={entry.status} content={entry.content}"
             for entry in existing
         ]
-        prompt = (
-            "你是一个长期记忆 merge judge。请判断新的记忆候选与现有记忆的关系。"
-            "只输出 JSON，对象字段包含 action"
-            "(target_id 可选，值为 duplicate/refine/contradict/new)、"
-            "merged_content、entity_key、confidence。\n"
-            f"session_key: {session_key}\n"
-            f"candidate_id: {candidate.candidate_id}\n"
-            f"candidate:\n{json.dumps(extracted, ensure_ascii=True, sort_keys=True)}\n"
-            f"existing_memories:\n{chr(10).join(existing_lines)}"
+        prompt = MERGE_JUDGE_PROMPT.format(
+            memory_fidelity_contract=MEMORY_FIDELITY_CONTRACT,
+            session_key=session_key,
+            candidate_id=candidate.candidate_id,
+            candidate=json.dumps(extracted, ensure_ascii=True, sort_keys=True),
+            existing_memories="\n".join(existing_lines),
         )
         try:
             response = await self._llm.complete(
@@ -542,7 +553,6 @@ def _normalize_candidate_memories(raw: list[Any]) -> list[dict[str, Any]]:
             entry_type = "fact"  # LLM 边界：未知词归入 fact
         layer = "L3" if entry_type == "procedure" else "L2"
         memory_kind = infer_memory_kind(
-            item.get("memory_kind"),
             layer=layer,
             type_=entry_type,
         )
@@ -620,7 +630,6 @@ def _evaluate_publish_gate(
         coerce_non_negative_int(candidate.metadata.get("message_count"), 0),
     )
     memory_kind = infer_memory_kind(
-        extracted.get("memory_kind"),
         layer=str(extracted.get("layer", "L2")),
         type_=extracted.get("type"),
     )

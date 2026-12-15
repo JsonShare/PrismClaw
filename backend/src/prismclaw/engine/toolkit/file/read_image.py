@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from prismclaw.engine.services.llm.client import _resolve_enable_thinking
 from prismclaw.engine.toolkit.builtin.file_helpers import session_root
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import require_runtime, ws_kind, ws_root
 from prismclaw.engine.toolkit.file.ocr_cache import read_ocr_cache, write_ocr_cache
@@ -33,6 +34,7 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
     error_result,
     text_result,
 )
+from prismclaw.infra.settings import load_settings
 from prismclaw.schema.config.config import VisionConfig
 
 logger = logging.getLogger(__name__)
@@ -135,8 +137,8 @@ def _vision_chat(
     唯一持有 ``_OCR_SEMAPHORE`` 的位置：所有视觉调用（图片 read、文档扫描页、
     附件预览）共用同一配额，避免并发叠加击穿端点。
 
-    ``finish_reason == "length"`` 视为失败并返回错误，不落缓存：截断的文本
-    当作完整页使用会静默丢内容。
+    ``finish_reason == "length"`` 返回已识别的部分文本和非空错误；调用方必须
+    将其标注为不完整，且不得写入完整 OCR 缓存，避免静默丢内容。
     """
     try:
         compressed, mime = compress_for_vision_bytes(img_data, ext=ext)
@@ -170,14 +172,37 @@ def _vision_chat(
         "top_p": 1.0,
         "repetition_penalty": 1.1,
     }
+    enable_thinking = _vision_enable_thinking(model, endpoint)
+    if enable_thinking is not None:
+        payload["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 
     result = _post_vision(endpoint, payload, api_key, timeout=timeout, label=label)
     if isinstance(result, tuple):
         return "", result[1]
     choice = result["choices"][0]
+    text = str(choice["message"].get("content") or "")
     if choice.get("finish_reason") == "length":
-        return "", "OCR 输出达到 max_tokens 上限被截断"
-    return str(choice["message"]["content"]), None
+        return text, "OCR 输出达到 max_tokens 上限被截断，仅返回已识别的部分文本"
+    return text, None
+
+
+def _vision_enable_thinking(model: str, api_base: str) -> bool | None:
+    """Resolve the same ``enable_thinking`` setting used by the main LLM path.
+
+    Vision requests are raw HTTP calls rather than LiteLLM requests, so they
+    must apply the setting explicitly. Otherwise hidden reasoning may consume
+    the OCR output budget before any transcribed text is returned.
+    """
+    try:
+        settings = load_settings()
+        return _resolve_enable_thinking(
+            model=model,
+            providers=settings.models.providers,
+            api_base=api_base,
+        )
+    except Exception:  # noqa: BLE001 - settings must not make OCR unavailable
+        logger.warning("failed to resolve vision thinking config for %s", model, exc_info=True)
+        return None
 
 
 def ocr_image(jpeg: bytes, *, deadline: float) -> tuple[str, str | None]:
@@ -198,9 +223,10 @@ def ocr_image(jpeg: bytes, *, deadline: float) -> tuple[str, str | None]:
 def recognize_image(
     path: str, img_data: bytes, question: str, workspace_path: str | None = None
 ) -> tuple[str, str | None]:
-    """压缩 → base64 → 调视觉端点。返回 (text, error)，二者必有其一。
+    """压缩 → base64 → 调视觉端点。成功时 error 为 None；失败时 text 可能非空。
 
-    仅当使用默认提问时读写 OCR 缓存：自定义提问的回答不可复用。
+    部分文本只随错误返回，不写缓存。仅当使用默认提问且完整成功时读写 OCR
+    缓存：自定义提问的回答不可复用。
     """
     # 查缓存：仅缓存默认 question
     if question == DEFAULT_QUESTION and workspace_path:
@@ -212,7 +238,7 @@ def recognize_image(
     ext = Path(path).suffix.lower().lstrip(".")
     text, error = _vision_chat(question, img_data, ext=ext, timeout=float(timeout), label=path)
     if error:
-        return "", error
+        return text, error
     if question == DEFAULT_QUESTION and workspace_path:
         write_ocr_cache(workspace_path, path, text, model)
     return text, None
@@ -272,7 +298,13 @@ async def read_image_branch(
     )
 
     if error:
-        return error_result(call_id, f"read：{raw_path} 的视觉模型识别失败：{error}")
+        message = f"read：{raw_path} 的视觉模型识别失败：{error}"
+        if text.strip():
+            message += (
+                "\n\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n"
+                + text
+            )
+        return error_result(call_id, message)
 
     return text_result(
         call_id,

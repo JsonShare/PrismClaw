@@ -778,12 +778,22 @@ async def _run_chat(
             "expected_root": trusted_root_identity,
             "expected_session": session_root_identity,
             "expected_outbox": outbox_root_identity,
-            "expected_documents": documents_root_identity,
         }
+
+        def _prismdoc_storage_valid() -> bool:
+            documents = session_root / "documents"
+            if documents_root_identity is None or documents.is_symlink():
+                return False
+            try:
+                info = documents.stat()
+            except OSError:
+                return False
+            return (info.st_dev, info.st_ino) == documents_root_identity
+
         def _guard_delivery_root() -> None:
             if not _output_delivery_root_valid(
                 tool_workspace_path, session_root=session_root, **delivery_identity,
-            ):
+            ) or not _prismdoc_storage_valid():
                 raise ValueError("delivery_root_changed")
 
         delivery_root_valid = _output_delivery_root_valid(
@@ -795,7 +805,13 @@ async def _run_chat(
                 change for change in file_changes
                 if not _is_outbox_change_path(change.get("path"), session_root.name)
             ]
-        if not prismdoc_finalized and final_output_files and anchor_id and delivery_root_valid:
+        if (
+            not prismdoc_finalized
+            and final_output_files
+            and anchor_id
+            and delivery_root_valid
+            and _prismdoc_storage_valid()
+        ):
             # 只登记本轮首次出现的新标题：同名 .pdoc 若已在本轮基线里，
             # 说明是整篇重写（应走 document.patch），再 materialize 一份会
             # 另起 docId、右栏用户已确认的手改不再跟随。换标题写第二份文稿
@@ -953,8 +969,11 @@ async def _run_chat(
                 backoff=INTERACTIVE_BACKOFF,
             )
 
-        if created_doc is not None and not _output_delivery_root_valid(
-            tool_workspace_path, session_root=session_root, **delivery_identity,
+        if created_doc is not None and (
+            not _output_delivery_root_valid(
+                tool_workspace_path, session_root=session_root, **delivery_identity,
+            )
+            or not _prismdoc_storage_valid()
         ):
             created_doc = None
         if created_doc is not None and anchor_id and not document_created_sent:
@@ -969,7 +988,7 @@ async def _run_chat(
             )
             if _output_delivery_root_valid(
                 tool_workspace_path, session_root=session_root, **delivery_identity,
-            ):
+            ) and _prismdoc_storage_valid():
                 document_created_sent = True
                 await send_event(
                     state,

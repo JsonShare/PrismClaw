@@ -29,7 +29,7 @@ def build_publishable_memory(
     supersedes = [str(item) for item in supersedes_raw] if isinstance(supersedes_raw, list) else []
     return DreamPublishableMemory(
         layer=layer,  # type: ignore[arg-type]
-        memory_kind=infer_memory_kind(payload.get("memory_kind"), layer=layer, type_=memory_type),  # type: ignore[arg-type]
+        memory_kind=infer_memory_kind(layer=layer, type_=memory_type),  # type: ignore[arg-type]
         memory_type=memory_type,
         content=str(payload.get("content", "") or "").strip(),
         session_id=candidate.session_id,
@@ -157,9 +157,16 @@ def normalize_steps(raw: object) -> list[str]:
     return []
 
 
-def infer_memory_kind(raw: object, *, layer: str, type_: object) -> str:
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip().lower()
+def infer_memory_kind(*, layer: str, type_: object) -> str:
+    """memory_kind 一律由 type 派生，不接受模型显式指定。
+
+    历史缺陷（2026-12-14 修复）：旧实现直接采信模型给的 memory_kind，
+    而发布门禁只在 ``memory_kind == "procedure"`` 时校验 steps
+    （compiler._evaluate_publish_gate）。于是 ``type=procedure`` +
+    ``memory_kind=fact`` 会跳过 steps 门禁、步骤不写入正文——这是
+    「做法压成禁令」变质的另一条通道。改为一律由 type 派生后，
+    type 与 memory_kind 不可能不一致，该通道被堵死。
+    """
     try:
         type_text = normalize_type(type_ if isinstance(type_, str) else "")
     except ValueError:
@@ -174,7 +181,6 @@ def infer_memory_kind(raw: object, *, layer: str, type_: object) -> str:
 def build_structured_content(payload: dict[str, Any]) -> str:
     content = str(payload.get("content", "") or "").strip()
     memory_kind = infer_memory_kind(
-        payload.get("memory_kind"),
         layer=str(payload.get("layer", "L2")),
         type_=payload.get("type"),
     )

@@ -4,7 +4,6 @@ import sendIcon from '@/images/other_icon/send.png'
 import { submitHandoff } from '@/domains/handoff'
 import { RECORD_EXPERT_ID, RECORD_SKILL } from '../data/expert'
 import { RECORD_QUERIES } from '../data/recordQueries'
-import { buildRecordPrompt } from '../lib/prompt'
 
 /**
  * 病历页的附件：**只选不传**。
@@ -44,8 +43,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
  * 是核心的（交接契约 §2 红线：不调 /api/sessions、不拼 prompt 模板给模型、
  * 不管流式）。
  *
- * 与翻译页的差异只有三处：没有语言方向 chip、`accept` 多一个 webp（影像为主
- * 输入）、专家/技能换成 `record-med`。其余结构与样式完全复用。
+ * 与翻译页的差异只有两处：`accept` 多一个 webp（影像为主输入），
+ * 专家/技能换成 `record-med`。其余结构与样式完全复用。
  */
 export function RecordPage() {
   const [bodyText, setBodyText] = useState('')
@@ -153,7 +152,7 @@ export function RecordPage() {
   /* ── 推荐问题 ─────────────────────────────────────────────── */
 
   const handlePickQuery = useCallback((index: number) => {
-    setBodyText(buildRecordPrompt(RECORD_QUERIES[index]))
+    setBodyText(RECORD_QUERIES[index].source)
     setNotice(null)
     bodyRef.current?.focus()
     // 光标移到末尾，用户可直接续写
@@ -321,7 +320,7 @@ export function RecordPage() {
                 key={q.summary}
                 type="button"
                 className="med-card"
-                title={buildRecordPrompt(q)}
+                title={q.source}
                 onClick={() => handlePickQuery(index)}
               >
                 <span className="med-card__title">

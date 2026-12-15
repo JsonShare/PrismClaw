@@ -173,3 +173,63 @@ async def test_light_sleep_prompt_uses_controlled_vocabulary() -> None:
     prompt = "\n".join(llm.prompts)
     assert "facts/procedures" not in prompt
     assert "fact|preference|constraint|observation|decision|procedure" in prompt
+
+
+@pytest.mark.asyncio
+async def test_light_sleep_prompt_preserves_procedure_semantics() -> None:
+    """浅睡 prompt 必须含保真条款：禁把应做压成禁令、procedure 不降层。"""
+    llm = _FakeLLM(_MERGE_JSON)
+    store = _FakeMemoryStore(
+        l1_entries=_L1_ENTRIES,
+        fulltext={"old-a": "a 的完整原文", "old-b": "b 的完整原文"},
+    )
+    engine = DreamEngine(
+        memory_store=store,  # type: ignore[arg-type]
+        session_store=None,  # type: ignore[arg-type]
+        llm_client=llm,  # type: ignore[arg-type]
+        light_sleep_threshold_s=0,
+    )
+    await engine.run_light("web:test")
+    prompt = "\n".join(llm.prompts)
+    assert "禁止把" in prompt and "操作步骤" in prompt
+    assert "标注演化" in prompt
+    # 断言契约措辞而非内联补丁（重构后语义收敛到 prompts.py 单一真源）
+    assert "【记忆保真契约】" in prompt and "【类型判别契约】" in prompt
+    assert "procedure → L3" in prompt
+    assert "绝不能因出现「不得/必须」字样就降为 constraint" in prompt
+
+
+@pytest.mark.asyncio
+async def test_light_sleep_procedure_with_forbidden_word_keeps_l3() -> None:
+    """合并件含 procedure 且带'不得'字样时仍写 L3，不降为 L2/constraint。"""
+    raw = (
+        '[{"original_ids": ["old-a"], "context": "合同审查",'
+        ' "consolidated_fact": "空模板应交付意见书并列出缺失项，不得生成空报告",'
+        ' "type": "procedure"}]'
+    )
+    store = _FakeMemoryStore(
+        l1_entries=_L1_ENTRIES,
+        fulltext={"old-a": "a 的完整原文", "old-b": "b 的完整原文"},
+    )
+    await _build_engine(store, raw_json=raw).run_light("web:test")
+    assert len(store.stored) == 1
+    assert store.stored[0].type == "procedure"
+    assert store.stored[0].layer == "L3"
+
+
+@pytest.mark.asyncio
+async def test_light_sleep_drops_hallucinated_original_ids() -> None:
+    """模型幻觉出的 original_ids 不得触发 archive（破坏性操作）。"""
+    raw = (
+        '[{"original_ids": ["old-a", "ghost-id"], "context": "合同审查",'
+        ' "consolidated_fact": "合并结果", "type": "fact"}]'
+    )
+    store = _FakeMemoryStore(
+        l1_entries=_L1_ENTRIES,
+        fulltext={"old-a": "a 的完整原文", "old-b": "b 的完整原文"},
+    )
+    result = await _build_engine(store, raw_json=raw).run_light("web:test")
+    archived_ids = {eid for eid, _ in store.archived}
+    assert archived_ids == {"old-a"}  # ghost-id 被白名单挡掉
+    assert "ghost-id" not in archived_ids
+    assert result["deduplicated"] == 1  # 计数只算真实下架

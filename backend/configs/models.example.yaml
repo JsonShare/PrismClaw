@@ -71,9 +71,10 @@ models:
           # 单次生成上限；同时参与输出预留计算，不要设为窗口值
           max_output_tokens: 32768
           #
-          # 可选：强制关闭该模型思考模式（下发 chat_template_kwargs.enable_thinking=False）。
+          # 可选：思考模式开关，随请求下发 chat_template_kwargs.enable_thinking。
+          # false=强制关闭，true=强制开启，缺省/null=不覆盖端点默认值。
           # 适用于 vLLM / OpenAI 兼容端点上开思考做 function-calling 会持续吐 reasoning、
           # 不产出正文并耗尽阶段预算的模型（qwen/glm 系实证）。
-          # DashScope 官方端点不受本项影响（原生支持思考控制）。默认 false。
-          # disable_thinking: true
+          # DashScope 官方端点不受本项影响（原生支持思考控制）。
+          # enable_thinking: false
           builtin: true

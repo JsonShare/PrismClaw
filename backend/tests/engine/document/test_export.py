@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import shutil
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -86,6 +87,29 @@ def test_docx_is_real_ooxml_with_cjk_and_styles():
     assert "仿宋_GB2312" in styles_xml
     assert "1F242B" in styles_xml
     assert 'w:styleId="Heading1"' in styles_xml
+
+
+def test_horizontal_rule_ooxml_has_spacing_and_validates(tmp_path: Path):
+    from lxml import etree
+
+    content = _doc(_p(_text("上文")), {"type": "horizontalRule"}, _p(_text("下文")))
+    docx_bytes, degraded = to_docx(content, theme="light")
+    assert degraded == []
+    path = tmp_path / "hr-spacing.docx"
+    path.write_bytes(docx_bytes)
+    with zipfile.ZipFile(path) as package:
+        root = etree.fromstring(package.read("word/document.xml"))
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    border = root.find(".//w:p/w:pPr/w:pBdr/w:bottom", ns)
+    assert border is not None
+    assert border.get(f"{{{ns['w']}}}space") == "6"
+    paragraph = border.getparent().getparent().getparent()
+    spacing = paragraph.find("w:pPr/w:spacing", ns)
+    assert spacing is not None
+    assert spacing.get(f"{{{ns['w']}}}before") == "200"
+    assert spacing.get(f"{{{ns['w']}}}after") == "240"
+    assert spacing.get(f"{{{ns['w']}}}line") == "240"
+    assert spacing.get(f"{{{ns['w']}}}lineRule") == "auto"
 
 
 def test_merged_table_is_real_ooxml_with_gridspan_vmerge_and_widths():

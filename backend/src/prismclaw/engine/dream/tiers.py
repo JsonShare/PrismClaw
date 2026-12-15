@@ -702,23 +702,26 @@ async def _learn_from_corrections(
     }
 
 
-_MERGE_PROMPT = """合并以下两条关于同一主题的记忆为一条完整表述。
-保留双方的全部信息增量，不要丢失任何细节；若两者冲突以较新表述为准。
-
-记忆A：{a}
-
-记忆B：{b}
-
-直接输出合并后的单条记忆内容，不要任何解释。"""
-
-
 async def _llm_merge(llm_client: LLMClient, a: str, b: str) -> str | None:
     try:
+        from prismclaw.engine.dream.prompts import (
+            MEMORY_FIDELITY_CONTRACT,
+            PAIR_MERGE_PROMPT,
+        )
         from prismclaw.schema.llm.request import PackedLLMRequest
 
         response = await llm_client.complete(
             request=PackedLLMRequest(
-                messages=[{"role": "user", "content": _MERGE_PROMPT.format(a=a, b=b)}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": PAIR_MERGE_PROMPT.format(
+                            memory_fidelity_contract=MEMORY_FIDELITY_CONTRACT,
+                            a=a,
+                            b=b,
+                        ),
+                    }
+                ],
                 system="",
                 context_payload=None,
                 cache_strategy={},

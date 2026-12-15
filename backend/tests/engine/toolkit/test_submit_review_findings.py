@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -94,8 +95,11 @@ def _outbox_jobs(root: Path) -> list[Path]:
     return sorted(p for p in (root / "outbox").iterdir() if p.is_dir())
 
 
+@pytest.mark.parametrize(
+    ("reviewer", "expected_author"), [("测试", "测试"), ("  ", "PrismClaw")]
+)
 @pytest.mark.asyncio
-async def test_submit_generates_deliverables(tmp_path):
+async def test_submit_generates_deliverables(tmp_path, reviewer, expected_author):
     root = _write_source(tmp_path, "合同.docx", _docx_bytes())
     context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
     result = await SubmitReviewFindingsTool().execute(
@@ -103,7 +107,7 @@ async def test_submit_generates_deliverables(tmp_path):
             "_call_id": "c1",
             "source_ref": "att_1",
             "findings": [_finding()],
-            "review": {"reviewer": "测试"},
+            "review": {"reviewer": reviewer},
         },
         context,
     )
@@ -113,8 +117,14 @@ async def test_submit_generates_deliverables(tmp_path):
 
     jobs = _outbox_jobs(root)
     assert len(jobs) == 1
-    assert (jobs[0] / "合同_审阅修订版.docx").is_file()
+    reviewed_docx = jobs[0] / "合同_审阅修订版.docx"
+    assert reviewed_docx.is_file()
     assert (jobs[0] / "合同_审查意见书.md").is_file()
+    with zipfile.ZipFile(reviewed_docx) as package:
+        document_xml = package.read("word/document.xml")
+    document_text = document_xml.decode("utf-8")
+    assert f'w:author="{expected_author}"' in document_text
+    assert 'w:author="PrismClaw 合同审查"' not in document_text
 
     audit_id = jobs[0].name
     job = root / "tool_results" / audit_id

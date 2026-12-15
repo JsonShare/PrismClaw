@@ -219,7 +219,7 @@ export function SettingsPage({
         return (
           <div className="space-y-6">
             <div className="text-[length:var(--fs-lg)] font-semibold text-[var(--c-text)]">偏好设置</div>
-            <div className="rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)] overflow-hidden">
+            <div className="rounded-[var(--radius-card)] border border-[var(--c-border)] bg-[var(--c-surface)]">
               <SettingSelectRow
                 label="对话字体"
                 description="对话内容使用无衬线或衬线字体。"

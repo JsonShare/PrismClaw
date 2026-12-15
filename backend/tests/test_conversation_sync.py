@@ -363,6 +363,40 @@ def test_invalid_empty_output_does_not_clear_valid_snapshot_or_sync(monkeypatch)
     _run(run())
 
 
+def test_explicit_empty_clear_tombstone_replaces_old_snapshot(monkeypatch):
+    from prismclaw.app.web import routes as routes_mod
+
+    old = CustomEntry(
+        id="output-old", parent_id="a1", seq=3,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={"message_id": "a1", "files": ["sessions/s1/outbox/good.docx"]},
+    )
+    clear = CustomEntry(
+        id="output-clear", parent_id="output-old", seq=4,
+        custom_type=OUTPUT_FILES_CUSTOM_TYPE,
+        data={
+            "message_id": "a1", "files": [], "export_warnings": [], "clear": True,
+        },
+    )
+    first = _assistant("a1", 2, "")
+    tree = _tree(CID, [_user("u1", 1), first, old, clear])
+    tree.order = ["u1", "a1"]
+    tree.leaf_id = clear.id
+    snapshots = routes_mod._output_snapshots(tree)
+    assert snapshots["a1"][1:] == ([], [])
+    _patch_verify(monkeypatch, tree)
+    monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
+
+    async def run():
+        result = await _sync(SessionQueue(), after_seq=3)
+        synced = next(message for message in result["messages"] if message["id"] == "a1")
+        assert synced["output_files"] == []
+        assert synced["output_cleared"] is True
+        assert result["settled_seq"] == 4
+
+    _run(run())
+
+
 def test_same_seq_cycle_shared_ancestor_is_order_independent():
     from prismclaw.app.web import routes as routes_mod
 
