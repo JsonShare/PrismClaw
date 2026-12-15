@@ -26,8 +26,12 @@
  * 需求里写的 `auto_send` 就是这里的 `autoSend`：按项目驼峰规范统一命名，
  * 不保留 snake_case 别名——两个名字并存必然出现「传了不生效」的静默失败。
  * `workspaceId` 由核心用于建会话请求，并在提交点切到该工作区；异步等待期间不提前切，
- * 避免工作区回落逻辑把用户原会话清空。
+ * 也不提前离开来源页，避免失败后用户输入随组件卸载丢失。
  */
+
+import { attachmentBlockReason } from '../lib/chat/attachments'
+
+export { attachmentBlockReason } from '../lib/chat/attachments'
 
 export interface HandoffPayload {
   /** 域名（与 domains.yaml 一致）：提交时校验非空，也用于排错 */
@@ -73,6 +77,31 @@ export type HandoffCompletion =
 export interface HandoffResult {
   accepted: boolean
   reason?: string
+}
+
+export interface HandoffContextSnapshot {
+  activeSection: string
+  activeWorkspaceId: string
+  activeConvId: string | null
+  domainKey: string | null
+  domainPage: string | null
+  domainNavNonce: number
+}
+
+/** 异步建会话期间，用户是否仍停在发起交接的同一上下文。 */
+export function isHandoffContextCurrent(
+  initial: HandoffContextSnapshot,
+  current: HandoffContextSnapshot,
+): boolean {
+  if (
+    current.activeSection !== initial.activeSection ||
+    current.activeWorkspaceId !== initial.activeWorkspaceId ||
+    current.activeConvId !== initial.activeConvId
+  ) return false
+  if (!initial.activeSection.startsWith('domain:')) return true
+  return current.domainKey === initial.domainKey
+    && current.domainPage === initial.domainPage
+    && current.domainNavNonce === initial.domainNavNonce
 }
 
 export interface SkillCatalogPackage {
@@ -173,6 +202,10 @@ export function submitHandoff(payload: HandoffPayload): HandoffResult {
   }
   if (files.some((file) => typeof File === 'undefined' || !(file instanceof File))) {
     return { accepted: false, reason: 'invalid-files' }
+  }
+  const attachmentReason = attachmentBlockReason(files)
+  if (attachmentReason) {
+    return { accepted: false, reason: attachmentReason }
   }
   if (listeners.size === 0) {
     return { accepted: false, reason: 'no-consumer' }

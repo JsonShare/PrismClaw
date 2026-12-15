@@ -1,6 +1,6 @@
 # 交付前核对清单
 
-脚本 `${SKILL_DIR}/scripts/check_output.py` 查"有没有"，这份清单查"对不对"。逐条过，任何一条不成立就先改再交。
+脚本 `$SKILL_DIR/scripts/check_output.py` 查"有没有"，这份清单查"对不对"。逐条过，任何一条不成立就先改再交。
 
 ## 1 · 事实
 
@@ -28,7 +28,7 @@
 - [ ] 风险卡 3 张、指标卡 4–8 张、解读 5 条、时间轴预览 4 条，数量按资料实际情况增减，标题行不放计数。
 - [ ] 人体图 `data-sex` 与患者性别一致；女性病例显示的是女性图。
 - [ ] 四张人体底图（男 / 女 × 亮 / 暗）的 class 与内联 `src` 完整，切换性别与主题都能显示；不出现整块空白或气泡漂出卡片。
-- [ ] 每个 `.pin` 由 `${SKILL_DIR}/scripts/place_pins.py` 生成、带 `data-organ`，坐标与 `assets/organ-anchors.json` 一致；库外部位标 `custom`。不超过 4 个。
+- [ ] 每个 `.pin` 由 `$SKILL_DIR/scripts/place_pins.py` 生成、带 `data-organ`，坐标与 `assets/organ-anchors.json` 一致；库外部位标 `custom`。不超过 4 个。
 - [ ] 每个针点都贴着名称气泡（`.pin-lb`，≤40 字）；图下没有任何文字——没有 `figcaption`、图例或说明行。
 - [ ] 页脚只有居中一句「内容由 AI 生成，请仔细鉴别」，没有生成时间、数据截止或版本号。
 - [ ] 1440 下人体图卡与风险卡左右两列、图不撑满列宽；≤1024 回单列，气泡不越出卡片、不互相压盖。

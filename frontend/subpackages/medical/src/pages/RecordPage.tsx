@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { FileText, Plus, Sparkles, X } from 'lucide-react'
 import sendIcon from '@/images/other_icon/send.png'
-import { submitHandoff } from '@/domains/handoff'
+import { attachmentBlockReason, submitHandoff } from '@/domains/handoff'
 import { RECORD_EXPERT_ID, RECORD_SKILL } from '../data/expert'
 import { RECORD_QUERIES } from '../data/recordQueries'
+import { RecordTaskSettings } from '../components/TaskSettings'
+import {
+  DEFAULT_RECORD_SETTINGS,
+  MAX_BODY_CHARS,
+  buildRecordTaskText,
+  loadRecordSettings,
+  recordSummary,
+  saveRecordSettings,
+  type InputKind,
+  type RecordSettings,
+} from '../lib/taskTemplates'
 
 /**
  * 病历页的附件：**只选不传**。
@@ -39,9 +50,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
 /**
  * 智能病历页。
  *
- * 只做**收集**：写资料、选文件，然后交给核心会话。会话、追问、产物管理全部
- * 是核心的（交接契约 §2 红线：不调 /api/sessions、不拼 prompt 模板给模型、
- * 不管流式）。
+ * 只做**收集**：写资料、选文件、整理任务设置，然后交给核心会话。页面只组装
+ * 用户可见的任务文本，不代写技能执行流程；会话、追问、产物管理和流式均归核心。
  *
  * 与翻译页的差异只有两处：`accept` 多一个 webp（影像为主输入），
  * 专家/技能换成 `record-med`。其余结构与样式完全复用。
@@ -51,6 +61,15 @@ export function RecordPage() {
   const [attachments, setAttachments] = useState<MedFile[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [settings, setSettings] = useState<RecordSettings>(loadRecordSettings)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -58,15 +77,34 @@ export function RecordPage() {
   /**
    * 发送前置条件的**唯一判定源**：null = 可以发，否则是给用户看的原因。
    *
-   * 按钮的 `disabled` / `title` 与 `handleSend` 的守卫都读它。条件一旦分叉
-   * 就必然对不上，出现「按钮亮着、点下去被守卫拦下」的死按钮。
+   * 按钮的 `disabled` / `title` 读 `sendBlockReason`；`handleSend` 对同一组
+   * 条件做出口守卫，避免将来增加键盘入口时绕过校验。
    *
-   * 判定口径：**有正文，或有已选择的附件**。与 `handoff.ts` 一致（只在
-   * text 与 files 同时为空时拒绝）。
+   * 判定口径：提交中、附件超过核心上限、或既无正文也无附件时阻止发送。
    */
-  const sendBlockReason =
-    !bodyText.trim() && attachments.length === 0 ? '请上传资料或粘贴报告文本' : null
+  const attachmentReason = attachmentBlockReason(
+    attachments.map((item) => ({ type: item.file.type, size: item.file.size })),
+  )
+  const sendBlockReason = submitting
+    ? '正在创建会话，请稍候'
+    : attachmentReason
+      ?? (!bodyText.trim() && attachments.length === 0 ? '请上传资料或粘贴报告文本' : null)
   const canSend = sendBlockReason === null
+  const inputKind: InputKind = attachments.length > 0 ? 'file' : 'text'
+  const fileNames = attachments.map((item) => item.name)
+  const taskPreview = buildRecordTaskText({ settings, kind: inputKind, fileNames, bodyText })
+  const summary = recordSummary(settings, inputKind)
+
+  const updateSettings = useCallback((next: RecordSettings) => {
+    setSettings(next)
+    saveRecordSettings(next)
+  }, [])
+  const resetSettings = useCallback(() => {
+    updateSettings({
+      ...DEFAULT_RECORD_SETTINGS,
+      focus: [...DEFAULT_RECORD_SETTINGS.focus],
+    })
+  }, [updateSettings])
 
   /* ── 正文自动增高 ─────────────────────────────────────────── */
 
@@ -85,10 +123,14 @@ export function RecordPage() {
   /* ── 附件：只选择，不落盘 ─────────────────────────────────── */
 
   const handleFilesPicked = useCallback((files: File[]) => {
-    if (files.length === 0) return
+    if (submittingRef.current || files.length === 0) return
     const accepted: MedFile[] = []
     let rejected: string | null = null
     for (const file of files) {
+      if (file.size === 0) {
+        rejected = `「${file.name}」是空文件`
+        continue
+      }
       if (file.size > MAX_FILE_BYTES) {
         rejected = `「${file.name}」超过 50MB`
         continue
@@ -115,6 +157,7 @@ export function RecordPage() {
   const dragCounterRef = useRef(0)
 
   const handleDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (submittingRef.current) return
     // 只对文件拖拽高亮；拖入选中文字时 types 不含 'Files'
     if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return
     dragCounterRef.current += 1
@@ -165,33 +208,55 @@ export function RecordPage() {
   /* ── 发送：组装 → 交接 ─────────────────────────────────────── */
 
   const handleSend = useCallback(() => {
-    // 与按钮的置灰条件同源。按钮置灰后这里正常走不到，但 `handleSend` 是提交的
-    // 唯一出口，条件放在出口而不是只放在按钮上：将来加键盘发送时不会静默发出空载荷。
-    if (sendBlockReason) {
-      setNotice(`${sendBlockReason}，再发送`)
+    // ref 防止同一事件循环内重复点击；state 负责按钮与提示文案。
+    if (submittingRef.current) return
+    if (attachmentReason) {
+      setNotice(attachmentReason)
+      return
+    }
+    if (!bodyText.trim() && attachments.length === 0) {
+      setNotice('请上传资料或粘贴报告文本，再发送')
       bodyRef.current?.focus()
       return
     }
 
+    const kind: InputKind = attachments.length > 0 ? 'file' : 'text'
+    submittingRef.current = true
+    setSubmitting(true)
+    setNotice('正在校验技能并创建会话…')
     const result = submitHandoff({
       domainKey: 'medical',
-      text: bodyText.trim(),
+      text: buildRecordTaskText({
+        settings,
+        kind,
+        fileNames: attachments.map((item) => item.name),
+        bodyText,
+      }),
       // 附件是**未落盘**的 File 实例：交给核心上传到「会话绑定的工作区」
       files: attachments.map((item) => item.file),
       expertId: RECORD_EXPERT_ID,
       skillIds: [RECORD_SKILL],
       // 病历页是明确的执行意图：落地新任务页后直接发送，不再要求二次点击
       autoSend: true,
+      onComplete: (completion) => {
+        if (completion.status === 'committed' || !mountedRef.current) return
+        submittingRef.current = false
+        setSubmitting(false)
+        const reason = completion.status === 'failed'
+          ? `交接失败（${completion.reason}），输入已保留，请检查后重试。`
+          : `交接已取消（${completion.reason}），输入已保留，请重新发送。`
+        setNotice(reason)
+      },
     })
 
     if (!result.accepted) {
-      setNotice(`交接未受理（${result.reason ?? '未知原因'}）`)
+      submittingRef.current = false
+      setSubmitting(false)
+      setNotice(`交接未受理（${result.reason ?? '未知原因'}），输入已保留。`)
       return
     }
-    setNotice(null)
-    setBodyText('')
-    setAttachments([])
-  }, [attachments, bodyText, sendBlockReason])
+    // committed 时核心已切到会话页，本组件会卸载；不要清空正文或 File 引用。
+  }, [attachments, attachmentReason, bodyText, settings])
 
   return (
     <div className="med-page">
@@ -199,6 +264,16 @@ export function RecordPage() {
         <header className="med-head">
           <h1 className="med-head__title">智能病历</h1>
         </header>
+
+        <RecordTaskSettings
+          settings={settings}
+          kind={inputKind}
+          summary={summary}
+          preview={taskPreview}
+          disabled={submitting}
+          onChange={updateSettings}
+          onReset={resetSettings}
+        />
 
         <div
           className={`med-composer${dragOver ? ' is-drag' : ''}`}
@@ -221,8 +296,9 @@ export function RecordPage() {
                   <button
                     type="button"
                     className="med-file__remove"
-                    title="移除"
+                    title={submitting ? '正在提交，暂不能移除' : '移除'}
                     aria-label={`移除 ${item.name}`}
+                    disabled={submitting}
                     onClick={() => handleRemoveFile(item.id)}
                   >
                     <X size={8} strokeWidth={1.6} />
@@ -239,6 +315,8 @@ export function RecordPage() {
               value={bodyText}
               placeholder="请上传病历资料（出院记录、化验单、影像或病理报告），或粘贴报告文本"
               aria-label="病历资料"
+              maxLength={MAX_BODY_CHARS}
+              readOnly={submitting}
               spellCheck={false}
               onChange={(event) => handleBodyChange(event.target.value)}
             />
@@ -249,8 +327,9 @@ export function RecordPage() {
               <button
                 type="button"
                 className="med-icon-btn"
-                title="上传文件"
+                title={submitting ? '正在提交，请稍候' : '上传文件'}
                 aria-label="上传文件"
+                disabled={submitting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Plus size={18} strokeWidth={2} />
@@ -260,6 +339,7 @@ export function RecordPage() {
                 type="file"
                 multiple
                 hidden
+                disabled={submitting}
                 // 比翻译页多 webp：病历页以影像为主输入，核心预览链路已支持 webp
                 accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx,.txt,.xls,.xlsx"
                 onChange={(event) => {
@@ -299,9 +379,9 @@ export function RecordPage() {
           </div>
         </div>
 
-        {notice && (
+        {(notice || attachmentReason) && (
           <div className="med-hint" role="status" aria-live="polite">
-            {notice}
+            {attachmentReason ?? notice}
           </div>
         )}
 
@@ -321,6 +401,7 @@ export function RecordPage() {
                 type="button"
                 className="med-card"
                 title={q.source}
+                disabled={submitting}
                 onClick={() => handlePickQuery(index)}
               >
                 <span className="med-card__title">

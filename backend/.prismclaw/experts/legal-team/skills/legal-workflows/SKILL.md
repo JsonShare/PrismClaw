@@ -75,6 +75,8 @@ labels: {identity_layer: 原样保留, pending_verification: [标记]}
 
 没有对应内容的数组留空，不硬凑。主理人只做编号、去重、排序、字段完整性检查和汇编，不代写专业结论，不删除 `[待核验]`、身份分层、分歧或复核事项。
 
+**这是团队工作流 finding 模型，不是 `submit_review_findings` 的合同 DTO。** 不得把 `issue_id` 直接改成 `id`、把 `blocker/info` 强行映射成 `high/medium/low`，或凭 `source_ids` 编造 `anchor.quote`。合同提交 DTO 仅用于三个直接专家的单合同工具链；团队汇编报告不等于该工具生成的 Word/PDF/合同审查意见书。若未来需要团队统一生成合同交付物，必须另行实现显式映射、跨成员 ID/冲突处理、附件来源与 root 提交。
+
 ## 3. 检索失败、成员失败、冲突和停止
 
 ### 3.1 检索失败

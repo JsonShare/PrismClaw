@@ -33,6 +33,13 @@ from prismclaw.engine.toolkit.office.docx_review_native import (
     build_docx_review_artifact,
     read_docx_agent_text,
 )
+from prismclaw.engine.toolkit.office.findings_contract import (
+    FindingsError,
+    validate_findings_envelope,
+)
+from prismclaw.engine.toolkit.office.findings_contract import (
+    FindingsValidationError as FindingsValidationError,
+)
 from prismclaw.schema.agent.review_errors import ReviewError
 
 if TYPE_CHECKING:
@@ -40,7 +47,6 @@ if TYPE_CHECKING:
     from pypdf import PageObject
     from pypdfium2 import PdfPage, PdfTextPage
 
-_SEVERITIES = frozenset({"high", "medium", "low"})
 _PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
 _PARA_DISPLAY_PREFIX_RE = re.compile(
     r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?"
@@ -49,45 +55,6 @@ _HIGHLIGHT_COLORS = {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"}
 _SEVERITY_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 # 半透明：实色块在中文合同里会被读作「删除／否决」，且吃掉客户手写空间。
 _HIGHLIGHT_OPACITY = 0.4
-_TOP_FIELDS = {"schema_version", "source", "review", "findings", "summary"}
-_FINDING_FIELDS = {
-    "id",
-    "severity",
-    "clause",
-    "anchor",
-    "issue",
-    "basis",
-    "action",
-    "recommended_text",
-    "comment",
-    "verified",
-    "verification_note",
-}
-_TEXT_FIELDS = (
-    "id",
-    "severity",
-    "clause",
-    "issue",
-    "basis",
-    "action",
-    "original_text",
-    "recommended_text",
-    "comment",
-    "verification_note",
-)
-
-# 每种 action 的字段语义契约，是「编辑字段该怎么填」的单一真源。
-# required_nonempty：必须提供且有实际内容；must_be_empty：必须留空。
-# 契约来源：SKILL.md 输出契约 A「每条 finding 必须包含」与设计文档 §2 字段表。
-_ACTION_RULES: dict[str, dict[str, tuple[str, ...]]] = {
-    "replace": {"required_nonempty": ("recommended_text",), "must_be_empty": ()},
-    "insert": {"required_nonempty": ("original_text", "recommended_text"), "must_be_empty": ()},
-    "delete": {"required_nonempty": (), "must_be_empty": ("recommended_text",)},
-    "comment": {
-        "required_nonempty": ("comment",),
-        "must_be_empty": ("original_text", "recommended_text"),
-    },
-}
 # 编辑类动作 = 需要 original_text 的动作；replace/delete 可由 anchor.quote 派生。
 _EDIT_ACTIONS = frozenset({"replace", "insert", "delete"})
 _STATUS_LABELS = {
@@ -101,18 +68,6 @@ _STATUS_LABELS = {
     "unsupported_cross_paragraph": "quote 跨段落，当前不支持跨段修订",
     "unsupported": "当前格式或引用边界不支持该落痕动作；具体建议见意见书",
 }
-
-
-class FindingsError(ValueError):
-    """findings 契约不满足，或原件无法用于落痕。"""
-
-
-class FindingsValidationError(FindingsError):
-    """调用方提交的 findings/source/review 入参不合法。
-
-    与原件损坏、格式不支持、落痕统计失败等交付阶段错误区分，避免把
-    后者误报成“findings 校验未通过”。
-    """
 
 
 @dataclass(frozen=True)
@@ -216,134 +171,8 @@ class DeliveryRequest:
 
 
 def validate_findings(payload: object) -> dict[str, Any]:
-    """校验结构化 findings；``anchor`` 必须是含 ``quote`` 的对象。"""
-    if not isinstance(payload, dict):
-        raise FindingsValidationError("findings 顶层必须是对象")
-    if payload.get("schema_version") != "2":
-        version = payload.get("schema_version")
-        raise FindingsValidationError(
-            f"不支持的 findings schema_version={version!r}；当前仅接受 '2'，不兼容 v1。"
-        )
-    missing = _TOP_FIELDS - payload.keys()
-    if missing:
-        raise FindingsValidationError(f"findings 缺少顶层字段: {', '.join(sorted(missing))}")
-    unknown = payload.keys() - _TOP_FIELDS
-    if unknown:
-        raise FindingsValidationError(f"findings 含未知顶层字段: {', '.join(sorted(unknown))}")
-    if not isinstance(payload["findings"], list):
-        raise FindingsValidationError("findings 必须是数组")
-    if not isinstance(payload["source"], dict):
-        raise FindingsValidationError("source 必须是对象")
-    if not isinstance(payload["review"], dict) or not isinstance(payload["summary"], dict):
-        raise FindingsValidationError("review/summary 必须是对象")
-
-    # 一次收集整批 findings 的全部字段错误。此前遇到第一个错误就抛，
-    # 模型同一条 finding 的 severity/original_text/recommended_text 三处
-    # 违规要消耗三次工具往返；聚合后应一次返回、一次改完。
-    errors: list[str] = []
-    seen: set[str] = set()
-    for index, finding in enumerate(payload["findings"]):
-        label = f"findings[{index}]"
-        if not isinstance(finding, dict):
-            errors.append(f"{label} 必须是对象")
-            continue
-        finding_label = f"{label}(id={finding.get('id', '<missing>')!r})"
-        finding.setdefault("original_text", "")
-        missing = _FINDING_FIELDS - finding.keys()
-        if missing:
-            errors.append(f"{finding_label} 缺少字段: {', '.join(sorted(missing))}")
-        for field in _TEXT_FIELDS:
-            if field not in finding:
-                continue
-            if field == "original_text" and finding[field] is None:
-                finding[field] = ""
-            if not isinstance(finding[field], str):
-                errors.append(f"{finding_label}.{field} 必须是字符串")
-
-        finding_id = finding.get("id")
-        if isinstance(finding_id, str):
-            if not finding_id:
-                errors.append(f"{label}.id 不能为空")
-            elif finding_id in seen:
-                errors.append(f"{label}.id 重复: {finding_id!r}")
-            elif finding_id.startswith("__"):
-                errors.append(f"{label}.id 使用保留前缀 '__': {finding_id!r}")
-            if finding_id:
-                seen.add(finding_id)
-
-        if "severity" in finding:
-            severity = finding["severity"]
-            if not isinstance(severity, str):
-                errors.append(f"{finding_label}.severity 必须是字符串")
-            elif severity not in _SEVERITIES:
-                errors.append(f"{finding_label}.severity 必须是 high|medium|low")
-
-        action = finding.get("action")
-        rules = None
-        if "action" in finding:
-            if not isinstance(action, str):
-                errors.append(f"{finding_label}.action 必须是字符串")
-            else:
-                rules = _ACTION_RULES.get(action)
-                if rules is None:
-                    errors.append(
-                        f"{finding_label}.action 必须是 replace|delete|insert|comment"
-                    )
-
-        if "verified" in finding:
-            if not isinstance(finding["verified"], bool):
-                errors.append(f"{finding_label}.verified 必须是布尔值")
-            elif finding["verified"] is False:
-                note = finding.get("verification_note")
-                if isinstance(note, str) and not note.strip():
-                    errors.append(
-                        f"{finding_label} 未核验时必须提供非空 verification_note"
-                    )
-
-        if "anchor" in finding:
-            anchor = finding["anchor"]
-            if not isinstance(anchor, dict) or not isinstance(anchor.get("quote"), str):
-                errors.append(f"{finding_label}.anchor 必须是含字符串 quote 的对象")
-            elif not anchor["quote"].strip():
-                errors.append(f"{finding_label}.anchor.quote 不能为空")
-
-        # 按 action 语义校验编辑字段：必填项不可为空，留空项不可有值。
-        # 缺失/类型错误已在上面报告，这里只检查可安全读取的字符串。
-        if rules is not None:
-            for field in rules["required_nonempty"]:
-                value = finding.get(field)
-                if isinstance(value, str) and not value.strip():
-                    errors.append(
-                        f"{finding_label}.{action} 动作必须提供非空的 {field}"
-                    )
-            for field in rules["must_be_empty"]:
-                value = finding.get(field)
-                if isinstance(value, str) and value.strip():
-                    if action == "comment" and field == "original_text":
-                        detail = (
-                            "comment 动作的 original_text 必须留空（空字符串）；"
-                            "comment 不修改原文，这里不是 anchor.quote 的子串要求；"
-                            "只有 replace/insert/delete 才需要编辑子串。"
-                        )
-                    else:
-                        detail = f"{action} 动作的 {field} 必须留空（空字符串）"
-                    errors.append(f"{finding_label}：{detail}")
-
-    if errors:
-        raise FindingsValidationError(
-            f"findings 校验失败，共 {len(errors)} 处问题；请一次性修正后重新提交，"
-            f"不要逐条重试：\n- " + "\n- ".join(errors)
-        )
-
-    for finding in payload["findings"]:
-        action = finding["action"]
-        if action in {"replace", "delete"} and not finding["original_text"].strip():
-            # 模型只需提供唯一锚点；默认编辑范围就是整个 quote，避免复制时
-            # 多字、少字或改空白导致整批 findings 被拒。
-            finding["original_text"] = finding["anchor"]["quote"].strip()
-        # original_text 与 quote 不一致不再在写 job 前拒绝整批；由格式解析器
-        # 把该条标为 invalid_original_text，其他合法意见仍能生成交付物。
-    return payload
+    """校验 v2 envelope，并返回不修改输入的 canonical 副本。"""
+    return validate_findings_envelope(payload)
 
 
 def _read_paragraphs(base_bytes: bytes) -> DocumentText:

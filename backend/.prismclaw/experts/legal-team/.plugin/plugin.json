@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "legal-team-lead",
+  "memberDisabledTools": ["submit_review_findings"],
   "teamInfo": {
     "leadAgent": "legal-team-lead",
     "memberAgents": [

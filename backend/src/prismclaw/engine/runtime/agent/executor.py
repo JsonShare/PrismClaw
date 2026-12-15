@@ -241,6 +241,10 @@ class RuntimeExecutor:
         session_id: str = "",
         run_id: str = "",
         tool_call_id: str = "",
+        skill: object | None = None,
+        multiple_skills: bool = False,
+        requested_skill_ref: str | None = None,
+        request_id: str = "",
     ) -> dict[str, Any]:
         """执行 bash 命令。
 
@@ -315,6 +319,28 @@ class RuntimeExecutor:
             }
 
         started_at = time.monotonic()
+        from prismclaw.engine.runtime.agent.shell_env import build_bash_command
+        from prismclaw.schema.services.bash_runtime import BashSkillSpec
+
+        try:
+            skill_spec = BashSkillSpec.from_payload(skill)
+            command = build_bash_command(
+                command,
+                workspace_root=effective_workspace,
+                session_id=session_id,
+                request_id=request_id or run_id,
+                skill=skill_spec,
+                multiple_skills=multiple_skills,
+                requested_skill_ref=requested_skill_ref,
+            )
+        except (ValueError, OSError) as exc:
+            return {
+                "exit_code": 127,
+                "stdout": "",
+                "stderr": f"runtime skill environment rejected: {exc}",
+                "timed_out": False,
+                "tier_used": tier.value,
+            }
         try:
             if self._sandbox_policy is not None:
                 # BwrapPolicy: 内核级隔离

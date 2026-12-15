@@ -94,11 +94,21 @@ class SkillExecutionStrategy(BaseModel):
     invocation_state: SkillInvocationState | None = None
 
 
+class PythonRequirement(BaseModel):
+    """A pip package and the module used to test whether it is importable."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    package: str = Field(min_length=1)
+    import_name: str = Field(min_length=1)
+
+
 class SkillRequirements(BaseModel):
     bins: list[str] = Field(default_factory=list)
     any_bins: list[str] = Field(default_factory=list)
     env: list[str] = Field(default_factory=list)
     os: list[str] = Field(default_factory=list)
+    python: list[PythonRequirement] = Field(default_factory=list)
 
 
 class SkillAgentConfig(BaseModel):

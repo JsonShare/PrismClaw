@@ -30,6 +30,15 @@ def project_preservation_runtime(
     invoked_skill_state_payload = snapshot.invoked_skill_state.model_dump(mode="json")
     tool_ctx.system_prompt_sections = system_prompt_sections_payload
     tool_ctx.invoked_skill_state = invoked_skill_state_payload
+    active_invocation = snapshot.invoked_skill_state.active_invocation
+    # BashTool reads this scalar for cache/runtime names. Keep it in sync with
+    # the canonical invocation projection; otherwise every post-activation
+    # shell falls back to ``_default`` even when a skill is active.
+    tool_ctx.active_skill_name = (
+        active_invocation.skill_name
+        if active_invocation is not None and active_invocation.is_active
+        else None
+    )
 
 
 def _apply_active_sections_from_preflight(

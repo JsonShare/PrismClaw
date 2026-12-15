@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import os
@@ -218,6 +219,80 @@ async def test_submit_rejects_invalid_findings(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_submit_accepts_minimal_delete_and_comment_findings(tmp_path):
+    root = _write_source(tmp_path, "合同.docx", _docx_bytes())
+    context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
+    findings = [
+        {
+            key: value
+            for key, value in _finding(action="delete").items()
+            if key not in {
+                "original_text",
+                "recommended_text",
+                "comment",
+                "verification_note",
+            }
+        },
+        {
+            **_finding(id="F2", action="comment", comment="建议明确付款节点"),
+        },
+    ]
+    findings[1].pop("original_text")
+    findings[1].pop("recommended_text")
+    findings[1].pop("verification_note")
+
+    result = await SubmitReviewFindingsTool().execute(
+        {"_call_id": "c-minimal", "source_ref": "att_1", "findings": findings, "review": {}},
+        context,
+    )
+
+    assert result.is_error is False, _result_text(result)
+    assert "F1" in _result_text(result) and "F2" in _result_text(result)
+    job = _outbox_jobs(root)[0]
+    archived = json.loads(
+        (root / "tool_results" / job.name / "findings.json").read_text(encoding="utf-8")
+    )
+    by_id = {item["id"]: item for item in archived["findings"]}
+    assert by_id["F1"]["original_text"] == TEXT
+    assert by_id["F1"]["recommended_text"] == ""
+    assert by_id["F2"]["original_text"] == ""
+    assert by_id["F2"]["recommended_text"] == ""
+    assert by_id["F2"]["verification_note"] == ""
+
+
+@pytest.mark.asyncio
+async def test_invalid_findings_compile_before_creating_job_dirs(tmp_path, caplog):
+    caplog.set_level("INFO", logger="prismclaw.engine.toolkit.office.submit_review_findings")
+    root = _write_source(tmp_path, "合同.docx", _docx_bytes())
+    invalid = {
+        key: value
+        for key, value in _finding(
+            action="replace",
+            recommended_text="",
+            issue="SECRET_ISSUE_MUST_NOT_BE_LOGGED",
+        ).items()
+        if key != "verification_note"
+    }
+
+    result = await SubmitReviewFindingsTool().execute(
+        {"_call_id": "c-invalid", "source_ref": "att_1", "findings": [invalid], "review": {}},
+        _context(tmp_path, "sessions/s1/inbox/合同.docx"),
+    )
+
+    assert result.is_error is True
+    text = _result_text(result)
+    assert "改 `delete`" in text and "改 `comment`" in text
+    assert result.metadata["error_code"] == "findings_validation_failed"
+    assert result.metadata["issue_codes"] == {"required_nonempty": 1}
+    assert "SECRET_ISSUE_MUST_NOT_BE_LOGGED" not in caplog.text
+    assert "SECRET_ISSUE_MUST_NOT_BE_LOGGED" not in str(result.metadata)
+    assert "action='replace'" not in caplog.text
+    assert "replace" in caplog.text and "recommended_text" in caplog.text
+    assert not _outbox_jobs(root)
+    assert not list((root / "tool_results").iterdir())
+
+
+@pytest.mark.asyncio
 async def test_submit_accepts_findings_as_json_string_without_double_encoding(tmp_path):
     root = _write_source(tmp_path, "合同.docx", _docx_bytes())
     context = _context(tmp_path, "sessions/s1/inbox/合同.docx")
@@ -409,6 +484,54 @@ async def test_submit_two_jobs_are_isolated(tmp_path):
     opinions = [(job / "合同_审查意见书.md").read_text(encoding="utf-8") for job in jobs]
     assert any("F1" in text and "F2" not in text for text in opinions)
     assert any("F2" in text and "F1" not in text for text in opinions)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_distinct_calls_have_isolated_jobs(tmp_path, monkeypatch):
+    root = _write_source(tmp_path, "合同.md", (TEXT + "\n其他条款").encode())
+    context = _context(tmp_path, "sessions/s1/inbox/合同.md")
+    tool = SubmitReviewFindingsTool()
+    real_datetime = __import__(
+        "prismclaw.engine.toolkit.office.submit_review_findings",
+        fromlist=["datetime"],
+    ).datetime
+    sequences = iter(range(2))
+
+    class DistinctDateTime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 15, 12, 0, next(sequences), tzinfo=tz)
+
+    monkeypatch.setattr(
+        "prismclaw.engine.toolkit.office.submit_review_findings.datetime",
+        DistinctDateTime,
+    )
+
+    async def submit(call_id: str, issue: str):
+        return await tool.execute(
+            {
+                "_call_id": call_id,
+                "source_ref": "att_1",
+                "review": {},
+                "findings": [_finding(id=call_id, issue=issue)],
+            },
+            context,
+        )
+
+    first, second = await asyncio.gather(
+        submit("c-a", "合成意见 A"),
+        submit("c-b", "合成意见 B"),
+    )
+    assert first.is_error is False, _result_text(first)
+    assert second.is_error is False, _result_text(second)
+    jobs = _outbox_jobs(root)
+    assert len(jobs) == 2
+    for job in jobs:
+        archived = json.loads(
+            (root / "tool_results" / job.name / "findings.json").read_text("utf-8")
+        )
+        assert len(archived["findings"]) == 1
+        assert archived["findings"][0]["id"] in {"c-a", "c-b"}
 
 
 @pytest.mark.asyncio

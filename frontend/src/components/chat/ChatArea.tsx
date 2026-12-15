@@ -25,6 +25,10 @@ import { useStreamingVoiceInput } from '../../hooks/chat/useStreamingVoiceInput'
 import {
   buildOutgoingAttachments,
   contentToPlainText,
+  fileAttachmentId,
+  isInlineImageAttachment,
+  missingAttachmentIds,
+  MAX_FILES_PER_MESSAGE,
   type PendingAttachment,
   type PendingUpload,
   skipCodeToMessage,
@@ -35,7 +39,6 @@ import type { ComposerPrefill } from '../../types/chat'
 import {
   fileToImageBlock,
   isImageError,
-  isSupportedImageType,
   MAX_IMAGES_PER_MESSAGE,
 } from '../../lib/file/image'
 import { messagePresentationKey, STREAMING_MESSAGE_ID } from '../../lib/chat/messageIdentity'
@@ -70,8 +73,8 @@ interface Props {
   // 不再经 ChatPage → ChatSection 逐层透传（原 16 个会话级 props 已移除）。
   controller: ConversationController
   prefillInput?: ComposerPrefill | null
-  /** 预填应用完成（含附件注入）后回调，上层据此清空一次性副本 */
-  onPrefillConsumed?: () => void
+  /** 预填应用完成（含附件注入）后回调；autoSend 在消息进入发送链路后才消费。 */
+  onPrefillConsumed?: (nonce?: number) => void
   onOpenFilePreview?: (path: string) => void
   layout?: 'default' | 'landing'
   workspaces?: Workspace[]
@@ -90,7 +93,6 @@ interface Props {
 const EMPTY_MESSAGES: Message[] = []
 const EMPTY_OUTBOX: OutboxItem[] = []
 
-const MAX_FILES_PER_MESSAGE = 10
 const WELCOME_CHOICE_CARD =
   '我们接下来做点什么？'
 /** 轮次导航判定「顶部正在阅读的提问」的视口偏移（px） */
@@ -119,11 +121,9 @@ export default function ChatArea({
   const { isExpertAvailable } = useExpertsCatalog(token)
   const { skills, loaded: skillsLoaded } = useSkillCatalog(true, token)
   const [input, setInput] = useState('')
-  const attachmentId = useCallback((file: File): string => {
-    return `${file?.name || ''}:${file?.size || 0}:${file?.lastModified || 0}`
-  }, [])
-
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
+  const pendingAttachmentsRef = useRef<PendingAttachment[]>([])
+  pendingAttachmentsRef.current = pendingAttachments
   const [isUploading, setIsUploading] = useState(false)
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -485,7 +485,7 @@ export default function ChatArea({
 
       for (const f of files) {
         if (!f) continue
-        const id = attachmentId(f)
+        const id = fileAttachmentId(f)
         if (existing.has(id)) continue
         if (next.length >= MAX_FILES_PER_MESSAGE) {
           toast(`每条消息最多 ${MAX_FILES_PER_MESSAGE} 个文件，超出部分已忽略。`, 'error')
@@ -494,7 +494,7 @@ export default function ChatArea({
 
         // 只有内联视觉通道支持的图片才走 base64；其它图片（svg/bmp/tiff/heic…）
         // 或超限图片降级为普通文件附件，随工作区上传，交给 file-viewer 预览。
-        if (f.type.startsWith('image/') && isSupportedImageType(f.type)) {
+        if (isInlineImageAttachment(f)) {
           if (imageCount >= MAX_IMAGES_PER_MESSAGE) {
             toast(`每条消息最多 ${MAX_IMAGES_PER_MESSAGE} 张图片，超出部分已忽略。`, 'error')
             continue
@@ -529,7 +529,7 @@ export default function ChatArea({
       }
       return addedAttachments
     },
-    [attachmentId, pendingAttachments, startPrefetch, toast],
+    [pendingAttachments, startPrefetch, toast],
   )
 
   /** 我的文件引用：直接进入待定区，随消息以 file block 发送，无需上传 */
@@ -739,9 +739,11 @@ export default function ChatArea({
   }, [])
   // submit 定义在下方，用 ref 转发避免在这里提前引用（TDZ）；ref 在 render 期赋值，
   // effect 执行时已就绪。
-  const submitAutoRef = useRef<(text: string, attachments: PendingAttachment[]) => void>(
-    () => {},
-  )
+  const submitAutoRef = useRef<(
+    text: string,
+    attachments: PendingAttachment[],
+    onSettled?: (sent: boolean) => void,
+  ) => void>(() => {})
   useEffect(() => {
     if (!prefillInput) return
     // 交接预填绑定目标会话/工作区。用户中途切走时保留载荷，回到目标会话再消费，
@@ -771,8 +773,35 @@ export default function ChatArea({
         useUiStore.getState().pendingComposerPrefill?.nonce !== prefillInput.nonce
       ) return
       focusInputAtEnd()
-      onPrefillConsumed?.()
-      if (prefillInput.autoSend) submitAutoRef.current(textWithSkills, handed)
+      if (!prefillInput.autoSend) {
+        onPrefillConsumed?.(prefillInput.nonce)
+        return
+      }
+
+      // 任务文本可能明确写着“整理上传文件”。若有文件未通过去重、数量或读取校验，
+      // 不能只带剩余附件（甚至零附件）自动发送；保留 prefill，让用户看到缺失并处理。
+      const currentPending = pendingAttachmentsRef.current
+      const existingIds = new Set(currentPending.map((att) => att.id))
+      const handedIds = new Set(handed.map((att) => att.id))
+      const missingIds = missingAttachmentIds(prefillInput.files ?? [], existingIds, handedIds)
+      if (missingIds.length > 0) {
+        toast(
+          `有 ${missingIds.length} 个附件未能加入本轮消息，已停止自动发送；请检查附件后手动重试。`,
+          'error',
+        )
+        return
+      }
+      // 已有待发区中的同名文件也要随本次发送，不能只传本轮 addFiles 新增项；
+      // 用户后来添加的其它文件仍保留，不被自动任务顺带发出。
+      const requestedIds = new Set((prefillInput.files ?? []).map(fileAttachmentId))
+      const attachmentsToSend = [
+        ...currentPending.filter((att) => requestedIds.has(att.id)),
+        ...handed.filter((att) => !existingIds.has(att.id)),
+      ]
+      // 只有消息真正派发或入队后才消费 prefill；失败时保留原文与 File 供重试。
+      submitAutoRef.current(textWithSkills, attachmentsToSend, (sent) => {
+        if (sent) onPrefillConsumed?.(prefillInput.nonce)
+      })
     })
   }, [prefillInput, conversationId, workspaceId, controller.wsState, addFiles, focusInputAtEnd, onPrefillConsumed])
 
@@ -983,9 +1012,12 @@ export default function ChatArea({
   const submit = useCallback(async (
     textOverride?: string,
     attachmentsOverride?: PendingAttachment[],
+    onSettled?: (sent: boolean) => void,
+    fromPrefill = false,
   ) => {
     // 显式覆盖用于跨页自动发送：绕过 setState 的异步窗口，直接使用 prefill 带来的附件。
     const pending = attachmentsOverride ?? pendingAttachments
+    const inputSnapshot = textOverride ?? input
     // 正文以标记串承载卡片；判空只看卡片以外的文字（只有卡片不算有效提问），
     // 发送仍用原始正文（含标记）
     const trimmed = (textOverride ?? input).trim()
@@ -993,18 +1025,26 @@ export default function ChatArea({
     const imageAttachments = pending.filter((a): a is Extract<PendingAttachment, { kind: 'image' }> => a.kind === 'image')
     const hasImages = imageAttachments.length > 0
     const hasFiles = pending.length > 0
-    if (!hasText && !hasImages && !hasFiles) return
-    if (isUploading) return
-    if (clarifyFlow.isClarifying) return
+    if (!hasText && !hasImages && !hasFiles) {
+      onSettled?.(false)
+      return
+    }
+    if (isUploading || clarifyFlow.isClarifying) {
+      onSettled?.(false)
+      return
+    }
     const expertState = useSessionStore.getState().expertStates[conversationId || DRAFT_SESSION_KEY]
     if (expertState?.unavailable_reason) {
       toast('该专家当前不可用，消息未发送', 'error')
+      onSettled?.(false)
       return
     }
 
     const now = Date.now()
-    if (submitInFlightRef.current) return
-    if (now < submitCooldownUntilRef.current) return
+    if (submitInFlightRef.current || now < submitCooldownUntilRef.current) {
+      onSettled?.(false)
+      return
+    }
     submitInFlightRef.current = true
     submitCooldownUntilRef.current = now + 350
 
@@ -1035,6 +1075,7 @@ export default function ChatArea({
                 : `有 ${failed.length} 个附件上传失败，未发送。请检查网络后重试。`,
               'error',
             )
+            onSettled?.(false)
             // 丢弃失败项的缓存 promise：否则再次发送时 startPrefetch 会命中它
             // （startPrefetch 会直接返回在跑的 promise），永远拿不到新的上传尝试。
             for (const att of failed) {
@@ -1044,7 +1085,10 @@ export default function ChatArea({
             return
           }
           const blocks = buildOutgoingAttachments(settled)
-          if (blocks.length === 0) return
+          if (blocks.length === 0) {
+            onSettled?.(false)
+            return
+          }
           outgoingAttachments = blocks
         } finally {
           setIsUploading(false)
@@ -1058,6 +1102,7 @@ export default function ChatArea({
         useUiStore.getState().activeWorkspaceId !== workspaceId
       ) {
         toast('会话或工作区已切换，消息未发送', 'info')
+        onSettled?.(false)
         return
       }
 
@@ -1065,9 +1110,49 @@ export default function ChatArea({
       // 落地页首条消息会创建会话，随之而来的 conversationId 变化会触发上面的
       // 自动聚焦 effect；先点亮抑制标记，保证发送后光标不会被抢回咨询框。
       if (!conversationId) suppressComposerFocusRef.current = true
-      void controller.sendMessage(finalText, outgoingAttachments)
-      setInput('')
-      setPendingAttachments([])
+      const clearSentInputs = () => {
+        if (!fromPrefill) {
+          // 手动发送保持原有行为：输入框与待定附件整体清空。
+          setInput('')
+          setPendingAttachments([])
+          return
+        }
+        // 自动预填可能经历上传/建会话等待：只清掉本次预填文本与附件 id，
+        // 保留用户在等待期间新增的草稿或附件。
+        setInput((current) => (current === inputSnapshot ? '' : current))
+        const sentAttachmentIds = new Set(pending.map((att) => att.id))
+        setPendingAttachments((current) => {
+          const remaining = current.filter((att) => !sentAttachmentIds.has(att.id))
+          return remaining.length === current.length ? current : remaining
+        })
+      }
+      const sendPromise = controller.sendMessage(finalText, outgoingAttachments)
+      // 手动发送保持原有“调用后即清空”的行为；自动预填必须等确认派发/入队
+      // 后再清空，失败时才能保留原文和附件供重试。
+      if (!fromPrefill) clearSentInputs()
+      let sent = false
+      try {
+        sent = await sendPromise
+      } catch (error) {
+        onSettled?.(false)
+        throw error
+      }
+      if (!sent) {
+        onSettled?.(false)
+        return
+      }
+      if (fromPrefill) clearSentInputs()
+      onSettled?.(true)
+      // 上传失败后用户可能改过任务文本再手动发送；只要当前组件应用的是同一
+      // nonce，就消费这份预填。nonce 已足以避免误清另一份新任务。
+      const pendingNonce = useUiStore.getState().pendingComposerPrefill?.nonce
+      if (
+        onSettled === undefined &&
+        pendingNonce !== undefined &&
+        appliedPrefillNonceRef.current === pendingNonce
+      ) {
+        onPrefillConsumed?.(pendingNonce)
+      }
       // 附件已随本轮发送（或已清空）：上传侧临时 session 不再复用
       uploadSessionIdRef.current = null
       prefetchAbortRef.current.clear()
@@ -1098,10 +1183,11 @@ export default function ChatArea({
     conversationId,
     workspaceId,
     toast,
+    onPrefillConsumed,
   ])
 
-  submitAutoRef.current = (text, attachments) => {
-    void submit(text, attachments)
+  submitAutoRef.current = (text, attachments, onSettled) => {
+    void submit(text, attachments, onSettled, true)
   }
 
   const totalSize = virtualizer.getTotalSize()

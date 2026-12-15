@@ -66,6 +66,11 @@ class ExpertManifest(BaseModel):
     commands: str | list[str] | dict[str, CommandMetadata] | None = None
     agents: str | list[str] | None = None
     skills: str | list[str] | None = None
+    # 仅收窄团队成员面；不影响 Lead、单专家或全局可见性。
+    member_disabled_tools: list[str] = Field(
+        default_factory=list,
+        alias="memberDisabledTools",
+    )
     porting: dict[str, Any] | None = None
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")

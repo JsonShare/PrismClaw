@@ -5,6 +5,13 @@ description: >
   忠实整理医生选定的病历资料、转录图片病历/扫描报告、仅借模板栏目格式成稿；保留原句定位、SOAP字段、否定和不确定性，模板示例不作为病例事实。不从记录或报告条数推断患者人数。
   只做事实整理、字段抽取与文书草稿，不做临床判断、用药安全结论或鉴别诊断。交付稿为草稿，须医师核对。
 category: 临床诊疗
+metadata:
+  prismclaw:
+    requires:
+      bins: ["python3"]
+      python:
+        - package: "Pillow"
+          import: "PIL"
 ---
 # 智能病历生成
 

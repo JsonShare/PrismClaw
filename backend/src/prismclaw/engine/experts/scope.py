@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -298,6 +298,41 @@ def _qualified_skill_ids(expert: ExpertPackage) -> tuple[str, ...]:
     return tuple(result)
 
 
+def _member_tools(disabled: Iterable[str] = ()) -> frozenset[str]:
+    return EXPERT_MODE_TOOLS.difference(disabled)
+
+
+def member_disabled_tools(scope: Scope | None) -> frozenset[str]:
+    """当前团队作用域声明禁用的成员工具；非团队/无声明返回空集。"""
+    if scope is None or scope.expert_type != "team":
+        return frozenset()
+    expert = scope.expert
+    manifest = getattr(expert, "manifest", None) if expert is not None else None
+    if manifest is None:
+        return frozenset()
+    return frozenset(getattr(manifest, "member_disabled_tools", ()) or ())
+
+
+def apply_member_tool_policy(scope: Scope) -> Scope:
+    """返回应用包级 memberDisabledTools 后的成员作用域。
+
+    父团队派发会直接复用 parent Scope，因此不能只在构造函数里裁剪一次。
+    """
+    disabled = member_disabled_tools(scope)
+    if not disabled:
+        return scope
+    surface = scope.tool_surface
+    return replace(
+        scope,
+        tool_surface=ToolSurface(
+            active=surface.active,
+            deferred=surface.deferred,
+            member=_member_tools(disabled),
+            restricted=surface.restricted,
+        ),
+    )
+
+
 def build_dispatch_scope(
     *,
     owner: str,
@@ -305,6 +340,7 @@ def build_dispatch_scope(
     lead_agent: str | None = None,
     allowlist: frozenset[str] = frozenset(),
     member: bool = False,
+    disabled_member_tools: Iterable[str] = (),
 ) -> Scope:
     """流程 B 的派发级作用域：由被派专家包一次性构造，不读会话 header。
 
@@ -323,7 +359,7 @@ def build_dispatch_scope(
         tool_surface=ToolSurface(
             active=active,
             deferred=deferred,
-            member=EXPERT_MODE_TOOLS,
+            member=_member_tools(disabled_member_tools),
             restricted=True,
         ),
         tool_owners=frozenset({owner}),
@@ -339,10 +375,11 @@ def tool_surface_for_expert(expert: ExpertPackage) -> ToolSurface:
     is_team = _expert_type(expert) == "team"
     active = EXPERT_MODE_TOOLS | TEAM_LEAD_TOOLS if is_team else EXPERT_MODE_TOOLS
     deferred = active | DEFERRED_TEAM_TOOLS if is_team else active
+    disabled = getattr(expert.manifest, "member_disabled_tools", ()) or ()
     return ToolSurface(
         active=active,
         deferred=deferred,
-        member=EXPERT_MODE_TOOLS,
+        member=_member_tools(disabled if is_team else ()),
         restricted=True,
     )
 
@@ -365,5 +402,6 @@ __all__ = [
     "ToolSurface",
     "build_dispatch_scope",
     "build_session_scope",
+    "apply_member_tool_policy",
     "tool_surface_for_expert",
 ]

@@ -28,12 +28,49 @@ __all__ = ["parse_skill_file", "parse_skill_frontmatter", "_extract_frontmatter"
 
 
 def _parse_requirements(skill_meta: dict[str, Any]) -> SkillRequirements:
-    requires: dict[str, Any] = skill_meta.get(FM.META__REQUIRES, {}) or {}
+    raw_requires = skill_meta.get(FM.META__REQUIRES, {})
+    if raw_requires is None:
+        raw_requires = {}
+    if not isinstance(raw_requires, dict):
+        raise SkillParseError("metadata.prismclaw.requires 必须是映射")
+    requires: dict[str, Any] = raw_requires
+    raw_python = requires.get(FM.R__PYTHON, [])
+    if raw_python is None:
+        raw_python = []
+    if not isinstance(raw_python, list):
+        raise SkillParseError("metadata.prismclaw.requires.python 必须是数组")
+    python: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in raw_python:
+        if isinstance(item, str):
+            package = item.strip()
+            import_name = package.replace("-", "_")
+        elif isinstance(item, dict):
+            unknown = set(item) - {"package", "import", "import_name"}
+            if unknown:
+                fields = ", ".join(sorted(map(str, unknown)))
+                raise SkillParseError(f"Python 依赖含未知字段：{fields}")
+            raw_package = item.get("package")
+            raw_import = item.get("import", item.get("import_name"))
+            if not isinstance(raw_package, str) or not isinstance(raw_import, str):
+                raise SkillParseError("Python 依赖的 package/import 必须是字符串")
+            package = raw_package.strip()
+            import_name = raw_import.strip()
+        else:
+            raise SkillParseError("Python 依赖必须是包名字符串或 {package, import} 对象")
+        if not package or not import_name:
+            raise SkillParseError("Python 依赖必须同时提供 package 与 import")
+        key = (package, import_name)
+        if key in seen:
+            raise SkillParseError(f"Python 依赖重复：{package} → {import_name}")
+        seen.add(key)
+        python.append({"package": package, "import_name": import_name})
     return SkillRequirements(
         bins=requires.get(FM.R__BINS, []),
         any_bins=requires.get(FM.R__ANY_BINS, []),
         env=requires.get(FM.R__ENV, []),
         os=skill_meta.get(FM.META__OS, []),
+        python=python,
     )
 
 
@@ -337,7 +374,7 @@ def parse_skill_frontmatter(
 # 污染。
 
 _MANIFEST_CACHE_MAX = 512
-_manifest_cache: dict[tuple[str, int, int, bool], SkillManifest] = {}
+_manifest_cache: dict[tuple[str, int, int, bool, str | None], SkillManifest] = {}
 
 
 def _parse_manifest(
@@ -349,11 +386,12 @@ def _parse_manifest(
     try:
         resolved = Path(path).resolve()
         stat = resolved.stat()
-        cache_key: tuple[str, int, int, bool] | None = (
+        cache_key: tuple[str, int, int, bool, str | None] | None = (
             str(resolved),
             stat.st_mtime_ns,
             stat.st_size,
             load_body,
+            fallback_name,
         )
     except OSError:
         cache_key = None

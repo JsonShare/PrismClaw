@@ -29,7 +29,7 @@ delivery_contract: contract-review
 
 > **类型红线**：`findings` 是**对象数组**，直接作为工具参数传入；**不要先 `json.dumps` / `JSON.stringify` 成字符串**，也不要把每条 finding 包成字符串。正文里的双引号必须正常转义。若工具提示 JSON 语法错误，重新生成完整参数，不要只反复修改 `original_text`。
 
-每条 finding 必填：
+每条 finding 的公共必填字段只有：`id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`。其余字段按 action 填写；**不适用的字段直接省略，不必传空字符串占位**。
 
 | 字段 | 说明 |
 |---|---|
@@ -39,21 +39,22 @@ delivery_contract: contract-review
 | `anchor.quote` | 原文片段，**定位的唯一真源**，须能唯一命中 |
 | `issue` / `basis` | 问题与依据 |
 | `action` | `replace` / `delete` / `insert` / `comment` |
-| `original_text` / `recommended_text` / `comment` | 按 action 语义填写，见下表 |
-| `verified` / `verification_note` | 未核验时必须写明待核实点 |
+| `verified` | 是否已核验；为 `false` 时必须同时提供非空 `verification_note`，为 `true` 时可省略该字段 |
 
 编辑字段契约：
 
 | action | `original_text` | `recommended_text` | `comment` |
 |---|---|---|---|
-| `replace` | 可省略或留空，默认等于整个 `anchor.quote`；只替换局部时必须提供 quote 的精确子串 | 必填非空 | 可留空 |
-| `insert` | 必填非空（**前插锚点**，必须是 quote 内唯一可映射的精确子串） | 必填非空（插入内容，固定放在 original_text **之前**，不支持 after） | 可留空 |
-| `delete` | 可省略或留空，默认等于整个 `anchor.quote`；只删除局部时提供精确子串 | **必须留空** | 可留空 |
-| `comment` | **必须留空** | **必须留空** | 必填非空 |
+| `replace` | 可省略或留空，默认等于整个 `anchor.quote`；只替换局部时必须提供 quote 的精确子串 | **必填非空** | 可省略 |
+| `insert` | **必填非空**（前插锚点，必须是 quote 内唯一可映射的精确子串） | **必填非空**（插入内容，固定放在 original_text **之前**，不支持 after） | 可省略 |
+| `delete` | 可省略或留空，默认等于整个 `anchor.quote`；只删除局部时提供精确子串 | **省略；若显式传入则必须为空字符串** | 可省略 |
+| `comment` | **省略；若显式传入则必须为空字符串** | **省略；若显式传入则必须为空字符串** | **必填非空** |
+
+动作选择必须反映真实意图：要提供新文本用 `replace`，只删除原文用 `delete`，只披露风险而不修改正文用 `comment`。空 `replace` 不会被自动改成 `delete`；不要用重复原文、“无”或占位符绕过校验。
 
 字段缺失、类型错误、insert 没有定位锚点等会在提交前拒绝；单条 `anchor.quote` 未命中、多处命中或 `original_text` 不属于 quote，只跳过该条并在意见书披露，不拖累其他合法意见。
 
-四条硬规则：
+审查硬规则：
 
 1. 来源标注统一为 `[序号] 来源名称:条款号 | 原文片段`。
 2. `anchor.quote` 必须是输入内容中的原文片段且只命中一处；多处命中、未命中或原件无可提取文本层时，工具会判为跳过并在意见书披露，不猜测位置。

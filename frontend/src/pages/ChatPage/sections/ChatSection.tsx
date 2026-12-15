@@ -31,8 +31,8 @@ interface ChatSectionProps {
   // 会话级状态/动作不再逐层透传：ChatArea 自行订阅 store，交互统一走 controller。
   controller: ConversationController
   prefillInput: ComposerPrefill | null
-  /** 预填被 ChatArea 应用后回调，供上层清空本地副本，避免重挂载二次填充 */
-  onPrefillConsumed?: () => void
+  /** 预填被 ChatArea 消费后回调；nonce 防止旧异步任务清掉新预填。 */
+  onPrefillConsumed?: (nonce?: number) => void
   onOpenFilePreview: (path: string) => void
   showLandingHome: boolean
   /** 由 ChatPage 持有：右栏段落引用要把 doc chip 插进输入框（§16.4 落点 5） */

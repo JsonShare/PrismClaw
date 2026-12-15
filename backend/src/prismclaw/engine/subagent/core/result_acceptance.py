@@ -65,6 +65,7 @@ def apply_runtime_handoff_identity(
     )
     fill("task_id", task_id, authoritative=authoritative_sender)
     fill("agent_name", agent_name, authoritative=authoritative_sender)
+    fill("agent_id", agent_name, authoritative=authoritative_sender)
     fill("from_agent", agent_name, authoritative=authoritative_sender)
     # to_agent 可能是成员建议的下一阶段接收方，不能无条件覆盖为 lead。
     fill("to_agent", parent_agent)

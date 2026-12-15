@@ -21,11 +21,14 @@ category: 文档处理
 | `$PRISMCLAW_SKILL_CACHE` | Skill project cache (workspace-scoped, under `.work/`) |
 
 **Skill project directories must be accessed through `bash` only.**
-`PRISMCLAW_SKILL_CACHE` points to `$PRISMCLAW_WORKSPACE/.work/cache/projects/<skill>/`.
+`PRISMCLAW_SKILL_CACHE` is the current skill's project parent directory
+(`$PRISMCLAW_WORKSPACE/.work/cache/projects/<active-skill>/`, e.g. `.../projects/pdf/`
+when the active skill is `pdf`). Do **not** append the skill name again. Each task
+gets one `<project_id>` subdirectory directly under `$PRISMCLAW_SKILL_CACHE`.
 It is a **system cache area**, not a user project path: the file tool's `write`/`read`
 reject it — writes require an `outbox/` or `project/` virtual prefix,
 `project/.work/` is explicitly forbidden, and any write into a `.work/` subtree is
-blocked. Create and edit everything under the project directory
+blocked. Create and edit everything under that `<project_id>` directory
 (`content.json`, `tokens.json`, `source_document.md`, ...) with `bash`, using the
 runtime-injected env var. Never pass a project-directory absolute path to the file
 tool. Every `bash` call is a fresh shell, so spell the path out again in each

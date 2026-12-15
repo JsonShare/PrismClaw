@@ -483,7 +483,9 @@ async def test_commercial_schema_accepts_real_submission_without_unknown_retry_c
     assert result.is_error is False, result.content[0].text
     accepted = context.handoff_submission_state["accepted"]
     assert accepted["handoff"]["from_agent"] == "procedure-counsel"
+    assert accepted["handoff"]["agent_id"] == "procedure-counsel"
     assert "from_agent" in accepted["runtime_fills"]
+    assert "agent_id" in accepted["runtime_fills"]
     assert accepted["handoff"]["task_id"] == "pt:member-1"
     assert accepted["handoff"]["execution"]["member_status"] == "completed"
     assert "retry_count" not in accepted["handoff"]["execution"]

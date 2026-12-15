@@ -321,7 +321,7 @@ def test_one_bad_anchor_does_not_block_other_findings(tmp_path):
 
 @pytest.mark.parametrize("mutate,message", [
     (lambda f: f.pop("id"), "缺少字段"),
-    (lambda f: f.pop("verification_note"), "缺少字段"),
+    (lambda f: (f.pop("verification_note"), f.update(verified=False)), "verification_note"),
     (lambda f: f.update(severity="critical"), "severity"),
     (lambda f: f.update(action="format"), "action"),
     (lambda f: f.update(action="insert", original_text=""), "original_text"),
@@ -684,6 +684,59 @@ def test_real_docx_insert_before_has_no_deletion():
     assert _revision_texts(xml, "ins") == ["approximately "]
     assert _accepted_text(xml)[0] == text.replace("30 days", "approximately 30 days")
     assert _rejected_text(xml)[0] == text
+
+
+@pytest.mark.parametrize(
+    ("action", "recommended_text", "accepted", "deleted"),
+    [
+        ("replace", "14 days", TEXT.replace("30 days", "14 days"), ["30 days"]),
+        ("delete", "", "Buyer shall pay within  after invoice.", ["30 days"]),
+        ("insert", "approximately ", "Buyer shall pay within approximately 30 days after invoice.", []),
+    ],
+)
+def test_minimal_compiled_findings_drive_real_docx_revisions(
+    action, recommended_text, accepted, deleted
+):
+    """模型可省略的字段经编译后，必须仍驱动正确的真实 OOXML 修订。"""
+    raw = finding(action=action, recommended_text=recommended_text)
+    for optional in ("comment", "verification_note"):
+        raw.pop(optional)
+    if action == "delete":
+        raw.pop("recommended_text")
+    envelope = delivery.validate_findings(payload([raw]))
+    compiled = envelope["findings"][0]
+
+    source = docx_bytes([TEXT])
+    items = resolved_docx_items(TEXT, [compiled])
+    assert items[0]["status"] == "located"
+    artifact = delivery.build_docx_deliverable(
+        source, delivery.build_docx_operations(items), "Reviewer"
+    )
+    assert artifact is not None
+    with zipfile.ZipFile(io.BytesIO(artifact)) as archive:
+        xml = archive.read("word/document.xml")
+    assert _accepted_text(xml)[0] == accepted
+    assert _rejected_text(xml)[0] == TEXT
+    assert sorted(_revision_texts(xml, "del")) == deleted
+
+
+def test_comment_only_minimal_finding_stays_out_of_edit_operations():
+    raw = finding(
+        action="comment",
+        comment="建议明确付款节点",
+        original_text="",
+        recommended_text="",
+    )
+    raw.pop("verification_note")
+    envelope = delivery.validate_findings(payload([raw]))
+    items = resolved_docx_items(TEXT, envelope["findings"])
+    assert items[0]["status"] == "located"
+    assert delivery.build_docx_operations(items) == []
+    report = {
+        "status": "located",
+        "finding": envelope["findings"][0],
+    }
+    assert delivery._suggestion_text(envelope["findings"][0]) == "建议明确付款节点"
 
 
 def test_real_docx_accept_and_reject_preserve_unmodified_text():

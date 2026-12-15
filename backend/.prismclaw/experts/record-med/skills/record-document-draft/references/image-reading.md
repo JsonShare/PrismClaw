@@ -5,7 +5,7 @@
 字密、字小或局部不清时，围绕完整短句及上下文选择像素框，调用本包已测试的阅读辅助入口：
 
 ```text
-<同一已确认Python> ${SKILL_DIR}/scripts/inspect_region.py --input <本次附件> --box <左,上,右,下> --scale 2 --out-root <本次工作区/reading-aids>
+<同一已确认Python> $SKILL_DIR/scripts/inspect_region.py --input <本次附件> --box <左,上,右,下> --scale 2 --out-root <本次工作区/reading-aids>
 ```
 
 坐标为原图存储像素，右/下边界不包含在框内，必须在原图范围内；不自动按EXIF旋转。输入上限25MiB及4000万像素，放大倍数1–4，输出上限1600万像素。需要时先用已确认解释器的Pillow读取本次文件尺寸及EXIF方向，不猜坐标。返回唯一目录中的region.png与region.json；用当前实际可用的图片读取工具查看region.png，再与全图核对眼别、列和行归属。WEBP解码不可用或来源损坏时明确保留读取缺口，不安装工具或改用其他患者来源。
@@ -21,7 +21,7 @@
 截图中的检查名称、所见与治疗动作容易被相邻词或遮挡混淆。macOS且现有环境已提供Swift时，使用本包只读本地OCR作独立候选核对，不安装工具、不外发图像：
 
 ```text
-swift ${SKILL_DIR}/scripts/ocr_image.swift <本次选定图片或上述局部阅读图> > <当前工作区>/ocr-candidates.json
+swift $SKILL_DIR/scripts/ocr_image.swift <本次选定图片或上述局部阅读图> > <当前工作区>/ocr-candidates.json
 ```
 
 返回原图指纹、坐标及至多3个文字候选，关闭语言纠错。坐标为按EXIF方向解释后的左上角归一化坐标，与不旋转的裁切坐标不同；EXIF不是1时不可直接套用。脚本只接受JPEG/PNG，限制35MB和4000万像素。没有Swift或识别失败就保留图面可读部分与缺口，不安装、不用其他患者资料替代。

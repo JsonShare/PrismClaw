@@ -42,7 +42,8 @@ import type { Settlement } from '../../components/file/docEditor/PrismDocPanel'
 
 export interface ConversationController {
   wsState: WSState
-  sendMessage: (text: string, attachments?: AttachmentBlock[]) => Promise<void>
+  /** 返回 true 表示消息已派发或进入持久 outbox；false 表示本轮未发送。 */
+  sendMessage: (text: string, attachments?: AttachmentBlock[]) => Promise<boolean>
   retryMessage: (errorMessageId: string) => Promise<void>
   submitConfirmation: (decision: ConfirmationDecision) => Promise<void>
   clarifySubmit: (approvalId: string, toolCallId: string, answer: string) => void
@@ -139,10 +140,10 @@ export function useConversationController({
       text: string,
       attachments: AttachmentBlock[],
       options: { extra?: Record<string, unknown>; selectedSkillIds?: string[] } = {},
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       // V2 §6：先结算，再落本地气泡；失败时不留空气泡、不开流、不发帧。
       const assertion = await settleForSend()
-      if (assertion === null) return
+      if (assertion === null) return false
       const userContent: string | ContentBlock[] =
         attachments.length > 0
           ? [...attachments, ...(text.length > 0 ? [{ type: 'text' as const, text }] : [])]
@@ -164,6 +165,7 @@ export function useConversationController({
         ...assertion,
         client_message_id: msgId,
       })
+      return true
     },
     [settleForSend, wsSendChat],
   )
@@ -216,7 +218,7 @@ export function useConversationController({
         } else {
           toast('连接未就绪，消息未发送。请等待连接恢复后重试。', 'error')
         }
-        return
+        return false
       }
       const sourceKey = initialConvId ?? DRAFT_SESSION_KEY
       const sourceExpertState =
@@ -315,11 +317,11 @@ export function useConversationController({
         })
         useChatStore.getState().setQueued(convId, true, pos)
         consumeSkillSnapshot(sourceKey, selectedSkillIds)
-        return
+        return true
       }
 
       consumeSkillSnapshot(sourceKey, selectedSkillIds)
-      await dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments, { selectedSkillIds })
+      return dispatchUserMessage(convId, `usr_${Date.now()}`, text, attachments, { selectedSkillIds })
     },
     [backendWorkspaceId, dispatchUserMessage, toast, token, wsState],
   )

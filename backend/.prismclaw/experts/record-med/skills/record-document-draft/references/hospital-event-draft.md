@@ -11,7 +11,7 @@
 这是字段示意，必须替换为本轮原文实际片段。需要同时保留入院背景时，可另加section=admission。仅改住院经历时不必新增入院段。不要把任务指令选作事实，不新增未给科室、目的、病理或操作名称。
 
 ```text
-<已确认Python> ${SKILL_DIR}/scripts/render_source_draft.py --source <当前工作区>/source.txt --facts <当前工作区>/facts.json --stdout
+<已确认Python> $SKILL_DIR/scripts/render_source_draft.py --source <当前工作区>/source.txt --facts <当前工作区>/facts.json --stdout
 ```
 
 入口检查每条事实确为所选原文片段，拒绝把明确住院后事件放进入院情况；输出固定栏目建议及原文成稿。它不证明源文真实、附件识读正确或隐含时序已确认。最终采用同次输出的栏目与正文，不另写第二套临床事实。附件中的可读补充记录须进入同次可审阅交付并说明真实定位；不把未确认的检查名或示例术式放入草稿括号。

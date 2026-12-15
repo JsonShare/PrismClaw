@@ -56,9 +56,9 @@
 器官锚点：31 个器官的坐标、别名与默认标签方位都维护在 `assets/organ-anchors.json`（坐标已按现有男女两张图逐点复核：脑、小脑、甲状腺、乳腺、结肠、子宫、胆囊等位置在复核中修正过）。**不要手算百分比**，用脚本：
 
 ```bash
-python3 "${SKILL_DIR}/scripts/place_pins.py" --list                    # 查 key 与坐标
-python3 "${SKILL_DIR}/scripts/place_pins.py" --list --sex female
-python3 "${SKILL_DIR}/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html" --sex female \
+python3 "$SKILL_DIR/scripts/place_pins.py" --list                    # 查 key 与坐标
+python3 "$SKILL_DIR/scripts/place_pins.py" --list --sex female
+python3 "$SKILL_DIR/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html" --sex female \
     --pin 胃:胃窦腺癌 --pin 肝右叶:"肝右叶转移<br>42×31 mm"
 ```
 

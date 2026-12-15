@@ -23,11 +23,12 @@ from prismclaw.engine.toolkit.file.workspace import (
     attachment_tool_path,
     hash_file_sha256,
 )
-from prismclaw.engine.toolkit.office.review_delivery import (
-    DeliveryRequest,
+from prismclaw.engine.toolkit.office.findings_contract import (
     FindingsValidationError,
-    deliver,
+    compile_findings,
+    finding_json_schema,
 )
+from prismclaw.engine.toolkit.office.review_delivery import DeliveryRequest, deliver
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,
@@ -119,6 +120,58 @@ def _workspace_relative_path(source: Path, workspace: Path) -> str | None:
         return None
 
 
+def _findings_validation_result(
+    call_id: str,
+    exc: FindingsValidationError,
+    *,
+    session_id: str = "",
+) -> ToolResult:
+    """返回完整修正清单；日志/metadata 只含聚合标签，不记录合同正文。"""
+    counts: dict[str, int] = {}
+    dimensions: dict[tuple[str, str, str], int] = {}
+    for issue in exc.issues:
+        counts[issue.code] = counts.get(issue.code, 0) + 1
+        key = (issue.code, issue.action or "-", issue.field or "-")
+        dimensions[key] = dimensions.get(key, 0) + 1
+
+    from prismclaw.engine.foundation.metrics import emit
+
+    emit(
+        "contract_review.findings.validation_failed",
+        1.0,
+        labels={"error_code": "findings_validation_failed"},
+    )
+    for code, count in counts.items():
+        emit(
+            "contract_review.findings.issue_total",
+            float(count),
+            labels={"code": code},
+        )
+    logger.info(
+        "contract_review_findings_validation session_id=%s call_id=%s "
+        "issue_count=%s code_counts=%s dimensions=%s",
+        session_id,
+        call_id,
+        len(exc.issues),
+        counts,
+        [
+            {"code": code, "action": action, "field": field, "count": count}
+            for (code, action, field), count in sorted(dimensions.items())
+        ],
+    )
+    return error_result(
+        call_id,
+        f"submit_review_findings：findings 校验未通过（尚未生成交付物）。\n{exc}\n"
+        "请按上面的完整问题清单一次性修正整批 findings 后重新提交；"
+        "不要改用其它方式生成文件。",
+        metadata={
+            "error_code": "findings_validation_failed",
+            "issue_count": len(exc.issues),
+            "issue_codes": counts,
+        },
+    )
+
+
 def _cleanup_failed_job(job_dir: Path, outbox_dir: Path) -> None:
     """失败的 job 不留半成品：只清理本工具刚写的文件与空目录。
 
@@ -151,79 +204,20 @@ class SubmitReviewFindingsTool:
             },
             "findings": {
                 "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "id": {
-                            "type": "string",
-                            "description": "本轮唯一的 finding 编号，例如 f001；不得使用 __ 前缀。",
-                        },
-                        "severity": {"type": "string", "enum": ["high", "medium", "low"]},
-                        "clause": {"type": "string", "description": "条款编号或位置说明。"},
-                        "anchor": {
-                            "type": "object",
-                            "properties": {
-                                "quote": {
-                                    "type": "string",
-                                    "description": "原件中逐字存在、用于唯一定位的原文片段。",
-                                }
-                            },
-                            "required": ["quote"],
-                        },
-                        "issue": {"type": "string", "description": "风险或问题说明。"},
-                        "basis": {"type": "string", "description": "依据及待核验限制。"},
-                        "action": {
-                            "type": "string",
-                            "enum": ["replace", "delete", "insert", "comment"],
-                        },
-                        "original_text": {
-                            "type": "string",
-                            "description": (
-                                "要编辑的原文子串。replace/delete 可省略并默认等于 anchor.quote；"
-                                "insert 必填；comment 必须为空字符串。"
-                            ),
-                        },
-                        "recommended_text": {
-                            "type": "string",
-                            "description": (
-                                "替换或插入的新文本。replace/insert 必填；"
-                                "delete/comment 必须为空字符串。"
-                            ),
-                        },
-                        "comment": {
-                            "type": "string",
-                            "description": "批注或修改理由；action=comment 时必填。",
-                        },
-                        "verified": {"type": "boolean"},
-                        "verification_note": {
-                            "type": "string",
-                            "description": "未核验时必须说明待核验事项；已核验时可留空。",
-                        },
-                    },
-                    "required": [
-                        "id",
-                        "severity",
-                        "clause",
-                        "anchor",
-                        "issue",
-                        "basis",
-                        "action",
-                        "recommended_text",
-                        "comment",
-                        "verified",
-                        "verification_note",
-                    ],
-                },
+                "items": finding_json_schema(),
                 "description": (
-                    "审查结论数组；这里直接传 JSON 数组，不要先 json.dumps 成字符串，"
-                    "也不要把每条 finding 再包成字符串。action 语义："
-                    "replace=用 recommended_text 替换 original_text；"
-                    "delete=删除 original_text，recommended_text 必须为空；"
-                    "insert=在 original_text 之前插入 recommended_text，两者均必填，不支持 after；"
-                    "comment=只写 comment，original_text 和 recommended_text 都必须为空，"
-                    "想替换原文时不要使用 comment。"
+                    "审查结论数组；直接传 JSON 数组，不要先 json.dumps 成字符串。"
+                    "公共必填只有 id/severity/clause/anchor/issue/basis/action/verified；"
+                    "其他字段按 action 填写，不适用的字段省略即可，不必传空字符串。"
+                    "replace=用非空 recommended_text 替换 original_text；"
+                    "delete=删除 original_text，省略 recommended_text；"
+                    "insert=在 original_text 之前插入非空 recommended_text，"
+                    "两者必填，不支持 after；"
+                    "comment=只写非空 comment，"
+                    "original_text 和 recommended_text 都必须为空（可省略）。"
+                    "verified=false 时必须提供非空 verification_note。"
                     "replace/delete 的 original_text 可省略并默认等于 anchor.quote。"
-                    "校验失败会一次列出本批全部问题，请按返回清单一次性修正。"
+                    "校验失败会一次列出本批全部问题与修正方向。"
                 ),
             },
             "review": {
@@ -298,6 +292,14 @@ class SubmitReviewFindingsTool:
             return error_result(
                 call_id, "submit_review_findings：review.reviewer 最多 30 个字符。"
             )
+        # 先完成纯契约编译，再解析附件和创建任何 job 目录。
+        try:
+            canonical_findings = compile_findings(findings)
+        except FindingsValidationError as exc:
+            return _findings_validation_result(
+                call_id, exc, session_id=context.session_id
+            )
+
         if not context.session_id or not context.workspace_path:
             return error_result(
                 call_id, "submit_review_findings：缺少会话上下文，无法确定交付目录。"
@@ -335,8 +337,8 @@ class SubmitReviewFindingsTool:
             "schema_version": "2",
             "source": source_identity,
             "review": review,
-            "findings": findings,
-            "summary": {"total": len(findings)},
+            "findings": canonical_findings,
+            "summary": {"total": len(canonical_findings)},
         }
 
         try:
@@ -355,11 +357,8 @@ class SubmitReviewFindingsTool:
             )
         except FindingsValidationError as exc:
             _cleanup_failed_job(job_dir, outbox_dir)
-            return error_result(
-                call_id,
-                f"submit_review_findings：findings 校验未通过（尚未生成交付物）。\n{exc}\n"
-                "请按上面的完整问题清单一次性修正整批 findings 后重新提交；"
-                "不要改用其它方式生成文件。",
+            return _findings_validation_result(
+                call_id, exc, session_id=context.session_id
             )
         except Exception as exc:
             _cleanup_failed_job(job_dir, outbox_dir)
@@ -380,7 +379,7 @@ class SubmitReviewFindingsTool:
         ]
         # findings 已经过 deliver 的契约校验，id / severity / clause 必然存在；
         # 这里用索引而不是 .get 兜底，缺字段时宁可报错也不要静默输出空单元格。
-        for item in findings:
+        for item in canonical_findings:
             state = "已落痕" if status_by_id[item["id"]] == "located" else "未落痕（见意见书）"
             clause = item["clause"].replace("|", "｜")
             lines.append(f"| {item['id']} | {item['severity']} | {clause} | {state} |")
@@ -405,6 +404,20 @@ class SubmitReviewFindingsTool:
             path.relative_to(context.workspace_path).as_posix()
             for path in sorted(outbox_dir.iterdir())
             if path.is_file()
+        )
+        from prismclaw.engine.foundation.metrics import emit
+
+        emit("contract_review.findings.submit_succeeded", 1.0)
+        logger.info(
+            "contract_review_findings_succeeded session_id=%s call_id=%s audit_id=%s "
+            "total=%s applied_inline=%s applied_comment=%s skipped=%s",
+            context.session_id,
+            call_id,
+            audit_id,
+            report["total"],
+            report["applied_inline"],
+            report["applied_comment"],
+            report["skipped"],
         )
         return text_result(
             call_id,

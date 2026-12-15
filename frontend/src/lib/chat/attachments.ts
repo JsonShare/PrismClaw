@@ -7,6 +7,71 @@
  * - derive plain-text or display-friendly attachment summaries
  */
 import type { AttachmentBlock, ContentBlock, FileBlock, ImageBlock } from '../../types'
+import {
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES_PER_MESSAGE,
+  isSupportedImageType,
+} from '../file/image'
+
+/** 与聊天输入区共用的单条消息附件上限。 */
+export const MAX_FILES_PER_MESSAGE = 10
+
+export interface AttachmentLike {
+  name?: string
+  type: string
+  size: number
+  lastModified?: number
+}
+
+export function fileAttachmentId(file: File): string {
+  return `${file.name || ''}:${file.size || 0}:${file.lastModified || 0}`
+}
+
+/** 交接文件中既不在原有待发区、也没被本轮 addFiles 接收的项。 */
+export function missingAttachmentIds(
+  files: readonly File[],
+  existingIds: ReadonlySet<string>,
+  addedIds: ReadonlySet<string>,
+): string[] {
+  return [...new Set(files.map(fileAttachmentId))]
+    .filter((id) => !existingIds.has(id) && !addedIds.has(id))
+}
+
+function distinctAttachments(files: readonly AttachmentLike[]): AttachmentLike[] {
+  const seen = new Set<string>()
+  const result: AttachmentLike[] = []
+  files.forEach((file, index) => {
+    // 没有文件名的纯结构测试对象不做跨项合并；真实 File 始终有 name。
+    const id = file.name
+      ? `${file.name}:${file.size || 0}:${file.lastModified || 0}`
+      : `anonymous:${index}`
+    if (seen.has(id)) return
+    seen.add(id)
+    result.push(file)
+  })
+  return result
+}
+
+/**
+ * 只有会进入 base64 内联视觉通道的图片才受 4 张限制。
+ * 超过 5MB 或非视觉支持的图片会降级为普通工作区文件，不计入内联图片数。
+ */
+export function isInlineImageAttachment(file: AttachmentLike): boolean {
+  return isSupportedImageType(file.type) && file.size <= MAX_IMAGE_BYTES
+}
+
+/** 域交接与核心聊天区共用的前置校验；返回 null 表示数量上可接收。 */
+export function attachmentBlockReason(files: readonly AttachmentLike[]): string | null {
+  const distinct = distinctAttachments(files)
+  if (distinct.length > MAX_FILES_PER_MESSAGE) {
+    return `每条消息最多 ${MAX_FILES_PER_MESSAGE} 个文件，请减少附件后再发送。`
+  }
+  const images = distinct.filter(isInlineImageAttachment).length
+  if (images > MAX_IMAGES_PER_MESSAGE) {
+    return `每条消息最多 ${MAX_IMAGES_PER_MESSAGE} 张不超过 5MB 的 PNG/JPEG/GIF/WebP 内联图片；其他图片按普通附件处理。`
+  }
+  return null
+}
 
 export interface UploadedWorkspaceFile {
   original_name: string

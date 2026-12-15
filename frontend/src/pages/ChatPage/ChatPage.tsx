@@ -30,8 +30,10 @@ import { SessionSearchModal } from '../../components/modals/SessionSearchModal'
 import { NotificationCenterModal } from '../../components/modals/NotificationCenterModal'
 import { useNotifications } from '../../hooks/useNotifications'
 import { DOMAIN_NAV_MAP } from '../../domains/_lazy_map.generated'
+import { getDomainActive, getDomainIntent } from '../../domains/nav-bus'
 import {
   consumeHandoff,
+  isHandoffContextCurrent,
   subscribeHandoff,
   validateHandoffExpert,
   validateHandoffSkillIds,
@@ -226,8 +228,17 @@ export default function ChatPage() {
   applyHandoffRef.current = (req) => {
     cancelActiveHandoffRef.current?.()
     const generation = ++handoffGenerationRef.current
-    const initialConvId = useSessionStore.getState().activeConvId
-    const initialWorkspaceId = useUiStore.getState().activeWorkspaceId
+    const initialUi = useUiStore.getState()
+    const initialDomainActive = getDomainActive()
+    const initialDomainIntent = getDomainIntent()
+    const initialContext = {
+      activeSection: initialUi.activeSection,
+      activeWorkspaceId: initialUi.activeWorkspaceId,
+      activeConvId: useSessionStore.getState().activeConvId,
+      domainKey: initialDomainActive.domainKey,
+      domainPage: initialDomainActive.page,
+      domainNavNonce: initialDomainIntent.nonce,
+    }
     const targetWorkspace = req.workspaceId?.trim() || backendWorkspaceId
     let settled = false
 
@@ -245,18 +256,20 @@ export default function ChatPage() {
       settle({ status: 'cancelled', reason: 'superseded' })
     }
 
-    useUiStore.getState().setActiveSection('chat')
-
-    // 异步等待期间不切工作区：目标工作区只写进建会话请求，提交点再原子切换。
-    // 用户切工作区、切会话或离开聊天区都会让本次交接失效。
+    // 技能校验和建会话期间留在来源页：失败时正文、附件 File 与表单都还在。
+    // 只有全部校验通过、准备写入 prefill 时才切到 chat。
     const isCurrent = () => {
       if (settled || generation !== handoffGenerationRef.current) return false
       const ui = useUiStore.getState()
-      const session = useSessionStore.getState()
-      const current =
-        ui.activeSection === 'chat' &&
-        ui.activeWorkspaceId === initialWorkspaceId &&
-        session.activeConvId === initialConvId
+      const activeDomain = getDomainActive()
+      const current = isHandoffContextCurrent(initialContext, {
+        activeSection: ui.activeSection,
+        activeWorkspaceId: ui.activeWorkspaceId,
+        activeConvId: useSessionStore.getState().activeConvId,
+        domainKey: activeDomain.domainKey,
+        domainPage: activeDomain.page,
+        domainNavNonce: getDomainIntent().nonce,
+      })
       if (!current) settle({ status: 'cancelled', reason: 'context-changed' })
       return current
     }
@@ -320,7 +333,7 @@ export default function ChatPage() {
       } catch {
         const current = isCurrent()
         settle({ status: 'failed', reason: 'session-create-failed' })
-        if (current) toast('会话创建失败，未开始审查。请检查网络后重试。', 'error')
+        if (current) toast('会话创建失败，任务未提交。请检查网络后重试。', 'error')
         return
       }
 
@@ -362,6 +375,7 @@ export default function ChatPage() {
       }
 
       const ui = useUiStore.getState()
+      ui.setActiveSection('chat')
       ui.ensureWorkspace(targetWorkspace)
       ui.setActiveWorkspaceId(targetWorkspace)
       useSessionStore.getState().setExpertState(convId, {
@@ -817,8 +831,11 @@ export default function ChatPage() {
    * 不清的话，`ChatSection` 以 `key={activeConvId ?? 'landing'}` 重挂载时
    * 会把同一段文本再填一次输入框（实测：切走再切回、发完首条消息都会触发）。
    */
-  const handlePrefillConsumed = useCallback(() => {
-    setPendingComposerPrefill(null)
+  const handlePrefillConsumed = useCallback((nonce?: number) => {
+    const current = useUiStore.getState().pendingComposerPrefill
+    if (nonce === undefined || current?.nonce === nonce) {
+      setPendingComposerPrefill(null)
+    }
   }, [setPendingComposerPrefill])
 
   const handleSelectSession = useCallback(

@@ -66,9 +66,17 @@
 - docx 审查**不修改**原文件，而是生成带 tracked-changes 的审查产物
 - 策略按格式分派：text/code → `TextChange`，xlsx/pptx → `SpreadsheetChange`，docx → `DocxChange`
 
-## 提交定位与交付契约（`toolkit/office/review_delivery.py`）
+## 提交定位与交付契约（`findings_contract.py` + `toolkit/office/review_delivery.py`）
 
-`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。定位状态按全文唯一命中决定：
+`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。模型输入与归档结构分离：公共必填只有 `id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`；`replace`/`insert` 必须提供非空 `recommended_text`，`insert` 还必须提供 `original_text`，`comment` 必须提供非空 `comment`，`delete`/`comment` 不适用的编辑字段可省略。`verified:false` 必须提供 `verification_note`。
+
+`findings_contract.py` 是字段集合、action 规则、工具 JSON Schema、聚合校验问题和 canonical 编译的唯一来源。编译器为省略字段补齐空字符串，并为 `replace`/`delete` 派生默认 `original_text`，但不修改模型输入；归档 v2 findings 仍是完整字段，供下游定位、渲染和审计消费。空 `replace` 不会被自动猜测成 `delete` 或 `comment`。非法 findings 在创建 audit/outbox job 目录前拒绝，错误带稳定 code、字段路径与修复方向；成功路径的索引表和归档共用 canonical findings。
+
+交付验收由 completion criteria 读取本轮真实产物与证据，`contract-review` 要求本轮增量存在 `outbox/*/*_审查意见书.md`；技能激活可动态追加契约，`delivery_contracts` 随 completion checkpoint 恢复。web 层产物扫描/兜底不再是唯一门禁。
+
+legal-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述合同 DTO，不做自动字段或等级映射。包清单的 `memberDisabledTools` 可收窄成员工具面；legal-team 据此禁用成员的 `submit_review_findings`，但 Lead 与单专家不受影响。Lead 的 root 汇编报告不等同合同审阅修订版、PDF 批注版或合同审查意见书；团队统一 Word/PDF 需要独立的合并、多来源与 root 提交设计。
+
+定位状态按全文唯一命中决定：
 
 - DOCX 统计可定位正文段落与表格单元格段落的全部重叠命中；页眉页脚/文本框等返回 `unsupported_story`，跨段 quote 返回 `unsupported_cross_paragraph`。
 - PDF 与文本复用 `TextMap` 的 NFKC/空白/字素映射，按全部可提取文本页统计重叠命中。PDF 命中区间经归一化 source span 映射到阅读路径的 raw 字符索引，回读校验一致后生成 QuadPoints。PDF 定位以 raw line 为边界：行内异常间隙、未获内容流证明的不同文本对象或文本矩阵原点形成独立 run。只有同一 `BT` 内相邻 `Tj/TJ`、中间仅有 `Tf/TL`，且当前 `TJ` 数组无非零位移、显示操作与 PDFium 文本对象的数量、顺序和 Unicode 文本逐一核对一致时，才作为字体续接允许跨越对象/矩阵变化；`Tm/Td/TD/T*`、`TJ` 非零调整、换行显示操作、XObject 调用或任何映射/解析不确定都会中断，可选内容流解析失败只关闭该白名单，不影响普通文本搜索。其余同一 raw line 的多个 run 不自动拼接。跨行只连接相邻 raw line 中唯一、左基线对齐且行距合理的 run，并要求连续步方向一致，路径内保留 PDFium 原始字符索引。长行侵入另一栏横坐标、窄沟双栏、交错 y 坐标或中间夹行均不能借“水平交集”或全局 y 排序拼接；无法证明连续时返回 `not_found`/`geometry_unavailable`，不写猜测高亮。该保守模型不支持任意多栏、未经字体续接证明的同行独立片段整句、逐字形独立绘制对象、首行/悬挂缩进的跨行引用、跳过中间行、Form XObject、竖排或任意内容矩阵变换；这些情况可能未定位，需真实样本评估，不能宣称所有 PDF 阅读顺序均已恢复。每条视觉行优先由字符文本矩阵 `atan2(b,a)` 确定基线，矩阵不可用时才使用首末字符原点；字符框投影到基线/法向后生成有向四边形，避免倾斜文本被轴对齐外接框过度覆盖，也不靠字形中心猜测短词方向。映射失败为 `geometry_unavailable`，扫描/图像-only PDF 为 `no_text_layer`。

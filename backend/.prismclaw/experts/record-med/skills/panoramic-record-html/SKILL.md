@@ -15,16 +15,21 @@ metadata:
   prismclaw:
     requires:
       bins: ["python3"]
+      python:
+        - package: "beautifulsoup4"
+          import: "bs4"
 ---
 
 # 全景病历生成 HTML
 
 一份病例资料进，一个单文件 HTML 出。页面有三个视图——健康概览、全病程时间轴、指标趋势——共用模板里的一整套设计令牌；视图切换、筛选、图表与主题切换由模板自带的脚本负责。
 
+**运行环境约定**：bash 已注入 `$SKILL_DIR`（等同 `$PRISMCLAW_SKILL_DIR`）、`$PRISMCLAW_PYTHON`、`$PIP_TARGET` 与会话目录变量。运行脚本直接使用 `python3 "$SKILL_DIR/scripts/..."`，不要猜测系统 Python、不要 `sudo`、不要 `pip --user`；若提示缺少依赖，按诊断执行 `"$PRISMCLAW_PYTHON" -m pip install <package>`，安装会落入当前技能的可写缓存。文件工具的 `file_path` 不展开 shell 变量，读取参考文件时使用提示词中已渲染的绝对路径或先用 `read` 返回的真实路径。
+
 **标准执行路径（优先于手工改模板）**：标准化验单、出院记录和冲突摘要使用 `scripts/build_record_page.py` 一次性构建。先把已核实的患者、来源、风险、指标、时间轴、冲突、缺失项和趋势序列写入会话工作区的 `tool_results/record-facts.json`，再执行：
 
 ```bash
-python3 "${SKILL_DIR}/scripts/build_record_page.py" \
+python3 "$SKILL_DIR/scripts/build_record_page.py" \
   "$PRISMCLAW_TOOL_RESULTS_DIR/record-facts.json" \
   "$PRISMCLAW_OUTBOX_DIR/全景病历-<患者代号或日期>.html"
 ```
@@ -104,7 +109,7 @@ python3 "${SKILL_DIR}/scripts/build_record_page.py" \
 空模板交付前用 `--blank` 模式校验（允许 0 病灶标注与空趋势）：
 
 ```bash
-python3 "${SKILL_DIR}/scripts/check_output.py" "$PRISMCLAW_OUTBOX_DIR/全景病历-空白模板.html" --blank
+python3 "$SKILL_DIR/scripts/check_output.py" "$PRISMCLAW_OUTBOX_DIR/全景病历-空白模板.html" --blank
 ```
 
 部分材料解析失败、其余可用时：继续生成，但被点到的那份视为缺失——相关字段写「待确认」，并在交付说明里点名哪份没进来。
@@ -145,7 +150,7 @@ python3 "${SKILL_DIR}/scripts/check_output.py" "$PRISMCLAW_OUTBOX_DIR/全景病�
 ### 2. 复制模板，确定落盘位置
 
 ```bash
-cp "${SKILL_DIR}/assets/panoramic-record-template.html" "$PRISMCLAW_OUTBOX_DIR/全景病历-<患者代号或日期>.html"
+cp "$SKILL_DIR/assets/panoramic-record-template.html" "$PRISMCLAW_OUTBOX_DIR/全景病历-<患者代号或日期>.html"
 ```
 
 输出文件名用 `全景病历-<患者代号>.html` 或 `全景病历-<YYYYMMDD>.html`。不要覆盖模板本身。
@@ -162,7 +167,7 @@ cp "${SKILL_DIR}/assets/panoramic-record-template.html" "$PRISMCLAW_OUTBOX_DIR/�
 
 ### 4. 三个视图逐个过一遍
 
-- **健康概览**：人体图与三张风险卡左右两列（图卡 440、图 220）。按器官打点用 `python3 "${SKILL_DIR}/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html" --sex male|female --pin 器官:名称`，一次写好 `data-organ`、坐标与贴在点旁的病灶名称气泡（`.pin-lb`，≤40 字、多行用 `<br>`）；图下不放任何文字，「共 N 处」写在 `figure` 的 `aria-label` 里。不要手算百分比、3 张风险卡（关注/重点/观察）、4–8 张指标卡、5 条解读、1–2 组用药、4 条时间轴预览；增减条目时标题行不要动——标题行不放计数、数据源与时间戳。用药没有占位块——没有用药就整块删掉，别留一个只有标题的空壳。
+- **健康概览**：人体图与三张风险卡左右两列（图卡 440、图 220）。按器官打点用 `python3 "$SKILL_DIR/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html" --sex male|female --pin 器官:名称`，一次写好 `data-organ`、坐标与贴在点旁的病灶名称气泡（`.pin-lb`，≤40 字、多行用 `<br>`）；图下不放任何文字，「共 N 处」写在 `figure` 的 `aria-label` 里。不要手算百分比、3 张风险卡（关注/重点/观察）、4–8 张指标卡、5 条解读、1–2 组用药、4 条时间轴预览；增减条目时标题行不要动——标题行不放计数、数据源与时间戳。用药没有占位块——没有用药就整块删掉，别留一个只有标题的空壳。
 - **指标卡取舍**：一份化验单常有 20–40 项，指标卡只放 4–8 张，按优先级选：① 危急值 / 报危急；② 与主诊断或本次检查结论直接相关；③ 超出参考区间的异常项；④ 基线或随访关键项。正常且对结论无作用的项目不进卡。同一指标多次检测只取最新值，变化写进 `.m-sub`。
 - **危急值必须上首屏**：报告标注「危急 / panic」，或数值远离参考区间到需要立即处理时，必须占风险卡第一张并标 `risk d`，指标卡同步 `class="v d"`；不得只躺在指标卡里。交付说明单列一句「本次检出危急值：…」。
 - **全病程时间轴**：全部事件按时间倒序；同一天的第二条起加 `.same` 隐藏重复日期；当前事件加 `.cur`。
@@ -176,7 +181,7 @@ cp "${SKILL_DIR}/assets/panoramic-record-template.html" "$PRISMCLAW_OUTBOX_DIR/�
 ### 6. 校验：先机械，再人工
 
 ```bash
-python3 "${SKILL_DIR}/scripts/check_output.py" "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html"
+python3 "$SKILL_DIR/scripts/check_output.py" "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html"
 ```
 
 脚本查可机械判定的部分：结构 id 是否齐全、有无外部依赖、字号是否越界（13–20px）、有无渐变/投影/动画、演示指纹与「整句照抄模板」是否残留、筛选与导航计数是否与行数一致、`SERIES` 是否成型、指标着色与参考区间是否自洽、时间轴是否倒序、标题里有没有患者姓名、页面级元素是否唯一。任何 FAIL 都要修到通过；WARN 逐条判断。`--allow` 只能用于极少数「真实资料里的值恰好与演示值相同」的情况，且必须逐项核对确属原文后才能放行——**不得用它掩盖成片的模板残留**；一旦演示指纹大面积命中，说明数据根本没换，回到第 0 步确认资料，不要交付。

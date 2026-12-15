@@ -501,10 +501,10 @@ POST /files/upload
 ```text
 业务域选择 File + 组装参数
   → submitHandoff({ files, workspaceId, expertId, skillIds, autoSend, onComplete })
-  → 核心校验全部指定技能可用（缺项则取消，不过滤后继续）
+  → 核心校验全部指定技能可用（等待期间留在来源页）
   → 按目标 workspaceId 创建会话
   → 核对返回的专家状态（显式路由被降级则删除空会话并取消）
-  → 原子切换工作区 / 会话 / 预填
+  → 进入 chat 并原子切换工作区 / 会话 / 预填
   → ChatArea 调用 POST /api/files/upload?workspace_id=<会话工作区>&session_id=<新会话>
   → 填充文本、专家、技能
   → autoSend 时走普通 chat.send 链路
@@ -515,7 +515,7 @@ POST /files/upload
 1. **先建会话，后上传**：上传查询参数必须带本会话 `session_id`，否则后端可能创建临时会话，文件与对话会话错配。
 2. **工作区同源**：上传的 `workspace_id`、会话绑定工作区、`chat.send` 的 `workspace_id` 必须一致；后端按会话工作区解析附件路径。
 3. **域不落盘**：业务域只做文件选择与本地校验，不调用上传接口、不保存上传三态、不拼装 `FileBlock.path`。
-4. **终态回传**：核心在 `committed` 时回传 `sessionId / workspaceId / title`；专家不可用、技能目录加载失败或任一指定技能缺失、建会话失败、上下文取消或被新交接取代时分别回传失败或取消终态，且只回调一次。显式 handoff 不沿用推荐问题的“专家无效则标准模式”降级。
+4. **终态回传与输入保留**：核心在 `committed` 时回传 `sessionId / workspaceId / title`；专家不可用、技能目录加载失败或任一指定技能缺失、建会话失败、上下文取消或被新交接取代时分别回传失败或取消终态，且只回调一次。失败/取消发生在离开来源页之前，域组件仍持有正文与 `File`，可提示后重试。显式 handoff 不沿用推荐问题的“专家无效则标准模式”降级。
 5. **取消清理**：等待技能或建会话期间上下文失效，旧交接不得继续提交；已创建但未提交的空会话必须删除。
 6. **协议分层**：handoff 使用 `files?: File[]`，不再保留旧 `attachments` 字段；消息协议中的 `AttachmentBlock[]` 仍由核心在发送时生成，两者不是同一层契约。历史消息中的附件只从结构化 file/image blocks 展示与收集，不再解析旧“已上传附件”纯文本列表，也不兼容 `source_name` 选择附件。
 

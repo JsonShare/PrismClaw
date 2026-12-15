@@ -86,6 +86,21 @@ class ExpertPackageManifest(BaseModel):
     category_name: str = Field(alias="categoryName", min_length=1)
     tags: list[str | ExpertLocalizedText] | None = None
     quick_prompts: list[ExpertLocalizedText] | None = Field(default=None, alias="quickPrompts")
+    member_disabled_tools: list[str] = Field(
+        default_factory=list,
+        alias="memberDisabledTools",
+    )
+
+
+def _validate_member_disabled_tools(manifest: ExpertPackageManifest) -> None:
+    tools = manifest.member_disabled_tools
+    if any(not isinstance(tool, str) or not tool.strip() for tool in tools):
+        _raise_invalid(
+            "memberDisabledTools",
+            "memberDisabledTools 必须是非空工具名字符串数组",
+        )
+    if len(tools) != len(set(tools)):
+        _raise_invalid("memberDisabledTools", "memberDisabledTools 不得包含重复项")
 
 
 def _raise_invalid(field: str, message: str, **detail: object) -> NoReturn:
@@ -336,6 +351,7 @@ def validate_expert_package(install_path: Path, raw: dict[str, Any]) -> ExpertPa
         ) from exc
 
     _validate_display_and_team(manifest)
+    _validate_member_disabled_tools(manifest)
 
     expected_agents = [manifest.agent_name]
     if manifest.team_info is not None:

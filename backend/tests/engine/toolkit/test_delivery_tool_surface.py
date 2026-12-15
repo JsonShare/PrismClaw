@@ -63,6 +63,82 @@ def test_discussion_sheet_is_hidden_from_subagent_evidence_path() -> None:
     assert "submit_review_findings" in resolved.callable_tools
 
 
+def test_legal_team_member_policy_hides_review_submit_from_real_governance() -> None:
+    from pathlib import Path
+
+    from prismclaw.engine.experts.manifest.manifest import read_package_manifest
+    from prismclaw.engine.experts.scope import (
+        apply_member_tool_policy,
+        build_dispatch_scope,
+        tool_surface_for_expert,
+    )
+    from prismclaw.engine.experts.loading.load_result import ExpertPackage
+
+    root = (
+        Path(__file__).parents[3]
+        / ".prismclaw/experts/legal-team"
+    )
+    package = ExpertPackage(
+        name="legal-team",
+        source="test",
+        path=str(root),
+        root_path=root,
+        manifest=read_package_manifest(root),
+    )
+    registry = ToolRegistry()
+    register_builtin_tools(registry, resolver=object())
+    surface = tool_surface_for_expert(package)
+    assert "submit_review_findings" in surface.active
+    assert "submit_review_findings" not in surface.member
+
+    member_scope = apply_member_tool_policy(
+        resolve_scope_for_test(package, member=False)
+    )
+    resolved_member = resolve_registry_tool_governance(
+        registry,
+        skill_invocation=None,
+        tool_surface=member_scope.tool_surface,
+        subagent_depth=1,
+    )
+    assert "submit_review_findings" not in resolved_member.visible_tools_for_llm
+    assert "submit_review_findings" not in resolved_member.callable_tools
+    assert "submit_review_findings" not in resolved_member.searchable_tools
+
+    dispatch_scope = build_dispatch_scope(
+        owner="legal-team",
+        expert_type="team",
+        disabled_member_tools=package.manifest.member_disabled_tools,
+    )
+    resolved_dispatch = resolve_registry_tool_governance(
+        registry,
+        skill_invocation=None,
+        tool_surface=dispatch_scope.tool_surface,
+        subagent_depth=1,
+    )
+    assert "submit_review_findings" not in resolved_dispatch.callable_tools
+
+    resolved_lead = resolve_registry_tool_governance(
+        registry,
+        skill_invocation=None,
+        tool_surface=surface,
+    )
+    assert "submit_review_findings" in resolved_lead.callable_tools
+
+
+def resolve_scope_for_test(package, *, member: bool):
+    # 直接构造最小 Scope，避免为了工具面测试伪造完整会话 catalog。
+    from prismclaw.engine.experts.scope import Scope, tool_surface_for_expert
+
+    return Scope(
+        kind="expert",
+        owner=package.name,
+        expert_type="team",
+        tool_surface=tool_surface_for_expert(package),
+        expert=package,
+        member=member,
+    )
+
+
 def test_unrestricted_surface_also_keeps_submit_tool() -> None:
     registry = ToolRegistry()
     register_builtin_tools(registry, resolver=object())

@@ -1264,7 +1264,11 @@ class SubAgentTool:
             # 人格仍取自该成员的 catalog manifest；团队身份只绑定本次 spawn。
             # 父作用域存在时收窄为成员面（member=True）；为 None 表示无作用域上下文，
             # 保持 None 语义＝不做限制，不凭空创建作用域。
-            child_context.session_scope = replace(_parent_scope, member=True)
+            from prismclaw.engine.experts.scope import apply_member_tool_policy
+
+            child_context.session_scope = apply_member_tool_policy(
+                replace(_parent_scope, member=True)
+            )
             child_context.team_registry = context.team_registry
         elif entry.expert_name is not None:
             # 流程 B：父会话未选专家（kind=none），按被派条目的包构造一次性派发作用域。
@@ -1277,11 +1281,20 @@ class SubAgentTool:
             if lead is not None:
                 # 注册表随引用传给 lead：子会话查表要走父会话的键（见 get_team_registry）。
                 child_context.team_registry = context.team_registry
+            disabled_member_tools = ()
+            if kind == "team" and entry.expert_root is not None:
+                from prismclaw.engine.experts.manifest.manifest import read_package_manifest
+
+                package_manifest = read_package_manifest(entry.expert_root)
+                disabled_member_tools = tuple(
+                    getattr(package_manifest, "member_disabled_tools", ()) or ()
+                )
             child_context.session_scope = build_dispatch_scope(
                 owner=entry.expert_name,
                 expert_type=kind,
                 lead_agent=lead,
                 member=False,
+                disabled_member_tools=disabled_member_tools,
             )
 
         if background:

@@ -11,6 +11,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+import pytest
+
 from prismclaw.runtime.skills import parser as skill_parser
 
 
@@ -21,7 +23,9 @@ def _write_skill(path: Path, body: str = "正文", extra: str = "") -> None:
     )
 
 
-def test_repeated_parse_warns_once_per_file_version(tmp_path: Path, caplog) -> None:
+def test_repeated_parse_warns_once_per_file_version(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     path = tmp_path / "SKILL.md"
     _write_skill(path, extra="unknown_key: 1\n")
 
@@ -78,6 +82,17 @@ def test_manifest_cache_invalidated_on_content_change(tmp_path: Path) -> None:
 
     _write_skill(path, body="v2-longer-body")
     assert skill_parser.parse_skill_file(path).body.strip() == "v2-longer-body"
+
+
+def test_fallback_name_is_part_of_cache_identity(tmp_path: Path) -> None:
+    path = tmp_path / "SKILL.md"
+    path.write_text("---\ndescription: unnamed\n---\nbody\n", encoding="utf-8")
+
+    first = skill_parser.parse_skill_frontmatter(path, fallback_name="ns.first")
+    second = skill_parser.parse_skill_frontmatter(path, fallback_name="ns.second")
+
+    assert first.name == "ns.first"
+    assert second.name == "ns.second"
 
 
 def test_frontmatter_only_and_full_body_are_cached_separately(

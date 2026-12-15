@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { FileText, Plus, Sparkles, X } from 'lucide-react'
 import sendIcon from '@/images/other_icon/send.png'
-import { submitHandoff } from '@/domains/handoff'
+import { attachmentBlockReason, submitHandoff } from '@/domains/handoff'
 import { MEDICAL_TRANSLATION_EXPERT_ID, MEDICAL_TRANSLATION_SKILL } from '../data/expert'
 import { QUERIES } from '../data/queries'
+import { TranslationTaskSettings } from '../components/TaskSettings'
+import {
+  DEFAULT_TRANSLATION_SETTINGS,
+  MAX_BODY_CHARS,
+  buildTranslationTaskText,
+  loadTranslationSettings,
+  saveTranslationSettings,
+  translationSummary,
+  type InputKind,
+  type TranslationSettings,
+} from '../lib/taskTemplates'
 
 /**
  * 翻译页的附件：**只选不传**。
@@ -42,9 +53,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
 /**
  * 医学翻译页。
  *
- * 只做**收集**：选方向、写原文、选文件，然后交给核心会话。
- * 会话、追问、产物管理全部是核心的（交接契约 §2 红线：不调 /api/sessions、
- * 不拼 prompt 模板给模型、不管流式）。
+ * 只做**收集**：写原文、选文件、设置语言与交付形式，然后交给核心会话。
+ * 页面只组装用户可见的任务文本；会话、追问、产物管理和流式均归核心。
  *
  * 翻译与审校分开：本页只有翻译入口，没有审校页签。审校走会话追问或专家
  * `quickPrompts`。
@@ -54,6 +64,15 @@ export function TranslatePage() {
   const [attachments, setAttachments] = useState<MedFile[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [settings, setSettings] = useState<TranslationSettings>(loadTranslationSettings)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -61,16 +80,34 @@ export function TranslatePage() {
   /**
    * 发送前置条件的**唯一判定源**：null = 可以发，否则是给用户看的原因。
    *
-   * 按钮的 `disabled` / `title` 与 `handleSend` 的守卫都读它。条件一旦分叉
-   * 就必然对不上，出现「按钮亮着、点下去被守卫拦下」的死按钮。
+   * 按钮的 `disabled` / `title` 读 `sendBlockReason`；`handleSend` 对同一组
+   * 条件做出口守卫，避免将来增加键盘入口时绕过校验。
    *
-   * 判定口径：**有正文，或有已选择的附件**。与 `handoff.ts` 一致（只在
-   * text 与 files 同时为空时拒绝）。附件是「已选中」就算：域侧没有上传过程，
-   * 落盘由核心负责，文件始终随消息发出。
+   * 判定口径：提交中、附件超过核心上限、或既无正文也无附件时阻止发送。
+   * 域侧没有上传过程，文件能否真正随消息发出由核心上传结果决定。
    */
-  const sendBlockReason =
-    !bodyText.trim() && attachments.length === 0 ? '请填写正文或上传材料' : null
+  const attachmentReason = attachmentBlockReason(
+    attachments.map((item) => ({ type: item.file.type, size: item.file.size })),
+  )
+  const sendBlockReason = submitting
+    ? '正在创建会话，请稍候'
+    : !settings.targetLang.trim()
+      ? '请填写目标语言'
+      : attachmentReason
+        ?? (!bodyText.trim() && attachments.length === 0 ? '请填写正文或上传材料' : null)
   const canSend = sendBlockReason === null
+  const inputKind: InputKind = attachments.length > 0 ? 'file' : 'text'
+  const fileNames = attachments.map((item) => item.name)
+  const taskPreview = buildTranslationTaskText({ settings, kind: inputKind, fileNames, bodyText })
+  const summary = translationSummary(settings)
+
+  const updateSettings = useCallback((next: TranslationSettings) => {
+    setSettings(next)
+    saveTranslationSettings(next)
+  }, [])
+  const resetSettings = useCallback(() => {
+    updateSettings({ ...DEFAULT_TRANSLATION_SETTINGS })
+  }, [updateSettings])
 
   /* ── 正文自动增高 ─────────────────────────────────────────── */
 
@@ -90,10 +127,14 @@ export function TranslatePage() {
   /* ── 附件：只选择，不落盘 ─────────────────────────────────── */
 
   const handleFilesPicked = useCallback((files: File[]) => {
-    if (files.length === 0) return
+    if (submittingRef.current || files.length === 0) return
     const accepted: MedFile[] = []
     let rejected: string | null = null
     for (const file of files) {
+      if (file.size === 0) {
+        rejected = `「${file.name}」是空文件`
+        continue
+      }
       if (file.size > MAX_FILE_BYTES) {
         rejected = `「${file.name}」超过 50MB`
         continue
@@ -120,6 +161,7 @@ export function TranslatePage() {
   const dragCounterRef = useRef(0)
 
   const handleDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (submittingRef.current) return
     // 只对文件拖拽高亮；拖入选中文字时 types 不含 'Files'
     if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return
     dragCounterRef.current += 1
@@ -171,33 +213,58 @@ export function TranslatePage() {
   /* ── 发送：组装 → 交接 ─────────────────────────────────────── */
 
   const handleSend = useCallback(() => {
-    // 与按钮的置灰条件同源。按钮置灰后这里正常走不到，但 `handleSend` 是提交的
-    // 唯一出口，条件放在出口而不是只放在按钮上：将来加键盘发送时不会静默发出空载荷。
-    if (sendBlockReason) {
-      setNotice(`${sendBlockReason}，再发送`)
+    if (submittingRef.current) return
+    if (!settings.targetLang.trim()) {
+      setNotice('请填写目标语言后再发送')
+      return
+    }
+    if (attachmentReason) {
+      setNotice(attachmentReason)
+      return
+    }
+    if (!bodyText.trim() && attachments.length === 0) {
+      setNotice('请填写正文或上传材料，再发送')
       bodyRef.current?.focus()
       return
     }
 
+    const kind: InputKind = attachments.length > 0 ? 'file' : 'text'
+    submittingRef.current = true
+    setSubmitting(true)
+    setNotice('正在校验技能并创建会话…')
     const result = submitHandoff({
       domainKey: 'medical',
-      text: bodyText.trim(),
+      text: buildTranslationTaskText({
+        settings,
+        kind,
+        fileNames: attachments.map((item) => item.name),
+        bodyText,
+      }),
       // 附件是**未落盘**的 File 实例：交给核心上传到「会话绑定的工作区」
       files: attachments.map((item) => item.file),
       expertId: MEDICAL_TRANSLATION_EXPERT_ID,
       skillIds: [MEDICAL_TRANSLATION_SKILL],
       // 翻译页是明确的执行意图：落地新任务页后直接发送，不再要求二次点击
       autoSend: true,
+      onComplete: (completion) => {
+        if (completion.status === 'committed' || !mountedRef.current) return
+        submittingRef.current = false
+        setSubmitting(false)
+        const reason = completion.status === 'failed'
+          ? `交接失败（${completion.reason}），输入已保留，请检查后重试。`
+          : `交接已取消（${completion.reason}），输入已保留，请重新发送。`
+        setNotice(reason)
+      },
     })
 
     if (!result.accepted) {
-      setNotice(`交接未受理（${result.reason ?? '未知原因'}）`)
+      submittingRef.current = false
+      setSubmitting(false)
+      setNotice(`交接未受理（${result.reason ?? '未知原因'}），输入已保留。`)
       return
     }
-    setNotice(null)
-    setBodyText('')
-    setAttachments([])
-  }, [attachments, bodyText, sendBlockReason])
+    // committed 时核心已切到会话页，本组件会卸载；不要清空正文或 File 引用。
+  }, [attachments, attachmentReason, bodyText, settings])
 
   return (
     <div className="med-page">
@@ -205,6 +272,15 @@ export function TranslatePage() {
         <header className="med-head">
           <h1 className="med-head__title">医学翻译</h1>
         </header>
+
+        <TranslationTaskSettings
+          settings={settings}
+          summary={summary}
+          preview={taskPreview}
+          disabled={submitting}
+          onChange={updateSettings}
+          onReset={resetSettings}
+        />
 
         <div
           className={`med-composer${dragOver ? ' is-drag' : ''}`}
@@ -227,8 +303,9 @@ export function TranslatePage() {
                   <button
                     type="button"
                     className="med-file__remove"
-                    title="移除"
+                    title={submitting ? '正在提交，暂不能移除' : '移除'}
                     aria-label={`移除 ${item.name}`}
+                    disabled={submitting}
                     onClick={() => handleRemoveFile(item.id)}
                   >
                     <X size={8} strokeWidth={1.6} />
@@ -245,6 +322,8 @@ export function TranslatePage() {
               value={bodyText}
               placeholder="请上传原文，或说明要翻译的内容、目标市场与术语要求"
               aria-label="翻译内容"
+              maxLength={MAX_BODY_CHARS}
+              readOnly={submitting}
               spellCheck={false}
               onChange={(event) => handleBodyChange(event.target.value)}
             />
@@ -255,8 +334,9 @@ export function TranslatePage() {
               <button
                 type="button"
                 className="med-icon-btn"
-                title="上传文件"
+                title={submitting ? '正在提交，请稍候' : '上传文件'}
                 aria-label="上传文件"
+                disabled={submitting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Plus size={18} strokeWidth={2} />
@@ -267,6 +347,7 @@ export function TranslatePage() {
                 type="file"
                 multiple
                 hidden
+                disabled={submitting}
                 accept=".png,.jpg,.jpeg,.pdf,.doc,.docx,.txt,.xls,.xlsx"
                 onChange={(event) => {
                   handleFilesPicked(Array.from(event.target.files ?? []))
@@ -305,9 +386,9 @@ export function TranslatePage() {
           </div>
         </div>
 
-        {notice && (
+        {(notice || attachmentReason) && (
           <div className="med-hint" role="status" aria-live="polite">
-            {notice}
+            {attachmentReason ?? notice}
           </div>
         )}
 
@@ -327,6 +408,7 @@ export function TranslatePage() {
                 type="button"
                 className="med-card"
                 title={q.source}
+                disabled={submitting}
                 onClick={() => handlePickQuery(index)}
               >
                 <span className="med-card__title">

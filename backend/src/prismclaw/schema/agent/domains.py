@@ -166,6 +166,7 @@ class FM(StrEnum):
     R__BINS = "bins"
     R__ANY_BINS = "any_bins"
     R__ENV = "env"
+    R__PYTHON = "python"
 
 
 __all__ = [
