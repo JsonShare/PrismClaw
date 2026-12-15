@@ -13,7 +13,7 @@ async function openPreferences(page: Page) {
 test.describe('偏好设置下拉框', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('prismclaw.auth.v1', JSON.stringify({
+      localStorage.setItem('prismclaw.auth', JSON.stringify({
         token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户',
       }))
       localStorage.setItem('prismclaw-theme', 'dark')

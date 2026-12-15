@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { FileText, Plus, Sparkles, X } from 'lucide-react'
+import { Check, FileText, Plus, Sparkles, X } from 'lucide-react'
 import sendIcon from '@/images/other_icon/send.png'
 import { attachmentBlockReason, submitHandoff } from '@/domains/handoff'
+import { DIRECTIONS, type Direction } from '../data/directions'
 import { MEDICAL_TRANSLATION_EXPERT_ID, MEDICAL_TRANSLATION_SKILL } from '../data/expert'
 import { QUERIES } from '../data/queries'
-import { TranslationTaskSettings } from '../components/TaskSettings'
 import {
-  DEFAULT_TRANSLATION_SETTINGS,
   MAX_BODY_CHARS,
   buildTranslationTaskText,
-  loadTranslationSettings,
-  saveTranslationSettings,
-  translationSummary,
   type InputKind,
-  type TranslationSettings,
 } from '../lib/taskTemplates'
 
 /**
@@ -53,18 +48,19 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
 /**
  * 医学翻译页。
  *
- * 只做**收集**：写原文、选文件、设置语言与交付形式，然后交给核心会话。
- * 页面只组装用户可见的任务文本；会话、追问、产物管理和流式均归核心。
+ * 只做**收集**：选语言方向、写原文、选文件，然后交给核心会话。
+ * 页面只组装固定任务文本；会话、追问、产物管理和流式均归核心。
  *
  * 翻译与审校分开：本页只有翻译入口，没有审校页签。审校走会话追问或专家
  * `quickPrompts`。
  */
 export function TranslatePage() {
+  const [direction, setDirection] = useState<Direction>('中文 → English')
   const [bodyText, setBodyText] = useState('')
   const [attachments, setAttachments] = useState<MedFile[]>([])
   const [notice, setNotice] = useState<string | null>(null)
+  const [popOpen, setPopOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
-  const [settings, setSettings] = useState<TranslationSettings>(loadTranslationSettings)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   const mountedRef = useRef(true)
@@ -76,6 +72,7 @@ export function TranslatePage() {
 
   const bodyRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const chipWrapRef = useRef<HTMLSpanElement | null>(null)
 
   /**
    * 发送前置条件的**唯一判定源**：null = 可以发，否则是给用户看的原因。
@@ -91,23 +88,9 @@ export function TranslatePage() {
   )
   const sendBlockReason = submitting
     ? '正在创建会话，请稍候'
-    : !settings.targetLang.trim()
-      ? '请填写目标语言'
-      : attachmentReason
-        ?? (!bodyText.trim() && attachments.length === 0 ? '请填写正文或上传材料' : null)
+    : attachmentReason
+      ?? (!bodyText.trim() && attachments.length === 0 ? '请填写正文或上传材料' : null)
   const canSend = sendBlockReason === null
-  const inputKind: InputKind = attachments.length > 0 ? 'file' : 'text'
-  const fileNames = attachments.map((item) => item.name)
-  const taskPreview = buildTranslationTaskText({ settings, kind: inputKind, fileNames, bodyText })
-  const summary = translationSummary(settings)
-
-  const updateSettings = useCallback((next: TranslationSettings) => {
-    setSettings(next)
-    saveTranslationSettings(next)
-  }, [])
-  const resetSettings = useCallback(() => {
-    updateSettings({ ...DEFAULT_TRANSLATION_SETTINGS })
-  }, [updateSettings])
 
   /* ── 正文自动增高 ─────────────────────────────────────────── */
 
@@ -189,6 +172,33 @@ export function TranslatePage() {
     [handleFilesPicked],
   )
 
+  /* ── 语言方向 ─────────────────────────────────────────────── */
+
+  const handleDirectionChange = useCallback((next: Direction) => {
+    setDirection(next)
+    setPopOpen(false)
+  }, [])
+
+  // 点外部 / Esc / 任意滚动容器滚动时关闭；scroll 不冒泡，必须在 capture 阶段监听。
+  useEffect(() => {
+    if (!popOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (!chipWrapRef.current?.contains(event.target as Node)) setPopOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPopOpen(false)
+    }
+    const onScroll = () => setPopOpen(false)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [popOpen])
+
   /* ── 正文输入 ─────────────────────────────────────────────── */
 
   const handleBodyChange = useCallback((value: string) => {
@@ -200,6 +210,7 @@ export function TranslatePage() {
 
   const handlePickQuery = useCallback((index: number) => {
     const q = QUERIES[index]
+    setDirection(q.dir)
     setBodyText(q.source)
     setNotice(null)
     bodyRef.current?.focus()
@@ -214,10 +225,6 @@ export function TranslatePage() {
 
   const handleSend = useCallback(() => {
     if (submittingRef.current) return
-    if (!settings.targetLang.trim()) {
-      setNotice('请填写目标语言后再发送')
-      return
-    }
     if (attachmentReason) {
       setNotice(attachmentReason)
       return
@@ -235,11 +242,10 @@ export function TranslatePage() {
     const result = submitHandoff({
       domainKey: 'medical',
       text: buildTranslationTaskText({
-        settings,
         kind,
         fileNames: attachments.map((item) => item.name),
         bodyText,
-      }),
+      }, direction),
       // 附件是**未落盘**的 File 实例：交给核心上传到「会话绑定的工作区」
       files: attachments.map((item) => item.file),
       expertId: MEDICAL_TRANSLATION_EXPERT_ID,
@@ -264,7 +270,7 @@ export function TranslatePage() {
       return
     }
     // committed 时核心已切到会话页，本组件会卸载；不要清空正文或 File 引用。
-  }, [attachments, attachmentReason, bodyText, settings])
+  }, [attachments, attachmentReason, bodyText, direction])
 
   return (
     <div className="med-page">
@@ -272,15 +278,6 @@ export function TranslatePage() {
         <header className="med-head">
           <h1 className="med-head__title">医学翻译</h1>
         </header>
-
-        <TranslationTaskSettings
-          settings={settings}
-          summary={summary}
-          preview={taskPreview}
-          disabled={submitting}
-          onChange={updateSettings}
-          onReset={resetSettings}
-        />
 
         <div
           className={`med-composer${dragOver ? ' is-drag' : ''}`}
@@ -354,6 +351,58 @@ export function TranslatePage() {
                   event.target.value = ''
                 }}
               />
+
+              <span className="med-chip-wrap" ref={chipWrapRef}>
+                <button
+                  type="button"
+                  className="med-chip"
+                  aria-label={`翻译方向：${direction}`}
+                  aria-haspopup="listbox"
+                  aria-expanded={popOpen}
+                  disabled={submitting}
+                  onClick={() => setPopOpen((prev) => !prev)}
+                >
+                  <i className="med-chip__dot" aria-hidden="true" />
+                  <span className="med-chip__text">{direction}</span>
+                  <svg
+                    className="med-chip__caret"
+                    width="10"
+                    height="10"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 6.5 8 10.5 12 6.5"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {popOpen && (
+                  <div className="med-pop" role="listbox" aria-label="翻译方向">
+                    {DIRECTIONS.map((item) => {
+                      const selected = item === direction
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          className={`med-pop__item${selected ? ' is-sel' : ''}`}
+                          role="option"
+                          aria-selected={selected}
+                          disabled={submitting}
+                          onClick={() => handleDirectionChange(item)}
+                        >
+                          <span>{item}</span>
+                          <Check className="med-pop__check" size={12} strokeWidth={1.7} />
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </span>
             </div>
 
             <div className="med-composer__right">

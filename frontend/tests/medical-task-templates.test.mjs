@@ -11,17 +11,21 @@ const result = await build({
   format: 'esm',
 })
 const {
-  DEFAULT_RECORD_SETTINGS,
-  DEFAULT_TRANSLATION_SETTINGS,
   buildRecordTaskText,
   buildTranslationTaskText,
-  loadRecordSettings,
-  loadTranslationSettings,
-  saveTranslationSettings,
-  normalizeStoredRecordSettings,
-  normalizeStoredTranslationSettings,
-  resolveRecordDelivery,
 } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
+
+const directionsEntry = new URL('../subpackages/medical/src/data/directions.ts', import.meta.url)
+const directionsResult = await build({
+  entryPoints: [directionsEntry.pathname],
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+})
+const { DIRECTIONS } = await import(
+  `data:text/javascript;base64,${Buffer.from(directionsResult.outputFiles[0].text).toString('base64')}`
+)
 
 const handoffEntry = new URL('../src/domains/handoff.ts', import.meta.url)
 const handoffResult = await build({
@@ -49,17 +53,15 @@ const { attachmentBlockReason, missingAttachmentIds } = await import(
 )
 
 const record = (kind, bodyText = '') => buildRecordTaskText({
-  settings: DEFAULT_RECORD_SETTINGS,
   kind,
   fileNames: kind === 'file' ? ['出院记录.docx', '化验单.pdf'] : [],
   bodyText,
 })
-const translation = (kind, bodyText = '') => buildTranslationTaskText({
-  settings: DEFAULT_TRANSLATION_SETTINGS,
+const translation = (kind, bodyText = '', direction = '中文 → English') => buildTranslationTaskText({
   kind,
   fileNames: kind === 'file' ? ['研究摘要.pdf'] : [],
   bodyText,
-})
+}, direction)
 
 test('病历文件模板包含来源、HTML 默认值、医学事实纪律和补充文本', () => {
   const text = record('file', '补充：病理尚未回报。')
@@ -81,54 +83,38 @@ test('病历文本模板包含原文且默认文字稿，不声称已上传', ()
   assert.ok(text.includes('交付形式：可核对文字稿'))
   assert.ok(text.includes('【原始病历文本】\n3月2日门诊，胸片未见异常。'))
   assert.ok(text.includes('不要把粘贴文本说成已经上传的文件'))
-  assert.equal(resolveRecordDelivery(DEFAULT_RECORD_SETTINGS, 'text'), 'text')
+  assert.ok(text.includes('资料范围：全部记录'))
+  assert.ok(text.includes('全病程（病程时间轴、指标趋势、用药情况、冲突与缺失）'))
 })
 
-test('翻译文件与文本模板保留语言、双语和数字核对要求', () => {
+test('翻译文件与文本模板保留方向、双语和数字核对要求', () => {
   const fileText = translation('file')
+  assert.ok(fileText.startsWith('中文翻译成English：'))
   assert.ok(fileText.includes('研究摘要.pdf'))
-  assert.ok(fileText.includes('源语言：自动识别'))
-  assert.ok(fileText.includes('目标语言：English（英语）'))
-  assert.ok(fileText.includes('交付形式：双语对照'))
+  assert.ok(fileText.includes('目标语言：English'))
+  assert.ok(fileText.includes('交付形式：双语对照，保留原文与译文'))
   assert.ok(fileText.includes('数字、单位、缩写、图表编号'))
-  assert.ok(fileText.includes('原文与English（英语）双语对照'))
+  assert.ok(fileText.includes('原文与译文对照'))
   const text = translation('text', '目的：验证方案。')
   assert.ok(text.includes('【原始文本】\n目的：验证方案。'))
   assert.ok(text.includes('不要把粘贴文本描述为已上传文件'))
 })
 
-test('仅译文与术语表设置改变最终交付指令', () => {
-  const only = buildTranslationTaskText({
-    settings: { ...DEFAULT_TRANSLATION_SETTINGS, delivery: 'translation' },
-    kind: 'text', fileNames: [], bodyText: '摘要',
-  })
-  assert.ok(only.includes('只输出译文'))
-  assert.ok(!only.includes('双语对照'))
-  const glossary = buildTranslationTaskText({
-    settings: { ...DEFAULT_TRANSLATION_SETTINGS, delivery: 'glossary' },
-    kind: 'file', fileNames: ['a.pdf'], bodyText: '',
-  })
-  assert.ok(glossary.includes('在译文后附必要的术语对照'))
-})
-
-test('损坏或非法的本地设置回退默认值，空整理重点不会清空', () => {
-  assert.deepEqual(normalizeStoredRecordSettings({ delivery: 'bad', focus: [], patient: 42 }), DEFAULT_RECORD_SETTINGS)
-  assert.deepEqual(normalizeStoredTranslationSettings({ targetLang: '', delivery: 'bad' }), DEFAULT_TRANSLATION_SETTINGS)
-  const oneFocus = normalizeStoredRecordSettings({ focus: ['metrics', 'bad'] })
-  assert.deepEqual(oneFocus.focus, ['metrics'])
-  assert.equal(normalizeStoredTranslationSettings({ sourceLang: 'bogus' }).sourceLang, 'auto')
-  assert.equal(normalizeStoredTranslationSettings({ scene: 'bogus' }).scene, 'auto')
-})
-
-test('MDT 文件与文本模板只要求摘要，不再声称可同时选择 HTML', () => {
-  const settings = { ...DEFAULT_RECORD_SETTINGS, delivery: 'mdt' }
-  for (const kind of ['file', 'text']) {
-    const text = buildRecordTaskText({
-      settings, kind, fileNames: kind === 'file' ? ['a.pdf'] : [], bodyText: '病程记录',
-    })
-    assert.ok(text.includes('进展 / 风险 / 待核实项'))
-    assert.ok(!text.includes('如同时选择 HTML'))
+test('四个翻译方向生成对应指令，且不再读取任何任务设置', () => {
+  const expected = {
+    '中文 → English': '中文翻译成English：',
+    'English → 中文': 'English翻译成中文：',
+    '自动识别 → English': '翻译成English：',
+    '自动识别 → 中文': '翻译成中文：',
   }
+  assert.deepEqual(DIRECTIONS, Object.keys(expected))
+  for (const [direction, prefix] of Object.entries(expected)) {
+    const text = translation('text', '原文', direction)
+    assert.ok(text.startsWith(prefix), `${direction}: ${text.slice(0, 40)}`)
+    assert.ok(!text.includes('【任务设置】'))
+  }
+  const recordText = record('file')
+  assert.ok(!recordText.includes('【任务设置】'))
 })
 
 test('附件上限按核心真实规则计算：10 个文件、4 张内联图，大图片降级', () => {
@@ -184,44 +170,4 @@ test('交接上下文覆盖切页、重复点击、切工作区和切会话', ()
     { domainPage: 'translate' },
     { domainNavNonce: 4 },
   ]) assert.equal(isHandoffContextCurrent(initial, { ...initial, ...patch }), false)
-})
-
-test('设置加载只恢复枚举选项并擦除旧版本自由文本', () => {
-  const values = new Map()
-  globalThis.localStorage = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  }
-  values.set('prismclaw.medical.record.task_settings.v1', JSON.stringify({
-    delivery: 'mdt', focus: ['timeline'], patient: '患者张三', scope: '全部病历',
-    timeRange: '2026', special: '隐私补充',
-  }))
-  values.set('prismclaw.medical.translation.task_settings.v1', JSON.stringify({
-    sourceLang: 'auto', targetLang: 'English', scene: 'paper', delivery: 'glossary',
-    scope: '第二章', specialty: '肿瘤', special: '内部术语',
-  }))
-  const record = loadRecordSettings()
-  const translation = loadTranslationSettings()
-  assert.equal(record.patient, '')
-  assert.equal(record.scope, '')
-  assert.equal(record.timeRange, '')
-  assert.equal(record.special, '')
-  assert.equal(record.delivery, 'mdt')
-  assert.equal(translation.scope, '')
-  assert.equal(translation.specialty, '')
-  assert.equal(translation.special, '')
-  assert.equal(translation.scene, 'paper')
-  assert.deepEqual(JSON.parse(values.get('prismclaw.medical.record.task_settings.v1')), {
-    delivery: 'mdt', focus: ['timeline'],
-  })
-  assert.deepEqual(JSON.parse(values.get('prismclaw.medical.translation.task_settings.v1')), {
-    sourceLang: 'auto', targetLang: 'English', scene: 'paper', delivery: 'glossary',
-  })
-  saveTranslationSettings({ ...DEFAULT_TRANSLATION_SETTINGS, targetLang: '用户误填的隐私文本' })
-  assert.equal(
-    JSON.parse(values.get('prismclaw.medical.translation.task_settings.v1')).targetLang,
-    undefined,
-  )
-  assert.equal(normalizeStoredTranslationSettings({ targetLang: '自定义语种' }).targetLang, 'English')
-  delete globalThis.localStorage
 })

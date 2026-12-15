@@ -28,7 +28,11 @@ from prismclaw.engine.toolkit.office.findings_contract import (
     compile_findings,
     finding_json_schema,
 )
-from prismclaw.engine.toolkit.office.review_delivery import DeliveryRequest, deliver
+from prismclaw.engine.toolkit.office.review_delivery import (
+    DeliveryRequest,
+    deliver,
+    delivery_count_summary,
+)
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,
@@ -370,7 +374,9 @@ class SubmitReviewFindingsTool:
                 "不要改用其它方式生成文件。",
             )
 
-        status_by_id = {item["id"]: item["status"] for item in report["items"]}
+        delivery_by_id = {
+            item["id"]: item.get("delivery_status") for item in report["items"]
+        }
         lines = [
             f"已生成审查交付物（{audit_id}）。",
             "",
@@ -380,14 +386,19 @@ class SubmitReviewFindingsTool:
         # findings 已经过 deliver 的契约校验，id / severity / clause 必然存在；
         # 这里用索引而不是 .get 兜底，缺字段时宁可报错也不要静默输出空单元格。
         for item in canonical_findings:
-            state = "已落痕" if status_by_id[item["id"]] == "located" else "未落痕（见意见书）"
+            state = (
+                "已落痕"
+                if delivery_by_id[item["id"]] == "applied"
+                else "未落痕（见意见书）"
+            )
             clause = item["clause"].replace("|", "｜")
             lines.append(f"| {item['id']} | {item['severity']} | {clause} | {state} |")
         lines.extend(
             [
                 "",
-                f"共 {report['total']} 项，落痕 {report['applied_inline']} 项，"
-                f"批注 {report['applied_comment']} 项，跳过 {report['skipped']} 项。",
+                report["delivery_notice"],
+                f"共 {report['total']} 项；{delivery_count_summary(report)}，"
+                f"跳过 {report['skipped']} 项。",
                 "交付文件：",
             ]
         )

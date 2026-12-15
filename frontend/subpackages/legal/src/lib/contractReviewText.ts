@@ -1,10 +1,14 @@
 import { STANCE_LABEL, STRICTNESS_LABEL, STANCE_OPTIONS, STRICTNESS_OPTIONS } from '../data/contractReviewExpert'
 import type { ReviewForm, Stance, Strictness, SubmitRecord } from '../types/contractReview'
 
-/** 域自有键：只存可丢的提交记录与审阅人输入初值，不碰任何核心 localStorage 键。 */
-const HISTORY_KEY = 'prismclaw.legal.contract_review.history.v1'
-const REVIEWER_KEY = 'prismclaw.legal.contract_review.reviewer.v1'
+/** 用户内容按稳定账号分键，避免跨账号暴露文件名、审阅人和会话定位。 */
+const HISTORY_PREFIX = 'prismclaw.legal.contract_review.history'
+const REVIEWER_PREFIX = 'prismclaw.legal.contract_review.reviewer'
 const MAX_RECORDS = 20
+
+function scopedKey(prefix: string, userId: string): string {
+  return `${prefix}.${encodeURIComponent(userId)}`
+}
 
 export const MAX_SIZE = 50 * 1024 * 1024
 /** 用户可选文件白名单；粘贴文本物化的 粘贴合同.md 由页面构造，不经过此校验。 */
@@ -29,7 +33,8 @@ export function formatSize(bytes: number): string {
 export function formatWhen(iso: string): string {
   const when = new Date(iso)
   if (Number.isNaN(when.getTime())) return iso
-  return when.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}`
 }
 
 const INPUT_LABEL: Record<SourceKind, string> = {
@@ -53,8 +58,8 @@ export function buildReviewText(form: ReviewForm, source: { kind: SourceKind; na
     source.kind === 'text'
       ? '审查意见书（粘贴文本无原件副本，不生成修订版或批注版）'
       : extOf(source.name) === 'pdf'
-        ? '审查意见书 + PDF 审阅批注版（有可落痕意见时）'
-        : '审查意见书 + Word 审阅修订版（有可落痕修改时）'
+        ? '审查意见书；实际成功写入高亮时另生成 PDF 审阅批注版'
+        : '审查意见书；实际成功写入修订时另生成 Word 审阅修订版'
   return [
     '请审查以下合同。',
     '',
@@ -95,31 +100,33 @@ function isSubmitRecord(value: unknown): value is SubmitRecord {
   )
 }
 
-/** 隐私模式 / 配额不足一律静默降级：历史丢了不影响功能。 */
-export function readHistory(): SubmitRecord[] {
+/** 无账号身份时不读取任何历史。 */
+export function readHistory(userId: string | null): SubmitRecord[] {
+  if (!userId) return []
   try {
-    const raw = localStorage.getItem(HISTORY_KEY)
+    const raw = localStorage.getItem(scopedKey(HISTORY_PREFIX, userId))
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) throw new Error('bad shape')
     return parsed.filter(isSubmitRecord).slice(0, MAX_RECORDS)
   } catch {
-    clearHistoryStorage()
+    clearHistoryStorage(userId)
     return []
   }
 }
 
-function writeHistory(list: SubmitRecord[]): void {
+function writeHistory(userId: string, list: SubmitRecord[]): void {
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list))
+    localStorage.setItem(scopedKey(HISTORY_PREFIX, userId), JSON.stringify(list))
   } catch {
     /* 隐私模式 / 配额不足：静默降级 */
   }
 }
 
-export function clearHistoryStorage(): void {
+export function clearHistoryStorage(userId: string | null): void {
+  if (!userId) return
   try {
-    localStorage.removeItem(HISTORY_KEY)
+    localStorage.removeItem(scopedKey(HISTORY_PREFIX, userId))
   } catch {
     /* 隐私模式：静默降级 */
   }
@@ -154,26 +161,29 @@ export function makeSubmitRecord(
   }
 }
 
-/** 核心确认建会话后调用；读取最新存储，避免并发回传互相覆盖。 */
-export function saveSubmitRecord(record: SubmitRecord): SubmitRecord[] {
-  const next = [record, ...readHistory()].slice(0, MAX_RECORDS)
-  writeHistory(next)
+/** 核心确认建会话后调用；读取该账号最新存储，避免并发回传互相覆盖。 */
+export function saveSubmitRecord(userId: string, record: SubmitRecord): SubmitRecord[] {
+  const next = [record, ...readHistory(userId)].slice(0, MAX_RECORDS)
+  writeHistory(userId, next)
   return next
 }
 
-export function readReviewer(): string {
+export function readReviewer(userId: string | null): string {
+  if (!userId) return ''
   try {
-    return localStorage.getItem(REVIEWER_KEY) ?? ''
+    return localStorage.getItem(scopedKey(REVIEWER_PREFIX, userId)) ?? ''
   } catch {
     return ''
   }
 }
 
-/** 只存输入初值，不从账号 / 档案 / 服务端代填任何具体个人。 */
-export function writeReviewer(value: string): void {
+/** 只存当前账号输入初值，不从账号 / 档案 / 服务端代填任何具体个人。 */
+export function writeReviewer(userId: string | null, value: string): void {
+  if (!userId) return
   try {
-    if (value) localStorage.setItem(REVIEWER_KEY, value)
-    else localStorage.removeItem(REVIEWER_KEY)
+    const key = scopedKey(REVIEWER_PREFIX, userId)
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
   } catch {
     /* 隐私模式：静默降级 */
   }

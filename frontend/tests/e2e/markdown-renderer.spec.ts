@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const SESSION_ID = 'sess-markdown-audit'
-const AUTH_KEY = 'prismclaw.auth.v1'
+const AUTH_KEY = 'prismclaw.auth'
 const ACTIVE_CONV_KEY = 'prismclaw-active-conv'
 const AUTH = JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' })
 const EMPTY_EXPERT_STATE = {

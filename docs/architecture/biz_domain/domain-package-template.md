@@ -344,7 +344,7 @@ export default WorkbenchPage
 | ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `apiUrl` / `getAuthToken` | 这些就是域与核心的契约面，放心用 |
 | ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
-| ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth.v1` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
+| ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
 
 核心存储键同样算契约外的东西。核心自己有三处硬编码（`App.tsx:47`、`context/AuthContext.tsx:12`、`stores/tasks.ts:17`），域侧一律改走核心提供的 `getAuthToken()` 门面（`lib/system-adapter.ts`，已实现），不再维护自己的 `api/client.ts`。
 
@@ -377,7 +377,7 @@ export type HandoffCompletion =
 
 export interface HandoffPayload {
   domainKey: string                 // 域名，用于日志与排错
-  text: string                      // 已组装好的纯文本，核心不改写
+  text: string                      // 域组装的任务描述；核心仅在有技能时前置技能卡片标记
   files?: File[]                    // 域已选好、尚未落盘的文件；核心负责上传
   workspaceId?: string              // 目标任务工作区；缺省 = 当前工作区
   expertId?: string | null          // 目标专家；显式 handoff 不可用时取消，不降级标准模式

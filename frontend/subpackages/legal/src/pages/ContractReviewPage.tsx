@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, History, Search } from 'lucide-react'
 import { submitHandoff } from '@/domains/handoff'
 import { requestConversationOpen } from '@/domains/conversation-nav'
+import { useAuth } from '@/context/AuthContext'
+import { getAuthUserId } from '@/lib/system-adapter'
+import FileIcon from '@/components/file/FileIcon'
+import { ModalShell } from '@/components/modals/ModalShell'
 import {
   contractReviewRoute,
   CONTRACT_TYPE_GROUPS,
@@ -46,17 +51,20 @@ const BLOCK_REASON: Record<SourceKind, string> = {
  * 交付物与 audit job 契约见 `legal/docs/02-合同审查.md`。
  */
 export function ContractReviewPage() {
+  const { userId } = useAuth()
   const [form, setForm] = useState<ReviewForm>(() => ({
     stance: 'neutral',
     strictness: 'normal',
     contractType: '',
-    reviewer: readReviewer(),
+    reviewer: readReviewer(userId),
   }))
   const [sourceKind, setSourceKind] = useState<SourceKind>('file')
   const [fileSource, setFileSource] = useState<FileSource | null>(null)
   const [pastedText, setPastedText] = useState('')
   const [notice, setNotice] = useState<ReviewNotice | null>(null)
-  const [history, setHistory] = useState<SubmitRecord[]>(() => readHistory())
+  const [history, setHistory] = useState<SubmitRecord[]>(() => readHistory(userId))
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyQuery, setHistoryQuery] = useState('')
   const [isDrag, setIsDrag] = useState(false)
 
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -75,6 +83,21 @@ export function ContractReviewPage() {
     }
   }, [sourceKind, fileSource, pastedText])
 
+  const recentHistory = useMemo(() => history.slice(0, 3), [history])
+  const filteredHistory = useMemo(() => {
+    const query = historyQuery.trim().toLocaleLowerCase('zh-CN')
+    if (!query) return history
+    return history.filter((record) => (
+      [
+        record.fileName,
+        record.contractType,
+        record.reviewer,
+        STANCE_LABEL[record.stance],
+        STRICTNESS_LABEL[record.strictness],
+      ].some((value) => value.toLocaleLowerCase('zh-CN').includes(query))
+    ))
+  }, [history, historyQuery])
+
   const switchKind = useCallback((kind: SourceKind) => {
     setSourceKind(kind)
     setNotice(null)
@@ -86,6 +109,21 @@ export function ContractReviewPage() {
       mountedRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    setHistory(readHistory(userId))
+    setForm((prev) => ({ ...prev, reviewer: readReviewer(userId) }))
+  }, [userId])
+
+  useEffect(() => {
+    if (!historyOpen) return
+    setHistoryQuery('')
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHistoryOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [historyOpen])
 
   const patchForm = useCallback((patch: Partial<ReviewForm>) => {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -125,6 +163,7 @@ export function ContractReviewPage() {
   const canSubmit = sendBlockReason === null
 
   const handleSubmit = useCallback(() => {
+    const submitUserId = userId
     if (sendBlockReason) {
       setNotice({ kind: 'warn', message: sendBlockReason })
       const target = sourceKind === 'file' ? uploadRef.current : textRef.current
@@ -146,14 +185,17 @@ export function ContractReviewPage() {
       skillIds: route.skillIds,
       autoSend: true,
       onComplete: (completion) => {
-        if (completion.status !== 'committed') return
+        if (completion.status !== 'committed' || !submitUserId) return
+        // 延迟回传期间切换账号：记录仍归属原账号，但不能写进当前账号的视图/存储。
+        if (getAuthUserId() !== submitUserId) return
         const next = saveSubmitRecord(
+          submitUserId,
           makeSubmitRecord(form, selected.name, {
             sessionId: completion.sessionId,
             workspaceId: completion.workspaceId,
           }),
         )
-        if (mountedRef.current) setHistory(next)
+        if (mountedRef.current && getAuthUserId() === submitUserId) setHistory(next)
       },
     })
 
@@ -162,7 +204,7 @@ export function ContractReviewPage() {
       return
     }
     setNotice(null)
-  }, [source, sourceKind, form, sendBlockReason])
+  }, [source, sourceKind, form, sendBlockReason, userId])
 
   /* ── 本地提交记录：点击直接跳转对应历史会话 ─────────────────
      记录只在 committed 时写入，必带 sessionId/workspaceId；缺定位字段的
@@ -175,13 +217,17 @@ export function ContractReviewPage() {
     })
     if (!accepted) {
       setNotice({ kind: 'err', message: '无法打开历史会话，请稍后重试。' })
+      return
     }
+    setHistoryOpen(false)
   }, [])
 
   const handleClearHistory = useCallback(() => {
     setHistory([])
-    clearHistoryStorage()
-  }, [])
+    setHistoryQuery('')
+    setHistoryOpen(false)
+    clearHistoryStorage(userId)
+  }, [userId])
 
   return (
     <div className="legal-page cr-page">
@@ -383,7 +429,7 @@ export function ContractReviewPage() {
                   onChange={(event) => {
                     const value = event.target.value
                     patchForm({ reviewer: value })
-                    writeReviewer(value.trim())
+                    writeReviewer(userId, value.trim())
                   }}
                 />
               </div>
@@ -406,47 +452,152 @@ export function ContractReviewPage() {
           </button>
         </div>
 
-        <section className="cr-history">
+        <section className="cr-history" aria-labelledby="cr-recent-title">
           <div className="cr-history-head">
-            <div className="cr-history-title">本地提交记录</div>
-            <div className="cr-history-side">
-              <span className="cr-history-count">{history.length} 条</span>
-              <button className="cr-btn-ghost" type="button" onClick={handleClearHistory}>
-                清空历史
+            <h2 className="cr-history-title" id="cr-recent-title">
+              <History size={20} strokeWidth={1.7} aria-hidden="true" />
+              最近任务
+            </h2>
+            {history.length > 0 ? (
+              <button
+                className="cr-history-all"
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+              >
+                全部
+                <ChevronRight size={17} strokeWidth={1.7} aria-hidden="true" />
               </button>
+            ) : null}
+          </div>
+          {history.length === 0 ? (
+            <div className="cr-history-empty">暂无任务 · 提供合同内容后点击「开始审查」</div>
+          ) : (
+            <div className="cr-recent-list">
+              {recentHistory.map((record) => (
+                <RecentTaskRow
+                  key={record.id}
+                  record={record}
+                  onOpen={openHistory}
+                />
+              ))}
             </div>
-          </div>
-          <div className="cr-history-list">
-            {history.length === 0 ? (
-              <div className="cr-history-empty">暂无提交记录 · 提供合同内容后点击「开始审查」</div>
-            ) : (
-              history.map((record) => (
-                <div key={record.id} className="cr-hr">
-                  <button
-                    type="button"
-                    className="cr-hr-open"
-                    title="打开历史会话"
-                    onClick={() => openHistory(record)}
-                  >
-                    <span className={`cr-hr-badge${extOf(record.fileName) === 'pdf' ? ' is-pdf' : ''}`}>
-                      <FileGlyph />
-                    </span>
-                    <span className="cr-hr-main">
-                      <span className="cr-hr-name">{record.fileName}</span>
-                      <span className="cr-hr-meta">
-                        {formatWhen(record.createdAt)} · {STANCE_LABEL[record.stance]} ·{' '}
-                        {STRICTNESS_LABEL[record.strictness]} · {record.contractType || '类型未指定'}
-                      </span>
-                    </span>
-                    <span className="cr-chip">已提交</span>
-                    <ChevronGlyph />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
+          )}
         </section>
       </div>
+
+      <ModalShell
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="历史任务"
+        maxWidth="max-w-[1120px]"
+        panelClassName="cr-history-modal modal-opaque"
+        headerRight={history.length > 0 ? (
+          <button className="cr-btn-ghost" type="button" onClick={handleClearHistory}>
+            清空历史
+          </button>
+        ) : undefined}
+      >
+        <div className="cr-history-modal-body">
+          <div className="cr-history-toolbar">
+            <label className="cr-history-search">
+              <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+              <input
+                type="search"
+                value={historyQuery}
+                onChange={(event) => setHistoryQuery(event.target.value)}
+                placeholder="搜索合同信息"
+                aria-label="搜索合同信息"
+              />
+            </label>
+            <span className="cr-history-count">
+              {historyQuery ? `${filteredHistory.length} / ${history.length} 条` : `${history.length} 条`}
+            </span>
+          </div>
+
+          {history.length === 0 ? (
+            <div className="cr-history-empty">暂无历史任务</div>
+          ) : filteredHistory.length === 0 ? (
+            <div className="cr-history-empty">没有匹配的历史任务</div>
+          ) : (
+            <div className="cr-history-table-wrap">
+              <table className="cr-history-table">
+                <thead>
+                  <tr>
+                    <th scope="col">合同名称</th>
+                    <th scope="col">提交时间</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">
+                      <span className="sr-only">操作</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredHistory.map((record) => (
+                    <tr key={record.id}>
+                      <td>
+                        <button
+                          type="button"
+                          className="cr-history-task"
+                          title="打开历史会话"
+                          onClick={() => openHistory(record)}
+                        >
+                          <FileIcon filename={record.fileName} size={26} />
+                          <span className="cr-history-task-text">
+                            <span className="cr-history-task-name">{record.fileName}</span>
+                            <span className="cr-history-task-meta">
+                              {STANCE_LABEL[record.stance]} · {STRICTNESS_LABEL[record.strictness]} · {record.contractType || '类型未指定'}
+                            </span>
+                          </span>
+                        </button>
+                      </td>
+                      <td className="cr-history-time">{formatWhen(record.createdAt)}</td>
+                      <td>
+                        <span className="cr-status-submitted">已提交</span>
+                      </td>
+                      <td className="cr-history-action-cell">
+                        <button
+                          type="button"
+                          className="cr-history-open"
+                          onClick={() => openHistory(record)}
+                          aria-label={`打开 ${record.fileName} 的历史会话`}
+                          title="打开历史会话"
+                        >
+                          <ChevronRight size={17} aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </ModalShell>
+    </div>
+  )
+}
+
+function RecentTaskRow({
+  record,
+  onOpen,
+}: {
+  record: SubmitRecord
+  onOpen: (record: SubmitRecord) => void
+}) {
+  return (
+    <div className="cr-recent-row">
+      <button
+        type="button"
+        className="cr-recent-open"
+        title="打开历史会话"
+        onClick={() => onOpen(record)}
+      >
+        <FileIcon filename={record.fileName} size={28} />
+        <span className="cr-recent-name">{record.fileName}</span>
+        <span className="cr-recent-time">{formatWhen(record.createdAt)}</span>
+        <span className="cr-status-submitted">已提交</span>
+        <ChevronRight className="cr-recent-arrow" size={18} strokeWidth={1.7} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -487,14 +638,6 @@ function FileGlyph() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
       <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
       <path d="M14 2v6h6" />
-    </svg>
-  )
-}
-
-function ChevronGlyph() {
-  return (
-    <svg className="cr-hr-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M9 18l6-6-6-6" />
     </svg>
   )
 }

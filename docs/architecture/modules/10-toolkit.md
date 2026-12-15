@@ -67,20 +67,20 @@
 class BashTool:
     name = "bash"
     tool_class = "write"
-    # 持久 PTY 会话
+    # 每次调用都是独立 shell，不保留 cwd/变量
     # blocking_budget_ms: 15 秒上限
     # hard_timeout: 强制终止
     # 软超时时 detach
     # 执行: runtime.bash()
 ```
 
-每次 bash 都是新 shell，工具层统一注入以下运行环境契约：
+每次 bash 都是新 shell。BashTool 只解析当前活动技能的相对描述符；RuntimeExecutor 在执行端校验技能并生成初始化语句，目录由实际沙箱内 shell 创建，HTTP 与进程内传输使用同一契约：
 
 - **解释器**：实际 RuntimeExecutor 使用 runtime-agent 的 `sys.executable` 设置 `PRISMCLAW_PYTHON`，并把其 bin 目录前置到 `PATH`；HTTP app 不传递自己的宿主 conda 路径。解释器不可执行时在用户命令前以 127 退出，不静默换用其他 Python。
-- **技能路径**：`project_preservation_runtime()` 将当前 invocation 同步到 `ToolContext.active_skill_name`；BashTool 再从当前 `SkillView` 的 active identities 解析唯一 manifest，导出 `PRISMCLAW_SKILL_REF`、`PRISMCLAW_SKILL_DIR` 和 `SKILL_DIR`。多技能未消歧时为空，可通过 bash 的 `skill_ref` 参数在当前活动/可见身份内指定；不新增持久化 `skill_dir`。
-- **依赖目录**：`PRISMCLAW_SKILL_CACHE` 是当前技能在 workspace `.work/cache/projects/<expert__skill>/` 下的项目父目录；`PIP_TARGET` 指向其 `site-packages`，可写目录优先于全局 `/runtime/skills/<slug>` 只读补充。全局 runtime 不再进入每次命令的 `mkdir -p`，避免只读挂载导致整条命令中断。
+- **技能路径**：BashTool 从当前 `SkillView` 的 active identities 解析唯一 manifest，只发送 `source=assets|workspace` 与根内相对 `SKILL.md` 路径；执行端解析真实路径并再次限制越界。`PRISMCLAW_SKILL_REF`、`PRISMCLAW_SKILL_DIR` 和 `SKILL_DIR` 在 shell 内导出。多技能未消歧时为空，可通过 bash 的 `skill_ref` 参数在当前活动/可见身份内指定；不新增持久化 `skill_dir`。
+- **依赖目录**：`PRISMCLAW_SKILL_CACHE` 是当前技能在 workspace `.work/cache/projects/<expert__skill>/` 下的项目父目录；`PIP_TARGET` 指向其 `site-packages`，可写目录优先于全局 `/runtime/skills/<slug>` 只读补充，并保留 `/runtime/skills/_default` 作为旧共享安装的只读回退（不写入）。全局 runtime 不进入每次命令的 `mkdir -p`，避免只读挂载导致整条命令中断。
 - **Python 依赖声明**：技能 `metadata.prismclaw.requires.python` 使用 `{package, import}`（如 `beautifulsoup4` → `bs4`）声明依赖。执行端探测 import，缺失时输出当前解释器与 `"$PRISMCLAW_PYTHON" -m pip install <package>` 诊断；不自动联网安装。成功探测按解释器、依赖集合和 target 状态短时缓存，缺失结果不缓存。
-- **会话路径**：`PRISMCLAW_WORKSPACE` 是工作区根，`PRISMCLAW_SESSION_DIR`、`PRISMCLAW_TOOL_RESULTS_DIR`、`PRISMCLAW_OUTBOX_DIR` 等指向当前会话。模型 cd 到 workspace 根后继续使用会话相对路径并失败时，bash 只追加路径提示，不改写命令、不移动文件。
+- **会话路径**：`PRISMCLAW_WORKSPACE` 是执行端工作区根；bwrap 内该值为 `/workspace`，宿主机/进程内执行时为真实根。`PRISMCLAW_SESSION_DIR`、`PRISMCLAW_TOOL_RESULTS_DIR`、`PRISMCLAW_OUTBOX_DIR` 等指向当前会话。模型 cd 到 workspace 根后继续使用会话相对路径并失败时，bash 只追加路径提示，不改写命令、不移动文件。bwrap 保留镜像已有的 `PYTHONPATH`/`NODE_PATH`，技能作用域路径在其后前置，不能被硬编码 `_default` 覆盖。
 
 ### 结构化 Office 交付工具
 

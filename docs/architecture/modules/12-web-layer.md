@@ -521,6 +521,12 @@ POST /files/upload
 
 完整字段与前端时序见 [业务域分包标准范本 · §5.6](../biz_domain/domain-package-template.md)。
 
+### 本地用户数据隔离
+
+文件名、审查记录、审阅人、会话 ID、未读状态、消息缓存和工作区列表属于用户内容，不得写入跨账号共享的固定 `localStorage` 键。核心使用 `userScope.ts` 的账号命名空间；法律域提交记录与审阅人使用自己的 `history.<userId>` / `reviewer.<userId>` 键。稳定身份取登录缓存的 `userId`，旧缓存缺失时取 JWT `sub`，不使用可修改的显示名。
+
+账号切换时清空并重建会话、消息、未读、专家选择、工作区与待发送预填；主题、字体、面板宽度等设备外观偏好可继续共享。无账号身份时不读取用户历史，也不使用跨账号共享的读取兜底。本地键只用于缓存与直达会话，不替代后端按 `user_id` 做的会话/文件鉴权。
+
 ### 交付契约与产物门禁
 
 交付型技能在 SKILL.md frontmatter 声明 `delivery_contract`；引擎在 run 启动时解析契约名，写入唯一持久输入 `TaskSpec.delivery_contracts`，再展开到 `RunRequest.delivery_contracts`，终态由完成门禁做结果导向校验。恢复与确认续跑只按持久 `TaskSpec` 校验并重建合同，不因当前技能 manifest 或会话 header 变化而改写原验收条件。契约定义通用的必需产物匹配规则、outbox 写策略和提交工具名，不包含具体业务 id、业务字段或文件生成逻辑。

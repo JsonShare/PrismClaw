@@ -4,16 +4,10 @@ import sendIcon from '@/images/other_icon/send.png'
 import { attachmentBlockReason, submitHandoff } from '@/domains/handoff'
 import { RECORD_EXPERT_ID, RECORD_SKILL } from '../data/expert'
 import { RECORD_QUERIES } from '../data/recordQueries'
-import { RecordTaskSettings } from '../components/TaskSettings'
 import {
-  DEFAULT_RECORD_SETTINGS,
   MAX_BODY_CHARS,
   buildRecordTaskText,
-  loadRecordSettings,
-  recordSummary,
-  saveRecordSettings,
   type InputKind,
-  type RecordSettings,
 } from '../lib/taskTemplates'
 
 /**
@@ -50,8 +44,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024
 /**
  * 智能病历页。
  *
- * 只做**收集**：写资料、选文件、整理任务设置，然后交给核心会话。页面只组装
- * 用户可见的任务文本，不代写技能执行流程；会话、追问、产物管理和流式均归核心。
+ * 只做**收集**：写资料、选文件，然后按内置固定模板交给核心会话。页面不代写
+ * 技能执行流程；会话、追问、产物管理和流式均归核心。
  *
  * 与翻译页的差异只有两处：`accept` 多一个 webp（影像为主输入），
  * 专家/技能换成 `record-med`。其余结构与样式完全复用。
@@ -61,7 +55,6 @@ export function RecordPage() {
   const [attachments, setAttachments] = useState<MedFile[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
-  const [settings, setSettings] = useState<RecordSettings>(loadRecordSettings)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   const mountedRef = useRef(true)
@@ -90,21 +83,6 @@ export function RecordPage() {
     : attachmentReason
       ?? (!bodyText.trim() && attachments.length === 0 ? '请上传资料或粘贴报告文本' : null)
   const canSend = sendBlockReason === null
-  const inputKind: InputKind = attachments.length > 0 ? 'file' : 'text'
-  const fileNames = attachments.map((item) => item.name)
-  const taskPreview = buildRecordTaskText({ settings, kind: inputKind, fileNames, bodyText })
-  const summary = recordSummary(settings, inputKind)
-
-  const updateSettings = useCallback((next: RecordSettings) => {
-    setSettings(next)
-    saveRecordSettings(next)
-  }, [])
-  const resetSettings = useCallback(() => {
-    updateSettings({
-      ...DEFAULT_RECORD_SETTINGS,
-      focus: [...DEFAULT_RECORD_SETTINGS.focus],
-    })
-  }, [updateSettings])
 
   /* ── 正文自动增高 ─────────────────────────────────────────── */
 
@@ -227,7 +205,6 @@ export function RecordPage() {
     const result = submitHandoff({
       domainKey: 'medical',
       text: buildRecordTaskText({
-        settings,
         kind,
         fileNames: attachments.map((item) => item.name),
         bodyText,
@@ -256,7 +233,7 @@ export function RecordPage() {
       return
     }
     // committed 时核心已切到会话页，本组件会卸载；不要清空正文或 File 引用。
-  }, [attachments, attachmentReason, bodyText, settings])
+  }, [attachments, attachmentReason, bodyText])
 
   return (
     <div className="med-page">
@@ -264,16 +241,6 @@ export function RecordPage() {
         <header className="med-head">
           <h1 className="med-head__title">智能病历</h1>
         </header>
-
-        <RecordTaskSettings
-          settings={settings}
-          kind={inputKind}
-          summary={summary}
-          preview={taskPreview}
-          disabled={submitting}
-          onChange={updateSettings}
-          onReset={resetSettings}
-        />
 
         <div
           className={`med-composer${dragOver ? ' is-drag' : ''}`}

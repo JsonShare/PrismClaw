@@ -30,6 +30,7 @@ import re
 import secrets
 import shutil
 import signal
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -244,7 +245,6 @@ class RuntimeExecutor:
         skill: object | None = None,
         multiple_skills: bool = False,
         requested_skill_ref: str | None = None,
-        request_id: str = "",
     ) -> dict[str, Any]:
         """执行 bash 命令。
 
@@ -268,6 +268,18 @@ class RuntimeExecutor:
                 "tier_used": tier.value,
             }
         effective_workspace = str(root)
+        try:
+            # The process cwd and bwrap --bind both require the request root.
+            # _request_root() has already resolved and bounded this path.
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return {
+                "exit_code": -1,
+                "stdout": "",
+                "stderr": f"workspace_root creation failed: {exc}",
+                "timed_out": False,
+                "tier_used": tier.value,
+            }
 
         # RuleGate: 入口静态规则校验。
         # workspace_tag 必须传入，否则 Rule 4（allow_external_write / EXTERNAL_WRITE
@@ -303,12 +315,11 @@ class RuntimeExecutor:
             workspace_root=effective_workspace,
             sandbox_tier=tier,
         )
-        from prismclaw.infra.workspace_paths import work_dir
-
         job_id = f"job_{secrets.token_hex(12)}"
-        job_dir = work_dir(root, "run", "jobs") / job_id
         try:
-            job_dir.mkdir(parents=True, exist_ok=False)
+            # Output pipes are executor-private, not workspace artifacts.
+            # Never follow a user-controlled .work symlink on the host.
+            job_dir = Path(tempfile.mkdtemp(prefix=f"prismclaw-{job_id}-"))
         except OSError as exc:
             return {
                 "exit_code": -1,
@@ -328,12 +339,14 @@ class RuntimeExecutor:
                 command,
                 workspace_root=effective_workspace,
                 session_id=session_id,
-                request_id=request_id or run_id,
+                run_id=run_id,
                 skill=skill_spec,
                 multiple_skills=multiple_skills,
                 requested_skill_ref=requested_skill_ref,
+                workspace_view=getattr(self._sandbox_policy, "workspace_view", None),
             )
         except (ValueError, OSError) as exc:
+            shutil.rmtree(job_dir, ignore_errors=True)
             return {
                 "exit_code": 127,
                 "stdout": "",

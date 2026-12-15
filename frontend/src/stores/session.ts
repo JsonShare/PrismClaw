@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import type { Conversation } from '../types'
+import { getAuthUserId } from '../lib/system-adapter'
+import { readUserScopedStorage, writeUserScopedStorage } from '../lib/userScope'
 
 export const DRAFT_SESSION_KEY = '__draft__'
 
@@ -72,7 +74,8 @@ const ACTIVE_CONV_KEY = 'prismclaw-active-conv'
 function loadInitialActiveConvId(): string | null {
   if (typeof window === 'undefined') return null
   try {
-    const stored = window.localStorage.getItem(ACTIVE_CONV_KEY)
+    const stored = readUserScopedStorage(ACTIVE_CONV_KEY, getAuthUserId())
+    window.localStorage.removeItem(ACTIVE_CONV_KEY)
     if (stored && typeof stored === 'string') {
       const s = stored.trim()
       return s ? s : null
@@ -82,14 +85,8 @@ function loadInitialActiveConvId(): string | null {
 }
 
 function persistActiveConvId(id: string | null): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (id) {
-      window.localStorage.setItem(ACTIVE_CONV_KEY, id)
-    } else {
-      window.localStorage.removeItem(ACTIVE_CONV_KEY)
-    }
-  } catch {}
+  writeUserScopedStorage(ACTIVE_CONV_KEY, getAuthUserId(), id)
+  try { window.localStorage.removeItem(ACTIVE_CONV_KEY) } catch {}
 }
 
 interface SessionState {
@@ -104,6 +101,7 @@ interface SessionState {
 
 interface SessionActions {
   setConversations: (conversations: Conversation[]) => void
+  resetForUserChange: () => void
   markSessionsLoaded: () => void
   setSessionsHasMore: (hasMore: boolean) => void
   updateConversations: (updater: (prev: Conversation[]) => Conversation[]) => void
@@ -124,6 +122,17 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   sessionsHasMore: true,
 
   setConversations: (conversations) => set({ conversations }),
+
+  resetForUserChange: () => {
+    persistActiveConvId(null)
+    set({
+      conversations: [],
+      activeConvId: null,
+      expertStates: {},
+      sessionsLoaded: false,
+      sessionsHasMore: true,
+    })
+  },
 
   markSessionsLoaded: () => set({ sessionsLoaded: true }),
 

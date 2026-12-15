@@ -96,6 +96,9 @@ class InProcessRuntimeClient:
         session_id: str = "",
         run_id: str = "",
         tool_call_id: str = "",
+        skill: object | None = None,
+        multiple_skills: bool = False,
+        requested_skill_ref: str | None = None,
     ) -> CommandResult | dict[str, Any]:
         """执行 bash。返回 CommandResult（同步）或 detached dict（后台）。"""
         soft = soft_timeout if soft_timeout is not None else (timeout_seconds or 30)
@@ -110,6 +113,9 @@ class InProcessRuntimeClient:
             session_id=session_id,
             run_id=run_id,
             tool_call_id=tool_call_id,
+            skill=skill,
+            multiple_skills=multiple_skills,
+            requested_skill_ref=requested_skill_ref,
         )
         if data.get("detached"):
             return data

@@ -32,7 +32,7 @@ test.describe('专家与技能输入区', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript((sessionId) => {
       localStorage.setItem(
-        'prismclaw.auth.v1',
+        'prismclaw.auth',
         JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' }),
       )
       localStorage.setItem('prismclaw-active-conv', sessionId)
@@ -1559,7 +1559,7 @@ test.describe('专家与技能输入区', () => {
     const setup = async (side: 'a' | 'b', page: Page) => {
       await page.addInitScript((sessionId) => {
         localStorage.setItem(
-          'prismclaw.auth.v1',
+          'prismclaw.auth',
           JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' }),
         )
         localStorage.setItem('prismclaw-active-conv', sessionId)

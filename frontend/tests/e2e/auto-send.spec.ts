@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const SESSION_ID = 'sess-autosend-e2e'
-const AUTH_KEY = 'prismclaw.auth.v1'
+const AUTH_KEY = 'prismclaw.auth'
 const AUTH = JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' })
 
 const emptyExpertState = {
@@ -14,6 +14,12 @@ const emptyExpertState = {
 const frame = (type: string, data: Record<string, unknown> = {}) =>
   JSON.stringify({ type, conversation_id: SESSION_ID, seq: 0, ts: Date.now(), data })
 
+function expectSkillPrefillFirst(sent: string, skillId: string, taskStart: string) {
+  const marker = `<|skill|${encodeURIComponent(skillId)}|>`
+  expect(sent.startsWith(`${marker} ${taskStart}`)).toBe(true)
+  expect(sent.lastIndexOf(marker)).toBe(0)
+}
+
 async function stubApis(
   page: import('@playwright/test').Page,
   options: {
@@ -23,7 +29,8 @@ async function stubApis(
   } = {},
 ) {
   await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
+    const request = route.request()
+    const path = new URL(request.url()).pathname
     const json = (body: unknown) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (path === '/api/workspaces') return json({ workspaces: [{ id: 'default', name: '默认工作区' }] })
@@ -57,6 +64,17 @@ async function stubApis(
           skills: (options.availableSkills ?? []).map((id) => ({ id, name: id, description: '' })),
         },
       ])
+    }
+    if (path === '/api/files/upload' && request.method() === 'POST') {
+      return json({
+        files: [{
+          original_name: '粘贴合同.md',
+          path: 'inbox/粘贴合同.md',
+          size_bytes: 128,
+          mime_type: 'text/markdown',
+        }],
+        skipped: [],
+      })
     }
     if (path === '/api/skills/list') return json([])
     return json({})
@@ -108,6 +126,9 @@ test.describe('autoSend 跨页交接', () => {
       availableSkills: [
         'family-law:family-dispute-procedure',
         'legal-drafting:legal-document-drafting',
+        'contract-law:commercial-review-workflow',
+        'translation-med:medical-translation',
+        'record-med:panoramic-record-html',
       ],
     })
   })
@@ -170,8 +191,69 @@ test.describe('autoSend 跨页交接', () => {
 
     await expect.poll(() => chatContents.length).toBe(1)
     // 技能以 qualified id 编码成卡片标记随正文发送；encodeChip 对 ':' 做 percent-encode。
-    expect(chatContents[0]).toContain('<|skill|family-law%3Afamily-dispute-procedure|>')
-    expect(chatContents[0]).toContain('起草一份起诉状')
+    expectSkillPrefillFirst(
+      chatContents[0],
+      'family-law:family-dispute-procedure',
+      '起草一份起诉状',
+    )
+  })
+
+  test('合同审查交接：技能位于任务描述第一行最前', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (text) => chatContents.push(text) })
+
+    await page.goto('/?domain=legal&page=contract_review')
+    await expect(page.getByRole('heading', { name: '合同审查', exact: true })).toBeVisible()
+    await expect.poll(isReady).toBe(true)
+    await page.getByRole('tab', { name: '粘贴文本', exact: true }).click()
+    await page.getByLabel('粘贴合同文本').fill('甲方应于交付后三十日内支付合同价款。')
+    await page.getByRole('button', { name: '开始审查', exact: true }).click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    expectSkillPrefillFirst(
+      chatContents[0],
+      'contract-law:commercial-review-workflow',
+      '请审查以下合同。',
+    )
+    expect(chatContents[0]).toContain('来源名称：粘贴合同.md')
+  })
+
+  test('医学翻译交接：技能位于任务描述第一行最前', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (text) => chatContents.push(text) })
+
+    await page.goto('/?domain=medical&page=translate')
+    await expect(page.getByRole('heading', { name: '医学翻译', exact: true })).toBeVisible()
+    await expect.poll(isReady).toBe(true)
+    await page.getByLabel('翻译内容').fill('患者于术后第二天恢复进食。')
+    await page.locator('.med-send').click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    expectSkillPrefillFirst(
+      chatContents[0],
+      'translation-med:medical-translation',
+      '请翻译我在下方粘贴的医学文本。',
+    )
+    expect(chatContents[0]).toContain('患者于术后第二天恢复进食。')
+  })
+
+  test('智能病历交接：技能位于任务描述第一行最前', async ({ page }) => {
+    const chatContents: string[] = []
+    const isReady = await stubWs(page, { ready: true, onChatSend: (text) => chatContents.push(text) })
+
+    await page.goto('/?domain=medical&page=record')
+    await expect(page.getByRole('heading', { name: '智能病历', exact: true })).toBeVisible()
+    await expect.poll(isReady).toBe(true)
+    await page.getByLabel('病历资料').fill('2026-11-08 检验：空腹血糖 8.2 mmol/L。')
+    await page.locator('.med-send').click()
+
+    await expect.poll(() => chatContents.length).toBe(1)
+    expectSkillPrefillFirst(
+      chatContents[0],
+      'record-med:panoramic-record-html',
+      '请整理我在下方粘贴的病历文本。',
+    )
+    expect(chatContents[0]).toContain('空腹血糖 8.2 mmol/L')
   })
 
   test('文书起草点发送 + 连接未就绪：交接等待就绪，不发 chat.send', async ({ page }) => {

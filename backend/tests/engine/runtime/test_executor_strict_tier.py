@@ -52,6 +52,10 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 class _RecordingPolicy(BwrapPolicy):
     """记录 bwrap 参数，但真正执行时退化为 /bin/sh（不依赖内核能力）。"""
 
+    # wrap_bash_command does not create the /workspace mount; the fake runs
+    # directly on the host, so shell_env must keep host paths.
+    workspace_view = None
+
     def __init__(self) -> None:
         self.seen: list[list[str]] = []
         super().__init__(settings=SandboxConfig())

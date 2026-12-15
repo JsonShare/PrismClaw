@@ -285,6 +285,9 @@ class WorkspaceRuntimeClient:
         session_id: str = "",
         run_id: str = "",
         tool_call_id: str = "",
+        skill: object | None = None,
+        multiple_skills: bool = False,
+        requested_skill_ref: str | None = None,
     ) -> CommandResult | dict[str, Any]:
         """在容器内执行 bash 命令。
 
@@ -307,7 +310,12 @@ class WorkspaceRuntimeClient:
             "session_id": session_id,
             "run_id": run_id,
             "tool_call_id": tool_call_id,
+            "multiple_skills": multiple_skills,
         })
+        if skill is not None:
+            payload["skill"] = skill.to_payload() if hasattr(skill, "to_payload") else skill
+        if requested_skill_ref is not None:
+            payload["requested_skill_ref"] = requested_skill_ref
 
         data = await self._post(
             "/bash", payload, template_id=template_id, workspace_id=workspace_id

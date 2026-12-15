@@ -7,7 +7,7 @@ test.describe('执行内容精简咨询框', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem(
-        'prismclaw.auth.v1',
+        'prismclaw.auth',
         JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' }),
       )
     })

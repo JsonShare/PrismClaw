@@ -179,6 +179,9 @@ async def exec_bash(request: Request) -> dict[str, Any]:
         session_id=str(body.get("session_id", "")),
         run_id=str(body.get("run_id", "")),
         tool_call_id=str(body.get("tool_call_id", "")),
+        skill=body.get("skill"),
+        multiple_skills=bool(body.get("multiple_skills", False)),
+        requested_skill_ref=body.get("requested_skill_ref"),
     )
 
 

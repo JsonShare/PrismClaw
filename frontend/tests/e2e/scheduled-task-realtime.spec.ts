@@ -64,7 +64,7 @@ test.describe('自动化任务实时状态', () => {
 
     await page.addInitScript(() => {
       localStorage.setItem(
-        'prismclaw.auth.v1',
+        'prismclaw.auth',
         JSON.stringify({ token: 'e2e-token', userId: 'e2e-user', nickname: '测试用户' }),
       )
     })

@@ -147,6 +147,7 @@ class BwrapPolicy:
     """
 
     backend: SandboxBackend = "bwrap"
+    workspace_view = "/workspace"
 
     def __init__(self, *, settings: SandboxConfig) -> None:
         self._settings = settings
@@ -422,17 +423,15 @@ class BwrapPolicy:
         args.extend(["--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin"])
         args.extend(["--setenv", "HOME", "/workspace"])
         args.extend(["--setenv", "USER", "nobody"])
-        # --clearenv 之后必须重新注入，否则沙箱内 import 不到技能安装的包。
         if runtime_root is not None:
-            skill_runtime = runtime_root / "skills" / "_default"
+            # Per-skill paths are prepended by shell_env after entering the
+            # sandbox. Preserve the image's existing search path instead of
+            # replacing it with a hardcoded _default skill directory.
             args.extend(["--setenv", "PRISMCLAW_RUNTIME_ROOT", str(runtime_root)])
-            args.extend(["--setenv", "PRISMCLAW_SKILL_RUNTIME", str(skill_runtime)])
-            site_packages = skill_runtime / "site-packages"
-            if site_packages.is_dir():
-                args.extend(["--setenv", "PYTHONPATH", str(site_packages)])
-            node_modules = skill_runtime / "node_modules"
-            if node_modules.is_dir():
-                args.extend(["--setenv", "NODE_PATH", str(node_modules)])
+        for var in ("PYTHONPATH", "NODE_PATH"):
+            value = os.environ.get(var)
+            if value:
+                args.extend(["--setenv", var, value])
         for var in self._settings.default_env_allowlist:
             val = os.environ.get(var)
             if val is not None:

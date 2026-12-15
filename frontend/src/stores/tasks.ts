@@ -14,7 +14,7 @@ const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['done', 'failed'])
 const MAX_TERMINAL_TASKS = 20
 
 /** 与 AuthContext / 域 api client 同键：JSON 的 .token 字段。 */
-const AUTH_STORAGE_KEY = 'prismclaw.auth.v1'
+const AUTH_STORAGE_KEY = 'prismclaw.auth'
 
 /**
  * 域快照端点映射：kind（bundle.name）→ REST 快照路径。

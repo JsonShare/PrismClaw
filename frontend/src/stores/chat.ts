@@ -10,6 +10,8 @@ import type {
 import { nextTimelineState } from '../lib/chat/timelineSync'
 import type { TimelineFrame } from '../lib/chat/timelineSync'
 import { removeSettledDeliveryErrors, sortMessagesForDisplay } from '../lib/chat/messageOrder'
+import { readUserScopedStorage, writeUserScopedStorage } from '../lib/userScope'
+import { getAuthUserId } from '../lib/system-adapter'
 
 export interface OutboxItem {
   id: string
@@ -119,16 +121,16 @@ function resolveRunGate(
 // ── 从 localStorage 恢复未读状态 ──
 function loadUnread(): Set<string> {
   try {
-    const raw = localStorage.getItem(UNREAD_STORAGE_KEY)
+    const raw = readUserScopedStorage(UNREAD_STORAGE_KEY, getAuthUserId())
     if (raw) return new Set(JSON.parse(raw))
+    localStorage.removeItem(UNREAD_STORAGE_KEY)
   } catch { /* ignore */ }
   return new Set()
 }
 
 function saveUnread(unread: Set<string>): void {
-  try {
-    localStorage.setItem(UNREAD_STORAGE_KEY, JSON.stringify([...unread]))
-  } catch { /* ignore */ }
+  writeUserScopedStorage(UNREAD_STORAGE_KEY, getAuthUserId(), JSON.stringify([...unread]))
+  try { localStorage.removeItem(UNREAD_STORAGE_KEY) } catch { /* ignore */ }
 }
 
 // ── LRU 淘汰（操作 convStates）──
@@ -200,6 +202,7 @@ interface ChatState {
 interface ChatActions {
   // ── 消息操作（convId 第一参数）──
   // opts.settledSeq 仅用于首次历史加载：把权威水位对齐到服务端已返回的最大 seq。
+  resetForUserChange: () => void
   setMessages: (convId: string, messages: Message[], opts?: { settledSeq?: number }) => void
   // 增量补差：user 消息按 clientMessageId 原地 re-key；合并后按 turnOrder
   // 恢复跨轮位置，同轮按 seq 稳定排序；水位只由 seq 推进。
@@ -266,6 +269,11 @@ type ChatStore = ChatState & ChatActions
 export const useChatStore = create<ChatStore>((set, get) => ({
   convStates: {},
   unreadConvIds: loadUnread(),
+
+  resetForUserChange: () => {
+    saveUnread(new Set())
+    set({ convStates: {}, unreadConvIds: new Set() })
+  },
 
   // ── 消息操作 ──
 

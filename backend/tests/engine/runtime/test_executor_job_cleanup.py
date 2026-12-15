@@ -288,6 +288,25 @@ def test_shell_classification_fails_closed_for_compound_or_redirected_reads() ->
 
 
 @pytest.mark.asyncio
+async def test_bash_job_pipes_do_not_follow_workspace_work_symlink(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    outside = tmp_path / "outside-work"
+    outside.mkdir()
+    (workspace / ".work").symlink_to(outside, target_is_directory=True)
+
+    result = await _executor(workspace).bash(
+        "printf ok", workspace_root=str(workspace), run_id="run-1"
+    )
+
+    assert result["exit_code"] == 0, result["stderr"]
+    assert result["stdout"] == "ok"
+    assert list(outside.rglob("stdout")) == []
+    assert list(outside.rglob("stderr")) == []
+    assert not (outside / "run" / "jobs").exists()
+
+
+@pytest.mark.asyncio
 async def test_sync_command_cleans_job_directory_and_does_not_register(tmp_path: Path) -> None:
     executor = _executor(tmp_path)
     result = await executor.bash(
@@ -302,4 +321,4 @@ async def test_sync_command_cleans_job_directory_and_does_not_register(tmp_path:
     assert result["stdout"] == "ok"
     assert executor._jobs == {}
     jobs_root = tmp_path / ".work" / "run" / "jobs"
-    assert not jobs_root.exists() or list(jobs_root.iterdir()) == []
+    assert not jobs_root.exists()

@@ -137,7 +137,7 @@ jobs:
       - name: Markdown AST tests
         run: npm run test:markdown-ast
       - name: Domain handoff and expert routing tests
-        run: node --test tests/domain-handoff.test.mjs tests/legal-expert-routing.test.mjs tests/medical-task-templates.test.mjs
+        run: node --test tests/domain-handoff.test.mjs tests/legal-expert-routing.test.mjs tests/medical-task-templates.test.mjs tests/chat-prefill-clear.test.mjs tests/user-scoped-storage.test.mjs
       - name: PrismDoc state, export and conversation delivery tests
         run: node --test tests/prismdoc-state.test.mjs tests/prismdoc-export.test.mjs tests/export-warnings.test.mjs tests/chat-store-delivery.test.mjs tests/delivery-terminal.test.mjs
       - name: Install Playwright browsers

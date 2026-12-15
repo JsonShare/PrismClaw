@@ -167,3 +167,25 @@ def test_normal_workspace_root_allowed(fake_bwrap, monkeypatch) -> None:
     args = _build_with_mode(monkeypatch, bwrap_mod.PROC_MODE_NONE)
     assert args[args.index("--bind") + 1] == "/tmp/ws-demo"
     assert args[args.index("--bind") + 2] == "/workspace"
+
+
+def test_bwrap_preserves_image_pythonpath_without_default_skill_override(
+    fake_bwrap, monkeypatch
+) -> None:
+    monkeypatch.setattr(bwrap_mod, "_proc_mount_mode", lambda: bwrap_mod.PROC_MODE_NONE)
+    monkeypatch.setattr(bwrap_mod, "_resolve_runtime_root", lambda: None)
+    monkeypatch.setenv("PYTHONPATH", "/app/backend/src:/runtime/skills/_default/site-packages")
+    monkeypatch.setenv("NODE_PATH", "/runtime/skills/_default/node_modules")
+    policy = bwrap_mod.BwrapPolicy(settings=SandboxConfig())
+
+    args = policy._build_bwrap_args("/tmp/ws-demo", SandboxTier.STANDARD)
+
+    pairs = {
+        args[index + 1]: args[index + 2]
+        for index, value in enumerate(args[:-2])
+        if value == "--setenv"
+    }
+    assert pairs["PYTHONPATH"] == "/app/backend/src:/runtime/skills/_default/site-packages"
+    assert pairs["NODE_PATH"] == "/runtime/skills/_default/node_modules"
+    assert "PRISMCLAW_SKILL_RUNTIME" not in pairs
+    assert policy.workspace_view == "/workspace"

@@ -44,7 +44,7 @@ class RootErrorBoundary extends React.Component<{ children: ReactNode }, RootBou
               type="button"
               onClick={() => {
                 try {
-                  localStorage.removeItem('prismclaw.auth.v1')
+                  localStorage.removeItem('prismclaw.auth')
                 } catch {}
                 window.location.reload()
               }}

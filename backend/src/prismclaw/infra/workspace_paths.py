@@ -15,7 +15,7 @@
       │   ├── context_blocks/             # session prompt 组装归档（本 session 只读）
       │   │   └── images/                 # 文档抽取出的图片（7 天 TTL，删会话即回收）
       │   ├── tool_results/               # session 大 tool result 归档（本 session 读写）
-      │   ├── documents/                  # PrismDoc 事件存储（docId/meta.json/events.jsonl/head.cache）
+      │   ├── documents/                  # PrismDoc 事件存储（docId/meta/events/head 缓存）
       │   └── .work/                      # session 私有系统区
       │       ├── tmp/                    # 临时文件
       │       └── cache/ocr/              # 会话内文件（inbox/ 图片等）的 OCR 缓存
@@ -23,7 +23,7 @@
           ├── state/                      # 删了丢功能：configs/ skills/
           ├── audit/                      # 删了丢撤销：edits/{blobs,log.jsonl,review_events.jsonl}
           ├── cache/                      # 删了重算：ocr/ extracted/(旧布局) previews/ projects/
-          └── run/                        # 删了无所谓：tmp/ spills/ jobs/
+          └── run/                        # tmp/ spills/；bash job 输出在执行端临时目录
 
 两类任务的区别（见 SDD 5.2.8.1）：
   * 对话任务跑 agent loop，需要 context_blocks/tool_results/.work 等引擎机制目录；

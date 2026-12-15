@@ -266,11 +266,12 @@
 .login-link:hover { color: var(--c-accent); }
 .login-switch { display: flex; justify-content: center; margin-top: 18px; position: relative; z-index: 1; }
 
-/* 邮箱验证码行：输入框占满剩余宽度，按钮固定高度与输入框一致 */
-.login-code-row { display: flex; gap: 10px; }
+/* 邮箱验证码行：输入框占满剩余宽度，按钮拉伸至与输入框同高 */
+.login-code-row { display: flex; align-items: stretch; gap: 10px; }
 .login-code-row .field-input { flex: 1; min-width: 0; }
 .login-code-btn {
-  height: 48px; padding: 0 14px; white-space: nowrap;
+  align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 14px; white-space: nowrap;
   border-radius: var(--radius-control); border: 1px solid var(--c-border);
   background: transparent; color: var(--c-text);
   font-size: var(--fs-sm); cursor: pointer; transition: border-color .2s ease, color .2s ease;

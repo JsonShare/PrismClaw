@@ -4,12 +4,16 @@ import {
   useState,
   useCallback,
   useEffect,
+  useRef,
   type ReactNode,
 } from 'react'
 import type { AuthTokenResponse } from '../types'
-import { apiUrl } from '../lib/system-adapter'
+import { apiUrl, getAuthUserId } from '../lib/system-adapter'
+import { useChatStore } from '../stores/chat'
+import { useSessionStore } from '../stores/session'
+import { useUiStore } from '../stores/ui'
 
-const AUTH_STORAGE_KEY = 'prismclaw.auth.v1'
+const AUTH_STORAGE_KEY = 'prismclaw.auth'
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -74,10 +78,20 @@ const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => readStoredAuth().token)
-  const [userId, setUserId] = useState<string | null>(() => readStoredAuth().userId)
+  const [userId, setUserId] = useState<string | null>(() => getAuthUserId())
   const [nickname, setNickname] = useState<string | null>(() => readStoredAuth().nickname)
   const [loginError, setLoginError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const previousUserIdRef = useRef(userId)
+
+  useEffect(() => {
+    if (previousUserIdRef.current === userId) return
+    previousUserIdRef.current = userId
+    // 账号变化后不得沿用上一账号的会话、消息、未读和工作区视图。
+    useChatStore.getState().resetForUserChange()
+    useSessionStore.getState().resetForUserChange()
+    useUiStore.getState().resetForUserChange()
+  }, [userId])
 
   const login = useCallback(async (uid: string, password: string) => {
     setLoading(true)

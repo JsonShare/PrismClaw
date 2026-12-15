@@ -1,13 +1,12 @@
 import ctypes
 import hashlib
-import importlib.util
 import io
 import json
 import math
 import shutil
 import subprocess
-import sys
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,22 +19,18 @@ from pypdf.generic import (
     DictionaryObject,
     FloatObject,
     NameObject,
+    NumberObject,
     RectangleObject,
     TextStringObject,
 )
 
 from prismclaw.engine.toolkit.office import review_delivery as delivery
+from tests.engine.document import pdf_layout_probe as _pdf_probe
 
 TEXT = "Buyer shall pay within 30 days after invoice."
 CN_CLAUSE = "第4.2条 买方应于收到发票后30日内付款。"
 CN_OTHER = "第4.3条 本合同适用中华人民共和国法律。"
 TEXT_SECOND = "The governing law is the law of Singapore."
-_PROBE_PATH = Path(__file__).resolve().parents[4] / "scripts/audit/pdf_layout_probe.py"
-_SPEC = importlib.util.spec_from_file_location("review_delivery_pdf_probe", _PROBE_PATH)
-assert _SPEC is not None and _SPEC.loader is not None
-_pdf_probe = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = _pdf_probe
-_SPEC.loader.exec_module(_pdf_probe)
 
 
 def finding(**changes):
@@ -970,8 +965,7 @@ def test_r1_column_counterexamples_cannot_write_cross_column_highlights(narrow, 
     )
     item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
 
-    assert item["status"] == "not_found", item
-    assert item["hit_count"] == 0
+    assert item["status"] in {"not_found", "geometry_unavailable"}, item
     assert item["quad_points"] == []
 
 
@@ -1006,7 +1000,8 @@ def test_same_text_line_columns_cannot_join_in_one_quote():
     crossing = resolve(source, [finding(
         anchor={"quote": "Left alpha one Right beta one"},
     )], "pdf")[0]
-    assert crossing["status"] == "not_found", crossing
+    assert crossing["status"] == "geometry_unavailable", crossing
+    assert crossing["quad_points"] == []
 
 
 @pytest.mark.parametrize(
@@ -1028,8 +1023,52 @@ def test_indented_cross_line_quote_fails_closed_instead_of_guessing_column_path(
         anchor={"quote": "within 30 days"},
     )], "pdf")[0]
 
-    assert item["status"] == "not_found", item
+    assert item["status"] == "geometry_unavailable", item
+    assert item["search_status"] == "candidate_found"
     assert item["quad_points"] == []
+
+
+def test_first_line_indent_in_single_column_body_is_allowed():
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(72, 750, "Body clause before the quoted paragraph is long enough.")
+    pdf.drawString(72, 730, "Another body line establishes the ordinary left edge.")
+    pdf.drawString(100, 700, "Buyer shall pay within")
+    pdf.drawString(72, 680, "30 days after invoice. This line is also long enough.")
+    pdf.drawString(72, 660, "Final body line closes the paragraph and remains aligned.")
+    pdf.save()
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "within 30 days"},
+    )], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert item["quad_points"]
+
+
+def test_guide_line_followed_by_indented_options_is_a_valid_reading_path():
+    from reportlab.pdfgen import canvas
+
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=(612, 792))
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(72, 750, "Body clause before the guide is long enough to establish context.")
+    pdf.drawString(72, 730, "Another body line establishes the ordinary left edge here.")
+    pdf.drawString(72, 700, "Any party may bring the dispute before:")
+    pdf.drawString(112, 670, "Option one court at the contract signing place.")
+    pdf.drawString(112, 640, "Option two court at the project location.")
+    pdf.drawString(112, 610, "Option three court at the party location.")
+    pdf.save()
+
+    item = resolve(output.getvalue(), [finding(
+        anchor={"quote": "before: Option one court at the contract signing place."},
+    )], "pdf")[0]
+
+    assert item["status"] == "located", item
+    assert len(item["quad_points"]) == 16
 
 
 def test_font_change_within_same_text_object_chain_keeps_phrase_matchable():
@@ -1081,6 +1120,44 @@ def test_tj_array_font_continuation_handles_space_at_object_boundary():
     assert item["quad_points"]
 
 
+def fill_line_pdf_bytes(*, with_line: bool | str) -> bytes:
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+    })
+    line = b"q 1 0 0 1 140 698 cm 0 0 m 195 0 l S Q" if with_line else b""
+    if with_line == "page-wide":
+        line = b"q 1 0 0 1 72 698 cm 0 0 m 470 0 l S Q"
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 11 Tf 72 700 Td (Buyer shall fill:) Tj "
+        b"1 0 0 1 330 700 Tm (or accept) Tj ET " + line
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def test_horizontal_fill_line_allows_large_intraline_gap_only_when_line_covers_it():
+    f = finding(anchor={"quote": "fill: or accept"})
+    filled = resolve(fill_line_pdf_bytes(with_line=True), [f], "pdf")[0]
+    without_line = resolve(fill_line_pdf_bytes(with_line=False), [f], "pdf")[0]
+    page_wide = resolve(fill_line_pdf_bytes(with_line="page-wide"), [f], "pdf")[0]
+
+    assert filled["status"] == "located", filled
+    assert without_line["status"] == "geometry_unavailable", without_line
+    assert without_line["quad_points"] == []
+    assert page_wide["status"] == "geometry_unavailable", page_wide
+    assert page_wide["quad_points"] == []
+
+
 def test_same_bt_tm_column_jump_is_not_a_font_continuation():
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
@@ -1107,7 +1184,7 @@ def test_same_bt_tm_column_jump_is_not_a_font_continuation():
         anchor={"quote": "Left alpha one Right beta one"},
     )], "pdf")[0]
 
-    assert item["status"] == "not_found", item
+    assert item["status"] == "geometry_unavailable", item
     assert item["quad_points"] == []
 
 
@@ -1137,7 +1214,7 @@ def test_same_bt_tj_numeric_shift_column_jump_is_not_a_font_continuation():
         anchor={"quote": "Left alpha one Right beta one"},
     )], "pdf")[0]
 
-    assert item["status"] == "not_found", item
+    assert item["status"] == "geometry_unavailable", item
     assert item["quad_points"] == []
 
 
@@ -1263,7 +1340,8 @@ def test_narrow_same_line_columns_cannot_join():
     source = output.getvalue()
     for quote in ("Left alpha one Right beta one", "Right beta one Left gamma two"):
         item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
-        assert item["status"] == "not_found", (quote, item)
+        assert item["status"] == "geometry_unavailable", (quote, item)
+        assert item["quad_points"] == []
 
 
 def test_pdf_first_page_geometry_does_not_use_last_page_text():
@@ -1313,6 +1391,69 @@ def test_pdf_counts_normalized_hits_across_pages_including_overlaps():
 
     assert item["status"] == "ambiguous"
     assert item["hit_count"] == 4
+
+
+def test_pdf_native_search_survives_fragmented_reading_orders(monkeypatch):
+    source = pdf_bytes(TEXT)
+    monkeypatch.setattr(delivery, "_pdf_text_orders", lambda *_args: ())
+
+    item = delivery._resolve_pdf(source, [finding()])[0]
+
+    assert item["status"] == "located"
+    assert item["search_stage"] == "native"
+    assert item["hit_count"] == 1
+    assert item["quad_points"]
+
+
+def test_pdf_native_hit_without_geometry_is_not_not_found(monkeypatch):
+    source = pdf_bytes(TEXT)
+    monkeypatch.setattr(delivery, "_pdf_text_orders", lambda *_args: ())
+    monkeypatch.setattr(delivery, "_quad_from_char_indices", lambda *_args: [])
+
+    item = delivery._resolve_pdf(source, [finding()])[0]
+
+    assert item["status"] == "geometry_unavailable"
+    assert item["search_status"] == "candidate_found"
+    assert item["anchor_status"] == "geometry_unavailable"
+    assert item["search_stage"] == "native"
+
+
+def test_pdf_content_stream_decoder_uses_original_bytes_with_tounicode():
+    from types import SimpleNamespace
+
+    from pypdf.generic import ByteStringObject, TextStringObject
+
+    font = SimpleNamespace(character_map={"\x99": "阶", "\x14": "("})
+    high_byte_text = TextStringObject(b"\x99")
+    byte_text = ByteStringObject(b"\x14")
+
+    assert str(high_byte_text) != "阶"
+    assert delivery._display_operand_text([high_byte_text], font) == "阶"
+    assert delivery._display_operand_text([byte_text], font) == "("
+    assert delivery._display_operand_text([ArrayObject([
+        high_byte_text, NumberObject(0), byte_text,
+    ])], font) == "阶("
+
+
+def test_pdf_normalized_page_search_returns_raw_indices():
+    source = pdf_bytes(TEXT)
+    import pypdfium2
+
+    pdf = pypdfium2.PdfDocument(source)
+    try:
+        textpage = pdf[0].get_textpage()
+        quote = delivery._normalize("within 30 days")
+        matches = delivery._pdf_normalized_page_matches(textpage, [quote])[0]
+        assert len(matches) == 1
+        match = matches[0]
+        raw_text = textpage.get_text_range(0, textpage.count_chars())
+    finally:
+        pdf.close()
+
+    assert match["mapping_failed"] is False
+    assert match["search_stage"] == "normalized_raw_page"
+    assert "".join(raw_text[index] for index in match["char_indices"]) == "within 30 days"
+    assert all(isinstance(index, int) for index in match["char_indices"])
 
 
 def test_pdf_unmappable_char_span_does_not_guess_geometry(monkeypatch):
@@ -1993,8 +2134,100 @@ def test_run_pdf_all_skipped_only_opinion(tmp_path):
     report = delivery.deliver(req)
     assert report["skipped"] == 1
     assert report["artifact_kind"] == "none", "没有产物就不能声称落了高亮"
+    assert report["highlighted"] == 0 and report["render_succeeded"] is False
+    assert "支持高亮与批注" in report["delivery_notice"]
+    assert "本次没有生成批注版" in report["delivery_notice"]
+    assert "不表示 PDF 不能添加备注" in report["delivery_notice"]
     assert not output(req, "contract_审阅批注版.pdf").exists()
+    opinion = output(req, "contract_审查意见书.md").read_text()
+    assert "不表示 PDF 不能添加备注" in opinion
     assert output(req, "contract_审查意见书.md").is_file()
+
+
+def test_pdf_native_geometry_failure_is_counted_as_target_not_search(tmp_path):
+    req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
+    with (
+        patch.object(delivery, "_pdf_text_orders", lambda *_args: ()),
+        patch.object(delivery, "_native_geometry_is_continuous", return_value=False),
+    ):
+        report = delivery.deliver(req)
+
+    assert report["items"][0]["status"] == "geometry_unavailable"
+    assert report["items"][0]["search_status"] == "candidate_found"
+    assert report["resolved_count"] == 0
+    assert report["render_attempted"] is False
+    assert report["skipped_by_stage"] == {"search": 0, "target": 1, "render": 0}
+    assert report["items"][0]["delivery_status"] == "skipped"
+
+
+def test_pdf_builder_none_does_not_count_resolved_item_as_applied(tmp_path):
+    req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
+    handler = replace(delivery._FORMATS["pdf"], build=lambda *_args: None)
+    with patch.dict(delivery._FORMATS, {"pdf": handler}):
+        report = delivery.deliver(req)
+
+    assert report["items"][0]["status"] == "bridge_failed"
+    assert report["items"][0]["delivery_status"] == "skipped"
+    assert report["applied_inline"] == 0 and report["skipped"] == 1
+    assert report["resolved_count"] == 1
+    assert report["render_attempted"] is True
+    assert report["render_succeeded"] is False
+    assert report["skipped_by_stage"]["render"] == 1
+    assert report["artifact_kind"] == "none"
+    assert "写入失败" in report["delivery_notice"]
+
+
+def test_pdf_readback_missing_highlight_is_not_reported_as_applied(tmp_path):
+    req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
+    with patch.object(delivery, "_pdf_confirmed_annotation_ids", return_value=set()):
+        report = delivery.deliver(req)
+
+    assert report["items"][0]["status"] == "bridge_failed"
+    assert report["items"][0]["delivery_status"] == "skipped"
+    assert report["highlighted"] == 0 and report["applied_inline"] == 0
+    assert report["skipped_by_stage"]["render"] == 1
+    assert "回读未发现对应高亮" in report["items"][0]["error"]
+
+
+def test_pdf_unreadable_readback_fails_closed_without_artifact(tmp_path):
+    req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
+    with patch.object(delivery, "_pdf_confirmed_annotation_ids", return_value=None):
+        report = delivery.deliver(req)
+
+    assert report["artifact_kind"] == "none"
+    assert report["render_succeeded"] is False
+    assert report["items"][0]["status"] == "bridge_failed"
+    assert report["items"][0]["delivery_status"] == "skipped"
+    assert not output(req, "contract_审阅批注版.pdf").exists()
+    assert "无法回读校验" in report["items"][0]["error"]
+
+
+def test_pdf_user_summary_counts_annotation_content_not_comment_actions(tmp_path):
+    req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
+    report = delivery.deliver(req)
+
+    assert report["annotation_comments"] == 1
+    summary = delivery.delivery_count_summary(report)
+    opinion = delivery.render_opinion([finding()], report)
+    assert "已写入高亮/批注 1 项" in summary
+    assert "批注 0 项" not in opinion
+
+
+def test_docx_stage_counts_distinguish_search_target_and_comment(tmp_path):
+    missing = finding(id="F2", anchor={"quote": "missing"})
+    comment = finding(id="F3", action="comment", original_text="", recommended_text="")
+    req = make_request(
+        tmp_path, "contract.docx", docx_bytes([TEXT]), [finding(), missing, comment]
+    )
+
+    report = delivery.deliver(req)
+
+    assert report["resolved_count"] == 1
+    assert report["skipped_by_stage"] == {"search": 1, "target": 0, "render": 0}
+    by_id = {item["id"]: item for item in report["items"]}
+    assert by_id["F2"]["search_status"] == "not_found"
+    assert by_id["F3"]["search_status"] == "candidate_found"
+    assert by_id["F3"]["target_status"] == "unsupported"
 
 
 def test_run_text_only_opinion(tmp_path):

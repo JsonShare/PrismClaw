@@ -1,8 +1,10 @@
 """Build the runtime-local environment prefix for every bash call.
 
-All filesystem paths are resolved by the execution end. The app only sends a
-validated assets-relative skill descriptor, so local development, HTTP runtime
-and bwrap do not exchange host-specific absolute paths.
+The app sends only a validated, host-independent skill descriptor. The
+execution end creates writable directories in its own filesystem and resolves
+skill/global-runtime paths before generating shell statements. In bwrap the
+request workspace is mounted at ``/workspace``; read-only assets and the global
+runtime keep their absolute paths.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from pathlib import Path
 from shlex import quote
 
 from prismclaw.infra.runtime_root import resolve_runtime_root
-from prismclaw.infra.workspace_paths import SESSION_SUBDIRS, session_dir_in
+from prismclaw.infra.workspace_paths import SESSION_SUBDIRS, session_dir_name
 from prismclaw.schema.services.bash_runtime import BashSkillSpec
 
 
@@ -48,77 +50,107 @@ def build_bash_command(
     *,
     workspace_root: str,
     session_id: str,
-    request_id: str,
+    run_id: str,
     skill: BashSkillSpec | None,
     multiple_skills: bool = False,
     requested_skill_ref: str | None = None,
+    workspace_view: str | None = None,
 ) -> str:
-    """Prepend fail-closed initialization, then the untouched user command."""
+    """Prepare writable directories and prefix the untouched user command."""
     root = Path(workspace_root)
-    session_dir = session_dir_in(root, session_id) if session_id else root / ".work" / "run" / "tmp"
+    workspace_view = workspace_view or str(root)
+    relative_session = (
+        Path("sessions") / session_dir_name(session_id)
+        if session_id
+        else Path(".work/run/tmp")
+    )
     cache_slug = skill.slug if skill is not None else "_default"
-    cache = f"$PRISMCLAW_WORKSPACE/.work/cache/projects/{cache_slug}"
-    writable_py = f"{cache}/site-packages"
-    writable_node = f"{cache}/node_modules"
+    cache_relative = Path(".work/cache/projects") / cache_slug
     global_root = resolve_runtime_root()
-    global_skill = f"{global_root}/skills/{cache_slug}"
-    global_py = f"{global_skill}/site-packages"
-    global_node = f"{global_skill}/node_modules"
+    global_skill = global_root / "skills" / cache_slug
+
+    session_expr = f"$PRISMCLAW_WORKSPACE/{relative_session.as_posix()}"
+    session_dirs = [session_expr]
+    if session_id:
+        session_dirs.extend(f"{session_expr}/{sub}" for sub in SESSION_SUBDIRS)
+    session_dirs.extend((
+        f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/site-packages",
+        f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/node_modules",
+    ))
+    quoted_session_dirs = " ".join(f'"{path}"' for path in session_dirs)
 
     lines = [
         *_python_prefix(),
-        f"export PRISMCLAW_WORKSPACE={quote(str(root))}",
-        f"export PRISMCLAW_REQUEST_ID={quote(request_id)}",
+        f"export PRISMCLAW_WORKSPACE={quote(workspace_view)}",
+        f"export PRISMCLAW_REQUEST_ID={quote(run_id)}",
+        f"mkdir -p {quoted_session_dirs} || "
+        "{ echo 'PRISMCLAW 会话/依赖目录创建失败' >&2; exit 1; }",
+        f'cd "{session_expr}" || exit 1',
+        'export PRISMCLAW_SESSION_DIR="$PWD"',
     ]
-    if session_id:
-        lines.extend([
-            f"mkdir -p {quote(str(session_dir))} || exit 1",
-            f"cd {quote(str(session_dir))} || exit 1",
-        ])
-    lines.append('export PRISMCLAW_SESSION_DIR="$PWD"')
-    mkdir_dirs = [session_dir / sub for sub in SESSION_SUBDIRS] if session_id else [session_dir]
-    mkdir_dirs.extend([Path(cache.replace("$PRISMCLAW_WORKSPACE", str(root))), Path(writable_py.replace("$PRISMCLAW_WORKSPACE", str(root))), Path(writable_node.replace("$PRISMCLAW_WORKSPACE", str(root)))])
-    quoted_dirs = " ".join(quote(str(path)) for path in mkdir_dirs)
-    lines.append(
-        f"mkdir -p {quoted_dirs} || "
-        "{ echo 'PRISMCLAW 会话/依赖目录创建失败' >&2; exit 1; }"
-    )
-
-    if session_id:
-        pwd = '"$PWD"'
-        paths = {
-            "PRISMCLAW_TMP_DIR": f"{pwd}/.work/tmp",
-            "PRISMCLAW_OUTBOX_DIR": f"{pwd}/outbox",
-            "PRISMCLAW_UPLOADS_DIR": f"{pwd}/inbox",
-            "PRISMCLAW_CONTEXT_BLOCKS_DIR": f"{pwd}/context_blocks",
-            "PRISMCLAW_TOOL_RESULTS_DIR": f"{pwd}/tool_results",
-        }
-    else:
-        safe = quote(str(session_dir))
-        paths = {key: safe for key in (
-            "PRISMCLAW_TMP_DIR", "PRISMCLAW_OUTBOX_DIR", "PRISMCLAW_UPLOADS_DIR",
-            "PRISMCLAW_CONTEXT_BLOCKS_DIR", "PRISMCLAW_TOOL_RESULTS_DIR",
-        )}
+    paths = {
+        key: ("$PWD" if not session_id else f"$PWD/{subdir}")
+        for key, subdir in (
+            ("PRISMCLAW_TMP_DIR", ".work/tmp"),
+            ("PRISMCLAW_OUTBOX_DIR", "outbox"),
+            ("PRISMCLAW_UPLOADS_DIR", "inbox"),
+            ("PRISMCLAW_CONTEXT_BLOCKS_DIR", "context_blocks"),
+            ("PRISMCLAW_TOOL_RESULTS_DIR", "tool_results"),
+        )
+    }
     for key, value in paths.items():
         lines.append(f"export {key}={value}")
 
-    skill_ref = skill.ref if skill is not None else ""
-    skill_dir = ""
     if skill is not None:
-        candidate = (_assets_root() / skill.assets_rel).parent
-        if not (candidate / "SKILL.md").is_file():
-            raise ValueError(f"技能目录在执行端不可见：{skill.ref}")
-        skill_dir = str(candidate.resolve())
+        if skill.source == "workspace":
+            relative_dir = Path(skill.path).parent.as_posix()
+            resolved_root = root.resolve()
+            skill_file = (resolved_root / skill.path).resolve()
+            try:
+                skill_file.relative_to(resolved_root)
+            except ValueError as exc:
+                raise ValueError(f"技能路径越出执行端可见根：{skill.ref}") from exc
+            if not skill_file.is_file():
+                raise ValueError(f"技能目录在执行端不可见：{skill.ref}")
+            if workspace_view != str(root):
+                skill_view = f'"$PRISMCLAW_WORKSPACE"/{quote(relative_dir)}'
+            else:
+                skill_view = quote(str(root / relative_dir))
+        else:
+            source_root = _assets_root().resolve()
+            skill_file = (source_root / skill.path).resolve()
+            try:
+                skill_file.relative_to(source_root)
+            except ValueError as exc:
+                raise ValueError(f"技能路径越出执行端可见根：{skill.ref}") from exc
+            if not skill_file.is_file():
+                raise ValueError(f"技能目录在执行端不可见：{skill.ref}")
+            skill_view = quote(str(skill_file.parent))
+        lines.append(f"export PRISMCLAW_SKILL_DIR={skill_view}")
+        lines.append("export SKILL_DIR=$PRISMCLAW_SKILL_DIR")
+    else:
+        lines.extend(("export PRISMCLAW_SKILL_DIR=''", "export SKILL_DIR=''"))
+
+    cache_expr = f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}"
+    global_py = [global_skill / "site-packages"]
+    global_node = [global_skill / "node_modules"]
+    if cache_slug != "_default":
+        # Existing shared installs live in _default. Keep them readable after
+        # per-skill writable targets were introduced; never write here.
+        global_py.append(global_root / "skills" / "_default" / "site-packages")
+        global_node.append(global_root / "skills" / "_default" / "node_modules")
+    quoted_py = ":".join(quote(str(path)) for path in global_py)
+    quoted_node = ":".join(quote(str(path)) for path in global_node)
     lines.extend([
-        f"export PRISMCLAW_SKILL_CACHE={quote(cache)}",
-        f"export PRISMCLAW_SKILL_REF={quote(skill_ref)}",
-        f"export PRISMCLAW_SKILL_DIR={quote(skill_dir)}",
-        f"export SKILL_DIR={quote(skill_dir)}",
+        f'export PRISMCLAW_SKILL_CACHE="{cache_expr}"',
+        f"export PRISMCLAW_SKILL_REF={quote(skill.ref if skill is not None else '')}",
         f"export PRISMCLAW_RUNTIME_ROOT={quote(str(global_root))}",
-        f"export PRISMCLAW_SKILL_RUNTIME={quote(global_skill)}",
-        f"export PIP_TARGET={quote(writable_py)}",
-        f"export PYTHONPATH={quote(writable_py)}:{quote(global_py)}${{PYTHONPATH:+:$PYTHONPATH}}",
-        f"export NODE_PATH={quote(writable_node)}:{quote(global_node)}${{NODE_PATH:+:$NODE_PATH}}",
+        f"export PRISMCLAW_SKILL_RUNTIME={quote(str(global_skill))}",
+        f'export PIP_TARGET="{cache_expr}/site-packages"',
+        f'export PYTHONPATH="{cache_expr}/site-packages":{quoted_py}'
+        "${PYTHONPATH:+:$PYTHONPATH}",
+        f'export NODE_PATH="{cache_expr}/node_modules":{quoted_node}'
+        "${NODE_PATH:+:$NODE_PATH}",
         "export OFFICECLI_RESIDENT_FLUSH=each",
     ])
     if skill is None and requested_skill_ref:

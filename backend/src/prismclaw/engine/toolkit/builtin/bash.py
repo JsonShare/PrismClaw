@@ -16,22 +16,30 @@ from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.bash_runtime import BashSkillSpec
 from prismclaw.schema.services.env_types import CommandResult
+from prismclaw.schema.services.skills import SkillInvocationState
 
 
-def _session_path_hint(command: str, stderr: str) -> str:
-    """Explain a clear workspace/session path mix-up without rewriting commands."""
+def _session_path_hint(command: str, stderr: str, workspace_root: str | Path) -> str:
+    """Explain a proven workspace/session path mix-up without rewriting commands."""
     if not any(marker in stderr for marker in ("No such file or directory", "cannot access")):
         return ""
     switched_to_workspace = bool(
         re.search(r'cd\s+"?\$PRISMCLAW_WORKSPACE"?(?:\s|&&|;|\n|$)', command)
     )
     session_dirs = ("tool_results", "outbox", "inbox")
-    references_session_dir = any(f"{name}/" in command for name in session_dirs)
+    referenced = [name for name in session_dirs if f"{name}/" in command]
     explicit_workspace_path = any(
         f"$PRISMCLAW_WORKSPACE/{name}/" in command for name in session_dirs
     )
-    if not ((switched_to_workspace and references_session_dir) or explicit_workspace_path):
+    if not ((switched_to_workspace and referenced) or explicit_workspace_path):
         return ""
+    # A missing file inside a legitimate workspace-root directory is not the
+    # same defect as addressing a session directory from the wrong cwd.
+    try:
+        if referenced and all((Path(workspace_root) / name).is_dir() for name in referenced):
+            return ""
+    except OSError:
+        pass
     return (
         "\n[prismclaw 路径提示] `$PRISMCLAW_WORKSPACE` 是工作区根，"
         "而 tool_results/outbox/inbox 属于当前会话。"
@@ -41,26 +49,34 @@ def _session_path_hint(command: str, stderr: str) -> str:
     )
 
 
-def _active_invocation(context: ToolContext):
+def _active_invocation(context: ToolContext) -> SkillInvocationState | None:
     from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 
     return coerce_active_invocation(getattr(context, "invoked_skill_state", None))
 
 
-def _assets_relative(skill_file: str | Path) -> str:
-    """Return the catalog path relative to the assets root, without host leakage."""
+def _skill_location(context: ToolContext, skill_file: str | Path) -> tuple[str, str]:
+    """Return a host-independent ``(source, relative SKILL.md path)`` tuple."""
     from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
 
     path = Path(skill_file).expanduser().resolve()
-    roots = runtime_readonly_roots()
-    if roots:
-        return path.relative_to(roots[0]).as_posix()
-    # Source-tree tests and headless catalogs may point directly at backend/.prismclaw.
-    for marker in ("skills", "experts"):
-        if marker in path.parts:
-            index = len(path.parts) - 1 - path.parts[::-1].index(marker)
-            return Path(*path.parts[index:]).as_posix()
-    raise ValueError("技能文件不在可见 assets/skills 或 assets/experts 根下")
+    workspace = Path(context.workspace_path).expanduser().resolve()
+    try:
+        relative = path.relative_to(workspace)
+    except ValueError:
+        pass
+    else:
+        return "workspace", relative.as_posix()
+
+    assets_roots = (Path.home() / ".prismclaw" / "assets", *runtime_readonly_roots())
+    for root in dict.fromkeys(assets_roots):
+        try:
+            relative = path.relative_to(root)
+        except (OSError, ValueError):
+            continue
+        if relative.parts and relative.parts[0] in {"skills", "experts"}:
+            return "assets", relative.as_posix()
+    raise ValueError("技能文件不在当前 workspace 或只读 assets 根下")
 
 
 def _resolve_bash_skill(
@@ -70,9 +86,8 @@ def _resolve_bash_skill(
     from prismclaw.schema.services.skills import qualified_id
 
     invocation = _active_invocation(context)
-    multiple = bool(invocation and invocation.is_active and len(invocation.identities) > 1)
     if invocation is None or not invocation.is_active or not invocation.identities:
-        return None, multiple
+        return None, False
     view = context.skill_view()
     requested = (requested_ref or "").strip()
     candidates: list[BashSkillSpec] = []
@@ -91,7 +106,7 @@ def _resolve_bash_skill(
         if manifest is None or not manifest.file_path:
             continue
         try:
-            assets_rel = _assets_relative(manifest.file_path)
+            source, relative_path = _skill_location(context, manifest.file_path)
         except (OSError, ValueError):
             continue
         raw = f"{identity.expert_name}__{identity.name}" if identity.expert_name else identity.name
@@ -99,12 +114,16 @@ def _resolve_bash_skill(
         candidates.append(BashSkillSpec(
             ref=qid,
             slug=slug,
-            assets_rel=assets_rel,
+            source=source,
+            path=relative_path,
             python=tuple(manifest.requirements.python),
         ))
+    multiple = len(seen) > 1 and not requested
+    if multiple:
+        return None, True
     if requested and len(candidates) != 1:
         raise ValueError(
-            f"skill_ref={requested!r} 不是当前活动且可见的唯一技能；"
+            f"PRISMCLAW_SKILL_REF={requested!r} 不是当前活动且可见的唯一技能；"
             "请使用当前已激活技能的名称或 expert:name"
         )
     if len(candidates) == 1:
@@ -225,7 +244,6 @@ class BashTool:
                 skill=skill,
                 multiple_skills=multiple_skills,
                 requested_skill_ref=requested_ref,
-                request_id=context.request_id,
             )
         except Exception as exc:
             return error_result(call_id, f"bash：运行时执行失败：{exc}")
@@ -254,7 +272,7 @@ class BashTool:
 
         assert isinstance(result, CommandResult)
         stdout = result.stdout
-        stderr = result.stderr + _session_path_hint(command, result.stderr)
+        stderr = result.stderr + _session_path_hint(command, result.stderr, root)
         exit_code = result.exit_code
         parts = []
         if stdout:

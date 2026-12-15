@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from prismclaw.engine.toolkit.builtin.bash import BashTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.infra import runtime_root as runtime_root_mod
@@ -13,14 +15,36 @@ from prismclaw.schema.services.env_types import CommandResult
 
 
 class _CleanEnvRuntime:
-    """记录包装命令，并在清空外部环境后通过 /bin/sh 执行。"""
+    """Run the real executor initialization, then execute in a clean env."""
 
     def __init__(self, cwd: Path) -> None:
         self.cwd = cwd
         self.commands: list[str] = []
 
-    async def bash(self, command: str, **_kwargs) -> CommandResult:
-        self.commands.append(command)
+    async def bash(
+        self,
+        command: str,
+        *,
+        session_id: str = "",
+        run_id: str = "",
+        skill: object | None = None,
+        multiple_skills: bool = False,
+        requested_skill_ref: str | None = None,
+        **_kwargs: object,
+    ) -> CommandResult:
+        from prismclaw.engine.runtime.agent.shell_env import build_bash_command
+        from prismclaw.schema.services.bash_runtime import BashSkillSpec
+
+        wrapped = build_bash_command(
+            command,
+            workspace_root=str(self.cwd),
+            session_id=session_id,
+            run_id=run_id,
+            skill=BashSkillSpec.from_payload(skill),
+            multiple_skills=multiple_skills,
+            requested_skill_ref=requested_skill_ref,
+        )
+        self.commands.append(wrapped)
         proc = await asyncio.create_subprocess_exec(
             "/usr/bin/env",
             "-i",
@@ -29,7 +53,7 @@ class _CleanEnvRuntime:
             "-o",
             "pipefail",
             "-c",
-            command,
+            wrapped,
             cwd=self.cwd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -43,7 +67,7 @@ class _CleanEnvRuntime:
 
 
 def test_clean_env_has_officecli_flush_and_grep_probe_still_works(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
         runtime_root_mod,
@@ -86,7 +110,7 @@ def test_clean_env_has_officecli_flush_and_grep_probe_still_works(
 
 
 def test_session_dir_and_tool_results_survive_cd_to_workspace_root(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
         runtime_root_mod,

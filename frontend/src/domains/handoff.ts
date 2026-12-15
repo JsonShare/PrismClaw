@@ -36,7 +36,7 @@ export { attachmentBlockReason } from '../lib/chat/attachments'
 export interface HandoffPayload {
   /** 域名（与 domains.yaml 一致）：提交时校验非空，也用于排错 */
   domainKey: string
-  /** 已组装好的纯文本；核心不改写 */
+  /** 域组装的任务描述；核心仅在有技能时前置技能卡片标记 */
   text: string
   /**
    * 域侧已选好、尚未落盘的文件（浏览器 `File` 实例）。

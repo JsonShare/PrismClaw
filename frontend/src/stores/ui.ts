@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { DEFAULT_WORKSPACE_ID, DEFAULT_WORKSPACE_NAME, type Theme, type Workspace } from '../types'
 import type { ComposerPrefill } from '../types/chat'
+import { getAuthUserId } from '../lib/system-adapter'
+import { readUserScopedStorage, writeUserScopedStorage } from '../lib/userScope'
 
 const THEME_KEY = 'prismclaw-theme'
 const WORKSPACES_LIST_KEY = 'prismclaw-workspaces-list'
@@ -141,10 +143,8 @@ function persistChatFontSize(size: ChatFontSize): void {
 const initialSection: AppSection = 'chat'
 
 function persistWorkspaces(list: Workspace[]): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(WORKSPACES_LIST_KEY, JSON.stringify(list))
-  } catch {}
+  writeUserScopedStorage(WORKSPACES_LIST_KEY, getAuthUserId(), JSON.stringify(list))
+  try { window.localStorage.removeItem(WORKSPACES_LIST_KEY) } catch {}
 }
 
 /** 工作区 ID 规范化：与后端 clean_workspace_id 正则
@@ -170,7 +170,8 @@ function sanitizeWorkspaceId(raw: string): string {
 function loadInitialActiveWorkspaceId(): string {
   if (typeof window === 'undefined') return 'default'
   try {
-    const raw = window.localStorage.getItem(ACTIVE_WORKSPACE_KEY)
+    const raw = readUserScopedStorage(ACTIVE_WORKSPACE_KEY, getAuthUserId())
+    window.localStorage.removeItem(ACTIVE_WORKSPACE_KEY)
     if (!raw) return 'default'
     return sanitizeWorkspaceId(raw)
   } catch {
@@ -179,10 +180,8 @@ function loadInitialActiveWorkspaceId(): string {
 }
 
 function persistActiveWorkspaceId(id: string): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(ACTIVE_WORKSPACE_KEY, id)
-  } catch {}
+  writeUserScopedStorage(ACTIVE_WORKSPACE_KEY, getAuthUserId(), id)
+  try { window.localStorage.removeItem(ACTIVE_WORKSPACE_KEY) } catch {}
 }
 
 function normalizeWorkspaces(raw: unknown): Workspace[] {
@@ -206,7 +205,8 @@ function normalizeWorkspaces(raw: unknown): Workspace[] {
 function loadInitialWorkspaces(): Workspace[] {
   if (typeof window === 'undefined') return [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
   try {
-    const raw = window.localStorage.getItem(WORKSPACES_LIST_KEY)
+    const raw = readUserScopedStorage(WORKSPACES_LIST_KEY, getAuthUserId())
+    window.localStorage.removeItem(WORKSPACES_LIST_KEY)
     if (!raw) return [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
     return normalizeWorkspaces(JSON.parse(raw) as unknown)
   } catch {}
@@ -264,6 +264,7 @@ interface UiActions {
   setActiveWorkspaceId: (workspaceId: string) => void
   setActiveDomain: (domain: WorkbenchDomain) => void
   setWorkspaces: (list: Workspace[]) => void
+  resetForUserChange: () => void
   /** 确保工作区 id 已登记；已存在则原样保留（不覆盖服务端名称），仅新增时以 id 占位。 */
   ensureWorkspace: (workspaceId: string) => void
   removeWorkspace: (id: string) => void
@@ -323,6 +324,18 @@ export const useUiStore = create<UiStore>((set, get) => ({
   toggleSidebar: () => set((s: UiStore) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   setActiveSection: (section: AppSection) => set({ activeSection: section }),
+
+  resetForUserChange: () => {
+    const fallback = [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
+    persistWorkspaces(fallback)
+    persistActiveWorkspaceId(DEFAULT_WORKSPACE_ID)
+    set({
+      activeSection: 'chat',
+      activeWorkspaceId: DEFAULT_WORKSPACE_ID,
+      workspaces: fallback,
+      pendingComposerPrefill: null,
+    })
+  },
 
   setActiveWorkspaceId: (workspaceId: string) => {
     const next = (workspaceId || '').trim() || 'default'

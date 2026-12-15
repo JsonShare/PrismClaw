@@ -65,7 +65,7 @@
 | `mcp_call(server_name, tool_name, arguments)` | 调用 MCP 工具 |
 | `job_status(job_id, workspace_root, run_id, session_id)` / `job_kill(...)` / `list_jobs(workspace_root)` | 按 job_id 与 workspace/run/session 作用域管理后台任务 |
 
-后台任务模型：`BackgroundJob`（随机 `job_id`、内部 host pid、command、proc、输出文件、pump/wait/watch/timeout tasks、归属与终态）。PID 不再是跨层身份，也不遍历其他 executor 查找进程。stdout/stderr 由独立 pump 持续落盘，leader 退出后等待输出泵排空；进程组使用 `start_new_session=True` 与 `killpg`，leader 退出后给同组后代最多 1 秒宽限，仍不退出则标记 `unknown` 并取消等待，避免无限对账。终态与输出保留到 ack 后 TTL 或默认 1 小时。
+后台任务模型：`BackgroundJob`（随机 `job_id`、内部 host pid、command、proc、输出文件、pump/wait/watch/timeout tasks、归属与终态）。PID 不再是跨层身份，也不遍历其他 executor 查找进程。stdout/stderr 由独立 pump 持续写入**执行端私有临时目录**，不落在用户 workspace 的 `.work/run/jobs`，避免跟随用户可控 `.work` 符号链接；同步结束、ack/TTL 清理时删除。leader 退出后等待输出泵排空；进程组使用 `start_new_session=True` 与 `killpg`，leader 退出后给同组后代最多 1 秒宽限，仍不退出则标记 `unknown` 并取消等待，避免无限对账。终态与输出保留到 ack 后 TTL 或默认 1 小时。
 
 ### Runtime-Agent 服务端 (`agent/server.py`)
 

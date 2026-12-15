@@ -46,12 +46,12 @@ def _parse_requirements(skill_meta: dict[str, Any]) -> SkillRequirements:
             package = item.strip()
             import_name = package.replace("-", "_")
         elif isinstance(item, dict):
-            unknown = set(item) - {"package", "import", "import_name"}
+            unknown = set(item) - {"package", "import"}
             if unknown:
                 fields = ", ".join(sorted(map(str, unknown)))
                 raise SkillParseError(f"Python 依赖含未知字段：{fields}")
             raw_package = item.get("package")
-            raw_import = item.get("import", item.get("import_name"))
+            raw_import = item.get("import")
             if not isinstance(raw_package, str) or not isinstance(raw_import, str):
                 raise SkillParseError("Python 依赖的 package/import 必须是字符串")
             package = raw_package.strip()
@@ -178,11 +178,7 @@ _PARSE_CACHE_MAX = 512
 _parse_cache: dict[tuple[str, int, int], tuple[dict[str, Any], str, str]] = {}
 
 
-def _parse_skill_common(
-    path: str | Path,
-    *,
-    fallback_name: str | None = None,
-) -> tuple[dict[str, Any], str, str]:
+def _parse_skill_common(path: str | Path) -> tuple[dict[str, Any], str, str]:
     """读取 SKILL.md 并解析 frontmatter，返回 (frontmatter_dict, body, file_path_str)。
 
     被 parse_skill_file 和 parse_skill_frontmatter 共享，消除重复。
@@ -401,7 +397,7 @@ def _parse_manifest(
         if cached is not None:
             return cached.model_copy(deep=True)
 
-    frontmatter, body, file_path_str = _parse_skill_common(path, fallback_name=fallback_name)
+    frontmatter, body, file_path_str = _parse_skill_common(path)
     manifest = _build_manifest_from_frontmatter(
         frontmatter,
         file_path_str,

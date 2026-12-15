@@ -35,18 +35,48 @@ export const openExternal = (url: string): void => {
 /**
  * 当前登录 token —— 业务域唯一允许使用的取 token 方式。
  *
- * 存储键 `prismclaw.auth.v1` 是核心内部实现（AuthContext 与 tasks store 也写它）。
+ * 存储键 `prismclaw.auth` 是核心内部实现（AuthContext 与 tasks store 也写它）。
  * 域直接读 localStorage 会在核心改键名时静默失效（表现为接口 401 而不是报错），
  * 所以域一律走这里；核心内部改存储结构时只需改这一个函数。
  */
 export const getAuthToken = (): string | null => {
-  if (typeof window === 'undefined') return null
+  return readStoredAuth().token
+}
+
+interface StoredAuthIdentity {
+  token: string | null
+  userId: string | null
+}
+
+function readStoredAuth(): StoredAuthIdentity {
+  if (typeof window === 'undefined') return { token: null, userId: null }
   try {
-    const raw = window.localStorage.getItem('prismclaw.auth.v1')
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { token?: unknown }
-    return typeof parsed.token === 'string' ? parsed.token : null
+    const raw = window.localStorage.getItem('prismclaw.auth')
+    if (!raw) return { token: null, userId: null }
+    const parsed = JSON.parse(raw) as { token?: unknown; userId?: unknown }
+    const token = typeof parsed.token === 'string' ? parsed.token : null
+    return { token, userId: typeof parsed.userId === 'string' ? parsed.userId : null }
+  } catch {
+    return { token: null, userId: null }
+  }
+}
+
+function jwtSubject(token: string | null): string | null {
+  if (!token) return null
+  try {
+    const part = token.split('.')[1]
+    if (!part) return null
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+    const payload = JSON.parse(window.atob(padded)) as { sub?: unknown }
+    return typeof payload.sub === 'string' && payload.sub.trim() ? payload.sub.trim() : null
   } catch {
     return null
   }
+}
+
+/** 本地用户数据分键用的稳定身份；只用于隔离缓存，不用于接口鉴权。 */
+export const getAuthUserId = (): string | null => {
+  const { token, userId } = readStoredAuth()
+  return userId?.trim() || jwtSubject(token)
 }

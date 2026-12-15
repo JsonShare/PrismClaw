@@ -6,20 +6,11 @@ No production coordinate resolver is imported or called to build expectations.
 
 from __future__ import annotations
 
-import importlib.util
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[4]
-PROBE_PATH = ROOT / "scripts/audit/pdf_layout_probe.py"
-SPEC = importlib.util.spec_from_file_location("pdf_layout_probe", PROBE_PATH)
-assert SPEC is not None and SPEC.loader is not None
-probe = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = probe
-SPEC.loader.exec_module(probe)
+from tests.engine.document import pdf_layout_probe as probe
 
 
 def codes(report: dict[str, Any]) -> set[str]:

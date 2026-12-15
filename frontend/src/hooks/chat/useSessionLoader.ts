@@ -275,6 +275,8 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
   // 每个工作区各自的分页状态：offset 记录已加载条数，hasMoreMap 记录是否还有更多。
   const offsetsRef = useRef<Record<string, number>>({})
   const hasMoreMapRef = useRef<Record<string, boolean>>({})
+  const tokenRef = useRef(token)
+  tokenRef.current = token
 
   // 用拼接字符串作为稳定依赖，避免每次渲染传入新数组导致重复拉取。
   const workspaceIdsKey = workspaceIds.join(',')
@@ -359,6 +361,7 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
     const ids = workspaceIdsKey ? workspaceIdsKey.split(',') : ['default']
     const moreIds = ids.filter((wsId) => hasMoreMapRef.current[wsId])
     if (moreIds.length === 0) return
+    const requestToken = token
     setLoadingMore(true)
     try {
       const results = await Promise.all(
@@ -388,6 +391,7 @@ export function useSessionLoader(token: string | null, wsState: WSState, workspa
           })(),
         ),
       )
+      if (requestToken !== tokenRef.current) return
       const appended: Conversation[] = []
       for (const r of results) {
         offsetsRef.current[r.wsId] = (offsetsRef.current[r.wsId] ?? 0) + r.items.length

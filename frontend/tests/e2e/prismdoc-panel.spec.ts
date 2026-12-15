@@ -10,7 +10,7 @@ const SESSION_ID = 'sess-prismdoc-e2e'
 const DOC_ID = 'doc_e2e_001'
 const BATCH_ID = 'batch_e2e_001'
 const MESSAGE_ID = 'msg_e2e_001'
-const AUTH_KEY = 'prismclaw.auth.v1'
+const AUTH_KEY = 'prismclaw.auth'
 const PDOC_PATH = `sessions/${SESSION_ID}/outbox/起诉状.pdoc`
 
 const emptyExpertState = {

@@ -61,6 +61,9 @@ class ExecutionEnv(Protocol):
         session_id: str = "",
         run_id: str = "",
         tool_call_id: str = "",
+        skill: object | None = None,
+        multiple_skills: bool = False,
+        requested_skill_ref: str | None = None,
     ) -> CommandResult | dict[str, Any]: ...
 
     # ---- 文件操作 ----

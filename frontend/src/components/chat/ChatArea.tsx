@@ -42,6 +42,7 @@ import {
   MAX_IMAGES_PER_MESSAGE,
 } from '../../lib/file/image'
 import { messagePresentationKey, STREAMING_MESSAGE_ID } from '../../lib/chat/messageIdentity'
+import { shouldClearPrefillInput } from '../../lib/chat/prefillInput'
 import { apiUrl } from '../../lib/system-adapter'
 import { getDocumentQuote } from '../../lib/chat/prismDocApi'
 import { useToast } from '../../lib/toast'
@@ -760,7 +761,7 @@ export default function ChatArea({
       .map((id) => encodeChip({ kind: 'skill', value: id }))
       .join('')
     const textWithSkills = skillMarkers
-      ? `${prefillInput.text}${prefillInput.text ? ' ' : ''}${skillMarkers}`
+      ? `${skillMarkers}${prefillInput.text ? ' ' : ''}${prefillInput.text}`
       : prefillInput.text
 
     setInput(textWithSkills)
@@ -1119,7 +1120,13 @@ export default function ChatArea({
         }
         // 自动预填可能经历上传/建会话等待：只清掉本次预填文本与附件 id，
         // 保留用户在等待期间新增的草稿或附件。
-        setInput((current) => (current === inputSnapshot ? '' : current))
+        setInput((current) => (
+          shouldClearPrefillInput({
+            fromPrefill,
+            currentInput: current,
+            submittedInput: inputSnapshot,
+          }) ? '' : current
+        ))
         const sentAttachmentIds = new Set(pending.map((att) => att.id))
         setPendingAttachments((current) => {
           const remaining = current.filter((att) => !sentAttachmentIds.has(att.id))

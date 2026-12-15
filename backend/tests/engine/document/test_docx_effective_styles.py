@@ -2,22 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
-import sys
 import zipfile
 from pathlib import Path
 from typing import Any
 
 from lxml import etree
 
+from tests.engine.document import docx_effective_styles as styles_audit
+
 ROOT = Path(__file__).resolve().parents[4]
-MODULE_PATH = ROOT / "scripts/audit/docx_effective_styles.py"
-SPEC = importlib.util.spec_from_file_location("docx_effective_styles", MODULE_PATH)
-assert SPEC is not None and SPEC.loader is not None
-styles_audit = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = styles_audit
-SPEC.loader.exec_module(styles_audit)
 
 W = styles_audit.W
 NS = styles_audit.NS
