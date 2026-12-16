@@ -130,9 +130,9 @@ class HistoryCompactor:
                 ),
             )
         except SummaryRejectedError as rejected:
-            # INV11 验收 28：门禁在摘要引擎里已经拒绝，这里只负责让「不落盘」
-            # 成立——不构造 CompactResult.summary，调用方拿到 ok=False 后原历史
-            # 保持不变，由上层走纯截断回退。
+            # 门禁在摘要引擎里已经拒绝，这里只负责让「不落盘」成立——不构造
+            # CompactResult.summary，调用方拿到 ok=False 后原历史保持不变，
+            # 由上层走纯截断回退。
             # 拒绝原因走结构化字段（与 compaction.summary_rejected 的标签同源），
             # 上层不必从 reason 文本里猜。
             return CompactResult(

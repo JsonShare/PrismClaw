@@ -194,7 +194,7 @@ async def test_prepare_turn_compaction_branch_calls_boundary_hook(monkeypatch):
     assert spy == [True]
 
 
-# ── 5. 超大工具结果剥骨架（SDD §5.3/§5.7 / 验收 17）─────────────────────
+# ── 5. 超大工具结果剥骨架 ────────────────────────────────────────────────
 
 
 def _compaction_deps() -> SimpleNamespace:
@@ -266,7 +266,7 @@ def test_oversized_tool_result_is_stripped_to_skeleton():
     # 正文出上下文：骨架远小于阈值，模型看到的是可恢复指针而不是原文。
     assert _result_bytes(skeleton) < threshold
     assert artifact.original_chars == len(text)
-    # INV7：工具结果区按字符段级 cap 处理，与 h 无关，骨架化不得改写几何。
+    # 工具结果区按字符段级 cap 处理，与 h 无关，骨架化不得改写几何。
     assert budget.history == history
 
 

@@ -220,7 +220,7 @@ async def stream_llm(
                     ),
                     tools_tokens=_pt.tools_wire_tokens,
                 )
-                # 估算 vs 实测只发指标（SDD §5.5 / 验收 32）：不动 h、不动阈值、
+                # 估算 vs 实测只发指标：不动 h、不动阈值、
                 # 不回写 ResolvedBudget，压缩判定完全看不到 usage。
                 record_drift(
                     model=rt.effective_model or "",
@@ -229,7 +229,7 @@ async def stream_llm(
                     ),
                     actual=_turn_input,
                 )
-            # ── 静默 / 填满溢出（SDD §5.4.2 / 验收 29）──
+            # ── 静默 / 填满溢出 ──
             # 这两种形态的请求都是「正常结束」的：证据只在 usage + finish_reason
             # 里，异常路径（context_overflow）拿不到，因此只能在这里判。
             await _compact_silent_overflow(
@@ -389,7 +389,7 @@ async def _compact_silent_overflow(
     *,
     actual_tokens: int,
 ) -> None:
-    """成功响应暴露的静默 / 填满溢出：压缩，但**绝不重发**（验收 29）。
+    """成功响应暴露的静默 / 填满溢出：压缩，但**绝不重发**。
 
     两形态的请求都是正常结束的，证据只在 usage + ``finish_reason`` 里，
     异常路径（``context_overflow``）拿不到：
@@ -423,7 +423,7 @@ async def _compact_silent_overflow(
     from prismclaw.engine.compression.state_store import COMPACTION_GATE_POST_RUN
 
     model = rt.effective_model or ""
-    # 窗口取本轮预算对象（INV2/INV4）：resolved_budget.window 就是 w 的唯一真值。
+    # 窗口取本轮预算对象：resolved_budget.window 就是 w 的唯一真值。
     # 回 registry 再查一次模型能力会与预算脱钩——自定义/覆写场景下两者可以不同。
     window = prepared.resolved_budget.window
     form = classify_overflow(

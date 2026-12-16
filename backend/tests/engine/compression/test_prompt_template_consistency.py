@@ -42,7 +42,7 @@ _MARKERS = ("voided", "superseded", "cancelled", "retracted", "replaced")
 
 
 def test_compact_md_matches_canonical_text():
-    """正文须与 §2.5 canonical 逐字相等，且 W8/W12 与 marker 齐全、恰 11 段。"""
+    """正文须与 canonical 逐字相等，marker 齐全，恰 11 段。"""
     body = _strip_md_frontmatter(_PROMPT_MD.read_text(encoding="utf-8"))
     canonical = _CANONICAL.read_text(encoding="utf-8")
     assert body.strip() == canonical.strip()
@@ -88,7 +88,7 @@ def test_missing_template_fails_loud():
 
 
 def test_preamble_is_unconditional_invariant():
-    """摘要器永不调工具：没有开关可关（原 ``history.preamble_no_tools`` 已删）。
+    """摘要器永不调工具：没有开关可关。
 
     三种输入（空列表 / 首条是 user / 首条不是 user）都必须带上前置指令，
     并且都返回新列表而不改动入参。

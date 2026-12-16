@@ -70,7 +70,7 @@ class TurnPlanner:
             subagent_depth=subagent_depth,
             headless=headless,
             # 作用域事实直传：壳与主链必须同源，否则 <tools> 段会宣传
-            # 模型实际调不到的工具（SDD D14）。
+            # 模型实际调不到的工具。
             allowed_tool_owners=scope.tool_owners if scope is not None else None,
             tool_surface=scope.tool_surface if scope is not None else None,
         )

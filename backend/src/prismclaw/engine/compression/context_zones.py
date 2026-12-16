@@ -1,4 +1,4 @@
-"""分区预算辅助函数（INV2）。
+"""分区预算辅助函数。
 
 纯函数：无 IO、无 settings 依赖。所有分区值来自 ResolvedBudget，
 本模块不读配置、不自行推导预算——zone_budget 是几何唯一实现。

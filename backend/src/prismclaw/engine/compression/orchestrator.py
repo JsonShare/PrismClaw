@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from prismclaw.schema.session import SessionTree
 
 
-# Metric names follow v3 §11.1: {ns}.{comp}.{name}[_{unit}].
+# 指标名格式：{ns}.{comp}.{name}[_{unit}]。
 _METRIC_CB_FAILURES = "compression.orchestrator.circuit_breaker.failures"
 _METRIC_CB_TRIPPED = "compression.orchestrator.circuit_breaker.tripped"
 _METRIC_CB_RECOVERED = "compression.orchestrator.circuit_breaker.recovered"
@@ -259,7 +259,7 @@ class CompressionOrchestrator:
                 execution_mode = "must_block"
                 if outcome.compacted:
                     outcome_label = "restart_turn"
-                    # v4 §5.4 触发点 (a)：历史压缩事件边界执行一次批量 microcompact。
+                    # 历史压缩事件边界上执行一次批量 microcompact。
                     _microcompact_at_compaction_boundary(query_loop_state, compression_runtime)
                     # v4.0: Clear predictive compaction snapshots after
                     # successful compaction — growth rate resets.
@@ -329,7 +329,7 @@ def _microcompact_at_compaction_boundary(
     query_loop_state: QueryLoopState,
     compression_runtime: CompressionRuntimeState,
 ) -> None:
-    """历史压缩事件边界：复位 R 区批量清理计数（v4 §5.4 触发点 a）。
+    """历史压缩事件边界：复位 R 区批量清理计数。
 
     压缩本身已从树重建历史（旧工具结果随被压缩段落一并移除），投影清理
     在此是冗余的；真正要做的是复位计数器，并把探针快照设为当前全量

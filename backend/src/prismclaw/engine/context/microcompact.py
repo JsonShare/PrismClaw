@@ -73,7 +73,7 @@ def is_compactable_tool(tool_name: str) -> bool:
 
 _CLEARED_TAG_PREFIX = "[已清除的旧工具结果："
 
-# ── Tiered retention ──────────────────────────────────────────────────
+# Tiered retention
 # Different tool results have different useful lifetimes.  Ephemeral
 # results (web searches) are useful for one turn; persistent results
 # (file reads) may be referenced across many turns.

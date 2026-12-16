@@ -23,7 +23,7 @@ class PackedLLMRequest:
     cache_strategy: CacheStrategySnapshot
     context_payload_tokens: int = 0
     # 可选单调用超时（秒）：由调用方显式指定；为 None 时核心沿用 120s 全局兜底。
-    # 科研挖掘等大上下文场景经此单独提高超时，不影响其他域默认行为（向后兼容）。
+    # 科研挖掘等大上下文场景经此单独提高超时，不影响其他域的默认行为。
     timeout_s: float | None = None
     # 请求级缓存路由键来源，仅主链路 packing 透传；评审/摘要类
     # 辅助请求保持 None——不携带路由键即不与主缓存前缀粘连。
@@ -34,7 +34,7 @@ class PackedLLMRequest:
     # 调用方显式输出上限（token）：仅向下收紧模型默认值，仍受窗口几何钳制。
     # 用于超时后的一次性短交付，避免提示词要求“简短”但生成器仍无限展开。
     max_output_tokens: int | None = None
-    # 缓存姿态（SDD §5.4.3 / §5.6）：压缩等一次性请求传 "none"，client 不下发
+    # 缓存姿态：压缩等一次性请求传 "none"，client 不下发
     # prompt_cache_key、不带缓存断点。"default" 保持主链路的缓存行为。
     cache_retention: str = "default"
 

@@ -20,7 +20,7 @@ from prismclaw.token_counting import count_text
 
 
 def test_g1_attachment_budget_is_constant():
-    """v5：附件预算是固定策略常量，不再随 window 推导（D33）。"""
+    """附件预算是固定策略常量，不随 window 推导。"""
     assert _compute_attachment_char_budget() == SEGMENT_CAPS["attachment_char_budget"]
 
 

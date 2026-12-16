@@ -277,7 +277,7 @@ CompactionReasonCode = Literal[
     "below_threshold",
     "already_compacted_recently",
     "live_context_still_exceeds_target",
-    # 摘要被 INV11 门禁拒绝（长度截断 / 带工具调用）：不是异常，是结论。
+    # 摘要被门禁拒绝（长度截断 / 带工具调用）：不是异常，是结论。
     # 与 summary_failed（生成过程抛错）区分开——前者重试无意义，后者可重试。
     "summary_rejected",
     "summary_failed",

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 _JSON_OBJECT_RE = re.compile(r"\{[\s\S]*\}")
 _MAX_ENTRY_PREVIEW_CHARS = 220
 _MAX_ARCHIVE_PREVIEW_CHARS = 260
-# SDD D16：LLM selector 单次调用预算（现场 3.9-18.9s 占检索耗时的主因）。
+# LLM selector 单次调用预算（实测 3.9-18.9s，是检索耗时的主因）。
 # LLMClient.complete 无 timeout 参数，只能 wait_for 包装——取消后服务端
 # 请求可能继续执行、token 费用照计（已知代价，换取回合不被单点拖垮）。
 _SELECTOR_LIMIT_S = 8.0
@@ -44,10 +44,8 @@ def reset_selector_cooldown() -> None:
     _selector_cooldown_until = 0.0
 
 
-# SDD B4 (§5.5) ranking v2 constants.
-# Decay lambdas per day, tiered by write-time temporal scoping: entries with
-# expires_at (short_term, SDD A4) decay fast; decision-type entries never
-# decay (permanent by nature); everything else decays slowly.
+# ranking v2 常量。衰减速率按写入期的时间作用域分档：带 expires_at 的短期条目
+# 衰减快（半衰期 ≈14 天），decision 类型永不衰减（本质是永久结论），其余中等。
 _DECAY_LAMBDA_SHORT_TERM = 0.05  # half-life ≈ 14 days
 _DECAY_LAMBDA_DEFAULT = 0.005  # half-life ≈ 139 days
 _DECAY_LAMBDA_DECISION = 0.0
@@ -99,7 +97,7 @@ async def select_relevant_memories(
         selector_metrics["input_memory_count"] = len(memory_candidates)
         selector_metrics["input_archive_count"] = len(archive_candidates)
 
-    # SDD B4: ranking v2 — composite re-ordering + abstention shadow.
+    # ranking v2：复合分重排 + 弃权影子判定。
     v2 = _ranking_v2_enabled(ranking_settings)
     composites: dict[str, float] = {}
     if v2 and memory_candidates:
@@ -123,7 +121,7 @@ async def select_relevant_memories(
                     selector_metrics["selected_memory_ids"] = []
                     selector_metrics["selected_archive_ids"] = []
                 logger.info(
-                    "[SDD-B4] hard abstention: top composite %.3f < %.3f (%d candidates)",
+                    "[ranking-v2] hard abstention: top composite %.3f < %.3f (%d candidates)",
                     max(composites.values()),
                     threshold,
                     len(memory_candidates),
@@ -225,7 +223,7 @@ async def select_relevant_memories(
     except Exception:
         logger.warning("relevant memory side-query failed", exc_info=True)
         if selector_metrics is not None:
-            # SDD W6 双径打点: 解析/调用失败径
+            # 双径打点：解析 / 调用失败这条径。
             selector_metrics["selector_empty_parse"] = True
         return await heuristic_fallback("heuristic_exception")
 
@@ -238,16 +236,13 @@ async def select_relevant_memories(
         :max_archives
     ]
     strategy = "llm"
-    # SDD W6 (2026-08-21): 信任模型的有效空选择。旧逻辑把"模型正确判定
-    # 无相关记忆"也当作失败, 用启发式全量倾倒覆盖 —— 无关提问反而注入
-    # 垃圾记忆。回退仅在异常路径(heuristic_exception)保留。新 prompt
-    # (MUST select at least one when relevant)已把误选空率从 ~40% 压到
-    # 0/8(实测), 此处只保留打点供观察期复核。
+    # 信任模型的有效空选择："模型正确判定无相关记忆"不是失败，用启发式全量
+    # 倾倒覆盖它，只会在无关提问上注入垃圾记忆。回退仅保留给异常路径。
     if not selected_memories and memory_candidates:
         if selector_metrics is not None:
             selector_metrics["selector_empty_choice"] = True
         logger.info(
-            "[SDD-W6] selector returned empty memory selection "
+            "[selector] empty memory selection "
             "(candidates=%d, query=%.60r) — trusted",
             len(memory_candidates),
             retrieval_query,
@@ -267,17 +262,9 @@ async def select_relevant_memories(
 def _task_profile_hints(task_profile: TaskProfile | None) -> list[str]:
     """把 ``TaskProfile`` 的真实字段翻成选择器可用的偏置判据。
 
-    这是**唯一**的任务画像出口：提示词里出现的每一行都对应一个真实字段，
-    没有信号就整块不出现（而不是输出 "general / balanced" 之类的占位）。
-
-    历史教训：这里曾有一行 ``task_profile: {name} / {priority}``，取自
-    ``getattr(task_profile, "name"/"priority", 默认值)``；``TaskProfile`` 只有
-    material_types / prefers_tooling / requires_grounding / notes，两个属性都
-    不存在，那行恒为 "general / balanced"——既没携带信息，又让人误以为选择器
-    知道任务类型。要么接上真信号，要么不写，不能写假的。
-
-    语义与 ``TaskProfile.tune_block`` 的优先级提升保持同源（同一组信号、同一
-    方向），否则"选择器挑的"和"块优先级排的"会互相打架。
+    这是任务画像的唯一出口：提示词里出现的每一行都对应一个真实字段，没有信号
+    就整块不出现，不放占位行。语义与 ``TaskProfile.tune_block`` 同源（同一组信号、
+    同一方向），否则"选择器挑的"和"块优先级排的"会互相打架。
     """
     if task_profile is None:
         return []
@@ -402,15 +389,15 @@ def _heuristic_select(
     composites: dict[str, float] | None = None,
 ) -> tuple[list[MemoryEntry], list[ArchiveEntry | L4ArtifactEntry]]:
     if composites:
-        # SDD B4: composite ordering (decay applied per ranking_decay_apply
-        # inside _composite_scores — the uncertainty-period switch).
+        # 复合分排序；decay 是否参与由 ranking_decay_apply 在 _composite_scores
+        # 内决定。
         ranked_memories = sorted(
             memory_candidates,
             key=lambda entry: composites.get(entry.id, 0.0),
             reverse=True,
         )
     else:
-        # 两阶段排序（SDD D5 / §2.8f）：相关性（检索序）先行，层级只在同带内
+        # 两阶段排序：相关性（检索序）先行，层级只在同带内
         # 微调——检索 score 是 RRF（1/(60+rank)）值域极窄，不能直接分桶，
         # 按候选内排序位次折算 relevance band（≤3→3; ≤10→2; ≤20→1; >20→0）。
         scored = sorted(
@@ -436,7 +423,7 @@ def _heuristic_select(
     return ranked_memories[:max_memory], ranked_archives[:max_archives]
 
 
-# ── SDD B4 (§5.5): ranking v2 ────────────────────────────────────
+# ranking v2
 
 
 def _ranking_v2_enabled(ranking_settings: object) -> bool:
@@ -459,7 +446,7 @@ def _abstention_threshold(ranking_settings: object) -> float:
 
 
 def _decay_lambda(entry: MemoryEntry) -> float:
-    """Per-day decay rate, tiered by write-time temporal scoping (SDD §5.5)."""
+    """每日衰减率，按写入期的时间作用域分档。"""
     if getattr(entry, "expires_at", None) is not None:
         return _DECAY_LAMBDA_SHORT_TERM
     if str(getattr(entry, "type", "") or "").lower() == "decision":
@@ -468,7 +455,7 @@ def _decay_lambda(entry: MemoryEntry) -> float:
 
 
 def _composite_scores(candidates: list[MemoryEntry], ranking_settings: object) -> dict[str, float]:
-    """Multiplicative composite per SDD §5.5:
+    """Multiplicative composite:
 
         relevance × decay × log-capped use × confidence × expansion_bias
 
@@ -476,14 +463,13 @@ def _composite_scores(candidates: list[MemoryEntry], ranking_settings: object) -
       DESC — robust to the heterogeneous score scales across the BM25 /
       vector / RRF retrieval paths (raw magnitudes are not comparable).
     - decay: exp(-λ·age_days) with λ tiered by temporal scope. When
-      ranking_decay_apply is False (uncertainty period) the factor is
-      computed for the counterfactual record but neutralized (=1.0) for
-      ordering.
+      ranking_decay_apply is False the factor is computed for the
+      counterfactual record but neutralized (=1.0) for ordering.
     - use: (1+log1p(use))/(1+log1p(10)), saturating at 10 uses with a
       ~0.3 floor for never-used entries — rich-get-richer capped, cold
       start preserved.
     - confidence: defaults to 0.5 when unset.
-    - expansion_bias: 0.6 for edge_expansion entries (E7), 1.0 otherwise.
+    - expansion_bias: 0.6 for edge_expansion entries, 1.0 otherwise.
     """
     decay_applied = _decay_applied(ranking_settings)
     by_score = sorted(
@@ -528,11 +514,10 @@ def _record_ranking_shadow(
     ranking_settings: object,
     max_memory: int,
 ) -> None:
-    """Uncertainty-period bookkeeping (SDD §5.5): decay counterfactual.
+    """衰减反事实记账。
 
-    When ranking_decay_apply is off, ordering already ignores decay; compute
-    the with-decay ordering and record whether the top-k WOULD differ — the
-    4-week counterfactual dataset for the manual release decision.
+    ranking_decay_apply 关闭时排序本就不含 decay；这里额外算一份「若启用
+    decay」的排序，记录 top-k 是否会变——攒够反事实样本再决定是否默认开启。
     """
     if selector_metrics is None or not composites:
         return
@@ -555,7 +540,7 @@ def _record_ranking_shadow(
     selector_metrics["decay_counterfactual_differs"] = differs
     if differs:
         logger.info(
-            "[SDD-B4] decay shadow: top-%d would change with decay applied (no-decay=%s decay=%s)",
+            "[ranking-v2] decay shadow: top-%d would change with decay (no-decay=%s decay=%s)",
             max_memory,
             top_ids_no_decay,
             top_ids_decay,
@@ -563,7 +548,7 @@ def _record_ranking_shadow(
 
 
 def _relevance_band(rank: int) -> int:
-    """检索序 → 相关性分桶（SDD §2.8f：RRF score 值域极窄，按位次折算）。"""
+    """检索序 → 相关性分桶。RRF score（1/(60+rank)）值域极窄，只能按位次折算。"""
     if rank <= 3:
         return 3
     if rank <= 10:
@@ -574,7 +559,7 @@ def _relevance_band(rank: int) -> int:
 
 
 def _memory_rank_key(entry: MemoryEntry, *, relevance_band: int) -> tuple[float, ...]:
-    # 首位是相关性带（SDD D5）：相关性支配选择；层级 bias 降级为同带内的
+    # 首位是相关性带：相关性支配选择；层级 bias 降级为同带内的
     # 次级 tie-break，不再凌驾于"与查询相关"之上。
     layer_tier = 1.0 if getattr(entry, "layer", "") == "L3" else 0.8
     confidence = _safe_float(getattr(entry, "confidence", None))

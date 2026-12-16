@@ -1,9 +1,9 @@
-"""静态壳与复杂度解耦（SDD-ARCH-001 步 3a/3b / T1 / T2）。
+"""静态壳与复杂度解耦。
 
 锁 G1 / R1：静态壳是 ``(workspace 事实, model, 本轮可见集)`` 的纯函数，
 复杂度不得影响能力索引与 bootstrap 的构建。历史上 simple 轮次会把
-``<packages>`` / ``<skills>`` / ``<subagents>`` 置空并跳过 bootstrap
-（D1 / D2），本测试锁定该分支不再回来。
+``<packages>`` / ``<skills>`` / ``<subagents>`` 置空并跳过 bootstrap，
+本测试锁定该分支不再回来。
 """
 
 from __future__ import annotations
@@ -143,7 +143,7 @@ def _patch_catalog():
 
 
 def test_bootstrap_always_loaded() -> None:
-    """T1（bootstrap 维度）：项目约定恒定进入静态壳（D2）。
+    """bootstrap 维度：项目约定恒定进入静态壳。
 
     bootstrap（AGENTS.md 等项目约定）与 catalogs 同属 semi_stable，不按
     轮次筛选，故断言其无条件出现在壳内。
@@ -174,7 +174,7 @@ def test_shell_reused_for_same_facts() -> None:
 
 
 def test_shell_rebuilt_when_visible_tools_change() -> None:
-    """可见集是 ``<tools>`` 段的直接输入，变化后不得复用旧壳（D14）。
+    """可见集是 ``<tools>`` 段的直接输入，变化后不得复用旧壳。
 
     ``<skills>`` / ``<subagents>`` 等段的存在与否由 ``inputs.tools`` 决定，
     因此收回 ``skill_search`` 必须改变壳字节，而不能命中旧条目。

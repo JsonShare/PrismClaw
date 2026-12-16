@@ -28,8 +28,8 @@ def build_evidence_strategy(
     memory_layers = ["L2", "L3"]
     per_layer_limits = {"L2": max(0, int(l2_quota)), "L3": max(0, int(l3_quota))}
     artifact_kinds = ["archive", "pattern", "graph", "relation"]
-    # SDD D10：graph 扩展由真实能力决定（memory_graph_enabled），不再无条件
-    # 宣称 enabled——开关关闭时策略不再谎报图谱能力。
+    # graph 扩展由真实能力决定（memory_graph_enabled）：开关关闭时策略不得
+    # 谎报自己具备图谱能力。
     graph_expansion_enabled = graph_available
     temporal_mode: TemporalMode = "current_only"
     notes: list[str] = []

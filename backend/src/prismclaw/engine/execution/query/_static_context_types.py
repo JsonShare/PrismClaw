@@ -74,7 +74,7 @@ class StaticTurnShellSnapshot:
     available_skills: tuple[str, ...]
     available_subagents: tuple[AvailableSubagentEntry, ...]
     frozen_result: SystemPromptResult
-    # 配置期预算（INV2）：h / tools_wire 的唯一来源，下游只读不另存副本
+    # 配置期预算：h / tools_wire 的唯一来源，下游只读不另存副本
     resolved_budget: ResolvedBudget
     # 专家包索引：`<packages>` 的数据源
     marketplace_summaries: tuple[MarketplaceSummary, ...] = ()
@@ -216,7 +216,7 @@ def _shell_cache_key(
     active_skill_name = skill_invocation.skill_name if skill_invocation else None
     allowed_tools = tuple(skill_invocation.allowed_tools_override or ()) if skill_invocation else ()
     discovered_names = tuple(sorted(discovered_tools or ()))
-    # <tools> 段直接由本轮可见集渲染（SDD D14），因此可见集是壳内容的
+    # <tools> 段直接由本轮可见集渲染，因此可见集是壳内容的
     # 事实输入，必须进键——否则同一会话内专家包作用域 / 熔断 / 技能解锁
     # 改变可见集后会命中旧壳，提示词与实际工具面再次不一致。
     visible_names = tuple(sorted(visible_tool_names))
@@ -238,7 +238,7 @@ def _shell_cache_key(
     )
 
 
-# SDD D11：L1 注入上限——<memory_index> 是索引面不是全量面，超限部分用
+# L1 注入上限：<memory_index> 是索引面不是全量面，超限部分用
 # trailer 渐进披露。行数是结构上限（条目数），token 上限由调用方按配置注入。
 MAX_L1_SNAPSHOT_LINES = 15
 

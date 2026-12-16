@@ -19,7 +19,7 @@ def test_subcaps_are_constants_not_config():
     # 预算面零配置：agent.context 下只允许 compaction，不存在任何预算键
     assert set(settings.agent.context.model_dump()) == {"compaction"}
 
-    # 原 subcaps 值现在来自单一常量表
+    # subcaps 的值只来自单一常量表
     assert SEGMENT_CAPS["runtime_status"] == 500
     assert SEGMENT_CAPS["l1_snapshot"] == 650
     assert SEGMENT_CAPS["doc_inline_per_doc_tokens"] == 2500

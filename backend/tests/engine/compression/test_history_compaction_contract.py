@@ -846,7 +846,7 @@ async def test_failed_compaction_retries_at_most_twice_and_keeps_history():
 
 @pytest.mark.asyncio
 async def test_rejected_summary_is_not_persisted_and_history_is_untouched():
-    """INV11 门禁拒绝 ⇒ 不落 CompactionEntry，原历史保持不变。
+    """门禁拒绝 ⇒ 不落 CompactionEntry，原历史保持不变。
 
     压缩层独有的判据是切口锚点（``length`` / ``tool_call`` 由 SummaryEngine
     用 provider 真实信号判，不在这一层）。摘要写得完整但缺锚点时，落盘会让
@@ -940,7 +940,7 @@ async def test_summarizer_model_is_compaction_model_only() -> None:
     assert [call["model"] for call in compactor.calls] == ["fake-model"]
 
 
-# ════════════════════ 9. 溢出三形态 + 续跑恰好一次（C2-3/C2-4）════════════════════
+# ════════════════════ 9. 溢出三形态 + 续跑恰好一次 ════════════════════
 
 
 def test_rate_limit_message_is_not_classified_as_overflow():
@@ -1062,7 +1062,7 @@ async def test_overflow_evidence_from_another_model_is_ignored():
     assert compactor.calls == []
 
 
-# ════════════════════ 10. 文件清单逐代继承 + 续接语分派（C2-5）════════════════════
+# ════════════════════ 10. 文件清单逐代继承 + 续接语分派 ════════════════════
 
 
 def _compaction_entry(tree: SessionTree, entry_id: str, **details) -> None:
@@ -1141,7 +1141,7 @@ def test_continuation_phrase_dispatches_on_will_retry():
     assert "背景" in manual
 
 
-# ═══════════════ 11. 纯截断回退（验收 28：摘要被拒 ≠ 可以继续超预算）═══════════════
+# 11. 纯截断回退：摘要被拒 ≠ 可以继续超预算
 #
 # 摘要被拒时原历史保持不变，但它仍然超预算——下一轮会撞同一堵墙。回退必须是
 # 真的砍短历史（复用 ``truncate_head_for_ptl_retry`` 的整轮丢弃），不是伪造一份
@@ -1399,7 +1399,7 @@ async def test_successful_truncation_does_not_trip_the_breaker() -> None:
     assert breaker.get_consecutive_failures() == 0
 
 
-# ═══════════════════ 12. 续接语落盘与分派（验收 31）═══════════════════════════════
+# 12. 续接语落盘与分派
 #
 # build_continuation_phrase 原本零调用点：压缩完模型拿到的还是原来那句摘要，不知道
 # 自己是「重试中」还是「手动压缩后继续」。这里锁住「落盘 → 渲染」整条链，以及

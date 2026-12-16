@@ -454,7 +454,7 @@ def compute_turn_token_telemetry(
         turn_context_layout.zone_blocks("static"),
         source="bootstrap",
     )
-    # L1 索引已移到动态区（SDD D3 方案 A），所以它在这里属于 per_turn 的子块，
+    # L1 索引在动态区，所以它在这里属于 per_turn 的子块，
     # 不再是 static 区的子块——按 static 区取会恒为 0。
     l1_tokens = sum_block_tokens(
         turn_context_layout.zone_blocks("dynamic"),
@@ -490,13 +490,12 @@ def log_turn_token_usage(
     history_compaction_reduction: int = 0,
     tools_tokens: int = 0,
 ) -> None:
-    """Per-LLM-call token telemetry + budget drift sentinel (SDD R-A2 A-3).
+    """每次 LLM 调用的 token 遥测 + 预算漂移哨兵。
 
-    Accounting note (E1 勘误): the OLD log line printed ``dynamic_payload``
-    (= memory_ctx + per_turn) as an ADDITIONAL component, which double-counted
-    when summed with memory_ctx/per_turn. The line now prints the mutually
-    exclusive components only: accounted = frozen(static zone, incl. the
-    bootstrap/L1 sub-blocks) + per_turn + memory_ctx + history + tools.
+    记账口径：只打印互斥分量——accounted = frozen(static 区，含 bootstrap /
+    L1 子块) + per_turn + memory_ctx + history + tools。``dynamic_payload``
+    （= memory_ctx + per_turn）不能再作为附加分量出现，否则与这两项相加即重复
+    计数。
 
     Drift sentinel (W13 防复发): drift = real input − accounted. Any new
     un-accounted wire component (request-field additions, injection sites,

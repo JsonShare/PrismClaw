@@ -33,7 +33,7 @@ from prismclaw.engine.context.context_constants import (
 
 _METRIC_SUMMARY_REJECTED = "compaction.summary_rejected"
 
-# SDD §6 的 reason 标签：length（被 max_tokens 截断）/ tool_call（摘要里写了工具调用）。
+# reason 标签：length（被 max_tokens 截断）/ tool_call（摘要里写了工具调用）。
 # 门禁只看 provider 真实信号，不做文本形态猜测。
 _REJECT_LENGTH = "length"
 _REJECT_TOOL_CALL = "tool_call"
@@ -50,8 +50,7 @@ class SummaryResponse:
     """摘要调用的一次返回值。
 
     压缩层必须看到 provider 的 ``finish_reason`` 与工具调用，否则「摘要是否被
-    截断」只能靠文本猜测（INV11 验收 28）。所以 callable 契约返回结构体而不是裸
-    ``str``。
+    截断」只能靠文本猜测。所以 callable 契约返回结构体而不是裸 ``str``。
     """
 
     text: str
@@ -61,7 +60,7 @@ class SummaryResponse:
 
 
 class SummaryRejectedError(Exception):
-    """摘要未通过强度门禁（SDD §5.4.3 / INV11）。
+    """摘要未通过强度门禁。
 
     ``reason`` 是 ``compaction.summary_rejected{reason}`` 的标签值，也是上层
     选择回退路径的依据：被拒绝的摘要一律不落盘，原历史保持不变。
@@ -84,7 +83,7 @@ class SummarizerCallable(Protocol):
 
 
 def _summary_max_tokens(*, model: str | None, will_retry: bool) -> int:
-    """摘要输出上限 = ratio × 输出预留 r（SDD §5.4.3）。
+    """摘要输出上限 = ratio × 输出预留 r。
 
     r 是 ``zone_budget.resolve`` 的几何量，本函数不另造基数：模型登记窗口
     缺失时用 ``UNKNOWN_WINDOW_TOKENS`` 走同一条几何。``model.max_output_tokens``
@@ -108,7 +107,7 @@ def _summary_max_tokens(*, model: str | None, will_retry: bool) -> int:
 
 
 def _enforce_summary_gate(response: SummaryResponse) -> None:
-    """INV11 强度门禁：被截断或带工具调用的摘要一律拒绝（SDD §5.4.3）。
+    """强度门禁：被截断或带工具调用的摘要一律拒绝。
 
     判据全部来自 provider 的真实信号，不看文本形态：
 

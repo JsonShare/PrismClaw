@@ -109,7 +109,7 @@ class CompactionOutcome:
     overflow_form: str | None = None
 
 
-# ──────────────────── 溢出三形态（SDD §5.4.2 / 验收 29）────────────────────
+# 溢出三形态
 
 OVERFLOW_FORM_ERROR = "error"
 OVERFLOW_FORM_SILENT = "silent"
@@ -165,7 +165,7 @@ def classify_overflow(signal: OverflowSignal, *, window: int) -> str:
     return OVERFLOW_FORM_NONE
 
 
-# ──────────────────── 摘要门禁（INV11 / SDD §5.4.3 / 验收 28）────────────────────
+# 摘要门禁
 
 _METRIC_SUMMARY_REJECTED = "compaction.summary_rejected"
 
@@ -175,15 +175,14 @@ _REASON_SUMMARY_REJECTED = "summary_rejected"
 # CompactionEntry.details 里的回退标记：这是「砍短的历史」，不是「压缩」。
 _FALLBACK_TRUNCATE = "truncate"
 
-# SDD §6 拒绝原因标签。length / tool_call 由 summary_engine 用 provider 真实
-# 信号判定（finish_reason / tool_calls），本层只补一个只有压缩层才知道的判据：
-# 切口锚点。
+# 拒绝原因标签。length / tool_call 由 summary_engine 用 provider 真实信号判定
+# （finish_reason / tool_calls），本层只补一个只有压缩层才知道的判据：切口锚点。
 _REJECT_EMPTY = "empty"
 _REJECT_MISSING_ANCHOR = "missing_anchor"
 
 
 def evaluate_summary_gate(*, summary: str, first_kept_entry_id: str | None) -> str | None:
-    """INV11 落盘门禁中压缩层独有的两条判据，通过返回 None。
+    """落盘门禁中压缩层独有的两条判据，通过返回 None。
 
     - ``empty``：摘要为空，没有任何可结转的内容。
     - ``missing_anchor``：缺切口锚点（``firstKeptEntryId``），落盘后无法定位
@@ -200,7 +199,7 @@ def evaluate_summary_gate(*, summary: str, first_kept_entry_id: str | None) -> s
     return None
 
 
-# ──────────────────── 文件清单逐代继承（SDD §5.4.3 / 验收 30）────────────────────
+# 文件清单逐代继承
 
 _READ_TOOL_NAMES: frozenset[str] = frozenset({"read"})
 _WRITE_TOOL_NAMES: frozenset[str] = frozenset({"write", "edit", "multi_edit", "notebook_edit"})
@@ -324,18 +323,12 @@ async def try_compaction(
     will_retry: bool = False,
     threshold_override: float | None = None,
 ) -> CompactionOutcome:
-    # Surface a circuit-breaker open *before* we touch the
-    # checkpoint / dispatch hooks.  This keeps the failure mode
-    # identical to the design: "after N consecutive failures, raise
-    # before doing more work".  The breaker state is shared across
-    # turns so a session that has been thrashing on
-    # ``prompt_too_long`` gets a clean error fast on subsequent
-    # turns too.
+    # 熔断要在碰检查点 / 分发钩子之前就抛：连续失败 N 次后先报错、不再做无用功。
+    # 熔断状态跨轮保留，一直在 ``prompt_too_long`` 上打转的会话下一轮也能立刻
+    # 拿到干净的错误，而不是再消耗一次摘要调用。
     #
-    # Kill switch (``enable_autocompact_breaker``, default on).
-    # When the operator sets it to False we skip the breaker check
-    # entirely (legacy behavior: every ``try_compaction`` call
-    # attempts compaction regardless of prior failures).
+    # kill switch（``enable_autocompact_breaker``，默认开）：置 False 时整段跳过
+    # 熔断检查，每次 ``try_compaction`` 都尝试压缩，不看历史失败次数。
     breaker = _resolve_breaker(deps, compression_runtime)
     # deps.config.context.compaction.safety 由 pydantic schema 保证字段
     # 齐全（默认值见 CompactionSafetyConfig），无需防御式 getattr 深链。
@@ -351,9 +344,8 @@ async def try_compaction(
             )
         )
 
-    # 会话级配额（SDD §5.4.3 / 验收 23）：次数取本会话自己的投影计数，
-    # 与「连续失败」（熔断）和「溢出续跑许可」（单次事件）都是不同的量，
-    # 三者分别计数、互不抵扣。
+    # 会话级配额：次数取本会话自己的投影计数。它与「连续失败」（熔断）、
+    # 「溢出续跑许可」（单次事件）是不同的量，三者分别计数、互不抵扣。
     used = SessionProjectionEngine(tree).history_compaction.get_count()
     if used >= MAX_COMPACTIONS_PER_SESSION:
         logger.warning(
@@ -412,7 +404,7 @@ async def try_compaction(
         )
 
     _emit_breaker_metric(_METRIC_AUTOCOMPACT_TRIGGER, breaker=breaker)
-    # 失败重试 ≤ MAX_COMPACTION_RETRIES（验收 24）。每次重试前都回滚检查点：
+    # 失败重试 ≤ MAX_COMPACTION_RETRIES。每次重试前都回滚检查点：
     # 压缩可以部分改树（ptl 截头、摘要落盘前的临时写），不先恢复就可能把
     # 上一次失败尝试的中间态当成本次输入。全部尝试失败后原历史保持不变，
     # 本轮继续跑（由调用方的 outcome.ok=False 分支处理）。
@@ -518,7 +510,7 @@ async def try_compaction(
             result=compact_result,
         )
 
-    # ── INV11 落盘门禁（SDD §5.4.3 / 验收 28）──
+    # ── 落盘门禁 ──
     # 门禁不通过就**不落盘**：回滚检查点，原历史一字不改，交由调用方走纯截断
     # 回退。这里必须先于 soft_budget 后检与树提交——被拒绝的摘要不该参与
     # 任何后续判定，否则「拒绝落盘」会变成一句空话。
@@ -530,7 +522,7 @@ async def try_compaction(
         checkpoint.restore_into(tree)
         emit(_METRIC_SUMMARY_REJECTED, 1.0, kind="counter", labels={"reason": rejection})
         logger.warning(
-            "compaction summary rejected (INV11): reason=%s gate=%s will_retry=%s",
+            "compaction summary rejected: reason=%s gate=%s will_retry=%s",
             rejection,
             gate,
             will_retry,
@@ -560,8 +552,8 @@ async def try_compaction(
                 if token_usage_after is None:
                     post_messages = (compact_result.details or {}).get("messages", [])
                     token_usage_after = estimate_messages_tokens(post_messages)
-                # D40：soft_budget 分母 = w - r。这就是本轮预算对象的
-                # effective_window，不回 registry 重算第二遍窗口。
+                # 软预算分母 = w - r，就是本轮预算对象的 effective_window，
+                # 不回 registry 重算第二遍窗口。
                 verdict = evaluate_soft_budget(
                     token_usage_after,
                     resolved_budget.effective_window,
@@ -590,11 +582,8 @@ async def try_compaction(
         _emit_breaker_metric(_METRIC_AUTOCOMPACT_GAUGE, breaker=breaker)
 
     if compact_result.compacted and compact_result.summary:
-        # ── C-1 deterministic carry-forward ──
-        # If a prior compaction exists, ensure sections critical for
-        # chain integrity (Pending Tasks / voided entries) are not
-        # silently dropped by the LLM.  This is a structural guarantee
-        # that does NOT depend on LLM behaviour.
+        # 确定性结转：LLM 摘要可能静默丢掉链完整性所依赖的段落
+        # （Pending Tasks / 已作废条目），这里按结构补齐，不依赖 LLM 行为。
         prior_summary = _find_prior_compaction_summary(tree)
         if prior_summary:
             anchored = carry_forward_missing_sections(
@@ -662,7 +651,7 @@ async def try_compaction(
     return CompactionOutcome(ok=True, compacted=False, result=compact_result)
 
 
-# ─────────────────── 纯截断回退（验收 28「走纯截断回退」）───────────────────
+# 纯截断回退
 
 
 def _first_kept_message_index(history: list[Any], kept: list[Any]) -> int | None:
@@ -731,7 +720,7 @@ async def _truncate_history_fallback(
     reason: str,
     rejection: str,
 ) -> CompactionOutcome:
-    """纯截断回退：不依赖 LLM，按 token 缺口砍掉最早的 API 轮（验收 28）。
+    """纯截断回退：不依赖 LLM，按 token 缺口砍掉最早的 API 轮。
 
     只在摘要被拒时走这条路。超时 / provider 错误 / abort 是暂时性故障，下一轮
     重试可能成功，贸然砍历史是破坏性操作，所以那些原因一律不走这里。
@@ -848,7 +837,7 @@ def _compaction_entry_details(
 ) -> dict[str, Any]:
     """CompactionEntry.details：工件元数据 + 逐代继承所需的文件清单 + 本次闸/原因。
 
-    文件清单必须存在**每一代**的 details 里（SDD §5.4.3）：下一代继承时只读
+    文件清单必须存在**每一代**的 details 里：下一代继承时只读
     祖先链上的 ``read_files`` / ``modified_files``，本代不写就等于代际断链。
     因此即使没有工件（artifact 为 None），也要落最小的 details。
     """
@@ -872,7 +861,7 @@ def _compaction_entry_details(
     merged["will_retry"] = prompt_inputs.will_retry
     merged["gate"] = gate
     merged["reason"] = reason
-    # 续接语随产物一起落盘（验收 31）：渲染层在 schema，不能反向 import
+    # 续接语随产物一起落盘：渲染层在 schema，不能反向 import
     # engine.compression，所以文案必须存在 details 里、由渲染层只读字符串。
     # 语气由 prompt_inputs.will_retry 单点决定（与上面 will_retry 同源，不再推导一次）。
     merged["continuation"] = build_continuation_phrase(will_retry=prompt_inputs.will_retry)
@@ -997,7 +986,7 @@ async def maybe_pretrim_history(
     """自动预裁剪（post_run 闸）。
 
     默认 ``reason="working_set"``（占用越过工作集阈值）；编排层的预测分支会显式
-    传 ``reason="predictive"``。这两个值都是 SDD §5.4.1 的合法 reasons，写进
+    传 ``reason="predictive"``。这两个值都是合法 reasons，写进
     检查点与 CompactionEntry.details，供事件日志复盘。
     """
     if resolved_budget.history <= 0:
@@ -1016,12 +1005,10 @@ async def maybe_pretrim_history(
             return None
     if history_tokens <= 0:
         return None
-    # SDD R-A2 A-3.5 cooldown: a compaction that succeeds but barely reduces
-    # (huge summary / keep_recent-heavy tail) would re-trigger on the very
-    # next turn — one extra summarizer LLM call per turn. Skip while within
-    # min_interval_entries of the last compaction; the over-budget state is
-    # NOT hidden (WARNING below), and the tool-loop soft-budget guards still
-    # protect the window.
+    # 冷却：压完但几乎没减下来（摘要过大 / 保留段过重）会在下一轮立刻再次
+    # 触发，等于每轮多烧一次摘要调用。距上次压缩不足 min_interval_entries 就
+    # 跳过；超预算状态不被隐藏（下面的 WARNING 照发），工具循环的软预算闸
+    # 仍在守着窗口。
     min_interval_entries = MIN_INTERVAL_ENTRIES
     if min_interval_entries > 0 and compression_runtime.last_compaction_entry_seq >= 0:
         entry_seq = len(tree.entries)
@@ -1075,7 +1062,7 @@ async def recover_from_context_overflow(
     model: str,
     keep_recent_tokens: int,
 ) -> CompactionOutcome:
-    """溢出救援：按三形态决定「压不压」与「压完能不能续跑」（SDD §5.4.2 / 验收 29）。
+    """溢出救援：按三形态决定「压不压」与「压完能不能续跑」。
 
     契约（调用方必须按 ``retry_after`` 决定是否重发，不能只看 ``ok``）：
 
@@ -1259,7 +1246,7 @@ def _query_messages_for_compaction(
     return [*rendered, *messages]
 
 
-# ──────────────────────────── Predictive Compaction (v4.0) ────────────────────────────
+# Predictive Compaction
 
 
 _METRIC_PREDICTIVE_TRIGGER = "compaction.predictive_triggered"

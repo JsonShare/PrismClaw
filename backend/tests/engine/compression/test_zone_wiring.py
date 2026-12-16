@@ -69,7 +69,7 @@ def test_complete_is_idempotent_on_geometry():
 
 
 def test_behavior_rebaseline_keep_recent():
-    """D34/V10：131072 + 实测壳 6400 下 keep_recent 重基线到 7k~9k 区间。"""
+    """131072 + 实测壳 6400 下 keep_recent 应落在 7k~9k 区间。"""
     b = resolve(window=131072, max_output=16384, tools_wire=6400)
     c = complete(b, shell=6400)
     assert c.profile == "balanced"

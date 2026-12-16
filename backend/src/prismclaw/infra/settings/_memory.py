@@ -27,20 +27,17 @@ class MemorySettings(BaseSettings):
             "requires_grounding_l3": -1,
         }
     )
-    # SDD B1 (docs/memory-dream-sdd.md §5.1): retrieval attribution —
-    # injection bookkeeping + use_count writeback + validation signals.
+    # 检索归因：注入记账 + use_count 回写 + 验证信号。
     attribution_enabled: bool = Field(False)
-    # SDD B2 (§5.2): memory write arbitration gateway.
-    # off = legacy direct store; shadow = arbitrate + audit only (production
-    # behavior unchanged); active = arbitrate + execute decisions.
+    # 记忆写入仲裁网关。off = 直写 store；shadow = 只仲裁并审计（行为不变）；
+    # active = 仲裁并执行裁决。
     gateway_mode: Literal["off", "shadow", "active"] = Field("off")
     # SUPERSEDE stays shadow-gated until decision gate 2 (manual sampling
     # >=80% correct); when False a SUPERSEDE verdict degrades to ADD.
     gateway_supersede_active: bool = Field(False)
     gateway_neighbor_limit: int = Field(3)
-    # SDD B4 (§5.5): retrieval ranking v2 — multiplicative composite
-    # (rank-normalized relevance × decay × log-capped use × confidence)
-    # replacing the legacy lexicographic tuple key in the heuristic selector.
+    # 检索排序 v2：乘性复合分（位次归一化的相关性 × 衰减 × log 封顶的 use ×
+    # 置信度），替代启发式选择器里的字典序元组键。
     ranking_v2_enabled: bool = Field(False)
     # Decay uncertainty period: compute-and-record only (counterfactual
     # ordering in metrics/logs), ranking unchanged until manually released.
@@ -49,9 +46,8 @@ class MemorySettings(BaseSettings):
     # (empty selection) only after gate-3 baseline (>=1000 injections).
     abstention_hard_enabled: bool = Field(False)
     abstention_score_threshold: float = Field(0.1)
-    # SDD B5 (§5.9): scope routing — agent-scope entries leave the default
-    # retrieval path (dedicated channel deferred, open question #2). Write-
-    # time stamping happens regardless; this gates read-side enforcement.
+    # scope 路由：agent 作用域条目不走默认检索路径（专属通道尚未实现）。
+    # 写入期打标始终进行，这里只管读侧是否强制。
     # agent scope only appears when gateway arbitration lets the LLM refine
     # the deterministic default (engine/memory/gateway.py).
     scope_routing_enabled: bool = Field(False)

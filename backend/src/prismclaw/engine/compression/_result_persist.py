@@ -90,13 +90,10 @@ def _persist_precompression_original(
     working_dir: str | Path | None,
     deps: AgentRunnerDeps,
 ) -> str | None:
-    """SDD T-4: persist the pre-lossy-compression original of an
-    un-persisted result; return a one-line recovery pointer.
+    """把有损压缩前的原文落盘，返回一行可恢复指针。
 
-    The compressed inline text stays (it is semantically useful), but the
-    dropped middle lines become recoverable via the read tool. Returns
-    ``None`` when persistence isn't possible — the lossy compression then
-    proceeds without a recovery copy (best effort, logged upstream).
+    进上下文的压缩文本保留（语义上仍有用），被丢掉的中段由 read 工具取回。
+    无法落盘时返回 ``None``，有损压缩照常进行、只是没有恢复副本。
     """
     if working_dir is None:
         return None

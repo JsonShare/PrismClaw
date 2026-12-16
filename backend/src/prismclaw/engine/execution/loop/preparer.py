@@ -1485,9 +1485,9 @@ class RunPreparer:
                     "以下显式引用未能解析为可用附件：\n" + "\n".join(_missing_lines)
                 )
 
-        # ── PrismDoc 上下文回流（§5.3 / §16，P3-05 / P3-06）──
+        # ── PrismDoc 上下文回流 ──
         # 复用既有 hook_context_injections 通道（SystemReminderProjection → 既有
-        # 预算设施），不另造 ContextBlock 构造链；全程只读派生，不回写真相源（I5）。
+        # 预算设施），不另造 ContextBlock 构造链；全程只读派生，不回写真相源。
         from prismclaw.engine.document import (
             build_document_context,
             build_document_context_unavailable,
@@ -1495,7 +1495,7 @@ class RunPreparer:
         )
 
         if request.active_doc_id:
-            # V2 §7.2：文档上下文直读 store，卸载到线程，避免阻塞 async 事件循环。
+            # 文档上下文直读 store，卸载到线程，避免阻塞 async 事件循环。
             _doc_ctx = await asyncio.to_thread(
                 build_document_context,
                 workspace_root=resolved_ws_path,
@@ -1505,7 +1505,7 @@ class RunPreparer:
                 client_revision=request.doc_head_revision,
                 client_hash=request.doc_head_hash,
             )
-            # 同一轮显式引用优先于自动摘要，避免同一片段重复计入预算（§5.3）。
+            # 同一轮里显式引用优先于自动摘要，避免同一片段重复计入预算。
             if _doc_ctx and not request.referenced_doc_quotes:
                 hook_context_injections.append(_doc_ctx)
             elif _doc_ctx is None:

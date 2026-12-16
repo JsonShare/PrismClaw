@@ -229,7 +229,7 @@ class QueryTurnPreparator:
                 )
             ),
         )
-        # L1 记忆索引（SDD D3 方案 A）：per-turn 加载，走动态区——静态 shell
+        # L1 记忆索引：per-turn 加载，走动态区——静态 shell
         # cache 命中时也反映最新记忆。行数与 token 上限由 format_l1_snapshot
         # 单点裁决：上限从配置注入，计量走预算同一套 token 口径。
         l1_snapshot_text: str | None = None
@@ -292,11 +292,10 @@ class QueryTurnPreparator:
         auto_activation = getattr(request, "auto_activation", None)
         request.auto_activation = None
 
-        # When auto-activation succeeds, append a user-facing reminder so the
-        # LLM knows the skill was pre-activated automatically (the invocation
-        # state itself is established by the run preparer at run start).
-        # §4.10 动态层：路由 hints 在两个分支前统一取走并清空——本函数每次
-        # LLM 迭代都执行，无论走激活提醒还是推荐提示，hints 只消费一次。
+        # 自动激活成功时给 LLM 追加一条用户可见的提醒（调用状态本身在 run
+        # 起始处由 preparer 建立）。
+        # 动态层：路由 hints 在两个分支前统一取走并清空——本函数每次 LLM
+        # 迭代都执行，无论走激活提醒还是推荐提示，hints 只消费一次。
         skill_route_hints = request.skill_route_hints
         request.skill_route_hints = ()
         appended_messages_override: list[Any] | None = None
@@ -567,7 +566,7 @@ class QueryTurnPreparator:
             projection=dynamic_result.projection,
             model=model,
             previous_replacement_state=prior_replacement_state,
-            # D2/F5：主链路透传 session_id 作 prompt_cache_key 来源。
+            # 主链路透传 session_id 作 prompt_cache_key 来源。
             session_id=request.session_id,
         )
 

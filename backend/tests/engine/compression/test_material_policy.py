@@ -149,7 +149,7 @@ def test_read_without_call_source_sniffed_as_generic_text():
     assert mt == "generic_text"
 
 
-# ── material type 分流：read 的 office 文档（B1 迁移验证）─────────
+# ── material type 分流：read 的 office 文档 ─────────────────────
 
 
 def test_read_docx_is_document_extraction():
@@ -268,7 +268,7 @@ def test_end_to_end_large_py_file_prose_residue_still_summarized():
 
 
 def test_end_to_end_xlsx_anchors_have_no_summary_residue():
-    # 复核 A3 场景：大 .xlsx 锚点文本经 read 读取（B1 迁移后）。
+    # 大 .xlsx 锚点文本经 read 读取。
     out_text, strategies = _end_to_end("read", "big.xlsx", _XLSX_ANCHORS)
     assert "[文档抽取摘要]" not in out_text
     assert "semantic_reduce:document_extraction" not in strategies

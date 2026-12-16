@@ -116,7 +116,7 @@ class MessageProjector:
                 )
                 return [summary, notice] if notice else [summary]
             if notice is None and (entry.details or {}).get("fallback") == "truncate":
-                # 纯截断回退（验收 28）：engine 落盘时写 details["fallback"]="truncate"，
+                # 纯截断回退：engine 落盘时写 details["fallback"]="truncate"，
                 # 这里只认这个标记，不靠「摘要为空」猜——空摘要可能另有含义。
                 # 回退没有摘要文本，但必须说清「历史被砍了」，否则模型只看到对话
                 # 突然变短，会把记不起当成自己漏读。只留最近的一条：更早的回退
@@ -139,7 +139,7 @@ class MessageProjector:
         boundary = (entry.details or {}).get("boundary") or {}
         head = boundary.get("source_head_entry_id")
         tail = boundary.get("source_tail_entry_id")
-        # 续接语由压缩层在落盘时写进 details（验收 31）。schema 层不能反向
+        # 续接语由压缩层在落盘时写进 details。schema 层不能反向
         # 依赖 engine.compression，所以这里只读字符串，不再推导语气。
         continuation = str((entry.details or {}).get("continuation") or "").strip()
         # P3-FUS-01: 压缩摘要渲染前 Safe Harbor 脱敏

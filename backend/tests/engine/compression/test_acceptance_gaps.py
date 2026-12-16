@@ -1,4 +1,4 @@
-"""SDD §9 验收矩阵中「声称实现但无测试」的缺口验收（11 / 12 / 13 / 14 / 18 / 20）。
+"""缓存断点、壳裁剪与前缀稳定性上最容易回归的几处行为。
 
 这些用例全部打在真实产物上：
 
@@ -133,7 +133,7 @@ def _first_diff(left: str, right: str) -> int:
     return limit
 
 
-# ───────────────────────── 验收 11：断点数是区间不是常数（D17） ─────────────────────────
+# 断点数是区间不是常数
 
 
 def test_cache_breakpoint_count_is_an_interval_not_a_constant() -> None:
@@ -168,7 +168,7 @@ def test_cache_breakpoint_count_is_an_interval_not_a_constant() -> None:
 
 
 def test_bootstrap_breakpoint_threshold_is_min_cache_tokens_not_870() -> None:
-    """第二个断点的真实门槛是 ``MIN_CACHE_TOKENS``（1024），不是 SDD 写的 ~870。"""
+    """第二个断点的真实门槛是 ``MIN_CACHE_TOKENS``（1024），不是文档里写的 ~870。"""
     inputs = _inputs()
     below = build_frozen_prefix(
         inputs,
@@ -184,7 +184,7 @@ def test_bootstrap_breakpoint_threshold_is_min_cache_tokens_not_870() -> None:
     assert MIN_CACHE_TOKENS == 1_024
 
 
-# ───────────────────────── 验收 13：裁剪是字节前缀 ─────────────────────────
+# 裁剪是字节前缀
 
 
 def test_suffix_only_trim_is_byte_prefix() -> None:
@@ -207,7 +207,7 @@ def test_suffix_only_trim_is_byte_prefix() -> None:
 
 
 def test_trimmed_shell_is_byte_prefix_of_full_shell() -> None:
-    """验收 13：``trimmed`` 必须是 ``full`` 的字节前缀（逐字节）。
+    """裁剪结果必须是全壳的字节前缀（逐字节）。
 
     用中文 bootstrap 保证多字节 UTF-8 参与比较：按字节比，能抓出「字符边界
     对但字节断在字符中间」的实现。
@@ -253,7 +253,7 @@ def test_persisted_middle_section_breaks_byte_prefix_in_production_path(
     assert not list((tmp_path / "sessions" / "sess-acc" / "context_blocks").glob("cb_*.txt"))
 
 
-# ───────────────────────── 验收 12：裁剪可逆（D15） ─────────────────────────
+# 裁剪可逆
 
 
 def test_trim_is_reversible_when_window_grows() -> None:
@@ -298,7 +298,7 @@ def test_trim_does_not_mutate_source_sections() -> None:
     assert after == before
 
 
-# ───────────────────────── 验收 14：预算调大后保留部分仍命中 ─────────────────────────
+# 预算调大后保留部分仍命中
 
 
 def test_cache_break_offsets_do_not_regress_when_budget_grows() -> None:
@@ -330,7 +330,7 @@ def test_cache_break_offsets_do_not_regress_when_budget_grows() -> None:
 
 
 def test_cached_prefix_survives_budget_growth() -> None:
-    """验收 14 的实质：小预算时命中的那段前缀，在大预算请求里必须原样保留。"""
+    """小预算时命中的那段前缀，在大预算请求里必须原样保留。"""
     inputs = _inputs()
     bootstrap = _cjk_text(9_000)
     small_packed = _pack(
@@ -352,7 +352,7 @@ def test_cached_prefix_survives_budget_growth() -> None:
     )
 
 
-# ───────────────────────── 验收 18：workspace 段大目录 ─────────────────────────
+# workspace 段大目录
 #
 # 规格：10000 文件目录 3000ms 内产出 ≤20000 字符的 project_layout 且带 exhausted。
 # 现状探针：仓库里不存在 project_layout / exhausted（src 全域 grep 零命中），
@@ -376,7 +376,7 @@ def test_workspace_section_does_not_scan_directory_yet(tmp_path: Path) -> None:
     assert "exhausted" not in (big_section or "")
 
 
-# ───────────────────────── 验收 20：截断可见（INV8） ─────────────────────────
+# 截断可见
 
 
 def test_dropped_section_emits_budget_overflow_log(caplog: pytest.LogCaptureFixture) -> None:
@@ -405,7 +405,7 @@ def test_dropped_section_emits_budget_overflow_log(caplog: pytest.LogCaptureFixt
     ),
 )
 def test_dropped_section_carries_truncation_marker_in_rendered_state() -> None:
-    """验收 20：任何被截断/省略的段都要能在渲染层查到结构化标记。"""
+    """任何被截断/省略的段都要能在渲染层查到结构化标记。"""
     inputs = _inputs()
     pristine = build_frozen_prefix(inputs, bootstrap=_cjk_text(9_000))
     trimmed = build_frozen_prefix(

@@ -146,7 +146,7 @@ class PreparedTurn:
     audit_trail: list[dict[str, Any]]
     query_loop_state: QueryLoopState
     prompt_inputs: PromptInputs
-    # 预算对象整份传下来（INV2）：h / tools_wire / window 都从它派生，
+    # 预算对象整份传下来：h / tools_wire / window 都从它派生，
     # 拆成散值会让下游为了拿 window 回 registry 取，等于造第二真值。
     resolved_budget: ResolvedBudget
     preflight: TurnPreflightResult | None = None
@@ -209,7 +209,7 @@ class PreRequestPipeline:
         subagent_depth = tool_ctx.subagent_depth if tool_ctx else 0
 
         # ② 工具面与静态壳共用 plan 的同一份终集（已含熔断剔除）。
-        # 任何二次收窄都会让 `<tools>` 与实发工具面分叉（D14）。
+        # 任何二次收窄都会让 `<tools>` 与实发工具面分叉。
         visible_tool_names = set(plan.toolset.visible_tools_for_llm)
         _callable_tools = set(plan.toolset.callable_tools)
 
@@ -308,8 +308,6 @@ class PreRequestPipeline:
         # batch 触发：不每轮滚动改写；只累加 R 区字符，超预算才批量清理一次。
         # 阈值 = 动态区 token 预算 × 字符系数。dynamic 段由预算对象独家持有
         # （档位比例 × 模型窗口已在 zone_budget 解析完毕），此处不再二次解析模型。
-        # 原 ``incremental`` 模式（每轮滚动改写）随 ``microcompact_mode`` 配置键
-        # 一并删除：唯一的下发值一直是 batch，那条分支从未在生产跑过。
         microcompact_result = None
         try:
             _new_counter, _new_total, microcompact_result = batch_microcompact_tick(

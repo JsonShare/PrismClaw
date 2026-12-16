@@ -27,10 +27,8 @@ class MemoryContextProvider(Protocol):
         """L1 索引条目；实现方可用本轮检索已算的查询向量决定顺序。"""
         ...
 
-    # SDD audit fix: the rotation boundary calls this as the canonical
-    # session-end consolidation (chat-fact flush + archive + dream enqueue).
-    # The retriever always implemented it; the contract just never declared
-    # it — duck typing worked, typed callers would have failed.
+    # 轮转边界调用的会话收尾总入口（聊天事实 flush + 归档 + dream 入队）。
+    # 实现方一直有这个方法，契约里漏了声明——鸭子类型不报错，带类型的调用方会。
     async def consolidate_session(self, session_id: str) -> bool: ...
 
 

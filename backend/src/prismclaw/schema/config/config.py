@@ -41,11 +41,9 @@ class RetryConfig(BaseModel):
     )
 
 
-# ────────────────────────── Feature flags (kill switches) ──────────────────────────
+# Feature flags (kill switches)
 #
-# Each WP has a default-on kill switch so operators can disable a
-# behavior change without code changes (and so the "flag off == old
-# behavior" verification criterion in the plan is enforceable).
+# 每条自动行为都配一个默认开启的 kill switch，运维可在不改代码的前提下关掉它。
 FLAG_AUTOCOMPACT_BREAKER_DEFAULT = True
 FLAG_SOFT_BUDGET_DEFAULT = True
 
@@ -53,7 +51,7 @@ FLAG_SOFT_BUDGET_DEFAULT = True
 class CompactionSafetyConfig(BaseModel):
     """压缩治理的两个 kill switch。
 
-    这里**只有开关，没有阈值**（INV13/D30）：熔断阈值、软预算比例、告警正文
+    这里**只有开关，没有阈值**：熔断阈值、软预算比例、告警正文
     都是算法与产品语义的一部分，收在 ``context_constants``；留成配置只会制造
     「代码默认值 vs 配置默认值」两个真值源。
 
@@ -80,7 +78,7 @@ class CompactionSafetyConfig(BaseModel):
 
 
 class CompactionConfig(BaseModel):
-    """压缩配置面：四个真开关（INV13 / D30，对齐 ``docs/context-layout-design.md`` §2.1）。
+    """压缩配置面：四个真开关。
 
     ``model`` 与 ``timeout_seconds`` 是外部约束（调哪个模型、等多久），
     ``safety`` 下两个是 kill switch；**其余全部不进配置**：
@@ -89,9 +87,8 @@ class CompactionConfig(BaseModel):
     - 算法形状（预测轮数、冷却条目数、熔断次数、分块比例、PTL 保留量）是常量；
     - 提示词正文随包发布，见 ``engine/compression/prompts/``。
 
-    上一版这里有 9 个顶层键 + 6 个子模型。那些键几乎全部只被一处代码读取、
-    没有一个部署改过，却让「换一个窗口更小的模型」这件事需要同步改配置——
-    这正是 §3.3 要消灭的形态。
+    曾经有过 9 个顶层键 + 6 个子模型：几乎只被一处代码读取、没有一个部署改过，
+    却让「换一个窗口更小的模型」这件事需要同步改配置。
     """
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
@@ -169,7 +166,7 @@ class RunLoopTuningConfig(BaseModel):
 class ContextConfig(BaseModel):
     """上下文组装与压缩配置（agent.context 块）。
 
-    预算面零配置（v5.2/INV12）：窗口、预留、分区、档位全部由激活模型的
+    预算面零配置：窗口、预留、分区、档位全部由激活模型的
     capabilities 与 ``zone_budget`` 推导，不存在可写数值键。``extra="forbid"``
     使任何试图经 ``agent.context`` 写入预算数值的配置在启动时直接失败，
     而不是被静默忽略。

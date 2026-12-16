@@ -53,7 +53,7 @@ _FILE_WRITE_TOOLS = frozenset({"write", "edit"})
 def _registered_pdoc_write_reason(
     rt: LoopRuntime, tool_name: str, args: dict[str, Any]
 ) -> str | None:
-    """V2 §8.2：结构化 write/edit 命中已登记 .pdoc 时给出可执行的纠正理由。
+    """结构化 write/edit 命中已登记 .pdoc 时给出可执行的纠正理由。
 
     路径语义完全交回文件工具（``_resolved_write_target`` → 同一
     ``WorkspaceResolver``）：先粗筛 `.pdoc` 后缀，再按解析后的目标相对 outbox

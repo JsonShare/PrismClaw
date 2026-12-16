@@ -148,7 +148,7 @@ class ProviderRequestAdapter:
         }
 
         injected_messages = list(request.messages)
-        # F3（D2，sdd-convergence-efficiency）：reminder 恒尾部追加——位置
+        # reminder 恒尾部追加——位置
         # 永久稳定，整段历史前缀逐字节可缓存；insert(-1) 会把 reminder 插在
         # 当前 user 消息之前，逐轮漂移并使其后内容失去可缓存性。reminder
         # 位于生成点最近处，上下文提醒语义等价。
@@ -651,7 +651,7 @@ class LiteLLMClient:
 
         request_id = secrets.token_hex(4)
 
-        # D2 前缀指纹诊断（sdd-convergence-efficiency §4.2）：逐请求记录
+        # 前缀指纹诊断：逐请求记录
         # tools 载荷与 system 文本的 sha256 摘要。跨轮 digest 不变而
         # cache_read 仍为 0 → 服务端 APC 问题；digest 漂移 → 客户端前缀
         # 不稳定。canonical 序列化（sort_keys + 紧凑分隔符）即 wire 纪律。
@@ -683,7 +683,7 @@ class LiteLLMClient:
         # F5：请求级缓存路由键（OpenAI 兼容字段 prompt_cache_key；vLLM 忽略
         # 无害，对多副本/网关部署是路由粘性前提）。仅主链路 packing 透传
         # session_id；评审/摘要类辅助请求为 None——不与主缓存前缀粘连（P-7）。
-        # cache_retention="none"（压缩请求，SDD §5.4.3）一律不带路由键：
+        # cache_retention="none"（压缩请求）一律不带路由键：
         # 摘要是一次性产物，粘上主链路缓存前缀只会在下一轮制造 cache 未命中。
         _session_id = getattr(request, "session_id", None)
         if _session_id and getattr(request, "cache_retention", "default") != "none":

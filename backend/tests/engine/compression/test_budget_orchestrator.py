@@ -412,7 +412,7 @@ def test_dynamic_zone_drops_l1_snapshot_first():
     assert "l1_snapshot" not in sources
 
 
-# ──────────────── 6. 估算漂移遥测：只观测，不进几何与压缩判定（INV9 / 验收 32） ────────────────
+# ──────────────── 6. 估算漂移遥测：只观测，不进几何与压缩判定 ────────────────
 
 
 def _resolved_budget():

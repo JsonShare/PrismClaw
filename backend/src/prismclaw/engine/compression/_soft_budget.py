@@ -19,7 +19,7 @@ def _strip_comments(template: str) -> str:
     return _HTML_COMMENT_RE.sub("", template).strip()
 
 
-# ──────────────────────────── Soft Budget ────────────────────────────
+# Soft Budget
 
 
 class SoftBudgetExhaustedError(Exception):

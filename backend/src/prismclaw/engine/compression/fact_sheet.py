@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # P3-FUS-01: L3 Fact Sheet 推送前脱敏
 
 
-# ── Fact Sheet 读写 ─────────────────────────────────────────────
+# Fact Sheet 读写
 
 
 def load_fact_sheet(tree: SessionTree) -> dict[str, str]:

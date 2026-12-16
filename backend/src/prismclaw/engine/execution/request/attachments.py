@@ -87,11 +87,10 @@ _MAX_EXTRACT_FILE_SIZE = 100_000_000
 
 
 def _compute_attachment_char_budget() -> int:
-    """附件内联字符预算（v5：固定策略常量，D33）。
+    """附件内联字符预算：固定策略常量。
 
-    附件路由发生在静态壳构建之前，此处拿不到精确 history；
-    原本的 window 推导链是兼容泥潭（hasattr + try/except + fallback），
-    收敛为单一常量，删除全部兼容分支。
+    附件路由发生在静态壳构建之前，拿不到精确 history，所以不按窗口推导——
+    那需要 hasattr + try/except 兜底，换不来精度。
     """
     return SEGMENT_CAPS["attachment_char_budget"]
 

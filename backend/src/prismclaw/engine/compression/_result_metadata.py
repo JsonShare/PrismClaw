@@ -123,7 +123,7 @@ def _strip_result_to_skeleton(
     original_chars: int,
     body: str | None = None,
 ) -> ToolResult:
-    """超硬上限的工具结果剥成骨架（SDD §5.3/§5.7 / 验收 17）。
+    """超硬上限的工具结果剥成骨架。
 
     骨架 = 可恢复指针 + 结构化键名清单，正文不再进上下文。``body`` 由调用方
     给出（通常是落盘后的 ``<persisted-output>`` 引用）；不给则渲染引用预览骨架。

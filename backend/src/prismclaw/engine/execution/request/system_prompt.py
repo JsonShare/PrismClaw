@@ -579,10 +579,9 @@ def _section(
 ) -> PromptSectionSpec | None:
     """统一构造 static section；内容为空返回 None，由调用方过滤。
 
-    这里**没有**"撤除名次"参数：壳段裁剪只从尾部连续整段丢弃（保字节前缀，INV5），
+    这里**没有**"撤除名次"参数：壳段裁剪只从尾部连续整段丢弃（保字节前缀），
     所以撤除序就是物理顺序的倒序，由 ``build_frozen_prompt_sections`` 里
-    ``ordered`` 的排列直接决定。曾经有过 ``evict_rank`` metadata：名次与物理位置
-    不一致时，预算编排只能靠"在中间挖洞"来兑现它，而挖洞正是缓存前缀作废的根因。
+    ``ordered`` 的排列直接决定。
     """
     if not text:
         return None
@@ -614,7 +613,7 @@ def build_frozen_prompt_sections(
 
     1. stable 段在前、semi_stable 段收尾——缓存断点依赖该顺序；
     2. ``truncatable=True`` 的段必须构成列表的**尾部连续块**——壳段裁剪只从尾部
-       整段丢（INV5 字节前缀），中间夹一个不可剔段就再也剔不动它后面的段。
+       整段丢（保字节前缀），中间夹一个不可剔段就再也剔不动它后面的段。
        所以不可剔的 critical/high 段一律排在前，可剔段按"越靠后越先撤"收尾：
        bootstrap 最先撤、tools 最后撤。
 
@@ -691,7 +690,7 @@ def build_frozen_prompt_sections(
             priority="critical",
             truncatable=False,
         ),
-        # ── 以下为可剔段，必须保持尾部连续。位置自后向前即撤除序 ──
+        # ── 以下为可剔段，必须保持尾部连续；位置自后向前即撤除序 ──
         # L2 能力路由。tools 是唯一工具入口，撤掉等于"能说话不能干活"，
         # 故排在可剔段最前（最后才撤）。
         _section("tools", tooling_section(inputs)),
@@ -715,8 +714,8 @@ def build_frozen_prompt_sections(
         _section("bootstrap", bootstrap, stability="semi_stable"),
     ]
 
-    # l1_snapshot（<memory_index>）已移至 per-turn 动态区（SDD D3 方案 A）：
-    # 动态记忆不得进入 static shell cache，否则缓存命中即冻结记忆。
+    # l1_snapshot（<memory_index>）属于 per-turn 动态区：动态记忆不得进入
+    # static shell cache，否则缓存命中即冻结记忆。
     return [section for section in ordered if section is not None]
 
 
@@ -809,7 +808,7 @@ async def build_per_turn_prompt_sections(
             )
         )
 
-    # 记忆索引：每回合新鲜的 L1 预览（SDD D3）。动态区、不可缓存——静态
+    # 记忆索引：每回合新鲜的 L1 预览。动态区、不可缓存——静态
     # shell cache 命中时也必须反映最新记忆状态。行数与 token 上限已在
     # format_l1_snapshot 内部单点裁决（含省略计数），此处不再二次截断——
     # 两级各自裁剪会让省略条数互相覆盖。

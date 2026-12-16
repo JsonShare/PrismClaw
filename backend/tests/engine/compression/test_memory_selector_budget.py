@@ -1,4 +1,4 @@
-"""T0-2b 验收测试（SDD D16）：LLM selector 单次调用预算 + 超时启发式兜底。"""
+"""LLM selector 单次调用预算 + 超时启发式兜底。"""
 
 from __future__ import annotations
 

@@ -17,9 +17,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # ``ContextBlock.priority`` → 重要度（**越大越重要**）。这是全仓唯一一份映射：
-# 选段排序取负（重要者靠前），剔除排序取正（不重要者先撤）。旧实现有两张语义
-# 相反的字面表——选段表 ``critical=0``、剔除表 ``low=0``——同一个 ``critical``
-# 在两处数值相反，改档位时要同时改两处并各自取反，属典型一符两义。
+# 选段排序取负（重要者靠前），剔除排序取正（不重要者先撤）。两张语义相反的
+# 字面表（选段 ``critical=0`` / 剔除 ``low=0``）会让同一个 ``critical`` 在两处
+# 数值相反，改档位就得同时改两处并各自取反——典型的一符两义。
 _PRIORITY_IMPORTANCE: dict[str, int] = {
     "low": 0,
     "medium": 1,
@@ -762,20 +762,16 @@ def _apply_static_shell_budget(
     zone: str,
     stage: str,
 ) -> tuple[list[ContextBlock], list[BudgetDecision]]:
-    """静态壳裁剪：**只从尾部连续整段丢弃**。
+    """静态壳裁剪：只从尾部连续整段丢弃。
 
-    「字节前缀」是硬约束（INV5 / 验收 13）：壳一旦在中间挖洞，就不再是上一次
-    全壳的前缀，provider 的前缀缓存从洞起全部作废。因此这里不按重要性挑"最可弃
-    的那一段"，而是从尾往前逐段丢、遇到第一个不可剔段立即停——**可剔段必须在
-    布局上构成尾部连续块**，这条由 ``system_prompt`` 的段序保证，并被
-    ``test_frozen_prompt_contract.test_truncatable_sections_form_contiguous_tail``
-    钉死。段自带 ``evict_rank`` 的旧机制已删除：名次与物理位置不一致时，它只能
-    撒一个代码兑现不了的谎（tools/workspace 被夹在不可剔段之间，说"可撤"却撤不
-    了，只能靠挖洞硬撤，正是缓存前缀作废的根因）。
+    「字节前缀」是硬约束：壳一旦在中间挖洞就不再是上一次全壳的前缀，provider 的
+    前缀缓存从洞起全部作废。所以这里不按重要性挑"最可弃的那一段"，而是从尾往前
+    逐段丢、遇到第一个不可剔段立即停。可剔段必须在布局上构成尾部连续块，由
+    ``system_prompt`` 的段序保证，并被
+    ``test_frozen_prompt_contract.test_truncatable_sections_form_contiguous_tail`` 钉死。
 
-    这里也**不做**"持久化为磁盘引用"：引用文本会原位替换段内容，同样破坏前缀；
-    而静态段内容是 ``PromptInputs`` 的纯函数，下个请求逐字节重建（D15 可逆性靠
-    重建而非靠落盘），落盘换不来任何可恢复性。
+    也不做"持久化为磁盘引用"：引用文本会原位替换段内容，同样破坏前缀；而静态段
+    内容是 ``PromptInputs`` 的纯函数，下个请求逐字节重建，落盘换不来可恢复性。
     """
     total = sum(block.estimated_tokens for block in blocks)
     if total <= budget:
@@ -868,10 +864,9 @@ def _apply_priority_budget(
         current = result[idx]
         if current is None or overflow <= 0:
             continue
-        # 逐级披露：一律先尝试持久化为磁盘引用（信息零丢失），只有引用
-        # 也无法腾出空间时才整块丢弃。旧实现按"块是否装得进溢出量"分流，
-        # 装得下的块被直接 drop——tools/skills 这类索引块因此连同指向
-        # 磁盘的引用一起消失，模型彻底失去技能发现面。
+        # 逐级披露：一律先尝试持久化为磁盘引用（信息零丢失），只有引用也无法
+        # 腾出空间时才整块丢弃。若改成"装得进溢出量就整块 drop"，tools/skills
+        # 这类索引块会连同指向磁盘的引用一起消失，模型彻底失去技能发现面。
         persisted = truncate_context_block_for_overflow(
             current, overflow_tokens=0, working_dir=working_dir, ports=ports
         )

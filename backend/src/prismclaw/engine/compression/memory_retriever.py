@@ -51,14 +51,14 @@ except (TypeError, ValueError):
 if _DEFAULT_INTERACTIVE_RETRIEVAL_BUDGET_S <= 0:
     _DEFAULT_INTERACTIVE_RETRIEVAL_BUDGET_S = 3.0
 
-# 检索降级（SDD D2）：fallback 是确定性的关键词兜底，不带 LLM/向量/BM25，
+# 检索降级：fallback 是确定性的关键词兜底，不带 LLM/向量/BM25，
 # 自身必须有独立短超时——宁可无记忆，不可挂回合。
 _FALLBACK_FETCH_TIMEOUT_S = 0.5
 _FALLBACK_SCAN_LIMIT = 500
 # 熔断：连续失败后跳过整段检索、直走 fallback，衰减窗口后恢复。
 _RETRIEVAL_CIRCUIT_FAILURES = 3
 _RETRIEVAL_CIRCUIT_COOLDOWN_S = 300.0
-# fallback 注入硬顶（SDD Q3 默认：max(路由配额,5)；此处为安全上限）。
+# fallback 注入硬顶 = max(路由配额, 5)，此处取安全上限。
 _FALLBACK_MAX_RESULTS = 8
 
 logger = logging.getLogger(__name__)
@@ -108,9 +108,9 @@ class MemoryRetriever:
         self._llm_client = llm_client
         self._evolution_settings = evolution_settings
         self._retrieval_audit_log = retrieval_audit_log
-        # SDD B1: injection bookkeeping — set when attribution_enabled.
+        # 注入记账器，仅在 attribution_enabled 时生效。
         self._attribution_recorder = attribution_recorder
-        # SDD D9/T1-5: 无归因环境的最小编码簿记（独立于 attribution 开关）。
+        # 无归因环境的最小编码簿记（独立于 attribution 开关）。
         self._validation_ledger = validation_ledger
         self._edge_store = edge_store
         self._retrieval_budget_s = (
@@ -128,7 +128,7 @@ class MemoryRetriever:
         self._turn_query_vec: dict[str, list[float]] = {}
         self._archive_cache: dict[str, tuple[str, bool, list[Any]]] = {}
         self._aftermath_boundary = aftermath_boundary or _NullMemoryAftermathBoundary()
-        # 检索熔断状态（SDD D2）：连续失败 → 衰减窗口内直走启发式 fallback。
+        # 检索熔断状态：连续失败 → 衰减窗口内直走启发式 fallback。
         self._retrieval_fail_streak = 0
         self._retrieval_circuit_open_until = 0.0
 
@@ -365,7 +365,7 @@ class MemoryRetriever:
         session_id: str,
         evidence_strategy: EvidenceStrategy,
     ) -> tuple[list[Any], list[Any], list[EvidencePacket]]:
-        """确定性检索降级（SDD D2）：扫 active 条目按关键词交集打分。
+        """确定性检索降级：扫 active 条目按关键词交集打分。
 
         零外部依赖（不调 BM25/向量/LLM），自带 0.5s 短超时；拿不到就空结果，
         绝不让回合挂在准备阶段。
@@ -453,9 +453,8 @@ class MemoryRetriever:
                 temporal_mode=query_plan.temporal_mode,
                 include_canary=effective_include_canary,
             )
-            # SDD B5 (§5.9): scope routing — agent-scope entries leave the
-            # default retrieval path (dedicated channel deferred). Legacy
-            # NULL-scope entries pass through untouched.
+            # scope 路由：agent 作用域条目不走默认检索路径（专属通道尚未
+            # 实现），NULL-scope 的存量条目原样通过。
             if bool(getattr(cfg, "scope_routing_enabled", False)):
                 l2l3_results = [
                     entry
@@ -550,9 +549,8 @@ class MemoryRetriever:
             selector_metrics=selector_metrics,
             ranking_settings=cfg,
         )
-        # SDD T1-8 影子 use 记账：attribution_enabled=False 时仍记录注入面
-        # （仅遥测/日志，不写库）——闭合「注入→使用」反馈环的最小一环，
-        # 供 curator 验证信号路径（D9）与现场抽样对照。
+        # 影子 use 记账：attribution_enabled=False 时仍记录注入面（仅遥测/
+        # 日志，不写库）——闭合「注入→使用」反馈环的最小一环。
         if l2l3_results:
             emit(
                 "memory_shadow_use_count",
@@ -565,7 +563,7 @@ class MemoryRetriever:
                 [str(getattr(entry, "id", "")) for entry in l2l3_results],
             )
             # 无归因 ledger：记录本回合注入面，供 aftermath 产 task-outcome
-            # 信号与 use_count 回写（SDD D9/T1-5 闭环）。
+            # 信号与 use_count 回写。
             if self._validation_ledger is not None:
                 self._validation_ledger.note_injections(
                     session_id,
@@ -586,8 +584,8 @@ class MemoryRetriever:
             selector_metrics.get("strategy", "-"),
             selector_metrics.get("fallback", "-"),
         )
-        # SDD B1: every post-selector entry is what actually reaches the
-        # prompt — record it for attribution (intra-turn dedup inside).
+        # 选择器之后剩下的条目才是真正进 prompt 的集合，按它记归因
+        # （回合内去重在其中处理）。
         self._record_injections(
             session_id=session_id,
             retrieval_query=retrieval_query,
@@ -778,9 +776,9 @@ class MemoryRetriever:
         archive_results: list[Any],
         memory_search_meta: dict[str, Any],
     ) -> None:
-        """SDD B1: buffer the final (post-selector) injection set for the turn.
+        """缓存本回合最终的（选择器之后的）注入集合。
 
-        Never raises — attribution is best-effort bookkeeping.
+        不抛异常：归因只是尽力而为的记账。
         """
         recorder = self._attribution_recorder
         if recorder is None:

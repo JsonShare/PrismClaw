@@ -35,7 +35,7 @@ def _strip_md_frontmatter(text: str) -> str:
     return stripped
 
 
-# ──────────────────────────── No-Tools Preamble ────────────────────────────
+# No-Tools Preamble
 
 
 # 给执行压缩 pass 的 LLM 的「禁止工具调用」前置指令。
@@ -62,10 +62,8 @@ def inject_no_tools_preamble(messages: list[Any]) -> list[Any]:
 
     Returns a new list; the input is not mutated.
 
-    **不变量，不留开关**（SDD §3.3）：摘要器绝不调工具。原先有
-    ``history.preamble_no_tools`` 可以让它调工具，但那个分支从未被打开过——
-    让摘要器调工具意味着一次压缩可以花掉几十轮工具往返，而它只需要把已有
-    消息压成文本。
+    **不变量，不留开关**：摘要器绝不调工具。让摘要器调工具意味着一次压缩
+    可以花掉几十轮工具往返，而它只需要把已有消息压成文本。
 
     前置指令追加在 user message 而非 system message，
     避免扰动 system 侧的 prefix-cache 键。"""
@@ -91,7 +89,7 @@ def inject_no_tools_preamble(messages: list[Any]) -> list[Any]:
     return out
 
 
-# ──────────────────────────── 11-Section Prompt ───────────────────────────
+# 11-Section Prompt
 
 
 # Regular expression used by ``strip_analysis_block`` to remove
@@ -118,10 +116,8 @@ def strip_analysis_block(text: str) -> str:
     not want to store it (it bloats the summary) or bill tokens for
     it twice.
 
-    Unclosed-tag defense (SDD context-governance W5): a truncated
-    generation can emit ``<analysis>`` without the closing tag. A
-    dangling opener is never legitimate summary content — everything
-    from it to the end of the text is dropped.
+    未闭合标签防御：被截断的生成可能只写出 ``<analysis>`` 而没有闭合标签。
+    悬空的起始标签绝不可能是正文，从它到结尾的内容一律丢弃。
     """
     if not text:
         return text
@@ -139,12 +135,12 @@ def strip_analysis_block(text: str) -> str:
     return text
 
 
-# ──────────────────── 压缩生命周期：逐代输入与续接语 ────────────────────
+# 压缩生命周期：逐代输入与续接语
 
 
 @dataclass(frozen=True, slots=True)
 class CompactionPromptInputs:
-    """一次压缩摘要的逐代输入（SDD §4.2 / 验收 30/31）。
+    """一次压缩摘要的逐代输入。
 
     文件清单按代际继承：新一代的 ``read_files`` 是历史各代并集，
     ``modified_files`` 同理；``will_retry`` 决定续接语采用哪种语气。
@@ -155,7 +151,7 @@ class CompactionPromptInputs:
     will_retry: bool = False
 
 
-# 续接语两种语气，互斥使用（验收 31）：自动重试后是「继续执行」，
+# 续接语两种语气，互斥使用：自动重试后是「继续执行」，
 # 手动 /compact 是「陈述摘要」，混用会让模型误判自己是否处于重试中。
 _CONTINUATION_INSTRUCTIONAL = (
     "上一条消息是压缩前的对话摘要。继续完成当前任务：从上次中断处接着做，"

@@ -149,14 +149,14 @@ class SessionStateStore:
 
 COMPACTION_GATE_POST_RUN = "post_run"
 COMPACTION_GATE_PRE_SEND = "pre_send"
-"""压缩双闸（SDD §5.4.1）：响应结束后 / 请求提交前。"""
+"""压缩双闸：响应结束后 / 请求提交前。"""
 
 COMPACTION_GATES: frozenset[str] = frozenset({COMPACTION_GATE_POST_RUN, COMPACTION_GATE_PRE_SEND})
 
 
 @dataclass(frozen=True, slots=True)
 class CompactionCheckpointState:
-    """检查点携带的压缩状态（SDD §4.3）。
+    """检查点携带的压缩状态。
 
     - ``gate``：哪道闸触发的（post_run / pre_send），非法值直接 ValueError。
     - ``will_retry``：压缩后是否会自动续跑（溢出救援为 True，手动 /compact 为 False）。

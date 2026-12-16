@@ -275,7 +275,7 @@ class StaticContextBuilder:
         # 冻结前缀只放项目技能名、专家包计数与核心子代理；专家包内能力由
         # skill_search / search_plugins 披露。排序确定性保证跨轮字节稳定。
         # 静态壳是 (workspace 事实, model) 的纯函数：能力索引恒定构建，
-        # 不随复杂度裁剪（SDD R1 / D1）。
+        # 不随复杂度裁剪。
         available_skills, marketplace_summaries = _build_available_skills_catalog(
             capability_catalog=capability_catalog,
             view=skill_view,
@@ -329,10 +329,9 @@ class StaticContextBuilder:
             session=session,
         )
         frozen_prompt_inputs.expert_persona = expert_persona
-        # SDD R-A2 / W13: deduct the measured tool-schema wire cost (fingerprint
-        # cached on the registry) from the history budget. Full-registry
-        # measurement is an upper bound for governance-filtered request
-        # subsets — the safe direction for a budget.
+        # 从历史预算里扣掉实测的工具 schema 线上成本（指纹缓存在 registry 上）。
+        # 全量 registry 的测量值对经过治理过滤的请求子集是上界，预算方向上安全
+        # 偏保守。
         tools_wire_tokens = 0
         tools_registry = getattr(deps, "tools", None)
         if tools_registry is not None:
@@ -340,9 +339,9 @@ class StaticContextBuilder:
                 tools_wire_tokens = int(tools_registry.wire_tokens_estimate())
             except Exception:
                 logger.exception("tools wire token estimate failed; budget ignores tool schemas")
-        # INV4/D36：窗口来自预备期 effective_model 的毛 context_window，
-        # 几何唯一实现在 zone_budget。
-        # 模型未登记时按 INV4 保守兜底（32768），不崩、不退 131072。
+        # 窗口来自预备期 effective_model 的毛 context_window，几何唯一实现在
+        # zone_budget；模型未登记时按 UNKNOWN_WINDOW_TOKENS 保守兜底，不能崩、
+        # 也不能退一个大窗口。
         try:
             _model_window = get_model_spec(effective_model).context_window
             _model_max_output = resolve_model_max_output(effective_model) or 0
@@ -360,7 +359,7 @@ class StaticContextBuilder:
         resolved = zone_complete(
             resolved, shell=min(resolved.s_budget, int(fixed_prompt_tokens))
         )
-        # 冻结区上限来自档位比例（INV12）。
+        # 冻结区上限来自档位比例。
         system_zone_budget = resolved.s_budget
         return StaticTurnShellSnapshot(
             workspace_id=request.workspace_id,

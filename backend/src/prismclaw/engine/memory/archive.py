@@ -16,19 +16,15 @@ MIN_USER_MESSAGES_FOR_ARCHIVE = 3
 SIMPLE_SUMMARY_HEAD = 500
 SIMPLE_SUMMARY_TAIL = 500
 
-# SDD A3 (defect D2, docs/memory-dream-sdd.md §1.1): the archive summary must
-# be LLM-generated (chunked map-reduce, zero truncation of the input) — the
-# legacy head+tail concatenation dropped everything in the middle of long
-# sessions. The head+tail fallback stays as the degraded path when no LLM is
-# available or the summary call fails (never worse than before).
+# 归档摘要必须由 LLM 生成（分块 map-reduce，输入零截断）：head+tail 拼接会
+# 丢掉长会话中间的全部内容。没有 LLM 或调用失败时退回 head+tail，是降级路径。
 _ARCHIVE_SUMMARY_TIMEOUT_S = 120.0
 _ARCHIVE_CHUNK_TOKEN_BUDGET = 8_000
 
 
 def _derive_session_key(session_id: str) -> str:
-    # SDD context-governance W10: delegate to the shared derivation so web-chat
-    # conversation ids (``web:{user}:{conversation_id}``) resolve to the same
-    # user-scoped key used by the retriever and the writer.
+    # 共用同一套派生：web-chat 的 ``web:{user}:{conversation_id}`` 也要解析成
+    # retriever 与 writer 用的同一个 user 级 key。
     from prismclaw.schema.session.ids import derive_memory_session_key
 
     return derive_memory_session_key(session_id)
@@ -171,7 +167,7 @@ async def archive_session_background(
             return
 
         session_key = _derive_session_key(old_session_id)
-        # SDD B5: normalized payload — provenance for offline replay.
+        # 归一化载荷，保留来源信息以便离线重放。
         total_messages = sum(
             1
             for entry in tree.entries.values()

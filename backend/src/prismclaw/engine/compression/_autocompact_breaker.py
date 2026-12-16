@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from prismclaw.engine.execution.checkpoint import CompressionRuntimeState
 
 
-# ──────────────────────────── Circuit Breaker ────────────────────────────
+# Circuit Breaker
 
 
 @dataclass

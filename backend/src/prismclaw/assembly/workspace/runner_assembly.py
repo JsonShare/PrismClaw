@@ -540,18 +540,16 @@ def build_memory_runtime(
 
         nudge_hook = MemoryNudgeHook(interval=10)
 
-    # SDD B1: one AttributionRecorder per app instance, shared by the
-    # retriever (injection bookkeeping) and the aftermath (turn sealing +
-    # validation signals). Only active when memory.attribution_enabled.
+    # 每个 app 一个 AttributionRecorder：retriever（注入记账）与 aftermath
+    # （回合封存 + 验证信号）共用。仅在 memory.attribution_enabled 时启用。
     attribution_recorder = None
     if memory_store is not None and bool(getattr(settings.memory, "attribution_enabled", False)):
         from prismclaw.engine.memory.attribution import AttributionRecorder
 
         attribution_recorder = AttributionRecorder(memory_store)
 
-    # SDD D9/T1-5 闭环：无归因环境的最小验证信号簿记。独立于
-    # attribution_enabled——生产默认 False 时 curator 毕业的验证信号路径
-    # （路径 B）与 use_count 回写（路径 A）仍可持续供给。
+    # 无归因环境的最小验证信号簿记。独立于 attribution_enabled——生产默认
+    # False 时，curator 毕业验证信号与 use_count 回写仍可持续供给。
     validation_ledger = None
     if memory_store is not None:
         from prismclaw.engine.memory.validation_signals import ValidationSignalLedger
@@ -628,8 +626,8 @@ def _build_llm_summarizer(llm: LiteLLMClient) -> SummarizerCallable:
             ),
             model=model,
         )
-        # INV11 验收 28：压缩层要看到 finish_reason 与工具调用才能判定摘要
-        # 是否被截断/跑偏，所以这里如实上抛，不做任何降级。
+        # 压缩层要看到 finish_reason 与工具调用才能判定摘要是否被截断/跑偏，
+        # 所以这里如实上抛，不做任何降级。
         return SummaryResponse(
             text=response.text,
             stop_reason=response.finish_reason,
@@ -909,9 +907,9 @@ async def create_agent_runner_deps(
             dream_boundary=NullDreamBoundary(),
         )
     )
-    # SDD B2: one write-arbitration gateway per app — mode off/shadow/active
-    # via memory.gateway_mode; built here (needs llm + lock_manager) and
-    # shared by the memory tool and the aftermath (auto-extracted chat facts).
+    # 每个 app 一个写入仲裁网关，模式 off/shadow/active 由 memory.gateway_mode
+    # 决定；在这里构建（需要 llm + lock_manager），记忆工具与 aftermath
+    # （自动抽取的聊天事实）共用。
     memory_gateway = None
     if (
         memory_store is not None

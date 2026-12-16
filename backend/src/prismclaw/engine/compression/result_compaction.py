@@ -181,17 +181,13 @@ def _compact_tool_results_for_turn_sync(
 
                 from prismclaw.schema.content.replacement_state import ReplacementDecision
 
-                # NOTE: ``artifact_type`` must be one of the
-                # ``CompactionArtifactType`` literals defined in
-                # ``prismclaw.kernel.agent`` because
-                # ``ReplacementDecision.to_compaction_artifact()``
-                # re-emits it as a ``CompactionArtifact``, which Pydantic
-                # validates against the literal union. ``text_preview``
-                # was a pre-literal legacy string that triggered
-                # ``pydantic_core.ValidationError`` on the next turn's
-                # ``tree.get_persisted_artifacts()`` call. This decision
-                # is semantically a tool_result compaction (scope =
-                # ``"tool_result"``), so use the canonical literal.
+                # ``artifact_type`` 必须是 ``prismclaw.kernel.agent`` 里
+                # ``CompactionArtifactType`` 的字面量之一：
+                # ``ReplacementDecision.to_compaction_artifact()`` 会把它当成
+                # ``CompactionArtifact`` 重新发出，由 Pydantic 按字面量联合校验，
+                # 非字面量要到下一轮 ``tree.get_persisted_artifacts()`` 才炸。
+                # 这条决策语义上是一次 tool_result 压缩（scope =
+                # ``"tool_result"``），用对应的标准字面量。
                 replacement_state.decisions.append(
                     ReplacementDecision(
                         decision_id=cid,
@@ -346,7 +342,7 @@ def _compact_single_result(
     strategies: list[str] = []
 
     # 超过「窗口 × 字节/token」的结果先剥成骨架：不进入逐字裁剪/摘要，正文整体
-    # 出上下文，只留可恢复指针 + 结构化键名（SDD §5.3/§5.7 / 验收 17）。
+    # 出上下文，只留可恢复指针 + 结构化键名。
     if _result_bytes(result) > resolved_budget.result_skeleton_bytes:
         return _skeleton_result_artifact(
             result=result,
@@ -375,10 +371,9 @@ def _compact_single_result(
         if compression_enabled:
             compressed, stats = deps.ports.compress_tool_result(compacted, tool_name, tool_args)
             if stats.lossy:
-                # SDD T-4: a lossy rule (head_tail middle-drop / regex line
-                # removal) is about to rewrite an UN-persisted result —
-                # persist the pre-compression original first so the dropped
-                # lines stay recoverable, and point the model at the file.
+                # 有损规则（head_tail 丢中段 / 正则删行）即将改写一份尚未落盘的
+                # 结果：先把压缩前原文落盘，让被丢掉的行仍可恢复，并把模型指向
+                # 那个文件。
                 recovery = _persist_precompression_original(
                     result=compacted,
                     working_dir=working_dir,

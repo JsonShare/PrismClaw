@@ -1,4 +1,4 @@
-"""溢出三形态在 loop 里的接线契约（SDD §5.4.2 / 验收 29）。
+"""溢出三形态在 loop 里的接线契约。
 
 - error 形态走异常路径（context_overflow）→ 允许续跑一次。
 - silent / filled 只能从**成功响应**的 usage + finish_reason 识别 → 压缩但
