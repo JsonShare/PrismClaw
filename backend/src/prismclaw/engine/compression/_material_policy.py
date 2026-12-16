@@ -6,6 +6,20 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from prismclaw.engine.compression._helpers import _result_text
+from prismclaw.engine.context.context_constants import (
+    RESULT_COMMAND_RECENT_DIVISOR,
+    RESULT_COMMAND_RECENT_MAX_CHARS,
+    RESULT_COMMAND_RECENT_MIN_CHARS,
+    RESULT_MATERIAL_CAPS,
+    RESULT_MATERIAL_SQUEEZE_CAPS,
+    RESULT_MIN_AGGRESSIVE_CHARS,
+    RESULT_MIN_PER_RESULT_CHARS,
+    RESULT_SNIFF_MIN_CSV_COMMAS,
+    RESULT_SNIFF_MIN_CSV_ROWS,
+    RESULT_SNIFF_MIN_PIPE_CELLS,
+    RESULT_SNIFF_MIN_PIPE_ROWS,
+    RESULT_SQUEEZE_BASE_CAP_FLOOR,
+)
 from prismclaw.engine.foundation.tool_output import resolve_max_output_chars
 from prismclaw.engine.toolkit.registry.tool_classification import is_network_read_tool
 from prismclaw.schema.content.content_types import ToolResult
@@ -267,9 +281,13 @@ def _detect_context_block_material_type(block: ContextBlock) -> ResultMaterialTy
 
 
 def _looks_like_table(text: str) -> bool:
-    pipe_rows = sum(1 for line in text.splitlines() if line.count("|") >= 3)
-    csv_rows = sum(1 for line in text.splitlines() if line.count(",") >= 4)
-    return pipe_rows >= 3 or csv_rows >= 5
+    pipe_rows = sum(
+        1 for line in text.splitlines() if line.count("|") >= RESULT_SNIFF_MIN_PIPE_CELLS
+    )
+    csv_rows = sum(
+        1 for line in text.splitlines() if line.count(",") >= RESULT_SNIFF_MIN_CSV_COMMAS
+    )
+    return pipe_rows >= RESULT_SNIFF_MIN_PIPE_ROWS or csv_rows >= RESULT_SNIFF_MIN_CSV_ROWS
 
 
 def _looks_like_structured_json(text: str) -> bool:
@@ -294,26 +312,26 @@ def _policy_for(
     # deps.tools 可能未注入（mock/桩）；显式 None 检查比嵌套 getattr 清晰。
     tools = getattr(deps, "tools", None)
     tool_obj = tools.get(tool_name) if tools is not None else None
-    default_cap = _resolve_default_max_chars(deps)
+    default_cap = _resolve_default_max_chars()
     per_result_cap = (
         resolve_max_output_chars(tool_obj, default_cap) if tool_obj is not None else default_cap
     )
     material_type = _detect_material_type(tool_name, result, call)
 
-    profile_caps: dict[ResultMaterialType, tuple[int, int, int]] = {
-        "command_output": (per_result_cap, 3, max(1200, min(per_result_cap // 3, 6000))),
-        "retrieval_list": (min(per_result_cap, 10_000), 4, 2200),
-        "long_web_page": (min(per_result_cap, 12_000), 1, 1800),
-        "document_extraction": (min(per_result_cap, 11_000), 2, 2000),
-        "structured_dataset_preview": (min(per_result_cap, 8_000), 0, 1600),
-        "generic_text": (min(per_result_cap, 10_000), 5, 2200),
-    }
-    chosen_cap, priority, aggressive_chars = profile_caps[material_type]
+    # 策略数字全部来自 RESULT_MATERIAL_CAPS（context_constants 唯一来源）。
+    ceiling, priority, recent_chars = RESULT_MATERIAL_CAPS[material_type]
+    chosen_cap = per_result_cap if ceiling is None else min(per_result_cap, ceiling)
+    if recent_chars is None:
+        # 未给固定值的材料（command_output）按 per_result_cap 缩放近期段。
+        recent_chars = max(
+            RESULT_COMMAND_RECENT_MIN_CHARS,
+            min(per_result_cap // RESULT_COMMAND_RECENT_DIVISOR, RESULT_COMMAND_RECENT_MAX_CHARS),
+        )
     return ResultCompactionPolicy(
         material_type=material_type,
-        per_result_chars=max(500, chosen_cap),
+        per_result_chars=max(RESULT_MIN_PER_RESULT_CHARS, chosen_cap),
         aggregate_priority=priority,
-        aggressive_chars=max(600, aggressive_chars),
+        aggressive_chars=max(RESULT_MIN_AGGRESSIVE_CHARS, recent_chars),
     )
 
 
@@ -328,20 +346,25 @@ def _context_block_policy_for(
     # 已保证输出仍有保底尺寸，无需额外魔数兜底。
     base_cap = 0
     if aggregate_budget_chars > 0:
-        base_cap = max(800, aggregate_budget_chars // max(1, block_count))
+        base_cap = max(
+            RESULT_SQUEEZE_BASE_CAP_FLOOR, aggregate_budget_chars // max(1, block_count)
+        )
 
-    profile_caps: dict[ResultMaterialType, tuple[int, int, int]] = {
-        "command_output": (max(1000, base_cap), 5, max(700, base_cap // 2)),
-        "retrieval_list": (max(1200, base_cap * 2), 2, max(700, base_cap)),
-        "long_web_page": (max(1400, base_cap * 2), 1, max(800, base_cap)),
-        "document_extraction": (max(1400, base_cap * 2), 1, max(800, base_cap)),
-        "structured_dataset_preview": (max(1000, base_cap), 0, max(700, base_cap // 2)),
-        "generic_text": (max(1200, base_cap * 2), 4, max(700, base_cap)),
-    }
-    chosen_cap, priority, aggressive_chars = profile_caps[material_type]
+    # 挤压档：绝对下界 + 相对 base_cap 的倍数，全部来自
+    # RESULT_MATERIAL_SQUEEZE_CAPS（context_constants 唯一来源）。
+    (
+        cap_floor,
+        cap_multiplier,
+        priority,
+        recent_floor,
+        recent_multiplier,
+        recent_divisor,
+    ) = RESULT_MATERIAL_SQUEEZE_CAPS[material_type]
+    chosen_cap = max(cap_floor, base_cap * cap_multiplier)
+    recent_chars = max(recent_floor, base_cap * recent_multiplier // recent_divisor)
     return ResultCompactionPolicy(
         material_type=material_type,
         per_result_chars=chosen_cap,
         aggregate_priority=priority,
-        aggressive_chars=aggressive_chars,
+        aggressive_chars=recent_chars,
     )

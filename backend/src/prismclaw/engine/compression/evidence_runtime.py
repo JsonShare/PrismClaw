@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-from typing import Any
-
 from prismclaw.schema.content.context import ContextBlock
 from prismclaw.schema.content.evidence import (
     ContextGraph,
@@ -119,19 +116,6 @@ def _packet_from_anchor_block(block: ContextBlock) -> EvidencePacket:
         },
         metadata=dict(block.metadata or {}),
     )
-
-
-def context_graph_metadata(graph: ContextGraph) -> dict[str, Any]:
-    packet_digest = hashlib.sha1(
-        "|".join(packet.packet_id for packet in graph.packets).encode("utf-8")
-    ).hexdigest()[:16]
-    return {
-        "graph_id": graph.graph_id,
-        "strategy_id": graph.strategy_id,
-        "packet_count": len(graph.packets),
-        "edge_count": len(graph.edges),
-        "packet_digest": packet_digest,
-    }
 
 
 def _packet_supports_requirement(packet: EvidencePacket, requirement: str) -> bool:

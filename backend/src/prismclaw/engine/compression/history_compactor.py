@@ -28,6 +28,12 @@ from prismclaw.engine.compression.summary_engine import (
     CompactionAbortedError,
     CompactionTimeoutError,
     SummaryEngine,
+    SummaryRejectedError,
+)
+from prismclaw.engine.context.context_constants import (
+    CHUNK_BUDGET_DENOMINATOR,
+    CHUNK_BUDGET_NUMERATOR,
+    DEFAULT_THRESHOLD,
 )
 from prismclaw.engine.state.state_protocol import derive_state_payload
 from prismclaw.schema.content.compaction import (
@@ -42,21 +48,9 @@ class HistoryCompactor:
     def __init__(
         self,
         *,
-        threshold: float,
-        keep_recent_tokens: int,
         summary_engine: SummaryEngine,
     ) -> None:
-        self._threshold = threshold
-        self._keep_recent_tokens = keep_recent_tokens
         self._summary_engine = summary_engine
-
-    @property
-    def threshold(self) -> float:
-        return self._threshold
-
-    @property
-    def keep_recent_tokens(self) -> int:
-        return self._keep_recent_tokens
 
     async def compact(
         self,
@@ -68,7 +62,8 @@ class HistoryCompactor:
         abort_event: asyncio.Event | None = None,
         model: str | None = None,
         threshold_override: float | None = None,
-        keep_recent_tokens_override: int | None = None,
+        keep_recent_tokens: int,
+        will_retry: bool,
     ) -> CompactResult:
         if abort_event is not None and abort_event.is_set():
             return CompactResult(
@@ -89,19 +84,22 @@ class HistoryCompactor:
         deduped = dedupe_duplicate_user_messages(messages)
         # Keep the cut-time budget check consistent with the pre-trigger
         # assessment (both at history_budget); ``force`` bypasses entirely.
-        effective_threshold = 1.0 if force else self._threshold
-
-        _keep_recent = (
-            keep_recent_tokens_override
-            if keep_recent_tokens_override is not None
-            else self._keep_recent_tokens
+        # threshold_override carries the profile-derived compact_ratio; when the
+        # caller has no policy the constant is the single fallback source.
+        effective_threshold = (
+            1.0
+            if force
+            else (threshold_override if threshold_override is not None else DEFAULT_THRESHOLD)
         )
-        _keep_recent = clamp_keep_recent(_keep_recent, token_budget)
+
+        # 保留最近段由调用方按本轮几何给出（working_set_ratio × h，任务档位可放大），
+        # 这里只做上钳制：保留段不得超过历史预算的一半。
+        kept_recent = clamp_keep_recent(keep_recent_tokens, token_budget)
         plan = build_compaction(
             deduped,
             context_window=token_budget,
             threshold=effective_threshold,
-            keep_recent_tokens=_keep_recent,
+            keep_recent_tokens=kept_recent,
         )
         if not plan.should_compact or plan.cut_index is None:
             return CompactResult(
@@ -125,6 +123,25 @@ class HistoryCompactor:
                 to_summarize,
                 abort_event=abort_event,
                 model=model,
+                will_retry=will_retry,
+                # 分块上限随本轮几何派生：keep_recent × 2/3（原固定 8000）。
+                chunk_token_budget=(
+                    kept_recent * CHUNK_BUDGET_NUMERATOR // CHUNK_BUDGET_DENOMINATOR
+                ),
+            )
+        except SummaryRejectedError as rejected:
+            # INV11 验收 28：门禁在摘要引擎里已经拒绝，这里只负责让「不落盘」
+            # 成立——不构造 CompactResult.summary，调用方拿到 ok=False 后原历史
+            # 保持不变，由上层走纯截断回退。
+            # 拒绝原因走结构化字段（与 compaction.summary_rejected 的标签同源），
+            # 上层不必从 reason 文本里猜。
+            return CompactResult(
+                ok=False,
+                compacted=False,
+                reason=f"summary rejected: {rejected.reason}",
+                reason_code="summary_rejected",
+                details={"rejection_reason": rejected.reason},
+                tokens_before=plan.estimated_tokens,
             )
         except CompactionTimeoutError:
             return CompactResult(

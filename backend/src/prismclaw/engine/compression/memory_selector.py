@@ -8,7 +8,9 @@ import re
 import time
 from typing import Any
 
+from prismclaw.engine.context.context_constants import MEMORY_TASK_NOTE_MAX_CHARS
 from prismclaw.engine.foundation.metrics import emit
+from prismclaw.schema.content.context import TaskProfile
 from prismclaw.schema.llm.request import PackedLLMRequest
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.memory_types import ArchiveEntry, L4ArtifactEntry, MemoryEntry
@@ -63,6 +65,9 @@ _SELECTOR_SYSTEM = """你是一个 AI 代理运行时的持久记忆选择器。
 - 优先选择稳定的用户偏好、可复用的流程以及高价值事实。
 - 仅当归档中包含与当前会话直接相关的上下文时，才优先选择归档。
 - 有元数据时利用元数据偏置：confidence、stability_score、origin_stage、freshness、use_count。
+- 若给出 task_profile，用它的判据做**偏置**，不要当硬过滤：需要流程/操作步骤时流程记忆更值钱，
+  需要外部依据时事实记忆与会话归档更值钱，材料类型相同的记忆更值钱。
+  相关性永远是首要条件，task_profile 只决定"同等相关时选哪个"。
 - 下列候选已被检索为可能相关。只要任一候选与请求有关（同一主题、实体或领域），
   你就必须至少选择其中最相关的一项——当存在相关候选却返回空选择时，
   会静默丢弃代理的长期记忆。
@@ -82,11 +87,11 @@ async def select_relevant_memories(
     *,
     llm_client: LLMClient | None,
     retrieval_query: str,
-    task_profile: object,
     memory_candidates: list[MemoryEntry],
     archive_candidates: list[ArchiveEntry | L4ArtifactEntry],
     max_memory: int,
     max_archives: int,
+    task_profile: TaskProfile | None,
     selector_metrics: dict[str, Any] | None = None,
     ranking_settings: object = None,
 ) -> tuple[list[MemoryEntry], list[ArchiveEntry | L4ArtifactEntry]]:
@@ -161,11 +166,11 @@ async def select_relevant_memories(
 
     prompt = _build_selection_prompt(
         retrieval_query=retrieval_query,
-        task_profile=task_profile,
         memory_candidates=memory_candidates,
         archive_candidates=archive_candidates,
         max_memory=max_memory,
         max_archives=max_archives,
+        task_profile=task_profile,
     )
 
     async def heuristic_fallback(
@@ -259,17 +264,48 @@ async def select_relevant_memories(
     return selected_memories, selected_archives
 
 
+def _task_profile_hints(task_profile: TaskProfile | None) -> list[str]:
+    """把 ``TaskProfile`` 的真实字段翻成选择器可用的偏置判据。
+
+    这是**唯一**的任务画像出口：提示词里出现的每一行都对应一个真实字段，
+    没有信号就整块不出现（而不是输出 "general / balanced" 之类的占位）。
+
+    历史教训：这里曾有一行 ``task_profile: {name} / {priority}``，取自
+    ``getattr(task_profile, "name"/"priority", 默认值)``；``TaskProfile`` 只有
+    material_types / prefers_tooling / requires_grounding / notes，两个属性都
+    不存在，那行恒为 "general / balanced"——既没携带信息，又让人误以为选择器
+    知道任务类型。要么接上真信号，要么不写，不能写假的。
+
+    语义与 ``TaskProfile.tune_block`` 的优先级提升保持同源（同一组信号、同一
+    方向），否则"选择器挑的"和"块优先级排的"会互相打架。
+    """
+    if task_profile is None:
+        return []
+    hints: list[str] = []
+    if task_profile.prefers_tooling:
+        hints.append("prefers_tooling=true：执行/编辑类任务——流程与操作步骤类记忆优先")
+    if task_profile.requires_grounding:
+        hints.append("requires_grounding=true：结论需外部依据——事实类记忆与会话归档优先")
+    if task_profile.material_types:
+        hints.append(
+            "material_types=" + ", ".join(task_profile.material_types) + "：同类型材料的记忆优先"
+        )
+    for note in task_profile.notes:
+        clipped = _clip(note, MEMORY_TASK_NOTE_MAX_CHARS)
+        if clipped:
+            hints.append(f"note: {clipped}")
+    return hints
+
+
 def _build_selection_prompt(
     *,
     retrieval_query: str,
-    task_profile: object,
     memory_candidates: list[MemoryEntry],
     archive_candidates: list[ArchiveEntry | L4ArtifactEntry],
     max_memory: int,
     max_archives: int,
+    task_profile: TaskProfile | None,
 ) -> str:
-    task_name = getattr(task_profile, "name", "general") or "general"
-    task_priority = getattr(task_profile, "priority", "balanced") or "balanced"
     memory_lines = [
         (
             f"- id={entry.id} layer={entry.layer} type={entry.type} "
@@ -294,11 +330,15 @@ def _build_selection_prompt(
         )
         for entry in archive_candidates
     ]
+    hints = _task_profile_hints(task_profile)
+    profile_block = (
+        "task_profile:\n" + "\n".join(f"- {hint}" for hint in hints) + "\n\n" if hints else ""
+    )
     return (
         f"request: {retrieval_query}\n"
-        f"task_profile: {task_name} / {task_priority}\n"
         f"max_memory: {max_memory}\n"
         f"max_archives: {max_archives}\n\n"
+        f"{profile_block}"
         "memory_candidates:\n"
         f"{chr(10).join(memory_lines) if memory_lines else '(none)'}\n\n"
         "archive_candidates:\n"

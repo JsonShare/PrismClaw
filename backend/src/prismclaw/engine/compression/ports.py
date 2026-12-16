@@ -58,7 +58,6 @@ class ContextRuntimePorts(Protocol):
     单向：schema ← state ← compression.ports ← compression.* ← execution。
     """
 
-    # ── execution.request.model_fallback ──
     def get_effective_context_window(
         self,
         model_id: str | None,

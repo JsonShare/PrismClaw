@@ -5,7 +5,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from prismclaw.engine.compression.budget_orchestrator import (
@@ -16,7 +16,13 @@ from prismclaw.engine.compression.history_compaction import (
     maybe_pretrim_history,
     predict_compaction_trigger,
 )
-from prismclaw.engine.compression.retention import SectionRetention
+from prismclaw.engine.compression.zone_budget import ResolvedBudget
+from prismclaw.engine.context.context_constants import (
+    EMERGENCY_RATIO,
+    MIN_INTERVAL_ENTRIES,
+    PREDICTIVE_HORIZON,
+    PREDICTIVE_MIN_SAMPLES,
+)
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
 
@@ -54,7 +60,6 @@ class CompressionPreparation:
     preflight: Any | None
     history_assessment: HistoryCompactionAssessment
     compaction_policy: TaskCompactionPolicy | None
-    section_retention: SectionRetention = field(default_factory=SectionRetention.unchanged)
     compression_error_code: str | None = None
     compression_error_message: str | None = None
 
@@ -118,6 +123,9 @@ class CompressionOrchestrator:
         started_at = time.monotonic()
         outcome_label = "proceed"
         should_compact = False
+        # 触发原因决定检查点与 CompactionEntry.details 里的 reason 标签：
+        # 工作集越过阈值是 "working_set"，增长速率预测触发是 "predictive"。
+        compaction_reason = "working_set"
         execution_mode: CompressionExecutionMode = "may_defer"
         try:
             message_set = query_loop_state.query_view.messages_for_query
@@ -136,7 +144,7 @@ class CompressionOrchestrator:
             )
             compaction_policy = _build_compaction_policy(
                 deps=deps,
-                history_budget=static_result.history_budget,
+                budget=static_result.shell_snapshot.resolved_budget,
                 task_profile=preflight.task_profile,
             )
             # v4.0 predictive compaction: record history_tokens snapshot.
@@ -170,27 +178,22 @@ class CompressionOrchestrator:
             )
             if not should_compact:
                 # v4.0 predictive compaction: estimate if trigger budget
-                # will be reached within the configured horizon.
+                # will be reached within ``PREDICTIVE_HORIZON`` turns.
                 try:
-                    # pydantic schema 保证字段齐全，直接访问（best-effort
-                    # 语义仍由外层 try/except 保持：schema 树异常时跳过
-                    # predictive 而非用默认值继续）。
-                    history_cfg = deps.config.context.compaction.history
-                    horizon = int(history_cfg.predictive_horizon)
-                    min_samples = int(history_cfg.predictive_min_samples)
-                    min_interval = int(history_cfg.min_interval_entries)
+                    # 预测器的形状参数是常量：它们描述算法本身，不是部署策略。
                     if predict_compaction_trigger(
                         runtime=compression_runtime,
                         current_tokens=preflight.history_tokens,
                         trigger_budget=history_assessment.trigger_budget,
-                        current_entry_seq=len(getattr(tree, "entries", {}) or {}),
-                        horizon=horizon,
-                        min_samples=min_samples,
-                        min_interval_entries=max(0, int(min_interval or 0)),
-                        emergency_ratio=0.90,
+                        current_entry_seq=len(tree.entries),
+                        horizon=PREDICTIVE_HORIZON,
+                        min_samples=PREDICTIVE_MIN_SAMPLES,
+                        min_interval_entries=MIN_INTERVAL_ENTRIES,
+                        emergency_ratio=EMERGENCY_RATIO,
                         history_budget=static_result.history_budget,
                     ):
                         should_compact = True
+                        compaction_reason = "predictive"
                         logger.info(
                             "predictive compaction triggered: current=%d trigger=%d",
                             preflight.history_tokens,
@@ -206,7 +209,6 @@ class CompressionOrchestrator:
                         preflight=preflight,
                         history_assessment=history_assessment,
                         compaction_policy=compaction_policy,
-                        section_retention=SectionRetention.active_from_preflight(),
                     )
             if compression_runtime.consecutive_failures >= self._circuit_breaker_threshold:
                 outcome_label = "circuit_open"
@@ -222,7 +224,6 @@ class CompressionOrchestrator:
                     preflight=preflight,
                     history_assessment=history_assessment,
                     compaction_policy=compaction_policy,
-                    section_retention=SectionRetention.active_from_preflight(),
                 )
             outcome = await self._maybe_pretrim_callable(
                 deps=deps,
@@ -230,11 +231,17 @@ class CompressionOrchestrator:
                 request=request,
                 query_loop_state=query_loop_state,
                 compression_runtime=compression_runtime,
-                history_budget=static_result.history_budget,
+                resolved_budget=static_result.shell_snapshot.resolved_budget,
                 history_tokens=preflight.history_tokens,
                 abort_event=abort_event,
+                keep_recent_tokens=(
+                    compaction_policy.keep_recent_tokens
+                    if compaction_policy is not None
+                    else static_result.shell_snapshot.resolved_budget.keep_recent
+                ),
                 compaction_policy=compaction_policy,
                 history_assessment=history_assessment,
+                reason=compaction_reason,
             )
             if outcome is None:
                 outcome_label = "noop"
@@ -246,7 +253,6 @@ class CompressionOrchestrator:
                     preflight=preflight,
                     history_assessment=history_assessment,
                     compaction_policy=compaction_policy,
-                    section_retention=SectionRetention.active_from_preflight(),
                 )
             if outcome.ok:
                 self._on_recovery(compression_runtime)
@@ -265,7 +271,6 @@ class CompressionOrchestrator:
                         preflight=None,
                         history_assessment=history_assessment,
                         compaction_policy=compaction_policy,
-                        section_retention=SectionRetention.durable_static(),
                     )
                 return CompressionPreparation(
                     action="proceed",
@@ -273,7 +278,6 @@ class CompressionOrchestrator:
                     preflight=preflight,
                     history_assessment=history_assessment,
                     compaction_policy=compaction_policy,
-                    section_retention=SectionRetention.active_from_preflight(),
                 )
             outcome_label = "failure"
             execution_mode = "must_block"
@@ -289,7 +293,6 @@ class CompressionOrchestrator:
                 preflight=preflight,
                 history_assessment=history_assessment,
                 compaction_policy=compaction_policy,
-                section_retention=SectionRetention.active_from_preflight(),
                 compression_error_code=getattr(outcome, "error_code", None),
                 compression_error_message=getattr(outcome, "error_message", None),
             )
@@ -308,16 +311,17 @@ class CompressionOrchestrator:
 def _build_compaction_policy(
     *,
     deps: AgentRunnerDeps,
-    history_budget: int,
+    budget: ResolvedBudget,
     task_profile: TaskProfile | None,
 ) -> TaskCompactionPolicy | None:
+    """压缩策略全部取自预算对象（h / 档位触发比例 / 保留最近段）。"""
     if task_profile is None:
         return None
     return deps.task_runtime_policy.compaction_policy(
         task_profile,
-        history_budget=history_budget,
-        history_threshold=float(deps.context_compaction_settings.compaction_threshold),
-        keep_recent_tokens=int(deps.context_compaction_settings.keep_recent_tokens),
+        history_budget=budget.history,
+        history_threshold=budget.compact_ratio,
+        keep_recent_tokens=budget.keep_recent,
     )
 
 
@@ -325,18 +329,16 @@ def _microcompact_at_compaction_boundary(
     query_loop_state: QueryLoopState,
     compression_runtime: CompressionRuntimeState,
 ) -> None:
-    """历史压缩事件边界：batch 模式下复位 R 区批量清理计数（v4 §5.4 触发点 a）。
+    """历史压缩事件边界：复位 R 区批量清理计数（v4 §5.4 触发点 a）。
 
     压缩本身已从树重建历史（旧工具结果随被压缩段落一并移除），投影清理
     在此是冗余的；真正要做的是复位计数器，并把探针快照设为当前全量
     结果字符数——否则下一轮 tick 会把全量误判为「新增」而立即误触发
-    一次清理。incremental 模式下为 no-op（每轮已滚动清理）。
+    一次清理。
     """
     try:
         from prismclaw.engine.context import microcompact as _mc
 
-        if _mc.resolve_microcompact_mode() != "batch":
-            return
         message_set = query_loop_state.query_view.messages_for_query
         _total = _mc.tool_result_chars(list(getattr(message_set, "messages", [])))
         compression_runtime.tool_result_chars_since_cleanup = 0

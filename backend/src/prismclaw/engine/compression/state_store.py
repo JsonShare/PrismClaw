@@ -147,9 +147,65 @@ class SessionStateStore:
         )
 
 
+COMPACTION_GATE_POST_RUN = "post_run"
+COMPACTION_GATE_PRE_SEND = "pre_send"
+"""压缩双闸（SDD §5.4.1）：响应结束后 / 请求提交前。"""
+
+COMPACTION_GATES: frozenset[str] = frozenset({COMPACTION_GATE_POST_RUN, COMPACTION_GATE_PRE_SEND})
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionCheckpointState:
+    """检查点携带的压缩状态（SDD §4.3）。
+
+    - ``gate``：哪道闸触发的（post_run / pre_send），非法值直接 ValueError。
+    - ``will_retry``：压缩后是否会自动续跑（溢出救援为 True，手动 /compact 为 False）。
+      它决定续接语语气（指令式 / 陈述式），所以必须和检查点一起落盘。
+    - ``reason``：压缩原因（predictive / working_set / manual / over_window）。
+
+    三个字段都是压缩生命周期事件 ``compaction_start`` / ``compaction_end`` 的必填载荷，
+    因此序列化时不接受缺失：``from_dict`` 缺键抛 KeyError，不用默认值掩盖。
+    """
+
+    gate: str
+    will_retry: bool
+    reason: str
+
+    def __post_init__(self) -> None:
+        if self.gate not in COMPACTION_GATES:
+            raise ValueError(
+                f"invalid compaction gate {self.gate!r}; expected one of {sorted(COMPACTION_GATES)}"
+            )
+        if not self.reason:
+            raise ValueError("compaction reason must be non-empty")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"gate": self.gate, "will_retry": self.will_retry, "reason": self.reason}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> CompactionCheckpointState:
+        """显式失败：缺字段抛 KeyError（旧快照必须补齐，不得静默取默认值）。"""
+        missing = [key for key in ("gate", "will_retry", "reason") if key not in data]
+        if missing:
+            raise KeyError(f"compaction checkpoint state missing fields: {missing}")
+        return cls(
+            gate=str(data["gate"]),
+            will_retry=bool(data["will_retry"]),
+            reason=str(data["reason"]),
+        )
+
+
 class CompactionCheckpoint:
-    def __init__(self, tree: SessionTree) -> None:
+    """压缩前快照：树 + 本次压缩的状态载荷。
+
+    树快照只保存在进程内（SessionTree 是 pydantic 读模型，条目本身不在此序列化）；
+    ``to_dict()`` 覆盖状态三字段与树的定位信息（header.id / leaf_id / order），
+    使一次压缩尝试在事件日志里可被精确定位与复盘。
+    """
+
+    def __init__(self, tree: SessionTree, *, state: CompactionCheckpointState) -> None:
         self._snapshot = tree.model_copy(deep=True)
+        self.state = state
 
     def restore_into(self, tree: SessionTree) -> None:
         tree.entries.clear()
@@ -161,6 +217,18 @@ class CompactionCheckpoint:
     def snapshot(self) -> SessionTree:
         return self._snapshot
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "state": self.state.to_dict(),
+            "session_id": self._snapshot.header.id,
+            "leaf_id": self._snapshot.leaf_id,
+            "order": list(self._snapshot.order),
+        }
 
-def take_checkpoint(tree: SessionTree) -> CompactionCheckpoint:
-    return CompactionCheckpoint(tree)
+
+def take_checkpoint(
+    tree: SessionTree,
+    *,
+    state: CompactionCheckpointState,
+) -> CompactionCheckpoint:
+    return CompactionCheckpoint(tree, state=state)

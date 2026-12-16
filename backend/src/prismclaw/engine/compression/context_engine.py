@@ -10,6 +10,7 @@ from prismclaw.engine.compression.context_bundle import (
 from prismclaw.engine.compression.memory_retriever import MemoryRetrievalSettings
 from prismclaw.engine.compression.ports import ContextRuntimePorts
 from prismclaw.engine.compression.summary_engine import SummarizerCallable
+from prismclaw.engine.context.context_constants import DEFAULT_COMPACTION_SAFETY_TIMEOUT_S
 from prismclaw.schema.agent.context import (
     BootstrapContextProvider,
     ContextEngine,
@@ -19,12 +20,6 @@ from prismclaw.schema.agent.context import (
 from prismclaw.schema.agent.session import SessionContextState
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.audit.audit import RetrievalAuditLogger
-from prismclaw.schema.config import (
-    DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
-    DEFAULT_KEEP_RECENT_TOKENS,
-    DEFAULT_THRESHOLD,
-)
-from prismclaw.schema.config.config import CompactionConfig
 from prismclaw.schema.content.compaction import AssembleResult, CompactResult
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.memory_graph import EdgeStoreProtocol
@@ -48,16 +43,12 @@ class DefaultContextEngine:
     def __init__(
         self,
         *,
-        threshold: float = DEFAULT_THRESHOLD,
-        keep_recent_tokens: int = DEFAULT_KEEP_RECENT_TOKENS,
         summarize: SummarizerCallable | None = None,
         compaction_timeout_s: float = DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
-        chunk_token_budget: int = 8_000,
         workspace_store: WorkspaceStore | None = None,
         bootstrap_files: list[str] | None = None,
         memory_store: MemoryStore | None = None,
         memory_settings: MemoryRetrievalSettings | None = None,
-        compaction_config: CompactionConfig | None = None,
         session_store: SessionStore | None = None,
         llm_client: LLMClient | None = None,
         evolution_settings: object | None = None,
@@ -68,16 +59,12 @@ class DefaultContextEngine:
         validation_ledger: ValidationSignalLedger | None = None,
     ) -> None:
         self._services = build_context_service_bundle(
-            threshold=threshold,
-            keep_recent_tokens=keep_recent_tokens,
             summarize=summarize,
             compaction_timeout_s=compaction_timeout_s,
-            chunk_token_budget=chunk_token_budget,
             workspace_store=workspace_store,
             bootstrap_files=bootstrap_files,
             memory_store=memory_store,
             memory_settings=memory_settings,
-            compaction_config=compaction_config,
             session_store=session_store,
             llm_client=llm_client,
             evolution_settings=evolution_settings,
@@ -99,17 +86,6 @@ class DefaultContextEngine:
     @property
     def memory_provider(self) -> MemoryContextProvider:
         return self.service_bundle.memory_retriever
-
-    @property
-    def compaction_threshold(self) -> float:
-        return self.service_bundle.history_compactor.threshold
-
-    @property
-    def keep_recent_tokens(self) -> int:
-        return self.service_bundle.history_compactor.keep_recent_tokens
-
-    def set_result_compaction_config(self, compaction_config: CompactionConfig | None) -> None:
-        self.service_bundle.assemble_coordinator.set_compaction_config(compaction_config)
 
     def set_session_store(self, session_store: SessionStore | None) -> None:
         self.service_bundle.assemble_coordinator.set_session_store(session_store)
@@ -160,7 +136,8 @@ class DefaultContextEngine:
         abort_event: asyncio.Event | None = None,
         model: str | None = None,
         threshold_override: float | None = None,
-        keep_recent_tokens_override: int | None = None,
+        keep_recent_tokens: int,
+        will_retry: bool,
     ) -> CompactResult:
         return await self.service_bundle.history_compactor.compact(
             session_id=session_id,
@@ -170,7 +147,8 @@ class DefaultContextEngine:
             abort_event=abort_event,
             model=model,
             threshold_override=threshold_override,
-            keep_recent_tokens_override=keep_recent_tokens_override,
+            keep_recent_tokens=keep_recent_tokens,
+            will_retry=will_retry,
         )
 
     async def after_turn(self, session_id: str, messages: list[Any]) -> None:

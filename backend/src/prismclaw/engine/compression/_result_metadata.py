@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from prismclaw.engine.compression._helpers import (
@@ -111,6 +112,51 @@ def _attach_compaction_metadata(
             ),
             "reference_artifact": reference_artifact,
         }
+    )
+
+
+def _strip_result_to_skeleton(
+    result: ToolResult,
+    tool_call: dict[str, Any],
+    *,
+    material_type: ResultMaterialType,
+    original_chars: int,
+    body: str | None = None,
+) -> ToolResult:
+    """超硬上限的工具结果剥成骨架（SDD §5.3/§5.7 / 验收 17）。
+
+    骨架 = 可恢复指针 + 结构化键名清单，正文不再进上下文。``body`` 由调用方
+    给出（通常是落盘后的 ``<persisted-output>`` 引用）；不给则渲染引用预览骨架。
+
+    ``_meta.compacted`` / ``structuredContentKeys`` 写进 ``ToolResult.metadata``
+    （线上的 ``_meta`` 字段），沿用本模块同一条元数据通道——后续
+    ``_attach_compaction_metadata`` 会在这份 metadata 上追加 ``result_compaction``，
+    不覆盖骨架标记。``source_response`` 不落 wire（``exclude=True``），因此结构化
+    载荷本身不进上下文，只有键名清单被保留下来。
+    """
+    structured_keys = (
+        sorted(result.source_response) if isinstance(result.source_response, dict) else []
+    )
+    tool_name = ((tool_call or {}).get("function") or {}).get("name") or "tool"
+    skeleton_text = (
+        body
+        if body is not None
+        else render_result_compaction_preview_text(
+            material_type=material_type,
+            source_name=tool_name,
+            reference_id=_reference_id(tool_call, material_type),
+            original_chars=original_chars,
+            preview=f"structuredContentKeys: {json.dumps(structured_keys, ensure_ascii=False)}",
+            scope="tool_result",
+        )
+    )
+    metadata = {
+        **(result.metadata or {}),
+        "compacted": True,
+        "structuredContentKeys": structured_keys,
+    }
+    return result.model_copy(
+        update={"content": [TextBlock(text=skeleton_text)], "metadata": metadata}
     )
 
 
@@ -286,7 +332,11 @@ def _extract_block_state_updates(
 
 
 def _loss_classification_for_strategies(strategies: list[str]) -> str:
-    if "reference_preview" in strategies or "aggregate_budget_compact" in strategies:
+    if (
+        "reference_preview" in strategies
+        or "aggregate_budget_compact" in strategies
+        or "result_skeleton" in strategies
+    ):
         return "aggressive"
     if any(strategy.startswith("semantic_reduce:") for strategy in strategies):
         return "bounded_loss"
@@ -294,7 +344,11 @@ def _loss_classification_for_strategies(strategies: list[str]) -> str:
 
 
 def _loss_budget_for_strategies(strategies: list[str]) -> str:
-    if "reference_preview" in strategies or "aggregate_budget_compact" in strategies:
+    if (
+        "reference_preview" in strategies
+        or "aggregate_budget_compact" in strategies
+        or "result_skeleton" in strategies
+    ):
         return "high"
     if any(strategy.startswith("semantic_reduce:") for strategy in strategies):
         return "medium"

@@ -5,77 +5,48 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-# ── Re-exported from sub-modules ──────────────────────────────────────────────
-from prismclaw.engine.compression._helpers import (  # noqa: F401
+from prismclaw.engine.compression._helpers import (
     _content_digest,
-    _context_block_reference_id,
-    _preview_text,
-    _reference_id,
+    _result_bytes,
     _result_text,
     _result_text_len,
 )
-from prismclaw.engine.compression._material_policy import (  # noqa: F401
+from prismclaw.engine.compression._material_policy import (
     ResultCompactionPolicy,
     ResultMaterialType,
     _context_block_policy_for,
     _detect_context_block_material_type,
-    _detect_material_type,
-    _looks_like_structured_json,
-    _looks_like_table,
     _policy_for,
     coerce_result_material_type,
 )
-from prismclaw.engine.compression._result_budget import (  # noqa: F401
-    _coerce_positive_int,
-    _coerce_ratio,
+from prismclaw.engine.compression._result_budget import (
     _resolve_aggregate_budget_chars,
     _resolve_context_block_aggregate_budget_chars,
-    _resolve_default_max_chars,
-    _resolve_model_for_budget,
 )
-from prismclaw.engine.compression._result_llm_summary import (  # noqa: F401
-    _load_per_result_prompt,
-    _per_result_should_skip,
-    _resolve_per_result_summary,
-    run_per_result_fork_agent,
-)
-from prismclaw.engine.compression._result_metadata import (  # noqa: F401
+from prismclaw.engine.compression._result_metadata import (
     _attach_compaction_metadata,
     _attach_context_block_compaction_metadata,
-    _extract_block_state_updates,
-    _extract_result_state_updates,
-    _loss_budget_for_strategies,
-    _loss_classification_for_strategies,
     _replace_context_block_with_reference_preview,
     _replace_with_reference_preview,
     _result_replacement_state,
+    _strip_result_to_skeleton,
 )
-from prismclaw.engine.compression._result_persist import (  # noqa: F401
-    _PERSISTED_PATH_RE,
+from prismclaw.engine.compression._result_persist import (
     _materialize_single_result,
     _persist_precompression_original,
-    _persist_reference,
-    _tool_allows_persist,
-    _tool_obj_for_call,
+    _persist_reference_anywhere,
 )
-from prismclaw.engine.compression._semantic_compress import (  # noqa: F401
-    _compact_document_extraction_text,
-    _compact_retrieval_list_text,
-    _compact_structured_dataset_text,
-    _compact_web_page_text,
-    _semantic_compact_text,
-)
+from prismclaw.engine.compression._semantic_compress import _semantic_compact_text
 from prismclaw.engine.foundation.tool_output import truncate_tool_result
 from prismclaw.schema.agent.data_types import TextBlock
-from prismclaw.schema.content.compaction import CompactionArtifact, parse_compaction_artifact
+from prismclaw.schema.content.compaction import CompactionArtifact
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.context import ContextBlock
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
-from prismclaw.schema.content.replacement_store import replacement_decision_from_artifact
 
 if TYPE_CHECKING:
+    from prismclaw.engine.compression.zone_budget import ResolvedBudget
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.schema.config.config import CompactionConfig
 
 logger = logging.getLogger(__name__)
 
@@ -124,58 +95,20 @@ def compact_tool_results_for_turn(
     tool_calls: list[dict[str, Any]],
     results: list[ToolResult],
     deps: AgentRunnerDeps,
+    resolved_budget: ResolvedBudget,
     frozen_replacement_state: dict[str, str] | None = None,
     working_dir: str | Path | None = None,
 ) -> ResultCompactionTurn:
-    """Sync turn compactor.  When ``per_result_summary.enabled`` is on
-    AND ``deps.summarize_fn`` is wired, prefer the async
-    ``compact_tool_results_for_turn_async`` to honor the LLM pass.
-    This sync path always falls back to character truncation."""
-    if (
-        _resolve_per_result_summary(deps) is not None
-        and getattr(deps, "summarize_fn", None) is not None
-    ):
-        logger.warning(
-            "compact_tool_results_for_turn called on the sync path with "
-            "per_result_summary enabled; falling back to character "
-            "truncation.  Call compact_tool_results_for_turn_async to "
-            "exercise the LLM path."
-        )
+    """Turn compactor：按材料策略逐条压缩本轮工具结果。
+
+    曾经还有一个 async 变体专门服务「逐结果 LLM 摘要」这条可选链路；
+    那条链路默认关闭、从未在任何下发配置里打开，整个 async 分支随之删除。
+    """
     return _compact_tool_results_for_turn_sync(
         tool_calls=tool_calls,
         results=results,
         deps=deps,
-        frozen_replacement_state=frozen_replacement_state,
-        working_dir=working_dir,
-    )
-
-
-async def compact_tool_results_for_turn_async(
-    *,
-    tool_calls: list[dict[str, Any]],
-    results: list[ToolResult],
-    deps: AgentRunnerDeps,
-    frozen_replacement_state: dict[str, str] | None = None,
-    working_dir: str | Path | None = None,
-) -> ResultCompactionTurn:
-    """Async turn compactor.  Mirrors
-    ``compact_tool_results_for_turn`` but uses
-    ``_compact_single_result_async`` so the per-result LLM pass can
-    run.
-    """
-    prs = _resolve_per_result_summary(deps)
-    if prs is None or getattr(deps, "summarize_fn", None) is None:
-        return _compact_tool_results_for_turn_sync(
-            tool_calls=tool_calls,
-            results=results,
-            deps=deps,
-            frozen_replacement_state=frozen_replacement_state,
-            working_dir=working_dir,
-        )
-    return await _compact_tool_results_for_turn_async_impl(
-        tool_calls=tool_calls,
-        results=results,
-        deps=deps,
+        resolved_budget=resolved_budget,
         frozen_replacement_state=frozen_replacement_state,
         working_dir=working_dir,
     )
@@ -186,13 +119,14 @@ def _compact_tool_results_for_turn_sync(
     tool_calls: list[dict[str, Any]],
     results: list[ToolResult],
     deps: AgentRunnerDeps,
+    resolved_budget: ResolvedBudget,
     frozen_replacement_state: dict[str, str] | None = None,
     working_dir: str | Path | None = None,
 ) -> ResultCompactionTurn:
     artifacts: list[ResultCompactionArtifact] = []
     total_original = 0
     total_compacted = 0
-    aggregate_budget = _resolve_aggregate_budget_chars(deps, len(results))
+    aggregate_budget = _resolve_aggregate_budget_chars(resolved_budget)
     # tool-result governance 单一确定性路径：truncate/preview/reference persistence，
     # 无独立 summarizer 分支。
     compression_enabled = False
@@ -228,6 +162,7 @@ def _compact_tool_results_for_turn_sync(
                 call=call,
                 result=result,
                 deps=deps,
+                resolved_budget=resolved_budget,
                 compression_enabled=compression_enabled,
                 working_dir=working_dir,
             )
@@ -345,117 +280,10 @@ def _compact_tool_results_for_turn_sync(
     )
 
 
-async def _compact_tool_results_for_turn_async_impl(
-    *,
-    tool_calls: list[dict[str, Any]],
-    results: list[ToolResult],
-    deps: AgentRunnerDeps,
-    frozen_replacement_state: dict[str, str] | None = None,
-    working_dir: str | Path | None = None,
-) -> ResultCompactionTurn:
-    """Async variant of the per-turn compactor.
-
-    Mirrors ``_compact_tool_results_for_turn_sync`` but awaits
-    ``_compact_single_result_async`` so the LLM pass can run.  The
-    post-compaction bookkeeping (replacement-state tracking, return
-    shape) is identical to the sync path so callers do not need to
-    branch on which path was used.
-    """
-    artifacts: list[ResultCompactionArtifact] = []
-    total_original = 0
-    total_compacted = 0
-    aggregate_budget = _resolve_aggregate_budget_chars(deps, len(results))
-    compression_enabled = False
-    replacement_state = ReplacementDecisionState()
-
-    for call, result in zip(tool_calls, results, strict=False):
-        cid = call.get("id", "")
-        if frozen_replacement_state and cid in frozen_replacement_state:
-            from prismclaw.schema.agent.data_types import TextBlock
-
-            frozen_text = frozen_replacement_state[cid]
-            result.content = [TextBlock(text=frozen_text)]
-            original_chars = len(frozen_text)
-            artifact = ResultCompactionArtifact(
-                tool_call=call,
-                result=result,
-                material_type="generic_text",
-                aggregate_priority=1,
-                original_chars=original_chars,
-                compacted_chars=len(frozen_text),
-                strategies=["replay_frozen"],
-                state_source_text=frozen_text,
-            )
-        else:
-            artifact = await _compact_single_result_async(
-                call=call,
-                result=result,
-                deps=deps,
-                compression_enabled=compression_enabled,
-                working_dir=working_dir,
-            )
-        # Always feed the per-result strategies back to the replacement
-        # state so the frozen-replay story stays consistent with the
-        # sync path.
-        from prismclaw.schema.content.replacement_state import ReplacementDecision
-
-        try:
-            meta = replacement_decision_from_artifact(
-                parse_compaction_artifact(_tool_result_compaction_payload(artifact.result))
-            )
-            if meta is None:
-                raise ValueError("missing replacement decision metadata")
-            dec = ReplacementDecision(
-                decision_id=meta.decision_id,
-                scope=meta.scope,
-                artifact_type=meta.artifact_type,
-                source_id=meta.source_id,
-                reference_id=meta.reference_id,
-                source_name=meta.source_name,
-                source_digest=meta.source_digest,
-                material_type=meta.material_type,
-                original_chars=meta.original_chars,
-                compacted_chars=meta.compacted_chars,
-                preview=meta.preview,
-                strategies=list(artifact.strategies or []),
-                replacement_text=meta.replacement_text,
-            )
-        except Exception:
-            dec = ReplacementDecision(
-                decision_id=cid,
-                scope="tool_result",
-                artifact_type="tool_result_compaction",
-                source_id=cid,
-                original_chars=artifact.original_chars,
-                compacted_chars=artifact.compacted_chars,
-                strategies=list(artifact.strategies or []),
-                replacement_text=None,
-            )
-        # A persisted result must replay its <persisted-output> reference,
-        # not the original full text, so frozen turns keep pointing at the
-        # recoverable file. The payload-derived replacement_text is None
-        # for persisted results (no inline preview artifact), so override.
-        if "per_result_persist" in artifact.strategies:
-            dec.replacement_text = _result_text(artifact.result)
-        replacement_state.decisions.append(dec)
-        artifacts.append(artifact)
-        total_original += artifact.original_chars
-        total_compacted += artifact.compacted_chars
-
-    return ResultCompactionTurn(
-        artifacts=artifacts,
-        aggregate_budget_chars=aggregate_budget,
-        total_original_chars=total_original,
-        total_compacted_chars=total_compacted,
-        replacement_state=replacement_state,
-    )
-
-
 def compact_context_blocks_for_turn(
     *,
     blocks: list[ContextBlock],
     token_budget: int | None,
-    compaction_config: CompactionConfig | None = None,
     persisted_artifacts: dict[str, CompactionArtifact] | None = None,
 ) -> list[ContextBlock]:
     if not blocks:
@@ -463,7 +291,6 @@ def compact_context_blocks_for_turn(
 
     aggregate_budget = _resolve_context_block_aggregate_budget_chars(
         token_budget=token_budget,
-        compaction_config=compaction_config,
     )
     artifacts: list[ContextBlockCompactionArtifact] = []
     total_compacted = 0
@@ -504,23 +331,31 @@ def _compact_single_result(
     call: dict[str, Any],
     result: ToolResult,
     deps: AgentRunnerDeps,
+    resolved_budget: ResolvedBudget,
     compression_enabled: bool,
     working_dir: str | Path | None = None,
 ) -> ResultCompactionArtifact:
-    """Sync version of the per-result compactor.
+    """单条工具结果的压缩决策：骨架 → 材料策略 → 逐字裁剪/落盘。
 
-    When ``deps.config.context.compaction.tool_results.per_result_summary.enabled``
-    is True AND the LLM summarizer (``deps.summarize_fn``) is
-    wired, callers should prefer the async path
-    ``_compact_single_result_async``.  This sync path always falls
-    back to character truncation when the LLM pass is requested —
-    the artifact will have the same shape, but no ``per_result_llm_summarize``
-    strategy will be added.
+    纯离线、无 LLM 调用。曾经还有一条 ``per_result_llm_summarize`` 策略把
+    超阈结果交给一次额外 LLM 调用，那条链路默认关闭且从未启用，已整体删除。
     """
     raw_text = _result_text(result)
     original_chars = len(raw_text)
     policy = _policy_for(call, result, deps)
     strategies: list[str] = []
+
+    # 超过「窗口 × 字节/token」的结果先剥成骨架：不进入逐字裁剪/摘要，正文整体
+    # 出上下文，只留可恢复指针 + 结构化键名（SDD §5.3/§5.7 / 验收 17）。
+    if _result_bytes(result) > resolved_budget.result_skeleton_bytes:
+        return _skeleton_result_artifact(
+            result=result,
+            call=call,
+            deps=deps,
+            working_dir=working_dir,
+            policy=policy,
+            state_source_text=raw_text,
+        )
 
     # Single materialization decision (keep / persist / truncate). When a
     # result is persisted the inline content becomes a <persisted-output>
@@ -592,67 +427,48 @@ def _compact_single_result(
     )
 
 
-async def _compact_single_result_async(
+def _skeleton_result_artifact(
     *,
-    call: dict[str, Any],
     result: ToolResult,
+    call: dict[str, Any],
     deps: AgentRunnerDeps,
-    compression_enabled: bool,
-    working_dir: str | Path | None = None,
+    working_dir: str | Path | None,
+    policy: ResultCompactionPolicy,
+    state_source_text: str,
 ) -> ResultCompactionArtifact:
-    """Async version of ``_compact_single_result``.
+    """超过 ``ResolvedBudget.result_skeleton_bytes`` 的结果剥成骨架。
 
-    Performs the same offline work as the sync version, then — when
-    ``per_result_summary.enabled`` is on and the result passes the
-    gating checks — calls the LLM to produce a tighter summary.
+    落盘复用逐级披露的同一套 fallback（``_persist_reference_anywhere``）：
+    全文优先写 ``working_dir``、其次系统临时目录，骨架正文就是那条
+    ``<persisted-output>`` 引用，模型随时可 Read 回全文。落盘不可用时退化为
+    引用预览骨架（含 ``reference_id`` 与原字符数），仍是可重建的指针。
     """
-    artifact = _compact_single_result(
-        call=call,
+    persisted, used_tmp = _persist_reference_anywhere(
         result=result,
+        call=call,
         deps=deps,
-        compression_enabled=compression_enabled,
         working_dir=working_dir,
+        reason="result_skeleton",
     )
-    # A persisted result is already replaced by a <persisted-output>
-    # reference; summarizing that reference is meaningless, so skip the
-    # LLM pass.
-    if "per_result_persist" in artifact.strategies:
-        return artifact
-    prs = _resolve_per_result_summary(deps)
-    if prs is None:
-        return artifact
-    raw_text = _result_text(result)
-    tool_name = ((call or {}).get("function") or {}).get("name") or ""
-    skip_reason = _per_result_should_skip(
-        original_chars=len(raw_text),
-        tool_name=tool_name,
-        material_type=artifact.material_type,
-        prs=prs,
-    )
-    if skip_reason is not None:
-        return artifact
-    summarized = await run_per_result_fork_agent(
-        raw_text=raw_text,
-        tool_name=tool_name,
-        deps=deps,
-    )
-    if not summarized:
-        return artifact
-    summarized_compacted = ToolResult(
-        tool_call_id=artifact.result.tool_call_id,
-        content=[TextBlock(text=summarized)],
-        is_error=artifact.result.is_error,
-        metadata={**(artifact.result.metadata or {}), "per_result_summarized": True},
+    strategies = ["result_skeleton"]
+    if persisted is not None:
+        strategies.append("per_result_persist_tmp" if used_tmp else "per_result_persist")
+    skeleton = _strip_result_to_skeleton(
+        result,
+        call,
+        material_type=policy.material_type,
+        original_chars=len(state_source_text),
+        body=_result_text(persisted) if persisted is not None else None,
     )
     return ResultCompactionArtifact(
         tool_call=call,
-        result=summarized_compacted,
-        material_type=artifact.material_type,
-        aggregate_priority=artifact.aggregate_priority,
-        original_chars=artifact.original_chars,
-        compacted_chars=len(summarized),
-        strategies=[*artifact.strategies, "per_result_llm_summarize"],
-        state_source_text=raw_text,
+        result=skeleton,
+        material_type=policy.material_type,
+        aggregate_priority=policy.aggregate_priority,
+        original_chars=len(state_source_text),
+        compacted_chars=_result_text_len(skeleton),
+        strategies=strategies,
+        state_source_text=state_source_text,
     )
 
 
@@ -751,33 +567,14 @@ def _aggressively_compact(
     # results to disk (file reference) over blunt truncation — it shrinks
     # the context the most while keeping the data recoverable. Fall back to
     # the existing inline reference-preview when persistence is unavailable.
-    if len(_result_text(result)) > policy.aggressive_chars:
-        # Try working_dir persistence first
-        persisted = None
-        if working_dir is not None and deps is not None:
-            persisted = _persist_reference(
-                result=result,
-                call=tool_call,
-                deps=deps,
-                working_dir=working_dir,
-                reason="aggregate_persist",
-            )
-        # Fallback to temp directory
-        if (
-            persisted is None
-            and deps is not None
-            and _tool_allows_persist(_tool_obj_for_call(tool_call, deps))
-        ):
-            import tempfile
-
-            tmp_dir = Path(tempfile.gettempdir()) / "prismclaw_tool_results"
-            persisted = _persist_reference(
-                result=result,
-                call=tool_call,
-                deps=deps,
-                working_dir=tmp_dir,
-                reason="aggregate_persist_tmp",
-            )
+    if deps is not None and len(_result_text(result)) > policy.aggressive_chars:
+        persisted, _used_tmp = _persist_reference_anywhere(
+            result=result,
+            call=tool_call,
+            deps=deps,
+            working_dir=working_dir,
+            reason="aggregate_persist",
+        )
         if persisted is not None:
             return ResultCompactionArtifact(
                 tool_call=tool_call,

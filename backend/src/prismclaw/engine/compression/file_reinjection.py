@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from prismclaw.engine.context.context_constants import REINJECT_MAX_FILES, SEGMENT_CAPS
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.session.types import CompactionEntry, SessionTree
 from prismclaw.schema.shared.model_path import to_model_path
@@ -24,21 +25,12 @@ _READ_TOOL_NAMES = {"read"}
 
 
 def _resolve_reinject_budgets() -> tuple[int, int]:
-    """读配置：(reinject_max_files, reinject_file_tokens)。
+    """重注入预算：(reinject_max_files, reinject_file_tokens)。
 
-    全局预算 = 单文件 × 文件数（128K 基线 3200×5=16000），不另设键。
-    配置加载失败时回退同值字面量。
+    两者都是固定策略常量（D30/D31），不随部署变化。
+    全局预算 = 单文件 × 文件数（3200×5=16000）。
     """
-    try:
-        from prismclaw.infra.settings import load_settings
-
-        settings = load_settings()
-        return (
-            int(settings.agent.context.compaction.reinject_max_files),
-            int(settings.agent.context.budget.subcaps.reinject_file_tokens),
-        )
-    except Exception:
-        return 5, 3_200
+    return REINJECT_MAX_FILES, SEGMENT_CAPS["reinject_file_tokens"]
 
 
 def build_file_reinjection_messages(

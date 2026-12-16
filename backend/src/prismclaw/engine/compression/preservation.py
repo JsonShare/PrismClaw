@@ -2,10 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from prismclaw.engine.compression.retention import (
-    SectionRetention,
-    apply_section_retention,
-)
+from prismclaw.engine.compression.retention import retain_durable_static_sections
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.services.skills import SkillInvocationState
 
@@ -13,7 +10,6 @@ if TYPE_CHECKING:
     # 类型注解所需，runtime 通过 ports 访问。
     from prismclaw.engine.compression.ports import ContextRuntimePorts
     from prismclaw.engine.execution.checkpoint import RunSnapshot
-    from prismclaw.engine.execution.checkpoint.models import SystemPromptSectionState
     from prismclaw.schema.agent.types import RunRequest
     from prismclaw.schema.session import SessionTree
     from prismclaw.schema.storage.persistence_types import RunSnapshotStore
@@ -41,63 +37,6 @@ def project_preservation_runtime(
     )
 
 
-def _apply_active_sections_from_preflight(
-    *,
-    request: RunRequest,
-    snapshot: RunSnapshot,
-    tool_ctx: ToolContext,
-    system_prompt_sections: SystemPromptSectionState,
-    retention: SectionRetention,
-) -> None:
-    snapshot.system_prompt_sections = apply_section_retention(
-        system_prompt_sections,
-        retention,
-    )
-    project_preservation_runtime(
-        request=request,
-        snapshot=snapshot,
-        tool_ctx=tool_ctx,
-    )
-
-
-def apply_section_retention_outcome(
-    *,
-    request: RunRequest,
-    snapshot: RunSnapshot,
-    tool_ctx: ToolContext | None,
-    outcome: object,
-) -> None:
-    retention = getattr(outcome, "section_retention", SectionRetention.unchanged())
-    if not isinstance(retention, SectionRetention):
-        raise ValueError(f"invalid section retention contract: {retention!r}")
-    if retention.source == "preflight":
-        if tool_ctx is None:
-            raise ValueError("preflight section retention requires tool context")
-        preflight = getattr(outcome, "preflight", None)
-        if preflight is None:
-            raise ValueError(
-                "preflight section retention requires preflight system prompt sections"
-            )
-        _apply_active_sections_from_preflight(
-            request=request,
-            snapshot=snapshot,
-            tool_ctx=tool_ctx,
-            system_prompt_sections=preflight.system_prompt_sections,
-            retention=retention,
-        )
-        return
-    if retention.source == "snapshot":
-        _apply_durable_static_sections(
-            request=request,
-            snapshot=snapshot,
-            tool_ctx=tool_ctx,
-            retention=retention,
-        )
-        return
-    if retention.source != "unchanged":
-        raise ValueError(f"unknown section retention source: {retention.source!r}")
-
-
 def project_active_skill_invocation(
     *,
     request: RunRequest,
@@ -106,26 +45,6 @@ def project_active_skill_invocation(
     skill_invocation: SkillInvocationState | None,
 ) -> None:
     snapshot.invoked_skill_state.active_invocation = skill_invocation
-    project_preservation_runtime(
-        request=request,
-        snapshot=snapshot,
-        tool_ctx=tool_ctx,
-    )
-
-
-def _apply_durable_static_sections(
-    *,
-    request: RunRequest,
-    snapshot: RunSnapshot,
-    tool_ctx: ToolContext | None,
-    retention: SectionRetention,
-) -> None:
-    snapshot.system_prompt_sections = apply_section_retention(
-        snapshot.system_prompt_sections,
-        retention,
-    )
-    if tool_ctx is None:
-        return
     project_preservation_runtime(
         request=request,
         snapshot=snapshot,
@@ -146,10 +65,7 @@ async def cleanup_preservation_runtime_on_terminal_exit(
     if snapshot is None or tool_ctx is None:
         return None
 
-    cleaned_sections = apply_section_retention(
-        snapshot.system_prompt_sections,
-        SectionRetention.durable_static(),
-    )
+    cleaned_sections = retain_durable_static_sections(snapshot.system_prompt_sections)
     cleaned_skills = snapshot.invoked_skill_state.retain_durable_records()
     changed = (
         cleaned_sections != snapshot.system_prompt_sections

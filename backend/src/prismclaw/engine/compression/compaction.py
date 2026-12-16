@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from prismclaw.schema.config import (
-    DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
-    DEFAULT_KEEP_RECENT_TOKENS,
-    DEFAULT_THRESHOLD,
-)
+from prismclaw.engine.context.context_constants import DEFAULT_THRESHOLD
 from prismclaw.schema.shared.model_path import to_model_path
 
 
@@ -25,24 +20,6 @@ def _image_token_estimate() -> int:
         return int(load_settings().vision.tokens_per_image)
     except Exception:
         return 1024
-
-
-async def compact_with_safety_timeout[T](
-    fn: Callable[[], Awaitable[T]],
-    *,
-    timeout_s: float = DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
-    abort_event: asyncio.Event | None = None,
-    on_cancel: Callable[[], None] | None = None,
-) -> T:
-    from prismclaw.engine.foundation.runtime_util import with_safety_timeout
-
-    return await with_safety_timeout(
-        fn,
-        timeout_s=timeout_s,
-        abort_event=abort_event,
-        on_cancel=on_cancel,
-        kind="compaction",
-    )
 
 
 def estimate_tokens(text: str) -> int:
@@ -77,7 +54,7 @@ class CompactionStrategy:
 def find_cut_point(
     messages: list[dict[str, Any]],
     *,
-    keep_recent_tokens: int = DEFAULT_KEEP_RECENT_TOKENS,
+    keep_recent_tokens: int,
 ) -> int | None:
     if len(messages) <= 1:
         return None
@@ -119,7 +96,7 @@ def build_compaction(
     *,
     context_window: int,
     threshold: float = DEFAULT_THRESHOLD,
-    keep_recent_tokens: int = DEFAULT_KEEP_RECENT_TOKENS,
+    keep_recent_tokens: int,
 ) -> CompactionStrategy:
     estimated = estimate_messages_tokens(messages)
     budget = int(context_window * threshold)

@@ -29,7 +29,6 @@ from prismclaw.engine.state.projection_rendering import (
 )
 from prismclaw.schema.agent.session import SessionContextState
 from prismclaw.schema.agent.task_types import TaskSpec
-from prismclaw.schema.config.config import CompactionConfig
 from prismclaw.schema.content.compaction import AssembleResult, CompactionArtifact
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
 from prismclaw.schema.session.projection import SessionProjectionEngine
@@ -49,7 +48,6 @@ class AssembleCoordinator:
         state_store: SessionStateStore,
         memory_formatter: MemoryFormatter,
         task_profile_inference: TaskProfileInference,
-        compaction_config: CompactionConfig | None = None,
         session_store: SessionStore | None = None,
         ports: ContextRuntimePorts | None = None,
     ) -> None:
@@ -57,7 +55,6 @@ class AssembleCoordinator:
         self._state_store = state_store
         self._memory_formatter = memory_formatter
         self._task_profile_inference = task_profile_inference
-        self._compaction_config = compaction_config
         self._session_store = session_store
         # turn 层记忆组合缓存（Run 生命周期注入）；None 时执行路径与
         # 未重构前的逐语句行为一致（parity 基线）。
@@ -86,9 +83,6 @@ class AssembleCoordinator:
                 )
             self._validator_chain = self._ports.get_context_validator_chain()
         return self._validator_chain
-
-    def set_compaction_config(self, compaction_config: CompactionConfig | None) -> None:
-        self._compaction_config = compaction_config
 
     def set_session_store(self, session_store: SessionStore | None) -> None:
         self._session_store = session_store
@@ -261,7 +255,6 @@ class AssembleCoordinator:
         compacted_non_static_blocks = compact_context_blocks_for_turn(
             blocks=memory_plan.non_static_blocks(),
             token_budget=token_budget,
-            compaction_config=self._compaction_config,
             persisted_artifacts=persisted_artifacts,
         )
         memory_plan.replace_non_static_blocks(compacted_non_static_blocks)

@@ -24,6 +24,7 @@ from prismclaw.engine.compression._material_policy import (
 )
 from prismclaw.engine.compression._semantic_compress import _semantic_compact_text
 from prismclaw.engine.compression.result_compaction import _compact_single_result
+from prismclaw.engine.compression.zone_budget import resolve
 from prismclaw.engine.execution.output.output_compressor import compress_tool_result
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.content.content_types import ToolResult
@@ -41,7 +42,7 @@ def _call(tool_name: str, arguments: dict | str) -> dict:
     return {"id": "c1", "function": {"name": tool_name, "arguments": arguments}}
 
 
-def _deps(per_result_char_cap: int = 4000) -> SimpleNamespace:
+def _deps() -> SimpleNamespace:
     class _Ports:
         compress_tool_result = staticmethod(compress_tool_result)
 
@@ -54,13 +55,7 @@ def _deps(per_result_char_cap: int = 4000) -> SimpleNamespace:
             return None
 
     tools = SimpleNamespace(get=lambda name: None)
-    config = SimpleNamespace(
-        context=SimpleNamespace(
-            compaction=SimpleNamespace(
-                tool_results=SimpleNamespace(per_result_char_cap=per_result_char_cap)
-            ),
-        ),
-    )
+    config = SimpleNamespace(context=SimpleNamespace(compaction=SimpleNamespace()))
     return SimpleNamespace(tools=tools, config=config, ports=_Ports())
 
 
@@ -243,6 +238,7 @@ def _end_to_end(tool_name: str, file_path: str, text: str) -> tuple[str, list[st
         call=_call(tool_name, {"file_path": file_path}),
         result=_result(text),
         deps=_deps(),
+        resolved_budget=resolve(window=131_072, max_output=16_384),
         compression_enabled=True,
         working_dir=None,
     )

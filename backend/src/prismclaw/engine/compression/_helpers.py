@@ -3,6 +3,11 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from prismclaw.engine.context.context_constants import (
+    RESULT_TRUNCATE_HEAD_RATIO,
+    RESULT_TRUNCATE_MIN_HEAD_CHARS,
+    RESULT_TRUNCATE_MIN_TAIL_CHARS,
+)
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.context import ContextBlock
@@ -16,11 +21,22 @@ def _result_text_len(result: ToolResult) -> int:
     return len(_result_text(result))
 
 
+def _result_bytes(result: ToolResult) -> int:
+    """工具结果的 UTF-8 线上字节数。
+
+    段级 cap 按字符（``SEGMENT_CAPS``），骨架阈值按 UTF-8 字节
+    （``ResolvedBudget.result_skeleton_bytes`` = 窗口 ×
+    ``TOOL_RESULT_SKELETON_BYTES_PER_TOKEN``）——两者口径不同，不能互相换算。
+    """
+    return len(_result_text(result).encode("utf-8"))
+
+
 def _preview_text(text: str, *, limit: int) -> str:
     if len(text) <= limit:
         return text
-    head = max(120, int(limit * 0.7))
-    tail = max(40, limit - head)
+    # 裁剪几何（头部比例与头/尾最小字符数）来自 context_constants。
+    head = max(RESULT_TRUNCATE_MIN_HEAD_CHARS, int(limit * RESULT_TRUNCATE_HEAD_RATIO))
+    tail = max(RESULT_TRUNCATE_MIN_TAIL_CHARS, limit - head)
     return f"{text[:head]}\n...\n{text[-tail:]}"
 
 

@@ -205,20 +205,18 @@ def test_history_compaction_assessment_audit_trail_property():
     )
     assert assessment.audit_trail.decision_count == 1
     assert assessment.threshold_override is None
-    assert assessment.keep_recent_tokens_override is None
 
 
 def test_history_compaction_assessment_overrides_propagated():
-    """threshold_override / keep_recent_tokens_override 字段可独立设置。"""
+    """threshold_override 字段可独立设置；keep_recent 不在评估对象里（几何派生）。"""
     assessment = HistoryCompactionAssessment(
         should_compact=True,
         trigger_budget=8000,
         threshold_override=0.7,
-        keep_recent_tokens_override=5000,
     )
     assert assessment.should_compact is True
     assert assessment.threshold_override == 0.7
-    assert assessment.keep_recent_tokens_override == 5000
+    assert not hasattr(assessment, "keep_recent_tokens_override")
 
 
 # ──────────────── 5. 冻结区裁剪：发现面必须存活（专家包不可见的根因回归） ────────────────
@@ -236,46 +234,20 @@ class _FakePorts:
 
 
 def _frozen_zone_blocks() -> list[ContextBlock]:
-    """复刻真实冻结区：l1_snapshot 已移出，catalogs 为技能/子代理的唯一索引块。
+    """复刻真实冻结区形态：不可剔段在前，可剔段收尾。
 
-    evict_rank 与 ``system_prompt._section`` 保持同源，测试不另立口径。
+    可剔段必须尾部连续（与 ``system_prompt`` 段序同源）——壳段裁剪只从尾部
+    整段丢，中间夹一个不可剔段就再也剔不动它后面的段（INV5 字节前缀）。
+    这里不再登记 ``evict_rank``：撤除序就是段序的倒序。
     """
     return [
         _make_block(
             "role", "role", "你是 PrismClaw。" * 5, estimated_tokens=35, priority="critical"
         ),
-        _make_block(
-            "bootstrap",
-            "bootstrap",
-            "b" * 4000,
-            estimated_tokens=1000,
-            priority="high",
-            metadata={"evict_rank": 0},
-        ),
-        _make_block(
-            "tools",
-            "tools",
-            "t" * 3180,
-            estimated_tokens=796,
-            priority="high",
-            metadata={"evict_rank": 3},
-        ),
-        _make_block(
-            "catalogs",
-            "catalogs",
-            "c" * 10240,
-            estimated_tokens=2561,
-            priority="high",
-            metadata={"evict_rank": 2},
-        ),
-        _make_block(
-            "workspace",
-            "workspace",
-            "w" * 214,
-            estimated_tokens=54,
-            priority="high",
-            metadata={"evict_rank": 1},
-        ),
+        _make_block("t", "tools", "t" * 3180, estimated_tokens=796, priority="high"),
+        _make_block("w", "workspace", "w" * 214, estimated_tokens=54, priority="high"),
+        _make_block("c", "catalogs", "c" * 10240, estimated_tokens=2561, priority="high"),
+        _make_block("b", "bootstrap", "b" * 4000, estimated_tokens=1000, priority="high"),
     ]
 
 
@@ -293,21 +265,23 @@ def test_system_zone_over_budget_keeps_discovery_surface():
         dynamic_budget=0,
         result_budget=0,
     )
-    surviving = {block.source for block in result.context_layout.static_blocks}
+    surviving = [block.source for block in result.context_layout.static_blocks]
     assert {"tools", "catalogs", "workspace"}.issubset(surviving)
-    persisted = {
-        block.source: block.metadata.get("persisted")
-        for block in result.context_layout.static_blocks
-    }
-    assert persisted.get("bootstrap") is True
+    assert "bootstrap" not in surviving, "只超 350 token，撤掉 bootstrap 就够了"
+    dropped = [
+        decision.source
+        for decision in result.audit_trail.decisions
+        if decision.action == "drop" and decision.zone == "static"
+    ]
+    assert dropped == ["bootstrap"]
 
 
-def test_evict_rank_covers_all_truncatable_static_sections():
-    """静态段自带 evict_rank，且可裁剪段全部登记。
+def test_truncatable_sections_form_contiguous_tail():
+    """可剔段必须构成段列表的尾部连续块，且撤除序 = 段序倒序。
 
-    回归背景：旧实现靠跨层字符串名单 + 兜底名次，段名漂移会让某段被过度保护。
-    现在顺序由段启身的 metadata 决定，因此判据变成：可裁剪段必须有 evict_rank，
-    且 tools 最后撤（rank 最大）、bootstrap 最先撤（rank 最小）。
+    这是 B2 的结构性前提：壳段裁剪只从尾部整段丢（INV5 字节前缀），所以
+    "哪一段能撤"由物理位置决定，而不是由某个元数据名次决定。往可剔块中间插
+    一个不可剔段，它后面所有可剔段立刻变成永远撤不动的死段——本用例就是拦这个。
     """
     from prismclaw.engine.execution.request._prompt_types import (
         AvailableSubagentEntry,
@@ -336,37 +310,88 @@ def test_evict_rank_covers_all_truncatable_static_sections():
     )
     sections = build_frozen_prompt_sections(inputs, bootstrap="<bootstrap>x</bootstrap>")
 
-    ranks = {s.name: s.metadata.get("evict_rank") for s in sections if s.truncatable}
-    assert all(rank is not None for rank in ranks.values()), f"可裁剪段缺 evict_rank: {ranks}"
-    assert ranks["bootstrap"] == 0
-    assert ranks["catalogs"] == 1
-    assert ranks["reference_sources"] == 2
-    assert ranks["workspace"] == 3
-    assert ranks["tools"] == 4
-    assert ranks["tools"] == max(ranks.values())
+    flags = [section.truncatable for section in sections]
+    assert True in flags, "一个可剔段都没有，用例空转"
+    first = flags.index(True)
+    assert all(flags[first:]), f"可剔段被不可剔段隔开：{[s.name for s in sections]}"
+    # 可剔段不得同时是 required-state anchor，否则尾部扫描一进门就 break，
+    # 一个 token 也腾不出来（静默的"壳缩不动"）。
+    assert all(
+        section.priority != "critical" for section in sections if section.truncatable
+    ), f"可剔段不得为 critical：{[s.name for s in sections if s.truncatable]}"
+
+    # 撤除序 = 倒序：bootstrap 最先撤、tools 最后撤。
+    assert [section.name for section in sections if section.truncatable] == [
+        "tools",
+        "workspace",
+        "reference_sources",
+        "catalogs",
+        "bootstrap",
+    ]
+    # semi_stable 仍在尾部（缓存断点位置不变）。
+    assert [section.stability for section in sections[-2:]] == ["semi_stable"] * 2
 
 
-def test_static_truncation_follows_evict_rank():
-    """静态池超预算：evict_rank 小的先撤（bootstrap 先于 tools 被持久化）。
+class _ExplodingPorts:
+    """静态壳裁剪不该碰持久化端口；被调用即视为缺陷。"""
 
-    与旧常量名单的关键差异：排序依据来自块自身 metadata，改动段构造即生效，
-    不需要同步维护第二个名单。
+    def persist_context_block(self, **_kwargs: object) -> str:  # pragma: no cover - 断言用
+        raise AssertionError("静态壳裁剪落盘改写会破坏字节前缀，禁止调用 persist")
+
+
+def test_static_shell_trim_never_persists():
+    """静态壳超预算：整段丢弃，不落盘、不替换为 ``<context-block-ref>``。
+
+    壳段是 ``PromptInputs`` 的纯函数，下个请求逐字节重建；落盘既换不来可恢复性
+    （D15），又会在段中间改写字节，让前缀缓存整体作废。
     """
     blocks = [
-        _make_block("t", "tools", "t" * 4000, estimated_tokens=1000, metadata={"evict_rank": 3}),
-        _make_block(
-            "b", "bootstrap", "b" * 4000, estimated_tokens=1000, metadata={"evict_rank": 0}
-        ),
+        _make_block("t", "tools", "t" * 4000, estimated_tokens=1000),
+        _make_block("b", "bootstrap", "b" * 4000, estimated_tokens=1000),
     ]
-    orchestrator = BudgetOrchestrator(working_dir="/tmp/unused", ports=_FakePorts())
+    orchestrator = BudgetOrchestrator(working_dir="/tmp/unused", ports=_ExplodingPorts())
     result = orchestrator.apply_context_layout_budgets(
         ContextPackLayout(static_blocks=blocks),
         system_budget=1000,
         dynamic_budget=0,
         result_budget=0,
     )
-    truncated_order = [d.source for d in result.audit_trail.decisions if d.action == "truncate"]
-    assert truncated_order == ["bootstrap", "tools"]
+    assert [block.source for block in result.context_layout.static_blocks] == ["tools"]
+    assert all(
+        not block.metadata.get("persisted")
+        for block in result.context_layout.static_blocks
+    )
+
+
+def test_static_truncation_drops_contiguous_tail():
+    """静态壳超预算：从尾部往前连续整段丢，绝不跳段挖洞。"""
+    blocks = [
+        _make_block("t", "tools", "t" * 4000, estimated_tokens=1000),
+        _make_block("w", "workspace", "w" * 4000, estimated_tokens=1000),
+        _make_block("b", "bootstrap", "b" * 4000, estimated_tokens=1000),
+    ]
+    orchestrator = BudgetOrchestrator(working_dir="/tmp/unused", ports=_FakePorts())
+
+    loose = orchestrator.apply_context_layout_budgets(
+        ContextPackLayout(static_blocks=blocks),
+        system_budget=2100,
+        dynamic_budget=0,
+        result_budget=0,
+    )
+    assert [b.source for b in loose.context_layout.static_blocks] == ["tools", "workspace"]
+    assert [d.source for d in loose.audit_trail.decisions if d.action == "drop"] == ["bootstrap"]
+
+    tight = orchestrator.apply_context_layout_budgets(
+        ContextPackLayout(static_blocks=blocks),
+        system_budget=1500,
+        dynamic_budget=0,
+        result_budget=0,
+    )
+    assert [b.source for b in tight.context_layout.static_blocks] == ["tools"]
+    assert [d.source for d in tight.audit_trail.decisions if d.action == "drop"] == [
+        "bootstrap",
+        "workspace",
+    ]
 
 
 def test_dynamic_zone_drops_l1_snapshot_first():
@@ -385,3 +410,88 @@ def test_dynamic_zone_drops_l1_snapshot_first():
     sources = {block.source for block in result.context_layout.non_static_blocks()}
     assert "memory_facts" in sources
     assert "l1_snapshot" not in sources
+
+
+# ──────────────── 6. 估算漂移遥测：只观测，不进几何与压缩判定（INV9 / 验收 32） ────────────────
+
+
+def _resolved_budget():
+    """131072 窗口的实测预算：resolve（配置期）→ complete（实测壳长），与生产同源。"""
+    from prismclaw.engine.compression.zone_budget import complete, resolve
+
+    return complete(
+        resolve(window=131_072, max_output=16_384, tools_wire=6_400),
+        shell=6_400,
+    )
+
+
+def test_record_drift_leaves_history_and_compaction_decision_untouched():
+    """注入明显偏大的 usage.input：h 与压缩判定必须一字不动，只有指标变。
+
+    这是验收 32 的核心。``record_drift`` 是纯副作用函数——不修正 h、不改阈值、
+    不回写 ResolvedBudget；压缩判定（``assess_history_compaction``）只看
+    ``count_text`` 估算（INV9），看不到 usage。
+    """
+    from prismclaw.engine.compression.budget_telemetry import record_drift
+    from prismclaw.engine.foundation import metrics
+
+    budget = _resolved_budget()
+    history = budget.history
+    orchestrator = BudgetOrchestrator()
+
+    def assess(history_tokens: int):
+        return orchestrator.assess_history_compaction(
+            history_tokens=history_tokens,
+            history_budget=history,
+        )
+
+    below_trigger = assess(history - 1_000)
+    above_trigger = assess(history + 1)
+    assert below_trigger.should_compact is False
+    assert above_trigger.should_compact is True
+
+    metrics.reset()
+    record_drift(model="claude-sonnet-4", estimate=10_000, actual=999_999)
+
+    assert budget.history == history
+    assert assess(history - 1_000) == below_trigger
+    assert assess(history + 1) == above_trigger
+
+    snapshot = metrics.snapshot()
+    assert snapshot["counters"] == {}
+    assert snapshot["gauges"] == {}
+    series = snapshot["histograms"]["budget.estimate_drift{model=claude-sonnet-4}"]
+    assert series["count"] == 1.0
+    assert series["max"] == 989_999.0
+
+
+def test_record_drift_is_signed_and_counts_exact_estimates():
+    """漂移有符号（actual − estimate）；零漂移也计入样本数。
+
+    count 等于"有 usage 的调用数"，才能算"估算恰好准确"的比例——跳过零会让
+    分母与真实调用数脱钩。
+    """
+    from prismclaw.engine.compression.budget_telemetry import record_drift
+    from prismclaw.engine.foundation import metrics
+
+    metrics.reset()
+    record_drift(model="m", estimate=1_000, actual=1_200)
+    record_drift(model="m", estimate=1_000, actual=800)
+    record_drift(model="m", estimate=1_000, actual=1_000)
+
+    series = metrics.snapshot()["histograms"]["budget.estimate_drift{model=m}"]
+    assert series["count"] == 3.0
+    assert series["sum"] == 0.0
+    assert series["min"] == -200.0
+    assert series["max"] == 200.0
+
+
+def test_record_drift_skips_calls_without_usage():
+    """usage 缺失（actual <= 0）不发样本：没有对照值，发出去只会伪造负偏。"""
+    from prismclaw.engine.compression.budget_telemetry import record_drift
+    from prismclaw.engine.foundation import metrics
+
+    metrics.reset()
+    record_drift(model="m", estimate=1_000, actual=0)
+
+    assert metrics.snapshot()["histograms"] == {}

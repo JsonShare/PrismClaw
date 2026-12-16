@@ -1,19 +1,13 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from dataclasses import dataclass
+from typing import Any, Protocol
 
-from prismclaw.engine.foundation.telemetry.observability import CacheBreakDetector
 from prismclaw.schema.agent.data_types import CacheStrategySnapshot
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
 from prismclaw.schema.content.replacement_state import ReplacementDecisionState
 from prismclaw.schema.llm.cache_types import EPHEMERAL_CACHE_CONTROL
-
-if TYPE_CHECKING:
-    # 仅类型注解所需，runtime 不依赖 execution。
-    from prismclaw.engine.execution.checkpoint import PromptCacheRuntimeState
-    from prismclaw.schema.llm.types import LLMUsage
 
 _ANTHROPIC_PREFIXES = (
     "anthropic/",
@@ -238,45 +232,3 @@ class CacheBlockPacker:
 def is_anthropic_model(model: str) -> bool:
     lowered = model.lower()
     return any(lowered.startswith(prefix) for prefix in _ANTHROPIC_PREFIXES)
-
-
-class PromptCacheRuntimeContract(Protocol):
-    def notify_cache_deletions_pending(self, runtime_state: PromptCacheRuntimeState) -> None: ...
-
-    def notify_post_compaction(self, runtime_state: PromptCacheRuntimeState) -> None: ...
-
-    def record_request_usage(
-        self,
-        *,
-        runtime_state: PromptCacheRuntimeState,
-        usage: LLMUsage,
-        session_id: str,
-    ) -> bool: ...
-
-
-@dataclass(slots=True)
-class DefaultPromptCacheRuntimeContract:
-    detector: CacheBreakDetector = field(default_factory=CacheBreakDetector)
-
-    def notify_cache_deletions_pending(self, runtime_state: PromptCacheRuntimeState) -> None:
-        runtime_state.cache_deletions_pending = True
-
-    def notify_post_compaction(self, runtime_state: PromptCacheRuntimeState) -> None:
-        runtime_state.pending_post_compaction = True
-
-    def record_request_usage(
-        self,
-        *,
-        runtime_state: PromptCacheRuntimeState,
-        usage: LLMUsage,
-        session_id: str,
-    ) -> bool:
-        detected = self.detector.record_request(
-            runtime_state=runtime_state,
-            cache_read_tokens=usage.cache_read_input_tokens,
-            input_tokens=usage.input_tokens,
-            session_id=session_id,
-        )
-        runtime_state.cache_deletions_pending = False
-        runtime_state.pending_post_compaction = False
-        return detected

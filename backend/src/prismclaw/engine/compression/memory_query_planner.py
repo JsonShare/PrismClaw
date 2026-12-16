@@ -91,31 +91,6 @@ def build_evidence_strategy(
     )
 
 
-def build_memory_query_plan(
-    *,
-    session_id: str,
-    retrieval_query: str | None,
-    task_profile: TaskProfile,
-    merged_state_payload: dict[str, object] | None,
-    anchor_blocks: list[ContextBlock],
-    task_spec: TaskSpec | None,
-    l2_quota: int,
-    l3_quota: int,
-    archive_limit: int,
-) -> EvidenceStrategy:
-    return build_evidence_strategy(
-        session_id=session_id,
-        retrieval_query=retrieval_query,
-        task_profile=task_profile,
-        merged_state_payload=merged_state_payload,
-        anchor_blocks=anchor_blocks,
-        task_spec=task_spec,
-        l2_quota=l2_quota,
-        l3_quota=l3_quota,
-        archive_limit=archive_limit,
-    )
-
-
 def _merge_unique(current: list[str], extra: list[str]) -> list[str]:
     merged = list(current)
     for item in extra:

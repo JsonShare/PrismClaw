@@ -1,39 +1,18 @@
-"""SDD context-governance S2/W5 回归: L4 归档摘要 <analysis> 剥离。
+"""L4 归档摘要 ``<analysis>`` 剥离 —— 不变量回归。
 
-锁定不变量:
-1. resolve_strip_analysis: 无配置(None)→True(存储场景安全默认);
-   有配置时以配置为准(cfg.strip_analysis_block)。
-2. strip_analysis_block: 闭合块剥离 / 未闭合开标签→截断至结尾 /
-   无标签原文返回。
-3. SummaryEngine 不传 compaction_config 时摘要仍被剥离(archive 路径)。
+锁定不变量（B1② 后剥离不再可配）:
+
+1. ``strip_analysis_block``: 闭合块剥离 / 未闭合开标签 → 截断至结尾 /
+   无标签原文返回 / 空串透传。
+2. 剥离是**无条件**的：``SummaryEngine`` 不再接受 ``compaction_config``，
+   没有任何配置路径能关掉它。原先的 ``history.prompt.strip_analysis_block``
+   键随 compaction 四面收敛一并删除。
 """
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
-from prismclaw.engine.compression.history_compaction import (
-    resolve_strip_analysis,
-    strip_analysis_block,
-)
-
-
-def test_resolve_strip_analysis_safe_default():
-    assert resolve_strip_analysis(None) is True
-
-
-def test_resolve_strip_analysis_config_wins():
-    cfg_off = SimpleNamespace(
-        history=SimpleNamespace(prompt=SimpleNamespace(strip_analysis_block=False))
-    )
-    assert resolve_strip_analysis(cfg_off) is False
-    cfg_on = SimpleNamespace(
-        history=SimpleNamespace(prompt=SimpleNamespace(strip_analysis_block=True))
-    )
-    assert resolve_strip_analysis(cfg_on) is True
-    # history 缺失 / prompt 缺失 → 安全默认
-    assert resolve_strip_analysis(SimpleNamespace(history=None)) is True
-    assert resolve_strip_analysis(SimpleNamespace(history=SimpleNamespace(prompt=None))) is True
+from prismclaw.engine.compression._compact_prompt import strip_analysis_block
+from prismclaw.engine.compression.summary_engine import SummaryEngine
 
 
 def test_strip_closed_block():
@@ -58,20 +37,12 @@ def test_empty_text_passthrough():
     assert strip_analysis_block("") == ""
 
 
-def test_summary_engine_without_config_strips():
-    """W5 端到端根因: archive 路径构造 SummaryEngine 不传 config,
-    修复前 resolve(None)=False → 剥离被跳过。"""
-    from prismclaw.engine.compression.summary_engine import SummaryEngine
+def test_summary_engine_has_no_strip_switch():
+    """``SummaryEngine`` 不持有任何"是否剥离"的开关——构造函数里没有可传的键。
 
-    async def fake_summarize(payload, *, model=None):
-        raise AssertionError("should not be called for empty message list guard?")
-
-    # 直接驱动 summarize_messages 会走 LLM; 改为验证内部决策即可:
-    engine = SummaryEngine(
-        summarize=None,  # None → fallback_summary, 不触 LLM
-        compaction_timeout_s=1.0,
-        chunk_token_budget=8000,
-        compaction_config=None,
-    )
-    # fallback 路径产物不带 analysis; 关键断言是 resolve 决策本身:
-    assert resolve_strip_analysis(engine._compaction_config) is True
+    这条断言是形态守卫：若有人重新引入 ``compaction_config`` 或
+    ``strip_analysis`` 之类形参，这里会立刻失败。
+    """
+    engine = SummaryEngine(summarize=None, compaction_timeout_s=1.0)
+    assert not hasattr(engine, "_compaction_config")
+    assert not hasattr(engine, "compaction_config")

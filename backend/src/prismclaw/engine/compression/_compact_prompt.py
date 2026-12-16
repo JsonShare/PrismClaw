@@ -3,11 +3,11 @@ from __future__ import annotations
 import contextlib
 import logging
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from prismclaw.engine.foundation.metrics import emit
-from prismclaw.schema.config.config import CompactionConfig
 
 logger = logging.getLogger(__name__)
 
@@ -57,20 +57,19 @@ NO_TOOLS_PREAMBLE = (
 _METRIC_COMPACT_PREAMBLE_INJECTED = "compact.preamble_injected"
 
 
-def inject_no_tools_preamble(
-    messages: list[Any],
-    *,
-    enabled: bool = True,
-) -> list[Any]:
+def inject_no_tools_preamble(messages: list[Any]) -> list[Any]:
     """Prepend ``NO_TOOLS_PREAMBLE`` to the first user message.
 
-    Returns a new list; the input is not mutated.  When ``enabled``
-    is False the function is a no-op (the ``preamble_no_tools`` off
-    path and tests that need a clean baseline).
+    Returns a new list; the input is not mutated.
+
+    **不变量，不留开关**（SDD §3.3）：摘要器绝不调工具。原先有
+    ``history.preamble_no_tools`` 可以让它调工具，但那个分支从未被打开过——
+    让摘要器调工具意味着一次压缩可以花掉几十轮工具往返，而它只需要把已有
+    消息压成文本。
 
     前置指令追加在 user message 而非 system message，
     避免扰动 system 侧的 prefix-cache 键。"""
-    if not enabled or not messages:
+    if not messages:
         return list(messages)
     preamble = NO_TOOLS_PREAMBLE
     out: list[Any] = []
@@ -90,21 +89,6 @@ def inject_no_tools_preamble(
     with contextlib.suppress(Exception):
         emit(_METRIC_COMPACT_PREAMBLE_INJECTED, 1.0, kind="counter")
     return out
-
-
-def _resolve_no_tools_preamble_enabled(config: CompactionConfig | None) -> bool:
-    """Resolve the no-tools preamble flag from ``config.history.preamble_no_tools``.
-
-    Defaults to True when ``config`` or its ``history`` block is missing, so
-    callers that build ``SummaryEngine`` without config still get the guard.
-    """
-    if config is None:
-        return True
-    history = getattr(config, "history", None)
-    if history is None:
-        return True
-    val = getattr(history, "preamble_no_tools", None)
-    return val if isinstance(val, bool) else True
 
 
 # ──────────────────────────── 11-Section Prompt ───────────────────────────
@@ -155,6 +139,36 @@ def strip_analysis_block(text: str) -> str:
     return text
 
 
+# ──────────────────── 压缩生命周期：逐代输入与续接语 ────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionPromptInputs:
+    """一次压缩摘要的逐代输入（SDD §4.2 / 验收 30/31）。
+
+    文件清单按代际继承：新一代的 ``read_files`` 是历史各代并集，
+    ``modified_files`` 同理；``will_retry`` 决定续接语采用哪种语气。
+    """
+
+    read_files: tuple[str, ...] = ()
+    modified_files: tuple[str, ...] = ()
+    will_retry: bool = False
+
+
+# 续接语两种语气，互斥使用（验收 31）：自动重试后是「继续执行」，
+# 手动 /compact 是「陈述摘要」，混用会让模型误判自己是否处于重试中。
+_CONTINUATION_INSTRUCTIONAL = (
+    "上一条消息是压缩前的对话摘要。继续完成当前任务：从上次中断处接着做，"
+    "不要重复已完成的工作，也不要重新向我确认已经确认过的内容。"
+)
+_CONTINUATION_DESCRIPTIVE = "以上是此前对话的压缩摘要，作为后续工作的背景。请基于它继续。"
+
+
+def build_continuation_phrase(*, will_retry: bool) -> str:
+    """按 ``will_retry`` 产出续接语：True 指令式 / False 陈述式。"""
+    return _CONTINUATION_INSTRUCTIONAL if will_retry else _CONTINUATION_DESCRIPTIVE
+
+
 def _resolve_prompt_template(
     template: str | None,
     *,
@@ -203,60 +217,14 @@ def _resolve_prompt_template(
         return template
 
 
-def resolve_compact_prompt(compaction_config: CompactionConfig | None) -> str | None:
-    """Resolve the active summarization system prompt.
+def resolve_compact_prompt() -> str:
+    """随包发布的 11 段摘要模板正文。
 
-    Returns the 11-section template when ``cfg.history.prompt.enabled``
-    is True (default); returns None when the feature is disabled so
-    callers can fall back to ``HARDENED_SUMMARIZER_SYSTEM_PROMPT``.
-
-    Supports two input shapes for ``cfg.history.prompt.template``:
-
-    1. ``None`` / empty → read the bundled ``prompts/compact_summary.md``;
-       a missing file raises ``FileNotFoundError``.
-    2. A non-empty string → a multi-line value is used inline; a
-       single-line value is treated as a filesystem path
-       (``/abs/path.md`` or ``prompts/x.md``) and the file's contents
-       are used.  If that path is missing or unreadable, the literal
-       string itself is used.
+    单一来源：prompts/compact_summary.md。原先还有 history.prompt.template
+    覆写通道（多行当内联正文、单行当路径去读文件），靠"含不含换行"猜意图——
+    运维写一句单词正文就会被当成相对路径。模板属产品语义，随包发布即可；
+    history.prompt.enabled 这个"能关掉摘要模板"的开关同样删掉：关掉它只会让
+    摘要退化成 HARDENED_SUMMARIZER_SYSTEM_PROMPT，没有任何部署需要这个状态。
     """
-    if compaction_config is None:
-        return None
-    # 安全默认：history / prompt 缺失时返回 None（调用方走 fallback）。
-    # pydantic schema 保证齐全，但 SimpleNamespace 测试桩可能缺字段。
-    history = getattr(compaction_config, "history", None)
-    if history is None:
-        return None
-    cfg = getattr(history, "prompt", None)
-    if cfg is None:
-        return None
-    if not bool(cfg.enabled):
-        return None
-    return _resolve_prompt_template(
-        cfg.template,
-        default_path=Path(__file__).resolve().parent / "prompts" / "compact_summary.md",
-        config_label="history.prompt.template",
-    )
-
-
-def resolve_strip_analysis(compaction_config: CompactionConfig | None) -> bool:
-    """Whether to strip the ``<analysis>`` block before storage.
-
-    Safe default is True (SDD context-governance W5): every consumer of
-    this flag stores or injects the summary — a stray reasoning block
-    polluting the L4 archive / compaction summary costs far more than
-    stripping a block that "shouldn't" be there. Callers that pass no
-    config (the L4 archive path builds SummaryEngine without one) get
-    stripping; the main history-compaction path always passes an
-    explicit config, so its configured value still wins.
-    """
-    if compaction_config is None:
-        return True
-    # 安全默认：history / prompt 缺失时返回 True（剥离 analysis 是安全侧）。
-    history = getattr(compaction_config, "history", None)
-    if history is None:
-        return True
-    cfg = getattr(history, "prompt", None)
-    if cfg is None:
-        return True
-    return bool(cfg.strip_analysis_block)
+    default_path = Path(__file__).resolve().parent / "prompts" / "compact_summary.md"
+    return _strip_md_frontmatter(default_path.read_text(encoding="utf-8"))

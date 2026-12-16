@@ -33,10 +33,6 @@ class _FastLLM:
         return _Response(self._text)
 
 
-class _TaskProfile:
-    pass
-
-
 def _candidates() -> list[MemoryEntry]:
     now = time.time()
     return [
@@ -68,11 +64,11 @@ async def test_selector_timeout_falls_back_to_heuristic(monkeypatch: pytest.Monk
     memories, _archives = await select_relevant_memories(
         llm_client=_SlowLLM(),
         retrieval_query="任意查询",
-        task_profile=_TaskProfile(),
         memory_candidates=_candidates(),
         archive_candidates=[],
         max_memory=5,
         max_archives=2,
+        task_profile=None,
         selector_metrics=metrics,
     )
     assert memories, "超时兜底必须返回启发式选中的条目"
@@ -90,11 +86,11 @@ async def test_selector_skips_llm_during_timeout_cooldown(
     await select_relevant_memories(
         llm_client=_SlowLLM(),
         retrieval_query="第一次",
-        task_profile=_TaskProfile(),
         memory_candidates=_candidates(),
         archive_candidates=[],
         max_memory=5,
         max_archives=2,
+        task_profile=None,
         selector_metrics=first,
     )
     assert first["strategy"] == "heuristic_timeout"
@@ -104,11 +100,11 @@ async def test_selector_skips_llm_during_timeout_cooldown(
     memories, _ = await select_relevant_memories(
         llm_client=_SlowLLM(),
         retrieval_query="第二次",
-        task_profile=_TaskProfile(),
         memory_candidates=_candidates(),
         archive_candidates=[],
         max_memory=5,
         max_archives=2,
+        task_profile=None,
         selector_metrics=second,
     )
     elapsed = time.monotonic() - started
@@ -124,11 +120,11 @@ async def test_selector_success_path_unchanged(monkeypatch: pytest.MonkeyPatch) 
     memories, _archives = await select_relevant_memories(
         llm_client=_FastLLM('{"selected_memory_ids": ["m1"], "selected_archive_ids": []}'),
         retrieval_query="任意查询",
-        task_profile=_TaskProfile(),
         memory_candidates=_candidates(),
         archive_candidates=[],
         max_memory=5,
         max_archives=2,
+        task_profile=None,
         selector_metrics=metrics,
     )
     assert [m.id for m in memories] == ["m1"]

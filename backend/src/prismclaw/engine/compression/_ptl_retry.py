@@ -6,7 +6,6 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.compression._autocompact_breaker import (
-    _MAX_PTL_RETRIES,
     _METRIC_AUTOCOMPACT_FAILURE,
     _PROMPT_TOO_LONG_REASON,
     AutocompactBreaker,
@@ -15,6 +14,8 @@ from prismclaw.engine.compression._autocompact_breaker import (
 from prismclaw.engine.compression.compaction import (
     estimate_message_tokens,
 )
+from prismclaw.engine.compression.zone_budget import ResolvedBudget
+from prismclaw.engine.context.context_constants import MAX_PTL_RETRIES, PTL_MIN_KEEP_DIVISOR
 from prismclaw.schema.content.compaction import CompactResult
 
 if TYPE_CHECKING:
@@ -72,29 +73,28 @@ def _parse_ptl_token_gap(error_message: str) -> int | None:
     return None
 
 
-def _resolve_min_keep_tokens() -> int:
-    """PTL 重试后至少保留的 token 数——唯一来源：compaction.ptl_min_keep_tokens。"""
-    from prismclaw.infra.settings import load_settings
-
-    return int(load_settings().agent.context.compaction.ptl_min_keep_tokens)
-
-
 def truncate_head_for_ptl_retry(
     messages: list[Any],
     token_gap: int | None,
+    *,
+    keep_recent: int,
 ) -> list[Any]:
     """PTL fallback: drop the oldest API round groups.
 
     When ``token_gap`` is known (parsed from the provider error), drop
     just enough groups to cover the gap; otherwise drop ~20% of groups.
-    Always keep at least one group and at least
-    ``compaction.ptl_min_keep_tokens`` tokens of context.
+    Always keep at least one group and at least ``keep_recent // 2``
+    tokens of context.
+
+    ``keep_recent`` 由调用方按本轮几何传入（``ResolvedBudget.keep_recent``）。
+    旧实现在这里 ``load_settings()`` 读一个固定的 6400——既让纯函数依赖全局
+    配置，又让 8K 窗口拿到"保留 78% 窗口"的荒谬下界。
     """
     groups = group_messages_by_api_round(messages)
     if len(groups) <= 1:
         return messages
 
-    min_keep = _resolve_min_keep_tokens()
+    min_keep = max(0, int(keep_recent)) // PTL_MIN_KEEP_DIVISOR
 
     if token_gap is None or token_gap <= 0:
         drop_count = max(1, len(groups) // 5)
@@ -110,7 +110,7 @@ def truncate_head_for_ptl_retry(
     if drop_count == 0:
         return messages
 
-    # Guarantee the remainder stays above compaction.ptl_min_keep_tokens.
+    # Guarantee the remainder stays above keep_recent // PTL_MIN_KEEP_DIVISOR.
     kept_messages = messages[sum(len(g) for g in groups[:drop_count]) :]
     kept_tokens = sum(estimate_message_tokens(m) for m in kept_messages)
     while drop_count > 1 and kept_tokens < min_keep:
@@ -137,12 +137,13 @@ async def _compact_with_ptl_retry(
     deps: _CompactionDeps,
     request: RunRequest,
     base_messages: list[Any],
-    history_budget: int,
+    resolved_budget: ResolvedBudget,
     force: bool,
     abort_event: asyncio.Event,
     model: str | None,
     threshold_override: float | None,
-    keep_recent_tokens_override: int | None,
+    keep_recent_tokens: int,
+    will_retry: bool,
     breaker: AutocompactBreaker,
     checkpoint: CompactionCheckpoint,
     compaction_ctx: CompactionContext,
@@ -155,17 +156,18 @@ async def _compact_with_ptl_retry(
     最多重试 3 次；非 PTL 类错误立即终止循环。"""
     api_messages = list(base_messages)
     last_result: CompactResult | None = None
-    for attempt in range(_MAX_PTL_RETRIES + 1):
+    for attempt in range(MAX_PTL_RETRIES + 1):
         try:
             result = await deps.context_compactor.compact(
                 session_id=request.session_id,
                 messages=api_messages,
-                token_budget=history_budget,
+                token_budget=resolved_budget.history,
                 force=force,
                 abort_event=abort_event,
                 model=model,
                 threshold_override=threshold_override,
-                keep_recent_tokens_override=keep_recent_tokens_override,
+                keep_recent_tokens=keep_recent_tokens,
+                will_retry=will_retry,
             )
         except Exception as compact_exc:
             # Emit the failure metric here but let the caller update the
@@ -189,7 +191,7 @@ async def _compact_with_ptl_retry(
         logger.warning(
             "prompt_too_long on compact attempt=%d/%d; truncating head",
             attempt,
-            _MAX_PTL_RETRIES,
+            MAX_PTL_RETRIES,
         )
         _emit_breaker_metric(
             _METRIC_AUTOCOMPACT_FAILURE,
@@ -197,7 +199,9 @@ async def _compact_with_ptl_retry(
             breaker=breaker,
         )
         token_gap = _parse_ptl_token_gap(str(getattr(result, "reason", "") or ""))
-        api_messages = truncate_head_for_ptl_retry(api_messages, token_gap)
+        api_messages = truncate_head_for_ptl_retry(
+            api_messages, token_gap, keep_recent=keep_recent_tokens
+        )
     # All retries exhausted.  Return the last PTL result so the caller
     # treats it as a normal compaction failure and updates the breaker.
     assert last_result is not None

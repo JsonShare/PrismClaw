@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.query._static_context_types import (
     format_l1_snapshot,
 )
 from prismclaw.engine.execution.request.attachments import (
     _compute_attachment_char_budget,
 )
-from prismclaw.schema.config.config import ContextBudgetConfig
 from prismclaw.schema.memory.memory_types import MemoryEntry
 from prismclaw.token_counting import count_text
 
@@ -19,10 +19,9 @@ from prismclaw.token_counting import count_text
 # ---------------------------------------------------------------------------
 
 
-def test_g1_absolute_zero_drift():
-    budget = ContextBudgetConfig()
-    # 老公式：history=106496 → 106496*0.6=63897 → *1.5=95845
-    assert _compute_attachment_char_budget(budget) == 95_845
+def test_g1_attachment_budget_is_constant():
+    """v5：附件预算是固定策略常量，不再随 window 推导（D33）。"""
+    assert _compute_attachment_char_budget() == SEGMENT_CAPS["attachment_char_budget"]
 
 
 # ---------------------------------------------------------------------------

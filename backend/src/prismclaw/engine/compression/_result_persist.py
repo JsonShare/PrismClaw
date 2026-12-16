@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -113,6 +114,43 @@ def _persist_precompression_original(
     return f"[压缩前的完整输出已保存至：{path}——可用 read 工具恢复被丢弃的行]"
 
 
+def _persist_reference_anywhere(
+    *,
+    result: ToolResult,
+    call: dict[str, Any] | None,
+    deps: AgentRunnerDeps,
+    working_dir: str | Path | None,
+    reason: str,
+) -> tuple[ToolResult | None, bool]:
+    """落盘工具结果：``working_dir`` 优先，其次系统临时目录。
+
+    两级落盘是同一个决策的两条路径，返回值第二项标记是否落在临时目录
+    （临时目录的引用跨会话可能失效，调用方要据此打不同的 strategy）。
+    逐级披露与骨架化都调这里，不各写一份 fallback。
+    """
+    if working_dir is not None:
+        persisted = _persist_reference(
+            result=result,
+            call=call,
+            deps=deps,
+            working_dir=working_dir,
+            reason=reason,
+        )
+        if persisted is not None:
+            return persisted, False
+    if not _tool_allows_persist(_tool_obj_for_call(call, deps)):
+        return None, False
+    tmp_dir = Path(tempfile.gettempdir()) / "prismclaw_tool_results"
+    persisted = _persist_reference(
+        result=result,
+        call=call,
+        deps=deps,
+        working_dir=tmp_dir,
+        reason=f"{reason}_tmp",
+    )
+    return persisted, True
+
+
 def _materialize_single_result(
     *,
     result: ToolResult,
@@ -140,32 +178,15 @@ def _materialize_single_result(
     if original_chars <= inline_limit:
         return result, []
 
-    # Path 1: Persist to working_dir (preferred — survives session restart)
-    if working_dir is not None and _tool_allows_persist(_tool_obj_for_call(call, deps)):
-        persisted = _persist_reference(
-            result=result,
-            call=call,
-            deps=deps,
-            working_dir=working_dir,
-            reason="per_result_persist",
-        )
-        if persisted is not None:
-            return persisted, ["per_result_persist"]
-
-    # Path 2: Fallback to temp directory (better than truncation)
-    if _tool_allows_persist(_tool_obj_for_call(call, deps)):
-        import tempfile
-
-        tmp_dir = Path(tempfile.gettempdir()) / "prismclaw_tool_results"
-        persisted = _persist_reference(
-            result=result,
-            call=call,
-            deps=deps,
-            working_dir=tmp_dir,
-            reason="per_result_persist_tmp",
-        )
-        if persisted is not None:
-            return persisted, ["per_result_persist_tmp"]
+    persisted, used_tmp = _persist_reference_anywhere(
+        result=result,
+        call=call,
+        deps=deps,
+        working_dir=working_dir,
+        reason="per_result_persist",
+    )
+    if persisted is not None:
+        return persisted, ["per_result_persist_tmp" if used_tmp else "per_result_persist"]
 
     # Path 3: Truncation (last resort) — include tool name + size for recovery
     compacted = truncate_tool_result(result, inline_limit)

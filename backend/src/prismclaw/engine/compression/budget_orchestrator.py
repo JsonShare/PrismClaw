@@ -16,15 +16,22 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# 静态冻结区的裁剪顺序不再靠跨层字符串名单，而是由各段自带的
-# ``ContextBlock.metadata["evict_rank"]`` 决定（越小越先撤，见
-# ``system_prompt._section``）。这样排序依据与段构造同源，段名漂移不再
-# 表现为"某段被过度保护"。
-_EVICT_RANK_FALLBACK = 99
+# ``ContextBlock.priority`` → 重要度（**越大越重要**）。这是全仓唯一一份映射：
+# 选段排序取负（重要者靠前），剔除排序取正（不重要者先撤）。旧实现有两张语义
+# 相反的字面表——选段表 ``critical=0``、剔除表 ``low=0``——同一个 ``critical``
+# 在两处数值相反，改档位时要同时改两处并各自取反，属典型一符两义。
+_PRIORITY_IMPORTANCE: dict[str, int] = {
+    "low": 0,
+    "medium": 1,
+    "high": 2,
+    "critical": 3,
+}
+_PRIORITY_IMPORTANCE_DEFAULT = 1
+"""未知优先级按 medium 兜底：既不偏袒也不打压（等价旧两表各自的 medium 默认值）。"""
 
 # 动态区超预算时的裁剪顺序（越靠前越先被持久化/丢弃）。
 # 注意：动态区的 ``priority`` 同时服务预清理与归档特殊处理等多处语义，
-# 与静态段的 evict_rank 不是同一机制，故保持名单式排序不变。
+# 与静态壳的"尾部连续剔除"不是同一机制，故保持名单式排序不变。
 DYNAMIC_TRUNCATION_PRIORITY = [
     # l1_snapshot 是索引面（已在渲染时按行数与 token 上限截断），条目正文随时
     # 可用 memory search 取回；动态区吃紧时先撤它，代价最低。
@@ -212,7 +219,6 @@ class HistoryCompactionAssessment:
     should_compact: bool
     trigger_budget: int
     threshold_override: float | None = None
-    keep_recent_tokens_override: int | None = None
     decisions: tuple[BudgetDecision, ...] = ()
     # 实测上轮 usage.input_tokens 与估算 history_tokens 的取大者——观测字段，
     # 不参与 should_compact 的现有判定（absolute 原逻辑不变）。
@@ -350,14 +356,13 @@ class BudgetOrchestrator:
         # 动态池 (dynamic_blocks/result_blocks) 受 dynamic_budget 约束
 
         # 1. 处理静态池 (严格硬隔离)
-        static_blocks, static_decisions = _apply_budget_blocks(
+        # 静态池不接受 working_dir / ports：壳段裁剪只整段丢尾部，从不落盘改写
+        # （改写会破坏字节前缀，见 _apply_static_shell_budget）。
+        static_blocks, static_decisions = _apply_static_shell_budget(
             plan.static_blocks,
             budget=system_budget,
             zone="static",
             stage="system_budget",
-            use_block_priority=False,
-            working_dir=self._working_dir,
-            ports=self._ports,
         )
 
         # 2. 处理动态池与结果池 (独立竞争，结果池受独立 result_budget 约束)
@@ -389,13 +394,12 @@ class BudgetOrchestrator:
         result_blocks = [block for block in current_blocks if block.zone == "result"]
         if result_blocks:
             effective_result_budget = max(0, min(budget, result_budget or budget))
-            enforced_result_blocks, result_decisions = _apply_budget_blocks(
+            enforced_result_blocks, result_decisions = _apply_priority_budget(
                 result_blocks,
                 budget=effective_result_budget,
                 zone=zone,
                 stage="result_budget",
                 truncation_priority=DYNAMIC_TRUNCATION_PRIORITY,
-                use_block_priority=True,
                 working_dir=self._working_dir,
                 ports=self._ports,
             )
@@ -457,13 +461,12 @@ class BudgetOrchestrator:
         )
 
         remaining = [block for block in result if block is not None]
-        remaining_blocks, final_decisions = _apply_budget_blocks(
+        remaining_blocks, final_decisions = _apply_priority_budget(
             remaining,
             budget=budget,
             zone=zone,
             stage="dynamic_budget",
             truncation_priority=DYNAMIC_TRUNCATION_PRIORITY,
-            use_block_priority=True,
             working_dir=self._working_dir,
             ports=self._ports,
         )
@@ -479,10 +482,8 @@ class BudgetOrchestrator:
         last_prompt_tokens: int | None = None,
     ) -> HistoryCompactionAssessment:
         threshold_override = None
-        keep_recent_tokens_override = None
         if compaction_policy is not None:
             threshold_override = compaction_policy.threshold_override
-            keep_recent_tokens_override = compaction_policy.keep_recent_tokens
 
         # last_usage 作为 total_input 的上限来源之一：真实上轮 input 与历史
         # 估算取大。
@@ -498,7 +499,6 @@ class BudgetOrchestrator:
             should_compact=should_compact,
             trigger_budget=trigger_budget,
             threshold_override=threshold_override,
-            keep_recent_tokens_override=keep_recent_tokens_override,
             total_input_tokens=total_input,
             decisions=(
                 BudgetDecision(
@@ -513,43 +513,6 @@ class BudgetOrchestrator:
         )
 
 
-def log_budget_decisions(
-    *,
-    logger_: logging.Logger,
-    decisions: BudgetAuditTrail | list[BudgetDecision] | tuple[BudgetDecision, ...],
-    iteration: int | None = None,
-) -> None:
-    audit_trail = (
-        decisions
-        if isinstance(decisions, BudgetAuditTrail)
-        else BudgetAuditTrail.from_decisions(decisions)
-    )
-    logger_.info(
-        "budget_audit_summary turn=%s decisions=%d stages=%s actions=%s reasons=%s",
-        iteration if iteration is not None else "-",
-        audit_trail.decision_count,
-        _format_counts(audit_trail.stage_counts()),
-        _format_counts(audit_trail.action_counts()),
-        _format_counts(audit_trail.reason_counts()),
-    )
-    for decision in audit_trail.decisions:
-        logger_.info(
-            (
-                "budget_audit turn=%s stage=%s action=%s zone=%s "
-                "source=%s block_id=%s before=%d after=%d reason=%s"
-            ),
-            iteration if iteration is not None else "-",
-            decision.stage,
-            decision.action,
-            decision.zone,
-            decision.source or "-",
-            decision.block_id or "-",
-            decision.before_tokens,
-            decision.after_tokens,
-            decision.reason,
-        )
-
-
 def _count_by(
     decisions: list[BudgetDecision], *, key: Callable[[BudgetDecision], str]
 ) -> dict[str, int]:
@@ -558,12 +521,6 @@ def _count_by(
         bucket = str(key(decision))
         counts[bucket] = counts.get(bucket, 0) + 1
     return counts
-
-
-def _format_counts(counts: dict[str, int]) -> str:
-    if not counts:
-        return "-"
-    return ",".join(f"{name}:{counts[name]}" for name in sorted(counts))
 
 
 def merge_budget_audit_trails(*trails: BudgetAuditTrail | None) -> BudgetAuditTrail:
@@ -610,6 +567,15 @@ def _has_operational_state(block: ContextBlock) -> bool:
 
 
 def _context_value_category(block: ContextBlock, task_profile: TaskProfile | None) -> int:
+    """动态块的价值档（**数值越小越先被保留**），选段排序的第一关键字。
+
+    五档语义（不要按 priority 理解，priority 是第二关键字）：
+    - 0 状态锚点：任务状态机本体，丢了就接不上活。
+    - 1 操作面：作业状态、附件/运行时提示、以及 task_profile 要求的接地或工具面。
+    - 2 强相关：工具偏好下的记忆流程、接地要求下的记忆事实、high 优先级块。
+    - 3 弱相关：归档记忆、medium 优先级块。
+    - 4 其余：无信号可依，最后才留。
+    """
     prefers_tooling = bool(task_profile.prefers_tooling) if task_profile is not None else False
     requires_grounding = (
         bool(task_profile.requires_grounding) if task_profile is not None else False
@@ -641,11 +607,11 @@ def _context_selection_sort_key(
     block: ContextBlock,
     task_profile: TaskProfile | None,
 ) -> tuple[int, int, int, int, int]:
-    priority_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     return (
         _context_value_category(block, task_profile),
         0 if block.metadata.get("grounding_required") else 1,
-        priority_rank.get(block.priority, 2),
+        # 取负：选段要重要度高的排前面，而 _PRIORITY_IMPORTANCE 是「越大越重要」。
+        -_PRIORITY_IMPORTANCE.get(block.priority, _PRIORITY_IMPORTANCE_DEFAULT),
         0 if not block.replaceable else 1,
         block.estimated_tokens,
     )
@@ -763,60 +729,140 @@ def _trim_low_value_memory_archives(
     return overflow
 
 
-def _apply_budget_blocks(
+def _keep_all_decision(*, stage: str, zone: str, total: int) -> list[BudgetDecision]:
+    return [
+        BudgetDecision(
+            stage=stage,
+            action="keep",
+            reason="within_budget",
+            zone=zone,
+            before_tokens=total,
+            after_tokens=total,
+        )
+    ]
+
+
+def _still_over_decision(
+    *, stage: str, zone: str, before: int, after: int
+) -> BudgetDecision:
+    return BudgetDecision(
+        stage=stage,
+        action="keep",
+        reason="still_over_budget_non_truncatable",
+        zone=zone,
+        before_tokens=before,
+        after_tokens=after,
+    )
+
+
+def _apply_static_shell_budget(
     blocks: list[ContextBlock],
     *,
     budget: int,
     zone: str,
     stage: str,
-    use_block_priority: bool,
+) -> tuple[list[ContextBlock], list[BudgetDecision]]:
+    """静态壳裁剪：**只从尾部连续整段丢弃**。
+
+    「字节前缀」是硬约束（INV5 / 验收 13）：壳一旦在中间挖洞，就不再是上一次
+    全壳的前缀，provider 的前缀缓存从洞起全部作废。因此这里不按重要性挑"最可弃
+    的那一段"，而是从尾往前逐段丢、遇到第一个不可剔段立即停——**可剔段必须在
+    布局上构成尾部连续块**，这条由 ``system_prompt`` 的段序保证，并被
+    ``test_frozen_prompt_contract.test_truncatable_sections_form_contiguous_tail``
+    钉死。段自带 ``evict_rank`` 的旧机制已删除：名次与物理位置不一致时，它只能
+    撒一个代码兑现不了的谎（tools/workspace 被夹在不可剔段之间，说"可撤"却撤不
+    了，只能靠挖洞硬撤，正是缓存前缀作废的根因）。
+
+    这里也**不做**"持久化为磁盘引用"：引用文本会原位替换段内容，同样破坏前缀；
+    而静态段内容是 ``PromptInputs`` 的纯函数，下个请求逐字节重建（D15 可逆性靠
+    重建而非靠落盘），落盘换不来任何可恢复性。
+    """
+    total = sum(block.estimated_tokens for block in blocks)
+    if total <= budget:
+        return list(blocks), _keep_all_decision(stage=stage, zone=zone, total=total)
+
+    overflow = total - budget
+    result: list[ContextBlock | None] = list(blocks)
+    decisions: list[BudgetDecision] = []
+
+    for idx in range(len(result) - 1, -1, -1):
+        block = result[idx]
+        if block is None:
+            continue
+        if not block.truncatable or _is_required_state_anchor(block):
+            break
+        overflow -= block.estimated_tokens
+        result[idx] = None
+        decisions.append(
+            BudgetDecision(
+                stage=stage,
+                action="drop",
+                reason="trim_shell_tail",
+                zone=zone,
+                block_id=block.id,
+                source=block.source,
+                before_tokens=block.estimated_tokens,
+                after_tokens=0,
+            )
+        )
+        logger.warning(
+            "budget_overflow: static section %s (id=%s) dropped (tail trim, prefix-safe)",
+            block.source,
+            block.id,
+        )
+        if overflow <= 0:
+            break
+
+    if overflow > 0:
+        decisions.append(
+            _still_over_decision(
+                stage=stage,
+                zone=zone,
+                before=total,
+                after=sum(block.estimated_tokens for block in result if block is not None),
+            )
+        )
+    return [block for block in result if block is not None and block.content], decisions
+
+
+def _apply_priority_budget(
+    blocks: list[ContextBlock],
+    *,
+    budget: int,
+    zone: str,
+    stage: str,
     truncation_priority: list[str] | None = None,
     working_dir: str | Path | None = None,
     ports: ContextRuntimePorts | None = None,
 ) -> tuple[list[ContextBlock], list[BudgetDecision]]:
+    """结果区 / 动态区裁剪：按信息价值排序，逐块 persist 或丢弃。
+
+    这块不追求字节前缀：结果区内容是本轮新增的，``<context-block-ref>`` 落盘
+    引用是设计内的降级形态（信息零丢失优先于缓存命中）。
+    """
     total = sum(block.estimated_tokens for block in blocks)
     if total <= budget:
-        return list(blocks), [
-            BudgetDecision(
-                stage=stage,
-                action="keep",
-                reason="within_budget",
-                zone=zone,
-                before_tokens=total,
-                after_tokens=total,
-            )
-        ]
+        return list(blocks), _keep_all_decision(stage=stage, zone=zone, total=total)
 
     overflow = total - budget
     result: list[ContextBlock | None] = list(blocks)
     decisions: list[BudgetDecision] = []
     named_priority_index = {name: idx for idx, name in enumerate(truncation_priority or ())}
-    priority_rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 
     candidates = [
         (idx, block)
         for idx, block in enumerate(result)
         if block is not None and block.truncatable and not _is_required_state_anchor(block)
     ]
-    if use_block_priority:
-        candidates.sort(
-            key=lambda item: (
-                priority_rank.get(item[1].priority, 1),
-                0 if item[1].replaceable else 1,
-                1 if item[1].metadata.get("grounding_required") else 0,
-                named_priority_index.get(item[1].source, len(named_priority_index)),
-                item[0],
-            )
+    candidates.sort(
+        key=lambda item: (
+            _PRIORITY_IMPORTANCE.get(item[1].priority, _PRIORITY_IMPORTANCE_DEFAULT),
+            0 if item[1].replaceable else 1,
+            1 if item[1].metadata.get("grounding_required") else 0,
+            named_priority_index.get(item[1].source, len(named_priority_index)),
+            item[0],
         )
-    else:
-        # 静态段：截断顺序由段自带 evict_rank 决定（0 最易撤，3 最后撤）。
-        # 未登记 evict_rank 的段落兜底位次（= 最不易撤），与旧常量行为一致。
-        candidates.sort(
-            key=lambda item: (
-                item[1].metadata.get("evict_rank", _EVICT_RANK_FALLBACK),
-                item[0],
-            )
-        )
+    )
 
     for idx, _block in candidates:
         current = result[idx]
@@ -861,17 +907,14 @@ def _apply_budget_blocks(
                 after_tokens=0,
             )
         )
-        continue
 
     if overflow > 0:
         decisions.append(
-            BudgetDecision(
+            _still_over_decision(
                 stage=stage,
-                action="keep",
-                reason="still_over_budget_non_truncatable",
                 zone=zone,
-                before_tokens=total,
-                after_tokens=sum(block.estimated_tokens for block in result if block is not None),
+                before=total,
+                after=sum(block.estimated_tokens for block in result if block is not None),
             )
         )
     return [block for block in result if block is not None and block.content], decisions

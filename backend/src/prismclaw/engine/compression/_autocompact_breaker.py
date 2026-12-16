@@ -16,15 +16,21 @@ if TYPE_CHECKING:
 
 @dataclass
 class AutocompactBreaker:
-    """Autocompact 熔断：连续失败计数。
+    """Autocompact 熔断 + 溢出续跑许可。
 
-    连续失败达到阈值后，协调器不再在 ``prompt_too_long`` 循环中
-    浪费 API 调用，而是主动抛 :class:`CircuitBreakerError`。
+    两个计数器语义不同，**不得合并**（SDD §5.4.2）：
 
-    状态刻意保持简单——每 session 一个计数器，生命周期由 runner
-    持有，跨 turn 保留。"""
+    - ``consecutive_failures``：连续失败熔断计数。达到阈值后不再尝试压缩，
+      成功一次即归零。它管的是「压缩本身在反复失败」。
+    - ``overflow_retries``：溢出事件的一次性续跑许可，整会话上限
+      ``MAX_OVERFLOW_RETRY``。它管的是「这次溢出还允许再发一次请求吗」，
+      与压缩成功与否无关，因此 ``reset()`` 不清它。
+
+    状态刻意保持简单——每 session 一份，生命周期由 runner 持有，跨 turn 保留。
+    """
 
     consecutive_failures: int = 0
+    overflow_retries: int = 0
 
     def get_consecutive_failures(self) -> int:
         return int(self.consecutive_failures)
@@ -34,20 +40,33 @@ class AutocompactBreaker:
         return self.consecutive_failures
 
     def reset(self) -> None:
+        """压缩成功：清连续失败。续跑许可不清（它是会话级配额）。"""
         self.consecutive_failures = 0
 
     def is_open(self, threshold: int) -> bool:
         return self.consecutive_failures >= max(1, int(threshold))
 
+    def try_acquire_overflow_retry(self, limit: int) -> bool:
+        """占用一次溢出续跑许可；已用满返回 False（调用方必须停止续跑）。"""
+        if self.overflow_retries >= max(1, int(limit)):
+            return False
+        self.overflow_retries += 1
+        return True
+
     def to_dict(self) -> dict[str, int]:
-        return {"consecutive_failures": self.consecutive_failures}
+        return {
+            "consecutive_failures": self.consecutive_failures,
+            "overflow_retries": self.overflow_retries,
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> AutocompactBreaker:
         if not isinstance(data, dict):
             return cls()
+        # 旧持久化快照没有 overflow_retries：明确定义的空值 = 尚未占用续跑许可。
         return cls(
             consecutive_failures=int(data.get("consecutive_failures", 0) or 0),
+            overflow_retries=int(data.get("overflow_retries", 0) or 0),
         )
 
 
@@ -67,9 +86,14 @@ def _resolve_breaker(
         return breaker
     try:
         initial = int(compression_runtime.consecutive_failures or 0)
+        initial_overflow = int(compression_runtime.overflow_retries or 0)
     except Exception:
         initial = 0
-    breaker = AutocompactBreaker(consecutive_failures=initial)
+        initial_overflow = 0
+    breaker = AutocompactBreaker(
+        consecutive_failures=initial,
+        overflow_retries=initial_overflow,
+    )
     with contextlib.suppress(Exception):
         deps.autocompact_breaker = breaker  # type: ignore[attr-defined]
     return breaker
@@ -87,6 +111,7 @@ def _persist_breaker_state(
     """
     with contextlib.suppress(Exception):
         compression_runtime.consecutive_failures = breaker.get_consecutive_failures()
+        compression_runtime.overflow_retries = breaker.overflow_retries
 
 
 def _persist_summary_text(
@@ -109,8 +134,6 @@ _METRIC_AUTOCOMPACT_FAILURE = "autocompact.summary_failure"
 _METRIC_AUTOCOMPACT_GAUGE = "autocompact.consecutive_failures"
 _METRIC_AUTOCOMPACT_OPEN = "autocompact.circuit_breaker_open"
 
-# PTL 重试常量：首个调用失败后再尝试 3 次，compact API 总共最多调用 4 次。
-_MAX_PTL_RETRIES = 3
 _PROMPT_TOO_LONG_REASON = "prompt_too_long"
 
 

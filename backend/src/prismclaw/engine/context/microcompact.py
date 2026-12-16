@@ -5,6 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from prismclaw.engine.context.context_constants import (
+    PREVIOUS_TOOL_CALL_TAG,
+    TOOL_CALL_SUMMARY_MAX_CHARS,
+    TOOL_RESULT_KEEP_RECENT,
+    TOOL_RESULT_KEEP_RECENT_DEFAULT,
+)
 from prismclaw.engine.execution.staging.tool_result_persistence import (
     PERSISTED_OUTPUT_TAG,
     is_persisted_content,
@@ -30,21 +36,34 @@ class ToolResultLifecycle:
 _TOOL_LIFECYCLE: dict[str, ToolResultLifecycle] = {
     # Tier 1: ephemeral — consumed in the current reasoning step
     "fetch_mcp_resource": ToolResultLifecycle(
-        1, "使用 `fetch_mcp_resource` 工具重新获取该 MCP 资源。"
+        TOOL_RESULT_KEEP_RECENT["fetch_mcp_resource"],
+        "使用 `fetch_mcp_resource` 工具重新获取该 MCP 资源。",
     ),
-    "tool_search": ToolResultLifecycle(1, "使用 `tool_search` 工具重新检索。"),
-    "skill_search": ToolResultLifecycle(1, "使用 `skill_search` 工具重新检索。"),
-    "activate_skill": ToolResultLifecycle(1, "使用 `activate_skill` 工具重新激活该技能。"),
+    "tool_search": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["tool_search"], "使用 `tool_search` 工具重新检索。"
+    ),
+    "skill_search": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["skill_search"], "使用 `skill_search` 工具重新检索。"
+    ),
+    "activate_skill": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["activate_skill"], "使用 `activate_skill` 工具重新激活该技能。"
+    ),
     # Tier 2: short-term — may be referenced 1-3 turns later
-    "bash": ToolResultLifecycle(3, "使用 `bash` 工具重新执行该命令。"),
-    "ls": ToolResultLifecycle(4, "使用 `ls` 工具重新列出该目录。"),
-    "grep": ToolResultLifecycle(4, "使用 `grep` 工具重新执行搜索。"),
-    "glob": ToolResultLifecycle(4, "使用 `glob` 工具重新执行搜索。"),
+    "bash": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["bash"], "使用 `bash` 工具重新执行该命令。"
+    ),
+    "ls": ToolResultLifecycle(TOOL_RESULT_KEEP_RECENT["ls"], "使用 `ls` 工具重新列出该目录。"),
+    "grep": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["grep"], "使用 `grep` 工具重新执行搜索。"
+    ),
+    "glob": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["glob"], "使用 `glob` 工具重新执行搜索。"
+    ),
     # Tier 3: persistent — multi-turn reference (code, docs, reports)
-    "read": ToolResultLifecycle(8, "使用 `read` 工具重新读取该文件。"),
+    "read": ToolResultLifecycle(
+        TOOL_RESULT_KEEP_RECENT["read"], "使用 `read` 工具重新读取该文件。"
+    ),
 }
-_DEFAULT_KEEP_RECENT = 3  # fallback for unrecognised compactable tools
-_DEFAULT_KEEP_RECENT_TIERS = {name: spec.keep_recent for name, spec in _TOOL_LIFECYCLE.items()}
 
 
 def is_compactable_tool(tool_name: str) -> bool:
@@ -60,25 +79,18 @@ _CLEARED_TAG_PREFIX = "[已清除的旧工具结果："
 # (file reads) may be referenced across many turns.
 
 
-def _load_keep_recent_tiers() -> dict[str, int]:
-    """惰性读取配置分档表；加载失败回退内置分档。"""
-    try:
-        from prismclaw.infra.settings import load_settings
-
-        tiers = load_settings().agent.context.compaction.microcompact_keep_recent
-        if isinstance(tiers, dict) and tiers:
-            return tiers
-    except Exception:
-        pass
-    return _DEFAULT_KEEP_RECENT_TIERS
-
-
 def keep_recent_for(tool_name: str) -> int:
-    """Retention window; web-retrieval MCP tools are tier-1 ephemeral."""
+    """Retention window; web-retrieval MCP tools are tier-1 ephemeral.
+
+    分档只有一处来源：``_TOOL_LIFECYCLE``（其数值取自 ``TOOL_RESULT_KEEP_RECENT``）。
+    原先这里还有一条 ``compaction.microcompact_keep_recent`` 覆写通道，默认值是
+    空 dict、所有部署都没填过——空 dict 意味着「恒走内置分档」，那条通道只会
+    在有人填了错键名时静默失效。
+    """
     if is_network_read_tool(tool_name):
         return 1
-    tiers = _load_keep_recent_tiers()
-    return tiers.get(tool_name, _DEFAULT_KEEP_RECENT)
+    spec = _TOOL_LIFECYCLE.get(tool_name)
+    return spec.keep_recent if spec is not None else TOOL_RESULT_KEEP_RECENT_DEFAULT
 
 
 def is_tier1_ephemeral(tool_name: str) -> bool:
@@ -100,40 +112,34 @@ def _build_cleared_reference(
     call_id: str,
     original_content: object,
 ) -> str:
-    """Build a recovery-enabled cleared marker with content preview.
+    """Build a ``<previous_tool_call>`` placeholder for a cleared result.
 
-    Instead of a dead "[content cleared]" marker, we include:
-    - The original tool name
-    - The call ID (for traceability)
-    - The original content size
-    - A content preview (first ~500 chars) so the LLM can decide
-      whether re-fetching is worthwhile
-    - Recovery guidance based on tool type
+    旧工具结果不是「删掉」，而是换成占位符：保留 ``tool_name``、call id、
+    原大小与 200 字以内的内容摘要，再给出恢复指引。模型读到的是一句话的
+    历史线索而不是一片空白，才不会误以为当初没调用过（SDD §5.7 / 验收 25）。
     """
-    original_size = 0
-    if isinstance(original_content, str):
-        original_size = len(original_content)
-    elif isinstance(original_content, list):
-        for block in original_content:
-            if isinstance(block, dict) and block.get("type") == "text":
-                original_size += len(block.get("text", ""))
-            elif hasattr(block, "text"):
-                original_size += len(getattr(block, "text", "") or "")
-
-    # Extract a short preview of the original content
-    preview_text = _extract_text(original_content)
-    preview = preview_text[:500].strip() if preview_text else ""
+    original_size = _content_size(original_content)
+    summary = _tool_call_summary(original_content)
 
     spec = _TOOL_LIFECYCLE.get(tool_name)
     tip = spec.restore_hint if spec else f"如需使用，请重新调用 `{tool_name}` 工具。"
 
     parts = [
+        f"<{PREVIOUS_TOOL_CALL_TAG}>",
         f"{_CLEARED_TAG_PREFIX} tool={tool_name} call_id={call_id} 原大小={original_size} 字符]。",
+        f"tool_name: {tool_name}",
     ]
-    if preview:
-        parts.append(f"预览：{preview}")
+    if summary:
+        parts.append(f"summary: {summary}")
     parts.append(tip)
+    parts.append(f"</{PREVIOUS_TOOL_CALL_TAG}>")
     return "\n".join(parts)
+
+
+def _tool_call_summary(content: object) -> str:
+    """旧工具调用的内容摘要：空白折叠后截到 ``TOOL_CALL_SUMMARY_MAX_CHARS``。"""
+    collapsed = " ".join(_extract_text(content).split())
+    return collapsed[:TOOL_CALL_SUMMARY_MAX_CHARS]
 
 
 def _content_size(content: object) -> int:
@@ -206,16 +212,21 @@ def _archive_and_reference(
         persist_path = results_dir / filename
         persist_path.write_text(text, encoding="utf-8")
 
-        preview = text[:500]
+        preview = _tool_call_summary(text)
         desc = _describe_content(tool_name, text, tool_args)
 
+        # 第一行必须是 PERSISTED_OUTPUT_TAG：is_persisted_content 以它为幂等判据，
+        # 换行顺序不能动。占位符块跟在后面，保留 tool_name 与 200 字摘要。
         return (
             f"{PERSISTED_OUTPUT_TAG}\n"
             f"tool: {tool_name}  call_id: {call_id}\n"
-            f"args: {tool_args[:200]}\n"
+            f"args: {tool_args[:TOOL_CALL_SUMMARY_MAX_CHARS]}\n"
             f"size: {len(text)} chars\n"
             f"{desc}\n"
-            f"preview: {preview}\n"
+            f"<{PREVIOUS_TOOL_CALL_TAG}>\n"
+            f"tool_name: {tool_name}\n"
+            f"summary: {preview}\n"
+            f"</{PREVIOUS_TOOL_CALL_TAG}>\n"
             f"[完整输出已归档至：tool_results/{filename}] "
             f"使用 `read` 工具查看完整内容。\n"
         )
@@ -411,19 +422,6 @@ def _build_cleared_content(content: object, tool_name: str, call_id: str) -> obj
     return cleared_text
 
 
-def resolve_microcompact_mode() -> str:
-    """读取 microcompact 触发模式；缺省 batch（v4 §5.4）。"""
-    try:
-        from prismclaw.infra.settings import load_settings
-
-        mode = load_settings().agent.context.compaction.microcompact_mode
-        if mode in ("incremental", "batch"):
-            return mode
-    except Exception:
-        pass
-    return "batch"
-
-
 def tool_result_chars(messages: list[Any]) -> int:
     """统计消息列表中工具结果（role == "tool"）占用的字符数。"""
     total = 0
@@ -431,25 +429,6 @@ def tool_result_chars(messages: list[Any]) -> int:
         if isinstance(message, dict) and message.get("role") == "tool":
             total += _content_size(message.get("content"))
     return total
-
-
-def batch_cleanup_threshold(
-    *,
-    budget: object,
-    tool_results: object,
-    window: int | None = None,
-    model_max_output: int | None = None,
-    tools_wire: int = 0,
-) -> int:
-    """batch 触发阈值：absolute 取 aggregate_char_budget，回退 dynamic_zone_tokens×4。
-
-    计数器按「字符」累计（tool_result_chars 用 len 计），故返回字符口径：
-    dynamic_zone_tokens 是 token 值，按 4 字符/token 换算。
-    """
-    agg = getattr(tool_results, "aggregate_char_budget", None)
-    if agg is None:
-        agg = max(0, int(getattr(budget, "dynamic_zone_tokens", 0) or 0)) * 4
-    return int(agg)
 
 
 def batch_microcompact_tick(

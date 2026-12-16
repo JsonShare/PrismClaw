@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from prismclaw.engine.compression.budget_orchestrator import BudgetOrchestrator
-from prismclaw.schema.config.config import AgentRunConfig, ContextBudgetConfig, VisionConfig
+from prismclaw.schema.config.config import AgentRunConfig, VisionConfig
 
 
 def test_absolute_zero_drift():
@@ -91,8 +91,7 @@ def test_estimate_tokens_images():
 
 
 def test_config_defaults():
-    cfg = ContextBudgetConfig()
-    assert cfg.window_tokens == 131_072
+    # v5.2：预算面零配置，所有值来自模型 capabilities 与常量表
     run = AgentRunConfig()
     assert run.tool_mutation_policy == "append_only"
     assert VisionConfig().tokens_per_image == 1024

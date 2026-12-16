@@ -12,22 +12,21 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from prismclaw.engine.compression._compact_prompt import (
-    _resolve_no_tools_preamble_enabled,
     _resolve_prompt_template,
     _strip_md_frontmatter,
+    inject_no_tools_preamble,
+    resolve_compact_prompt,
 )
 from prismclaw.engine.compression.hardening import (
     _section_is_substantive,
     carry_forward_missing_sections,
     extract_sections,
 )
-from prismclaw.engine.compression.summary_engine import SummaryEngine
-from prismclaw.schema.config.config import CompactionConfig
+from prismclaw.engine.compression.summary_engine import SummaryEngine, SummaryResponse
 
 # backend/ —— conftest 已把 backend/src 插入 sys.path
 _BACKEND = Path(__file__).resolve().parents[3]
@@ -88,19 +87,32 @@ def test_missing_template_fails_loud():
         )
 
 
-def test_preamble_reads_schema_field():
-    """preamble 开关只读 config.history.preamble_no_tools，缺省安全值为 True。"""
-    stub_off = SimpleNamespace(history=SimpleNamespace(preamble_no_tools=False))
-    assert _resolve_no_tools_preamble_enabled(stub_off) is False
+def test_preamble_is_unconditional_invariant():
+    """摘要器永不调工具：没有开关可关（原 ``history.preamble_no_tools`` 已删）。
 
-    real = CompactionConfig()
-    real.history.preamble_no_tools = False
-    assert _resolve_no_tools_preamble_enabled(real) is False
+    三种输入（空列表 / 首条是 user / 首条不是 user）都必须带上前置指令，
+    并且都返回新列表而不改动入参。
+    """
+    src = [{"role": "assistant", "content": "a"}, {"role": "user", "content": "u"}]
+    out = inject_no_tools_preamble(src)
+    assert src[1]["content"] == "u"  # 入参未被改写
+    assert out[1]["content"].startswith("关键：只输出文本，不要调用任何工具。")
+    assert out[1]["content"].endswith("u")
 
-    stub_on = SimpleNamespace(history=SimpleNamespace(preamble_no_tools=True))
-    assert _resolve_no_tools_preamble_enabled(stub_on) is True
-    assert _resolve_no_tools_preamble_enabled(None) is True
-    assert _resolve_no_tools_preamble_enabled(SimpleNamespace()) is True
+    assert inject_no_tools_preamble([]) == []
+
+    # 首条无 user 时在头部合成一条前置指令，不丢原消息
+    headless = inject_no_tools_preamble([{"role": "assistant", "content": "a"}])
+    assert headless[0]["role"] == "user"
+    assert headless[0]["content"].startswith("关键：只输出文本，不要调用任何工具。")
+    assert headless[1]["content"] == "a"
+
+
+def test_resolve_compact_prompt_reads_bundled_file():
+    """模板正文只有随包文件这一个来源，不再接受任何覆写参数。"""
+    body = resolve_compact_prompt()
+    assert "<summary>" in body
+    assert "SDD context-governance W8" in body
 
 
 def test_payload_shape_unchanged_by_cleanup():
@@ -112,19 +124,23 @@ def test_payload_shape_unchanged_by_cleanup():
 
     captured: list[list[dict]] = []
 
-    async def spy(payload, *, model=None):
+    async def spy(payload, *, model=None, max_tokens=None, cache_retention="none"):
         captured.append(payload)
-        return "OK"
+        return SummaryResponse(text="OK", stop_reason="stop", tool_calls=())
 
-    engine = SummaryEngine(
-        summarize=spy,
-        compaction_timeout_s=30.0,
-        chunk_token_budget=100000,
-        compaction_config=CompactionConfig(),
+    engine = SummaryEngine(summarize=spy, compaction_timeout_s=30.0)
+    assert (
+        asyncio.run(
+            engine.summarize_messages(
+                fixed_messages,
+                abort_event=None,
+                model="m",
+                will_retry=False,
+                chunk_token_budget=100_000,
+            )
+        )
+        == "OK"
     )
-    assert asyncio.run(
-        engine.summarize_messages(fixed_messages, abort_event=None, model="m")
-    ) == "OK"
     assert len(captured) == 1
     payload = captured[0]
     assert [m["role"] for m in payload] == ["system", "user"]
@@ -136,38 +152,43 @@ def test_single_typeerror_not_swallowed():
     """summarizer 内部 TypeError 原样上抛；正常路径只调用一次且透传 model。"""
     calls: list[object] = []
 
-    async def boom(payload, *, model=None):
+    async def boom(payload, *, model=None, max_tokens=None, cache_retention="none"):
         calls.append((payload, model))
         raise TypeError("provider internal bug")
 
-    engine = SummaryEngine(
-        summarize=boom,
-        compaction_timeout_s=30.0,
-        chunk_token_budget=100000,
-        compaction_config=CompactionConfig(),
-    )
+    engine = SummaryEngine(summarize=boom, compaction_timeout_s=30.0)
     with pytest.raises(TypeError, match="provider internal bug"):
-        asyncio.run(engine.summarize_messages(
-            [{"role": "user", "content": "x"}], abort_event=None, model="m"
-        ))
+        asyncio.run(
+            engine.summarize_messages(
+                [{"role": "user", "content": "x"}],
+                abort_event=None,
+                model="m",
+                will_retry=False,
+                chunk_token_budget=100_000,
+            )
+        )
     assert len(calls) == 1  # 无无参重试
     assert calls[0][1] == "m"
 
     ok_calls: list[object] = []
 
-    async def ok(payload, *, model=None):
+    async def ok(payload, *, model=None, max_tokens=None, cache_retention="none"):
         ok_calls.append((payload, model))
-        return "OK"
+        return SummaryResponse(text="OK", stop_reason="stop", tool_calls=())
 
-    engine_ok = SummaryEngine(
-        summarize=ok,
-        compaction_timeout_s=30.0,
-        chunk_token_budget=100000,
-        compaction_config=CompactionConfig(),
+    engine_ok = SummaryEngine(summarize=ok, compaction_timeout_s=30.0)
+    assert (
+        asyncio.run(
+            engine_ok.summarize_messages(
+                [{"role": "user", "content": "x"}],
+                abort_event=None,
+                model="m2",
+                will_retry=False,
+                chunk_token_budget=100_000,
+            )
+        )
+        == "OK"
     )
-    assert asyncio.run(engine_ok.summarize_messages(
-        [{"role": "user", "content": "x"}], abort_event=None, model="m2"
-    )) == "OK"
     assert len(ok_calls) == 1
     assert ok_calls[0][1] == "m2"
 

@@ -542,11 +542,11 @@ class MemoryRetriever:
         l2l3_results, archive_results = await select_relevant_memories(
             llm_client=self._llm_client if llm_selector_enabled else None,
             retrieval_query=retrieval_query,
-            task_profile=task_profile,
             memory_candidates=l2l3_results,
             archive_candidates=archive_results,
             max_memory=max(1, sum(query_plan.per_layer_limits.values())),
             max_archives=max(0, query_plan.archive_limit),
+            task_profile=task_profile,
             selector_metrics=selector_metrics,
             ranking_settings=cfg,
         )
