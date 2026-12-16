@@ -269,3 +269,9 @@ Ruff 版本，升级工具作为独立变更处理。
 `find .prismclaw -type d -name tests` 得到的目录，不传整个 `.prismclaw`：后者会把
 `skills/pdf/scripts/check_bounding_boxes_test.py` 一起收进来（它匹配 `*_test.py`，
 但其实是技能包里的手工校验脚本），一收集就报错。
+
+同一 job 还跑技能包自带的包级校验（`Validate expert packages`）：四个
+`validate_package.py` / `check_package.py` 里，只有
+`personal-dispute-consultation-team` 那个被 `tests/engine/experts/test_package_baseline.py`
+用子进程执行过，其余三个此前无人调用。它们只读 package 目录、发现错误即 `exit 1`，
+所以任一脚本失败这一步就红。

@@ -56,6 +56,19 @@ jobs:
           dirs=$(find .prismclaw -type d -name tests)
           [ -n "$dirs" ] || { echo "no skill asset tests"; exit 0; }
           python -m pytest $dirs -q
+      # 技能包自带的包级校验。四个 validate_package.py / check_package.py 里，只有
+      # personal-dispute-consultation-team 那个被 backend 用例真正执行过
+      # （tests/engine/experts/test_package_baseline.py 起子进程跑），其余三个此前
+      # 没有任何人跑。它们都只读 package 目录、发现错误就 exit 1，所以任一脚本
+      # 失败这一步就红。
+      - name: Validate expert packages
+        run: |
+          scripts=$(find .prismclaw/experts -maxdepth 3 -name 'validate_package.py')
+          [ -n "$scripts" ] || { echo "no package validators"; exit 0; }
+          for f in $scripts; do
+            echo "== $f"
+            python "$f" --json
+          done
 
   backend-experts:
     runs-on: ubuntu-latest
