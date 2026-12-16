@@ -270,8 +270,11 @@ Ruff 版本，升级工具作为独立变更处理。
 `skills/pdf/scripts/check_bounding_boxes_test.py` 一起收进来（它匹配 `*_test.py`，
 但其实是技能包里的手工校验脚本），一收集就报错。
 
-同一 job 还跑技能包自带的包级校验（`Validate expert packages`）：四个
-`validate_package.py` / `check_package.py` 里，只有
-`personal-dispute-consultation-team` 那个被 `tests/engine/experts/test_package_baseline.py`
-用子进程执行过，其余三个此前无人调用。它们只读 package 目录、发现错误即 `exit 1`，
-所以任一脚本失败这一步就红。
+同一 job 还跑技能包自带的包级校验（`Validate expert packages`）：扫
+`scripts/validate_package.py` 与 `scripts/check_package.py` 两类文件名
+（`personal-dispute-consultation-team` 用的是后者，只按前者找会正好漏掉它），
+四个包各一个，都只读 package 目录、发现错误即 `exit 1`，所以任一脚本失败这一步就红。
+`tests/engine/experts/test_package_baseline.py` 只对 `personal-dispute-consultation-team`
+那个起了子进程，其余三个此前无人调用。`validate_handoff.py` / `validate_report.py` /
+`validate_source_ledger.py` 要喂具体产物路径，不属于包级门禁；其中 handoff 那两个
+已被各包自己的 `tests/test_package_contract.py` 直接 import 覆盖。

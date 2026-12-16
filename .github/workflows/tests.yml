@@ -56,18 +56,22 @@ jobs:
           dirs=$(find .prismclaw -type d -name tests)
           [ -n "$dirs" ] || { echo "no skill asset tests"; exit 0; }
           python -m pytest $dirs -q
-      # 技能包自带的包级校验。四个 validate_package.py / check_package.py 里，只有
-      # personal-dispute-consultation-team 那个被 backend 用例真正执行过
-      # （tests/engine/experts/test_package_baseline.py 起子进程跑），其余三个此前
-      # 没有任何人跑。它们都只读 package 目录、发现错误就 exit 1，所以任一脚本
-      # 失败这一步就红。
+      # 技能包自带的包级校验。三个叫 validate_package.py，personal-dispute-consultation-team
+      # 那个叫 check_package.py——两个名字都得扫，只按 validate_package.py 找会正好漏掉它。
+      # 只收「不给参数就能跑」的包级校验：validate_handoff.py / validate_report.py /
+      # validate_source_ledger.py 要喂具体产物路径，其中 handoff 那两个已被各包的
+      # tests/test_package_contract.py 直接 import 覆盖。
+      # set -euo pipefail 显式写出来：GitHub 的默认 shell 本来就是 bash -e，但门禁不该
+      # 依赖一个隐式默认值（换个 shell:/包一层 if 就静默失效），而且 -e 不含 pipefail。
       - name: Validate expert packages
         run: |
-          scripts=$(find .prismclaw/experts -maxdepth 3 -name 'validate_package.py')
+          set -euo pipefail
+          scripts=$(find .prismclaw/experts -maxdepth 3 \
+            \( -name 'validate_package.py' -o -name 'check_package.py' \) | sort)
           [ -n "$scripts" ] || { echo "no package validators"; exit 0; }
           for f in $scripts; do
             echo "== $f"
-            python "$f" --json
+            python "$f" --json || { echo "FAILED: $f"; exit 1; }
           done
 
   backend-experts:
