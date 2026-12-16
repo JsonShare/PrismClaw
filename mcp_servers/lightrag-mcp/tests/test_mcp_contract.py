@@ -77,7 +77,7 @@ async def _initialize(client, auth: dict) -> dict:
 
 async def test_tools_list_exposes_only_whitelist(_token):
     """核心契约：tools/list 恰好 10 个查询工具，写工具不可见。"""
-    auth = {"X-MCP-Token": "secret"}
+    auth = {"Authorization": "secret"}
     async with _live_app() as app:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -96,7 +96,7 @@ async def test_tools_list_exposes_only_whitelist(_token):
 
 async def test_direct_call_write_tool_returns_not_found(_token):
     """即使绕过 tools/list 直接 call 写工具，也必须 not found（fail-closed）。"""
-    auth = {"X-MCP-Token": "secret"}
+    auth = {"Authorization": "secret"}
     async with _live_app() as app:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

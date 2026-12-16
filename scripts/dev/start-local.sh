@@ -129,7 +129,7 @@ web_search_pid="$(cd "$WEB_SEARCH_MCP_DIR" && \
 echo "$web_search_pid" >"$RUN_DIR/web-search-mcp.pid"
 
 # LightRAG MCP：同样走 streamable-http。后端把 {env:LIGHTRAG_MCP_TOKEN} 展开进
-# X-MCP-Token，MCP 进程读 LIGHTRAG_TOKEN，两者必须同值（common.sh 已 export）。
+# Authorization 头，MCP 进程读 LIGHTRAG_TOKEN，两者必须同值（common.sh 已 export）。
 # 上游 LightRAG 是用户自部署的宿主机实例，不在本脚本内启动；本地固定 127.0.0.1:9621。
 echo "📚 启动 LightRAG MCP (:${LIGHTRAG_MCP_PORT})..."
 lightrag_pid="$(cd "$LIGHTRAG_MCP_DIR" && \

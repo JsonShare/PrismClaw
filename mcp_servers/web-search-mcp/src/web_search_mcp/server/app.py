@@ -173,7 +173,7 @@ def build_http_app():
     # 服务名（web-search-mcp:9002）被访问，Host 不在 127.0.0.1 白名单内 →
     # 所有 POST /mcp 返回 421 Misdirected Request，MCP 连接直接 failed。
     # 该保护针对的是浏览器侧的 DNS rebinding，本服务不面向浏览器（仅内网
-    # 服务名 + X-MCP-Token 鉴权），故显式关闭。
+    # 服务名 + Authorization 鉴权），故显式关闭。
     app = mcp.streamable_http_app(
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False)
     )
