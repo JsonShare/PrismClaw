@@ -352,12 +352,15 @@ def test_cached_prefix_survives_budget_growth() -> None:
     )
 
 
-# workspace 段大目录
+# workspace 段不预扫描目录 —— 设计守卫
 #
-# 规格：10000 文件目录 3000ms 内产出 ≤20000 字符的 project_layout 且带 exhausted。
-# 现状探针：仓库里不存在 project_layout / exhausted（src 全域 grep 零命中），
-# workspace 段是纯静态契约文本，完全不读目录。下一条用例钉住这个事实，
-# 实现落地时它会失败，提醒把这里换成真正的 3000ms / 20000 字符集成测试。
+# 原规格（验收 18）：10000 文件目录 3000ms 内产出 ≤20000 字符的 project_layout 且带 exhausted。
+# 该验收项已划出范围（SDD §11.5.14）：20000 字符 ≈ 5882 tok，在 w≤32768 三档占静态壳
+# 预算的 359% / 180% / 90%，而静态壳裁剪是尾部整段丢 —— 大目录下这段会被整段丢弃，
+# 扫描成本白付且模型看不到。布局改由 glob / file.read / grep 按需发现。
+#
+# 因此这条不是 TODO 探针，而是**反向守卫**：将来若有人实现预扫描，它会先红，
+# 提醒重新过一遍预算器与前缀缓存（验收 13/14）再动。
 
 
 def test_workspace_section_does_not_scan_directory_yet(tmp_path: Path) -> None:

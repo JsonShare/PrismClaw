@@ -656,7 +656,7 @@ P4 压缩生命周期完整化（状态机/门禁/溢出三形态/清单继承�
 | # | 验收项 | 主要测试 |
 |---|---|---|
 | 17 | 工具结果超 `ResolvedBudget.result_skeleton_bytes`（= 窗口 × 2 UTF-8 字节/token，`w=131072` 时 262144）剥成骨架，`_meta.compacted=true`、`structuredContentKeys` 保留、`h` 不变 | `test_microcompact_batch.py` |
-| 18 | `workspace` 段：10000 文件目录 3000ms 内产出 ≤20000 字符 `project_layout` 且带 `exhausted`。**⚠️ 第五轮实测：全未实现（`grep project_layout backend/src` 零命中，`workspace_section` 是纯静态契约文本，不读目录）。建议按验收 5 同样划出范围（R9）** | 集成测试（缺） |
+| ~~18~~ | ~~`workspace` 段：10000 文件目录 3000ms 内产出 ≤20000 字符 `project_layout` 且带 `exhausted`~~ → **已划出范围（用户 2026-12-16 决定）**：改为设计裁定「布局按需发现，不预扫描」。实测 20000 字符 ≈ 5882 tok，占 w=32768 静态壳预算的 90%、w=16384 的 180%；而静态壳是**尾部整段丢**，`workspace` 排第 4 位——大目录下产出会被整段丢弃。能力已由 `glob` / `file.read` / `grep` 覆盖。论证见 §11.5.14 | `test_workspace_section_does_not_scan_directory_yet`（反向守卫） |
 | 19 | `cache_control_format=null` 不发 `cache_control`；`anthropic` 断点 ≤4 | 单测 |
 | 20 | 截断可见（INV8）：任何 `truncated`/`exhausted`/`compacted` 段都能在日志与渲染层查到。**⚠️ 第五轮实测：日志侧通过（剔段有 WARNING、persist 段带 `metadata{persisted:True}`）；渲染层侧未实现——被 drop 的段与"本来没有这段"不可区分，`SystemPromptSectionRecord` 无该字段（R8）** | `test_acceptance_gaps.py`（部分 `xfail(strict)`） |
 
@@ -1287,7 +1287,7 @@ effective_window`）与 `..._is_monotonic_in_window`（断言无重复值 = 无�
 |---|---|---|
 | R7 | 验收 13/14 剔段挖洞破坏字节前缀 | **v7 已修**：剔段改为尾部连续整段丢，`evict_rank` 元数据删除、静态池不再 persist；实测 w=32768 起壳地板 2638 tok 可容纳 |
 | R8 | 验收 20 被 drop 的段在渲染层不可区分 | **仍在** |
-| R9 | 验收 18 `project_layout` 未实现 | **仍在**，建议划出范围 |
+| R9 | 验收 18 目录不预扫描：`project_layout` / 3000ms / 20000 字符 / `exhausted` 全未实现 | **v8 已划出范围**（用户 2026-12-16 决定）：改为设计裁定「布局按需发现」，不是"待实现"。实测 20000 字符在三档小窗口下占静态壳 90%–359%，且静态壳尾部整段丢会把它整段扔掉；能力已由 `glob`/`file.read`/`grep` 覆盖。论证与实测数据见 §11.5.14 |
 | R10 | 小模型绝对下界 `RESULT_MIN_CHARS=2000` / `RESULT_MIN_BLOCK_CHARS=1200` | **v7 已修**：两个绝对下界删除，字符预算只留系数（`dynamic × 4` / `token_budget × 4 × 0.6`）。实测 w=2048 旧值 2000 字符 = `d×16.4` = effective_window 的 130%；`SEGMENT_CAPS.result_per_result_chars=8000` **经实测不是缺陷**（单条结果始终被聚合预算与骨架两闸夹住：w=2048/8192/32768 下 100k 字符结果压到 124 字符，w=131072 压到 8196 字符 ≤ d×4），故保留为产品可读上限 |
 | R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（存量 126 处，须先单独清一轮），见 §11.5.13 二 |
 | R12 | `foundation/telemetry.CacheBreakDetector` 在删掉 `DefaultPromptCacheRuntimeContract` 后零运行时消费者（仅剩定义 + `telemetry/__init__` 导出） | 新增；对外导出符号，删前需确认无插件依赖 |
@@ -1355,6 +1355,54 @@ A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数�
 - `ruff check src --select E,F,I,UP,B`：`All checks passed`（存量 20 → 0）。
 - 全量 `pytest tests`：**`2979 passed, 4 skipped, 1 xfailed`（664.87s，零失败）**，
   与清理前逐项一致，新增 3 条即 2976 → 2979。
+
+### 11.5.14 第九轮：验收 18 划出范围（2026-12-16，用户决定）
+
+**裁定**：`workspace` 段**不预扫描目录**，布局按需发现。这是设计结论，不是"待实现项"。
+
+**复核实测（本轮重跑，不引用第五轮结论）**
+
+| 检查 | 结果 |
+|---|---|
+| `grep -rn "project_layout" backend/src` | **0 命中**（唯一出现处是守护测试的注释与断言） |
+| `grep -rn "exhausted" backend/src` | 只有 `SoftBudgetExhaustedError` / `maybe_raise_soft_budget_exhausted`（软预算终止）；**不存在**段级 `exhausted` 字段 |
+| `SystemPromptSectionRecord` 字段 | `name`/`block_id`/`zone`/`stability`/`priority`/`cacheable`/`truncatable`/`replaceable`/`estimated_tokens`/`content_digest`/`metadata`——无 `truncated`/`exhausted`（与 R8 同源） |
+| `workspace_section(inputs)` | 纯 `PromptInputs` 的静态函数，不读文件系统 |
+| 段位置 | static 区、`truncatable=True`、可剔尾部第 4 位（撤除序 bootstrap → catalogs → reference_sources → **workspace** → tools） |
+| 裁剪语义 | `_apply_static_shell_budget`：只从尾往前**整段丢**，遇第一个不可剔段即停，不做段内截断 |
+
+**为什么不做（按可验证性排序）**
+
+1. **预算装不下**。20000 字符 ÷ `OTHER_CHARS_PER_TOKEN`(3.4) ≈ **5882 tok**；`resolve()` 实测
+   `s_budget`：w=8192 → 1638、16384 → 3276、32768 → 6553、65536 → 16384、131072 → 32768。
+   即 20000 字符在 ≤32768 三档分别占静态壳 **359% / 180% / 90%**，而静态壳还要装
+   role / principles / data_safety / tools，不可能容下。
+2. **它会被整段丢弃**。静态壳是尾部整段丢，`workspace` 排在 `tools` 之前：预算不足时先丢
+   bootstrap / catalogs / reference_sources，再丢 workspace 本身。**扫 10000 个文件付掉 3000ms，
+   产出却被整段扔掉**，模型看到的字节与"本来没有这段"完全一样（这正是 R8 记录的可观测性缺口）。
+3. **能力已覆盖且更准**。`engine/toolkit/file/glob.py` + `file.read` + `grep` 就是按需发现，看到的是
+   **当下**目录而不是某次快照；预扫描还会让冻结前缀随目录内容变化——每写一个文件就改缓存前缀，
+   直接打掉验收 14 刚修好的前缀复用。
+
+**考虑过但否决的替代方案**：做「限深一层的窄清单」（≤400 字符、只列顶层目录名 + 条目数）。
+否决理由：它要自带 cap 常量、失效时机与孤儿段处理，等于在静态壳里塞一个会变的长生命周期段；
+而它想解决的问题（模型不知道从哪儿找起）`glob` 一条命令就能解决。
+
+**附带发现：这条验收项是竞品语义的直译，两处口径与本仓不兼容**（依据
+`context-window-competitor-survey.md` §2.1 的源码摘录，常量 `jl=2e4` / `Fl=1e4` / `Il=3e3`
+就是 20000 字符 / 10000 文件 / 3000ms 的出处）：
+
+| 维度 | 竞品 | 本仓 |
+|---|---|---|
+| 预算单位 | **字符**，整套代码无 tokenizer | **token**（几何 `s+d+r+h+tools==w` 全按 token） |
+| 预算归属 | **段内局部**：`project_layout` 那 20000 字符独立成账，不影响别的段 | **共享静态壳** `s_budget`，段间争用同一个池 |
+| 超限降级 | 三级：整块放 → 逐行压 → 打 `[Result too long, omitted]` + `exhausted` | 只能**整段丢**（段内截断会让壳不再是上次全壳的字节前缀，验收 13/14 直接破） |
+
+也就是说：照字面实现这条，等于在 token 几何之外再引入一套字符制、段内独立、允许段内截断的
+预算模型——那不是在补一个功能，是在系统里开第二个预算体系。
+
+**落地**：保留 `test_workspace_section_does_not_scan_directory_yet`，注释改为记录该裁定——
+它现在是**设计守卫**而非 TODO 探针，将来谁去实现预扫描，这条会先红。
 
 ---
 
