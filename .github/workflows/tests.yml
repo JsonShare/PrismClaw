@@ -20,13 +20,12 @@ jobs:
       - name: Install backend and test deps
         run: pip install -e ".[test]"
       # 专家包回归闸门：基线 identity、提示词契约（禁用工具字面量）、
-      # v2 分类词表（14 类）、引用完整性。专家包分类/契约改动全部由此兜底。
+      # v2 分类词表（14 类）、引用完整性。专家包契约改动全部由此兜底。
       - name: Run expert package tests
         run: python -m pytest tests/engine/experts -q
 
-  # 上下文预算与压缩生命周期闸门。此前 CI 从未运行过这块测试：预算几何
-  # （zone_budget 两段式）、压缩状态机、摘要门禁、溢出三形态、配置契约全部
-  # 只有本地验证，回归没有任何拦截。
+  # 上下文预算与压缩生命周期闸门：预算几何、压缩状态机、摘要门禁、溢出三形态、
+  # 配置契约。此前只有本地验证，回归没有任何拦截。
   backend-context-budget:
     runs-on: ubuntu-latest
     defaults:
@@ -40,15 +39,14 @@ jobs:
           cache: pip
       - name: Install backend and test deps
         run: pip install -e ".[test]"
-      # 幽灵配置门禁（INV12/D35）：预算面已零旋钮，ContextBudgetConfig 连同
-      # window_tokens 等推导键整体删除。这些键一旦被重新引用，说明有代码在
-      # 回读已不存在的配置——静默拿默认值，几何与钳制会脱钩且不报错。
+      # 幽灵配置门禁（INV12/D35）：预算面已零旋钮，这些键一旦被重新引用，
+      # 说明有代码在回读不存在的配置——静默拿默认值，几何与钳制会脱钩。
       - name: Ghost config gate
         run: |
           ! grep -rnE 'context\.budget\.|budget\.(window_tokens|system_zone_tokens|dynamic_zone_tokens|output_reserve_tokens|subcaps)' \
               src/prismclaw --include='*.py'
-      # test_batch7_closure.py 依赖 pypdfium2（文档工具链），与上下文域无关，
-      # 在未装该可选依赖的环境里无法收集，故排除。
+      # test_batch7_closure.py 依赖 pypdfium2（文档工具链），与本域无关，未装该
+      # 可选依赖时无法收集，故排除。
       - name: Run context budget and compaction tests
         run: >
           python -m pytest
@@ -60,11 +58,8 @@ jobs:
           -q
           --ignore=tests/engine/compression/test_batch7_closure.py
 
-  # 类型闸门：mypy strict 全量必须干净（存量已于 refactor aaf3635 从 115 清到 0，
-  # 因此不再有 baseline 豁免）。两次已发生的实测事故都只有它能提前发现：
-  #   · DefaultContextEngine(compaction_config=...) → 后端启动即崩
-  #   · SummaryEngine(chunk_token_budget=...) → 构造抛 TypeError 被
-  #     except Exception 吞成 warning，LLM 归档摘要 100% 静默失效
+  # 类型闸门：mypy strict 全量零容忍，无 baseline 豁免。它拦下过的真实事故
+  # （构造参数不匹配导致后端启动即崩、摘要静默失效）见 docs/backend-static-gates.md；
   # mypy 版本在 pyproject 的 dev extra 里精确 pin：小版本会改推断规则。
   backend-types:
     runs-on: ubuntu-latest
