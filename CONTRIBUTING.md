@@ -52,10 +52,10 @@ python -m ruff check src tests --select E,F,I,UP,B
 python -m ruff format --check src tests
 ```
 
-`backend-types` 与 `backend-lint` 两个 job 就跑这三条。规则范围、未启用规则的边界和
-版本 pin 见 [docs/architecture/backend-static-gates.md](docs/architecture/backend-static-gates.md)。
-Ruff 与 mypy 必须用 `dev` extra 里 pin 的版本（`pip install -e ".[dev]"`）——
-版本漂移会让闸门在没有任何代码改动的情况下变红。
+`backend-types` 与 `backend-lint` 两个 job 就跑这三条，规则范围、未启用规则的边界和
+版本 pin 见[架构总览的「后端工程质量」一节](docs/architecture/architecture-prismclaw.md)；
+配置真值以 `backend/pyproject.toml` 为准，Ruff 与 mypy 必须用 `dev` extra 里 pin 的
+版本（`pip install -e ".[dev]"`）——版本漂移会让闸门在没有任何代码改动的情况下变红。
 
 - 不要提交 `node_modules/`、`dist/`、`logs/`、`__pycache__/` 等产物。
 - 配置只提交 `*.example.yaml` 模板，禁止提交真实密钥、内部 IP 或账号密码。
