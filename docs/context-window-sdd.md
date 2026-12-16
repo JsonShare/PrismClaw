@@ -785,8 +785,10 @@ P4 压缩生命周期完整化（状态机/门禁/溢出三形态/清单继承�
 | `compact_ratio` | 无此概念 | 0.60 / 0.65 / 0.75 | conservative / balanced / aggressive |
 
 > ⚠️ 上表是**正常路径**（`task_profile` 存在 → 产生 `keep_recent_tokens_override`）的取值。
-> `task_profile` 为 `None` 时 `keep_recent` 回落到配置 `history.keep_recent_tokens`（12000）——
-> 该分支当前不可达但类型上仍开放，见 §11.5.8 R1。
+> **v5.6 更正**：`task_profile` 缺失时的"回落到配置 `history.keep_recent_tokens`(12000)"这条
+> 路径**已不存在**——该配置键在 v7 精简中已删（`CompactionConfig.model_fields` 只剩
+> `model`/`timeout_seconds`/`safety`），`HistoryCompactor._keep_recent_tokens` 属性也已移除。
+> 现在 `keep_recent_tokens` 只作为 `task_profile` / `compaction_policy` 的**派生字段**存在。
 
 ### 11.5.4 配置面最终规模
 
@@ -799,11 +801,17 @@ P4 压缩生命周期完整化（状态机/门禁/溢出三形态/清单继承�
 - `ContextConfig`：`extra="forbid"`，`agent.context` 下只允许 `compaction`。写入任何
   其他键（含旧 `budget`）启动即失败（信号明确）。原 `ContextBudgetConfig` 空壳已删，
   guard 上移到父类。
-  **作用域边界（实测，非推测）**：`extra="forbid"` 只覆盖 `agent.context` 这一层。
-  嵌套的 `compaction` 自身仍是宽松模式（`CompactionConfig.model_config` 无 `extra`），
-  `compaction` 内的未知键仍被静默丢弃——这是本包一贯的宽松约定，本轮**未改动**。
-  要收紧需给 `CompactionConfig` 及其子块逐个加 `forbid`，属另一项带配置兼容风险的变更。
-- `context_constants`：22 个导出名、`SEGMENT_CAPS` **12 项**、`PROFILE_TABLE` 3 档。
+  **作用域边界（v5.6 实测更正）**：`extra="forbid"` 覆盖 `agent.context` 的**每一层**——
+  `ContextConfig` / `CompactionConfig` / `CompactionSafetyConfig` 三者的 `model_config`
+  均为 `{'populate_by_name': True, 'extra': 'forbid', ...}`。逐键实测：
+  `budget`（父层）、`unknown_key`（compaction 层）、`history` / `subcaps`（compaction 层旧键）、
+  `soft_budget`（safety 层）写入均抛 `ValidationError`，`type == "extra_forbidden"`，
+  **不存在"静默丢弃"那一层**。
+  > 本节旧文曾写"嵌套的 `compaction` 自身仍是宽松模式、未知键被静默丢弃"，与代码不符，
+  > 已按实测更正；同一错误结论在 `context-config-reference.md` §1.1 中已按代码写对。
+- 常量：`context_constants.py` 已删除（v5.6），86 个常量分散在 22 个属主模块，
+  其中仅 6 个跨模块共享、80 个为模块私有；`PROFILE_TABLE` 3 档仍在 `zone_budget.py`。
+  现状清单见 `context-config-reference.md` §2.4。
 
 ### 11.5.5 本轮（第三轮）末仍未实现（诚实清单，不算完成）
 
@@ -867,15 +875,27 @@ ruff check --select F401 --ignore-noqa src/prismclaw/engine/compression/
 |---|---|---|---|
 | R1 | `compaction.history.keep_recent_tokens`（yaml 12000）仍是活配置键 | 仅在 `task_profile` 缺失时生效：`_build_compaction_policy` 返回 `None` → 不产生 `keep_recent_tokens_override` → `HistoryCompactor._keep_recent_tokens`（构造自配置）胜出。当前唯一装配路径 `assemble_coordinator:190` 无条件调用 `infer()`（返回非 Optional），故**不可达**；但 `task_profile` 在 5 个层级上仍声明为 `Optional` | 删它要连带删 `DefaultContextEngine`/`HistoryCompactor` 的配置回退链，行为变更范围大于本轮；它也是"配置面零预算"未彻底的最后一块 |
 | R2 | `history.safety.*`、`tool_results.*` 等嵌套块无 `extra` 校验 | 写错键名静默丢弃，无启动期信号 | 收紧需逐块 `forbid`，属跨配置兼容变更 |
-| R3 | `ResolvedBudget.shell`、`resolve(profile=...)` 生产零读者 | `shell` 仅测试用以校验恒等式；`profile` 仅 `complete()` 内部用 | 见下方"有意保留" |
+| R3 | `ResolvedBudget.shell`、`resolve(profile=...)` 生产零读者 | — | 见下方"有意保留" |
+
+> **状态更新（v5.6 实测，逐条核对代码）**：本节三项**均已不成立**，保留为决策记录。
+>
+> - **R1 失效**：`compaction.history.keep_recent_tokens` 这个键已不存在——
+>   `CompactionConfig.model_fields == ['model', 'timeout_seconds', 'safety']`，`history` 整块已删。
+> - **R2 失效**：`history.safety.*` / `tool_results.*` 同样已不存在；且 `extra="forbid"` 现覆盖
+>   `ContextConfig` / `CompactionConfig` / `CompactionSafetyConfig` **每一层**，实测写未知键
+>   一律 `extra_forbidden`（§11.5.4）。"嵌套层静默丢弃"的结论本身有误。
+> - **R3 失效**：`shell` 现有生产读者——`execution/loop/stream.py:509`
+>   用 `_history_tokens + _budget.shell + _budget.tools_wire` 反推压力比。
 
 **有意保留、非疏漏**（避免下一轮被当成债）：
 
-- `ResolvedBudget.shell` 生产零读者。保留理由：它是恒等式 `s+d+r+tools+h ≡ w` 唯一可
-  校验的实测记录（`test_zone_wiring:77` 正是靠它验恒等式）。删掉后预算对象不可审计。
-- `_ptl_retry.py` 与 `compaction.py` 内联 `load_settings()`。二者读的是**非几何域**配置
-  （`ptl_min_keep_tokens`、`vision.tokens_per_image`），且 `load_settings` 有全局缓存；
-  改成 deps 注入只会给调用链加参数、不减耦合，违反减法原则。
+- `ResolvedBudget.shell` **有生产读者**（不是零读者）：`execution/loop/stream.py:509` 用它
+  加 `tools_wire` 反推历史压力比；同时它是恒等式 `s+d+r+tools+h ≡ w` 唯一可校验的实测记录
+  （`test_zone_wiring:77` 正是靠它验恒等式）。删掉后预算对象不可审计。
+- `compaction.py` 内联 `load_settings()` 读 `vision.tokens_per_image`（**非几何域**，且
+  `load_settings` 有全局缓存）；改成 deps 注入只会给调用链加参数、不减耦合，违反减法原则。
+- `_ptl_retry.py` 已不再内联 `load_settings()`（v6 起改为直接用
+  `keep_recent // PTL_MIN_KEEP_DIVISOR` 派生，不再读固定的 6400）。
 
 ### 11.5.9 第四轮：P3/P4 补全（2026-12-15，实测记录）
 
