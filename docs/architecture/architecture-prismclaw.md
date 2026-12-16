@@ -262,3 +262,10 @@ Ruff 版本，升级工具作为独立变更处理。
 
 唯一不在这个 job 里跑的是 `-m render`：它需要 LibreOffice，由
 `backend-prismdoc-render` 单独执行。
+
+`.prismclaw` 下的技能资产测试也在同一个 job 里跑（`Run skill asset tests`）。
+它们不在 `testpaths`（= `tests`）里，主套件静默收不到；当前 6 个 `test_*.py`、
+76 条用例（另 48 条 subtest），是 `tests/` 那 2995 条之外的独立一笔。步骤只传
+`find .prismclaw -type d -name tests` 得到的目录，不传整个 `.prismclaw`：后者会把
+`skills/pdf/scripts/check_bounding_boxes_test.py` 一起收进来（它匹配 `*_test.py`，
+但其实是技能包里的手工校验脚本），一收集就报错。

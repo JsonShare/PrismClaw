@@ -46,6 +46,16 @@ jobs:
       # render 需要 LibreOffice，由 backend-prismdoc-render 用 -m render 单独跑。
       - name: Run full backend suite
         run: python -m pytest tests -q -m "not render"
+      # 技能资产自带测试在 .prismclaw/.../tests，不在 testpaths（= tests）里，
+      # 主套件静默收不到它们。当前 6 个 test_*.py、76 条用例（另 48 条 subtest）。
+      # 只传这些 tests 目录，不传整个 .prismclaw：后者会把
+      # skills/pdf/scripts/check_bounding_boxes_test.py 一起收进来（它匹配 *_test.py，
+      # 但是别人技能包里的手工校验脚本），一收集就报错。
+      - name: Run skill asset tests
+        run: |
+          dirs=$(find .prismclaw -type d -name tests)
+          [ -n "$dirs" ] || { echo "no skill asset tests"; exit 0; }
+          python -m pytest $dirs -q
 
   backend-experts:
     runs-on: ubuntu-latest
