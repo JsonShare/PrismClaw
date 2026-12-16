@@ -10,11 +10,15 @@ import contextlib
 import logging
 import time as _time
 from collections.abc import AsyncIterator
-from typing import Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.types import RunLoopState
 from prismclaw.schema.session.projection import SessionProjectionEngine
+
+if TYPE_CHECKING:
+    from prismclaw.engine.execution.control.budget import BudgetDecision
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +39,6 @@ async def stream_llm(
     from prismclaw.engine.execution.control.budget import (
         BudgetPhase,
         BudgetState,
-        DirectiveAudience,
-    )
-    from prismclaw.engine.execution.control.budget import (
-        render as _render_directives,
     )
     from prismclaw.engine.execution.dispatch.pipeline import (
         LLMStreamError,
@@ -79,12 +79,7 @@ async def stream_llm(
     # ── 运行时指令：预算信号 + 上下文预算，统一经 directives.render ──
     # 只进 system、仅本次请求；last_turn 压制其它 advisory（含上下文），
     # 由 render 保证强度一致。全部状态驱动，不设一次性 flag。
-    for _d in _render_directives(
-        _decision,
-        audience=DirectiveAudience.USER,
-        context_advisory=_context_advisory(rt, state),
-    ):
-        _append_system_directive(state, _d.text, reason=_d.scope)
+    _inject_directives(state, _decision, _context_advisory(rt, state))
 
     _pipeline_params = PipelineParams(
         prepared_turn=state.prepared_turn,
@@ -472,8 +467,20 @@ async def _compact_silent_overflow(
 # ---------------------------------------------------------------------------
 # 运行时指令注入
 # ---------------------------------------------------------------------------
-def _context_advisory(rt: LoopRuntime, state: RunLoopState) -> str | None:
-    """上下文窗口占用超过警告阈值时，产出 advisory 文本；否则返回 None。
+@dataclass(frozen=True)
+class _ContextAdvisory:
+    """上下文预算 advisory：正文 + 产出它时的占用率。
+
+    占用率必须跟着正文一起走到写入点：软预算的两个指标（占用率直方图 /
+    注入计数）只能在**真正写进 system 之后**发，而那时已经拿不到 verdict 了。
+    """
+
+    text: str
+    ratio: float
+
+
+def _context_advisory(rt: LoopRuntime, state: RunLoopState) -> _ContextAdvisory | None:
+    """上下文窗口占用超过警告阈值时，产出 advisory；否则返回 None。
 
     占用率 = **整轮 prompt** token / ``effective_window``（毛窗口 − 输出预留），
     与 ``history_compaction.try_compaction`` 的 soft-budget 判定是同一个量：
@@ -514,11 +521,42 @@ def _context_advisory(rt: LoopRuntime, state: RunLoopState) -> str | None:
     if not _verdict.should_warn:
         return None
     try:
-        return render_budget_warning(_verdict)
+        return _ContextAdvisory(text=render_budget_warning(_verdict), ratio=_verdict.ratio)
     except Exception as exc:
         # 只有渲染这一步可能因随包正文被改坏而失败；配置读取与判定不设兜底。
         logger.warning("context_advisory.render_failed err=%s", exc)
         return None
+
+
+def _inject_directives(
+    state: RunLoopState,
+    decision: BudgetDecision,
+    advisory: _ContextAdvisory | None,
+) -> None:
+    """把本轮指令序列写进 system，并为软预算警告补发指标。
+
+    从 ``stream_llm`` 里抽出来单独成函数，只为让「压制 → 写入 → 记账」这条
+    因果链可以被直接验证：``last_turn`` 会把上下文 advisory 整条压掉，system
+    形态异常时写入也会返回 False。这两种情况都不算「已注入」，指标就不能发。
+    """
+    from prismclaw.engine.compression._soft_budget import emit_soft_budget_warning
+    from prismclaw.engine.execution.control.budget import (
+        CONTEXT_ADVISORY_SCOPE,
+        DirectiveAudience,
+    )
+    from prismclaw.engine.execution.control.budget import (
+        render as _render_directives,
+    )
+
+    for _d in _render_directives(
+        decision,
+        audience=DirectiveAudience.USER,
+        context_advisory=advisory.text if advisory is not None else None,
+    ):
+        if not _append_system_directive(state, _d.text, reason=_d.scope):
+            continue
+        if advisory is not None and _d.scope == CONTEXT_ADVISORY_SCOPE:
+            emit_soft_budget_warning(advisory.ratio)
 
 
 def _append_system_directive(

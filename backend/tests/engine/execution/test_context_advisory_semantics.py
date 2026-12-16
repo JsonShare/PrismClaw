@@ -16,9 +16,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from prismclaw.engine.compression._soft_budget import (
     SOFT_BUDGET_TERMINATE_RATIO,
     SOFT_BUDGET_WARNING_RATIO,
+    _METRIC_SOFT_BUDGET_INJECTED,
+    _METRIC_SOFT_BUDGET_RATIO,
     evaluate_soft_budget,
     render_budget_warning,
 )
@@ -27,8 +31,14 @@ from prismclaw.engine.compression.zone_budget import (
     complete,
     resolve,
 )
-from prismclaw.engine.execution.loop.stream import _context_advisory
+from prismclaw.engine.execution.control.budget import BudgetDecision
+from prismclaw.engine.execution.loop.stream import (
+    _ContextAdvisory,
+    _context_advisory,
+    _inject_directives,
+)
 from prismclaw.engine.execution.query.pre_request_pipeline import PreparedTurn
+from prismclaw.engine.foundation.metrics import snapshot
 from prismclaw.schema.config.config import CompactionSafetyConfig
 
 _WINDOW = 131_072
@@ -97,8 +107,10 @@ def test_ratio_is_whole_window_occupancy() -> None:
     assert expected.action == "warn"
     # 同一组数字：文案必须与 evaluate_soft_budget 的 verdict 逐字一致，
     # 即百分比 = 整窗占用率。
-    assert advisory == render_budget_warning(expected)
-    assert f"{token_usage / budget.effective_window:.0%}" in advisory
+    assert advisory.text == render_budget_warning(expected)
+    assert f"{token_usage / budget.effective_window:.0%}" in advisory.text
+    # 占用率随正文一起带出去：注入点要用它记直方图。
+    assert advisory.ratio == expected.ratio
 
     # 反证旧口径：用历史段 / h 会算出越过 terminate 阈值的比例。
     assert history_tokens / budget.history >= SOFT_BUDGET_TERMINATE_RATIO
@@ -121,3 +133,83 @@ def test_kill_switch_off_returns_none() -> None:
     _, history_tokens = _history_tokens_for(budget, 0.92)
 
     assert _context_advisory(_rt(safety), _state(budget, history_tokens)) is None
+
+
+# ---------------------------------------------------------------------------
+# 注入点记账：指标只在警告真正写进 system 之后发
+# ---------------------------------------------------------------------------
+def _inject_state(system: object) -> SimpleNamespace:
+    """``_inject_directives`` 只经 ``prepared_turn.preflight.packed_request`` 写 system。"""
+    return SimpleNamespace(
+        prepared_turn=SimpleNamespace(
+            preflight=SimpleNamespace(packed_request=SimpleNamespace(system=system))
+        )
+    )
+
+
+def _system_of(state: SimpleNamespace) -> object:
+    return state.prepared_turn.preflight.packed_request.system
+
+
+def _counter(name: str) -> float:
+    return float(snapshot()["counters"].get(name, 0.0))
+
+
+def _ratio_histogram() -> dict[str, float]:
+    return dict(snapshot()["histograms"].get(_METRIC_SOFT_BUDGET_RATIO, {}))
+
+
+def _warn_advisory() -> _ContextAdvisory:
+    budget = _budget()
+    _, history_tokens = _history_tokens_for(budget, 0.92)
+    advisory = _context_advisory(_rt(_safety()), _state(budget, history_tokens))
+    assert advisory is not None
+    return advisory
+
+
+def test_warning_written_into_system_emits_metrics() -> None:
+    advisory = _warn_advisory()
+    state = _inject_state("base system")
+    injected_before = _counter(_METRIC_SOFT_BUDGET_INJECTED)
+    ratio_before = _ratio_histogram().get("count", 0.0)
+    sum_before = _ratio_histogram().get("sum", 0.0)
+
+    _inject_directives(state, BudgetDecision(), advisory)
+
+    # 先确认真的写进去了——否则下面两条指标是在给一次不存在的注入记账。
+    assert advisory.text in str(_system_of(state))
+    assert _counter(_METRIC_SOFT_BUDGET_INJECTED) - injected_before == 1.0
+    assert _ratio_histogram()["count"] - ratio_before == 1.0
+    assert _ratio_histogram()["sum"] - sum_before == pytest.approx(advisory.ratio)
+
+
+def test_last_turn_suppression_does_not_emit_metrics() -> None:
+    """``last_turn`` 把 advisory 整条压掉：不写 system，也不记注入。"""
+    advisory = _warn_advisory()
+    state = _inject_state("base system")
+    injected_before = _counter(_METRIC_SOFT_BUDGET_INJECTED)
+    ratio_before = _ratio_histogram().get("count", 0.0)
+
+    _inject_directives(state, BudgetDecision(last_turn=True), advisory)
+
+    # 压掉的是上下文 advisory 本身；final_turn 照旧注入（它是这一轮的 imperative）。
+    system = str(_system_of(state))
+    assert advisory.text not in system
+    assert 'scope="final_turn"' in system
+    assert _counter(_METRIC_SOFT_BUDGET_INJECTED) == injected_before
+    assert _ratio_histogram().get("count", 0.0) == ratio_before
+
+
+def test_abnormal_system_form_does_not_emit_metrics() -> None:
+    """system 既不是 str 也不是 list 时写入返回 False —— 同样不算「已注入」。"""
+    advisory = _warn_advisory()
+    abnormal = object()
+    state = _inject_state(abnormal)
+    injected_before = _counter(_METRIC_SOFT_BUDGET_INJECTED)
+    ratio_before = _ratio_histogram().get("count", 0.0)
+
+    _inject_directives(state, BudgetDecision(), advisory)
+
+    assert _system_of(state) is abnormal
+    assert _counter(_METRIC_SOFT_BUDGET_INJECTED) == injected_before
+    assert _ratio_histogram().get("count", 0.0) == ratio_before

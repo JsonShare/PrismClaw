@@ -20,6 +20,7 @@ from prismclaw.engine.execution.control.budget.decision import (
     BudgetStopReason,
 )
 from prismclaw.engine.execution.control.budget.directives import (
+    CONTEXT_ADVISORY_SCOPE,
     Directive,
     DirectiveAudience,
     DirectiveStrength,
@@ -29,6 +30,7 @@ from prismclaw.engine.execution.control.budget.policy import BudgetPolicy
 from prismclaw.engine.execution.control.budget.state import BudgetState
 
 __all__ = [
+    "CONTEXT_ADVISORY_SCOPE",
     "BudgetConfig",
     "BudgetDecision",
     "BudgetPhase",

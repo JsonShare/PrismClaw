@@ -1289,10 +1289,72 @@ effective_window`）与 `..._is_monotonic_in_window`（断言无重复值 = 无�
 | R8 | 验收 20 被 drop 的段在渲染层不可区分 | **仍在** |
 | R9 | 验收 18 `project_layout` 未实现 | **仍在**，建议划出范围 |
 | R10 | 小模型绝对下界 `RESULT_MIN_CHARS=2000` / `RESULT_MIN_BLOCK_CHARS=1200` | **v7 已修**：两个绝对下界删除，字符预算只留系数（`dynamic × 4` / `token_budget × 4 × 0.6`）。实测 w=2048 旧值 2000 字符 = `d×16.4` = effective_window 的 130%；`SEGMENT_CAPS.result_per_result_chars=8000` **经实测不是缺陷**（单条结果始终被聚合预算与骨架两闸夹住：w=2048/8192/32768 下 100k 字符结果压到 124 字符，w=131072 压到 8196 字符 ≤ d×4），故保留为产品可读上限 |
-| R11 | CI 无 `ruff`/`mypy` | **仍无 lint 步骤**，但 `.github/workflows/tests.yml` 本轮新增 `backend-context-budget` job（幽灵配置门禁 + 上下文域测试）。实测存量违规 **126 处 / 44 文件**（`ruff check src tests --select E,F,I,UP,B`），与本轮 95 个改动文件交集为 **0**——接 CI 前要先清存量或加 baseline，否则一开门就全红 |
+| R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（存量 126 处，须先单独清一轮），见 §11.5.13 二 |
 | R12 | `foundation/telemetry.CacheBreakDetector` 在删掉 `DefaultPromptCacheRuntimeContract` 后零运行时消费者（仅剩定义 + `telemetry/__init__` 导出） | 新增；对外导出符号，删前需确认无插件依赖 |
-| R13 | 软预算可观测性缺口：`ratio_at_warning` / `warning_injected` 两个指标随死函数一起删除，活路径 `_context_advisory` 目前**不发**任何软预算指标 | 新增；若要保留该可观测性需在新路径补发，属新行为 |
+| R13 | 软预算可观测性缺口：`ratio_at_warning` / `warning_injected` 两个指标随死函数一起删除，活路径 `_context_advisory` 目前**不发**任何软预算指标 | **v8 已修**：`_inject_directives` 在警告**真正写进 system 之后**补发 histogram + counter，`last_turn` 压制与 system 形态异常两种"未注入"情形都不记账；见 §11.5.13 三 |
 | R14 | 记忆选择器提示词现在**不含任何任务信号**（原来的 `task_profile: name/priority` 是 read 不存在属性的产物，恒为 "general / balanced"） | **v7 已修**：`_task_profile_hints()` 把 `prefers_tooling` / `requires_grounding` / `material_types` / `notes` 四个真实字段翻成偏置判据（方向与 `TaskProfile.tune_block` 同源），无信号时整块不出现；`memory_retriever.retrieve_evidence` 把 `task_profile` 真实传入 |
+
+### 11.5.13 第八轮：类型收紧、lint 闸门与软预算指标（2026-12-16，实测记录）
+
+**一、`LoopRuntime.deps: Any` 收紧暴露的 10 处断链（commit `51cb3c2`）**
+
+`Any` 是断链的放大镜，不是风格问题：把它收紧成 `AgentRunnerDeps` 之后，mypy 一次性
+报出 10 处"被 Any 掩盖的真实不一致"，全部按"改契约而不是加 cast"处理。
+
+| 位置 | 性质 | 处置 |
+|---|---|---|
+| `hooks.__init__.refresh_heavyweight` | Protocol 漏声明实参 `file_paths` | 补进 Protocol |
+| `loop/terminal.py:wait_for_clarification` | 3 处各自判 `session_queue is None` | 入口一次收窄，把 `check_hitl` 的不变量固化成前置条件 |
+| `loop/terminal.py:get_steering_messages` | Protocol 缺引擎实际消费的面 | 补 `drain_steering` + 新增 `SteeringMessageRef` 最小视图（只声明 `content`，避免 schema 反向依赖 app.web） |
+| `loop/terminal.py:persist_snapshot_fn` | `session_store` 可空传入非空 | fail fast：静默跳过会让 checkpoint 永久缺失，恢复时表现为"这次 run 从未存在" |
+| `dispatch/tools.py:71` | `HookDispatcher \| None` | 局部变量收窄 |
+| `compression/history_compaction.py` `_CompactionDeps` | 协议成员与实际访问方式不一致 | 删 `autocompact_breaker` / `on_compaction_node` 两个假成员，`context_compactor` 改只读 `@property`，`session_store` 改可空（调用点 fail fast） |
+
+**超出 mypy 提示范围的实测缺陷**：`_resolve_breaker` 曾把 `AutocompactBreaker` 挂到
+`deps.autocompact_breaker` 当缓存。`deps` 是长期容器（应用级 `web_deps.runner_deps`，或按
+`user+workspace` 缓存的那一份），**每个 run 不复制**——挂上去之后被该作用域下所有会话共享：
+A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数的唯一所有者是
+`CompressionRuntimeState`（随 run snapshot 落盘），`AutocompactBreaker` 只是单次压缩流程内的
+可变投影，每次重建即可，缓存已删除。
+
+**二、ruff 闸门接线（commit `3135e78`）**
+
+- `tests.yml` 新增 `backend-lint` job：`python -m ruff check src --select E,F,I,UP,B`，零容忍。
+- `ruff==0.15.14` 精确 pin：ruff 每个 minor 都会往既有规则组里加新规则，浮动版本会让闸门
+  在零代码改动下变红。
+- 不跑全量 `select`：`N815`（56 处，HTTP/JSON camelCase 外部契约）与 `ANN401`（19 处，
+  插件协议/JSON payload 边界有意为之）**不能靠改代码解决**；`tests` 存量 126 处（E501 92 /
+  I001 15 …）要接得先单独清一轮。先钉死今天就能强制的部分，理由与清单见
+  `docs/backend-static-gates.md` §5。
+- 清存量过程中修掉 4 处**测试侧真缺陷**（非风格）：`test_projection_audit.py` 的 `main()`
+  调用 4 个已改名函数（脚本执行必 `NameError`）+ `sys.exit(1)` 会中断整个 pytest 会话；
+  `test_subagent_tool_collaboration.py` 缺 import（符号只存在于注解）；`test_review_delivery.py`
+  死变量；`pdf_layout_probe.py` 解包了不用的 key。
+
+**三、R13：软预算指标在注入点补发**
+
+`ratio_at_warning` / `warning_injected` 两个名字此前只有声明、没有活路径（随死函数
+`inject_budget_warning` 一起删）。本轮在活路径补回，但**不在判定处发**：
+
+- `_context_advisory` 返回 `_ContextAdvisory(text, ratio)`（frozen dataclass）——占用率必须
+  跟着正文走到写入点，写入时已拿不到 verdict。
+- 新增 `_inject_directives(state, decision, advisory)` 承担"压制 → 写入 → 记账"：只有
+  `_append_system_directive` 返回 True **且** `directive.scope == CONTEXT_ADVISORY_SCOPE`
+  才调 `emit_soft_budget_warning(ratio)`。
+- 为什么不能在判定处发：`last_turn` 会把上下文 advisory 整条压掉（`render` 只返回
+  `final_turn`）；system 形态既非 `str` 也非 `list` 时写入返回 False。这两种都不算"已注入"，
+  在判定处发会让计数与模型实际看到的字节对不上。
+- 对下游而言这是**新增数据**而非恢复旧数据：那两个名字从未被发出过。
+
+新增 3 条用例（注入成功 → counter +1 / histogram count+1 且 sum 等于 occupancy；`last_turn`
+压制 → 两个指标都不动而 `final_turn` 照旧注入；system 形态异常 → 同样不记账）。
+
+**四、验证（本轮真实输出）**
+
+- `mypy`（strict，`pyclaw` 环境）：`Success: no issues found in 825 source files`。
+- `ruff check src --select E,F,I,UP,B`：`All checks passed`（存量 20 → 0）。
+- 全量 `pytest tests`：**`2979 passed, 4 skipped, 1 xfailed`（664.87s，零失败）**，
+  与清理前逐项一致，新增 3 条即 2976 → 2979。
 
 ---
 

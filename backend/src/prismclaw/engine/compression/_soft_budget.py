@@ -57,6 +57,29 @@ class SoftBudgetVerdict:
 _METRIC_SOFT_BUDGET_TERMINATE = "soft_budget.terminate_triggered"
 
 
+_METRIC_SOFT_BUDGET_INJECTED = "soft_budget.warning_injected"
+_METRIC_SOFT_BUDGET_RATIO = "soft_budget.ratio_at_warning"
+
+
+def emit_soft_budget_warning(ratio: float) -> None:
+    """记一次**真正注入**的软预算警告。
+
+    两个指标同点发：它们描述同一件事的两个侧面（发了几次 / 发的时候窗口多满），
+    拆成两个调用点迟早会漂移。名字沿用删除 ``inject_budget_warning`` 之前的
+    两个字符串——但那两个名字此前**从未被发出过**（只有声明，没有活路径），
+    所以对下游而言这是新增数据，不是恢复旧数据。
+
+    只在警告写进请求的 system **之后**调用。判定处就发是不准的：``last_turn``
+    会把上下文 advisory 整条压掉，system 形态异常时写入也会返回 False——这两种
+    情况都算"已注入"的话，计数就与模型实际看到的东西对不上。
+
+    Best-effort：观测失败绝不能影响请求。
+    """
+    with contextlib.suppress(Exception):
+        emit(_METRIC_SOFT_BUDGET_RATIO, ratio, kind="histogram")
+        emit(_METRIC_SOFT_BUDGET_INJECTED, 1.0, kind="counter")
+
+
 def evaluate_soft_budget(token_usage: int, effective_window: int) -> SoftBudgetVerdict:
     """判定是否注入警告或强制收尾。
 

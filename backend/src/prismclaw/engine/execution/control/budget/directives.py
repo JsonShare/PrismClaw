@@ -69,6 +69,15 @@ _BUDGET_ADVISORY_UNLIMITED_TEXT = (
 )
 
 
+CONTEXT_ADVISORY_SCOPE = "context_advisory"
+"""上下文预算 advisory 的 scope 标签。
+
+写入方（``stream``）用它判断「这一条是不是软预算警告」——只有它要在真正落进
+system 之后记 ``soft_budget.*`` 指标。标签同时出现在注入正文的
+``<system_directive scope="...">`` 里，因此必须是常量而非两处字面量。
+"""
+
+
 def render(
     decision: BudgetDecision,
     *,
@@ -106,7 +115,7 @@ def render(
     if context_advisory:
         directives.append(
             Directive(
-                scope="context_advisory",
+                scope=CONTEXT_ADVISORY_SCOPE,
                 strength=DirectiveStrength.ADVISORY,
                 text=context_advisory,
             )
