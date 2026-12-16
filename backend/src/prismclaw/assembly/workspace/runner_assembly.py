@@ -578,7 +578,6 @@ def build_memory_runtime(
         memory_store=memory_store,
         memory_settings=settings.memory,
         compaction_timeout_s=settings.agent.context.compaction.timeout_seconds,
-        compaction_config=settings.agent.context.compaction,
         summarize=_build_llm_summarizer(llm),
         session_store=session_store,
         llm_client=llm,

@@ -65,7 +65,14 @@ class SyncResult:
 
     @property
     def ok(self) -> bool:
-        return not self.failed and not self.drifted
+        """同步后是否与源一致——``drifted`` 是唯一判据。
+
+        ``failed`` 只记录拷贝过程抛过异常，不单独否决：清空阶段个别文件删不掉时
+        覆盖拷贝仍会写入正确内容，此时 ``drifted`` 为空即代表运行时用的是最新
+        内容，再因 ``failed`` 中止启动就是误报（macOS App Management/TCC 会在
+        单文件 unlink 上返回 EPERM/EACCES，实测可复现）。
+        """
+        return not self.drifted
 
 
 def _list_files(root: Path) -> set[str]:
@@ -103,8 +110,8 @@ def _verify_tree(source: Path, target: Path) -> list[str]:
     return drifted
 
 
-def _reset_dir(path: Path) -> None:
-    """清空目录内容（**保留目录自身与其 inode**）。非目录的同名路径一并删除。
+def _reset_dir(path: Path) -> list[str]:
+    """清空目录内容（**保留目录自身与其 inode**），返回**删不掉的项**。
 
     必须保留目录本身：runtime-agent 容器用 ``volume.subpath`` 把
     ``~/.prismclaw/assets`` 绑成自己的只读挂载点，Docker 记住的是该目录的
@@ -112,17 +119,32 @@ def _reset_dir(path: Path) -> None:
     ``.../assets//deleted``，随后 bwrap 报
     ``Can't find source path /app/home/.prismclaw/assets`` —— 所有 bash 调用
     全部失败，而 app 自身毫无异常迹象。
+
+    删不掉不算致命：随后的覆盖拷贝会重写同名文件的内容，个别删不掉的残留
+    由 ``_verify_tree`` 判定（多余文件会被记为漂移）。因此这里只收集、不抛
+    —— 抛出会让整段 ``copytree`` 被跳过，把「一个文件删不掉」放大成
+    「全部资产停留在旧版本」。macOS 的 App Management/TCC 就会造成这种
+    单文件 EPERM/EACCES。
     """
+    failures: list[str] = []
+
+    def _remove(child: Path) -> None:
+        try:
+            if child.is_symlink() or child.is_file():
+                child.unlink()
+            else:
+                shutil.rmtree(child)
+        except OSError as exc:
+            failures.append(f"{child.name} ({exc.strerror or exc})")
+
     if path.is_symlink() or path.is_file():
-        path.unlink()
+        _remove(path)
         path.mkdir(parents=True, exist_ok=True)
-        return
+        return failures
     path.mkdir(parents=True, exist_ok=True)
     for child in path.iterdir():
-        if child.is_symlink() or child.is_file():
-            child.unlink()
-        else:
-            shutil.rmtree(child)
+        _remove(child)
+    return failures
 
 
 def sync_prismclaw_home(project_root: Path) -> SyncResult:
@@ -131,9 +153,10 @@ def sync_prismclaw_home(project_root: Path) -> SyncResult:
     每启动调用一次。语义是「覆盖」：先清空 ``assets/``，再整体拷贝源目录，
     保证运行时看到的永远是 repo 当前内容，不做增量比对、不保留任何残留。
 
-    返回 :class:`SyncResult`：``failed`` 记录拷贝失败项，``drifted`` 记录
-    覆盖后仍与源不一致的文件。两者任一非空即说明**运行时不使用 repo 的
-    最新内容**，调用方必须记 ERROR 并中止启动。
+    返回 :class:`SyncResult`：``failed`` 记录拷贝过程异常，``drifted`` 记录
+    覆盖后仍与源不一致的文件。**``drifted`` 非空**才说明运行时不使用 repo 的
+    最新内容，调用方必须记 ERROR 并中止启动；``failed`` 单独出现时仍会走完
+    拷贝与校验，由 ``drifted`` 定论。
     """
     source = _resolve_backend_prismclaw(project_root)
     home = Path.home() / ".prismclaw"
@@ -152,10 +175,16 @@ def sync_prismclaw_home(project_root: Path) -> SyncResult:
     target.mkdir(parents=True, exist_ok=True)
 
     result = SyncResult(target=target)
+    # 每次启动先清空 assets/，再整体拷贝 backend/.prismclaw/：
+    # 运行时看到的永远是 repo 当前内容，不做增量比对、不保留任何残留。
+    undeletable = _reset_dir(target)
+    if undeletable:
+        logger.warning(
+            "sync: 清空时 %d 项删不掉（继续覆盖拷贝，残留交由校验判定）：%s",
+            len(undeletable),
+            undeletable[:10],
+        )
     try:
-        # 每次启动先清空 assets/，再整体拷贝 backend/.prismclaw/：
-        # 运行时看到的永远是 repo 当前内容，不做增量比对、不保留任何残留。
-        _reset_dir(target)
         shutil.copytree(source, target, symlinks=False, ignore=_RUNTIME_IGNORE, dirs_exist_ok=True)
         result.synced = 1
     except Exception:
@@ -182,8 +211,9 @@ def sync_prismclaw_home(project_root: Path) -> SyncResult:
     )
     if result.failed:
         logger.error(
-            "sync_prismclaw_home: 拷贝失败 %s —— 运行时不会使用 repo 最新内容",
+            "sync_prismclaw_home: 拷贝失败 %s —— 是否可用由 drifted 判定（drifted=%d）",
             result.failed,
+            len(result.drifted),
         )
     if result.drifted:
         logger.error(

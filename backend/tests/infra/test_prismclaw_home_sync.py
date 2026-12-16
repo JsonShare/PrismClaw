@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -203,3 +204,68 @@ def test_missing_source_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     else:
         raise AssertionError("源缺失时必须抛 RuntimeError")
     assert not (home / ".prismclaw" / "assets").exists()
+
+
+def test_undeletable_entry_does_not_abort_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """清空阶段单项删不掉（macOS App Management/TCC 的 EPERM）不得中止同步。
+
+    历史故障（error.log 2026-12-16）：``_reset_dir`` 删 ``IDENTITY.md`` 抛
+    PermissionError → 整段 copytree 被跳过 → 全部资产停留在旧版本 →
+    drifted 10 项 → 后端启动失败。删不掉不等于内容不对，判据在 ``_verify_tree``。
+    """
+    _setup_home(tmp_path, monkeypatch)
+    project = tmp_path / "proj"
+    project.mkdir()
+    _make_source(project)
+    target = Path.home() / ".prismclaw" / "assets"
+    target.mkdir(parents=True)
+    stale = target / "IDENTITY.md"
+    stale.write_text("旧内容", encoding="utf-8")
+
+    real_unlink = Path.unlink
+
+    def _deny(self: Path, *args: object, **kwargs: object) -> None:
+        if self.name == "IDENTITY.md":
+            raise OSError(1, "Operation not permitted")
+        real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "unlink", _deny)
+
+    result = ph.sync_prismclaw_home(project)
+
+    assert result.ok, f"failed={result.failed} drifted={result.drifted}"
+    # 覆盖拷贝仍写入了正确内容：删不掉的是旧 inode，不是旧内容。
+    assert stale.read_text(encoding="utf-8") == "身份"
+
+
+def test_stale_extra_file_still_drifts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """删不掉的**多余**文件（源里没有）仍须判为漂移并让启动失败。
+
+    与上一个用例配对：放宽判据只针对「内容可被覆盖」的情况，
+    不能让 assets/ 里残留一份源中已删除的旧技能却照样启动。
+    """
+    _setup_home(tmp_path, monkeypatch)
+    project = tmp_path / "proj"
+    project.mkdir()
+    _make_source(project)
+    target = Path.home() / ".prismclaw" / "assets"
+    (target / "agents").mkdir(parents=True)
+    orphan = target / "agents" / "gone.md"
+    orphan.write_text("已从源删除的技能", encoding="utf-8")
+
+    real_rmtree = shutil.rmtree
+
+    def _deny(path: object, *args: object, **kwargs: object) -> None:
+        # gone.md 在子目录里，清空走 rmtree 而非 unlink。
+        if Path(str(path)).name == "agents":
+            raise OSError(1, "Operation not permitted")
+        real_rmtree(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(shutil, "rmtree", _deny)
+
+    result = ph.sync_prismclaw_home(project)
+
+    assert not result.ok
+    assert any("agents/gone.md" in item for item in result.drifted), result.drifted
