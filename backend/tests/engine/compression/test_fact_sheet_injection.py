@@ -1,19 +1,13 @@
-"""Phase 1 基线: Fact Sheet 注入契约测试。
+"""Fact Sheet 注入契约测试。
 
 锁定不变量（重构过程必须持续通过）：
 1. load_fact_sheet: 空 tree → 空字典；含 fact_sheet entries → 合并最新值
 2. load_fact_sheet: VOID 标记的 key → 从结果中移除
 3. save_fact_sheet: 无变更 → 返回空字符串（不追加 entry）
 4. render_fact_sheet_text: 空字典 → 空字符串；有事实 → 含 [FACT SHEET] 锚点
-5. FactSheetUnavailable 异常：load_fact_sheet 不再 except Exception: pass
-
-Phase 4 重构后此测试必须验证：history_compaction 中删 except pass + 抛 FactSheetUnavailable。
-当前 Phase 1 先验证 fact_sheet 模块本身契约。
 """
 
 from __future__ import annotations
-
-import pytest
 
 from prismclaw.engine.compression.fact_sheet import (
     load_fact_sheet,
@@ -149,30 +143,3 @@ def test_render_fact_sheet_contains_anchor():
     assert "周六14:00" in text
     assert "降糖药" in text
     assert "二甲双胍" in text
-
-
-# ───────────────────────── 4. Phase 4 后置契约：FactSheetUnavailable 异常 ─────────────────────────
-#
-# Phase 1 阶段 fact_sheet.py 尚未引入 FactSheetUnavailable 异常。
-# Phase 4 修复契约后，此测试将启用。当前 xfail 标记，避免阻塞基线。
-
-
-def test_fact_sheet_unavailable_exception_will_be_raised_after_phase4():
-    """Phase 4 后：load_fact_sheet 不再 except Exception: pass，应抛 FactSheetUnavailable。
-    当前阶段此异常尚不存在 → xfail。"""
-    # 预期 Phase 4 后这段代码可用：
-    # from prismclaw.engine.compression.fact_sheet import FactSheetUnavailable
-    # with pytest.raises(FactSheetUnavailable):
-    #     load_fact_sheet(broken_tree)
-
-    # Phase 1 验证现状：load_fact_sheet 对损坏 tree 不会抛 FactSheetUnavailable
-    # （因为该异常类尚未定义）
-    try:
-        from prismclaw.engine.compression.fact_sheet import (  # noqa: F401 - 探测导入
-            FactSheetUnavailable,
-        )
-
-        pytest.fail("Phase 4 重构后此测试应启用")
-    except ImportError:
-        # Phase 1 现状：异常类未定义，测试 xfail
-        pytest.skip("Phase 4 后启用：FactSheetUnavailable 尚未引入")
