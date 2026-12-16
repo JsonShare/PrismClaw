@@ -1289,7 +1289,7 @@ effective_window`）与 `..._is_monotonic_in_window`（断言无重复值 = 无�
 | R8 | 验收 20 被 drop 的段在渲染层不可区分 | **v8 已修**：`SystemPromptSectionState.dropped_sections` 记下被静态壳整段丢弃的段名（丢弃顺序），一路从 `build_frozen_prefix` 的 audit（`reason="trim_shell_tail"`）带到 `turn_preparation` 的快照，并**跨 `durable` 收敛存活**（`retain_durable_static_sections` 此前会把它重置为空，同本轮修复）。不新增 `truncated`/`exhausted` 字段：本仓静态壳只做整段丢、不挖洞，「被裁」与「本来没有」用一张丢弃名单就能区分，加两套布尔标记是重复表述。见 §11.5.15 |
 | R9 | 验收 18 目录不预扫描：`project_layout` / 3000ms / 20000 字符 / `exhausted` 全未实现 | **v8 已划出范围**（用户 2026-12-16 决定）：改为设计裁定「布局按需发现」，不是"待实现"。实测 20000 字符在三档小窗口下占静态壳 90%–359%，且静态壳尾部整段丢会把它整段扔掉；能力已由 `glob`/`file.read`/`grep` 覆盖。论证与实测数据见 §11.5.14 |
 | R10 | 小模型绝对下界 `RESULT_MIN_CHARS=2000` / `RESULT_MIN_BLOCK_CHARS=1200` | **v7 已修**：两个绝对下界删除，字符预算只留系数（`dynamic × 4` / `token_budget × 4 × 0.6`）。实测 w=2048 旧值 2000 字符 = `d×16.4` = effective_window 的 130%；`SEGMENT_CAPS.result_per_result_chars=8000` **经实测不是缺陷**（单条结果始终被聚合预算与骨架两闸夹住：w=2048/8192/32768 下 100k 字符结果压到 124 字符，w=131072 压到 8196 字符 ≤ d×4），故保留为产品可读上限 |
-| R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（实测存量 **98 处**：E501 83 / I001 8 / E402 6 / UP035 1），见 §11.5.13 二 |
+| R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B` + `ruff format --check src tests`，均零容忍），`ruff==0.15.14` 精确 pin 冻结规则集与重排结果，src 的 check 存量 20 处已清零；tests 侧 check 仍不跑（格式化后实测存量 **78 处**：E501 63 / I001 8 / E402 6 / UP035 1），格式则全仓覆盖（1126 文件零差异） |
 | R12 | `foundation/telemetry.CacheBreakDetector` 在删掉 `DefaultPromptCacheRuntimeContract` 后零运行时消费者（仅剩定义 + `telemetry/__init__` 导出） | **已闭环**：全仓 `grep -rn CacheBreakDetector --include=*.py` 零命中，符号与导出都已删除，只剩本文这一行记录 |
 | R13 | 软预算可观测性缺口：`ratio_at_warning` / `warning_injected` 两个指标随死函数一起删除，活路径 `_context_advisory` 目前**不发**任何软预算指标 | **v8 已修**：`_inject_directives` 在警告**真正写进 system 之后**补发 histogram + counter，`last_turn` 压制与 system 形态异常两种"未注入"情形都不记账；见 §11.5.13 三 |
 | R14 | 记忆选择器提示词现在**不含任何任务信号**（原来的 `task_profile: name/priority` 是 read 不存在属性的产物，恒为 "general / balanced"） | **v7 已修**：`_task_profile_hints()` 把 `prefers_tooling` / `requires_grounding` / `material_types` / `notes` 四个真实字段翻成偏置判据（方向与 `TaskProfile.tune_block` 同源），无信号时整块不出现；`memory_retriever.retrieve_evidence` 把 `task_profile` 真实传入 |
@@ -1452,6 +1452,22 @@ roundtrip  = ['workspace','tools']
 `test_absent_section_is_not_recorded_as_dropped`（未超预算时列表为空；无 bootstrap 输入时
 bootstrap 段根本不产生、也不能出现在丢弃名单里）。`test_preservation_retention.py` 补
 `test_durable_static_keeps_dropped_sections`。实测 `tests/engine/compression`：**246 passed**。
+
+### 11.5.16 附：格式闸门（`ruff format --check src tests`）
+
+与上下文域无关，但 R11 的收尾顺带把第三道静态闸门接上了，记在这里便于追溯。
+
+| 项 | 实测 |
+|---|---|
+| 格式化前存量 | `ruff format --check src` 重排 143 文件、`tests` 114 文件 |
+| 一次对齐后 | 全仓 **1126 文件零差异**（用 pin 的 0.15.14；0.15.22 会漏掉 2 个 `_manifest_generated.py`） |
+| 零语义变更 | 257 个改动文件逐对比 `ast.dump`：256 全等，1 个只差 docstring 内空行的行尾空格 |
+| tests 侧 check 存量 | 98 → **78**（E501 83→63、I001 8、E402 6、UP035 1） |
+
+**格式化撞出的真冲突**：`documents` 域的生成物门禁（`document_style.py --check` 逐字节比对
+`theme.py` / `numbering.py`）与格式化天然矛盾——模板手写的空行数不满足 formatter。
+处置是让模板产出格式化后的形状（补两处空行），不是把生成物排除出格式化：排除只是把冲突
+藏起来，下次重新生成又会写出不合规的文件。详见 `docs/backend-static-gates.md §5.1`。
 
 ---
 
