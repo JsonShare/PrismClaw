@@ -70,7 +70,7 @@ cd backend && python -m mypy src/prismclaw
 - **不把 `strict` 拆成 per-module 白名单**：`[[tool.mypy.overrides]]` 的 per-module `strict` 在混合模式下有已知的推断差异，且会让"哪些目录已达标"分散在配置里。
 - **不引入 `mypy-baseline` 等外部工具**：本项目 CI 已有"自己写闸门脚本"的风格，但存量清零后连自写的脚本也不需要了。
 
-## 5. 第二道闸门：ruff（`src` 的 E/F/I/UP/B）
+## 5. 第二道闸门：ruff（`src` + `tests` 的 E/F/I/UP/B）
 
 同一套做法：`src` 的 `E,F,I,UP,B` 存量 20 处（9×E501、7×I001、2×UP017、1×UP035、1×B904）
 清到 0 后接线，命令就是本地跑的那条，没有 `--diff-against`、没有 baseline。
@@ -88,10 +88,23 @@ cd backend && python -m mypy src/prismclaw
 所以闸门先钉死"今天就能强制"的部分；`ruff check src`（全量）仍然会列出那 88 处，
 这是**有意保留的可见性**——它们没被忽略，只是还没被强制。
 
-**不跑 `tests/` 的 `check`**：存量 78 处（`E501` 63、`I001` 8、`E402` 6、`UP035` 1），而且 `ANN` 组在测试里
-几乎全是"缺返回注解"的噪声（`ANN201/001/202` 合计 2057 处）。要接得先单独清一轮，与类型闸门
-"不对 tests 跑 strict"同一判断。注意 78 是**格式化之后**的数：格式化把 `E501` 从 83 降到 63、
-`I001` 从 8 保持 8（import 排序与格式是两条规则），之前那张表里的 98 处已过期。
+**`tests/` 已接入**：格式化后存量 78 处（`E501` 63、`I001` 8、`E402` 6、`UP035` 1）已清零，
+闸门从 `ruff check src` 扩成 `ruff check src tests`。清法按项算，没有一条靠 `# noqa`：
+
+| 规则 | 处数 | 修法 |
+|---|---|---|
+| `I001` / `UP035` | 9 | `ruff check --fix`（import 排序、`collections.abc` 迁移） |
+| `E402` | 6 | `tests/engine/test_session_view.py` 里有个 helper 被夹在 import 块中间，把 helper 挪到 import 块之后 |
+| `E501` | 62 | 拆成隐式拼接，断点选在词/句边界（`prismdoc_layout_probe` 33、`docx_effective_styles` 17、`pdf_layout_probe` 10、`audit_document_assets` 1、`test_streaming_refactor` 1） |
+| `E501` | 1 | `test_token_estimator.py` 的分节注释横线过长，缩短横线 |
+
+62 处拆行是脚本按 token 边界做的（CJK 宽字符按 2 计宽，f-string 只在 `{}` 之外断），
+逐个文件用「相邻字符串常量先折叠再比 `ast.dump`」验证：拆分前后字符串内容完全一致。
+`tests/engine/document` + 两个相关文件全量 **249 passed**。
+
+**`ANN` 仍不接**：`tests` 侧 `ANN201/001/202` 合计 2057 处（缺函数返回/参数注解），
+是测试夹具的固有形态、不是缺陷，与类型闸门"不对 tests 跑 strict"同一判断。
+所以 `select` 保持显式的 `E,F,I,UP,B`，不切 pyproject 全量。
 
 **版本同样精确 pin**（`ruff==0.15.14`）：ruff 每个 minor 都会往既有规则组里加新规则，
 浮动版本会让闸门在没有任何代码改动的情况下变红。

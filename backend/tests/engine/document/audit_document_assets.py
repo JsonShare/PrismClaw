@@ -356,7 +356,8 @@ def main() -> int:
         "elapsed_s": round(time.monotonic() - started, 2),
         "notes": [
             "Counts are asset files, not independent template designs.",
-            "Direct formatting absence is not a defect; styles/theme inheritance must be evaluated.",
+            "Direct formatting absence is not a defect; styles/theme inheritance must be "
+            "evaluated.",
             "No visual rendering or page-count conclusion is made by this structural scan.",
         ],
     }

@@ -16,24 +16,18 @@ from prismclaw.engine.execution.query._catalog_builder import _build_available_s
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.execution.skills.selection import replace_session_skill_selection
 from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
+from prismclaw.engine.experts.loading.load_result import ExpertPackage
+from prismclaw.engine.experts.manifest import ExpertManifest
+from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import (
     UNRESTRICTED_SURFACE,
     Scope,
     build_session_scope,
 )
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
-from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.environment_catalog import EnvironmentCatalog
-
-
-def _catalog(expert_registry):
-    return EnvironmentCatalog(expert_registry=expert_registry).snapshot()
-
-
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import (
     SessionEvent,
     SessionEventType,
@@ -47,6 +41,10 @@ from prismclaw.schema.services.skills import (
     SkillManifest,
 )
 from tests.engine.session_store import FakeRedisSessionStore
+
+
+def _catalog(expert_registry):
+    return EnvironmentCatalog(expert_registry=expert_registry).snapshot()
 
 
 def _expert(

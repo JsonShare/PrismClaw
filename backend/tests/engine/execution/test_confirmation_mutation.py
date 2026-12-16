@@ -21,10 +21,10 @@ from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.terminal import persist_snapshot_fn
 from prismclaw.engine.execution.state.task_persistence import (
     _apply_task_mutation_to_runtime,
-    evaluate_task_mutation,
     _new_task_mutation,
     _persist_task_runtime_snapshot,
     _persist_task_spec_snapshot,
+    evaluate_task_mutation,
 )
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.infra.workspace_paths import ensure_session_layout

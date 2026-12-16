@@ -10,11 +10,11 @@ from unittest.mock import patch
 
 import pytest
 
+from prismclaw.engine.document.export import ooxml
 from prismclaw.engine.document.export.compile import compile_document
 from prismclaw.engine.document.export.model import parse_document
 from prismclaw.engine.document.export.office import ExportError, OfficeCLI, run_batches
 from prismclaw.engine.document.export.theme import LIGHT
-from prismclaw.engine.document.export import ooxml
 
 
 def _p(text: str) -> dict[str, Any]:

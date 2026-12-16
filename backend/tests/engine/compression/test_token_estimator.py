@@ -219,7 +219,7 @@ def test_estimate_tokens_single_authoritative_source():
     assert wrapper(test_text) == estimate_tokens(test_text)
 
 
-# ──────────────────────────────────────── 7. 独立专家包契约 ─────────────────────────────────────────
+# ───────────────────────────────── 7. 独立专家包契约 ─────────────────────────────────
 
 
 def test_heuristic_counter_honors_custom_coefficients():

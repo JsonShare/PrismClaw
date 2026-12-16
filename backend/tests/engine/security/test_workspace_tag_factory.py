@@ -17,7 +17,12 @@ from prismclaw.engine.runtime.agent.executor import _tighten_tier
 from prismclaw.engine.security.gate import routing as routing_pkg  # noqa: F401
 from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.engine.security.gate.routing import rule_gate as rg_mod
-from prismclaw.engine.security.gate.routing.risk_router import SideEffectScope, ToolSafetyMeta
+from prismclaw.engine.security.gate.routing.risk_router import (
+    DataClassification,
+    Reversibility,
+    SideEffectScope,
+    ToolSafetyMeta,
+)
 from prismclaw.engine.security.gate.workspace_tag_factory import (
     TIER_TO_TEMPLATE,
     build_workspace_tag,
@@ -26,8 +31,6 @@ from prismclaw.engine.security.gate.workspace_tag_factory import (
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import ws_kind
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.content.workspace import SandboxTier
-from prismclaw.engine.security.gate.routing.risk_router import DataClassification, Reversibility
-
 
 # ── 工厂 ──────────────────────────────────────────────────────────────
 

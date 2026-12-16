@@ -16,8 +16,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from prismclaw.engine.execution.dispatch.call_handling import ParsedToolCall
 from prismclaw.engine.execution.control.kernel import CompletionState
+from prismclaw.engine.execution.dispatch.call_handling import ParsedToolCall
 from prismclaw.engine.execution.loop.tools import gate_tool_call
 from prismclaw.engine.execution.loop.types import BeforeToolCallContext
 from prismclaw.infra.workspace_paths import session_dir_name

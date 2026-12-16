@@ -241,12 +241,14 @@ def cases() -> dict[str, dict[str, Any]]:
         "table_colspan_rowspan_colwidth_attrs_only": {
             "source": document(layout_attrs),
             "export_docx": True,
-            "note": "Rectangular tc count isolates attribute dropping; not geometrically valid merged grid.",
+            "note": "Rectangular tc count isolates attribute dropping; not geometrically valid "
+            "merged grid.",
         },
         "table_merged_ragged_rows": {
             "source": document(ragged_merged),
             "export_docx": False,
-            "note": "Typical colspan row has fewer tc elements; expected by current ragged-row contract to fail.",
+            "note": "Typical colspan row has fewer tc elements; expected by current ragged-row "
+            "contract to fail.",
         },
         "long_table_40_rows": {"source": document(long_table), "export_docx": True},
         "image_block_and_inline": {"source": images, "export_docx": True},
@@ -380,7 +382,9 @@ def retention_summary(
             "tc_ooxml": structure.get("cells"),
             "image_source": source_counts.get("image", 0),
             "drawing_ooxml": structure.get("drawings"),
-            "note": "Text/run counts are not one-to-one after mark splitting and hyperlinks. to_docx's independent verifier compares ordered text/format fingerprints; these counts are supplemental.",
+            "note": "Text/run counts are not one-to-one after mark splitting and hyperlinks. "
+            "to_docx's independent verifier compares ordered text/format fingerprints; these "
+            "counts are supplemental.",
         },
     }
 
@@ -725,7 +729,8 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         },
         "tables_detail": tables,
         "numbering": numbering_facts,
-        "pagination_limits": "OOXML facts only; no layout engine was run and no page count inferred.",
+        "pagination_limits": "OOXML facts only; no layout engine was run and no page count "
+        "inferred.",
     }
 
 
@@ -845,7 +850,9 @@ def frontend_facts() -> dict[str, Any]:
                 for block in blocks
             ),
             "global_print_occurrences": global_print,
-            "interpretation": "Only occurrences in PrismDoc files belong to this editor; chat export @page is a separate chain. Absence of a PrismDoc print button/style is N/A, not a defect.",
+            "interpretation": "Only occurrences in PrismDoc files belong to this editor; chat "
+            "export @page is a separate chain. Absence of a PrismDoc print button/style is N/A, "
+            "not a defect.",
         },
         "export_uses_server_head_after_settle": {
             "doExport_line": line_number(panel_path, "const doExport"),
@@ -853,7 +860,9 @@ def frontend_facts() -> dict[str, Any]:
                 panel_path, "const settled = await settleDraft"
             ),
             "export_api_line": line_number(panel_path, "const result = await exportDocument"),
-            "evidence": "PrismDocPanel.tsx doExport calls settleDraft(props.docId) before exportDocument; backend export endpoint calls store.read_content(). This probe invokes the same backend exporter directly and does not simulate UI save timing.",
+            "evidence": "PrismDocPanel.tsx doExport calls settleDraft(props.docId) before "
+            "exportDocument; backend export endpoint calls store.read_content(). This probe "
+            "invokes the same backend exporter directly and does not simulate UI save timing.",
         },
     }
 
@@ -939,7 +948,8 @@ console.log(JSON.stringify(output))
             timeout=10,
             check=False,
         ).stdout.strip(),
-        "scope": "Installed Tiptap/ProseMirror schema; table specs mirrored from PrismDocEditor.tsx. No React mount or browser E2E.",
+        "scope": "Installed Tiptap/ProseMirror schema; table specs mirrored from PrismDocEditor."
+        "tsx. No React mount or browser E2E.",
         "outcomes": outcomes,
     }
 
@@ -964,10 +974,17 @@ def assessment(
                 "status": "confirmed-static-fact",
                 "kind": "screen_ooxml_mapping_gap",
                 "levels": missing_levels,
-                "evidence": "No direct PrismDoc h4/h5/h6 rule; h2/h3 only share heading font, indent, justification. Tailwind preflight makes heading size/weight inherit, so h4-h6 inherit editor body size 18.6667px (~14pt) and body font; the p-only first-line-indent/justify rules do not target them. OOXML Heading4-6 are 14pt but use SimHei, 28pt first-line indent, justify and keepNext.",
-                "source": "frontend/src/components/file/docEditor/prismdoc-page.css:38-55,73-81; backend/src/prismclaw/engine/document/export/compile.py:435-470",
-                "not_a_size_mismatch": "Both screen inheritance and OOXML use approximately 14pt for h4-h6; the confirmed gap is heading role styling, not heading font size.",
-                "visual_impact": "Historical/agent h4-h6 JSON is parseable and exportable; toolbar only offers h1-h3. Browser computed style was not measured.",
+                "evidence": "No direct PrismDoc h4/h5/h6 rule; h2/h3 only share heading font, "
+                "indent, justification. Tailwind preflight makes heading size/weight inherit, so "
+                "h4-h6 inherit editor body size 18.6667px (~14pt) and body font; the p-only "
+                "first-line-indent/justify rules do not target them. OOXML Heading4-6 are 14pt but "
+                "use SimHei, 28pt first-line indent, justify and keepNext.",
+                "source": "frontend/src/components/file/docEditor/prismdoc-page.css:38-55,73-81; "
+                "backend/src/prismclaw/engine/document/export/compile.py:435-470",
+                "not_a_size_mismatch": "Both screen inheritance and OOXML use approximately 14pt "
+                "for h4-h6; the confirmed gap is heading role styling, not heading font size.",
+                "visual_impact": "Historical/agent h4-h6 JSON is parseable and exportable; toolbar "
+                "only offers h1-h3. Browser computed style was not measured.",
             }
         )
 
@@ -993,7 +1010,9 @@ def assessment(
                     {int(value) / 2 for value in table_run_sizes if value.isdigit()}
                 ),
                 "body_ooxml_pt": 14,
-                "note": "CSS th/td have no font-size declaration; OOXML compiler uses 10.5pt table text. This is a numeric mapping mismatch, not by itself proof of clipping or a visual severity.",
+                "note": "CSS th/td have no font-size declaration; OOXML compiler uses 10.5pt table "
+                "text. This is a numeric mapping mismatch, not by itself proof of clipping or a "
+                "visual severity.",
                 "source": "prismdoc-page.css:113-132; compile.py:30,112-122",
             }
         )
@@ -1014,8 +1033,11 @@ def assessment(
                 "kind": "screen_ooxml_mapping_gap",
                 "css_th_font_weight": header_weight,
                 "ooxml_first_header_row_run_bold_nodes": header_bold_values,
-                "note": "No table-header character style or bold command is emitted; header fill and tr tblHeader are present. Normal style has no bold=true. This does not deny repeated header rows.",
-                "source": "prismdoc-page.css:128; compile.py:251-275,299-315; theme.py heading/body tokens",
+                "note": "No table-header character style or bold command is emitted; header fill "
+                "and tr tblHeader are present. Normal style has no bold=true. This does not deny "
+                "repeated header rows.",
+                "source": "prismdoc-page.css:128; compile.py:251-275,299-315; theme.py "
+                "heading/body tokens",
             }
         )
 
@@ -1036,12 +1058,16 @@ def assessment(
                 "status": "confirmed-numeric-mismatch",
                 "kind": "screen_ooxml_mapping_gap",
                 "css_pre_font_size": code_size_px + " (~9pt at 96dpi)",
-                "css_pre_code_effective_size": "0.92em relative to pre due to .prismdoc-editor code, approximately 11.04px (~8.28pt); pre code resets padding/background only, not font-size",
+                "css_pre_code_effective_size": "0.92em relative to pre due to .prismdoc-editor "
+                "code, approximately 11.04px (~8.28pt); pre code resets padding/background only, "
+                "not font-size",
                 "ooxml_code_sz_half_points": sorted(code_sizes),
                 "ooxml_code_pt": sorted(
                     {int(value) / 2 for value in code_sizes if value.isdigit()}
                 ),
-                "note": "CodeBlock JSON renders pre>code; actual browser computed size was not measured. Font families/fills also differ by design; only static size declarations are reported here.",
+                "note": "CodeBlock JSON renders pre>code; actual browser computed size was not "
+                "measured. Font families/fills also differ by design; only static size "
+                "declarations are reported here.",
                 "source": "prismdoc-page.css:92-110; compile.py:398-408",
             }
         )
@@ -1061,9 +1087,13 @@ def assessment(
                 "id": "prismdoc-nested-ordered-marker-selector-scope",
                 "status": "confirmed-static-selector-scope",
                 "kind": "requires-visual-confirmation",
-                "evidence": "Chinese ::before and list-style:none are scoped to top-level .prismdoc-editor > ol; generic ul only restores bullets. Tailwind preflight removes list-style for ol/ul globally. Backend emits nested numPr/numbering.",
-                "source": "prismdoc-page.css:57-76; chineseOrderedList.ts:24-38; compile.py:204-240",
-                "not_claimed": "No browser rendering or E2E was run, so marker invisibility is not promoted to a visually confirmed defect.",
+                "evidence": "Chinese ::before and list-style:none are scoped to top-level ."
+                "prismdoc-editor > ol; generic ul only restores bullets. Tailwind preflight "
+                "removes list-style for ol/ul globally. Backend emits nested numPr/numbering.",
+                "source": "prismdoc-page.css:57-76; chineseOrderedList.ts:24-38; compile.py:"
+                "204-240",
+                "not_claimed": "No browser rendering or E2E was run, so marker invisibility is not "
+                "promoted to a visually confirmed defect.",
             }
         )
     if continuation:
@@ -1072,9 +1102,12 @@ def assessment(
                 "id": "prismdoc-list-continuation-paragraph-display-inline",
                 "status": "confirmed-static-rule",
                 "kind": "requires-visual-confirmation",
-                "evidence": "Every direct p under a top-level li is display:inline, including continuation paragraphs; Word writes each continuation as a separate body paragraph and only the first gets numPr.",
+                "evidence": "Every direct p under a top-level li is display:inline, including "
+                "continuation paragraphs; Word writes each continuation as a separate body "
+                "paragraph and only the first gets numPr.",
                 "source": "prismdoc-page.css:75; compile.py:156-200",
-                "not_claimed": "Actual line wrapping must be checked in a browser; no visual defect severity is asserted.",
+                "not_claimed": "Actual line wrapping must be checked in a browser; no visual "
+                "defect severity is asserted.",
             }
         )
 
@@ -1092,10 +1125,22 @@ def assessment(
                 "output_attrs": table_outcome.get("output_inventory", {}).get(
                     "interesting_attr_values"
                 ),
-                "evidence": "At the original audit baseline, ProseMirror Node.fromJSON -> toJSON retained table/text but removed colspan/rowspan/colwidth; the current PrismDoc cell schema declares these attributes, and the real-editor interaction regression verifies their preservation.",
-                "source": "Historical S0 observation; current schema: frontend/src/components/file/docEditor/PrismDocEditor.tsx; regression: frontend/tests/prismdoc-interaction-browser.test.mjs",
-                "export_timing_boundary": "The export button settles pending edits before reading server HEAD. If a commit includes an affected table node, filtered attrs can reach the server. UI timing is covered separately by the real-editor interaction regression.",
-                "backend_contract": "Valid colspan/rowspan/colwidth values are expanded into OOXML gridSpan/vMerge and grid/cell widths; no table_layout degradation is emitted. Ragged, overlapping, out-of-range or over-wide grids raise UnsupportedContentError. Frontend attr filtering and backend grid validation remain separate concerns.",
+                "evidence": "At the original audit baseline, ProseMirror Node.fromJSON -> toJSON "
+                "retained table/text but removed colspan/rowspan/colwidth; the current PrismDoc "
+                "cell schema declares these attributes, and the real-editor interaction regression "
+                "verifies their preservation.",
+                "source": "Historical S0 observation; current schema: "
+                "frontend/src/components/file/docEditor/PrismDocEditor.tsx; regression: "
+                "frontend/tests/prismdoc-interaction-browser.test.mjs",
+                "export_timing_boundary": "The export button settles pending edits before reading "
+                "server HEAD. If a commit includes an affected table node, filtered attrs can "
+                "reach the server. UI timing is covered separately by the real-editor interaction "
+                "regression.",
+                "backend_contract": "Valid colspan/rowspan/colwidth values are expanded into OOXML "
+                "gridSpan/vMerge and grid/cell widths; no table_layout degradation is emitted. "
+                "Ragged, overlapping, out-of-range or over-wide grids raise "
+                "UnsupportedContentError. Frontend attr filtering and backend grid validation "
+                "remain separate concerns.",
             }
         )
     image_outcome = outcomes.get("image_block_and_inline", {})
@@ -1106,9 +1151,12 @@ def assessment(
                 "status": "confirmed-model-roundtrip",
                 "kind": "historical-content-boundary",
                 "error": image_outcome.get("error"),
-                "evidence": "The editor extensions do not register Image; minimal schema fromJSON rejected image. Backend parse/export accepts historical block/inline image as visible text placeholder with degraded=['image'].",
+                "evidence": "The editor extensions do not register Image; minimal schema fromJSON "
+                "rejected image. Backend parse/export accepts historical block/inline image as "
+                "visible text placeholder with degraded=['image'].",
                 "source": "PrismDocEditor.tsx:193-207; model.py:182-218,431-435",
-                "not_claimed": "This does not show current Markdown-generated documents contain images or measure real incidence.",
+                "not_claimed": "This does not show current Markdown-generated documents contain "
+                "images or measure real incidence.",
             }
         )
     return findings
@@ -1264,7 +1312,8 @@ def main() -> int:
     report = {
         "schema_version": 1,
         "probe": "backend/tests/engine/document/prismdoc_layout_probe.py",
-        "scope": "Synthetic nodes; JSON/IR/OOXML/static CSS facts only. No browser E2E, print emulation, page rendering, or visual pass/fail.",
+        "scope": "Synthetic nodes; JSON/IR/OOXML/static CSS facts only. No browser E2E, print "
+        "emulation, page rendering, or visual pass/fail.",
         "environment": {
             "python": sys.executable,
             "python_version": platform.python_version(),
@@ -1278,11 +1327,16 @@ def main() -> int:
         "cases": results,
         "confirmed_observations": assessment(frontend, results, tiptap_roundtrip),
         "declared_limits_not_new_defects": [
-            "image becomes [图片：alt] plus degraded=['image']; no image binary/drawing is promised.",
-            "Valid colspan/rowspan/colwidth values are preserved as gridSpan/vMerge and grid/cell widths; table_layout is not a current degradation code.",
-            "Ragged, overlapping, out-of-range or over-wide merged grids raise UnsupportedContentError rather than being silently flattened or guessed.",
-            "Default long tables record row/header properties only; actual pagination requires a layout engine and is not inferred from XML.",
-            "PrismDoc has no own @page/print styles in the inspected editor; the chat MessageBubble @page belongs to another chain, so absent PrismDoc printing is N/A.",
+            "image becomes [图片：alt] plus degraded=['image']; no image binary/drawing is "
+            "promised.",
+            "Valid colspan/rowspan/colwidth values are preserved as gridSpan/vMerge and grid/cell "
+            "widths; table_layout is not a current degradation code.",
+            "Ragged, overlapping, out-of-range or over-wide merged grids raise "
+            "UnsupportedContentError rather than being silently flattened or guessed.",
+            "Default long tables record row/header properties only; actual pagination requires a "
+            "layout engine and is not inferred from XML.",
+            "PrismDoc has no own @page/print styles in the inspected editor; the chat "
+            "MessageBubble @page belongs to another chain, so absent PrismDoc printing is N/A.",
         ],
     }
     report_path = out_dir / "prismdoc-probe.json"

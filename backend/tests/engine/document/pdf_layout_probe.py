@@ -1311,13 +1311,16 @@ def run_suite() -> dict[str, Any]:
         "generated_at": datetime.now(UTC).isoformat(),
         "synthetic_only": True,
         "real_user_files_examined": False,
-        "visual_verification": "not-run: no rendering review, screenshot inspection or viewer interaction",
+        "visual_verification": "not-run: no rendering review, screenshot inspection or viewer "
+        "interaction",
         "coordinate_contract": {
             "annotation_space": "PDF default user space; raw MediaBox/CropBox; bottom-left origin",
             "pdfium_comparison": "raw PDFium char boxes only; no top-left conversion",
-            "rotation": "not applied to raw containment; separate visual_rect oracle for summary corner",
+            "rotation": "not applied to raw containment; separate visual_rect oracle for summary "
+            "corner",
             "tolerance_pt": GEOMETRY_TOLERANCE,
-            "text_outside_crop_meaning": "glyph geometry outside crop; clipping/visibility review, not proof of visual loss",
+            "text_outside_crop_meaning": "glyph geometry outside crop; clipping/visibility review, "
+            "not proof of visual loss",
             "tounicode_meaning": "copy/search risk only; not proof of visual garbling",
         },
         "environment": {
@@ -1326,7 +1329,8 @@ def run_suite() -> dict[str, Any]:
             "pypdfium2": importlib.metadata.version("pypdfium2"),
             "reportlab": importlib.metadata.version("reportlab"),
         },
-        "reproduce": "conda run --no-capture-output -n pyclaw python backend/tests/engine/document/pdf_layout_probe.py",
+        "reproduce": "conda run --no-capture-output -n pyclaw python "
+        "backend/tests/engine/document/pdf_layout_probe.py",
         "summary": {
             "synthetic_samples": len(reports),
             "sample_checks_passed": sum(
@@ -1351,18 +1355,25 @@ def run_suite() -> dict[str, Any]:
             **dict(confusion),
             "denominator": len(reports),
             "rate_reported": False,
-            "note": "raw injected-sample counts only; not real-world detection or false-positive rates",
+            "note": "raw injected-sample counts only; not real-world detection or false-positive "
+            "rates",
         },
         "samples": reports,
         "production_delivery": production,
         "limitations": [
             "Synthetic mechanism coverage is not a real-world incidence estimate.",
-            "No pixels, OCR visibility, occlusion, popup interaction or cross-viewer behavior was reviewed.",
-            "Text boxes are glyph AABBs; rotated/skewed text and Form XObjects may produce false overflow reports.",
-            "Annotation diff covers page annotations, not preservation of every PDF object, signature or form field.",
-            "Missing /NM or /Popup on pre-existing annotations is recorded but not universally treated as invalid.",
+            "No pixels, OCR visibility, occlusion, popup interaction or cross-viewer behavior was "
+            "reviewed.",
+            "Text boxes are glyph AABBs; rotated/skewed text and Form XObjects may produce false "
+            "overflow reports.",
+            "Annotation diff covers page annotations, not preservation of every PDF object, "
+            "signature or form field.",
+            "Missing /NM or /Popup on pre-existing annotations is recorded but not universally "
+            "treated as invalid.",
             "Encrypted, damaged, signed and unsupported documents are not solved by this probe.",
-            "The production call exercises current private functions for diagnosis; expected marker coordinates come from the canvas constructor, not production coordinate helpers.",
+            "The production call exercises current private functions for diagnosis; expected "
+            "marker coordinates come from the canvas constructor, not production coordinate "
+            "helpers.",
         ],
     }
 

@@ -16,8 +16,9 @@ import hashlib
 import io
 import json
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from lxml import etree
 
@@ -42,43 +43,53 @@ UNSUPPORTED_FEATURES: tuple[dict[str, str], ...] = (
     },
     {
         "code": "conditional_table_styles",
-        "boundary": "w:tblStylePr conditional/banded overrides are not applied; base table styles are",
+        "boundary": "w:tblStylePr conditional/banded overrides are not applied; base table styles "
+        "are",
     },
     {
         "code": "font_selection_and_fallback",
-        "boundary": "Unicode-range selection, w:hint, glyph fallback and application default fonts are not modelled",
+        "boundary": "Unicode-range selection, w:hint, glyph fallback and application default fonts "
+        "are not modelled",
     },
     {
         "code": "extended_spacing_indent_units",
-        "boundary": "beforeLines/afterLines, leftChars/rightChars, hangingChars and start/end are not resolved",
+        "boundary": "beforeLines/afterLines, leftChars/rightChars, hangingChars and start/end are "
+        "not resolved",
     },
     {
         "code": "firstLine_chars_precedence",
-        "boundary": "firstLineChars and firstLine raw values are both retained; their mutual precedence and character-to-twips conversion are not calculated",
+        "boundary": "firstLineChars and firstLine raw values are both retained; their mutual "
+        "precedence and character-to-twips conversion are not calculated",
     },
     {
         "code": "firstLine_hanging_cascade",
-        "boundary": "firstLine and hanging are merged per attribute across levels; cross-level mutual-exclusion resolution and resulting geometry are not inferred",
+        "boundary": "firstLine and hanging are merged per attribute across levels; cross-level "
+        "mutual-exclusion resolution and resulting geometry are not inferred",
     },
     {
         "code": "other_story_parts",
-        "boundary": "headers, footers, footnotes, endnotes, comments and textbox geometry are not included",
+        "boundary": "headers, footers, footnotes, endnotes, comments and textbox geometry are not "
+        "included",
     },
     {
         "code": "linked_styles",
-        "boundary": "w:link between paragraph and character styles is not expanded; explicitly referenced rStyle is resolved",
+        "boundary": "w:link between paragraph and character styles is not expanded; explicitly "
+        "referenced rStyle is resolved",
     },
     {
         "code": "revision_views",
-        "boundary": "deleted and moveFrom paragraphs/runs are excluded; original/all-markup views are not emitted",
+        "boundary": "deleted and moveFrom paragraphs/runs are excluded; original/all-markup views "
+        "are not emitted",
     },
     {
         "code": "themes",
-        "boundary": "only word/theme/theme1.xml minor/major East Asian, HAnsi and Bidi fonts are mapped; other theme parts are counted unsupported",
+        "boundary": "only word/theme/theme1.xml minor/major East Asian, HAnsi and Bidi fonts are "
+        "mapped; other theme parts are counted unsupported",
     },
     {
         "code": "fields",
-        "boundary": "PAGE/NUMPAGES/TOC and other field caches are treated as current w:t text; field recomputation is not performed",
+        "boundary": "PAGE/NUMPAGES/TOC and other field caches are treated as current w:t text; "
+        "field recomputation is not performed",
     },
 )
 
@@ -869,7 +880,8 @@ def build_report(
     metadata_by_cohort: dict[str, dict[str, Any]] = {
         "central": {"selection": "current backend/.prismclaw/legal-templates/**/*.docx"},
         "other": {
-            "selection": "current filesystem discovery excluding test/expert/central/temporary assets"
+            "selection": "current filesystem discovery excluding test/expert/central/temporary "
+            "assets"
         },
     }
     other_paths = _production_docx_files(root)
@@ -958,12 +970,24 @@ def build_report(
         "schema": "docx-effective-styles/v1",
         "scope": {
             "cohorts": selected_cohorts,
-            "paragraph_denominator": "current w:p elements, including textbox paragraphs, excluding del/moveFrom ancestors",
-            "run_denominator": "runs with direct w:t text; CJK subset uses Unicode ranges including CJK punctuation/fullwidth forms",
-            "other_cohort_note": "The other cohort includes research/archive/discussion material; it is not proof of active production use. Later synthetic audit samples are excluded when the prior production manifest is supplied.",
-            "value_semantics": "Raw OOXML values are retained; firstLineChars and firstLine are both preserved without conversion. Missing or unresolved fonts are unknowns, not defects. Differences are distributions, not violations.",
-            "finding_semantics": "Only basedOn cycles are rule conflicts. firstLine/hanging coexistence is an unsupported geometry observation because OOXML supplies precedence/ignore behavior. Unresolved style/theme references are unknowns, not proven defects. No visual P0/P1 severity is inferred from structure.",
-            "count_semantics": "unknown_counts are deduplicated per file/code/source; unsupported_counts mix per-paragraph/run cascade encounters with style-definition/part counts and are not defect counts. inferred Normal/TableNormal fallbacks are used only when no w:default flag exists and are labelled per file.",
+            "paragraph_denominator": "current w:p elements, including textbox paragraphs, "
+            "excluding del/moveFrom ancestors",
+            "run_denominator": "runs with direct w:t text; CJK subset uses Unicode ranges "
+            "including CJK punctuation/fullwidth forms",
+            "other_cohort_note": "The other cohort includes research/archive/discussion material; "
+            "it is not proof of active production use. Later synthetic audit samples are excluded "
+            "when the prior production manifest is supplied.",
+            "value_semantics": "Raw OOXML values are retained; firstLineChars and firstLine are "
+            "both preserved without conversion. Missing or unresolved fonts are unknowns, not "
+            "defects. Differences are distributions, not violations.",
+            "finding_semantics": "Only basedOn cycles are rule conflicts. firstLine/hanging "
+            "coexistence is an unsupported geometry observation because OOXML supplies "
+            "precedence/ignore behavior. Unresolved style/theme references are unknowns, not "
+            "proven defects. No visual P0/P1 severity is inferred from structure.",
+            "count_semantics": "unknown_counts are deduplicated per file/code/source; "
+            "unsupported_counts mix per-paragraph/run cascade encounters with "
+            "style-definition/part counts and are not defect counts. inferred Normal/TableNormal "
+            "fallbacks are used only when no w:default flag exists and are labelled per file.",
             "unsupported_features": UNSUPPORTED_FEATURES,
         },
         "summary": {

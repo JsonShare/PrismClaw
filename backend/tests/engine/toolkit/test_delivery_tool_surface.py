@@ -66,13 +66,13 @@ def test_discussion_sheet_is_hidden_from_subagent_evidence_path() -> None:
 def test_legal_team_member_policy_hides_review_submit_from_real_governance() -> None:
     from pathlib import Path
 
+    from prismclaw.engine.experts.loading.load_result import ExpertPackage
     from prismclaw.engine.experts.manifest.manifest import read_package_manifest
     from prismclaw.engine.experts.scope import (
         apply_member_tool_policy,
         build_dispatch_scope,
         tool_surface_for_expert,
     )
-    from prismclaw.engine.experts.loading.load_result import ExpertPackage
 
     root = Path(__file__).parents[3] / ".prismclaw/experts/legal-team"
     package = ExpertPackage(

@@ -112,7 +112,8 @@ def test_multiple_hitl_steps_keep_one_assistant_bubble():
                     "id": "c2",
                     "function": {
                         "name": "ask_user_question",
-                        "arguments": '{"questions":[{"question":"输出什么格式？","header":"格式"}]}',
+                        "arguments": '{"questions":[{"question":"输出什么格式？","header":'
+                        '"格式"}]}',
                     },
                 }
             ],

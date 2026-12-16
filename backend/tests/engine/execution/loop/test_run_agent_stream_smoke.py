@@ -21,14 +21,14 @@ from tests.engine.session_store import FakeRedisSessionStore
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps, ExpertBundle
-from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.engine.execution.loop.runner import run_agent_stream
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.execution.loop.types import LoopConfig, RunLoopState
+from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.hooks import HookDispatcher, HookEvent
 from prismclaw.engine.hooks.schema import HookDecision, HookOutcome, HookResult
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.capability import JsonValue
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.streaming import AgentEvent, Done, ErrorEvent
