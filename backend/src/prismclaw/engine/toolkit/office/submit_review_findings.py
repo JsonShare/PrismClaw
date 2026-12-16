@@ -60,7 +60,9 @@ def prepare_delivery_dirs(
             session_rel / "tool_results",
             session_rel / "outbox",
         ):
-            assert_no_path_symlink(workspace, directory)
+            # 该函数按词法 posix 相对路径逐段拒绝符号链接，传 as_posix() 才是它的契约：
+            # 直接传 Path 在 Windows 上会被整体当成单段，链接检查会变弱。
+            assert_no_path_symlink(workspace, directory.as_posix())
             resolved = (workspace / directory).resolve()
             resolved.relative_to(session_abs.resolve())
         for directory in (

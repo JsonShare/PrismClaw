@@ -515,6 +515,7 @@ async def execute_tools(
             tool_ctx=tool_ctx,
             finish_reason=(state.llm_response.finish_reason if state.llm_response else None),
         )
+        assert state.prepared_turn is not None  # 本轮 prepare 必已写入
         execution_artifacts = await postprocess_tool_results(
             deps=deps,
             tool_ctx=tool_ctx,

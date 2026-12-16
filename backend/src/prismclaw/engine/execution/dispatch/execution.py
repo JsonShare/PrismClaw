@@ -16,7 +16,7 @@ from prismclaw.engine.state.turn_state import record_tool_discoveries
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.agent.session import MessageEntry
-from prismclaw.schema.agent.task_runtime import SourceEvidence
+from prismclaw.schema.agent.task_runtime import SourceAttempt, SourceEvidence
 from prismclaw.schema.content.compaction import CompactionArtifact
 from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.replacement_store import replacement_decision_from_artifact
@@ -80,7 +80,9 @@ class ToolExecutionArtifacts:
     compaction_turn: ResultCompactionTurn | None = None
     # 压缩前按 tool_call_id 保存的有界事实；不保存原始正文。
     original_fingerprints: dict[str, str] = field(default_factory=dict)
-    source_evidence: dict[str, list[SourceEvidence]] = field(default_factory=dict)
+    source_evidence: dict[str, list[SourceEvidence | SourceAttempt]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass
@@ -122,7 +124,7 @@ async def execute_tool_calls_for_turn(
 
     calls_by_id = {call.call_id: call for call in parse_tool_calls(tool_calls)}
     fingerprints: dict[str, str] = {}
-    sources: dict[str, list[SourceEvidence]] = {}
+    sources: dict[str, list[SourceEvidence | SourceAttempt]] = {}
     for result in results:
         call_id = str(getattr(result, "tool_call_id", "") or "")
         if not call_id:

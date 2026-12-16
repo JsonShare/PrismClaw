@@ -167,7 +167,7 @@ def _build_skill_entries(
         name = getattr(manifest, "name", None)
         if not isinstance(name, str) or not name:
             continue
-        identity = (None, name)
+        identity: tuple[str | None, str] = (None, name)
         if identity in seen_identities:
             continue
         seen_identities.add(identity)

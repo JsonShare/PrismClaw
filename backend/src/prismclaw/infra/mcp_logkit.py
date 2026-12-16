@@ -244,8 +244,8 @@ def redirect_stderr_to_log(name: str = "prismclaw.mcp.server.stderr") -> None:
     """
     err = _LoggingStream(logging.getLogger(name), logging.INFO)
     err_level = _LoggingStream(logging.getLogger(f"{name}.warn"), logging.WARNING)
-    sys.stdout = err  # type: ignore[assignment]
-    sys.stderr = err_level  # type: ignore[assignment]
+    sys.stdout = err
+    sys.stderr = err_level
 
 
 __all__ = ["install_from_env", "logging_stream", "redirect_stderr_to_log"]

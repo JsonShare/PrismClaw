@@ -405,7 +405,9 @@ class StaticContextBuilder:
                 install_path=expert.root_path,
                 expert_data_dir=data_dir,
                 skill_dir=None,
-                remap_rules=effective_remap_rules(expert.manifest.porting),
+                remap_rules=effective_remap_rules(
+                    expert.manifest.porting if expert.manifest is not None else None
+                ),
                 ensure_expert_data_dir=lambda: data_dir.mkdir(parents=True, exist_ok=True),
             )
             if processed is not None:

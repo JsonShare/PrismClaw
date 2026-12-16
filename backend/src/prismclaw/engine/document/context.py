@@ -11,8 +11,7 @@ import html
 from pathlib import Path
 
 from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
-
-from prismclaw.schema.document import PrismDoc
+from prismclaw.schema.document import DocQuote, JSONNode, PrismDoc
 
 from .errors import DocumentError
 from .markdown import doc_to_markdown, structure_summary
@@ -104,8 +103,11 @@ def build_document_context_unavailable(doc_id: str) -> str:
 
 
 def _find_quote(
-    workspace_root: Path, session_id: str, quote_id: str, user_id: str | None
-):
+    workspace_root: Path,
+    session_id: str,
+    quote_id: str,
+    user_id: str | None,
+) -> tuple[PrismDoc, DocQuote, JSONNode] | None:
     """quoteId 不含 docId（§16.2），故在会话的 documents/ 下定位所属文稿并校验归属。"""
     if not DOC_ID_RE.fullmatch(quote_id):
         return None
@@ -130,7 +132,7 @@ def find_quote_snapshot(
     session_id: str,
     quote_id: str,
     user_id: str | None,
-):
+) -> tuple[PrismDoc, DocQuote, JSONNode] | None:
     """按 quoteId 取「标记那一刻」的只读快照（供预览端点复用）。
 
     与 build_quote_context 共用同一个 _find_quote：会话归属、文稿 owner、

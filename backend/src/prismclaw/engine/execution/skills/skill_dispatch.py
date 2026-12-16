@@ -210,6 +210,12 @@ async def _dispatch_skill_execution_strategy_result(
             ),
             runtime_control=runtime_control,
         )
+    # sub_agent 这个工具名只绑定 SubAgentTool 一个实现（见 subagent/tool.py 的
+    # name 声明）。它的 execute 额外接受技能上下文，这是 Tool 协议之外的专属
+    # 能力——写进 Tool 会让其余工具因签名不匹配而不再满足协议。
+    from prismclaw.engine.subagent.tool import SubAgentTool
+
+    skill_aware_subagent = cast(SubAgentTool, subagent_tool)
     if not isinstance(plan.subagent_manifest, dict):
         return _skill_dispatch_error_result(
             call_id=result.tool_call_id,
@@ -257,7 +263,7 @@ async def _dispatch_skill_execution_strategy_result(
         "agents": [agent_config],
         "execution_mode": "sync",
     }
-    dispatched = await subagent_tool.execute(
+    dispatched = await skill_aware_subagent.execute(
         dispatch_args,
         tool_ctx,
         skill_invocation=skill_state.model_dump(mode="json"),
@@ -336,10 +342,15 @@ def _apply_context_modifiers_from_results(
             skill_view=skill_view,
             tool_ctx=tool_ctx,
         )
-        modifier = runtime_control.context_modifier if runtime_control is not None else None
-        if result.is_error or modifier is None:
+        # 先收窄 runtime_control 再取子字段：原写法把两个空值判断合并成
+        # 「modifier is None」，mypy 无法据此反推 runtime_control 非 None，
+        # 下面读 skill_execution_strategy 时就成为「可能为 None」。
+        if result.is_error or runtime_control is None:
             continue
-        invocation = runtime_control.skill_invocation if runtime_control is not None else None
+        modifier = runtime_control.context_modifier
+        if modifier is None:
+            continue
+        invocation = runtime_control.skill_invocation
         identity = invocation.identity if invocation is not None else None
         catalog_entry = _entry_for_invocation(
             deps.capability_catalog,

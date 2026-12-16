@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Any, Protocol
 
 from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.subagent.team_registry import (
@@ -10,8 +10,6 @@ from prismclaw.engine.subagent.team_registry import (
     TeamRegistryUnavailableError,
 )
 
-if TYPE_CHECKING:
-    from prismclaw.engine.execution.capabilities.catalog import AgentCatalogEntry
 
 
 class TeamGuardError(ValueError):
@@ -42,6 +40,27 @@ class TeamGuardError(ValueError):
         }
 
 
+class TeamDispatchEntry(Protocol):
+    """``guard_dispatch`` 对成员条目的**最小**需求。
+
+    条目有两种来源：catalog 里的 ``AgentCatalogEntry``，以及单 agent 直配时
+    在 tool.py 里现搭的 ``SimpleNamespace``（带 ``trusted_internal=True``，
+    跳过专家包成员校验）。按真正被读取的字段声明，调用方就不必为了类型
+    去伪造一个具体类。
+    """
+
+    # 声明成只读属性：AgentCatalogEntry 是 frozen dataclass，它的字段是只读的，
+    # 用可变属性声明会让它不满足这个 Protocol。
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def expert_name(self) -> str | None: ...
+
+    @property
+    def manifest(self) -> Any: ...
+
+
 async def guard_dispatch(
     caller_agent: str,
     agent_name: str,
@@ -49,7 +68,7 @@ async def guard_dispatch(
     *,
     registry: TeamRegistry | None,
     lead_agent: str,
-    entry: AgentCatalogEntry | None,
+    entry: TeamDispatchEntry | None,
     is_member: bool = False,
 ) -> TeamRegistration:
     caller = caller_agent or "unknown"
@@ -110,4 +129,4 @@ async def guard_dispatch(
     return registration
 
 
-__all__ = ["TeamGuardError", "guard_dispatch"]
+__all__ = ["TeamDispatchEntry", "TeamGuardError", "guard_dispatch"]

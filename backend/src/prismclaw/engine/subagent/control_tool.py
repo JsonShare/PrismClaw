@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import logging
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.security.gate.types import ParallelTaskExtras
@@ -170,7 +170,9 @@ class SubagentControlTool:
                 if task_record is not None and session_record is None:
                     # 已先确认不存在 AgentSession，才能按 one-shot 降级；
                     # 存储故障、run 不匹配等仍由 collaboration.status 抛出。
-                    payload = {
+                    # 标注成 dict[str, Any]：形状必须与 status() 的返回值一致，
+                    # 否则 mypy 会把下面 else 分支的赋值判成类型冲突。
+                    payload: dict[str, Any] = {
                         "agent": None,
                         "run": None,
                         "active_run": None,
@@ -182,7 +184,7 @@ class SubagentControlTool:
                         agent_id=agent_id,
                         run_id=task_record.run_id if task_record is not None else None,
                     )
-                run = payload.get("run") or {}
+                run: dict[str, Any] = payload.get("run") or {}
                 task_payload = self._task_status_payload(task_record) if task_record else None
                 if task_payload is not None:
                     payload["task"] = task_payload
@@ -302,10 +304,13 @@ class SubagentControlTool:
         store = context.task_runtime.parallel_task_store
         if store is None:
             return None
-        return await store.get(
-            session_id=context.session_id,
-            agent_id=agent_id,
-            task_id=task_id,
+        return cast(
+            "ParallelTaskRuntimeRecord | None",
+            await store.get(
+                session_id=context.session_id,
+                agent_id=agent_id,
+                task_id=task_id,
+            ),
         )
 
     @classmethod

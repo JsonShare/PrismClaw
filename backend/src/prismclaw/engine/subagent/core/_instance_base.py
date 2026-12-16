@@ -18,6 +18,7 @@ from prismclaw.schema.content.content_types import ToolResult
 from prismclaw.schema.content.subagent import SubagentContextSnapshot
 
 if TYPE_CHECKING:
+    from prismclaw.engine.execution.control.budget import BudgetConfig
     from prismclaw.engine.execution.skills.runtime import SkillRuntime
     from prismclaw.engine.subagent.core.run_context import SubagentRunContext
     from prismclaw.engine.subagent.definition.manifest import AgentManifest
@@ -75,6 +76,9 @@ class _InstanceBase:
         raise NotImplementedError
 
     def _resolve_timeout(self) -> float:
+        raise NotImplementedError
+
+    def _resolve_budget(self) -> BudgetConfig:
         raise NotImplementedError
 
     async def _collect_memory_injection(

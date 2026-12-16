@@ -139,13 +139,15 @@ def build_session_scope(
         return rejection
 
     if expert_package is not None:
-        rejection = _expert_skill_selection_rejection(
+        # 单独命名：rejection 到这一行必然是 None（非 None 已在上方 return），
+        # 复用同一个变量名会把 Scope 与 RejectInfo 两种类型混在一起。
+        skill_rejection = _expert_skill_selection_rejection(
             expert_package,
             expert_registry,
             selected_skill_ids=_selected_skill_ids(header, selected_skill_ids),
         )
-        if rejection is not None:
-            return Scope(kind="rejected", reject=rejection)
+        if skill_rejection is not None:
+            return Scope(kind="rejected", reject=skill_rejection)
         tool_owners = {expert_package.name}
     else:
         tool_owners = _selected_skill_owners(

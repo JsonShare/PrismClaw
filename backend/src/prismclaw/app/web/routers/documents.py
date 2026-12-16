@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -105,7 +106,7 @@ class ExportBody(BaseModel):
 
 
 # ── 鉴权 / 内核调用 / 发帧：三个共享接缝，八端点不各自重复 ──────────
-def _kernel(fn, /, *args: Any, **kwargs: Any) -> Any:
+def _kernel(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
     """内核调用统一出口：领域异常 → HTTP；文件 IO 放到线程，不阻塞 loop。"""
     try:
         return fn(*args, **kwargs)
@@ -113,7 +114,7 @@ def _kernel(fn, /, *args: Any, **kwargs: Any) -> Any:
         raise HTTPException(status_code=e.status, detail=e.detail) from e
 
 
-async def _call(fn, /, *args: Any, **kwargs: Any) -> Any:
+async def _call(fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
     return await asyncio.to_thread(_kernel, fn, *args, **kwargs)
 
 
@@ -203,13 +204,13 @@ async def _emit(
         logger.warning("document.emit_failed event=%s", event_type, exc_info=True)
 
 
-def _quote_snapshot(content: dict, node_ids: list[str]) -> dict:
+def _quote_snapshot(content: dict[str, Any], node_ids: list[str]) -> dict[str, Any]:
     """按 nodeId 截取顶层块节点组成只读片段（§16.3 / I2）。
 
     只认顶层块节点：表格行 / 列表项等内部节点不是「段落」，选中它们会得到
     不可读的片段。缺失锚点显式 422，不静默少给内容。
     """
-    blocks: dict[str, dict] = {}
+    blocks: dict[str, dict[str, Any]] = {}
     for node in content.get("content") or []:
         if not isinstance(node, dict):
             continue
@@ -264,7 +265,7 @@ async def create_document_endpoint(
     body: CreateDocumentBody,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """首轮产出：整篇 Markdown → create_doc 提交，并开一个 pending 批次。"""
     docs_root, workspace_id = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
@@ -343,7 +344,7 @@ async def get_document(
     doc_id: str,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
     )
@@ -369,7 +370,7 @@ async def commit_document(
     body: CommitDocumentBody,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
     )
@@ -412,7 +413,7 @@ async def confirm_document(
     body: BatchBody,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Confirm 零 DocEvent、零版本改动（C5）。"""
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
@@ -437,7 +438,7 @@ async def revert_document(
     body: BatchBody,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """Reject = revert 提交（revision +1）；新建文档则软删（零新提交）。"""
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
@@ -475,7 +476,7 @@ async def list_document_events(
     request: Request,
     since: int = 0,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """``?since=<revision>`` 增量补拉（断线重连 / 多标签页，C9）。"""
     docs_root, _ = await _docs_root(
         request=request, session_id=session_id, user_id=user_id
@@ -497,7 +498,7 @@ async def create_document_quote(
     body: CreateQuoteBody,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """§16.3：标记那一刻的 HEAD 落一份独立只读快照。
 
     零 DocEvent、零 revision 变化；卡片只拿到 quoteId，正文由服务端按
@@ -545,7 +546,7 @@ async def get_document_quote(
     quote_id: str,
     request: Request,
     user_id: str = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """按 quoteId 返回标记时的只读快照正文，供输入框 doc chip 悬浮预览。
 
     chip/marker 仍只携带 quoteId；这里不读当前 HEAD 冒充快照内容，

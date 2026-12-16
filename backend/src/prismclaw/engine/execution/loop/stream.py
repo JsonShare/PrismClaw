@@ -356,9 +356,11 @@ async def _try_overflow_recovery(
             abort_event=rt.abort_event,
             signal=signal,
             model=model,
+            # 没有压缩策略时回到本轮预算的 keep_recent：两者本就是同一个窗口的
+            # 两种来源，缺一侧不应把整轮打成异常。
             keep_recent_tokens=(
                 preparation.compaction_policy.keep_recent_tokens
-                if preparation is not None
+                if preparation is not None and preparation.compaction_policy is not None
                 else prepared.resolved_budget.keep_recent
             ),
         )

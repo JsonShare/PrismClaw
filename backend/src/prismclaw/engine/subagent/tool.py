@@ -18,10 +18,10 @@ import hashlib
 import json
 import logging
 import re
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Literal
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
@@ -46,7 +46,11 @@ from prismclaw.engine.experts.manifest.manifest import (
     read_package_manifest,
 )
 from prismclaw.engine.subagent.runtime.records import AgentLifecycle
-from prismclaw.engine.subagent.team_guard import TeamGuardError, guard_dispatch
+from prismclaw.engine.subagent.team_guard import (
+    TeamDispatchEntry,
+    TeamGuardError,
+    guard_dispatch,
+)
 from prismclaw.engine.subagent.team_registry import TeamErrorCode, get_team_registry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result
 from prismclaw.schema.config.config import SubAgentConfig
@@ -62,6 +66,20 @@ logger = logging.getLogger(__name__)
 
 _AUDIT_LOGGER_NAME = "prismclaw.audit.subagent"
 _PURPOSE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+
+
+@dataclass(frozen=True, slots=True)
+class _DirectAgentEntry:
+    """单 agent 直配时的等价条目，满足 ``TeamDispatchEntry``。
+
+    这类条目来自 manifest 而非专家包 catalog，因此 ``trusted_internal=True``
+    让 team guard 跳过「必须是当前专家包成员」的校验（guard 用 getattr 读取）。
+    """
+
+    name: str
+    manifest: Any
+    expert_name: str | None = None
+    trusted_internal: bool = True
 
 
 def _expert_kind(entry: Any) -> Literal["expert", "team"]:
@@ -228,7 +246,9 @@ def _handoff_validation_note(validation: dict[str, Any] | None) -> str:
     status = str(validation.get("status"))
     if status in ("valid", "not_provided"):
         return f"handoff_validation: {status}"
-    errors = validation.get("errors") if isinstance(validation.get("errors"), list) else []
+    # 先落局部变量：mypy 不会把 validation.get("errors") 的两次调用当成同一个值。
+    raw_errors = validation.get("errors")
+    errors: list[Any] = raw_errors if isinstance(raw_errors, list) else []
     details = "; ".join(
         f"{error.get('path')}: {error.get('message')}"
         for error in errors[:3]
@@ -280,7 +300,8 @@ def _artifact_validation_note(validation: dict[str, Any] | None) -> str:
         return ""
     if status == "valid":
         return f"artifact_validation: valid（{len(validation.get('checked') or [])} 个文件存在）"
-    missing = validation.get("missing") if isinstance(validation.get("missing"), list) else []
+    raw_missing = validation.get("missing")
+    missing: list[Any] = raw_missing if isinstance(raw_missing, list) else []
     if status == "missing":
         return (
             "artifact_validation: missing；以下被引用的本地产物不存在："
@@ -304,9 +325,12 @@ def _build_delivery_facts(
         handoff = item.envelope.handoff if item.envelope is not None else None
         handoff = handoff if isinstance(handoff, dict) else {}
         status = str(handoff.get("status") or "")
-        artifact = raw.get("tool_result").subagent_envelope if isinstance(
-            raw.get("tool_result"), ToolResult
-        ) else None
+        raw_tool_result = raw.get("tool_result")
+        artifact = (
+            raw_tool_result.subagent_envelope
+            if isinstance(raw_tool_result, ToolResult)
+            else None
+        )
         member_questions: list[Any] = []
         if item.envelope is not None and isinstance(item.envelope.open_questions, list):
             member_questions.extend(item.envelope.open_questions[:10])
@@ -591,23 +615,28 @@ def _compact_child_artifact_note(item: SubagentResultItem) -> str:
     )
 
 
-def _is_aggregate_signal(value: str) -> bool:
-    lowered = value.lower()
+def _is_aggregate_signal(value: str | dict[str, Any]) -> bool:
+    # findings 允许是对象（见 SubagentResultEnvelope.findings 的注释：模型常把
+    # findings 写成带 id/severity 的对象，核心原样保留）。原先只收 str 并直接
+    # value.lower()，遇到对象会 AttributeError，等于「模型按对象写就崩」。
+    text = value if isinstance(value, str) else _compact_handoff_value(value)
+    lowered = text.lower()
     return any(marker in lowered for marker in _AGGREGATE_SIGNAL_MARKERS)
 
 
 def _append_aggregate_section(
     parts: list[str],
     label: str,
-    values: list[str],
+    values: Sequence[str | dict[str, Any]],
     *,
     entry_chars: int,
     preserve_all: bool = False,
 ) -> None:
     if not values:
         return
+    # 元素可能是对象：str() 对字符串是恒等，对对象给出稳定文本化，join 才不会炸。
     clipped = [
-        value if preserve_all else _clip_aggregate_text(value, entry_chars)
+        str(value) if preserve_all else _clip_aggregate_text(value, entry_chars)
         for value in values
     ]
     rendered = " | ".join(clipped)
@@ -676,11 +705,16 @@ def _render_compact_aggregate_item(
         _append_aggregate_section(
             parts, "findings", envelope.findings, entry_chars=entry_chars
         )
-    for label, values in (
+    # 显式标注 + 不复用 values（上面同一函数里它已被定成 list[str]）：
+    # open_questions 的元素可能是对象，artifact_refs 一定是字符串。
+    ordered_sections: list[tuple[str, Sequence[str | dict[str, Any]]]] = [
         ("open_questions", envelope.open_questions),
         ("artifact_refs", envelope.artifact_refs),
-    ):
-        _append_aggregate_section(parts, label, values, entry_chars=priority_chars)
+    ]
+    for label, section_values in ordered_sections:
+        _append_aggregate_section(
+            parts, label, section_values, entry_chars=priority_chars
+        )
 
     if collapse_ordinary:
         if envelope.evidence:
@@ -1025,13 +1059,8 @@ class SubAgentTool:
             if lifecycle == "persistent" and self._collaboration is None:
                 errors.append(f"agents[{i}]：persistent 生命周期需要协作运行时")
                 continue
-            entry = (
-                SimpleNamespace(
-                    name=agent_manifest.name,
-                    manifest=agent_manifest,
-                    expert_name=None,
-                    trusted_internal=True,
-                )
+            entry: TeamDispatchEntry | None = (
+                _DirectAgentEntry(name=agent_manifest.name, manifest=agent_manifest)
                 if agent_manifest is not None
                 and agent_manifest.name == agent_name
                 and len(agents_config) == 1
@@ -1289,9 +1318,13 @@ class SubAgentTool:
                 disabled_member_tools = tuple(
                     getattr(package_manifest, "member_disabled_tools", ()) or ()
                 )
+            # 两套词表在边界处显式对齐：manifest 层口径是 expert|team
+            # （expert_kind 的文档明确它是唯一口径），而 Scope.expert_type 存的是
+            # agent|team。已知只有 team 一档有行为差异，仍显式映射，避免下次
+            # 有人按名字猜出第三种取值。
             child_context.session_scope = build_dispatch_scope(
                 owner=entry.expert_name,
-                expert_type=kind,
+                expert_type="team" if kind == "team" else "agent",
                 lead_agent=lead,
                 member=False,
                 disabled_member_tools=disabled_member_tools,
@@ -1856,13 +1889,15 @@ class SubAgentTool:
                     "projection": "accepted_compact",
                 }
             )
+            # artifact 是从 tool_result.subagent_envelope 取的（见上方构造），
+            # artifact 非空即 tool_result 非空；嵌套书写才让这个蕴含可被静态证明。
             if tool_result is not None:
                 tool_result.content = [TextBlock(text=envelope.model_dump_json())]
-            if artifact is not None:
-                tool_result.subagent_envelope = artifact.model_copy(
-                    update={"result_envelope": envelope}
-                )
-                artifact = tool_result.subagent_envelope
+                if artifact is not None:
+                    tool_result.subagent_envelope = artifact.model_copy(
+                        update={"result_envelope": envelope}
+                    )
+                    artifact = tool_result.subagent_envelope
         submission_status = (
             artifact.submission_status if artifact is not None else None
         ) or raw.get("submission_status")
@@ -1921,11 +1956,11 @@ class SubAgentTool:
                     )
                     if tool_result is not None:
                         tool_result.content = [TextBlock(text=envelope.model_dump_json())]
-                    if artifact is not None:
-                        tool_result.subagent_envelope = artifact.model_copy(
-                            update={"result_envelope": envelope}
-                        )
-                        artifact = tool_result.subagent_envelope
+                        if artifact is not None:
+                            tool_result.subagent_envelope = artifact.model_copy(
+                                update={"result_envelope": envelope}
+                            )
+                            artifact = tool_result.subagent_envelope
 
             handoff_validation = validate_handoff_object(
                 envelope.handoff,

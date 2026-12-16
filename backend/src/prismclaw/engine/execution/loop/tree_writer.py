@@ -380,7 +380,7 @@ async def publish_trajectory_node(
         )
 
 
-def _message_entry_events(tree: SessionTree, entry: MessageEntry) -> list:
+def _message_entry_events(tree: SessionTree, entry: MessageEntry) -> list[Any]:
     """消息条目的事件构造：message_entry + last_interaction_at 补丁。"""
     events = _event_logger.message_entry(tree.header.id, entry, entry.id)
     tree.header.last_interaction_at = now_iso()
@@ -397,7 +397,7 @@ async def _commit_entry(
     deps: AgentRunnerDeps,
     tree: SessionTree,
     entry: MessageEntry | CustomEntry,
-    events: list,
+    events: list[Any],
 ) -> None:
     """纯持久化：内存树同步 + commit_events。不碰短期记忆。"""
     if entry.id not in tree.entries:

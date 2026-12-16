@@ -14,6 +14,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol
 
+from prismclaw.infra.redis import resolve
+
 if TYPE_CHECKING:
     from redis.asyncio import Redis
     from redis.asyncio.client import PubSub
@@ -170,14 +172,18 @@ return {next_version, encoded}
 
     async def publish(self, document: ReleaseDocument) -> ReleaseDocument:
         encoded = json.dumps(document.to_dict(), ensure_ascii=False, allow_nan=False)
-        result = await self._redis.eval(
-            self._PUBLISH_LUA,
-            3,
-            self._version_key,
-            self._manifest_prefix,
-            self._current_key,
-            encoded,
-            self.channel,
+        # redis-py 把命令标注成 Awaitable[X] | X（同步/异步客户端共用一套命令类），
+        # 直接 await 会被 mypy 判为 await 非 Awaitable。resolve 是本仓库对此的统一处理。
+        result = await resolve(
+            self._redis.eval(
+                self._PUBLISH_LUA,
+                3,
+                self._version_key,
+                self._manifest_prefix,
+                self._current_key,
+                encoded,
+                self.channel,
+            )
         )
         raw_document = result[1]
         if isinstance(raw_document, bytes):
@@ -223,7 +229,7 @@ return {next_version, encoded}
         deadline = time.monotonic() + ack_timeout_seconds
         key = f"{self._prefix}:ack:{version}"
         while True:
-            raw_acks = await self._redis.hgetall(key)
+            raw_acks = await resolve(self._redis.hgetall(key))
             acked = {
                 (worker_id.decode("utf-8") if isinstance(worker_id, bytes) else str(worker_id))
                 for worker_id in raw_acks

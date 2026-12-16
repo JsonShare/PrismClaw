@@ -140,15 +140,16 @@ async def complete_no_tool_turn(
         _fallback_entry_id: str | None = None
         for seq in reversed(tree.order):
             _e = tree.entries.get(seq)
-            if (
-                _e is not None
-                and getattr(_e, "role", None) == "assistant"
-                and getattr(_e, "content", "")
-                and len(str(getattr(_e, "content", ""))) >= _min_final_len
-            ):
-                _fallback_text = str(_e.content)
-                _fallback_entry_id = _e.id
-                break
+            if _e is None or getattr(_e, "role", None) != "assistant":
+                continue
+            # 取一次内容再用：union 里只有 MessageEntry 有 content，而
+            # getattr 判断无法把这条事实传给后面的 _e.content。
+            _content = getattr(_e, "content", "")
+            if not _content or len(str(_content)) < _min_final_len:
+                continue
+            _fallback_text = str(_content)
+            _fallback_entry_id = _e.id
+            break
         if _fallback_text and _fallback_entry_id:
             await deps.hooks.notify_response(
                 ResponseObservation(

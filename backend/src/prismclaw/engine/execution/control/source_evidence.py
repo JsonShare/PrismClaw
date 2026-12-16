@@ -388,7 +388,10 @@ def extract_source_items(
         tool_call_id=tool_call_id, child_run_id=child_run_id,
         child_session_id=child_session_id, retrieved_at=retrieved_at,
     )
-    return [*evidence, attempt] if attempt else evidence
+    merged: list[SourceEvidence | SourceAttempt] = [*evidence]
+    if attempt is not None:
+        merged.append(attempt)
+    return merged
 
 
 def parse_child_source_items(
@@ -412,25 +415,27 @@ def parse_child_source_items(
         if not payload.get("child_session_id") and child_session_id:
             payload["child_session_id"] = child_session_id
         try:
+            # 两个 identity 维度不同（attempt 7 元、evidence 6 元），不能共用一个
+            # 变量名：mypy 会按第一处赋值定死 tuple 形状。
             if payload["record_type"] == "attempt":
                 attempt = SourceAttempt.model_validate(payload)
-                identity = (
+                attempt_identity = (
                     attempt.child_run_id, attempt.child_session_id, attempt.tool_call_id,
                     attempt.tool_name, attempt.status, attempt.request_sha256,
                     attempt.attempted_at if not attempt.tool_call_id else None,
                 )
-                if identity not in seen_attempts:
-                    seen_attempts.add(identity)
+                if attempt_identity not in seen_attempts:
+                    seen_attempts.add(attempt_identity)
                     attempts.append(attempt)
             else:
                 item = SourceEvidence.model_validate(payload)
-                identity = (
+                evidence_identity = (
                     item.child_run_id, item.child_session_id, item.tool_call_id,
                     item.request_sha256, item.response_sha256,
                     item.retrieved_at if not item.tool_call_id else None,
                 )
-                if identity not in seen_evidence:
-                    seen_evidence.add(identity)
+                if evidence_identity not in seen_evidence:
+                    seen_evidence.add(evidence_identity)
                     evidence.append(item)
         except (TypeError, ValueError):
             continue

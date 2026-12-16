@@ -49,7 +49,10 @@ def _failure_detail(payload: dict[str, Any] | None) -> str:
     for index, result in enumerate(results):
         if not isinstance(result, dict) or result.get("success") is not False:
             continue
-        item = result.get("item") if isinstance(result.get("item"), dict) else {}
+        # 先落到局部变量再收窄：mypy 无法把 result.get(...) 两次调用的结果
+        # 当成同一个值来证明非 None，写成一行会让它报 union-attr。
+        raw_item = result.get("item")
+        item: dict[str, Any] = raw_item if isinstance(raw_item, dict) else {}
         target = item.get("path") or item.get("parent") or ""
         command = item.get("command") or ""
         return (

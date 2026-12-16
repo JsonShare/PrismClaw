@@ -332,12 +332,23 @@ async def list_deployed_skills(
             )
 
     # 全局基础技能只读取 ExtensionManager 中的全局描述符，不反向遍历专家包。
-    extension_manager = get_web_deps(request).runner_deps.expert.extension_manager
-    base = [
-        descriptor.manifest
-        for descriptor in extension_manager.iter_skill_descriptors()
-        if descriptor.expert_name is None
-    ]
+    # ExpertRuntimeBundle.extension_manager 声明为 Any，装配正确时必然是
+    # ExtensionManager；用 isinstance 收窄既是静态可证，也保留对装配错误的运行时防线。
+    raw_extension_manager = get_web_deps(request).runner_deps.expert.extension_manager
+    base: list[SkillManifest]
+    if isinstance(raw_extension_manager, ExtensionManager):
+        base = [
+            descriptor.manifest
+            for descriptor in raw_extension_manager.iter_skill_descriptors()
+            if descriptor.expert_name is None
+        ]
+    else:
+        # 不静默：这里缺失意味着专家运行时装配异常，base 分组会整体消失。
+        logger.warning(
+            "extension_manager 不是 ExtensionManager（实际 %s），全局基础技能将不展示",
+            type(raw_extension_manager).__name__,
+        )
+        base = []
     if base:
         groups.append(
             SkillPackageResponse(

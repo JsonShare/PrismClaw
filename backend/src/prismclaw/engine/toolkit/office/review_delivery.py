@@ -25,7 +25,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import regex
 
@@ -508,7 +508,10 @@ def _horizontal_page_lines(
             elif operator == b"Q" and stack:
                 ctm = stack.pop()
             elif operator == b"cm" and len(values) == 6:
-                ctm = ctm.transform(Transformation(values))
+                # Transformation 要的是 6 元组，values 是 list[float]：
+                # 先解包成 6 个具名分量，类型才和 len(values) == 6 的检查对得上。
+                a, b, c, d, e, f = values
+                ctm = ctm.transform(Transformation((a, b, c, d, e, f)))
             elif operator == b"m" and len(values) == 2:
                 current = [ctm.apply_on((values[0], values[1]))]
             elif operator == b"l" and len(values) == 2:
@@ -681,17 +684,19 @@ def _native_geometry_is_continuous(
         ).strip()
         if not any(mark in first_text for mark in (":", "：")):
             return False
-    page_lines = []
+    # 不能叫 page_lines：同名参数在上面已被 _underlines_gap 用过，
+    # 在这里赋值等于把参数覆盖成另一种含义（(box, height) 列表）。
+    page_line_rows: list[tuple[tuple[float, float, float, float], float]] = []
     for page_line_index in range(len(lines)):
         box = line_geometry(page_line_index)
         if box is None:
             continue
         line_height = box[3] - box[1]
         if line_height >= 0.7 * first_height:
-            page_lines.append((box, line_height))
+            page_line_rows.append((box, line_height))
     body_left = first_left if list_path else later_left
     body_lines = [
-        (box, height) for box, height in page_lines
+        (box, height) for box, height in page_line_rows
         if abs(box[0] - body_left) <= max(3.0, 0.45 * height)
     ]
     if len(body_lines) < (1 if list_path else 3):
@@ -867,8 +872,8 @@ def _visible_char_box(
         except (ValueError, TypeError, RuntimeError):
             loose = None
         if loose is not None and loose[3] - loose[1] >= 8.0:
-            return loose
-    return box
+            return cast(tuple[float, float, float, float], loose)
+    return cast(tuple[float, float, float, float], box)
 
 
 def _text_object_id(textpage: PdfTextPage, index: int) -> int | None:
@@ -1444,19 +1449,19 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                         if isinstance(start, int) and isinstance(count, int) and count > 0
                         else None
                     )
-                continuous = (
-                    char_indices is not None
-                    and _native_geometry_is_continuous(
-                        textpage,
-                        char_indices,
-                        _raw_line_indices(textpage),
-                        horizontal_lines,
-                    )
-                )
-                quads = (
-                    _quad_from_char_indices(textpage, char_indices)
-                    if continuous else []
-                )
+                # 在同一条 if 上完成「非 None」收窄与几何校验：拆成 continuous
+                # 布尔变量后再用三元式，mypy 无法回推 char_indices 一定非 None。
+                if char_indices is not None and _native_geometry_is_continuous(
+                    textpage,
+                    char_indices,
+                    _raw_line_indices(textpage),
+                    horizontal_lines,
+                ):
+                    quads = _quad_from_char_indices(textpage, char_indices)
+                    continuous = True
+                else:
+                    quads = []
+                    continuous = False
                 native_candidates.append({
                     **candidate,
                     "quad_points": quads,

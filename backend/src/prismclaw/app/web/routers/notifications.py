@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
@@ -46,7 +48,7 @@ def _store(request: Request) -> NotificationStoreProtocol:
     store = getattr(get_web_deps(request), "notification_store", None)
     if store is None:
         raise HTTPException(status_code=503, detail="Notification store not available")
-    return store
+    return cast(NotificationStoreProtocol, store)
 
 
 @notifications_router.get("", response_model=NotificationListResponse)

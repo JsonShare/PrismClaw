@@ -472,7 +472,7 @@ class RunPreparer:
                 runtime=rt,
                 terminal_reason=TerminalReason.ERROR,
             )
-        if restoring_task and not denying_confirmation:
+        if restoring_task and restore_task_spec is not None and not denying_confirmation:
             try:
                 request.delivery_contracts = collect_contracts(
                     restore_task_spec.delivery_contracts
@@ -488,7 +488,7 @@ class RunPreparer:
                     runtime=rt,
                     terminal_reason=TerminalReason.ERROR,
                 )
-        if restoring_task and not denying_confirmation:
+        if restoring_task and restore_task_spec is not None and not denying_confirmation:
             try:
                 restored_refs = await asyncio.to_thread(
                     restore_attachment_refs,
@@ -531,9 +531,11 @@ class RunPreparer:
                 referenced_files=request.referenced_files,
                 session_id=request.session_id,
             )
+        # 恢复/拒绝分支里 decision 恒为 None，正常轮次恒非 None；直接按值判断，
+        # 既与原来的 flag 判据等价，也让 mypy 能收窄。
         attachment_manifest = (
             ()
-            if restoring_task or denying_confirmation
+            if attachment_decision is None
             else await asyncio.to_thread(
                 build_attachment_manifest,
                 attachment_decision.references,
@@ -1190,7 +1192,9 @@ class RunPreparer:
             completion_state=rt.completion_state,
             task_spec=initial_task_spec,
             attachment_refs=(
-                restored_refs if restoring_task else attachment_decision.references
+                restored_refs
+                if attachment_decision is None
+                else attachment_decision.references
             ),
             task_runtime=ParallelTaskExtras(
                 parallel_task_store=deps.parallel_task_store,
@@ -1314,7 +1318,7 @@ class RunPreparer:
                     hook_context_injections,
                     persisted_contracts=(
                         tuple(restore_task_spec.delivery_contracts)
-                        if restoring_task
+                        if restore_task_spec is not None
                         else None
                     ),
                 )
@@ -1571,7 +1575,7 @@ class RunPreparer:
         rt.latest_review_decision = latest_review_decision
         rt.attachment_guidance = (
             attachment_guidance
-            if restoring_task
+            if attachment_decision is None
             else attachment_decision.attachment_guidance
         )
         return rt

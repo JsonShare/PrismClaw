@@ -12,6 +12,7 @@ from prismclaw.engine.experts.manifest.expert_schema import (
     ExpertPackageManifest,
     validate_expert_package,
 )
+from prismclaw.infra.redis import resolve
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
@@ -120,7 +121,7 @@ class TeamRegistry:
     async def get(self, team_name: str) -> TeamRegistration | None:
         client = self._client("get", team_name)
         try:
-            raw = await client.hget(self.key, team_name)
+            raw = await resolve(client.hget(self.key, team_name))
             if raw is None:
                 return None
             return self._deserialize(raw, team_name)

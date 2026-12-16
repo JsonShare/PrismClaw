@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from prismclaw.schema.document import JSONNode
 
@@ -48,7 +49,7 @@ def _strip_html_tags(text: str) -> tuple[str, bool]:
 
 
 def _push_text(
-    out: list[JSONNode], text: str, marks: list[dict] | None = None
+    out: list[JSONNode], text: str, marks: list[dict[str, Any]] | None = None
 ) -> None:
     """把一段文本按硬换行哨兵切分写入 inline 节点序列。"""
     for index, segment in enumerate(text.split(_HARD_BREAK)):
@@ -66,7 +67,7 @@ def _inline(text: str) -> list[JSONNode]:
     out: list[JSONNode] = []
     pos = 0
 
-    def styled(chunk: str, marks: list[dict]) -> None:
+    def styled(chunk: str, marks: list[dict[str, Any]]) -> None:
         _push_text(out, _strip_html_tags(chunk)[0], marks)
 
     for m in _INLINE_RE.finditer(text):
@@ -218,11 +219,11 @@ def markdown_to_nodes(md: str) -> tuple[JSONNode, list[str]]:
             i += 1
             continue
         ordered_match = _ORDERED_RE.match(s)
-        ordered = bool(ordered_match)
+        ordered = ordered_match is not None
         bulleted = bool(_BULLET_RE.match(s))
         if ordered or bulleted:
             items: list[JSONNode] = []
-            list_start = int(ordered_match.group(1)) if ordered else 1
+            list_start = int(ordered_match.group(1)) if ordered_match is not None else 1
             # 任务列表与无序列表共用 "- " 前缀，须先判任务，
             # 否则 "[ ]" 会被当成正文文本，勾选状态丢失。
             task_list = not ordered and bool(_TASK_RE.match(s))

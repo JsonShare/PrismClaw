@@ -37,6 +37,7 @@ Design constraints:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 __all__ = [
@@ -75,7 +76,7 @@ DEFAULT_REMAP_RULES: tuple[PathRemapRule, ...] = (
 )
 
 
-def apply_path_remap(content: str, rules: list[PathRemapRule]) -> str:
+def apply_path_remap(content: str, rules: Sequence[PathRemapRule]) -> str:
     """Rewrite known path prefixes in ``content`` per ``rules``.
 
     Rules are applied **most-specific-first**: longer ``source_prefix`` values

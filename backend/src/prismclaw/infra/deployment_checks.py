@@ -21,6 +21,8 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+from prismclaw.engine.security.sandbox.policy import SandboxPolicy
 from types import SimpleNamespace
 
 __all__ = [
@@ -113,7 +115,7 @@ def _parse_version(raw: str) -> tuple[int, ...] | None:
 
 
 def validate_officecli(
-    sandbox_policy: object,
+    sandbox_policy: SandboxPolicy | None,
     workspace_root: Path,
     *,
     tier_name: str = "standard",

@@ -16,7 +16,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from prismclaw.schema.document import DocQuote, JSONNode, PrismDoc, ReviewBatch
 
@@ -113,7 +113,7 @@ class DocumentStore:
     def read_head(self) -> JSONNode | None:
         if not self.head_path.is_file():
             return None
-        return json.loads(self.head_path.read_text(encoding="utf-8"))
+        return cast("JSONNode | None", json.loads(self.head_path.read_text(encoding="utf-8")))
 
     def write_head(self, content: JSONNode) -> None:
         self._atomic_write(

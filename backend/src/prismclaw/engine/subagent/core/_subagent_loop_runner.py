@@ -575,7 +575,9 @@ async def run_subagent_turn_loop(
             return Decision("COMPLETE", "subagent_break_flag")
         # 轮次/墙钟预算统一由 BudgetPolicy 裁决（DECIDE 相位 = 轮底）。
         _decision = _budget_decision(BudgetPhase.DECIDE)
-        if _decision.should_stop:
+        # should_stop 的定义就是 stop_reason is not None，但那是 property 里的
+        # 不变量，mypy 不会替我们携带；这里显式带上判断，两种实现都不失真。
+        if _decision.should_stop and _decision.stop_reason is not None:
             _reason = budget_terminal_reason(_decision.stop_reason)
             end["cause"], end["turns"] = _reason.value, s.iteration + 1
             return Decision("TERMINATE", f"subagent_{_reason.value}")

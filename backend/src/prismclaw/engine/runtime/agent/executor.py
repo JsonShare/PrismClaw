@@ -37,6 +37,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.engine.security.gate.routing.risk_router import (
     _TIER_ORDER,
     DataClassification,
@@ -51,6 +52,22 @@ from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
 from prismclaw.schema.content.workspace import SandboxTier
 
 logger = logging.getLogger(__name__)
+
+
+def _as_workspace_tag(raw: object | None) -> WorkspaceTag | None:
+    """把 schema 层宽松声明的 ``workspace_tag`` 收窄成 ``WorkspaceTag``。
+
+    ``env_types.ExecutionEnv`` 与 ``RunRequest`` 只能把它声明成 ``object``/``Any``
+    ——schema 层不能反向依赖 engine 的 ``WorkspaceTag``；而 RuleGate 的 Rule 4 要
+    直接读 ``tag.allow_external_write``。上游唯一的权威构造点是
+    ``resolve_workspace_tag()`` / ``deserialize_workspace_tag()``，都给真类。
+
+    类型不符说明装配错了：这里显式报错，而不是悄悄降级成 None——Rule 4 拿到 None
+    会直接放行，那正是它长期形同虚设的原因（见 executor.bash 里的注释）。
+    """
+    if raw is None or isinstance(raw, WorkspaceTag):
+        return raw
+    raise TypeError(f"workspace_tag 必须是 WorkspaceTag，实际收到 {type(raw).__name__}")
 
 
 def _tighten_tier(current: SandboxTier, override: SandboxTier | None) -> SandboxTier:
@@ -289,7 +306,7 @@ class RuntimeExecutor:
             tool_name="bash",
             arguments={"command": command},
             meta=meta,
-            workspace_tag=workspace_tag,
+            workspace_tag=_as_workspace_tag(workspace_tag),
             workspace_root=effective_workspace,
         )
         if not gate_result.allowed:
@@ -823,7 +840,7 @@ class RuntimeExecutor:
             tool_name="http_get",
             arguments={"url": url},
             meta=meta,
-            workspace_tag=workspace_tag,
+            workspace_tag=_as_workspace_tag(workspace_tag),
         )
         if not gate_result.allowed:
             return {"success": False, "error": f"RuleGate deny: {gate_result.reason}"}

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from prismclaw.engine.foundation.metrics import emit
-from prismclaw.schema.agent.task_runtime import EvidenceRecord
+from prismclaw.schema.agent.task_runtime import EvidenceRecord, SourceAttempt, SourceEvidence
+
 
 _PATH_ARG_NAMES = ("file_path", "path", "file", "filepath")
 _DECLARED_PATH_WRITE_TOOLS = frozenset({"write", "edit"})
@@ -39,7 +40,7 @@ def source_evidence_for_tool_result(
     *,
     child_run_id: str | None = None,
     child_session_id: str | None = None,
-) -> list[object]:
+) -> list[SourceEvidence | SourceAttempt]:
     """Adapt parsed tool-call identity and arguments to source extraction."""
     from prismclaw.engine.execution.control.source_evidence import (
         extract_source_items,
@@ -66,7 +67,7 @@ def record_tool_evidence(
     after: dict[str, tuple[int, int] | None],
     workspace_root: str,
     resolved_paths: dict[str, str],
-    preserved_source_evidence: list[object] | None = None,
+    preserved_source_evidence: Sequence[object] | None = None,
 ) -> EvidenceRecord:
     """记录工具实际写入的工作区相对物理路径，禁止混入模型虚拟路径。
 

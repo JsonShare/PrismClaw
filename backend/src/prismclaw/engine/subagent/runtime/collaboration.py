@@ -251,14 +251,11 @@ class SubagentCollaborationService:
                     # 兼容没有 Run 记录的历史 agent；不得据此重跑已有终态。
                     run = latest
                 else:
-                    if agent.status in {"interrupted", "recovery_blocked"}:
+                    # 这里只可能是 interrupted：recovery_blocked 已在上面（run is None
+                    # 分支开头）直接拒绝，closed 与「无未读消息」也已各自处理。
+                    if agent.status == "interrupted":
                         # 未决工具副作用必须先评估；spawn 不能绕过 resume 直接重启，
                         # 否则 IN_PROGRESS 的写入调用可能被再次分发。
-                        if agent.status == "recovery_blocked":
-                            raise SubagentCollaborationError(
-                                f"agent {agent_id!r} is recovery_blocked; "
-                                "resolve it via subagent_control.resume"
-                            )
                         assessment = await assess_and_repair_recovery(persistence)
                         if assessment.blocked:
                             await self._block_recovery(
@@ -508,13 +505,13 @@ class SubagentCollaborationService:
                     f"run {run_id!r} was not found for subagent {agent_id!r}"
                 )
         persistence = await self._load_persistence(agent)
+        # 先落到局部变量：mypy 不会把 `a or b` 的两次求值当成同一个值来证明非 None。
+        selected_run = requested_run or latest
         return {
             "agent": agent.model_dump(mode="json"),
             # 指定 task 时，顶层 run 必须属于该 task；latest/active 单独保留，
             # 避免旧 task 查询被静默替换成另一次 Run 的状态。
-            "run": (requested_run or latest).model_dump(mode="json")
-            if (requested_run or latest) is not None
-            else None,
+            "run": selected_run.model_dump(mode="json") if selected_run is not None else None,
             "active_run": active.model_dump(mode="json") if active else None,
             "unacked_message_count": len(persistence.get_unacked_user_messages()),
         }

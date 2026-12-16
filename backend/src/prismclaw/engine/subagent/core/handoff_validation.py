@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator  # type: ignore[import-untyped]  # 无官方 stub
 
 _SCHEMA_RELATIVE_PATH = Path("references") / "handoff-schema.json"
 _MAX_ERRORS = 8
@@ -75,12 +75,13 @@ def validate_handoff_object(
     rendered_errors: list[dict[str, str]] = []
     for error in errors[:_MAX_ERRORS]:
         base = "$." + ".".join(str(part) for part in error.absolute_path)
-        path = base
+        # 不能复用 path：本函数开头它已经是 schema 文件的 Path。
+        error_path = base
         if error.validator == "required":
             match = re.search(r"'([^']+)' is a required property", error.message)
             if match:
-                path = f"{base.rstrip('.')}.{match.group(1)}"
-        rendered_errors.append({"path": path, "message": error.message[:500]})
+                error_path = f"{base.rstrip('.')}.{match.group(1)}"
+        rendered_errors.append({"path": error_path, "message": error.message[:500]})
 
     return {
         "status": "invalid",

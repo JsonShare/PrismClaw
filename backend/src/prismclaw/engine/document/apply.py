@@ -114,13 +114,15 @@ def ensure_node_ids(content: JSONNode) -> JSONNode:
             walk(child)
     return out
 
-def _merge_marks(base: list[dict], incoming: list[dict]) -> list[dict]:
+def _merge_marks(
+    base: list[dict[str, Any]], incoming: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     incoming = copy.deepcopy(incoming)
     types = {m.get("type") for m in incoming}
     return [m for m in base if m.get("type") not in types] + incoming
 
 
-def _set_text(node: JSONNode, text: str, marks: list[dict]) -> None:
+def _set_text(node: JSONNode, text: str, marks: list[dict[str, Any]]) -> None:
     if node.get("type") == "text":
         node["text"] = text
         if marks:
@@ -134,14 +136,16 @@ def _set_text(node: JSONNode, text: str, marks: list[dict]) -> None:
     node["content"] = [tn]
 
 
-def _set_marks(node: JSONNode, start: int, end: int, marks: list[dict]) -> None:
+def _set_marks(
+    node: JSONNode, start: int, end: int, marks: list[dict[str, Any]]
+) -> None:
     """对纯文本块节点的字符区间 [start, end) 叠加 inline mark。"""
     texts = node.get("content") or []
     if not texts or not all(
         isinstance(t, dict) and t.get("type") == "text" for t in texts
     ):
         raise ValueError("set_marks requires a flat text-only node")
-    chars: list[tuple[str, list[dict]]] = []
+    chars: list[tuple[str, list[dict[str, Any]]]] = []
     for t in texts:
         for ch in t.get("text", ""):
             chars.append((ch, t.get("marks") or []))
@@ -152,7 +156,8 @@ def _set_marks(node: JSONNode, start: int, end: int, marks: list[dict]) -> None:
         chars[i] = (ch, _merge_marks(base, marks))
 
     rebuilt: list[JSONNode] = []
-    buf, buf_marks, buf_key = "", [], ""
+    buf, buf_key = "", ""
+    buf_marks: list[dict[str, Any]] = []
     for ch, m in chars:
         key = json.dumps(m, sort_keys=True, ensure_ascii=False)
         if buf and key != buf_key:
@@ -209,7 +214,13 @@ def apply(content: JSONNode, patches: list[dict[str, Any]]) -> JSONNode:
             moved = lst.pop(idx)
             after = p.get("afterNodeId")
             if after is None:
-                doc.setdefault("content", []).insert(0, moved)
+                content_list = doc.get("content")
+                if not isinstance(content_list, list):
+                    # 缺键或类型不对都重建：原来 setdefault 遇到非 list 会在
+                    # .insert 上抛 AttributeError，这里把它变成确定性行为。
+                    content_list = []
+                    doc["content"] = content_list
+                content_list.insert(0, moved)
             else:
                 target = find_node(doc, after)
                 if target is None:

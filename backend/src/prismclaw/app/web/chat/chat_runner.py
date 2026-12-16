@@ -194,9 +194,11 @@ async def _lifecycle_broadcaster(
                 state,
                 conversation_id=conversation_id,
                 session_id=session_id,
-                # 该模型的构造参数名是 wire alias（camelCase）——pydantic 的
-                # populate_by_name 只影响运行时解析，mypy(strict) 按 alias 校验签名。
-                patch=SetPhasePatch(phase=HeartbeatPayload(state=phase, elapsedS=elapsed)),
+                # 构造参数一律用字段名：pydantic 的 populate_by_name 让字段名与
+                # alias 运行时都能传，但 mypy(strict) 只按字段名校验必填项
+                # （实测：传 elapsedS 会报 Missing named argument "elapsed_s"）。
+                # 序列化仍由 alias 决定，wire 格式不受影响。
+                patch=SetPhasePatch(phase=HeartbeatPayload(state=phase, elapsed_s=elapsed)),
             )
             await _push_run_snapshot(
                 state,
@@ -1464,9 +1466,9 @@ async def _run_chat(
                 phase_patch = SetPhasePatch(
                     phase=HeartbeatPayload(
                         state=event.phase,
-                        partialToolName=event.detail.partial_tool_name,
-                        charsSoFar=event.detail.chars_so_far,
-                        elapsedS=event.elapsed_s,
+                        partial_tool_name=event.detail.partial_tool_name,
+                        chars_so_far=event.detail.chars_so_far,
+                        elapsed_s=event.elapsed_s,
                     )
                 )
                 await _push_timeline_event(

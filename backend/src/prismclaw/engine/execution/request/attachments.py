@@ -161,8 +161,9 @@ def normalize_attachment_blocks(
             )
             if target is not None:
                 physical_path = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
-                ordered.append(item.model_copy(update={"source_path": physical_path}))
-                images.append(ordered[-1])
+                normalized_image = item.model_copy(update={"source_path": physical_path})
+                ordered.append(normalized_image)
+                images.append(normalized_image)
             continue
         if isinstance(item, FileBlock):
             target = _workspace_target(item.path, workspace_path)

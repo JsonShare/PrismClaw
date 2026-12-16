@@ -25,9 +25,13 @@ _SEARCH_MAX_LIMIT = 20
 
 def _short_date(timestamp: object) -> str:
     """把 updated_at 渲染成日期——索引行已不承载时间（见 L1 预览说明）。"""
+    # 先 isinstance 收窄再用 float()：既让「非数值返回空串」成为显式判断，
+    # 也让 mypy 能静态证明 float() 的入参合法（原先只能靠 except TypeError 兜）。
+    if not isinstance(timestamp, (int, float)):
+        return ""
     try:
         return datetime.fromtimestamp(float(timestamp)).strftime("%Y-%m-%d")
-    except (TypeError, ValueError, OSError, OverflowError):
+    except (ValueError, OSError, OverflowError):
         return ""
 
 

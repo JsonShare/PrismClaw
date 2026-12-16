@@ -77,8 +77,10 @@ def build_delivery_manifest(
             source_ids.append(f"{record.evidence_id}:{index}")
             if source.coverage_incomplete:
                 coverage_gaps.append("法源检索覆盖不完整：存在未搜索语料，不能宣称全面检索。")
+        # 不复用上面的 identity：evidence 是 6 元组、attempt 是 7 元组，
+        # 同名会让 mypy 按第一处赋值定死形状。
         for attempt in record.source_attempts:
-            identity = (
+            attempt_identity = (
                 attempt.child_run_id,
                 attempt.child_session_id,
                 attempt.tool_call_id,
@@ -87,9 +89,9 @@ def build_delivery_manifest(
                 attempt.request_sha256,
                 attempt.attempted_at if not attempt.tool_call_id else None,
             )
-            if identity in seen_attempts:
+            if attempt_identity in seen_attempts:
                 continue
-            seen_attempts.add(identity)
+            seen_attempts.add(attempt_identity)
             source_attempt_counts[attempt.status] += 1
             if attempt.status in {"denied", "timeout"}:
                 # 不把拒绝/超时推断为“无相关规定”，也不向清单复制错误正文。
@@ -136,7 +138,12 @@ def build_delivery_manifest(
         and member.get("affected_outputs")
     ]
     for member in scoped_waits:
-        outputs = ", ".join(str(item) for item in member["affected_outputs"])
+        affected = member.get("affected_outputs")
+        outputs = (
+            ", ".join(str(item) for item in affected)
+            if isinstance(affected, (list, tuple))
+            else ""
+        )
         partial_reasons.append(
             f"成员 {member.get('agent_name') or member.get('agent_id') or 'unknown'} "
             f"在 {outputs} 上等待补充；其他不受影响输出可继续。"
@@ -170,8 +177,10 @@ def build_delivery_manifest(
     gaps.extend(coverage_gaps)
     gaps.extend(partial_reasons)
     if review is not None:
-        for outcome in review.gaps:
-            if outcome.status == "unverifiable":
+        # 不能叫 outcome：下面的分支给 outcome 赋的是整体交付状态（str），
+        # 循环变量同名会把它污染成 CriterionOutcome。
+        for gap_outcome in review.gaps:
+            if gap_outcome.status == "unverifiable":
                 blocked = True
 
     if needs_input:
@@ -228,7 +237,7 @@ def build_delivery_manifest(
         run_id=run_id,
         session_id=session_id,
         requirement_source=requirement_source,
-        outcome=outcome,  # type: ignore[arg-type]
+        outcome=outcome,
         terminal_reason=terminal_reason,
         requested_items=requested_items,
         selected_members=member_runs,
