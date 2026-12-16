@@ -187,11 +187,20 @@ python -m ruff check src tests --select E,F,I,UP,B
 python -m ruff format --check src tests
 ```
 
+根目录 `scripts/` 的三个生成器另跑同一套规则（配置在仓库根 `ruff.toml`，
+`backend/` 的 `[tool.ruff]` 按「离文件最近的配置」管不到它们）：
+
+```bash
+python -m ruff check scripts --select E,F,I,UP,B
+python -m ruff format --check scripts
+```
+
 | Job / 步骤 | 范围与规则 |
 |---|---|
 | `backend-types` | `src/prismclaw` 全量 mypy strict；安装 `[postgres,dev]` 以解析数据库依赖符号 |
 | `backend-lint` | `src` 与 `tests` 的 `E,F,I,UP,B` |
-| Ruff format | `src` 与 `tests` 的格式一致性 |
+| `backend-lint` | `src` 与 `tests` 的格式一致性（`ruff format --check`） |
+| `backend-lint` | 根目录 `scripts/` 的同一套 lint 与格式规则 |
 
 mypy 配置为 `python_version = "3.12"`、`strict = true`、`plugins = ["pydantic.mypy"]`。
 第三方库缺少类型信息时，在 `[[tool.mypy.overrides]]` 中按模块设置
@@ -208,12 +217,16 @@ Ruff 显式选择 `E`（错误）、`F`（未使用导入、未定义名称等�
 - `ASYNC240` 的阻塞文件调用需要单独调整执行模型，不能机械替换；
 - `SIM` 与其余命名规则属于可选的风格改进。
 
-格式检查覆盖生产代码和测试代码；需要统一排版时执行
-`python -m ruff format src tests`。`.prismclaw` 与
+格式检查覆盖生产代码、测试代码和根目录 `scripts/`；需要统一排版时执行
+`python -m ruff format src tests`（`scripts/` 用仓库根 `ruff.toml` 再跑一次
+`python -m ruff format scripts`）。`.prismclaw` 与
 `src/subpackages/*/_manifest_generated.py`、`src/prismclaw_*/_manifest_generated.py`
 不参与 Ruff 检查和格式化：前者是技能扩展资产，后两者是 Node 生成且被
-`.gitignore` 排除的域 manifest。其他生成物的模板必须直接产出符合 formatter 的形状，
-文档样式生成物仍由各自的 `--check` 校验。
+`.gitignore` 排除的域 manifest。排除的实质是让本地闸门与 CI 一致——CI 的
+`backend-lint` 跑在干净 checkout 上，这两个 manifest 根本不存在（唯一生成点是
+前端 job 的 `gen:domains`），本地多出它们才会红；而强制的 `E501` 恰好是行宽规则，
+让 Node 复刻 Ruff 的宽字符折行只会引入第二个事实源。其他生成物的模板必须直接
+产出符合 formatter 的形状，文档样式生成物仍由各自的 `--check` 校验。
 
 mypy 与 Ruff 在 `dev` extra 中精确固定为 `mypy==2.1.0`、`ruff==0.15.14`。
 两个工具的 minor 版本都可能改变推断、规则或格式化结果；lint 与 format 必须使用同一
