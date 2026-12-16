@@ -774,9 +774,8 @@ class MemoryRetriever:
         """
         recorder = self._attribution_recorder
         settings = self._memory_settings
-        # 归因记账是尽力而为：recorder 或配置缺失时静默跳过（原写法用
-        # getattr(配置, "attribution_enabled", False) 兜住 None，但那也让
-        # 字段名拼错永远不会被发现）。
+        # 归因记账是尽力而为：recorder 或配置缺失时静默跳过。配置侧直读字段，
+        # 不用 getattr 兜 None——那会让字段名拼错永远不被发现。
         if recorder is None or settings is None or not settings.attribution_enabled:
             return
         try:

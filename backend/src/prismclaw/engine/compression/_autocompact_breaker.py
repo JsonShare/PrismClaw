@@ -78,13 +78,12 @@ def _resolve_breaker(
     ``CompressionRuntimeState`` 是熔断计数的唯一所有者（随 run snapshot 落盘，
     跨 reload / resume / replay 保留）；``AutocompactBreaker`` 只是它在一次压缩
     流程内的可变投影——每次变更后立刻 ``_persist_breaker_state`` 回写，所以这里
-    每次重建即可，不需要缓存。
+    每次重建即可。
 
-    曾经这里把新实例挂到 ``deps.autocompact_breaker`` 当缓存。``deps`` 是长期
-    容器（应用级 ``web_deps.runner_deps``，或按 user+workspace 缓存的那一份，
-    每个 run 都不复制），挂上去之后被**该作用域下所有会话共享**：A 会话连续
-    失败 3 次，B 会话的压缩就会被判熔断。缓存省下的只是两次 int 读取，代价是
-    跨会话串状态——已删除挂载。
+    不要把重建出的实例挂到 ``deps`` 上当缓存：``deps`` 是长期容器（应用级
+    ``web_deps.runner_deps``，或按 user+workspace 缓存的那一份），每个 run 不
+    复制，挂上去等于让该作用域下所有会话共享熔断计数——A 会话连续失败 3 次，
+    B 会话的压缩就会被判熔断。
     """
     return AutocompactBreaker(
         consecutive_failures=compression_runtime.consecutive_failures,

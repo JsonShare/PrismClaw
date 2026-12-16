@@ -535,9 +535,9 @@ def _inject_directives(
 ) -> None:
     """把本轮指令序列写进 system，并为软预算警告补发指标。
 
-    从 ``stream_llm`` 里抽出来单独成函数，只为让「压制 → 写入 → 记账」这条
-    因果链可以被直接验证：``last_turn`` 会把上下文 advisory 整条压掉，system
-    形态异常时写入也会返回 False。这两种情况都不算「已注入」，指标就不能发。
+    独立成函数是为了让「压制 → 写入 → 记账」这条因果链可被直接验证：
+    ``last_turn`` 会把上下文 advisory 整条压掉，system 形态异常时写入也会返回
+    False——这两种情况都不算「已注入」，指标就不能发。
     """
     from prismclaw.engine.compression._soft_budget import emit_soft_budget_warning
     from prismclaw.engine.execution.control.budget import (

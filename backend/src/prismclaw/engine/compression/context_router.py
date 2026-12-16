@@ -29,9 +29,8 @@ class DynamicContextRouter:
         l3_limit = max(0, settings.search_l3_quota)
         archive_max = max(0, settings.archive_max_results)
 
-        # intent_bias 是 MemorySettings 的固定字段（带 default_factory），
-        # 一定存在；原写法 getattr(..., None) or {} 会让字段改名后静默
-        # 退化成「零偏置」而无人发现。
+        # 直读字段，不用 getattr(..., None) or {}：后者会让字段改名后退化成
+        # 「零偏置」而无人发现。intent_bias 是 MemorySettings 的固定字段。
         bias = settings.intent_bias
 
         def _bias(key: str) -> int:

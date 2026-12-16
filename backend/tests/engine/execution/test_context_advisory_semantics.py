@@ -19,10 +19,10 @@ from types import SimpleNamespace
 import pytest
 
 from prismclaw.engine.compression._soft_budget import (
-    SOFT_BUDGET_TERMINATE_RATIO,
-    SOFT_BUDGET_WARNING_RATIO,
     _METRIC_SOFT_BUDGET_INJECTED,
     _METRIC_SOFT_BUDGET_RATIO,
+    SOFT_BUDGET_TERMINATE_RATIO,
+    SOFT_BUDGET_WARNING_RATIO,
     evaluate_soft_budget,
     render_budget_warning,
 )
@@ -33,8 +33,8 @@ from prismclaw.engine.compression.zone_budget import (
 )
 from prismclaw.engine.execution.control.budget import BudgetDecision
 from prismclaw.engine.execution.loop.stream import (
-    _ContextAdvisory,
     _context_advisory,
+    _ContextAdvisory,
     _inject_directives,
 )
 from prismclaw.engine.execution.query.pre_request_pipeline import PreparedTurn
@@ -135,9 +135,9 @@ def test_kill_switch_off_returns_none() -> None:
     assert _context_advisory(_rt(safety), _state(budget, history_tokens)) is None
 
 
-# ---------------------------------------------------------------------------
 # 注入点记账：指标只在警告真正写进 system 之后发
-# ---------------------------------------------------------------------------
+
+
 def _inject_state(system: object) -> SimpleNamespace:
     """``_inject_directives`` 只经 ``prepared_turn.preflight.packed_request`` 写 system。"""
     return SimpleNamespace(

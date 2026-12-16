@@ -325,11 +325,9 @@ class _CompactionDeps(Protocol):
       可能没有），但压缩路径必须有——``_commit_tree_entry`` 里 fail fast。
     - ``config`` / ``ports``：配置与依赖反转出口。
 
-    ``autocompact_breaker`` 与 ``on_compaction_node`` 曾在此声明，但两者都
-    不是 deps 的属性：前者由 ``_resolve_breaker`` 从
-    ``CompressionRuntimeState`` 重建（不再挂到 deps），后者从
-    ``deps.callbacks.on_compaction_node`` 读。声明成 Protocol 成员只会让
-    类型与运行时分叉，已删除。
+    不声明 ``autocompact_breaker`` / ``on_compaction_node``：两者都不是 deps
+    的属性（前者由 ``_resolve_breaker`` 重建，后者走 ``deps.callbacks``），
+    声明成 Protocol 成员只会让类型与运行时分叉。
     """
 
     @property

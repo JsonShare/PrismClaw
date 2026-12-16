@@ -36,8 +36,8 @@ def test_provider_inference() -> None:
         got = _infer_llm_provider(model)
         if got != expected:
             failures.append(f"{model!r}: expected {expected!r}, got {got!r}")
-    # 原来是 print + sys.exit(1)：在 pytest 里 SystemExit 会中断整个会话，
-    # 而不是让这一条用例失败。断言让失败被正常归属到本用例。
+    # 用 assert 而非 sys.exit(1)：SystemExit 会中断整个 pytest 会话，而不是
+    # 让这一条用例失败。
     assert not failures, f"provider inference mismatches: {failures}"
 
 

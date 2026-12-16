@@ -35,9 +35,9 @@ class LoopRuntime:
     """
 
     # ── 入参 ──
-    # 这两个曾经是 Any（装配容器的"省事"，代价是 rt.deps.config.* 全线失明：
-    # 配置字段改名/删除不会被发现）。类型只在 TYPE_CHECKING 下引入，运行时
-    # 仍是纯 dataclass，不产生 deps.py → runtime.py 的环。
+    # 这两个不能是 Any：一旦放开，``rt.deps.config.*`` 全线失明（字段改名/删除
+    # 不会被发现）。类型只在 TYPE_CHECKING 下引入，运行时仍是纯 dataclass，
+    # 不产生 deps.py → runtime.py 的环。
     deps: AgentRunnerDeps
     request: RunRequest
 
