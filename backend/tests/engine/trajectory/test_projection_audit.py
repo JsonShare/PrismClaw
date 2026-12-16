@@ -1,12 +1,9 @@
-#!/usr/bin/env python3
 """Projection-layer tests for audit fields and iteration commit behavior.
 
 Covers budget metadata, compressor labels, token counts, provider inference,
 appended-message counts, and committing the final iteration when a turn ends.
 No server or PostgreSQL is required; events are folded in memory.
 """
-
-import sys
 
 from prismclaw.engine.trajectory import bus_events as evmod
 from prismclaw.engine.trajectory.projection import (
@@ -39,10 +36,9 @@ def test_provider_inference() -> None:
         got = _infer_llm_provider(model)
         if got != expected:
             failures.append(f"{model!r}: expected {expected!r}, got {got!r}")
-    if failures:
-        print(f"provider inference mismatches: {failures}")
-        sys.exit(1)
-    print("provider inference OK")
+    # 原来是 print + sys.exit(1)：在 pytest 里 SystemExit 会中断整个会话，
+    # 而不是让这一条用例失败。断言让失败被正常归属到本用例。
+    assert not failures, f"provider inference mismatches: {failures}"
 
 
 # --- event fold produces populated record -----------------------------------
@@ -440,18 +436,3 @@ def test_last_iteration_committed_before_turn_finished() -> None:
     )
 
 
-def main() -> None:
-    print("=" * 60)
-    print("Trajectory Fixes A-F Projection-Layer Test")
-    print("=" * 60)
-    test_d_provider_inference()
-    test_abcf_projection_fold()
-    test_e_orphan_recovery()
-    test_e_last_iter_committed_via_turn_finished_callback()
-    print("=" * 60)
-    print("ALL TESTS PASSED")
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-    main()

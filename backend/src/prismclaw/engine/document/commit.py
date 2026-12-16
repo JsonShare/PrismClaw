@@ -14,17 +14,17 @@ from pathlib import Path
 from typing import Any
 
 from prismclaw.schema.document import (
+    PRISMDOC_EXTENSION,
     CommitResult,
     DocEventActor,
     DocEventKind,
     DocumentEnvelope,
     JSONNode,
-    PRISMDOC_EXTENSION,
     PrismDoc,
     ReviewBatch,
 )
 
-from .apply import content_hash, validate_anchors, apply
+from .apply import apply, content_hash, validate_anchors
 from .errors import DocumentError
 from .store import DocumentStore, new_batch_id, new_doc_id, utc_now
 

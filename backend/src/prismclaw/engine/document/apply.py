@@ -18,7 +18,8 @@ import copy
 import hashlib
 import json
 import re
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 from prismclaw.schema.document import JSONNode
 

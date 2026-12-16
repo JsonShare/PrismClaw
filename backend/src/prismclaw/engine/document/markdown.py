@@ -20,7 +20,9 @@ from .numbering import ORDERED_MARKER, cn_number
 
 __all__ = ["markdown_to_nodes", "doc_to_markdown", "structure_summary"]
 
-_INLINE_RE = re.compile(r"(\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))")
+_INLINE_RE = re.compile(
+    r"(\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))"
+)
 _ORDERED_RE = re.compile(r"^(\d+)\.\s+(.*)$")
 _BULLET_RE = re.compile(r"^[-*]\s+(.*)$")
 _TASK_RE = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.*)$")

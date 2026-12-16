@@ -11,7 +11,6 @@ from prismclaw.engine.subagent.team_registry import (
 )
 
 
-
 class TeamGuardError(ValueError):
     def __init__(
         self,

@@ -727,10 +727,6 @@ def test_comment_only_minimal_finding_stays_out_of_edit_operations():
     items = resolved_docx_items(TEXT, envelope["findings"])
     assert items[0]["status"] == "located"
     assert delivery.build_docx_operations(items) == []
-    report = {
-        "status": "located",
-        "finding": envelope["findings"][0],
-    }
     assert delivery._suggestion_text(envelope["findings"][0]) == "建议明确付款节点"
 
 

@@ -7,7 +7,6 @@ from pathlib import Path
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.agent.task_runtime import EvidenceRecord, SourceAttempt, SourceEvidence
 
-
 _PATH_ARG_NAMES = ("file_path", "path", "file", "filepath")
 _DECLARED_PATH_WRITE_TOOLS = frozenset({"write", "edit"})
 

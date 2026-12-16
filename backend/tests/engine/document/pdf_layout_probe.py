@@ -1338,7 +1338,7 @@ def run_suite() -> dict[str, Any]:
 
     all_findings = Counter()
     confusion = Counter()
-    for name, report in reports.items():
+    for report in reports.values():
         all_findings.update(report["scan"]["counts"])
         expected_positive = bool(report["expectation"]["required_codes"])
         detected = not any(

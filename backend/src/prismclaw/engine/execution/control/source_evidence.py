@@ -24,7 +24,9 @@ _CHINA_LAW_TOOLS = frozenset(
     }
 )
 _ROW_KEYS = ("results", "references", "provisions", "folders", "changes")
-_LOCATOR_KEYS = ("path", "url", "uri", "citation", "record_id", "docket_number", "file_path", "doc_id")
+_LOCATOR_KEYS = (
+    "path", "url", "uri", "citation", "record_id", "docket_number", "file_path", "doc_id",
+)
 _WEB_SERVERS = frozenset(
     {
         "web-search-mcp", "web-search", "tavily", "brave-search",
@@ -206,7 +208,10 @@ def _failure(result: object, data: dict[str, Any], text: str) -> tuple[AttemptSt
     if code:
         if "timeout" in code or "timed_out" in code:
             return "timeout", "timeout"
-        if any(t in code for t in ("denied", "forbidden", "permission", "unauthorized", "401", "403")):
+        if any(
+            t in code
+            for t in ("denied", "forbidden", "permission", "unauthorized", "401", "403")
+        ):
             return "denied", "denied"
         # 只持久化固定类别，避免把远端 message/token 放进 error_kind。
         for token, kind in (

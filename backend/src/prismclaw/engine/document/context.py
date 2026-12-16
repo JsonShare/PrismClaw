@@ -111,7 +111,8 @@ def _find_quote(
     """quoteId 不含 docId（§16.2），故在会话的 documents/ 下定位所属文稿并校验归属。"""
     if not DOC_ID_RE.fullmatch(quote_id):
         return None
-    for path in sorted(_documents_root(workspace_root, session_id).glob(f"*/quotes/{quote_id}.json")):
+    quote_glob = f"*/quotes/{quote_id}.json"
+    for path in sorted(_documents_root(workspace_root, session_id).glob(quote_glob)):
         store = DocumentStore(path.parent.parent)
         found_quote = store.read_quote(quote_id)
         if found_quote is None:

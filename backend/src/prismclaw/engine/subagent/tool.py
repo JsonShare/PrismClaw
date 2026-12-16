@@ -25,6 +25,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+from prismclaw.engine.experts.manifest.manifest import (
+    expert_kind,
+    read_package_manifest,
+)
 from prismclaw.engine.security.gate.types import (
     ParallelTaskExtras,
     TaskRuntimeContext,
@@ -40,10 +44,6 @@ from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationService,
     SubagentRunLaunch,
     SubagentSpawnOutcome,
-)
-from prismclaw.engine.experts.manifest.manifest import (
-    expert_kind,
-    read_package_manifest,
 )
 from prismclaw.engine.subagent.runtime.records import AgentLifecycle
 from prismclaw.engine.subagent.team_guard import (

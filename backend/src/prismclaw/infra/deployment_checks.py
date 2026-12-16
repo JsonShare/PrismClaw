@@ -21,9 +21,9 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 from prismclaw.engine.security.sandbox.policy import SandboxPolicy
-from types import SimpleNamespace
 
 __all__ = [
     "DeploymentCheckError",

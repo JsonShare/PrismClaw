@@ -86,7 +86,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "testcontainers[redis,postgres]>=4.14.2",
     "respx>=0.23.1",
-    "ruff>=0.15.14",
+    # 同样精确 pin：ruff 每个 minor 都会往既有规则组里加新规则，浮动版本会让
+    # lint 闸门在没有任何代码改动的情况下变红。
+    "ruff==0.15.14",
     # 必须精确 pin：mypy 每个 minor 都会改推断规则，浮动版本会让 CI 的
     # 类型闸门在没有任何代码改动的情况下变红/变绿。
     "mypy==2.1.0",

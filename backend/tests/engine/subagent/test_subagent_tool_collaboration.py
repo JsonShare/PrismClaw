@@ -15,6 +15,7 @@ from prismclaw.engine.subagent.core.run_context import SubagentRunContext
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationError,
+    SubagentCollaborationService,
     SubagentConflictError,
     SubagentRunLaunch,
 )

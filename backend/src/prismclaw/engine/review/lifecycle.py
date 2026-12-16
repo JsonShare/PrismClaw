@@ -30,9 +30,9 @@ import json
 import logging
 import shutil
 import time
-from datetime import datetime, timezone
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -214,7 +214,7 @@ def _doc_age_seconds(meta: dict[str, Any]) -> float | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return time.time() - dt.timestamp()
 
 

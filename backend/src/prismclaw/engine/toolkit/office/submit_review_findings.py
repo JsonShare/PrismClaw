@@ -53,8 +53,8 @@ def prepare_delivery_dirs(
     session_abs = Path(os.path.abspath(session_root))
     try:
         session_rel = session_abs.relative_to(workspace_abs)
-    except ValueError:
-        raise WorkspaceBoundaryError("提交目录不在当前工作区内。")
+    except ValueError as exc:
+        raise WorkspaceBoundaryError("提交目录不在当前工作区内。") from exc
     try:
         for directory in (
             session_rel / "tool_results",

@@ -16,6 +16,7 @@ from .context import (
     find_quote_snapshot,
 )
 from .errors import DocumentError
+from .export import export_prismdoc
 from .markdown import doc_to_markdown, markdown_to_nodes, structure_summary
 from .production import (
     EXPORT_REQUEST_SUFFIX,
@@ -31,7 +32,6 @@ from .store import (
     new_quote_id,
     utc_now,
 )
-from .export import export_prismdoc
 
 __all__ = [
     "EXPORT_REQUEST_SUFFIX",

@@ -129,8 +129,14 @@ class GrepTool:
         if isinstance(resp, dict) and resp.get("error"):
             return error_result(call_id, f"grep：{resp['error']}")
 
-        raw_matches: list[dict[str, Any]] = resp.get("matches", []) if isinstance(resp, dict) else []
-        truncated = bool(resp.get("truncated", False)) if isinstance(resp, dict) else False
+        # 运行时返回值没有类型约束（跨进程/插件边界），形态不对时按「零匹配」处理，
+        # 与下方逐条 isinstance(match, dict) 的容错口径一致。
+        if isinstance(resp, dict):
+            raw_matches: list[dict[str, Any]] = resp.get("matches", [])
+            truncated = bool(resp.get("truncated", False))
+        else:
+            raw_matches = []
+            truncated = False
 
         if context.abort.is_set():
             return error_result(call_id, "grep：扫描过程中已中止")

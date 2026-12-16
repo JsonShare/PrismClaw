@@ -19,6 +19,11 @@ from prismclaw.schema.agent.task_runtime import (
     EvidenceRecord,
 )
 
+# 需要为「受影响产出」单独记账的等待态：父级要知道哪几份产物卡在等用户输入。
+_HANDOFF_WAIT_STATUSES = frozenset(
+    {"needs_user_input", "needs_input", "blocked", "cannot_proceed"}
+)
+
 
 def _bounded(value: object, limit: int = 20) -> list[object]:
     return list(value[:limit]) if isinstance(value, (list, tuple)) else []
@@ -133,8 +138,9 @@ def build_delivery_manifest(
     needs_input = wait_state == "needs_user_input"
     blocked = wait_state == "blocked"
     scoped_waits = [
-        member for member in member_runs
-        if accepted_handoff_status(member) in {"needs_user_input", "needs_input", "blocked", "cannot_proceed"}
+        member
+        for member in member_runs
+        if accepted_handoff_status(member) in _HANDOFF_WAIT_STATUSES
         and member.get("affected_outputs")
     ]
     for member in scoped_waits:

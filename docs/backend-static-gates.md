@@ -1,4 +1,13 @@
-# 后端类型闸门：mypy strict 全量
+# 后端静态闸门：mypy strict + ruff
+
+两道闸门同一套思路：**先把存量清到 0，再接线，不留 baseline**。
+
+| 闸门 | job | 命令 | 范围 |
+|---|---|---|---|
+| 类型 | `backend-types` | `python -m mypy src/prismclaw` | `src` 825 文件，`strict` |
+| Lint | `backend-lint` | `python -m ruff check src --select E,F,I,UP,B` | `src` |
+
+mypy 部分（§1–§4）写在前面，ruff 部分见 §5。
 
 ## 1. 为什么要有这道闸门
 
@@ -60,3 +69,38 @@ cd backend && python -m mypy src/prismclaw
 - **不对 `tests/` 跑类型检查**：测试里大量假对象与 `SimpleNamespace`，strict 化收益低、噪音高。
 - **不把 `strict` 拆成 per-module 白名单**：`[[tool.mypy.overrides]]` 的 per-module `strict` 在混合模式下有已知的推断差异，且会让"哪些目录已达标"分散在配置里。
 - **不引入 `mypy-baseline` 等外部工具**：本项目 CI 已有"自己写闸门脚本"的风格，但存量清零后连自写的脚本也不需要了。
+
+## 5. 第二道闸门：ruff（`src` 的 E/F/I/UP/B）
+
+同一套做法：`src` 的 `E,F,I,UP,B` 存量 20 处（9×E501、7×I001、2×UP017、1×UP035、1×B904）
+清到 0 后接线，命令就是本地跑的那条，没有 `--diff-against`、没有 baseline。
+
+**为什么是显式 `--select` 而不是 pyproject 的全量 `select`**：全量里剩下的 88 处
+分两类，都不能靠"清"解决——
+
+| 规则 | 处数 | 为什么不能清 |
+|---|---|---|
+| `N815` | 56（`schema/document/types.py` 47、`app/web/routers/documents.py` 6、其余 3） | 是**外部契约**：HTTP/JSON 字段名（`contentHash`、`nodeIds`），改成 snake_case 就是破坏 API |
+| `ANN401` | 19 | `Any` 在若干边界（插件协议、JSON payload、运行时返回值）是**有意为之**，逐个判定才能动 |
+| `ASYNC240` | 5 | `Path.exists()` 等阻塞调用在 async 函数里，属性能问题不是错误，改了要配 `asyncio.to_thread`，牵动语义 |
+| `SIM102/105/108/118`、`N803` | 8 | 可改，但纯风格，优先级低于上面三行 |
+
+所以闸门先钉死"今天就能强制"的部分；`ruff check src`（全量）仍然会列出那 88 处，
+这是**有意保留的可见性**——它们没被忽略，只是还没被强制。
+
+**不跑 `tests/`**：存量 126 处（`E501` 92、`I001` 15、`E402` 6 …），而且 `ANN` 组在测试里
+几乎全是"缺返回注解"的噪声。要接得先单独清一轮，与类型闸门"不对 tests 跑 strict"同一判断。
+
+**版本同样精确 pin**（`ruff==0.15.14`）：ruff 每个 minor 都会往既有规则组里加新规则，
+浮动版本会让闸门在没有任何代码改动的情况下变红。
+
+这一轮顺手修掉的真缺陷（不是风格问题）：
+
+- `tests/engine/trajectory/test_projection_audit.py` 的 `main()` 调用了 4 个**已改名**的
+  测试函数——作为脚本执行必然 `NameError`；同一文件的 `sys.exit(1)` 在 pytest 里
+  会中断整个会话而不是让一条用例失败，改成 `assert`。
+- `tests/engine/subagent/test_subagent_tool_collaboration.py` 的 `SubagentCollaborationService`
+  只出现在注解里，靠 `from __future__ import annotations` 才没在运行时炸——补上 import。
+- `document/numbering.py` 的生成头与 `scripts/compile/document_style.py` 的模板同步缩短
+  （原来 107 字符），`--check` 仍一致。
+

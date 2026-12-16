@@ -218,7 +218,8 @@ class ScheduledRunExecutor:
         expert = getattr(getattr(web_deps, "runner_deps", None), "expert", None)
         builtin = getattr(expert, "expert_registry", None)
         # session_store 属于 app.state.runner_deps，与 web_deps.runner_deps 是两个对象
-        session_store = getattr(getattr(self._app.state, "runner_deps", None), "session_store", None)
+        runner_deps = getattr(self._app.state, "runner_deps", None)
+        session_store = getattr(runner_deps, "session_store", None)
         if not (builtin and session_store):
             skipped("runtime_not_ready")
             return
