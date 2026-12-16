@@ -236,9 +236,9 @@ backend/.prismclaw/experts/<pkg>/
 └── avatars/                # 头像等静态资源
 ```
 
-清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`；成员展示名只使用双语 `displayName`，重复的旧 `name` 字段已移除。
+清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`；成员展示名使用双语 `displayName`。
 
-禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。成员可声明 `handoffSubmission: true` 以启用 `submit_handoff` 竖向切片；该开关只改变当前成员的提交协议与终态，不是全团 DAG 或全员必跑配置，未声明时继续使用旧 envelope。
+禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。成员可声明 `handoffSubmission: true` 以启用 `submit_handoff` 竖向切片；该开关只改变当前成员的提交协议与终态，不是全团 DAG 或全员必跑配置，未声明时使用通用结果 envelope。
 
 `categoryId` / `categoryName` 必须使用封闭词表中的成对值，避免同一类别在前端出现多个名称。词表及其测试属于专家目录的内容治理配置，具体分类、专家包数量和包清单以 `backend/tests/engine/experts/test_category_vocabulary.py` 与 `backend/.prismclaw/experts/` 的实际资产为准，不在本架构文档中复制易过期的业务枚举。
 
@@ -259,7 +259,7 @@ backend/.prismclaw/experts/<pkg>/
 
 `record-med` 负责全景病历、结构化字段和事实性病历草稿，不提供诊断、治疗或预后结论。`medical-evidence-med` 只分析用户提供且可核对的资料；全库检索和原文定位入口建成前，不得承诺知识库检索，但可分析用户已提供的资料。用药安全包不内置未经逐条来源审核的自动相互作用或过敏风险数据库。
 
-16 个医疗专家和 2 个专家团与其他包遵循同一规则：对应目录存在、关键文件完整且成功加载，就会出现在专家目录中并可被核心对话、直接选择和 Agent 协作使用；**是否存在独立业务工作台不作为可用前提**。不存在通过 `strict`、`defaults`、`bulk` 或 `overrides` 为这些包单独维护启停名单的机制；旧 `capability_policy` 层及其热加载开关已删除。
+16 个医疗专家和 2 个专家团与其他包遵循同一规则：对应目录存在、关键文件完整且成功加载，就会出现在专家目录中并可被核心对话、直接选择和 Agent 协作使用；**是否存在独立业务工作台不作为可用前提**。不存在通过 `strict`、`defaults`、`bulk` 或 `overrides` 为这些包单独维护启停名单的机制。
 
 这里的“可用”只表示可被核心选择和调用，**不等于全部真实样例、临床有效性、外部系统、伦理/注册、统计复核或第三方许可已验收**。未接通的知识库、FHIR/EHR 等外部能力不得因专家包可加载而宣称可用，完整科研四阶段团队流程也不得承诺一键完成。若部署方确需停用某包，应从部署源或镜像中删除对应包目录，或在每次全量资产同步之后执行裁剪；完成运行时重载后该包不再出现在 `/api/experts`，直接选择按加载/删除事实返回 `EXPERT_NOT_FOUND` 或 `EXPERT_UNAVAILABLE`。只手工删除持久 `~/.prismclaw/assets/experts/<pkg>` 不能永久生效，下次应用启动的全量同步会恢复它。
 
@@ -274,39 +274,21 @@ conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independenc
 conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independence.py --domain legal
 ```
 
-医疗审计不允许通过 allowlist 豁免已知包 ID、跨包 `owner:skill`、越界路径或执行性转交。旧 `clinical-med`、`research-med`、`operations-med`、`med-quality-team`、`med-research-team` 的 ID 仍保留在审计器的历史 ID 集合中，新包出现这些名字同样会被识别为外部引用。旧包资产和迁移对照归档在 `.trae/research/medical-expert-refactor/`，不属于运行目录；可长期追溯的迁移结论见下节。
-
-### 医疗专家迁移记录
-
-旧五包已退出运行目录，替代关系与资产去向如下：
-
-| 旧 ID | 处理 | 新归属 |
-|---|---|---|
-| `clinical-med` | 拆分后退出 | 事实抽取/病历文书 → `record-med`；病例评估与复盘 → `case-analysis-med`；用药流程 → `medication-safety-med`；患者教育 → `patient-education-med`；证据纪律 → `medical-evidence-med`；影像 AI 综述 → `literature-review-med`；试验查询 → `study-design-med`；群体 CDS、注册报告等未迁入，保留归档 |
-| `research-med` | 拆分后退出 | 文献综述 → `literature-review-med`；方案/试验 → `study-design-med`；统计与 `sino-*` → `biostatistics-med`；论文写作 → `medical-writing-med`；其余 `nature-*`、课题、PPT、CSR 等保留归档 |
-| `operations-med` | 整体归档 | 理赔、预授权、病历运营、预约、库存、随访均无当前入口，不建替代空包 |
-| `med-quality-team` | 重建 | `record-quality-team`，只保留病历、数据质量与按需隐私复核 |
-| `med-research-team` | 重建 | `clinical-research-team`，只保留证据、临床方案、统计与伦理材料 |
-
-保留包的处理：`record-med` 新增 `record-fact-extract`、`record-document-draft` 且固定 ID 不变；`translation-med` 只清理独立契约；`wellness-med` 收窄为睡眠/营养/运动/体重；`psych-counseling` 移除未注册的情绪趋势技能；`tcm-classics` 只做典籍检索与出处解释；`compliance-med` 移出 ISO 13485；`contracts-med` 修复无效脚本索引；`informatics-med` 改为医疗数据集成并迁入 `medical-informatics` 分类。
-
-`medication-safety-med` 初版带入的 `allergy_safety_verifier.py`、`drug_safety_verifier.py`、`claim_verifier.py`、`confidence_scorer.py` 因缺少逐条权威来源且含可疑医学断言，已退出运行包并归档；其内置 selftest 不构成临床验证依据。
-
-历史会话不做旧 ID 自动别名或后台转交。旧会话保留原消息；用户主动选择可用的新专家后，前端清理不属于新包的技能选择。所有已选专家统一受 `EXTERNAL_SKILLS_CONFLICT` 边界约束，不为医疗或旧 ID 增加兼容分支。固定旧 `clinical-med` 头状态的后端集成测试已覆盖“旧 ID 只读保留 → 主动改选并清理跨包技能 → 新 run 作用域无冲突 → 取消专家保留显式技能 → 历史消息不变”，但它不等同于真实历史用户数据的浏览器 E2E，也不解除旧五包迁移门禁。
+医疗审计不允许通过 allowlist 豁免已知包 ID、跨包 `owner:skill`、越界路径或执行性转交；已退出运行目录的旧包 ID 也不能作为外部引用重新进入运行包。
 
 ### 病历 HTML 的可重复构建
 
-`record-med:panoramic-record-html` 提供 `scripts/build_record_page.py`：模型先把已核实的患者、来源、风险、指标、冲突、缺失项和时间轴写入 `tool_results/record-facts.json`，再由构建器从无演示病例的 `panoramic-record-blank.html` 一次性生成自包含页面并调用 `check_output.py`。构建器校验来源引用、未知字段、时间轴类型、趋势数值和病灶模式，避免逐段读取/替换约 1500 行母版耗尽工具预算。
+`record-med:panoramic-record-html` 提供 `scripts/build_record_page.py`：模型先把已核实的患者、来源、风险、指标、冲突、缺失项和时间轴写入 `tool_results/record-facts.json`，再由构建器从无演示病例的 `panoramic-record-blank.html` 一次性生成自包含页面并调用 `check_output.py`。构建器在写 HTML 前集中报告年龄、风险等级、趋势点与参考区间错误，再校验来源引用、未知字段、时间轴类型和病灶模式，避免逐段读取/替换约 1500 行母版耗尽工具预算。`risks[].level` 仅接受 `d/w/o`；趋势点数值必须是数字，缺失数值的点直接删除且不得转 `0`，有效点不足两个时不生成趋势序列。
 
 页面模式与校验一致：`lesion-map` 必须有性别和有效针点；`no-lesion` 删除整个 `.figure-card`，在实际 `.split` 元素上添加 `split--single`，且模板必须提供对应单列 CSS。空图卡、只在无关元素出现类名或缺少 CSS 都会 FAIL。时间轴只记录有日期依据的实际事件，资料缺口进入 `missing_items`，不得套用报告日期生成“病理待确认/用药待确认”事件。该工具只负责呈现与结构校验，不推断诊断、冲突或参考范围；医学事实忠实度仍需独立评分。
 
 ### 临床研究团队的编排边界
 
-`clinical-research-team` 区分两种深度：只有研究设想、缺少版本化方案和数据字典时，默认由证据、临床、统计、伦理四名成员**一次并行**给出关键缺口、冲突和最小下一步，主理人随即汇总；只有用户提供可定位的方案版本并明确要求完整方案/SAP/伦理核对时，才进入 P1–P5 四阶段。完整四阶段在 2026-12-09 真实复验中仍发生主理人重复补读并耗尽预算，因此不得宣称已通过完整 E2E，也不得把“形成完整方案草稿”作为无条件快捷承诺。多成员内联结果受整次调用字符预算约束，完整 handoff 保留在 `metadata.results` 与持久化会话，成员产物通过 `child_artifact_locator` 只读定位；裁剪不删除成员状态、失败信号、未决项和证据 ID。
+`clinical-research-team` 区分两种深度：只有研究设想、缺少版本化方案和数据字典时，默认由证据、临床、统计、伦理四名成员**一次并行**给出关键缺口、冲突和最小下一步，主理人随即汇总；只有用户提供可定位的方案版本并明确要求完整方案/SAP/伦理核对时，才进入 P1–P5 四阶段。完整四阶段仍存在主理人重复补读和预算耗尽风险，不作为已验证的一键流程，也不把“形成完整方案草稿”作为无条件快捷承诺。多成员内联结果受整次调用字符预算约束，完整 handoff 保留在 `metadata.results` 与持久化会话，成员产物通过 `child_artifact_locator` 只读定位；裁剪不删除成员状态、失败信号、未决项和证据 ID。
 
 ### 第三方许可状态
 
-`nature-*` 五个技能只保留在 `.trae/research/medical-expert-refactor/archived-experts/` 只读归档，未进入运行包；未发现足以证明复制、修改、再分发或商用条件的随附 LICENSE。中医包中的倪海厦讲义/蒸馏语料及 `jangviktor/nihaixia`、`MulanPSL-2.0` 线索仍待核对原始上游与衍生文本授权；顶层 Apache-2.0 文本不等于覆盖全部第三方语料。`medical-writing-med` 的第三方声明同样保留写作资产逐项核验要求。未解除前，相关资产不得声明可商用或可对外再分发；专家包运行时启用不等于第三方资产已获商用或再分发授权，发布前仍须按实际使用方式完成合规处理。
+`nature-*` 五个技能未进入运行包，随附材料不足以证明复制、修改、再分发或商用条件。中医包中的倪海厦讲义/蒸馏语料及 `jangviktor/nihaixia`、`MulanPSL-2.0` 线索仍待核对原始上游与衍生文本授权；顶层 Apache-2.0 文本不等于覆盖全部第三方语料。`medical-writing-med` 的第三方声明同样保留写作资产逐项核验要求。未解除前，相关资产不得声明可商用或可对外再分发；专家包运行时启用不等于第三方资产已获商用或再分发授权，发布前仍须按实际使用方式完成合规处理。
 
 ## 关键数据流
 
@@ -455,7 +437,7 @@ engine/experts/
 - `engine/subagent/` — 团队注册、派发校验、成员工具面、预加载技能。
 - `engine/hooks/` — 独立通用 hook 通道，按专家包名过滤。
 - `engine/mcp/` — 连接器注册表与客户端管理。
-- `infra/prismclaw_home.py`、`infra/environment_catalog.py`、`infra/config/module_release.py` — 启动资产全量同步、读侧快照、发布协议。旧 `infra/config/capability_policy.py` 已删除，不再是依赖项。
+- `infra/prismclaw_home.py`、`infra/environment_catalog.py`、`infra/config/module_release.py` — 启动资产全量同步、读侧快照、发布协议。
 - `assembly/experts/` — 冷启动装配、运行时重建与热更新接线。
 - `schema/agent/session.py` — `SessionHeader` 的专家字段事实源。
 

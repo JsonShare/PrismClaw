@@ -89,7 +89,7 @@
 
 **注意**：`--proc` 失败**不等于**沙箱能看到容器自身的 `/proc`。bwrap 会把 `/proc` 建成空目录，.NET/officecli、`ps` 等进程直接崩溃（实测 `Failed to create CoreCLR, HRESULT: 0x8007000E`）。因此必须继续尝试 `--ro-bind`，不能直接放弃。
 
-**探测参数必须与实际 wrap 完全一致**：探测命令与 `_build_bwrap_args()` 共用 `_PROC_PROBE_UNSHARE_FLAGS`（`--unshare-pid`）。历史缺陷是探测用了更严格的 `--unshare-all`，把「user namespace 受限」误判为「proc 不可用」。回归用例 `test_proc_probe_shares_unshare_flags_with_real_wrap` 锁死二者一致性。
+**探测参数必须与实际 wrap 完全一致**：探测命令与 `_build_bwrap_args()` 共用 `_PROC_PROBE_UNSHARE_FLAGS`（`--unshare-pid`），避免把 namespace 能力差异误判为 proc 不可用。
 
 **Bash 与管道错误传播：** 所有 bash 入口统一使用 `/bin/bash -o pipefail -c`（`BASH_COMMAND_PREFIX`），避免 `officecli batch ... | head` 等管道尾部命令把上游失败掩盖为 0；不启用 `errexit`，因此 `if grep ...` 等条件探测语义不变。`cmd1; cmd2` 的最终退出码仍由最后一条命令决定，执行层不扫描或猜测输出文案来改变这一 shell 语义。
 
@@ -97,17 +97,7 @@
 
 断网由 `_build_bwrap_args()` 的 `--unshare-net` 在内核层强制；`check_network_access()` 只用于拒绝 `http_get` 这类真正的联网入口，**不得**在 bash 入口拦截。
 
-> 历史缺陷：`RuntimeExecutor.bash()` 曾在执行前调用 `check_network_access(tier)`，把「禁止联网」误实现成「禁止一切命令」，导致 `agent-restricted` 容器连 `officecli`、python 脚本这类纯本地命令都返回 `strict_deny_network`。officecli 实测不需要网络，一刀切拒绝让该档位的绝大部分能力失效。
-
-**已验证（Docker，`--network none` + `SYS_ADMIN`/`NET_ADMIN`/`apparmor=unconfined`）**：
-
-| 验证项 | 结果 |
-|---|---|
-| 断网容器内 `officecli create` | exit 0，生成 5111 字节 docx |
-| STRICT 沙箱内（`--unshare-net`）`officecli create` | exit 0，生成 5113 字节 docx |
-| 沙箱内 `ip addr` 的 inet 计数 | 0（确认已断网） |
-| STRICT 档 `http_get` | 拒绝，`strict_deny_network` |
-| `--proc /proc`（权限充分时） | 可用，`proc_mode = mount` |
+STRICT 下 `officecli`、python 等本地命令照常执行；`http_get` 等联网入口按策略拒绝。
 
 注：`--unshare-net` 需要 `NET_ADMIN` 能力；只放宽 seccomp 不足（报 `Creating new namespace failed: Operation not permitted`），仅加 `SYS_ADMIN` 也不足。compose 现有 `security_opt` 中 `seccomp=unconfined` + `apparmor=unconfined` 在普通 Linux 宿主上足够，Docker Desktop 上若 STRICT 容器启动失败需补 `cap_add: [SYS_ADMIN, NET_ADMIN]`。
 
@@ -142,21 +132,13 @@ workspaces.json（持久化：sandbox_tier 等）
 **`template_id` 由 `sandbox_tier` 推导**（`TIER_TO_TEMPLATE`），不独立配置——避免
 「tier=strict 却路由到联网容器」的错配。TIGHT 与 STANDARD 共用 `standard-v1` 容器。
 
-**RuleGate Rule 4 灰度**：`PRISMCLAW_WORKSPACE_TAG_ENFORCE`，默认 `false`（只记
-`[observe-only]` warn）。原因见下节「已知缺口」。
+**RuleGate Rule 4 灰度**：`PRISMCLAW_WORKSPACE_TAG_ENFORCE` 默认 `false`，只记录
+`[observe-only]` warn；设为 `true` 后，`allow_external_write=false` 会拒绝
+`EXTERNAL_WRITE` 与 `EXTERNAL_IRREVERSIBLE` 工具。
 
-> **历史缺陷（已修）**：这条链路此前**完全没接线**——`WorkspaceTag` 全仓零实例化，
-> `RunRequest` 没有 tag、`workspaces.json` 没有档位字段，`current_sandbox_tier`
-> 恒为 STANDARD，`ws_kind()` 恒返回 `"__default__"`。restricted 容器从未被路由到。
-
-#### 已知缺口：打开 Rule 4 拦截前必须先补工具分类
-
-`get_tool_safety_meta()` 对**未注册**工具返回 fail-closed 元数据
-（`EXTERNAL_IRREVERSIBLE`），而 `http_get` / `write_file` / `send_email` 都不在
-`_BUILTIN_SAFETY_META` 里。实测：一旦 `PRISMCLAW_WORKSPACE_TAG_ENFORCE=true`，
-**连工作区内写文件都会被拒绝**。
-
-因此在补齐内置工具的 `SideEffectScope` 之前，该开关必须保持 `false`。
+`read` / `glob` / `ls` / `write` / `edit` / `bash` / `python` 已声明工作区读写元数据；
+未登记的 MCP 或外部工具按 fail-closed 处理。开启强制前，需要核对部署内外部工具的
+`SideEffectScope` 与用途声明。工作区内的 `LOCAL_WORKSPACE` 写入不等同于外部写入。
 
 **硬编码安全底线 `_HARDCODED_DENY_BIND`：** `/root`, `/home`, `/etc/ssh`, `/etc/shadow`, `/etc/ssl/private`, `/var/lib/docker`, `/var/lib/kubelet`
 
@@ -342,7 +324,7 @@ Emergency Access 熔断机制：
 - 硬性校验：`requester_id != approver_id`
 - Token 时间窗口：默认 30min，最长 2h
 - 同部门告警
-- P4-SEC-01：批准后立即启动 `BreakGlassRecorder` 录屏
+- 批准后立即启动 `BreakGlassRecorder` 录屏
 
 **`validate()`** — 验证 token，支持 scoping：
 - `workspace_ids` — 工作区范围限定
@@ -361,7 +343,7 @@ MCP 注册表安全防护：
 |----|------|------|
 | 1 | SSE/HTTP transport | deny（容器化完成前不信任） |
 | 2 | 未注册 server | fail-closed（`EXTERNAL_IRREVERSIBLE` + `PROTECTED_HEALTH`） |
-| 3 | Ed25519 签名校验（P4-SEC-02 SignerProtocol） | TRUSTED / UNVERIFIED |
+| 3 | Ed25519 签名校验（`SignerProtocol`） | TRUSTED / UNVERIFIED |
 
 **`McpSecurityMeta`** — MCP 安全元数据，含 `runtime_network_expect`（none / limited / full）
 
@@ -395,7 +377,7 @@ MCP 运行时网络行为观察器：
 
 ### 18. Constraint Guard (`gate/constraint_guard.py`)
 
-R4 Constraint 硬护栏检测缝隙：
+约束硬护栏检测：
 
 **`detect_constraint_breaches()`** — 消费 review verdict 的 `acceptance_evaluation`：
 - 约束声明但未满足 → `ConstraintBreach`
@@ -404,7 +386,7 @@ R4 Constraint 硬护栏检测缝隙：
 
 ### 19. Governance (`gate/governance.py`)
 
-**`SemanticFirewall`** — V3 语义防火墙，检测 prompt injection 模式。
+**`SemanticFirewall`** — 语义防火墙，检测 prompt injection 模式。
 
 **`ContextValidatorChain`** — 上下文预算验证 + 语义防火墙：
 - 预算超 1.5x → `CircuitBreakerException`（保留 `required_state_anchor` 块）

@@ -80,7 +80,7 @@ Dreaming 引擎是 Agent 的离线记忆整理与知识沉淀系统。三阶段�
 ### Dream Publishing / Governance / Review（publishing.py / governance_runtime.py / review_service.py）
 
 - 三通道发布（shadow 不存储 / canary 灰度 / direct 直接）；hash-percent rollout
-- **Review 决策**：`awaiting_archive_migration` 分支已随 `pc_memory_archives` 死表移除（backlog 恒 0 的迁移等待语义删除）
+- **Review 决策**：处理记忆发布的审批、拒绝与回滚；归档状态以 L4 artifact 为准
 
 ### Dream Dispatch（`engine/dream/dispatch/dispatch.py`）
 
@@ -153,7 +153,7 @@ Scheduler 入队 → Consumer.read()
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
 | `group_rebuild_cooldown_s` | 30 | 消费组重建冷却（防风暴） |
-| `tiers_enabled` | false | B3 三层合并开关（false 走 legacy） |
+| `tiers_enabled` | false | 三层合并开关；关闭时走单层路径 |
 | `publish_gate_min_*` | 8/0.72/2/3 | 发布门控 |
 | `demote_fraction` | 0.2 | Mid 降级比例 |
 | `confidence_floor/ceil` | 0.05/0.95 | 置信度边界 |

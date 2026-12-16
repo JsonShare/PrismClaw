@@ -4,7 +4,7 @@
 
 ## 职责概述
 
-技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能调用名保持裸名，注册表与 API 身份使用 `qualified_id(owner, name)`（`owner:name`，基础技能为裸名），跨包同名不会互相覆盖。发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），检索与激活共同消费当前 `Scope` 派生的 `SkillView`，避免把全部技能正文塞进系统提示。系统通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。此前基于正文正则推断 `declared_invoke_sequence` 并比对实际调用序列的机制已删除：它既未接入生产终止路径，也会从普通箭头和英文叙述中产生伪技能名，不能作为遵从度证据。
+技能系统为 Agent 提供可组合的、声明式的能力扩展机制。每个 Skill 由 `SkillManifest` 声明，通过 `SkillRuntime` 构建执行策略，支持 inline（内联执行）、fork（分支执行）和 subagent（子代理执行）三种模式。技能调用名保持裸名，注册表与 API 身份使用 `qualified_id(owner, name)`（`owner:name`，基础技能为裸名），跨包同名不会互相覆盖。发现面采用渐进式披露（索引 → 按需加载 → `skill_search` 检索），检索与激活共同消费当前 `Scope` 派生的 `SkillView`，避免把全部技能正文塞进系统提示。系统通过 `RuntimeControlArtifact` 从工具结果中提取技能上下文修改。技能遵从度以真实调用、handoff 和产物证据判断，不从正文正则推断调用序列。
 
 ## 架构总览
 
@@ -164,7 +164,7 @@ SkillRuntime.invoke()
     └── _record_invoked_skill_from_runtime_control() → InvokedSkillState 记录
 ```
 
-当前没有 declared-vs-actual 的 Workflow 合规评分；团队工作流是否按阶段执行，应以真实 `sub_agent` 调用、handoff 和最终产物验收，不能由正则字段推定。
+团队工作流以真实 `sub_agent` 调用、handoff 和最终产物作为验收证据，不从正则字段推定阶段执行或生成合规评分。
 
 ## 对外接口
 

@@ -102,7 +102,7 @@
 
 会话归档：`archive_session_background()` 在会话 consolidate 时触发（`runtime/memory_aftermath.py`）。
 
-- **归档收敛（D15/T2-1）**：写 L4 artifact 后 `demote_entries=True`（默认）将该会话 `source_session_id` 匹配的 active 条目置 archived——检索改由 L4 制品补位（粒度变粗是预期取舍）
+- **归档收敛**：写 L4 artifact 后 `demote_entries=True`（默认）将该会话 `source_session_id` 匹配的 active 条目置 archived，检索改由 L4 制品补位
 - **核心函数**：`archive_session_background()` / `_llm_archive_summary()` / `_simple_summary()`；常量 `MIN_USER_MESSAGES_FOR_ARCHIVE = 3`
 
 ### AttributionRecorder（`engine/memory/attribution.py`）

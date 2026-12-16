@@ -140,7 +140,7 @@ docker compose exec postgres pg_dump -U postgres prismclaw > backup.sql     # �
 | 4 | 沙箱安全 | 门控决策、隔离执行、审计、DLP | [04](modules/04-sandbox-security.md) |
 | 5 | 记忆系统 | 四层记忆、写入仲裁、检索降级 | [05](modules/05-memory-system.md) |
 | 6 | Dreaming | 三阶段记忆整理与治理 | [06](modules/06-dream-engine.md) |
-| 7 | 上下文压缩 | 预算编排、历史压缩、保真校验 | [07](modules/07-context-compression.md) |
+| 7 | 上下文压缩 | 窗口几何、预算编排、历史压缩、保真校验 | [07](modules/07-context-compression.md) |
 | 8 | MCP 集成 | 外部工具协议适配与网络 ACL | [08](modules/08-mcp-integration.md) |
 | 9 | 子代理 | 定义、同步/并行执行、后台派发、结果回收 | [09](modules/09-subagent.md) |
 | 10 | 工具集 | 内置 bash/文件/搜索工具 | [10](modules/10-toolkit.md) |
@@ -169,3 +169,69 @@ docker compose exec postgres pg_dump -U postgres prismclaw > backup.sql     # �
 | **单一事实源** | 业务数据只落 PostgreSQL；缓存与队列仅做协调 |
 | **写侧受控词表** | 记忆类型、置信度、来源阶段在写入时归一，查询侧不做猜测 |
 | **能力与部署形态绑定** | 依赖单进程的增强能力（如子代理后台执行）只在单副本启用；多副本时从工具契约移除并显式拒绝，不静默降级 |
+
+---
+
+## 8. 后端工程质量
+
+后端质量门禁由 `.github/workflows/tests.yml` 执行，配置位于 `backend/pyproject.toml`。
+检查直接覆盖当前代码，不使用存量 baseline 或差异豁免。
+
+### 8.1 类型、Lint 与格式
+
+在 `backend/` 下对应的本地命令：
+
+```bash
+python -m mypy src/prismclaw
+python -m ruff check src tests --select E,F,I,UP,B
+python -m ruff format --check src tests
+```
+
+| Job / 步骤 | 范围与规则 |
+|---|---|
+| `backend-types` | `src/prismclaw` 全量 mypy strict；安装 `[postgres,dev]` 以解析数据库依赖符号 |
+| `backend-lint` | `src` 与 `tests` 的 `E,F,I,UP,B` |
+| Ruff format | `src` 与 `tests` 的格式一致性 |
+
+mypy 配置为 `python_version = "3.12"`、`strict = true`、`plugins = ["pydantic.mypy"]`。
+第三方库缺少类型信息时，在 `[[tool.mypy.overrides]]` 中按模块设置
+`ignore_missing_imports`；不维护源码树内的第三方类型桩，也不设置 per-module strict
+白名单。`tests/` 不做 strict 类型检查，测试替身不纳入生产类型契约。
+
+Ruff 显式选择 `E`（错误）、`F`（未使用导入、未定义名称等）、`I`（import 排序）、
+`UP`（语法现代化）、`B`（常见缺陷）。`pyproject.toml` 的全量 `select` 还包含
+`N/ANN/ASYNC/SIM`，不作为本门禁的规则集：
+
+- `N815` 涉及 HTTP/JSON 的 camelCase 外部契约，不能统一改成 snake_case；
+- `ANN` 中的 `ANN401` 覆盖插件协议、JSON payload 和运行时边界的有意 `Any`，
+  测试夹具还存在大量缺少返回/参数注解的噪声；
+- `ASYNC240` 的阻塞文件调用需要单独调整执行模型，不能机械替换；
+- `SIM` 与其余命名规则属于可选的风格改进。
+
+格式检查覆盖生产代码和测试代码；需要统一排版时执行
+`python -m ruff format src tests`。`.prismclaw` 与
+`src/subpackages/*/_manifest_generated.py`、`src/prismclaw_*/_manifest_generated.py`
+不参与 Ruff 检查和格式化：前者是技能扩展资产，后两者是 Node 生成且被
+`.gitignore` 排除的域 manifest。其他生成物的模板必须直接产出符合 formatter 的形状，
+文档样式生成物仍由各自的 `--check` 校验。
+
+mypy 与 Ruff 在 `dev` extra 中精确固定为 `mypy==2.1.0`、`ruff==0.15.14`。
+两个工具的 minor 版本都可能改变推断、规则或格式化结果；lint 与 format 必须使用同一
+Ruff 版本，升级工具作为独立变更处理。
+
+类型修复应补齐真实契约，例如 Protocol 成员、可空值收窄和请求依赖类型，不能把运行期
+容错改成未经验证的属性假设，也不能用 `cast` 掩盖调用链的形状不一致。确需局部豁免时，
+使用带理由的窄范围 `# type: ignore[code]`。
+
+### 8.2 上下文预算守门
+
+`backend-context-budget` job 运行预算、配置、压缩、溢出形态和静态壳相关测试，
+并拦截对已删除预算配置路径的引用：
+
+```bash
+! grep -rnE 'context\.budget\.|budget\.(window_tokens|system_zone_tokens|dynamic_zone_tokens|output_reserve_tokens|subcaps)' \
+    src/prismclaw --include='*.py'
+```
+
+窗口与压缩配置见 [07 — 上下文压缩](modules/07-context-compression.md) 的
+「配置边界与窗口事实源」和「预算几何」。

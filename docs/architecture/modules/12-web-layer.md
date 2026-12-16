@@ -550,7 +550,7 @@ POST /files/upload
 4. **outbox 写策略按契约声明**：`tool_exclusive_outbox=true` 时，结构化 `write` / `edit` 写 outbox 会被 dispatch 层拒绝，工作稿应写入 `tool_results/`；`submit_tool` 只提供拒绝提示中的工具名。该策略不全局强制，模型自产产物型契约可保持 outbox 可写。bash 重定向无法可靠拦截，仍由工作区规则约束。
 5. **失败显式化**：未声明交付契约、也未调用 `present_files` 的普通 run 不触发文件完成门禁；系统不再从自然语言路径猜测必须生成或修改哪些文件。完成内核判定 `TERMINATE/blocked_no_progress` 后，Web 将其映射为 `SERVER_ERROR(code=delivery_missing)`；仅在审查记录已持久化时携带 `review_decision_id`。失败不再通过 `chat.done.aborted` 表达，也不依赖 Web 二次扫描 outbox。
 6. **终态投影边界**：已流式输出的 assistant entry 不撤回。`/messages`、`/sync` 按 `(task_id, source_user_entry_id)` 读取最新审查记录，仅在 `TERMINATE + blocked_no_progress + verdict=blocked + 存在未满足准则` 时返回 `delivery_error`；`turn_order` 只负责显示排序，seq 继续负责增量同步。完全没有可挂靠 assistant 组时返回 `projection_only=true` 的 system 兜底项，该项不持久化、不占历史 offset、不计入 `message_count`。
-7. **动态激活的持久化边界**：启动时显式选择及自动激活得到的合同会持久化到 `TaskSpec`；运行中 `activate_skill` 产生的 `RuntimeControlArtifact.delivery_contracts` 只追加到 `CompletionState`，不会回写原 `TaskSpec`。同一 task/run 的 v14 快照会持久化已展开的 criteria、`delivery_contracts` 名称与 revision，因此恢复/确认续跑可恢复这些动态义务；新 task 仍只从自己的 `TaskSpec` 构建。搜索命中与命令身份不自动扩大验收范围。
+7. **动态激活的持久化边界**：启动时显式选择及自动激活得到的合同会持久化到 `TaskSpec`；运行中 `activate_skill` 产生的 `RuntimeControlArtifact.delivery_contracts` 只追加到 `CompletionState`，不会回写原 `TaskSpec`。同一 task/run 的持久化快照保存已展开的 criteria、`delivery_contracts` 名称与 revision，恢复/确认续跑据此恢复动态义务；新 task 仍只从自己的 `TaskSpec` 构建。搜索命中与命令身份不自动扩大验收范围。
 8. **PrismDoc 不是必经链路**：交付工具生成的文件是否进一步物化或进入 PrismDoc，由文件类型和通用物化规则决定；交付契约本身不要求写 `.pdoc`。
 
 各业务的具体输入、产物形态、结论 schema 与已知限制，放在对应业务域自己的 `docs/`，不在本节展开。

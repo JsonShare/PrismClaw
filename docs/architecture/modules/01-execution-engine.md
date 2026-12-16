@@ -240,7 +240,7 @@ execute_tool_calls_for_turn()
 - `RequestAssemblySnapshot`, `SystemPromptSectionState`
 
 **持久化版本与授权状态**：
-- `RunSnapshot` 当前版本为 **15**；显式旧版本/缺必填字段的快照直接拒绝，不做旧会话迁移。`CompletionSnapshot` 持久化完整 `Criterion`（含 `scope/verifier`）、契约来源、修订号、一次性 `repair_used` 与后台 job 的 `job_id/run_id/session_id/status/notified`；同 task 才恢复完成契约，同 run 才恢复 job 对账，running job 恢复为 unknown。`TurnState` 当前为 `turn_state.v5`，`canonical_decision.v3` 与 `capability_decision_bundle.v3` 已删除无消费者的 provider capability 与重复摘要字段；嵌套状态及未知字段同样拒绝，缺省版本仅用于新对象默认构造，旧状态不再静默重置。
+- `RunSnapshot` 当前版本为 **15**；显式旧版本/缺必填字段的快照直接拒绝，不做旧会话迁移。`CompletionSnapshot` 持久化完整 `Criterion`（含 `scope/verifier`）、契约来源、修订号、一次性 `repair_used` 与后台 job 的 `job_id/run_id/session_id/status/notified`；同 task 才恢复完成契约，同 run 才恢复 job 对账，running job 恢复为 unknown。`TurnState` 当前为 `turn_state.v5`，`canonical_decision.v3` 与 `capability_decision_bundle.v3` 分别标识治理决策和能力快照；嵌套状态及未知字段同样拒绝，缺省版本仅用于新对象默认构造，旧状态不静默重置。
 - `TurnState.discovered_tool_ledger` 在工具结果压缩前合账；`replacement_state` 只通过 `freeze_replacement` 记录 seen 与冻结文本。每轮准备后的完整 turn state 回写 snapshot 与 `ToolContext`。
 - 每轮治理后的 canonical `callable_tools` 是执行授权唯一快照。主循环 gate、HITL、preflight、sub-agent 桶、StreamingExecutor 与子代理执行均在 validate/execute 前复核；子代理不继承父级授权快照或 discovery 账本。
 - `TaskSpec` 是任务输入的唯一持久位置，保存 `attachment_refs[{path,sha256}]`、`designated_skills` 与 `delivery_contracts`；当前消息的 `ref_id` 不持久化，`RunSnapshot` 不另存任务输入副本。`RunRequest.delivery_contracts` 仅是 preparer 构建/校验 TaskSpec 的启动期暂存值；运行时准则与 outbox 写门控只读 `CompletionState.delivery_contracts`。首次消费由 `CompletionKernel.ensure_base_contract()` 从 TaskSpec 构建，状态对象本身不依赖 reviewer。`CompletionState.repair_used` 是每个 run 仅一次修复机会的持久布尔状态，不是可配置额度；同 task/run 恢复后不得重置，再次停手进入最终收尾。`ToolContext.completion_reviewer` 由主 loop 装配，供主入口专用提交工具合并物理路径别名；子 loop 不使用该字段。恢复、确认与接管按 `active_context.task_id` 精确读取同一任务的严格 spec，缺失、task 冲突或损坏均 fail-closed；附件在模型与工具执行前重新做词法/no-follow、存在性、SHA 和工作区边界校验，分别报告 `attachment_missing`、`attachment_changed`、`attachment_unsafe`。拒绝确认只关闭旧任务，不读取原件或重建附件授权。
@@ -277,7 +277,7 @@ execute_tool_calls_for_turn()
 | doom-loop 三级阶梯 | 连续相同工具签名 → soft-warn → 纠偏注入（after_tool_call 节流后）→ freeze（只冻结调用，不终止；终态由 CompletionKernel 裁决） |
 | 有界循环检测 (Check 2b) | 签名窗口满且独特组合 ≤ 2 的交替打转 → warn（只产嫌疑信号） |
 | 失败归因分流 | external 失败（MCP 传输/业务错误、sub-agent 整体失败）不进签名窗口、不计连错，只累计 external 计数 |
-| 交付观测 | 本批次有**命名** write 类工具（write/edit 等；bash 整体排除——其小结果可能是计算 stdout，假交付比漏判更糟）的成功执行 → 追加进 `delivery_events` 台账（v2.2 累积式证据，非一次性布尔） |
+| 交付观测 | 有**命名** write 类工具（write/edit 等；bash 整体排除，避免把计算 stdout 的小结果误判为交付）成功执行时，追加进 `delivery_events` 累积台账，不用一次性布尔代替历史证据 |
 
 **核心类型：** `ParsedToolCall`、`ToolLoopOutcome`
 
@@ -293,9 +293,9 @@ execute_tool_calls_for_turn()
 
 Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同区间」重读天然失效（每次区间/字节都不同 = 机械层面的新信息）——模型可能 26 轮反复 `sed`/`cat` 同一区间而 L1 全过，直到 L2 评审连击才熔断。
 
-- **计数**：`record_target_observations`（after_tool_call，全批次覆盖——`record_tool_call_observation` 只看首个调用）维护 `ToolLoopState.target_read_counts` / `target_write_counts`。读/写由**结果规模**判别（≥ `_READ_MIN_RESULT_CHARS`=500 字符 = 读取；write 类工具的小结果 = 写入），不解析 shell 语义；bash 多路径等歧义调用不计（宁缺勿错）。
+- **计数**：`record_target_observations`（after_tool_call，覆盖本轮全部工具调用；`record_tool_call_observation` 只看首个调用）维护 `ToolLoopState.target_read_counts` / `target_write_counts`。读/写由**结果规模**判别（≥ `_READ_MIN_RESULT_CHARS`=500 字符 = 读取；write 类工具的小结果 = 写入），不解析 shell 语义；bash 多路径等歧义调用不计（宁缺勿错）。
 - **触发**：当前调用目标累计读取 ≥ K 且零写入（读后编辑再读是合法模式，写计数即排除）→ `action="warn"` 定向 advisory。**不冻结**——读取是任务刚需（Check 4 能冻 search 是因为搜索可弃）。预警后每 3 次重读再提醒（K 及 K+3、K+6…），无额外状态。
-- **配套**：streak=2 注入文案点名重叠重读 + 提醒执行计划 + 允许不完整交付（"consolidate & conclude NOW"对已宣布计划的模型是"劝弃"，与其自我计划冲突）；读取直方图（`build_read_histogram`，top-3）喂进评审提示，stalled 预计从 iter 17 提前到 8-11。
+- **配套**：streak=2 注入文案点名重叠重读、提醒执行计划；读取直方图（`build_read_histogram`，top-3）进入评审提示，供停滞判断使用。
 - **搜索类工具归 Check 4**（query 目标重复计价在那边），Check 5 显式跳过避免双重预警。
 
 **终态裁决（CompletionKernel）：** 机械层（Check 1-5、冻结阶梯）与 L2 进展评审只产 warn/freeze 引导与**纠偏**信号（偏离只回流纠偏指引，不掐断）；run 级终态**唯一出口**是 `engine/execution/control/kernel.py` 的 `CompletionKernel.decide()`，由 `execution/state/governance.py` 调用。`should_continue` 的 preflight / all_blocked / post 三个站点均只把事件交给内核裁决，不各自 terminate。
@@ -309,14 +309,14 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | 3 全拒熔断 | `all_blocked` 且恢复链耗尽 | `TERMINATE`（全拒不可自愈） |
 | 4 成员等待/阻塞 | 最新 accepted handoff 的等待未声明非空 `affected_outputs`，即无法证明只影响局部输出时，失败关闭为全局等待 | `TERMINATE(needs_user_input / blocked_member)`；已声明局部范围的等待只进入 manifest gaps，不阻断其他可推进输出。persistent 成员按稳定 `agent_id` 跨 task 取最新，one-shot 按独立 task/run，避免并行同角色互相清除 |
 | 5 未确认后台写入 | 有显式交付契约、`event.is_stop`，且当前 run 的 root 或 `root#sub:` 后代会话存在 running/unknown 写入作业 | `TERMINATE(blocked_background_job)`；其他 run/无关 session 的遗留作业不劫持本次任务，post 仍允许继续对账 |
-| 6 无完成契约 | `contract is None` 且无上述成员等待/阻塞；后台 job 只在状态/阶段答复中披露，不单独给普通问答新增产物门禁 | `COMPLETE(complete_open)`（遵循 document-delivery-hardening AC-10） |
+| 6 无完成契约 | `contract is None` 且无上述成员等待/阻塞；后台 job 只在状态/阶段答复中披露，不单独给普通问答新增产物门禁 | `COMPLETE(complete_open)` |
 | 7 申报阻塞 | `declares_blocked` 且评审未通过 | 已有修复尝试或已产生交付物 → `TERMINATE`；否则 `REPAIR`（计入一次修复） |
 | 8 评审通过 | 交付契约满足 | `COMPLETE` |
 | 9 评审未通过 | 所有 criterion 均为 required；`unmet` 与 `unverifiable` 都不是通过。修复额度未耗尽 → `REPAIR`，耗尽 → `TERMINATE(blocked_no_progress)`，不存在 advisory 二次放行 |
 
 > 机械层与纠偏层的诊断信号（`frozen_call_defied` / `cycling_loop_streak` / `consecutive_errors` / 停滞连击）只作为**纠偏输入**，由 `after_tool_call` 节流后注入 guidance 回流执行内层；它们**不进入**终止判定。
 
-**`DeliveryManifest`（事实交付投影，不是第二套门禁）：** `execution/control/delivery_manifest.py` 在每次 `build_review_record()` 时，按当前 `task_id + request_id + session_id` 从 `EvidenceRecord` 构建清单，并随 `ReviewDecisionRecord.delivery_manifest` 持久化。`requested_items` 只来自当前显式 `CompletionContract`；`selected_members` 只来自真实 `sub_agent/subagent_control` 的 `delivery_facts`（该投影必须随 `EvidenceRecord` 持久化）；`final_artifact_refs` 同时收集 root 与 child 已验证/写入路径；`source_evidence_ids` 指向本 run 的来源证据。未执行的可选成员不会被列为缺员；完整团队报告的必需输出由外部验收规格（如 benchmark v2 `required_outputs`）按 agent/stage 和真实 execution/submission/artifact 判定，通用内核不硬编码法律领域名单。
+**`DeliveryManifest`（事实交付投影，不是第二套门禁）：** `execution/control/delivery_manifest.py` 在每次 `build_review_record()` 时，按当前 `task_id + request_id + session_id` 从 `EvidenceRecord` 构建清单，并随 `ReviewDecisionRecord.delivery_manifest` 持久化。`requested_items` 只来自当前显式 `CompletionContract`；`selected_members` 只来自真实 `sub_agent/subagent_control` 的 `delivery_facts`（该投影必须随 `EvidenceRecord` 持久化）；`final_artifact_refs` 同时收集 root 与 child 已验证/写入路径；`source_evidence_ids` 指向本 run 的来源证据。未执行的可选成员不会被列为缺员；完整团队报告的必需输出由外部交付规格按 agent/stage 的 `required_outputs` 和真实 execution/submission/artifact 判定，通用内核不硬编码法律领域名单。
 
 整体取值为 `needs_input | blocked | partial | complete_verified | open`。真实 handoff 的 `needs_user_input` 或 blocked 优先于文件契约通过；成员当前执行单元的 rejected、未提交、缺件、partial reason 或显式评审缺口使其成为 partial；历史派发的产物与来源仍保留，但旧拒绝/旧追问不会对最新状态做永久 OR。只有无上述信号且显式机械契约全部通过、内核未作出 `TERMINATE` 时才是 `complete_verified`；`COMPLETE` 以及契约已通过、等待最终答复的 `PROCEED/contract_satisfied_waiting_final` 均可保留该状态。预算等提前 `TERMINATE` 记为 `partial`，对应 review verdict 为 `terminated`（成员等待等阻断码为 `blocked`），不会伪装成完成；`terminal_reason` 只记录实际 `TERMINATE` 码，不记录普通 PROCEED 原因。没有显式契约时为 `open`；只有不存在 accepted/control 成员等待或阻塞的普通问答才按无契约规则 `COMPLETE(complete_open)`，不新增“必须交报告/全员到齐”或“后台必须无 job”的门禁；有交付契约时，当前 run 的未确认写入仍会阻断最终完成。post 工具回合若由内核终止，会先尝试持久化本次评审记录与 manifest；审计持久化失败只记录日志，不跳过统一终态清理。来源覆盖警告保留在 `gaps`，但不把已通过的文件项改判为法律质量合格。
 
@@ -350,7 +350,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | 11 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
 | 12 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 1（最先） |
 
-**两条位置约束**（`test_frozen_prompt_contract` 钉住）：stable 段在前、semi_stable 收尾（缓存断点依赖）；`truncatable=True` 的段构成列表的**尾部连续块**——壳段裁剪只从尾部整段丢（INV5 字节前缀），中间夹一个不可剔段，它后面所有可剔段就永久撤不动。撤除序不用单独的 `evict_rank` 元数据：名次与物理位置不一致时，预算编排只能靠"中间挖洞"兑现，而挖洞正是前缀缓存作废的根因。
+**两条位置约束**（`test_frozen_prompt_contract` 钉住）：stable 段在前、semi_stable 收尾（缓存断点依赖）；`truncatable=True` 的段构成列表的**尾部连续块**——壳段裁剪只从尾部整段丢，以保留完整字节前缀；不可剔段之后的可剔段不会被越过。撤除序由段的物理位置决定，不另设排名元数据，避免在中间挖洞而破坏前缀缓存。
 
 `role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。
 
@@ -359,11 +359,11 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | # | section | 触发条件 | 可截断 |
 |---|---------|----------|--------|
 | 1 | `hooks_prepend` | hook 返回 prepend | 是 |
-| 2 | `l1_snapshot` | L1 索引非空，按 `subcaps.l1_snapshot`（默认 500）逐行截断 | 是 |
+| 2 | `l1_snapshot` | L1 索引非空，按 `L1_SNAPSHOT_TOKEN_CAP = 650` token 截断 | 是 |
 | 3 | `hooks_append` | hook 返回 append | 是 |
 | 4 | `runtime_context` | 恒出（时间行必有） | 否 |
 
-核心提示词不承载业务领域规则。专家人格、专家技能和用户激活的业务能力只在对应专家或技能生效时进入上下文；不再设置面向所有请求的 `domain_advisory` 业务规则段。
+核心提示词不承载业务领域规则。专家人格、专家技能和用户激活的业务能力只在对应专家或技能生效时进入上下文；`domain_advisory` 不是全局固定段。
 
 `runtime_context` 内部按固定子标签拼接：`<system_time>` / `<time_rule>` → `<active_skill>` / `<skill_status>` / `<allowed_tools>` → `<task_spec>`（goal / preflight / constraints）→ 多条 `<strategy>`。
 
@@ -371,9 +371,9 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 `assemble()` 产出的动态块按序进入布局：`memory_facts`、`memory_procedures`、`memory_archives`、`session_state`、`history_compaction`（占位符，摘要由打包阶段渲染）、`runtime_goal_status` / `runtime_follow_up_attention`；布局阶段再追加 `attachment_guidance`、`extra_system`、`fact_sheet`。
 
-**缓存断点**
+**缓存与段状态**
 
-静态段全部 `cacheable=True`，因此壳内没有缓存断点；动态段统一 `cacheable=False`，`SystemPromptSectionState.cache_break_sections` 即从首个动态段开始的断点清单。`stable` 段在前、`semi_stable` 段收尾，缓存断点依赖该顺序。
+静态段的 `cacheable=True`，打包时还要求 `stable` / `semi_stable` 稳定性；相邻且 `cacheable`、`stability` 相同的段可以合并，达到 1024 token 后才打缓存标记。动态段通常 `cacheable=False`，会作为尾部内容打包。`SystemPromptSectionState.cache_break_sections` 记录静态和动态记录中 `cacheable=False` 的段名，用于快照与运行终结收敛；实际断点由打包后的段长和模型族决定。
 
 **占位符与变量替换**
 

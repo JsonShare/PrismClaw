@@ -133,7 +133,7 @@ class SubAgentRegistry:
 | `SubAgentRegistry` | `engine/subagent/definition/registry.py` | 项目目录扫描 + 名称去重 |
 | `DefaultExpertAgentLoader` | `assembly/experts/agent_manifest_loader.py` | 专家包级 Agent 加载器 |
 
-**目录来源**：项目级 Agent 扫描 `<workspace>/.work/agents/`（v4 起原多层目录收敛为单一 project 目录，`source="project"`）；专家包内 `<expert>/agents/` 由 `DefaultExpertAgentLoader` 在专家包加载时扫描注册（`source="plugin:{expert}"`）。同名以后加载者覆盖；解析错误以 WARNING 记录并跳过。
+**目录来源**：项目级 Agent 扫描 `<workspace>/.work/agents/`（`source="project"`）；专家包内 `<expert>/agents/` 由 `DefaultExpertAgentLoader` 在专家包加载时扫描注册（`source="plugin:{expert}"`）。同名以后加载者覆盖；解析错误以 WARNING 记录并跳过。
 
 **运行时加载**：`专家包加载（assembly/experts/load_wiring.py）→ DefaultExpertAgentLoader.scan_agents_dir() → SubAgentRegistry._scan_layer(agents_path, source) → parse_agent_md()`。专家包 Agent 随后与技能、命令共用路径重映射和包根变量替换，`${PRISMCLAW_PLUGIN_ROOT}` 指向实际安装包根；项目注册表在 `__init__` 完成后即完全填充，无懒加载。
 
@@ -178,10 +178,6 @@ class ContextMixin:
 > fork ≠ inherit：`is_fork`（`engine/state/turn_state.py`、`engine/state/versioning.py`
 > 的 fork inheritance）是主流程自身分支的状态继承，与子代理上下文无关；
 > 子代理既不是 fork 的分支，也不继承任何父会话消息。
->
-> 升级说明：本版本已删除 `context_mode=inherit`。升级前通过该模式创建的持久化
-> 子会话仍可加载，但继承来的消息会按普通消息处理，其中未完成的 tool_calls 可能
-> 被补写中断结果；建议关闭或丢弃这类旧会话，新会话只有 isolated 一种形态。
 
 ### LoopMixin
 
@@ -346,7 +342,7 @@ class SessionParallelTaskStore:
 
 `member_facts.latest_member_facts` 是等待/阻断与当前执行状态的统一投影：persistent 成员按稳定 `agent_id` 跨子 task 取最新状态；one-shot 与缺少 lifecycle 的旧记录按独立 `task_id/run_id` 隔离，同一角色的并行一次性派发不会互相清除。排序优先使用 handoff 的真实 `submitted_at`，缺失或非法时回退证据创建时间与 append 次序。被拒绝或未提交记录不产生 `needs_input/blocked`；历史 artifacts/source 仍保留，旧追问和旧 partial reason 不覆盖同一执行单元的最新完成状态。
 
-persistent `send` 首次成功、`resume` 成功且结果非错误时会写入 `submission_status=control_followup` 的受控 root 证据（`origin=main`、`tool_name=subagent_control`），表示旧等待已被后续控制动作取代；它不是 accepted handoff，也不宣称完成。失败的 resume（包括 `recovery_blocked`）不产生该事实；send 的幂等重放不重复写，之后真实 handoff 仍可重新报告等待/阻塞。成员事实的 `run_id` 是该成员 `active_run_id`，root 请求单独记录为 `root_run_id`，消息幂等键不会冒充执行 run。旧版多成员批次的顶层 `open_questions/partial_reasons` 无法可靠归属到具体成员，不再按 evidence_id 回填；仅旧单成员记录可把这些字段归给唯一成员。
+persistent `send` 首次成功、`resume` 成功且结果非错误时会写入 `submission_status=control_followup` 的受控 root 证据（`origin=main`、`tool_name=subagent_control`），表示旧等待已被后续控制动作取代；它不是 accepted handoff，也不宣称完成。失败的 resume（包括 `recovery_blocked`）不产生该事实；send 的幂等重放不重复写，之后真实 handoff 仍可重新报告等待/阻塞。成员事实的 `run_id` 是该成员 `active_run_id`，root 请求单独记录为 `root_run_id`，消息幂等键不会冒充执行 run。无法归属到具体成员的顶层 `open_questions/partial_reasons` 不按 evidence_id 回填；仅单成员记录可把这些字段归给唯一成员。
 
 ### 语义进展信号
 

@@ -314,7 +314,7 @@ export default WorkbenchPage
 - **文件名与导出名固定为 `WorkbenchPage`**，所有域一致，不加域名前缀。分包目录（`subpackages/demo/`）本身已表达域身份；写成 `DemoWorkbenchPage` 会让每个域的入口名各不相同，阅读与跨域对比都要多一层翻译。
 - 该路径与导出名由编译器**按约定推导**，不需要也不允许在 `domains.yaml` 里用 `lazy_import` / `lazy_export` 重复声明。编译器会校验 `<分包>/WorkbenchPage.tsx` 存在，缺失即中断构建并给出明确错误，因此显式声明原本提供的「路径写错就报错」保障并未丢失。
 - 样式只在入口导入一次，避免重复注入。
-- **props 类型必须直接复用核心的 `WorkbenchPageProps`**（来自 `@/domains/registry`），域内不得另起同名副本（旧写法如 `DemoWorkbenchPageProps`）。宿主只按这一份契约下发 `page` / `pageNonce`，域内复制一份只会两边漂移，且核心新增字段时各域收不到。
+- **props 类型必须直接复用核心的 `WorkbenchPageProps`**（来自 `@/domains/registry`），域内不得另起同名副本。宿主只按这一份契约下发 `page` / `pageNonce`，域内复制一份只会两边漂移，且核心新增字段时各域收不到。
 
 ### 5.2 页切换与 URL
 
@@ -435,7 +435,7 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 
 **什么时候升级成带版本的正式协议**：出现第二个消费域、或核心需要独立发版时。届时把 `HandoffPayload` 升级为带 `apiVersion` / `kind` 坐标 + 协商报告的协议。**在此之前不要提前造协商层。**
 
-> 时序依据与验收标准见上位规范 [业务域功能架构规范](./domain-bundle-design.md) §5.2。
+> 时序与交接约束见上位规范 [业务域功能架构规范](./domain-bundle-design.md) §5.2。
 
 ### 5.7 域内交互归属
 

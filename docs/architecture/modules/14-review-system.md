@@ -68,19 +68,29 @@
 
 ## 提交定位与交付契约（`findings_contract.py` + `toolkit/office/review_delivery.py`）
 
-`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。模型输入与归档结构分离：公共必填只有 `id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`；`replace`/`insert` 必须提供非空 `recommended_text`，`insert` 还必须提供 `original_text`，`comment` 必须提供非空 `comment`，`delete`/`comment` 不适用的编辑字段可省略。`verified:false` 必须提供 `verification_note`。
+### findings 输入与归档
+
+`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。模型输入与归档结构分离：公共必填只有 `id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`，其中 `basis` 必须为非空字符串；没有外部依据时可明确填写“仅依据合同原文，未做外部法条核验”，不得编造法条或案号。缺失或空白 `basis` 的错误精确到 `findings[i](id=...).basis`，并提示只补齐清单字段、保持其他 quote/id 不变。`replace`/`insert` 必须提供非空 `recommended_text`，`insert` 还必须提供 `original_text`，`comment` 必须提供非空 `comment`，`delete`/`comment` 不适用的编辑字段可省略。`verified:false` 必须提供 `verification_note`。
 
 `findings_contract.py` 是字段集合、action 规则、工具 JSON Schema、聚合校验问题和 canonical 编译的唯一来源。编译器为省略字段补齐空字符串，并为 `replace`/`delete` 派生默认 `original_text`，但不修改模型输入；归档 v2 findings 仍是完整字段，供下游定位、渲染和审计消费。空 `replace` 不会被自动猜测成 `delete` 或 `comment`。非法 findings 在创建 audit/outbox job 目录前拒绝，错误带稳定 code、字段路径与修复方向；成功路径的索引表和归档共用 canonical findings。
+
+### 交付与 handoff 边界
 
 交付验收由 completion criteria 读取本轮真实产物与证据，`contract-review` 要求本轮增量存在 `outbox/*/*_审查意见书.md`；技能激活可动态追加契约，`delivery_contracts` 随 completion checkpoint 恢复。web 层产物扫描/兜底不再是唯一门禁。
 
 legal-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述合同 DTO，不做自动字段或等级映射。包清单的 `memberDisabledTools` 可收窄成员工具面；legal-team 据此禁用成员的 `submit_review_findings`，但 Lead 与单专家不受影响。Lead 的 root 汇编报告不等同合同审阅修订版、PDF 批注版或合同审查意见书；团队统一 Word/PDF 需要独立的合并、多来源与 root 提交设计。
 
-PDF 定位分为候选搜索、字符/版式验证和几何生成三个阶段。当前实现保留既有 reading-order/TextMap 路径的全部规范化、重叠命中与跨行语义；旧路径有候选时沿用旧路径，旧路径无候选时使用 PDFium 原生 `TextPage.search()` 的字符区间；两者均无候选时，再按 PDFium 页内 raw 字符顺序执行 NFKC/空白归一搜索，并通过 `TextMap.source_span` 映射回完整 raw 字符。raw-page 顺序只用于搜索，不等于合法阅读顺序，所有候选仍须通过几何验证。原生/归一候选必须通过同一 raw line 的间隙检查和相邻 raw line 的连续性检查。普通路径要求后续行左边界一致；对具备至少 3 条正文左边界行、2 条长行的单栏页，允许仅首行向右缩进、后续行回到同一正文左边界的条款。悬挂缩进、稀疏两行样本、跨栏、非相邻行和第二阅读路径不唯一时仍拒绝。候选存在但几何拒绝时保留 `hit_count` 与 `search_status=candidate_found`，`anchor_status=geometry_unavailable`，不再伪装成 `not_found`；这不代表可以安全高亮。`search_status/anchor_status/target_status/delivery_status` 记录阶段状态，DOCX/TXT 也补齐各自可确定的阶段；最终 `status` 继续兼容旧报告。`located` 只表示目标已解析，不表示批注或修订已写入；builder 空产物、ReviewError、DOCX 桥未确认以及 PDF 回读缺少对应 `/NM + /Contents` 都会改为 `bridge_failed`，不计入 applied。PDF 全部未回读确认时不保留伪批注版，部分成功时只保留已确认项。新增 `highlighted/revisions_applied/annotation_comments/skipped_by_stage`，其中 PDF 的 `annotation_comments` 是实际带意见内容的高亮批注数，不是 `action=comment` 数；兼容的 `applied_inline/applied_comment` 仍按 finding 动作统计，旧计数公式保持不变。`delivery_notice` 由格式能力、实际 artifact 和失败阶段确定性生成，工具结果与意见书共用，避免把“定位失败、没有批注版”误述为“PDF 不支持批注”。
+### PDF 定位与回读
 
-内容流续接证据按当前 `/Tf` 字体的 ToUnicode 与操作数 `original_bytes` 解码，兼容 `TextStringObject`、`ByteStringObject` 和 `TJ` 数组；对象数量必须与显示操作一致，且逐对象文本核对通过后才允许相邻边。`Tm/Td/TD/T*`、非零 TJ 位移、XObject 等仍切断续接，少量无法解码的对象只断开自身相关边，不再使整页证据失效。该修复不表示任意逐片段 `Tm` 已被证明是合法续接。
+PDF 定位分为候选搜索、字符/版式验证和几何生成三个阶段。reading-order/TextMap 路径保留规范化、重叠命中与跨行语义；该路径有候选时直接使用，无候选时使用 PDFium 原生 `TextPage.search()` 的字符区间；两者均无候选时，再按 PDFium 页内 raw 字符顺序执行 NFKC/空白归一搜索，并通过 `TextMap.source_span` 与 Python 偏移→raw 索引映射回完整 raw 字符；一个 raw 索引对应多个码点时按长度展开并去重，不能把字符串偏移直接当字符索引。raw-page 顺序只用于搜索，不等于合法阅读顺序，所有候选仍须通过几何验证。原生/归一候选必须通过同一 raw line 的间隙检查和相邻 raw line 的连续性检查。普通路径要求后续行左边界一致；对具备至少 3 条正文左边界行、2 条长行的单栏页，允许仅首行向右缩进、后续行回到同一正文左边界的条款。悬挂缩进、稀疏两行样本、跨栏、非相邻行和第二阅读路径不唯一时仍拒绝。候选存在但几何拒绝时保留 `hit_count` 与 `search_status=candidate_found`，`anchor_status=geometry_unavailable`，不再伪装成 `not_found`；这不代表可以安全高亮。`search_status/anchor_status/target_status/delivery_status` 记录阶段状态，DOCX/TXT 也补齐各自可确定的阶段；最终 `status` 保持既有报告契约。`located` 只表示目标已解析，不表示批注或修订已写入；builder 空产物、ReviewError、DOCX 桥未确认以及 PDF 回读缺少对应 `/NM + /Contents` 都会改为 `bridge_failed`，不计入 applied。PDF 全部未回读确认时不保留伪批注版，部分成功时只保留已确认项。报告包含 `highlighted/revisions_applied/skipped_by_stage`，其中 PDF 的 `highlighted` 是实际确认写入的高亮/批注数，不是 `action=comment` 数；`applied_inline/applied_comment` 按 finding 动作统计。`delivery_notice` 由格式能力、实际 artifact 和失败阶段确定性生成，工具结果与意见书共用，避免把“定位失败、没有批注版”误述为“PDF 不支持批注”。
 
-该实现不声称解决复杂模板的全部阅读顺序问题。仓库外 30 页事故样本第二轮实测为 **7/10 实际写入并回读确认、3/10 候选存在但目标几何不可安全映射、0/10 搜索失败**。剩余 F-002 涉及约 12.7 字高的填空间隙及矢量下划线，F-006 涉及独立短行/疑似表格结构，F-009 涉及约 2.1 字高的行内结构间隙；需要通用的填空对象、表格单元或阅读结构证据。禁止通过放宽跨栏、悬挂缩进或大间隙阈值提高召回，也不允许为单份合同添加页码、坐标或字符串特例。
+内容流续接证据按当前 `/Tf` 字体的 ToUnicode 与操作数 `original_bytes` 解码，兼容 `TextStringObject`、`ByteStringObject` 和 `TJ` 数组；对象数量必须与显示操作一致，且逐对象文本核对通过后才允许相邻边。`Tm/Td/TD/T*`、非零 TJ 位移、XObject 等仍切断续接，少量无法解码的对象只断开自身相关边，不再使整页证据失效。该规则不表示任意逐片段 `Tm` 都是合法续接。
+
+对“含冒号的引导行 + 统一缩进短选项”的列表，允许从引导行连接到一个或多个选项；quote 只覆盖单个选项时，由后续同缩进、行距稳定的未选中行补证。普通悬挂缩进、双栏和非相邻行不满足该条件。对行内大间隙，只有未旋转页面上直接内容流中的水平描边线段经 `cm` 变换后，以区间并集覆盖至少 80% 间隙、端点与基线位置合理时，才视为填空下划线；贯通整页的表格线不能作为跨栏理由。字符 tight box 异常扁平时（如下划线边界污染 CJK 字形），可回退同一 PDFium 字符的 loose box；整行高度取中位数并设下限，避免单个 loose 框放大行距与聚类容差。
+
+该实现不声称解决任意 PDF 的全部阅读顺序问题。授权样本与合成回归只覆盖已验证的页面形态，不作为任意 PDF 的覆盖率承诺；下划线目前不覆盖 XObject、曲线或填充矩形，列表规则不是通用表格识别，任意多栏、跨表格单元、Form XObject 和竖排仍未证明安全。禁止通过放宽跨栏、悬挂缩进或无证据大间隙阈值提高召回，也不允许为单份合同添加页码、坐标或字符串特例。
+
+### 定位状态与交付边界
 
 定位状态按全文唯一命中决定：
 

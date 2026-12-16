@@ -64,6 +64,304 @@
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+## 配置边界与窗口事实源
+
+### `agent.context` 只有压缩配置
+
+```yaml
+agent:
+  context:
+    compaction:
+      model: null
+      timeout_seconds: 900.0
+      safety:
+        enable_autocompact_breaker: true
+        enable_soft_budget: true
+```
+
+| 配置项 | 默认值 | 说明 |
+|--------|--------|------|
+| `compaction.model` | `null` | 历史摘要模型；`null` 沿用主对话模型。只影响摘要调用，不改变主回合窗口和结果区预算 |
+| `compaction.timeout_seconds` | `900.0` | 单次摘要调用的安全超时 |
+| `compaction.safety.enable_autocompact_breaker` | `true` | 连续失败熔断开关 |
+| `compaction.safety.enable_soft_budget` | `true` | 软预算警告与强制收尾开关 |
+
+`ContextConfig`、`CompactionConfig`、`CompactionSafetyConfig` 均为
+`extra="forbid"`。`agent.context` 下只接受 `compaction`，压缩段只接受上述字段；
+未知键在配置加载时抛出 `ValidationError`，不会被静默忽略。
+
+窗口、输出预留、档位、动态区、静态壳上限、工作集和压缩阈值都没有 YAML 数值键。
+提示词正文随包发布在 `engine/compression/prompts/`，算法形状由模块常量定义。
+
+### 模型条目
+
+`models.yaml` 的模型条目提供两个几何输入：
+
+| 字段 | 用途 |
+|---|---|
+| `context_window` | 模型毛窗口 `w`；缺失或查询失败时按 `UNKNOWN_WINDOW_TOKENS = 32768` 兜底 |
+| `max_output_tokens` | 参与输出预留 `r` 的计算 |
+
+窗口解析本身不发起网络请求。`context_preparation` 以请求预备期的
+`effective_model` 查询模型注册表；未登记窗口使用 32768。
+`resolve_model_max_output()` 对未登记模型仍保留 LiteLLM 能力查询作为
+`max_output` 的次要来源，它只影响 `r`，不提供窗口值。
+
+注册表在启动装配时由 `hydrate_spec_registry()` 填充，缺少窗口或输出上限的模型会被
+跳过。运行时写回 `models.yaml` 会强制重载 settings，但不会清空并全量重建
+`_SPEC_REGISTRY`；已登记模型的旧 spec 保留到重启或显式 `register_model_spec()`。
+
+## 预算几何
+
+### 解析与收口
+
+`engine/compression/zone_budget.py` 是预算几何的唯一实现：
+
+- `resolve()`：根据 `window`、`max_output` 和 `tools_wire` 计算初始预算；
+- `complete()`：用本轮冻结提示词的 token 估算收口历史预算；
+- `ResolvedBudget`：向下游传递的不可变预算对象。
+
+```text
+w         = 模型 context_window，或 32768 兜底
+profile   = select_profile(w)
+r         = clamp(output_ratio × w, 1024, w / 4)
+            max_output ≥ 1024 时，再取 r = min(r, max_output)
+s_budget  = system_cap_ratio × w
+d         = dynamic_ratio × w
+tools     = tools_wire
+h_initial = w − r − s_budget − d − tools
+
+shell     = min(s_budget, fixed_prompt_tokens)
+h         = w − r − shell − d − tools
+keep_recent = int(working_set_ratio × max(0, h))
+```
+
+`h_initial` 按静态壳上限给出保守下界；`complete()` 后的 `history` 是本轮历史预算。
+`fixed_prompt_tokens` 在静态壳裁剪前估算；若随后按 `s_budget` 尾部丢段，计入公式的
+`shell` 可能大于最终保留壳长，因此 `h` 偏保守，不会高估可用历史空间。
+
+`effective_window = max(0, w − r)` 是软预算的分母，不重复扣减壳、动态区和工具。
+`tools_wire` 来自工具注册表的线上 schema token 估算；经过治理过滤的工具子集使用
+全量注册表估算，方向上偏保守。
+
+`h ≤ 0` 时 `keep_recent = 0`；预算层不设置额外的小窗口模型禁用状态，后续由请求钳制、
+provider 溢出错误和溢出回收处理。
+
+### 自动档位
+
+| 窗口 | 档位 |
+|---|---|
+| `w < 65536` | `conservative` |
+| `65536 ≤ w < 262144` | `balanced` |
+| `w ≥ 262144` | `aggressive` |
+
+| 档位 | `output_ratio` | `dynamic_ratio` | `system_cap_ratio` | `working_set_ratio` | `compact_trigger` |
+|---|---:|---:|---:|---:|---:|
+| `conservative` | 0.25 | 0.06 | 0.20 | 0.06 | 0.60 |
+| `balanced` | 0.1875 | 0.09375 | 0.25 | 0.0916 | 0.65 |
+| `aggressive` | 0.125 | 0.125 | 0.30 | 0.15 | 0.75 |
+
+`resolve(profile=...)` 的显式档位参数用于测试注入；生产路径按窗口自动选择。
+
+`w=131072`、`max_output=16384`、`tools_wire=6400`、`shell=6400` 时：
+
+```text
+r=16384  s_budget=32768  d=12288  h=89600
+keep_recent=8207         compact_at=58240（0.65 × h）
+```
+
+### 输出预留与发送钳制
+
+`r` 是几何中的输出预留量，不等于每次 API 请求实际使用的 `max_tokens`。
+LLM client 发送前仍直接查询模型 spec，以模型 `max_output_tokens` 和请求级上限的较小值
+作为目标，再按“毛窗口 − 估算输入 − 默认 1024 headroom”向下钳制。这条发送钳制路径不读取
+`ResolvedBudget.reserve`。
+
+`pre_request_pipeline` 将 `input_budget` 设置为
+`resolved_budget.window − 图片 token`，供压力观测使用；它不是 `h`，也不直接决定发送钳制。
+
+### 派生参数
+
+```text
+PTL 重试保留下限 = keep_recent // 2
+摘要分块预算     = keep_recent × 2 / 3
+历史压缩触发点   = h × compact_trigger
+结果骨架字节阈值 = w × 2（UTF-8 字节）
+```
+
+这些量全部由本轮预算派生，不读取独立配置。
+
+## 静态壳、动态区与结果区
+
+### 静态壳段序
+
+静态壳在 `execution/request/system_prompt.py` 中按固定顺序组装。前七段不可整段剔除：
+
+```text
+role → expert → principles → rich_output → delegation
+→ data_safety → expert_discovery
+```
+
+后五段构成可剔除的连续尾部，段序自前向后为：
+
+```text
+tools → workspace → reference_sources → catalogs → bootstrap
+```
+
+实际撤除顺序是从尾部向前：
+
+```text
+bootstrap → catalogs → reference_sources → workspace → tools
+```
+
+`_apply_static_shell_budget()` 只从尾部连续整段丢弃，遇到第一个不可剔除段或必需状态锚点
+即停止，不在段中挖洞，也不把静态段原位替换成磁盘引用，因此保留内容仍是完整静态前缀。
+
+`build_frozen_prefix(budget=s_budget)` 在静态壳构建时执行一次尾部裁剪；
+`turn_preparation` 随后使用同一个 `ResolvedBudget` 和 `s_budget` 对当前布局做分区预算编排。
+动态区和结果区可以按信息价值排序、持久化为 `<context-block-ref>` 引用或丢弃，不适用静态壳的
+字节前缀约束。
+
+被丢弃的静态段名按丢弃顺序写入 `SystemPromptSectionState.dropped_sections`，随检查点保存，
+并在运行终结的 durable 收敛中保留。它区分“被预算裁掉”和“本来不存在”；静态段没有段内
+`truncated` / `exhausted` 状态。
+
+`workspace` 段只承载工作区契约，不扫描目录。目录与文件由 `glob`、`grep`、`read` 等工具
+按需获取，避免大目录扫描成本和目录变化频繁改写冻结前缀。
+
+### 结果区预算
+
+`_result_budget.py` 中的聚合公式：
+
+```text
+工具结果聚合字符预算 = dynamic × RESULT_DYNAMIC_CHARS_FACTOR
+ContextBlock 聚合 token 预算 = token_budget × CHARS_PER_TOKEN × CONTEXT_BLOCK_RATIO
+```
+
+`RESULT_DYNAMIC_CHARS_FACTOR = 4`、`CHARS_PER_TOKEN = 4`、`CONTEXT_BLOCK_RATIO = 0.6`。
+聚合预算随 `dynamic` 单调变化，不设固定字符下界。
+
+单个工具结果的 UTF-8 字节数超过 `resolved_budget.result_skeleton_bytes` 时，先转成结构骨架：
+保留错误状态、内容类型和 `structuredContentKeys`，并标记结果已压缩。其余结果按材质执行
+持久化、语义压缩、LLM 摘要、聚合裁剪或引用预览。
+
+### 段级展示上限
+
+这些常量只约束对应属主模块的展示或注入，不参与窗口几何：
+
+| 常量 | 值 | 属主模块（相对 `engine/`） |
+|---|---:|---|
+| `RESULT_PER_RESULT_CHARS` | 8000 字符 | `compression/_result_budget.py` |
+| `RUNTIME_STATUS_MAX_CHARS` | 500 字符 | `execution/query/_turn_helpers.py` |
+| `L1_SNAPSHOT_TOKEN_CAP` | 650 token | `execution/query/turn_preparation.py` |
+| `DOC_INLINE_PER_DOC_TOKENS` | 2500 token | `execution/skills/doc_inline.py` |
+| `DOC_INLINE_TOTAL_TOKENS` | 7500 token | `execution/skills/doc_inline.py` |
+| `MAX_CONSTRAINTS` | 4 条 | `execution/request/system_prompt.py` |
+| `REINJECT_FILE_TOKENS` | 3200 token/文件 | `compression/file_reinjection.py` |
+| `PROFILE_MAX_CHARS` | 4000 字符 | `execution/request/system_prompt.py` |
+| `PACKAGE_LIST_LIMIT` | 5 条 | `execution/request/system_prompt.py` |
+| `PACKAGE_DESC_TOKENS` | 30 token | `execution/request/system_prompt.py` |
+| `SUBAGENT_DESC_TRUNCATE` | 100 字符 | `execution/request/system_prompt.py` |
+| `ATTACHMENT_CHAR_BUDGET` | 30000 字符 | `execution/request/attachments.py` |
+
+### 治理与缓存常量
+
+常量定义在唯一消费它的模块；跨模块共享时才提升位置。下表是主要策略值，不是 YAML 配置项。
+
+| 域 | 常量与位置 |
+|---|---|
+| 窗口与档位 | `UNKNOWN_WINDOW_TOKENS`、`RESERVE_FLOOR`、`RESERVE_CAP_DIVISOR`、`KEEP_RECENT_CAP_RATIO`、`PROFILE_THRESHOLD_SMALL/LARGE`、`PROFILE_TABLE`、`TOOL_RESULT_SKELETON_BYTES_PER_TOKEN`（`compression/zone_budget.py`） |
+| 压缩治理 | `MAX_COMPACTIONS_PER_SESSION=8`、`MAX_COMPACTION_RETRIES=2`、`MAX_OVERFLOW_RETRY=1`、`MIN_INTERVAL_ENTRIES=25`、`MAX_CONSECUTIVE_FAILURES=3`、`EMERGENCY_RATIO=0.90`、`OVERFLOW_FILL_RATIO=0.99`（`compression/history_compaction.py`） |
+| 压缩评估 | `DEFAULT_THRESHOLD=0.75`（`compression/compaction.py`）；`GROWTH_P75_QUANTILE=0.75`（`history_compaction.py`） |
+| 预测触发 | `PREDICTIVE_HORIZON=3`、`PREDICTIVE_MIN_SAMPLES=4`（`compression/orchestrator.py`） |
+| 软预算 | `SOFT_BUDGET_WARNING_RATIO=0.90`、`SOFT_BUDGET_TERMINATE_RATIO=0.95`，分母均为 `effective_window`（`compression/_soft_budget.py`） |
+| PTL 重试 | `MAX_PTL_RETRIES=3`、`PTL_MIN_KEEP_DIVISOR=2`（`compression/_ptl_retry.py`） |
+| 分块摘要 | `CHUNK_BUDGET_NUMERATOR=2`、`CHUNK_BUDGET_DENOMINATOR=3`（`compression/history_compactor.py`） |
+| 摘要输出 | `SUMMARY_MAX_TOKENS_RATIO=0.8`、重试比例 `0.5`（`compression/summary_engine.py`）；`DEFAULT_COMPACTION_TIMEOUT_SECONDS=900.0`（`schema/config/config.py`） |
+| 工具历史 | `TOOL_RESULT_KEEP_RECENT` 分档表、`TOOL_RESULT_KEEP_RECENT_DEFAULT=3`、`TOOL_CALL_SUMMARY_MAX_CHARS=200`（`context/microcompact.py`） |
+| 静态壳缓存 | `MAX_STATIC_ENTRIES=64`（`execution/query/_static_context_types.py`）、`MIN_CACHE_TOKENS=1024`（`compression/cache_block_packing.py`） |
+| 文件与记忆 | `REINJECT_MAX_FILES=5`（`compression/file_reinjection.py`）、`BOOTSTRAP_FILE_WARN_BYTES=10240`（`compression/bootstrap.py`）、`MEMORY_TASK_NOTE_MAX_CHARS=160`（`compression/memory_selector.py`）、`ARCHIVE_CACHE_MAX_ENTRIES=200`（`compression/memory_retriever.py`） |
+
+`EMERGENCY_RATIO` 的分母是 `h`，不能与软预算的 `effective_window` 比例合并。
+
+## 压缩治理、溢出与回退
+
+### 触发与配额
+
+历史压缩由预压缩评估、预测性触发、工作集压力、手动压缩和溢出恢复进入 `try_compaction()`。
+检查点记录 `gate`、`reason`、`will_retry`；`gate` 由各调用点显式传入，用于记录本次压缩路径。
+回合前 `prepare_turn` / 历史预修剪与溢出恢复分别接线。
+
+- 会话中已有 8 次压缩记录后达到 `MAX_COMPACTIONS_PER_SESSION`，返回 `limit-reached`；
+- 单次压缩首次失败后最多再试 `MAX_COMPACTION_RETRIES = 2` 次；
+- PTL 路径最多重试 `MAX_PTL_RETRIES = 3` 次；
+- 溢出后的“压缩并续跑”全会话最多 `MAX_OVERFLOW_RETRY = 1` 次，与 8 次压缩配额分开计数；
+- 两次自动压缩之间按会话树条目数应用 `MIN_INTERVAL_ENTRIES = 25` 冷却；
+- 连续失败达到 `MAX_CONSECUTIVE_FAILURES = 3` 次打开自动压缩熔断器。
+
+### 摘要门禁与文件清单
+
+`SummaryEngine` 拒绝 `finish_reason = length` 的半截摘要和含工具调用的摘要；压缩层再拒绝空摘要
+及缺少 `first_kept_entry_id` 锚点的结果。拒绝通过 `compaction.summary_rejected{reason}` 记录，
+被拒绝的摘要不能成为后续检查点。系统保留原历史，或转入确定性的头部截断回退。
+
+纯截断回退以 `details["fallback"] == "truncate"` 和空摘要识别，并渲染明确提示：被丢弃的是完整
+消息而非摘要，细节不可恢复，禁止模型编造。
+
+后续压缩继承同一会话分支祖先检查点中的 `<read-files>` / `<modified-files>` 清单并集；文件从读取
+变为修改时移入修改清单。续接语由 `will_retry` 决定：自动续跑使用指令式，不续跑使用陈述式，
+并随检查点保存、由投影层追加。
+
+### 溢出识别
+
+`classify_overflow()` 先排除限流，再识别三种形态：
+
+| 形态 | 判据 | 后续 |
+|---|---|---|
+| `error` | 错误文案命中 context-length 标记；限流文案先排除 | 压缩，允许按配额续跑一次 |
+| `silent` | 正常 `stop`，但输入 token（含 cache read）超过毛窗口 | 压缩，不重发成功响应 |
+| `filled` | `length`、输出为 0，且输入至少为 `0.99 × w` | 按可恢复长度截断处理，允许按配额续跑 |
+
+`OverflowSignal.model` 必须与当前模型一致，其他模型留下的溢出证据不能触发当前模型压缩。
+分类使用 `resolved_budget.window`。溢出恢复使用本轮 `PreparedTurn` 携带的预算对象，不会在
+client fallback 换模型后自动重新执行 `resolve()`；`same_model` 只拒绝跨模型证据，不等同于预算重建。
+
+### 软预算与工具历史折叠
+
+```text
+token_usage / effective_window ≥ 0.90 → 注入警告
+token_usage / effective_window ≥ 0.95 → 抛出 SoftBudgetExhaustedError，停止派发新回合
+```
+
+警告指标只在警告真正写入 system 后记录；关闭 `enable_soft_budget` 后不再执行强制收尾。
+陈旧工具调用可折叠为 `<previous_tool_call>` 占位符，保留工具名和最多 200 字符的参数/结果摘要。
+
+## 前缀缓存与计量
+
+`cache_block_packing.py` 对 `anthropic/`、`claude-`、`bedrock/anthropic.`、
+`vertex_ai/claude-` 前缀使用 Anthropic 缓存块；其他模型走 `FlatStringCacheAdapter`，不发送
+`cache_control`。缓存行为由模型族自动判定，不提供额外的模型级格式开关。
+
+缓存块只对 `cacheable` 且估算 token 不少于 `MIN_CACHE_TOKENS = 1024` 的段打标记；`cacheable` 与
+`stability` 相同的相邻段可以合并。实际断点数取决于合并后的段长，不是固定值。
+
+`ResolvedBudget` 中的 `shell`、`history`、`dynamic` 和常规压缩触发使用本地 token 估算。
+provider usage 不回写预算、不修正 `h`，也不参与常规预测或工作集阈值；它只用于溢出恢复中的
+`silent` / `filled` 形态识别和漂移观测。`budget.estimate_drift{model}` 在 `actual > 0` 时记录
+`actual − estimate`，不参与决策。
+
+主要可观测信号：
+
+- `budget.spec_miss`：模型能力注册表未命中；
+- `compaction.summary_rejected{reason}`：摘要门禁拒绝；
+- `compaction.predictive_triggered`：预测性压缩；
+- `autocompact.*`：触发、成功、失败、连续失败数和熔断状态；
+- `soft_budget.warning_injected`、`soft_budget.ratio_at_warning`、`soft_budget.terminate_triggered`；
+- `streaming.llm.context_window_pressure`：请求窗口压力日志与指标。
+
+排查时查看 `zone_pressure` 日志中的 `system/dynamic/result/tools` 实际值与上限，以及
+`BudgetAuditTrail` 中的裁剪原因。
+
 ## 核心组件
 
 ### DefaultContextEngine（`engine/compression/context_engine.py`）
@@ -146,7 +444,7 @@
   - `BudgetAuditTrail`（decisions 列表 + 统计方法）
   - `BudgetApplicationResult`（context_layout + audit_trail）
   - `HistoryCompactionAssessment`（should_compact, trigger_budget, threshold_override, ...）
-- **静态壳截断**（`_apply_static_shell_budget()`）：只从尾部**连续整段丢弃**，遇到第一个不可剔段即停。撤除序就是段序倒序：bootstrap → catalogs → reference_sources → workspace → tools（`truncatable=False` 的 role / expert / principles / rich_output / delegation / data_safety / expert_discovery 排在前，不进候选）。不落盘、不替换引用——任何原位改写都会让壳不再是上一次全壳的字节前缀（INV5/验收 13）。
+- **静态壳截断**（`_apply_static_shell_budget()`）：从尾部连续整段丢弃，不落盘、不替换引用；段序、撤除顺序和 `dropped_sections` 见「静态壳、动态区与结果区」。
 - **动态池截断优先级**（`_apply_priority_budget()`）：l1_snapshot → hooks_prepend → hooks_append → memory_archives → memory_procedures → attachment_guidance → memory_facts → runtime_context；这块按价值排序、允许 persist 为 `<context-block-ref>`（信息零丢失优先于缓存命中）
 - **逐级披露**：`truncate_context_block_for_overflow()` — 持久化→替换为引用→丢弃（仅动态/结果区使用）
 - **值排序**：`_context_selection_sort_key()` — (value_category, grounding_required, priority_rank, replaceable, tokens)
@@ -182,7 +480,7 @@
   - `_circuit_breaker_threshold` — 连续失败阈值（默认 3）
   - `_on_failure()` / `_on_recovery()` — 状态转换
   - `compression.orchestrator.circuit_breaker.failures/tripped/recovered` 指标
-- **预测性压缩**（v4.0）：
+- **预测性压缩**：
   - `predict_compaction_trigger()` — 基于 p75 增量率预测触发
   - 三层阈值：Predictive（75%）< Emergency（90%）< Passive（100%）
   - `recent_history_tokens` 快照（最多 20 个）
@@ -197,9 +495,9 @@
   - `recover_from_context_overflow()` — 溢出恢复（force=True）
   - `predict_compaction_trigger()` — 预测性触发
 - **溢出恢复接线**：`loop/stream.py` 捕获 `LLMErrorCode.CONTEXT_OVERFLOW` 时调用一次 `recover_from_context_overflow()` 并重启本回合；同一 run 内第二次溢出直接终态，避免无限压缩循环。
-- **数据类**：`CompactionOutcome`（ok, compacted, error_code, error_message, result）
+- **数据类**：`CompactionOutcome`（ok, compacted, error_code, error_message, result, retry_after, overflow_form）
 - **Cooldown**：常量 `MIN_INTERVAL_ENTRIES = 25`（`engine/compression/history_compaction.py`，非配置键）
-- **Carry-forward**（C-1）：`carry_forward_missing_sections()` — 确定性章节前向传递
+- **Carry-forward**：`carry_forward_missing_sections()` — 确定性章节前向传递
   - `_CARRY_FORWARD_SECTION_NUMBERS = {7}` — 必须前传的章节号
   - `_VOIDED_MARKERS` — voided/superseded/cancelled/retracted/replaced
 - **9-Section 格式**：`extract_sections()` / `_section_is_substantive()` / `_is_voided_section()`
@@ -270,7 +568,7 @@
   - `filter_oversized_messages()` — 过滤超大消息
   - `split_into_chunks()` — 按 token 预算分块
   - `summarize_in_stages()` — 多阶段摘要
-  - `carry_forward_missing_sections()` — 确定性章节前传（C-1）
+  - `carry_forward_missing_sections()` — 确定性章节前传
   - `extract_sections()` — 提取 9-Section 编号段落
   - `sanity_check_token_estimate()` — token 估算合理性检查
 
@@ -489,57 +787,3 @@ compact_tool_results_for_turn() / compact_tool_results_for_turn_async()
 - **ContextValidatorChain**：上下文安全验证
 - **SandboxPolicy**：MCP sandbox 集成
 - **jieba**：中文分词（Attribution）
-
-## 配置项
-
-以下为 `agent.context.compaction.*` 的**全部**真实键（与 `CompactionConfig` /
-`CompactionSafetyConfig` 逐字对齐；两者均为 `extra="forbid"`，写错键启动即失败）。
-
-| 配置项 | 默认值 | 说明 |
-|--------|--------|------|
-| `model` | null | 摘要使用的模型；null 表示沿用主对话模型。只影响历史摘要那一次 LLM 调用，**不改变主回合的上下文几何** |
-| `timeout_seconds` | 900.0 | 单次压缩的安全超时（秒） |
-| `safety.enable_autocompact_breaker` | true | Kill switch：连续失败熔断 |
-| `safety.enable_soft_budget` | true | Kill switch：软预算告警/终止 |
-
-只有四个键，因为它们是**外部约束**（调哪个模型、等多久）与**应急开关**（不改代码就能关掉
-某条自动行为），剩下的东西全都不该进配置：
-
-- **几何量**（保留最近段、结果区上界）由 `ResolvedBudget` 按激活模型窗口派生——换一个小窗口
-  模型不应该需要同步改 yaml；
-- **算法形状**（预测轮数、冷却条目数、熔断次数、分块比例、PTL 保留量）是常量，见下表；
-- **提示词正文**随包发布，见 `engine/compression/prompts/`。
-
-上一版这里有 9 个顶层键 + 6 个子模型（`chunk_token_budget`、`ptl_min_keep_tokens`、
-`microcompact_*`、`history.*`、`safety.max_consecutive_failures`、`safety.soft_budget.*`
-共 19 行）。那些键几乎全部只被一处代码读取、没有一个部署改过，留成配置只会制造
-「代码默认值 vs 配置默认值」两个真值源。
-
-`agent.context` 在 `ContextConfig.extra="forbid"` 下**只接受 `compaction` 一个键**：窗口、预留、
-分区比例、档位阈值全部由激活模型的 `capabilities` 与 `zone_budget` 推导。因此不存在
-`threshold` / `system_budget` / `dynamic_budget` / `result_budget` / `history_budget` 这类
-"预算面"配置项——写进 yaml 会在启动时报 `extra_forbidden`。同理，压缩超时不是
-`compaction_timeout_s` 而是 `timeout_seconds`，断路器阈值不是一个配置键而是常量
-`MAX_CONSECUTIVE_FAILURES`。
-
-以下是**模块常量而非配置键**（要改得改代码，位置见右列，写进 yaml 无效）。
-每个常量只在**唯一消费它的模块**里定义一次；不存在集中常量表：
-
-| 常量 | 值 | 位置 |
-|------|----|------|
-| `DEFAULT_THRESHOLD` | 0.75 | `engine/compression/compaction.py` |
-| `EMERGENCY_RATIO` | 0.90 | `engine/compression/history_compaction.py` |
-| `SOFT_BUDGET_WARNING_RATIO` | 0.90 | `engine/compression/_soft_budget.py` |
-| `SOFT_BUDGET_TERMINATE_RATIO` | 0.95 | `engine/compression/_soft_budget.py` |
-| `MIN_INTERVAL_ENTRIES` | 25 | `engine/compression/history_compaction.py` |
-| `MAX_CONSECUTIVE_FAILURES` | 3 | `engine/compression/history_compaction.py` |
-| `PREDICTIVE_HORIZON` | 3 | `engine/compression/orchestrator.py` |
-| `PREDICTIVE_MIN_SAMPLES` | 4 | `engine/compression/orchestrator.py` |
-| `MAX_PTL_RETRIES` | 3 | `engine/compression/_ptl_retry.py` |
-| `MAX_COMPACTIONS_PER_SESSION` | 8 | `engine/compression/history_compaction.py` |
-| `CHUNK_BUDGET_NUMERATOR` / `CHUNK_BUDGET_DENOMINATOR` | 2 / 3 | `engine/compression/history_compactor.py` |
-| `PTL_MIN_KEEP_DIVISOR` | 2 | `engine/compression/_ptl_retry.py` |
-| `BOOTSTRAP_FILE_WARN_BYTES` | 10240 | `engine/compression/bootstrap.py` |
-| `DEFAULT_COMPACTION_TIMEOUT_SECONDS` | 900.0 | `schema/config/config.py`（与 `compaction.timeout_seconds` 的默认值同一处） |
-| `TOOL_RESULT_KEEP_RECENT` | 按工具分档 | `engine/context/microcompact.py` |
-| `ARCHIVE_CACHE_MAX_ENTRIES` | 200 | `engine/compression/memory_retriever.py` |
