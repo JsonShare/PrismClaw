@@ -57,10 +57,33 @@ def test_merged_config_validates_without_dropped_keys():
     # 这里做全量（而非抽样）断言：任何 yaml 顶层键都不允许被丢弃。
     unknown_top = set(merged) - set(Settings.model_fields)
     assert not unknown_top, f"yaml 顶层键无 schema 承载（会被静默丢弃）: {unknown_top}"
-    # 批 1 收敛后的唯一结果裁剪来源
-    cap = settings.agent.context.compaction.tool_results.per_result_char_cap
-    assert cap == 8000
     assert not hasattr(settings.agent.context, "tool_output"), "tool_output 配置块应已删除"
+
+
+_COMPACTION_GHOST_KEY_CASES = (
+    {"compaction": {"definitely_not_a_key": 1}},
+    {"compaction": {"history": {"bogus": 1}}},
+    {"compaction": {"history": {"prompt": {"bogus": 1}}}},
+    {"compaction": {"tool_results": {"bogus": 1}}},
+    {"compaction": {"tool_results": {"per_result_summary": {"bogus": 1}}}},
+    {"compaction": {"safety": {"bogus": 1}}},
+    {"compaction": {"safety": {"soft_budget": {"bogus": 1}}}},
+)
+
+
+@pytest.mark.parametrize("context_override", _COMPACTION_GHOST_KEY_CASES)
+def test_compaction_blocks_reject_unknown_keys(context_override: dict):
+    """agent.context.compaction 全树 extra="forbid"：幽灵键必须启动即失败。
+
+    在 forbid 之前，operator 写错的键会被 pydantic 静默丢弃，
+    yaml 看起来"配了"，运行时却毫无影响——这是幽灵配置的入口。
+    """
+    from pydantic import ValidationError
+
+    from prismclaw.infra.settings import Settings
+
+    with pytest.raises(ValidationError):
+        Settings.model_validate({"agent": {"context": context_override}})
 
 
 def test_key_owners_cover_all_yaml_top_keys():

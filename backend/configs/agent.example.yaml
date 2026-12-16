@@ -20,88 +20,19 @@ agent:
   tool_mutation_policy: "append_only"
 
   context:
-    budget:
-      # 模型无 context_window 时的兜底窗口；正常路径以 models.yaml 的模型值为准
-      window_tokens: 131072
-      # 冻结区（system 提示）预算；实测静态需求约 6.4k，留 25% 增长余量
-      system_zone_tokens: 8192
-      # 动态区（尾部 system-context）预算；与压缩/结果区共享时必须显式扣除
-      dynamic_zone_tokens: 12288
-      # 输出预留：Token 留给模型生成；必须 ≥ models.yaml 的 max_output_tokens，
-      # 否则请求会超窗。None 时回退到模型 max_output_tokens（schema 层处理）
-      output_reserve_tokens: 24576
-      # 历史预算下限（SDD W15）：剩余空间的 1/4，至少 4096
-      history_floor_min: 4096
-      history_floor_divisor: 4
-      # 子额度（sub-caps）：上下文分区细粒度预算
-      subcaps:
-        runtime_status: 500
-        # L1 索引 token 上限，按 0.90 tok/char 权威口径计量；650 ≈ 修正前
-        # 用 0.667 口径记的 500 条实际可见量。
-        l1_snapshot: 650
-        doc_inline_min_chars: 2500
-        doc_inline_max_chars: 7500
-        max_constraints: 4
-        # 压缩后文件重注入：单文件 token 预算（全局 = 本值 × compaction.reinject_max_files）
-        reinject_file_tokens: 3200
-
+    # 预算面零配置（v5.2/INV12）：窗口/预留/分区/档位全部由激活模型的
+    # capabilities 与 zone_budget 推导；agent.context 下只允许 compaction，
+    # 写入任何其他键都会在启动时失败（ContextConfig.extra="forbid"）。
     compaction:
       # 摘要使用的模型；null 表示沿用当前会话模型
       model: null
       timeout_seconds: 900.0
-      # 预测性压缩触发比例（占历史预算；75% 预警，90% 紧急阀，100% 硬上限）
-      predictive_threshold: 0.75
-      # 分块摘要的单块 token 预算
-      chunk_token_budget: 8000
-
-      history:
-        # 压缩后保留的最近原文 token 数（默认 20k，约 5-8 轮完整对话）
-        keep_recent_tokens: 20000
-        # 摘要输出上限；越大越详细，但会挤占历史预算
-        summary_output_token_cap: 20000
-        # 压缩后的历史不带工具定义，避免模型误判“还能调工具”
-        preamble_no_tools: true
-        # 预测性压缩：提前 N 轮预判用量
-        predictive_horizon: 3
-        predictive_min_samples: 4
-        prompt:
-          enabled: true
-          template: null
-          # 摘要前先剥离模型的 analysis 段，减少噪声
-          strip_analysis_block: true
-
-      tool_results:
-        # 单条工具结果的字符硬上限（4k 会迫使模型反复重读，8k 是当前最优）
-        per_result_char_cap: 8000
-        # 单轮所有工具结果的合计上限
-        aggregate_char_budget: 30000
-        per_result_summary:
-          enabled: false
-          threshold_chars: 12000
-          target_chars: 2000
-          excluded_tools:
-            - "Bash"
-          excluded_material_types:
-            - "command_output"
 
       safety:
-        # 连续压缩失败 N 次后停止尝试，避免死循环
-        max_consecutive_failures: 3
+        # kill switch：自动压缩连续失败熔断（阈值是常量，不可配）
         enable_autocompact_breaker: true
+        # kill switch：软预算警告 / 达阈值强制收尾（比例是常量，不可配）
         enable_soft_budget: true
-        # 软预算：达到窗口比例时告警/终止（0.9 / 0.95 为业界通用取值）
-        soft_budget:
-          warning_ratio: 0.9
-          terminate_ratio: 0.95
-
-      # PTL 截断重试后最小保留 token 数（128K 缩放）
-      ptl_min_keep_tokens: 6400
-      # 压缩后文件再注入的最大文件数
-      reinject_max_files: 5
-      # microcompact 触发模式：incremental 每轮滚动；batch 双触发批量（v4 §5.4）
-      microcompact_mode: "batch"
-      # microcompact 分工具保留窗口：留空使用代码内置分档（_TOOL_LIFECYCLE）
-      microcompact_keep_recent: {}
 
   timeouts:
     # 无事件空闲超时：超过即判为卡死

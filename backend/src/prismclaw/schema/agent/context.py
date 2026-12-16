@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from prismclaw.schema.storage.storage_types import SessionStore
 
 if TYPE_CHECKING:
-    from prismclaw.schema.config.config import CompactionConfig
+    pass
 from prismclaw.schema.agent.session import (
     AgentMessageDict,
     MessageEntry,
@@ -71,7 +71,8 @@ class ContextCompactor(Protocol):
         abort_event: asyncio.Event | None = None,
         model: str | None = None,
         threshold_override: float | None = None,
-        keep_recent_tokens_override: int | None = None,
+        keep_recent_tokens: int,
+        will_retry: bool,
     ) -> CompactResult: ...
 
 
@@ -96,19 +97,9 @@ class MemoryAftermathBoundary(Protocol):
 
 
 @runtime_checkable
-class HasCompactionSettings(Protocol):
-    @property
-    def compaction_threshold(self) -> float: ...
-
-    @property
-    def keep_recent_tokens(self) -> int: ...
-
-
-@runtime_checkable
 class ContextEngine(
     HasBootstrapProvider,
     HasMemoryProvider,
-    HasCompactionSettings,
     ContextAssembler,
     ContextCompactor,
     ContextIngestor,
@@ -121,7 +112,6 @@ class ContextEngine(
     agent 层只导入此 Protocol，不导入 DefaultContextEngine 具体实现。
     """
 
-    def set_result_compaction_config(self, compaction_config: CompactionConfig | None) -> None: ...
     def set_session_store(self, session_store: SessionStore | None) -> None: ...
     def set_ports(self, ports: object) -> None: ...
     def get_session_state(self, session_id: str) -> SessionContextState: ...

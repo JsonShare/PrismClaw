@@ -22,11 +22,14 @@ class PromptCacheRuntimeState(BaseModel):
 
 class CompressionRuntimeState(BaseModel):
     consecutive_failures: int = 0
+    # 溢出续跑许可已使用次数（SDD §5.4.2）。与 consecutive_failures 分开计数：
+    # 前者是单次溢出事件的续跑许可，后者是压缩失败的熔断计数。
+    overflow_retries: int = 0
     last_successful_summary_text: str = ""
     # SDD R-A2 A-3.5: session-tree entry seq of the last history compaction.
-    # -1 = never compacted. Cooldown guard (compaction.history.
-    # min_interval_entries) reads this to prevent quasi-continuous
-    # compaction when a summary barely reduces the history.
+    # -1 = never compacted. Cooldown guard (MIN_INTERVAL_ENTRIES) reads this to
+    # prevent quasi-continuous compaction when a summary barely reduces the
+    # history.
     last_compaction_entry_seq: int = -1
     # v4.0 predictive compaction: recent history_tokens snapshots.
     # Appended each turn after prepare_turn; cleared after successful compaction.

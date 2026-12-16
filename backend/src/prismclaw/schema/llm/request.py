@@ -34,6 +34,9 @@ class PackedLLMRequest:
     # 调用方显式输出上限（token）：仅向下收紧模型默认值，仍受窗口几何钳制。
     # 用于超时后的一次性短交付，避免提示词要求“简短”但生成器仍无限展开。
     max_output_tokens: int | None = None
+    # 缓存姿态（SDD §5.4.3 / §5.6）：压缩等一次性请求传 "none"，client 不下发
+    # prompt_cache_key、不带缓存断点。"default" 保持主链路的缓存行为。
+    cache_retention: str = "default"
 
 
 __all__ = ["PackedLLMRequest"]

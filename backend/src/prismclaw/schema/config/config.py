@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -46,382 +46,75 @@ class RetryConfig(BaseModel):
 # Each WP has a default-on kill switch so operators can disable a
 # behavior change without code changes (and so the "flag off == old
 # behavior" verification criterion in the plan is enforceable).
-# Flag 命名约定：与上游设计保持可追溯对应关系。
 FLAG_AUTOCOMPACT_BREAKER_DEFAULT = True
 FLAG_SOFT_BUDGET_DEFAULT = True
 
 
-class SoftBudgetConfig(BaseModel):
-    """两层软降级阈值。
-
-    token_usage / effective_window 越过 warning_ratio 时注入系统警告；
-    越过 terminate_ratio 时强制当前回合收尾，不再开新探索。
-    默认 90% / 95% 两档。
-    """
-
-    warning_ratio: float = Field(
-        default=0.9,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Soft warning threshold. Above this ratio, a budget warning is injected into the next "
-            "turn."
-        ),
-    )
-    terminate_ratio: float = Field(
-        default=0.95,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Hard soft-degrade threshold. Above this ratio, the turn must wrap instead of starting "
-            "new work."
-        ),
-    )
-    warning_template: str = Field(
-        default=(
-            '<system_directive scope="context_advisory">\n'
-            "上下文窗口已使用 {ratio:.0%}，可继续追加的对话与工具历史正在变少。\n"
-            "优先收敛：不要开启新的探索方向，先交付已有证据支持的结论；"
-            "确有必要时只补齐关键证据。\n"
-            "</system_directive>"
-        ),
-        description=(
-            "Template rendered into the system message when the warning threshold is crossed."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def _validate_ordering(self) -> Self:
-        if self.terminate_ratio < self.warning_ratio:
-            raise ValueError(
-                f"soft_budget.terminate_ratio ({self.terminate_ratio}) must be "
-                f">= warning_ratio ({self.warning_ratio})"
-            )
-        return self
-
-
-class PerResultSummaryConfig(BaseModel):
-    """Per-tool-result LLM summarization.
-
-    When ``enabled=True`` and the result passes the gating checks,
-    ``result_compaction._compact_single_result`` asks the
-    LLM to summarize a single tool result before handing it to the
-    model.  This closes the gray zone where a single huge result
-    is character-truncated mid-session and breaks the story line.
-
-    Defaults to off — careful rollout, per the plan.  Operators
-    that want this on must also wire an LLM call into
-    ``deps.summarize_fn`` (the pipeline calls
-    ``await deps.summarize_fn(text)`` when needed).
-    """
-
-    enabled: bool = Field(
-        default=False,
-        description=(
-            "When False (default), per-result LLM summarization is "
-            "skipped and the legacy character-truncation path is used. "
-            "Set to True to opt in."
-        ),
-    )
-    threshold_chars: int = Field(
-        default=8_000,
-        ge=1,
-        description=(
-            "Only invoke the per-result summarizer when the raw result is at least this many "
-            "characters."
-        ),
-    )
-    excluded_tools: tuple[str, ...] = Field(
-        default=("Bash",),
-        description=(
-            "Tool names that must NEVER be summarized per-result. "
-            "Defaults to 'Bash' because command output is rarely "
-            "improved by an LLM pass (and the diff is what matters)."
-        ),
-    )
-    excluded_material_types: tuple[str, ...] = Field(
-        default=("command_output",),
-        description=(
-            "Result material types that must NEVER be summarized "
-            "per-result.  Mirrors the plan: bash output has low "
-            "summary value."
-        ),
-    )
-    target_chars: int = Field(
-        default=2_000,
-        ge=1,
-        description=(
-            "Target size of the LLM-generated summary.  The "
-            "summarizer is asked to fit its output within this many "
-            "characters."
-        ),
-    )
-
-
-class CompactPromptConfig(BaseModel):
-    """压缩摘要模板配置。
-
-    默认正文取自随包发布的 prompts/compact_summary.md（11 段：
-    主要请求与意图 / 关键领域概念与术语 / 关键资料、文件与产出 /
-    错误与修复 / 问题解决过程 / 用户关键原话 / 待办任务 / 当前工作 /
-    可选的下一步 / 用户陈述的事实与约束 / 已失效作废的需求）；
-    运营可通过 template 字段覆写为领域专用模板。
-    strip_analysis_block 控制是否移除 LLM 输出中的 <analysis> 草稿块。
-    """
-
-    template: str | None = Field(
-        default=None,
-        description=(
-            "11-section summarization prompt. Override to use a domain-specific prompt. "
-            "None reads the bundled prompts/compact_summary.md."
-        ),
-    )
-    strip_analysis_block: bool = Field(
-        default=True,
-        description=(
-            "If True, the <analysis>...</analysis> block is removed from the LLM output before "
-            "storage."
-        ),
-    )
-    enabled: bool = Field(
-        default=True,
-        description=(
-            "Feature flag. When False, resolve_compact_prompt returns None "
-            "and callers use HARDENED_SUMMARIZER_SYSTEM_PROMPT instead."
-        ),
-    )
-
-
-# ─────────────────────────── Compaction sub-blocks ───────────────────────────
-#
-# The compaction block owns four distinct responsibilities.  Each is isolated
-# in its own sub-model so the field names make the responsibility obvious and an
-# operator can tune one concern without affecting the others:
-#
-#   * ``history``       — whole-conversation LLM summarization (the "context
-#                         compaction" pass that shrinks the message history).
-#   * ``tool_results``  — per-result + aggregate trimming of tool output within
-#                         a single turn, including disk persistence of
-#                         oversized results.
-#   * ``context_blocks`` — budget for retrieval / document context blocks before
-#                         dynamic-budget trimming.
-#   * ``safety``        — circuit breaker, soft budget, and dynamic-budget
-#                         governance kill-switches.
-
-
-class HistoryCompactionConfig(BaseModel):
-    """Whole-conversation history compaction (LLM summary of the thread)."""
-
-    model_config = {"populate_by_name": True}
-
-    keep_recent_tokens: int = Field(
-        default=20_000,
-        description="Minimum tokens of recent messages preserved uncompacted.",
-    )
-    min_interval_entries: int = Field(
-        default=25,
-        ge=0,
-        description=(
-            "Cooldown between two history compactions in the same session, "
-            "measured in session-tree entry count (~5 user turns; one turn "
-            "produces 3-6 entries). SDD R-A2 A-3.5: guards against "
-            "quasi-continuous compaction when a compaction succeeds but barely "
-            "reduces (huge summaries / keep_recent-heavy history). 0 disables."
-        ),
-    )
-    summary_output_token_cap: int = Field(
-        default=20_000,
-        ge=1,
-        description=(
-            "Cap on the output reservation subtracted from the model's advertised context window "
-            "when computing the effective budget."
-        ),
-    )
-    prompt: CompactPromptConfig = Field(
-        default_factory=lambda: CompactPromptConfig(),
-        description=(
-            "11 章节压缩摘要模板配置。覆写可使用领域专用模板；"
-            "None 时读取 prompts/compact_summary.md。"
-        ),
-    )
-    preamble_no_tools: bool = Field(
-        default=True,
-        description="压缩摘要前置的禁止工具调用提示。关闭时摘要器可调用工具。",
-    )
-    predictive_horizon: int = Field(
-        default=3,
-        ge=1,
-        description="Predictive compaction: how many turns ahead to project. "
-        "When recent history growth suggests the trigger budget will be "
-        "reached within this horizon, compaction is initiated proactively.",
-    )
-    predictive_min_samples: int = Field(
-        default=4,
-        ge=2,
-        description="Predictive compaction: minimum history_tokens snapshots required "
-        "before prediction is attempted. Prevents premature triggers from "
-        "insufficient data.",
-    )
-
-
-class ToolResultCompactionConfig(BaseModel):
-    """Per-result + aggregate tool-result trimming within a single turn."""
-
-    model_config = {"populate_by_name": True}
-
-    per_result_char_cap: int = Field(
-        default=8000,
-        ge=1,
-        description="Per-result inline char cap. Single source of truth for result truncation; "
-        "per-tool max_output_chars attribute still overrides when present.",
-    )
-    aggregate_char_budget: int | None = Field(
-        default=None,
-        description=(
-            "Explicit aggregate char budget for all tool results in one turn. None derives from "
-            "context.budget.dynamic_zone_tokens."
-        ),
-    )
-    per_result_summary: PerResultSummaryConfig = Field(
-        default_factory=lambda: PerResultSummaryConfig(),
-        description=(
-            "Per-result LLM summarization thresholds. Closes the per-result character-truncation "
-            "gray zone."
-        ),
-    )
-
-
-class ContextBlockBudgetConfig(BaseModel):
-    """Retrieval / document context-block budget before dynamic trimming."""
-
-    model_config = {"populate_by_name": True}
-
-    chars: int | None = Field(
-        default=None,
-        description=(
-            "Explicit aggregate char budget for context blocks. None derives from the current "
-            "token budget."
-        ),
-    )
-    ratio: float = Field(
-        default=0.6,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Share of dynamic token budget reserved for context blocks when no explicit chars "
-            "budget is provided."
-        ),
-    )
-
-
 class CompactionSafetyConfig(BaseModel):
-    """Governance: circuit breaker, soft budget, dynamic budget kill-switches."""
+    """压缩治理的两个 kill switch。
 
-    model_config = {"populate_by_name": True}
+    这里**只有开关，没有阈值**（INV13/D30）：熔断阈值、软预算比例、告警正文
+    都是算法与产品语义的一部分，收在 ``context_constants``；留成配置只会制造
+    「代码默认值 vs 配置默认值」两个真值源。
 
-    max_consecutive_failures: int = Field(
-        default=3,
-        ge=1,
-        description="自动压缩连续失败多少次后熔断，熔断后不再自动压缩。",
-    )
+    只保留 kill switch 的理由很窄但成立：线上出问题时，运维需要在**不改代码、
+    不重启**的前提下把某条自动行为关掉；而"阈值调成 0.92"不是应急手段。
+    """
+
+    model_config = {"populate_by_name": True, "extra": "forbid"}
+
     enable_autocompact_breaker: bool = Field(
         default=FLAG_AUTOCOMPACT_BREAKER_DEFAULT,
         description=(
-            "Kill switch. Default on. When False, do not enforce the consecutive-failure breaker; "
-            "compaction is retried indefinitely."
+            "Kill switch. Default on. When False, the consecutive-failure breaker "
+            "is not enforced and compaction is retried indefinitely."
         ),
-    )
-    soft_budget: SoftBudgetConfig = Field(
-        default_factory=lambda: SoftBudgetConfig(),
-        description="软降级阈值配置。默认 90% 警告 / 95% 强制收尾。",
     )
     enable_soft_budget: bool = Field(
         default=FLAG_SOFT_BUDGET_DEFAULT,
         description=(
-            "Kill switch. Default on. When False, do not inject soft-budget warnings or escalate "
-            "at the terminate ratio."
+            "Kill switch. Default on. When False, soft-budget warnings are not "
+            "injected and the terminate ratio does not force a turn to wrap."
         ),
     )
 
 
 class CompactionConfig(BaseModel):
-    """Top-level compaction configuration.
+    """压缩配置面：四个真开关（INV13 / D30，对齐 ``docs/context-layout-design.md`` §2.1）。
 
-    Four responsibilities, each owned by a dedicated sub-block so the field
-    names make the responsibility obvious:
+    ``model`` 与 ``timeout_seconds`` 是外部约束（调哪个模型、等多久），
+    ``safety`` 下两个是 kill switch；**其余全部不进配置**：
 
-      * ``history``      — whole-conversation LLM summarization.
-      * ``tool_results`` — per-result + aggregate tool-output trimming (incl. disk persistence).
-      * ``context_blocks`` — retrieval / document context-block budget.
-      * ``safety``       — circuit breaker, soft budget, dynamic budget governance.
+    - 几何量（保留最近段、结果区上界）由 ``ResolvedBudget`` 按激活模型窗口派生；
+    - 算法形状（预测轮数、冷却条目数、熔断次数、分块比例、PTL 保留量）是常量；
+    - 提示词正文随包发布，见 ``engine/compression/prompts/``。
+
+    上一版这里有 9 个顶层键 + 6 个子模型。那些键几乎全部只被一处代码读取、
+    没有一个部署改过，却让「换一个窗口更小的模型」这件事需要同步改配置——
+    这正是 §3.3 要消灭的形态。
     """
+
+    model_config = {"populate_by_name": True, "extra": "forbid"}
 
     model: str | None = Field(
         default=None,
-        description="Override LLM model for summarization. If None, the chat model is used.",
+        description=(
+            "摘要器模型覆盖——只影响历史摘要那次 LLM 调用；None 表示沿用主对话模型。"
+            "主回合的窗口与工具结果区预算只按本轮主对话模型推导，不读此键"
+            "（换摘要模型不得改变主回合的上下文几何）。"
+        ),
     )
     timeout_seconds: float = Field(
         default=900.0,
         description=(
-            "Safety timeout for a compaction attempt (mirrors timeouts.compaction_seconds)."
+            "Wall-clock safety timeout for a single compaction attempt. Crossing it aborts the "
+            "summarizer call and returns a failed CompactResult instead of blocking the turn."
         ),
-    )
-    history: HistoryCompactionConfig = Field(
-        default_factory=lambda: HistoryCompactionConfig(),
-        description="Whole-conversation history compaction settings.",
-    )
-    tool_results: ToolResultCompactionConfig = Field(
-        default_factory=lambda: ToolResultCompactionConfig(),
-        description="Per-result + aggregate tool-result trimming (incl. disk persistence).",
-    )
-    context_blocks: ContextBlockBudgetConfig = Field(
-        default_factory=lambda: ContextBlockBudgetConfig(),
-        description="Retrieval / document context-block budget.",
     )
     safety: CompactionSafetyConfig = Field(
         default_factory=lambda: CompactionSafetyConfig(),
-        description="Circuit breaker, soft budget, and dynamic-budget governance.",
+        description="压缩自动行为的两个 kill switch。",
     )
-    ptl_min_keep_tokens: int = Field(
-        6400,
-        ge=0,
-        description="PTL 截断重试后最小保留 token 数（128K 缩放）。",
-    )
-    reinject_max_files: int = Field(
-        5,
-        ge=1,
-        description="压缩后文件再注入的最大文件数。",
-    )
-    predictive_threshold: float = Field(
-        0.75,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "预测性压缩触发比例（占 history_budget）；90% 紧急阀与 100% 硬上限见 "
-            "predict_compaction_trigger。"
-        ),
-    )
-    chunk_token_budget: int = Field(
-        8000,
-        ge=1,
-        description="分块摘要的单块 token 预算。",
-    )
-    microcompact_keep_recent: dict[str, int] = Field(
-        default_factory=dict,
-        description=(
-            "microcompact 分工具保留窗口覆盖；留空表示使用 "
-            "engine/context/microcompact.py 的内置分档。"
-        ),
-    )
-    microcompact_mode: Literal["incremental", "batch"] = Field(
-        "batch",
-        description=(
-            "microcompact 触发模式：incremental 每轮滚动改写工具结果；"
-            "batch 仅在历史压缩边界或 R 区累计字符超预算时批量清理（v4 §5.4）。"
-        ),
-    )
-
-    model_config = {"populate_by_name": True}
 
 
 class CompletionControlConfig(BaseModel):
@@ -473,147 +166,17 @@ class RunLoopTuningConfig(BaseModel):
     )
 
 
-class SubcapsSettings(BaseModel):
-    """子额度（sub-caps）：上下文分区的细粒度预算（批 3 外置）。
+class ContextConfig(BaseModel):
+    """上下文组装与压缩配置（agent.context 块）。
 
-    原为分散在各引擎模块级的魔法常量，现统一收敛到此。技能/子代理目录
-    已改为渐进式披露（固定 prompt 只保留项目技能名、包索引与核心子代理），
-    目录预算相关的 ``subagents`` / ``skills_ratio`` / ``listing_desc_chars``
-    已随死代码一并移除。
+    预算面零配置（v5.2/INV12）：窗口、预留、分区、档位全部由激活模型的
+    capabilities 与 ``zone_budget`` 推导，不存在可写数值键。``extra="forbid"``
+    使任何试图经 ``agent.context`` 写入预算数值的配置在启动时直接失败，
+    而不是被静默忽略。
     """
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
-    runtime_status: int = Field(500, ge=1)
-    # L1 索引注入上限。按 0.90 tok/char 的权威口径计量（此前误用 0.667，
-    # 名义 500 实际注入约 650），取值 650 与修正前的实际可见量持平。
-    l1_snapshot: int = Field(650, ge=1)
-    doc_inline_min_chars: int = Field(2500, ge=1)
-    doc_inline_max_chars: int = Field(7500, ge=1)
-    max_constraints: int = Field(4, ge=0)
-    # 压缩后文件重注入：单文件 token 预算（全局 = 本值 × compaction.reinject_max_files，不另设键）
-    reinject_file_tokens: int = Field(3200, ge=0)
-
-
-class ContextBudgetConfig(BaseModel):
-    """上下文窗口与分区预算（absolute 模式）。
-
-    收敛了原先分散在 ``agent.max_context_tokens`` 与 ``agent.promptBudget``
-    两处的配置。history 可用空间 = 窗口 - 冻结区 - 动态区 - 输出预留。
-    """
-
-    model_config = {"populate_by_name": True}
-
-    window_tokens: int = Field(
-        default=131_072,
-        description="Total context window (128K = 131072). Sizing baseline for all budgets.",
-    )
-    system_zone_tokens: int = Field(
-        default=4096,
-        description="Hard cap for frozen zone (identity + tools + skills_index + workspace).",
-    )
-    dynamic_zone_tokens: int = Field(
-        default=4096,
-        description=(
-            "Budget for user message injection area (working_memory, memory_context, etc.)."
-        ),
-    )
-    output_reserve_tokens: int | None = Field(
-        default=16_384,
-        description="Tokens reserved for LLM output. Covers model max_output; "
-        "None falls back to the active model's max_output_tokens.",
-    )
-    subcaps: SubcapsSettings = Field(default_factory=SubcapsSettings)
-    # History-budget floor (SDD W15) — 原为模块级常量，现外置为配置字段。
-    history_floor_min: int = Field(4096, ge=0)
-    history_floor_divisor: int = Field(4, ge=1)
-
-    @model_validator(mode="after")
-    def _validate_zones(self) -> ContextBudgetConfig:
-        """固定分区之和不得超过窗口（分区溢出与显式预留溢出一并校验）。"""
-        zones = self.system_zone_tokens + self.dynamic_zone_tokens
-        if zones > self.window_tokens:
-            raise ValueError(
-                f"context.budget zones ({zones}) exceed window_tokens "
-                f"({self.window_tokens}): system_zone={self.system_zone_tokens} + "
-                f"dynamic_zone={self.dynamic_zone_tokens} = {zones}"
-            )
-        if (
-            self.output_reserve_tokens is not None
-            and zones + self.output_reserve_tokens > self.window_tokens
-        ):
-            total = zones + self.output_reserve_tokens
-            raise ValueError(
-                f"context.budget zones ({total}) exceed window_tokens ({self.window_tokens}): "
-                f"system_zone={self.system_zone_tokens} + dynamic_zone={self.dynamic_zone_tokens} "
-                f"+ output_reserve={self.output_reserve_tokens} = {total}"
-            )
-        return self
-
-    def compute_history_budget(
-        self,
-        model_max_output: int | None = None,
-        *,
-        tools_wire_tokens: int = 0,
-    ) -> int:
-        """计算对话历史可用 token 预算。
-
-        预算 = 窗口 − 固定分区 − 工具 wire 成本 − 输出预留，且永不低于
-        下限（剩余空间的 1/4，至少 4096）。
-        """
-        remaining = (
-            self.window_tokens
-            - self.system_zone_tokens
-            - self.dynamic_zone_tokens
-            - max(0, tools_wire_tokens)
-        )
-        reserve = self._resolve_output_reserve(remaining, model_max_output)
-        # Clamp reserve: output reserve cannot exceed remaining after zones+wire
-        # (e.g. output_reserve_tokens=90000 with remaining=103916 would leave
-        # only 13916 for history — well below the floor).  This makes the
-        # budget self-correcting without requiring operator config changes.
-        reserve = min(reserve, max(0, remaining - self.history_floor_min))
-        floor = max(self.history_floor_min, remaining // self.history_floor_divisor)
-        uncapped = remaining - reserve
-        if uncapped < floor:
-            logger.warning(
-                "context.budget: history budget hit the floor (%d) — reserve %d "
-                "leaves only %d of %d remaining tokens (window=%d zones=%d+%d "
-                "tools_wire=%d). Compaction stays enabled but is more aggressive "
-                "than configured. Rebalance window_tokens/zones/reserve or shrink "
-                "the tool registry.",
-                floor,
-                reserve,
-                uncapped,
-                remaining,
-                self.window_tokens,
-                self.system_zone_tokens,
-                self.dynamic_zone_tokens,
-                tools_wire_tokens,
-            )
-            return floor
-        return uncapped
-
-    def _resolve_output_reserve(self, remaining: int, model_max_output: int | None) -> int:
-        # 预留来源：显式配置 > 模型 max_output > 0（不预留，输出空间由
-        # 请求层的 max_tokens 钳制兜底）。
-        reserve = self.output_reserve_tokens
-        if reserve is None:
-            reserve = model_max_output or 0
-        return min(reserve, remaining)
-
-
-class ContextConfig(BaseModel):
-    """上下文组装与压缩总配置（agent.context 块）。
-
-    将原先分散在 agent.max_context_tokens / agent.promptBudget /
-    agent.compaction 三处的上下文相关配置收敛为单一块：budget（窗口与
-    分区）、compaction（历史压缩与治理）。
-    """
-
-    model_config = {"populate_by_name": True}
-
-    budget: ContextBudgetConfig = Field(default_factory=ContextBudgetConfig)
     compaction: CompactionConfig = Field(default_factory=CompactionConfig)
 
 
@@ -702,8 +265,6 @@ class EvolutionConfig(BaseModel):
     max_sops_per_extraction: int = 5
     description_max_chars: int = 150
     procedure_max_chars: int = 5000
-    curator_enabled: bool = True
-    dream_enabled: bool = True
     curator: CuratorConfig = Field(default_factory=CuratorConfig)
     dream: DreamConfig = Field(default_factory=DreamConfig)
 

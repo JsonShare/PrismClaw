@@ -17,7 +17,6 @@ vision:
   model: "your-vision-model"
   api_key: "YOUR_API_KEY"
   base_url: "https://api.openai.com/v1"
-  llm_provider: "openai"
   # 单张内联图片的 token 估算（ratio 模式 A_eff 扣除项）
   tokens_per_image: 1024
   # 单轮可内联进主模型的图片上限

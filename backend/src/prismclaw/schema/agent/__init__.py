@@ -27,9 +27,6 @@ if TYPE_CHECKING:
         HasBootstrapProvider as HasBootstrapProvider,
     )
     from prismclaw.schema.agent.context import (
-        HasCompactionSettings as HasCompactionSettings,
-    )
-    from prismclaw.schema.agent.context import (
         HasMemoryProvider as HasMemoryProvider,
     )
     from prismclaw.schema.agent.context import (
@@ -173,7 +170,6 @@ def __getattr__(name: str) -> object:
         "ContextIngestor": ("prismclaw.schema.agent.context", "ContextIngestor"),
         "ContextTurnFinalizer": ("prismclaw.schema.agent.context", "ContextTurnFinalizer"),
         "HasBootstrapProvider": ("prismclaw.schema.agent.context", "HasBootstrapProvider"),
-        "HasCompactionSettings": ("prismclaw.schema.agent.context", "HasCompactionSettings"),
         "HasMemoryProvider": ("prismclaw.schema.agent.context", "HasMemoryProvider"),
         "MemoryAftermathBoundary": ("prismclaw.schema.agent.context", "MemoryAftermathBoundary"),
         "MemoryContextProvider": ("prismclaw.schema.agent.context", "MemoryContextProvider"),

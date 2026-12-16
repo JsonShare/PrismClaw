@@ -58,6 +58,17 @@ from prismclaw.schema.shared.sanitize_injection import sanitize_before_context_i
 
 logger = logging.getLogger(__name__)
 
+# 截断回退的提示文案。回退条目没有摘要文本，模型唯一能看到的真相就是这句：
+# 早期对话是被上下文窗口挤掉的，不是它漏读了。「禁止编造」必须写进来——模型
+# 面对缺失历史时最自然的动作就是凭印象补全。
+# ``{range_hint}`` 只由落盘的真实 token 数填充，缺数字时整段留空。
+_TRUNCATION_FALLBACK_NOTICE = (
+    "[上下文截断] 早期对话已因超出上下文窗口被整段丢弃{range_hint}。"
+    "被丢弃的是完整消息，不是被摘要替代，所以那些细节已经无法恢复。"
+    "如果用户提到你记不起的内容，它就落在被丢弃的区间里：请用户复述，"
+    "禁止编造或凭印象补全。"
+)
+
 # P3-FUS-01: L3 压缩摘要渲染前脱敏
 
 
@@ -93,15 +104,29 @@ class MessageProjector:
 
     def build_runtime_meta_messages(self) -> list[SystemReminderProjection]:
         branch = self._tree.get_branch()
+        notice: SystemReminderProjection | None = None
         for entry in reversed(branch):
             if not isinstance(entry, CompactionEntry):
                 continue
-            return [
-                SystemReminderProjection.history_compaction_summary(
+            if (entry.summary or "").strip():
+                # 最近那条真摘要才是模型手上能用的上下文，优先渲染。回退条目比它
+                # 更靠近叶子（摘要之后又被砍过）时，提示排在摘要后面当补充。
+                summary = SystemReminderProjection.history_compaction_summary(
                     summary_text=self._render_summary_with_source_ref(entry), entry_id=entry.id
                 )
-            ]
-        return []
+                return [summary, notice] if notice else [summary]
+            if notice is None and (entry.details or {}).get("fallback") == "truncate":
+                # 纯截断回退（验收 28）：engine 落盘时写 details["fallback"]="truncate"，
+                # 这里只认这个标记，不靠「摘要为空」猜——空摘要可能另有含义。
+                # 回退没有摘要文本，但必须说清「历史被砍了」，否则模型只看到对话
+                # 突然变短，会把记不起当成自己漏读。只留最近的一条：更早的回退
+                # 已被这次一起砍掉，重复告知只是噪声。
+                notice = SystemReminderProjection.text_reminder(
+                    _render_truncation_fallback_notice(entry), entry_id=entry.id
+                )
+            # 既无摘要文本又不是截断回退：这条说不清任何语义，别让它把更早那代
+            # 真摘要挡在外面。
+        return [notice] if notice else []
 
     @staticmethod
     def _render_summary_with_source_ref(entry: CompactionEntry) -> str:
@@ -114,7 +139,21 @@ class MessageProjector:
         boundary = (entry.details or {}).get("boundary") or {}
         head = boundary.get("source_head_entry_id")
         tail = boundary.get("source_tail_entry_id")
-        if not head or not tail:
+        # 续接语由压缩层在落盘时写进 details（验收 31）。schema 层不能反向
+        # 依赖 engine.compression，所以这里只读字符串，不再推导语气。
+        continuation = str((entry.details or {}).get("continuation") or "").strip()
+        # P3-FUS-01: 压缩摘要渲染前 Safe Harbor 脱敏
+        summary, _ = sanitize_before_context_injection(
+            entry.summary or "", layer="L3", source="compaction_summary"
+        )
+        text = summary
+        if head and tail:
+            text = (
+                f"{summary}\n\n"
+                f"[SYSTEM NOTE: 上述为压缩摘要。原始对话已归档，范围 entry_id={head}..{tail}。"
+                f"当摘要缺少你需要的细节（数值、日期、原话）时，禁止凭空补全。]"
+            )
+        else:
             # boundary 缺失 → 摘要无法附带回读范围，LLM 将无法 read_compaction_source 回读原始数据。
             logger.warning(
                 (
@@ -125,20 +164,9 @@ class MessageProjector:
                 bool(head),
                 bool(tail),
             )
-            # P3-FUS-01: 压缩摘要渲染前 Safe Harbor 脱敏
-            sanitized, _ = sanitize_before_context_injection(
-                entry.summary or "", layer="L3", source="compaction_summary"
-            )
-            return sanitized
-        # P3-FUS-01: 压缩摘要渲染前 Safe Harbor 脱敏
-        summary, _ = sanitize_before_context_injection(
-            entry.summary or "", layer="L3", source="compaction_summary"
-        )
-        return (
-            f"{summary}\n\n"
-            f"[SYSTEM NOTE: 上述为压缩摘要。原始对话已归档，范围 entry_id={head}..{tail}。"
-            f"当摘要缺少你需要的细节（数值、日期、原话）时，禁止凭空补全。]"
-        )
+        if not continuation:
+            return text
+        return f"{text}\n\n{continuation}"
 
 
 class TaskProjection:
@@ -585,6 +613,19 @@ def _history_compaction_reduction(entry: CompactionEntry) -> int:
     if tokens_after is None:
         return 0
     return max(0, tokens_before - max(0, tokens_after))
+
+
+def _render_truncation_fallback_notice(entry: CompactionEntry) -> str:
+    """渲染截断回退提示：说清砍了哪段、砍的是原文而非摘要、缺细节就问用户。
+
+    token 范围只从落盘的真实数字里取。``tokens_after`` 缺失时整段范围提示省掉：
+    编一个范围比不给范围更糟——模型会拿它当前提。
+    """
+    tokens_after = (entry.details or {}).get("tokens_after")
+    range_hint = ""
+    if entry.tokens_before > 0 and isinstance(tokens_after, int) and tokens_after > 0:
+        range_hint = f"（上下文占用 {entry.tokens_before:,} → {tokens_after:,} tokens）"
+    return _TRUNCATION_FALLBACK_NOTICE.format(range_hint=range_hint)
 
 
 def _content_blocks_to_llm(blocks: list[ContentBlock]) -> list[dict[str, Any]]:
