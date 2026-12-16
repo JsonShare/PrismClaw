@@ -248,3 +248,15 @@ Ruff 版本，升级工具作为独立变更处理。
 
 窗口与压缩配置见 [07 — 上下文压缩](modules/07-context-compression.md) 的
 「配置边界与窗口事实源」和「预算几何」。
+
+### 8.3 全量回归
+
+`backend-tests-full` 跑整个 `tests/`（`python -m pytest tests -q -m "not render"`），
+装 `[postgres,dev]` 并 `npm ci` 一次 docx 评审桥——评审交付的用例会真的调 Node 脚本。
+
+存在这个 job 的原因：其余 job 都是分域子集，合起来只覆盖收集量的一部分
+（1179 / 2995）。新增测试文件如果忘了登记进某个分域清单，就等于没人跑过它。
+分域 job 保留是为了先红、快定位，不是覆盖率来源。
+
+两类用例不在这里跑：`-m render` 需要 LibreOffice，由 `backend-prismdoc-render`
+单独执行；`integration` 需要真 Redis，缺 `PRISMCLAW_TEST_REDIS_*` 时用例自行 skip。

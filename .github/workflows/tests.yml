@@ -6,6 +6,34 @@ on:
   pull_request:
 
 jobs:
+  # 全量回归：下面几个分域 job 是快速反馈，合起来只覆盖收集量的一部分
+  # （1179 / 2995）。新增测试文件如果忘了登记进某个分域清单，就等于没人跑。
+  # 这个 job 兜住余下的全部，分域 job 保留是为了先红、快定位。
+  backend-tests-full:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install backend and test deps
+        run: pip install -e ".[postgres,dev]"
+      # 评审交付的用例会真的调用 docx 评审桥（Node 脚本），缺 node_modules 会红。
+      - name: Install docx review bridge deps
+        working-directory: backend/src/prismclaw/engine/toolkit/office/docx_review_bridge
+        run: npm ci
+      # render 需要 LibreOffice，由 backend-prismdoc-render 用 -m render 单独跑；
+      # integration 需要真 Redis，缺 PRISMCLAW_TEST_REDIS_* 时用例自行 skip。
+      - name: Run full backend suite
+        run: python -m pytest tests -q -m "not render"
+
   backend-experts:
     runs-on: ubuntu-latest
     defaults:
@@ -45,8 +73,6 @@ jobs:
         run: |
           ! grep -rnE 'context\.budget\.|budget\.(window_tokens|system_zone_tokens|dynamic_zone_tokens|output_reserve_tokens|subcaps)' \
               src/prismclaw --include='*.py'
-      # test_batch7_closure.py 依赖 pypdfium2（文档工具链），与本域无关，未装该
-      # 可选依赖时无法收集，故排除。
       - name: Run context budget and compaction tests
         run: >
           python -m pytest
@@ -56,7 +82,6 @@ jobs:
           tests/engine/execution/test_static_shell_purity.py
           tests/engine/execution/test_turn_token_telemetry.py
           -q
-          --ignore=tests/engine/compression/test_batch7_closure.py
 
   # 类型闸门：mypy strict 全量零容忍，无 baseline 豁免。
   # mypy 版本在 pyproject 的 dev extra 里精确 pin：小版本会改推断规则。
