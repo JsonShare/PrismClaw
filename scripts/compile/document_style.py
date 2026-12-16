@@ -4,6 +4,7 @@
 两端生成物都禁止手改；改排版只能改 JSON 契约后重跑本脚本。
 --check 只读校验，不写文件，供测试与 CI 门禁使用。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -12,25 +13,25 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 'scripts/compile/document-style.json'
-FRONTEND_CSS = ROOT / 'frontend/src/components/file/docEditor/prismdoc-tokens.generated.css'
-BACKEND_THEME = ROOT / 'backend/src/prismclaw/engine/document/export/theme.py'
-BACKEND_NUMBERING = ROOT / 'backend/src/prismclaw/engine/document/numbering.py'
+SOURCE = ROOT / "scripts/compile/document-style.json"
+FRONTEND_CSS = ROOT / "frontend/src/components/file/docEditor/prismdoc-tokens.generated.css"
+BACKEND_THEME = ROOT / "backend/src/prismclaw/engine/document/export/theme.py"
+BACKEND_NUMBERING = ROOT / "backend/src/prismclaw/engine/document/numbering.py"
 PX_PER_PT = 96 / 72
 PX_PER_MM = 96 / 25.4
 
 
 def px(value: float) -> str:
-    text = f'{value:.4f}'.rstrip('0').rstrip('.')
-    return f'{text}px'
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return f"{text}px"
 
 
 def pt(value: float) -> str:
-    return f'{value:g}pt'
+    return f"{value:g}pt"
 
 
 def cm_from_mm(value: float) -> str:
-    return f'{value / 10:g}cm'
+    return f"{value / 10:g}cm"
 
 
 def pt_to_px(value: float) -> float:
@@ -46,75 +47,84 @@ def py_str(value: str) -> str:
 
 
 def css_font(stack: list[str]) -> str:
-    return ', '.join(json.dumps(name, ensure_ascii=False) for name in stack)
+    return ", ".join(json.dumps(name, ensure_ascii=False) for name in stack)
 
 
 def render_css(style: dict) -> str:
-    page = style['page']
-    body = style['body']
-    headings = style['headings']
-    table = style['table']
-    border = table['border']
-    themes = style['themes']
-    page_width = mm_to_px(page['width_mm'])
-    page_height = mm_to_px(page['height_mm'])
-    margin = pt_to_px(page['margin_pt'])
-    line_height = pt_to_px(body['size_pt'] * body['line_spacing']['screen_multiple'])
+    page = style["page"]
+    body = style["body"]
+    headings = style["headings"]
+    table = style["table"]
+    border = table["border"]
+    themes = style["themes"]
+    page_width = mm_to_px(page["width_mm"])
+    page_height = mm_to_px(page["height_mm"])
+    margin = pt_to_px(page["margin_pt"])
+    line_height = pt_to_px(body["size_pt"] * body["line_spacing"]["screen_multiple"])
     values = {
-        '--pdoc-page-width': px(page_width),
-        '--pdoc-page-height': px(page_height),
-        '--pdoc-page-margin': px(margin),
-        '--pdoc-content-width': px(page_width - margin * 2),
-        '--pdoc-body-size': px(pt_to_px(body['size_pt'])),
-        '--pdoc-line-height': px(line_height),
-        '--pdoc-para-gap': px(pt_to_px(body['space_after_pt'])),
-        '--pdoc-heading-before': px(pt_to_px(headings['space_before_pt'])),
-        '--pdoc-heading-after': px(pt_to_px(headings['space_after_pt'])),
-        '--pdoc-h1-size': px(pt_to_px(headings['h1']['size_pt'])),
-        '--pdoc-h2-size': px(pt_to_px(headings['h2']['size_pt'])),
-        '--pdoc-h3-size': px(pt_to_px(headings['h3']['size_pt'])),
-        '--pdoc-first-line-indent': px(pt_to_px(body['first_line_indent_pt'])),
-        '--pdoc-title-first-line-indent': px(pt_to_px(headings['title_first_line_indent_pt'])),
-        '--pdoc-list-indent': px(pt_to_px(body['first_line_indent_pt'])),
-        '--pdoc-heading-font-weight': '400' if not headings['bold'] else '700',
-        '--pdoc-table-border-width': px(pt_to_px(border['eighth_points'] / 8)),
-        '--pdoc-table-border-color': f"#{border['color']}",
-        '--pdoc-table-cell-padding': px(pt_to_px(table['padding_twips'] / 20)),
-        '--pdoc-table-header-fill': f"#{table['header_fill']}",
-        '--pdoc-table-row-fill': f"#{table['row_fill']}",
-        '--pdoc-table-alt-fill': f"#{table['alt_fill']}",
-        '--pdoc-ink': f"#{themes['light']['text']}",
-        '--pdoc-heading-ink': f"#{themes['light']['heading']}",
+        "--pdoc-page-width": px(page_width),
+        "--pdoc-page-height": px(page_height),
+        "--pdoc-page-margin": px(margin),
+        "--pdoc-content-width": px(page_width - margin * 2),
+        "--pdoc-body-size": px(pt_to_px(body["size_pt"])),
+        "--pdoc-line-height": px(line_height),
+        "--pdoc-para-gap": px(pt_to_px(body["space_after_pt"])),
+        "--pdoc-heading-before": px(pt_to_px(headings["space_before_pt"])),
+        "--pdoc-heading-after": px(pt_to_px(headings["space_after_pt"])),
+        "--pdoc-h1-size": px(pt_to_px(headings["h1"]["size_pt"])),
+        "--pdoc-h2-size": px(pt_to_px(headings["h2"]["size_pt"])),
+        "--pdoc-h3-size": px(pt_to_px(headings["h3"]["size_pt"])),
+        "--pdoc-first-line-indent": px(pt_to_px(body["first_line_indent_pt"])),
+        "--pdoc-title-first-line-indent": px(pt_to_px(headings["title_first_line_indent_pt"])),
+        "--pdoc-list-indent": px(pt_to_px(body["first_line_indent_pt"])),
+        "--pdoc-heading-font-weight": "400" if not headings["bold"] else "700",
+        "--pdoc-table-border-width": px(pt_to_px(border["eighth_points"] / 8)),
+        "--pdoc-table-border-color": f"#{border['color']}",
+        "--pdoc-table-cell-padding": px(pt_to_px(table["padding_twips"] / 20)),
+        "--pdoc-table-header-fill": f"#{table['header_fill']}",
+        "--pdoc-table-row-fill": f"#{table['row_fill']}",
+        "--pdoc-table-alt-fill": f"#{table['alt_fill']}",
+        "--pdoc-ink": f"#{themes['light']['text']}",
+        "--pdoc-heading-ink": f"#{themes['light']['heading']}",
     }
     lines = [
-        '/* Generated by scripts/compile/document_style.py from scripts/compile/document-style.json. DO NOT EDIT. */',
-        '.prismdoc-editor {',
+        "/* Generated by scripts/compile/document_style.py from "
+        "scripts/compile/document-style.json. DO NOT EDIT. */",
+        ".prismdoc-editor {",
     ]
-    lines.extend(f'  {key}: {value};' for key, value in values.items())
-    lines.extend([
-        f"  --pdoc-font-body: {css_font(body['css_stack'])};",
-        f"  --pdoc-font-title: {css_font(headings['h1']['css_stack'])};",
-        f"  --pdoc-font-heading: {css_font(headings['h2']['css_stack'])};",
-        '}',
-        '',
-        "[data-theme='dark'] .prismdoc-editor {",
-        f"  --pdoc-ink: #{themes['dark']['text']};",
-        f"  --pdoc-heading-ink: #{themes['dark']['heading']};",
-        '}',
-        '',
-    ])
-    return '\n'.join(lines)
+    lines.extend(f"  {key}: {value};" for key, value in values.items())
+    lines.extend(
+        [
+            f"  --pdoc-font-body: {css_font(body['css_stack'])};",
+            f"  --pdoc-font-title: {css_font(headings['h1']['css_stack'])};",
+            f"  --pdoc-font-heading: {css_font(headings['h2']['css_stack'])};",
+            "}",
+            "",
+            "[data-theme='dark'] .prismdoc-editor {",
+            f"  --pdoc-ink: #{themes['dark']['text']};",
+            f"  --pdoc-heading-ink: #{themes['dark']['heading']};",
+            "}",
+            "",
+        ]
+    )
+    return "\n".join(lines)
 
 
 def render_backend(style: dict) -> str:
-    page = style['page']
-    body = style['body']
-    headings = style['headings']
-    table = style['table']
-    lists = style['lists']
-    themes = style['themes']
-    heading_keep_next = 'true' if headings['keep_next'] else 'false'
-    heading_bold = 'true' if headings['bold'] else 'false'
+    page = style["page"]
+    body = style["body"]
+    headings = style["headings"]
+    table = style["table"]
+    lists = style["lists"]
+    themes = style["themes"]
+    heading_keep_next = "true" if headings["keep_next"] else "false"
+    heading_bold = "true" if headings["bold"] else "false"
+    # 主题色先算出来。直接在模板行里写 py_str(themes[...]) 会让模板源码超宽，而
+    # 在那行折行会把换行写进生成物，--check 立刻判 STALE。
+    light_text = py_str(themes["light"]["text"])
+    light_heading = py_str(themes["light"]["heading"])
+    dark_text = py_str(themes["dark"]["text"])
+    dark_heading = py_str(themes["dark"]["heading"])
     return f'''"""Generated by scripts/compile/document_style.py; do not edit."""
 
 from __future__ import annotations
@@ -128,45 +138,45 @@ __all__ = ["PrintTheme", "THEMES", "get_theme"]
 class PrintTheme:
     text: str
     heading: str
-    font_name: str = {py_str(body['word_latin'])}
-    cjk_font_name: str = {py_str(body['word_cjk'])}
-    title_font_name: str = {py_str(headings['h1']['word_latin'])}
-    title_cjk_font_name: str = {py_str(headings['h1']['word_cjk'])}
-    heading_font_name: str = {py_str(headings['h2']['word_latin'])}
-    heading_cjk_font_name: str = {py_str(headings['h2']['word_cjk'])}
-    body_size: str = {py_str(pt(body['size_pt']))}
-    heading_size: str = {py_str(pt(headings['h1']['size_pt']))}
-    heading2_size: str = {py_str(pt(headings['h2']['size_pt']))}
-    heading3_size: str = {py_str(pt(headings['h3']['size_pt']))}
-    line_spacing: str = {py_str(body['line_spacing']['word'])}
-    body_align: str = {py_str(body['align'])}
-    title_align: str = {py_str(headings['h1']['align'])}
-    heading_align: str = {py_str(headings['h2']['align'])}
-    body_space_after: str = {py_str(pt(body['space_after_pt']))}
-    heading_space_before: str = {py_str(pt(headings['space_before_pt']))}
-    heading_space_after: str = {py_str(pt(headings['space_after_pt']))}
-    first_line_indent: str = {py_str(pt(body['first_line_indent_pt']))}
-    first_line_chars: int = {body['first_line_chars']}
-    heading_first_line_indent: str = {py_str(pt(headings['first_line_indent_pt']))}
-    title_first_line_indent: str = {py_str(pt(headings['title_first_line_indent_pt']))}
+    font_name: str = {py_str(body["word_latin"])}
+    cjk_font_name: str = {py_str(body["word_cjk"])}
+    title_font_name: str = {py_str(headings["h1"]["word_latin"])}
+    title_cjk_font_name: str = {py_str(headings["h1"]["word_cjk"])}
+    heading_font_name: str = {py_str(headings["h2"]["word_latin"])}
+    heading_cjk_font_name: str = {py_str(headings["h2"]["word_cjk"])}
+    body_size: str = {py_str(pt(body["size_pt"]))}
+    heading_size: str = {py_str(pt(headings["h1"]["size_pt"]))}
+    heading2_size: str = {py_str(pt(headings["h2"]["size_pt"]))}
+    heading3_size: str = {py_str(pt(headings["h3"]["size_pt"]))}
+    line_spacing: str = {py_str(body["line_spacing"]["word"])}
+    body_align: str = {py_str(body["align"])}
+    title_align: str = {py_str(headings["h1"]["align"])}
+    heading_align: str = {py_str(headings["h2"]["align"])}
+    body_space_after: str = {py_str(pt(body["space_after_pt"]))}
+    heading_space_before: str = {py_str(pt(headings["space_before_pt"]))}
+    heading_space_after: str = {py_str(pt(headings["space_after_pt"]))}
+    first_line_indent: str = {py_str(pt(body["first_line_indent_pt"]))}
+    first_line_chars: int = {body["first_line_chars"]}
+    heading_first_line_indent: str = {py_str(pt(headings["first_line_indent_pt"]))}
+    title_first_line_indent: str = {py_str(pt(headings["title_first_line_indent_pt"]))}
     heading_bold: str = {py_str(heading_bold)}
     heading_keep_next: str = {py_str(heading_keep_next)}
-    list_indent: int = {round(lists['indent_pt'] * 20)}
-    list_hanging: int = {round(lists['hanging_pt'] * 20)}
-    list_level_indent: int = {round(lists['level_indent_pt'] * 20)}
-    page_width: str = {py_str(cm_from_mm(page['width_mm']))}
-    page_height: str = {py_str(cm_from_mm(page['height_mm']))}
-    page_margin: str = {py_str(pt(page['margin_pt']))}
-    table_style: str = {py_str(table['style'])}
-    table_border: str = {py_str(table['border']['word'])}
-    table_padding: int = {table['padding_twips']}
-    table_header_fill: str = {py_str(table['header_fill'])}
-    table_row_fill: str = {py_str(table['row_fill'])}
-    table_alt_fill: str = {py_str(table['alt_fill'])}
+    list_indent: int = {round(lists["indent_pt"] * 20)}
+    list_hanging: int = {round(lists["hanging_pt"] * 20)}
+    list_level_indent: int = {round(lists["level_indent_pt"] * 20)}
+    page_width: str = {py_str(cm_from_mm(page["width_mm"]))}
+    page_height: str = {py_str(cm_from_mm(page["height_mm"]))}
+    page_margin: str = {py_str(pt(page["margin_pt"]))}
+    table_style: str = {py_str(table["style"])}
+    table_border: str = {py_str(table["border"]["word"])}
+    table_padding: int = {table["padding_twips"]}
+    table_header_fill: str = {py_str(table["header_fill"])}
+    table_row_fill: str = {py_str(table["row_fill"])}
+    table_alt_fill: str = {py_str(table["alt_fill"])}
 
 
-LIGHT = PrintTheme(text={py_str(themes['light']['text'])}, heading={py_str(themes['light']['heading'])})
-DARK = PrintTheme(text={py_str(themes['dark']['text'])}, heading={py_str(themes['dark']['heading'])})
+LIGHT = PrintTheme(text={light_text}, heading={light_heading})
+DARK = PrintTheme(text={dark_text}, heading={dark_heading})
 
 THEMES: dict[str, PrintTheme] = {{"light": LIGHT, "dark": DARK}}
 
@@ -180,7 +190,7 @@ def get_theme(name: str) -> PrintTheme:
 
 
 def render_numbering(style: dict) -> str:
-    marker = style['lists']['ordered_marker']
+    marker = style["lists"]["ordered_marker"]
     return f'''"""Generated by scripts/compile/document_style.py — DO NOT EDIT."""
 
 from __future__ import annotations
@@ -206,9 +216,9 @@ def cn_number(value: int) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='只校验生成物是否最新，不写文件')
+    parser.add_argument("--check", action="store_true", help="只校验生成物是否最新，不写文件")
     args = parser.parse_args()
-    style = json.loads(SOURCE.read_text(encoding='utf-8'))
+    style = json.loads(SOURCE.read_text(encoding="utf-8"))
     outputs = [
         (FRONTEND_CSS, render_css(style)),
         (BACKEND_THEME, render_backend(style)),
@@ -216,20 +226,24 @@ def main() -> None:
     ]
     if args.check:
         stale = [
-            path for path, text in outputs
-            if not path.is_file() or path.read_text(encoding='utf-8') != text
+            path
+            for path, text in outputs
+            if not path.is_file() or path.read_text(encoding="utf-8") != text
         ]
         if stale:
             for path in stale:
-                print(f'STALE: {path.relative_to(ROOT)}', file=sys.stderr)
-            raise SystemExit('生成物与 scripts/compile/document-style.json 不一致，请重跑 scripts/compile/document_style.py')
-        print('OK document-style 生成物一致：前端 CSS tokens + 后端 PrintTheme + 有序列表规则')
+                print(f"STALE: {path.relative_to(ROOT)}", file=sys.stderr)
+            raise SystemExit(
+                "生成物与 scripts/compile/document-style.json 不一致，"
+                "请重跑 scripts/compile/document_style.py"
+            )
+        print("OK document-style 生成物一致：前端 CSS tokens + 后端 PrintTheme + 有序列表规则")
         return
     for path, text in outputs:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding='utf-8')
-        print(f'生成 {path.relative_to(ROOT)}')
+        path.write_text(text, encoding="utf-8")
+        print(f"生成 {path.relative_to(ROOT)}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

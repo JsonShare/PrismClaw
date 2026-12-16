@@ -36,7 +36,10 @@ OUT_COMPOSE = ROOT / "deploy/mcp/compose.generated.yaml"
 OUT_DEPS = ROOT / "deploy/mcp/deps.single.yaml"
 OUT_REGISTRY = ROOT / "deploy/configs/mcp.json"
 
-GEN_NOTE = "# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；改 mcp_servers/*/mcp.service.yaml 后重跑。\n"
+GEN_NOTE = (
+    "# 本文件由 scripts/gen-mcp-services.py 生成，勿手改；"
+    "改 mcp_servers/*/mcp.service.yaml 后重跑。\n"
+)
 
 CONNECTOR_DEFAULTS: dict[str, Any] = {
     "enabled": True,
@@ -160,9 +163,7 @@ def _connector(spec: dict[str, Any]) -> dict[str, Any]:
 def render() -> dict[Path, str]:
     specs = _load_specs()
 
-    compose_body = {
-        "services": {spec["name"]: _compose_service(spec) for spec in specs}
-    }
+    compose_body = {"services": {spec["name"]: _compose_service(spec) for spec in specs}}
     compose_text = GEN_NOTE + yaml.safe_dump(
         compose_body,
         sort_keys=False,
@@ -190,9 +191,7 @@ def render() -> dict[Path, str]:
         + yaml.safe_dump(deps_body, sort_keys=False, allow_unicode=True, default_flow_style=False)
     )
 
-    registry_body = {
-        "connectors": {spec["name"]: _connector(spec) for spec in specs}
-    }
+    registry_body = {"connectors": {spec["name"]: _connector(spec) for spec in specs}}
     registry_text = json.dumps(registry_body, ensure_ascii=False, indent=2) + "\n"
 
     return {OUT_COMPOSE: compose_text, OUT_DEPS: deps_text, OUT_REGISTRY: registry_text}

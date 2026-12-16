@@ -1,0 +1,6 @@
+# 仓库根目录下的 Python 资产（目前只有 scripts/ 里的三个生成器）用这一份。
+# backend/ 有自己的 [tool.ruff]：Ruff 按「离文件最近的配置」取值，backend 下的
+# 文件不受这里影响，两边不会互相串。规则集由 CI 命令显式给出
+# （--select E,F,I,UP,B），与 backend 的做法一致，避免维护两份规则清单。
+target-version = "py312"
+line-length = 100

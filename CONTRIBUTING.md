@@ -41,21 +41,24 @@ cd ../..
 ## 提交前检查
 
 ```bash
-make test                                  # 后端单测
+make test                                        # 后端单测
+python -m ruff check scripts --select E,F,I,UP,B # 根目录生成器，与 CI 同规则
+python -m ruff format --check scripts            # 同上
 
-cd frontend && npm run build               # PC 端类型检查 + 构建
+cd frontend && npm run build                     # PC 端类型检查 + 构建
 cd ../frontend-app && npm run build:h5
 
-cd ../backend                              # 后端静态闸门，本地与 CI 同样零容忍
+cd ../backend                                    # 后端静态闸门，本地与 CI 同样零容忍
 python -m mypy src/prismclaw
 python -m ruff check src tests --select E,F,I,UP,B
 python -m ruff format --check src tests
 ```
 
-`backend-types` 与 `backend-lint` 两个 job 就跑这三条，规则范围、未启用规则的边界和
-版本 pin 见[架构总览的「后端工程质量」一节](docs/architecture/architecture-prismclaw.md)；
-配置真值以 `backend/pyproject.toml` 为准，Ruff 与 mypy 必须用 `dev` extra 里 pin 的
-版本（`pip install -e ".[dev]"`）——版本漂移会让闸门在没有任何代码改动的情况下变红。
+后端的三个命令由 `backend-types`、`backend-lint` 两个 job 执行，根目录 `scripts/` 的两条
+也在 `backend-lint` 里（用仓库根的 `ruff.toml`）。规则范围、未启用规则的边界和版本 pin 见
+[架构总览的「后端工程质量」一节](docs/architecture/architecture-prismclaw.md)；配置真值以
+`backend/pyproject.toml` 为准，Ruff 与 mypy 必须用 `dev` extra 里 pin 的版本
+（`pip install -e ".[dev]"`）——版本漂移会让闸门在没有任何代码改动的情况下变红。
 
 - 不要提交 `node_modules/`、`dist/`、`logs/`、`__pycache__/` 等产物。
 - 配置只提交 `*.example.yaml` 模板，禁止提交真实密钥、内部 IP 或账号密码。

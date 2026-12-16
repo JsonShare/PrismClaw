@@ -60,7 +60,7 @@ jobs:
 
   # 类型闸门：mypy strict 全量零容忍，无 baseline 豁免。
   # mypy 版本在 pyproject 的 dev extra 里精确 pin：小版本会改推断规则。
-  # 说明见 docs/architecture/backend-static-gates.md。
+  # 说明见 docs/architecture/architecture-prismclaw.md §8。
   backend-types:
     runs-on: ubuntu-latest
     defaults:
@@ -79,9 +79,9 @@ jobs:
       - name: Type check (strict, zero tolerance)
         run: python -m mypy src/prismclaw
 
-  # lint 与格式闸门：src 与 tests 的 E/F/I/UP/B 零容忍。
+  # lint 与格式闸门：src 与 tests 的 E/F/I/UP/B 零容忍，根目录 scripts/ 同规则。
   # 规则范围、未启用规则的边界和版本 pin 见
-  # docs/architecture/backend-static-gates.md。
+  # docs/architecture/architecture-prismclaw.md §8。
   backend-lint:
     runs-on: ubuntu-latest
     defaults:
@@ -99,6 +99,14 @@ jobs:
         run: python -m ruff check src tests --select E,F,I,UP,B
       - name: Ruff format (src + tests, zero tolerance)
         run: python -m ruff format --check src tests
+      # 根目录 scripts/ 的三个生成器用仓库根的 ruff.toml（line-length 100），
+      # backend/ 的配置管不到它们。产物一致性由各自 --check/--verify 校验。
+      - name: Ruff (repo scripts, zero tolerance)
+        working-directory: ${{ github.workspace }}
+        run: python -m ruff check scripts --select E,F,I,UP,B
+      - name: Ruff format (repo scripts, zero tolerance)
+        working-directory: ${{ github.workspace }}
+        run: python -m ruff format --check scripts
 
   backend-package:
     runs-on: ubuntu-latest
