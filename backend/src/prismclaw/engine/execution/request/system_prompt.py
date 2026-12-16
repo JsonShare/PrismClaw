@@ -179,7 +179,7 @@ _REFERENCE_SOURCES_GUIDE = _wrap_xml(
     "材料被截断、覆盖不全或未取到原文时一并说明。\n"
     "- 正文不再出现「来源：」「参考来源：」「参考文献」等清单段落，也不需要条目编号；\n"
     "  需要指明出处时在句中简短提及（如「按所引官方文档」）。\n"
-    "- 没有引用任何外部资料时，不要输出该块。\n"
+    "- 没有引用任何外部资料时，不要输出该块。\n",
 )
 
 # 富输出契约：聊天正文可用的围栏类型、触发条件与数据来源。
@@ -213,7 +213,7 @@ _SENSITIVE_DATA_SAFETY = _wrap_xml(
     "编号和单位均属中间数据，应结合原始材料核对；异常或存疑的值必须标注或重新核验，"
     "不得直接当作已确认事实。\n"
     "- **外发**：敏感数据指证件与账号编号、密钥凭据、联系方式、客户名单、"
-    "未公开的财务或健康数据；不复制到外部系统，除非用户明确指示。\n"
+    "未公开的财务或健康数据；不复制到外部系统，除非用户明确指示。\n",
 )
 
 
@@ -548,9 +548,11 @@ def workspace_section(inputs: PromptInputs) -> str | None:
         "- 默认不跨工作区搜索；其他工作区的材料需要用户切换工作区或显式指定。",
     ]
 
-    if inputs.workspace_path and inputs.session_id and "bash" in {
-        name for name, _desc in inputs.tools
-    }:
+    if (
+        inputs.workspace_path
+        and inputs.session_id
+        and "bash" in {name for name, _desc in inputs.tools}
+    ):
         # bash 环境变量契约（通道 B）
         lines.extend(
             [
@@ -560,17 +562,16 @@ def workspace_section(inputs: PromptInputs) -> str | None:
                 "- 每次 bash 的初始 CWD 是当前会话目录，因此 `tool_results/x`、"
                 "`outbox/x` 等相对路径默认指向本会话。",
                 "- `$PRISMCLAW_WORKSPACE` 是工作区根，不是当前会话目录。"
-                "执行 `cd \"$PRISMCLAW_WORKSPACE\"` 后，不能继续写 "
+                '执行 `cd "$PRISMCLAW_WORKSPACE"` 后，不能继续写 '
                 "`tool_results/...` 或 `outbox/...` 并期待它们仍指向本会话；"
                 "要么不要 cd，要么改用下列绝对变量。",
                 "- `$PRISMCLAW_SESSION_DIR`：当前会话目录的绝对路径。"
-                "如果已经 cd 到工作区根，可用 `cd \"$PRISMCLAW_SESSION_DIR\"` 回来。",
+                '如果已经 cd 到工作区根，可用 `cd "$PRISMCLAW_SESSION_DIR"` 回来。',
                 "- `$PRISMCLAW_OUTBOX_DIR`：当前会话交付物目录"
                 "（等价于 `outbox/` 前缀的物理落点）。",
                 "- `$PRISMCLAW_TOOL_RESULTS_DIR`：当前会话中间产物目录"
                 "（等价于 `tool_results/` 前缀）；跨目录执行脚本时用它定位输入。",
-                "- `$PRISMCLAW_UPLOADS_DIR`：当前会话输入目录"
-                "（等价于 `inbox/` 前缀的物理落点）。",
+                "- `$PRISMCLAW_UPLOADS_DIR`：当前会话输入目录（等价于 `inbox/` 前缀的物理落点）。",
                 "- `$PRISMCLAW_CONTEXT_BLOCKS_DIR`：上下文块目录；"
                 "读取 `<persisted-output>` 归档时用。",
             ]

@@ -79,8 +79,14 @@ def test_create_emits_full_envelope_c2(docs_root):
     assert meta.headRevision == 1
     assert len(store.read_events()) == 1
     assert set(envelope) == {
-        "docId", "sessionId", "messageId", "revision", "baseRevision",
-        "batchId", "contentHash", "ts",
+        "docId",
+        "sessionId",
+        "messageId",
+        "revision",
+        "baseRevision",
+        "batchId",
+        "contentHash",
+        "ts",
     }
     assert envelope["docId"] == meta.id
     assert envelope["contentHash"] == meta.headContentHash
@@ -132,14 +138,18 @@ def test_c6_revert_monotonic_and_stale_put_rejected(docs_root):
     ids = [n["attrs"]["nodeId"] for n in store.read_content()["content"]]
     target, keep = ids[1], ids[2]
     commit(
-        store, base_revision=1,
+        store,
+        base_revision=1,
         patches=[{"op": "set_text", "nodeId": keep, "text": "用户手改"}],
-        actor="user", message_id="m2",
+        actor="user",
+        message_id="m2",
     )
     r3, _ = commit(
-        store, base_revision=2,
+        store,
+        base_revision=2,
         patches=[{"op": "set_text", "nodeId": target, "text": "AI 改写"}],
-        actor="ai", message_id="m3",
+        actor="ai",
+        message_id="m3",
     )
     assert r3.revision == 3
 
@@ -173,24 +183,32 @@ def test_patch_anchor_missing_and_sequential_insert(docs_root):
     (store, _m, _r, _e), _ = _create(docs_root)
     with pytest.raises(DocumentError) as exc:
         commit(
-            store, base_revision=1,
+            store,
+            base_revision=1,
             patches=[{"op": "delete", "nodeId": "n_999"}],
-            actor="user", message_id="m2",
+            actor="user",
+            message_id="m2",
         )
     assert exc.value.code == "PATCH_ANCHOR_MISSING"
     assert exc.value.detail["missingNodeIds"] == ["n_999"]
 
     new_id = "n_new"
     patches = [
-        {"op": "insert_after", "nodeId": "n_001", "nodes": [
-            {"type": "paragraph", "attrs": {"nodeId": new_id},
-             "content": [{"type": "text", "text": "新块"}]},
-        ]},
+        {
+            "op": "insert_after",
+            "nodeId": "n_001",
+            "nodes": [
+                {
+                    "type": "paragraph",
+                    "attrs": {"nodeId": new_id},
+                    "content": [{"type": "text", "text": "新块"}],
+                },
+            ],
+        },
         {"op": "set_text", "nodeId": new_id, "text": "后续 patch 引用新块"},
     ]
     assert validate_anchors(store.read_content(), patches) == []
-    result, _ = commit(store, base_revision=1, patches=patches,
-                       actor="user", message_id="m3")
+    result, _ = commit(store, base_revision=1, patches=patches, actor="user", message_id="m3")
     assert result.revision == 2
     assert "后续 patch 引用新块" in str(find_node(store.read_content(), new_id)[2])
 
@@ -212,25 +230,52 @@ def test_all_nine_node_patch_ops():
     doc = {
         "type": "doc",
         "content": [
-            {"type": "paragraph", "attrs": {"nodeId": "a"},
-             "content": [{"type": "text", "text": "hello"}]},
-            {"type": "paragraph", "attrs": {"nodeId": "b"},
-             "content": [{"type": "text", "text": "world"}]},
+            {
+                "type": "paragraph",
+                "attrs": {"nodeId": "a"},
+                "content": [{"type": "text", "text": "hello"}],
+            },
+            {
+                "type": "paragraph",
+                "attrs": {"nodeId": "b"},
+                "content": [{"type": "text", "text": "world"}],
+            },
         ],
     }
     patches = [
-        {"op": "replace", "nodeId": "a",
-         "node": {"type": "heading", "attrs": {"level": 2},
-                  "content": [{"type": "text", "text": "H"}]}},
-        {"op": "insert_after", "nodeId": "a",
-         "nodes": [{"type": "paragraph", "attrs": {"nodeId": "c"},
-                    "content": [{"type": "text", "text": "C"}]}]},
-        {"op": "insert_before", "nodeId": "b",
-         "nodes": [{"type": "paragraph", "attrs": {"nodeId": "d"},
-                    "content": [{"type": "text", "text": "D"}]}]},
+        {
+            "op": "replace",
+            "nodeId": "a",
+            "node": {
+                "type": "heading",
+                "attrs": {"level": 2},
+                "content": [{"type": "text", "text": "H"}],
+            },
+        },
+        {
+            "op": "insert_after",
+            "nodeId": "a",
+            "nodes": [
+                {
+                    "type": "paragraph",
+                    "attrs": {"nodeId": "c"},
+                    "content": [{"type": "text", "text": "C"}],
+                }
+            ],
+        },
+        {
+            "op": "insert_before",
+            "nodeId": "b",
+            "nodes": [
+                {
+                    "type": "paragraph",
+                    "attrs": {"nodeId": "d"},
+                    "content": [{"type": "text", "text": "D"}],
+                }
+            ],
+        },
         {"op": "set_text", "nodeId": "c", "text": "CC"},
-        {"op": "set_marks", "nodeId": "c", "from": 0, "to": 1,
-         "marks": [{"type": "insertion"}]},
+        {"op": "set_marks", "nodeId": "c", "from": 0, "to": 1, "marks": [{"type": "insertion"}]},
         {"op": "set_attrs", "nodeId": "d", "attrs": {"align": "center"}},
         {"op": "move", "nodeId": "d", "afterNodeId": None},
         {"op": "delete", "nodeId": "b"},
@@ -243,13 +288,24 @@ def test_all_nine_node_patch_ops():
     assert find_node(out, "c")[2]["content"][0]["marks"] == [{"type": "insertion"}]
     assert find_node(out, "a")[2]["type"] == "heading"
 
-    created = apply({"type": "doc", "content": []}, [
-        {"op": "create_doc", "content": doc},
-    ])
+    created = apply(
+        {"type": "doc", "content": []},
+        [
+            {"op": "create_doc", "content": doc},
+        ],
+    )
     assert created == doc
-    assert ensure_node_ids({"type": "doc", "content": [
-        {"type": "paragraph", "content": [{"type": "text", "text": "x"}]},
-    ]})["content"][0]["attrs"]["nodeId"] == "n_001"
+    assert (
+        ensure_node_ids(
+            {
+                "type": "doc",
+                "content": [
+                    {"type": "paragraph", "content": [{"type": "text", "text": "x"}]},
+                ],
+            }
+        )["content"][0]["attrs"]["nodeId"]
+        == "n_001"
+    )
 
 
 def test_compaction_keeps_revision_and_replay_equivalent(docs_root):
@@ -297,7 +353,8 @@ def test_quote_snapshot_survives_compaction_c16(docs_root):
             store,
             base_revision=store.read_meta().headRevision,
             patches=[{"op": "set_attrs", "nodeId": ids[1], "attrs": {"tick": i}}],
-            actor="system", message_id=f"sys{i}",
+            actor="system",
+            message_id=f"sys{i}",
         )
     store.compact()
 
@@ -318,10 +375,13 @@ def test_find_quote_snapshot_is_readonly_and_session_scoped(tmp_path):
     frozen_text = "标记时的原文"
     frozen = {
         "type": "doc",
-        "content": [{
-            "type": "paragraph", "attrs": {"nodeId": target},
-            "content": [{"type": "text", "text": frozen_text}],
-        }],
+        "content": [
+            {
+                "type": "paragraph",
+                "attrs": {"nodeId": target},
+                "content": [{"type": "text", "text": frozen_text}],
+            }
+        ],
     }
     quote = DocQuote(
         quoteId=new_quote_id(),
@@ -356,15 +416,21 @@ def test_find_quote_snapshot_is_readonly_and_session_scoped(tmp_path):
     assert frozen_text in preview
     assert "HEAD 已改写" not in preview
 
-    assert find_quote_snapshot(
-        workspace_root=workspace_root,
-        session_id="s1",
-        quote_id=quote.quoteId,
-        user_id="other",
-    ) is None
-    assert find_quote_snapshot(
-        workspace_root=workspace_root,
-        session_id="s2",
-        quote_id=quote.quoteId,
-        user_id="u1",
-    ) is None
+    assert (
+        find_quote_snapshot(
+            workspace_root=workspace_root,
+            session_id="s1",
+            quote_id=quote.quoteId,
+            user_id="other",
+        )
+        is None
+    )
+    assert (
+        find_quote_snapshot(
+            workspace_root=workspace_root,
+            session_id="s2",
+            quote_id=quote.quoteId,
+            user_id="u1",
+        )
+        is None
+    )

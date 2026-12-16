@@ -18,9 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def _skill_view_fingerprint(view: SkillView) -> str:
-    owners = tuple(
-        sorted((owner or "", names) for owner, names in view.surface.by_owner.items())
-    )
+    owners = tuple(sorted((owner or "", names) for owner, names in view.surface.by_owner.items()))
     return hashlib.sha256(repr(owners).encode("utf-8")).hexdigest()[:16]
 
 
@@ -149,11 +147,7 @@ def _build_available_skills_catalog(
             skill_count=len(names),
         )
         for owner, names in sorted(
-            (
-                (owner, names)
-                for owner, names in view.surface.by_owner.items()
-                if owner is not None
-            ),
+            ((owner, names) for owner, names in view.surface.by_owner.items() if owner is not None),
             key=lambda item: item[0],
         )
     )

@@ -48,9 +48,7 @@ def test_to_model_path_folds_absolute_workspace_paths() -> None:
         "default/sessions/web-b4464060b8654a4b8df9caadbb99b8ee-default-s-a8017054b5a41a57/"
         "context_blocks/images/74fe67c501ae52b6/report_img_001.jpg"
     )
-    assert to_model_path(abs_path) == (
-        "context_blocks/images/74fe67c501ae52b6/report_img_001.jpg"
-    )
+    assert to_model_path(abs_path) == ("context_blocks/images/74fe67c501ae52b6/report_img_001.jpg")
     assert to_model_path("/Users/json/.prismclaw/workspaces/u/default/.work/cache/a.png") == (
         "project/.work/cache/a.png"
     )

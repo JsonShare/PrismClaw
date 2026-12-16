@@ -54,9 +54,7 @@ def _next_sibling_id(baseline: dict[str, Any], node_id: str) -> str | None:
 def _plain_text(node: dict[str, Any]) -> str:
     if node.get("type") == "text":
         return str(node.get("text", ""))
-    return "".join(
-        _plain_text(c) for c in node.get("content") or [] if isinstance(c, dict)
-    )
+    return "".join(_plain_text(c) for c in node.get("content") or [] if isinstance(c, dict))
 
 
 def _inverse_one(p: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, Any]]:
@@ -117,10 +115,7 @@ def _inverse_one(p: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, 
             {
                 "op": "set_attrs",
                 "nodeId": node_id,
-                "attrs": {
-                    k: (original.get("attrs") or {}).get(k)
-                    for k in p["attrs"].keys()
-                },
+                "attrs": {k: (original.get("attrs") or {}).get(k) for k in p["attrs"].keys()},
             }
         ]
     if op == "move":
@@ -129,16 +124,10 @@ def _inverse_one(p: dict[str, Any], baseline: dict[str, Any]) -> list[dict[str, 
     return []
 
 
-def inverse_patches(
-    events: list[dict[str, Any]], batch: ReviewBatch
-) -> list[dict[str, Any]]:
+def inverse_patches(events: list[dict[str, Any]], batch: ReviewBatch) -> list[dict[str, Any]]:
     baseline = _baseline(events, batch.baseRevision)
     seqs = set(batch.eventSeqs)
-    picked = [
-        e
-        for e in events
-        if int(e["seq"]) in seqs and e.get("actor") == "ai"
-    ]
+    picked = [e for e in events if int(e["seq"]) in seqs and e.get("actor") == "ai"]
     inv: list[dict[str, Any]] = []
     for event in reversed(picked):
         for patch in reversed(event.get("patches") or []):
@@ -194,9 +183,7 @@ def revert(
         plan = inverse_patches(events, batch)
         last_seq = max(seqs) if seqs else batch.baseRevision
         touched = _user_touched(events, last_seq)
-        target_ids = {
-            p["nodeId"] for p in plan if p.get("op") != "create_doc" and p.get("nodeId")
-        }
+        target_ids = {p["nodeId"] for p in plan if p.get("op") != "create_doc" and p.get("nodeId")}
         conflicts = [
             {"nodeId": nid, "reason": "USER_MODIFIED_AFTER_AI"}
             for nid in sorted(target_ids & touched)

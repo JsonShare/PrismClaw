@@ -40,8 +40,17 @@ _MAX_DOCUMENT_XML_BYTES = 32 * 1024 * 1024
 _MAX_UNCOMPRESSED_BYTES = 96 * 1024 * 1024
 _MAX_PACKAGE_MEMBERS = 4_000
 _REVISION_TAGS = {
-    "ins", "del", "moveFrom", "moveTo", "moveFromRangeStart", "moveFromRangeEnd",
-    "moveToRangeStart", "moveToRangeEnd", "cellIns", "cellDel", "cellMerge",
+    "ins",
+    "del",
+    "moveFrom",
+    "moveTo",
+    "moveFromRangeStart",
+    "moveFromRangeEnd",
+    "moveToRangeStart",
+    "moveToRangeEnd",
+    "cellIns",
+    "cellDel",
+    "cellMerge",
     "numberingChange",
 }
 _PROTECTION_TAGS = {"documentProtection", "writeProtection"}
@@ -53,7 +62,8 @@ def _pt(value: str) -> float:
 
 
 def _heading_spec(
-    canonical: str, theme: PrintTheme,
+    canonical: str,
+    theme: PrintTheme,
 ) -> tuple[float, Literal["heading", "title"], str]:
     if canonical in {"Title", "Heading1"}:
         return _pt(theme.heading_size), "title", theme.title_align
@@ -199,52 +209,191 @@ def _val(node: etree._Element | None) -> str | None:
 
 _CHILD_ORDER: dict[str, tuple[str, ...]] = {
     "pPr": (
-        "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr",
-        "widowControl", "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs",
-        "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct",
-        "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
-        "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents",
-        "suppressOverlap", "jc", "textDirection", "textAlignment",
-        "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr",
+        "pStyle",
+        "keepNext",
+        "keepLines",
+        "pageBreakBefore",
+        "framePr",
+        "widowControl",
+        "numPr",
+        "suppressLineNumbers",
+        "pBdr",
+        "shd",
+        "tabs",
+        "suppressAutoHyphens",
+        "kinsoku",
+        "wordWrap",
+        "overflowPunct",
+        "topLinePunct",
+        "autoSpaceDE",
+        "autoSpaceDN",
+        "bidi",
+        "adjustRightInd",
+        "snapToGrid",
+        "spacing",
+        "ind",
+        "contextualSpacing",
+        "mirrorIndents",
+        "suppressOverlap",
+        "jc",
+        "textDirection",
+        "textAlignment",
+        "textboxTightWrap",
+        "outlineLvl",
+        "divId",
+        "cnfStyle",
+        "rPr",
+        "sectPr",
         "pPrChange",
     ),
     "rPr": (
-        "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps",
-        "strike", "dstrike", "outline", "shadow", "emboss", "imprint",
-        "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w",
-        "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr",
-        "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang",
-        "eastAsianLayout", "specVanish", "oMath", "rPrChange",
+        "rStyle",
+        "rFonts",
+        "b",
+        "bCs",
+        "i",
+        "iCs",
+        "caps",
+        "smallCaps",
+        "strike",
+        "dstrike",
+        "outline",
+        "shadow",
+        "emboss",
+        "imprint",
+        "noProof",
+        "snapToGrid",
+        "vanish",
+        "webHidden",
+        "color",
+        "spacing",
+        "w",
+        "kern",
+        "position",
+        "sz",
+        "szCs",
+        "highlight",
+        "u",
+        "effect",
+        "bdr",
+        "shd",
+        "fitText",
+        "vertAlign",
+        "rtl",
+        "cs",
+        "em",
+        "lang",
+        "eastAsianLayout",
+        "specVanish",
+        "oMath",
+        "rPrChange",
     ),
     "tblPr": (
-        "tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize",
-        "tblStyleColBandSize", "tblW", "jc", "tblCellSpacing", "tblInd",
-        "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook",
-        "tblCaption", "tblDescription", "tblPrChange",
+        "tblStyle",
+        "tblpPr",
+        "tblOverlap",
+        "bidiVisual",
+        "tblStyleRowBandSize",
+        "tblStyleColBandSize",
+        "tblW",
+        "jc",
+        "tblCellSpacing",
+        "tblInd",
+        "tblBorders",
+        "shd",
+        "tblLayout",
+        "tblCellMar",
+        "tblLook",
+        "tblCaption",
+        "tblDescription",
+        "tblPrChange",
     ),
     "tcPr": (
-        "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd",
-        "noWrap", "tcMar", "textDirection", "tcFitText", "vAlign", "hideMark",
-        "headers", "cellIns", "cellDel", "cellMerge", "tcPrChange",
+        "cnfStyle",
+        "tcW",
+        "gridSpan",
+        "hMerge",
+        "vMerge",
+        "tcBorders",
+        "shd",
+        "noWrap",
+        "tcMar",
+        "textDirection",
+        "tcFitText",
+        "vAlign",
+        "hideMark",
+        "headers",
+        "cellIns",
+        "cellDel",
+        "cellMerge",
+        "tcPrChange",
     ),
     "trPr": (
-        "cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter",
-        "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden",
-        "ins", "del", "trPrChange",
+        "cnfStyle",
+        "divId",
+        "gridBefore",
+        "gridAfter",
+        "wBefore",
+        "wAfter",
+        "cantSplit",
+        "trHeight",
+        "tblHeader",
+        "tblCellSpacing",
+        "jc",
+        "hidden",
+        "ins",
+        "del",
+        "trPrChange",
     ),
     "sectPr": (
-        "headerReference", "footerReference", "footnotePr", "endnotePr", "type",
-        "pgSz", "pgMar", "paperSrc", "pgBorders", "lnNumType", "pgNumType",
-        "cols", "formProt", "vAlign", "noEndnote", "titlePg", "textDirection",
-        "bidi", "rtlGutter", "docGrid", "printerSettings", "sectPrChange",
+        "headerReference",
+        "footerReference",
+        "footnotePr",
+        "endnotePr",
+        "type",
+        "pgSz",
+        "pgMar",
+        "paperSrc",
+        "pgBorders",
+        "lnNumType",
+        "pgNumType",
+        "cols",
+        "formProt",
+        "vAlign",
+        "noEndnote",
+        "titlePg",
+        "textDirection",
+        "bidi",
+        "rtlGutter",
+        "docGrid",
+        "printerSettings",
+        "sectPrChange",
     ),
     "tblBorders": ("top", "left", "bottom", "right", "insideH", "insideV"),
     "tblCellMar": ("top", "left", "bottom", "right"),
     "style": (
-        "name", "aliases", "basedOn", "next", "link", "autoRedefine", "hidden",
-        "uiPriority", "semiHidden", "unhideWhenUsed", "qFormat", "locked",
-        "personal", "personalCompose", "personalReply", "rsid", "pPr", "rPr",
-        "tblPr", "trPr", "tcPr", "tblStylePr",
+        "name",
+        "aliases",
+        "basedOn",
+        "next",
+        "link",
+        "autoRedefine",
+        "hidden",
+        "uiPriority",
+        "semiHidden",
+        "unhideWhenUsed",
+        "qFormat",
+        "locked",
+        "personal",
+        "personalCompose",
+        "personalReply",
+        "rsid",
+        "pPr",
+        "rPr",
+        "tblPr",
+        "trPr",
+        "tcPr",
+        "tblStylePr",
     ),
     "p": ("pPr",),
     "r": ("rPr",),
@@ -334,11 +483,23 @@ def _set_spacing(
         if attr != "lineRule":
             spacing.attrib.pop(f"{W}{attr}", None)
     existing_ind = ppr.find(f"{W}ind")
-    keep_existing = preserve_existing_indent and existing_ind is not None and any(
-        existing_ind.get(f"{W}{attr}") is not None
-        for attr in (
-            "firstLine", "firstLineChars", "hanging", "hangingChars",
-            "left", "leftChars", "right", "rightChars", "start", "end",
+    keep_existing = (
+        preserve_existing_indent
+        and existing_ind is not None
+        and any(
+            existing_ind.get(f"{W}{attr}") is not None
+            for attr in (
+                "firstLine",
+                "firstLineChars",
+                "hanging",
+                "hangingChars",
+                "left",
+                "leftChars",
+                "right",
+                "rightChars",
+                "start",
+                "end",
+            )
         )
     )
     if not keep_existing:
@@ -355,9 +516,7 @@ def _set_spacing(
             ind.set(f"{W}firstLineChars", str(first_line_chars))
             for attr in ("hanging", "hangingChars"):
                 ind.attrib.pop(f"{W}{attr}", None)
-    if align is not None and not (
-        preserve_existing_align and ppr.find(f"{W}jc") is not None
-    ):
+    if align is not None and not (preserve_existing_align and ppr.find(f"{W}jc") is not None):
         jc = _get_or_add(ppr, "jc")
         # python-docx enum name vs ST_Jc schema token.
         jc.set(f"{W}val", "both" if align == "justify" else align)
@@ -408,13 +567,11 @@ def _heading_canonical(style: etree._Element) -> str | None:
 
 
 def _collect_heading_map(styles_root: etree._Element) -> dict[str, str]:
-    styles = [
-        style for style in styles_root.findall(f"{W}style")
-        if style.get(f"{W}styleId")
-    ]
+    styles = [style for style in styles_root.findall(f"{W}style") if style.get(f"{W}styleId")]
     by_id = {style.get(f"{W}styleId"): style for style in styles}
     heading_map: dict[str, str] = {
-        "Title": "Title", **{f"Heading{i}": f"Heading{i}" for i in range(1, 7)},
+        "Title": "Title",
+        **{f"Heading{i}": f"Heading{i}" for i in range(1, 7)},
     }
     for style in styles:
         style_id = style.get(f"{W}styleId")
@@ -444,8 +601,10 @@ def _configure_styles(styles_root: etree._Element, theme: PrintTheme) -> dict[st
     normal = _ensure_style(styles_root, "Normal", "Normal")
     ppr = _get_or_add(normal, "pPr")
     _set_spacing(
-        ppr, after=round(_pt(theme.body_space_after) * 20),
-        first_line=round(_pt(theme.first_line_indent) * 20), align=theme.body_align,
+        ppr,
+        after=round(_pt(theme.body_space_after) * 20),
+        first_line=round(_pt(theme.first_line_indent) * 20),
+        align=theme.body_align,
         preserve_existing_align=True,
     )
     rpr = _get_or_add(normal, "rPr")
@@ -459,7 +618,9 @@ def _configure_styles(styles_root: etree._Element, theme: PrintTheme) -> dict[st
         size, role, align = _heading_spec(canonical, theme)
         ppr = _get_or_add(style, "pPr")
         _set_spacing(
-            ppr, before=heading_before, after=heading_after,
+            ppr,
+            before=heading_before,
+            after=heading_after,
             first_line=None,
             first_line_chars=0,
             align=align,
@@ -498,9 +659,16 @@ def _reset_heading_indent(ppr: etree._Element) -> None:
     if ind is None:
         ind = _get_or_add(ppr, "ind")
     for attr in (
-        "left", "leftChars", "start", "startChars",
-        "right", "rightChars", "end", "endChars",
-        "hanging", "hangingChars",
+        "left",
+        "leftChars",
+        "start",
+        "startChars",
+        "right",
+        "rightChars",
+        "end",
+        "endChars",
+        "hanging",
+        "hangingChars",
     ):
         ind.attrib.pop(f"{W}{attr}", None)
     ind.set(f"{W}firstLine", "0")
@@ -529,14 +697,19 @@ def _clear_direct_baseline(
             after=round(_pt(theme.heading_space_after) * 20),
             first_line=None,
             first_line_chars=0,
-            align=effective_align, keep_next=theme.heading_keep_next == "true",
+            align=effective_align,
+            keep_next=theme.heading_keep_next == "true",
         )
         _reset_heading_indent(ppr)
     elif list_item:
         # numPr/hanging indent belongs to the numbering definition; only line
         # spacing is normalized here.
         _set_spacing(
-            ppr, line=320, before=0, after=0, first_line=None,
+            ppr,
+            line=320,
+            before=0,
+            after=0,
+            first_line=None,
             preserve_existing_indent=True,
         )
     else:
@@ -784,8 +957,12 @@ def normalize_agent_docx(
 ) -> DocxStyleResult:
     """Normalize one new DOCX safely; raise only after leaving *path* untouched."""
     _assert_ancestor_identities(
-        trusted_root, expected_ancestors, expected_root,
-        expected_session, expected_outbox, session_name,
+        trusted_root,
+        expected_ancestors,
+        expected_root,
+        expected_session,
+        expected_outbox,
+        session_name,
     )
     _assert_parent_identity(path, expected_parent)
     if path.is_symlink():
@@ -827,7 +1004,10 @@ def normalize_agent_docx(
                     root = etree.fromstring(data)
                     heading_map = _configure_styles(root, theme)
                     data = etree.tostring(
-                        root, xml_declaration=True, encoding="UTF-8", standalone=True,
+                        root,
+                        xml_declaration=True,
+                        encoding="UTF-8",
+                        standalone=True,
                     )
                 elif item.filename == _DOCUMENT_XML or (
                     item.filename.startswith("word/")
@@ -859,7 +1039,10 @@ def normalize_agent_docx(
                     for table in root.iter(f"{W}tbl"):
                         _configure_table(table, theme)
                     data = etree.tostring(
-                        root, xml_declaration=True, encoding="UTF-8", standalone=True,
+                        root,
+                        xml_declaration=True,
+                        encoding="UTF-8",
+                        standalone=True,
                     )
                 target.writestr(item, data)
 
@@ -872,14 +1055,22 @@ def normalize_agent_docx(
             if check.testzip() is not None:
                 raise ValueError("docx_written_corrupt")
         _assert_ancestor_identities(
-            trusted_root, expected_ancestors, expected_root,
-            expected_session, expected_outbox, session_name,
+            trusted_root,
+            expected_ancestors,
+            expected_root,
+            expected_session,
+            expected_outbox,
+            session_name,
         )
         _assert_parent_identity(path, expected_parent)
         os.chmod(work, stat.S_IMODE(path.stat().st_mode))
         _assert_ancestor_identities(
-            trusted_root, expected_ancestors, expected_root,
-            expected_session, expected_outbox, session_name,
+            trusted_root,
+            expected_ancestors,
+            expected_root,
+            expected_session,
+            expected_outbox,
+            session_name,
         )
         _assert_parent_identity(path, expected_parent)
         os.replace(work, path)

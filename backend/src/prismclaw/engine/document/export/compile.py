@@ -79,27 +79,42 @@ def _append_inline(commands: list[Command], path: str, paragraph: Paragraph) -> 
     hyperlink_index = 0
     for part in paragraph.parts:
         if isinstance(part, Break):
-            commands.append({
-                "command": "add", "parent": path, "type": "run",
-                "props": {"text": "\v"},
-            })
+            commands.append(
+                {
+                    "command": "add",
+                    "parent": path,
+                    "type": "run",
+                    "props": {"text": "\v"},
+                }
+            )
         elif part.href:
             hyperlink_index += 1
-            commands.append({
-                "command": "add", "parent": path, "type": "hyperlink",
-                "props": {"text": part.text, "url": part.href},
-            })
+            commands.append(
+                {
+                    "command": "add",
+                    "parent": path,
+                    "type": "hyperlink",
+                    "props": {"text": part.text, "url": part.href},
+                }
+            )
             format_props = _format_props(part)
             if format_props:
-                commands.append({
-                    "command": "set",
-                    "path": f"{path}/hyperlink[{hyperlink_index}]/r[1]",
-                    "props": format_props,
-                })
+                commands.append(
+                    {
+                        "command": "set",
+                        "path": f"{path}/hyperlink[{hyperlink_index}]/r[1]",
+                        "props": format_props,
+                    }
+                )
         else:
-            commands.append({
-                "command": "add", "parent": path, "type": "run", "props": _run_props(part),
-            })
+            commands.append(
+                {
+                    "command": "add",
+                    "parent": path,
+                    "type": "run",
+                    "props": _run_props(part),
+                }
+            )
 
 
 def _paragraph_props(
@@ -148,7 +163,11 @@ def _write_paragraph(
     cell_header: bool = False,
 ) -> None:
     props = _paragraph_props(
-        paragraph, th, in_table=in_table, in_list=in_list, compact=compact,
+        paragraph,
+        th,
+        in_table=in_table,
+        in_list=in_list,
+        compact=compact,
         cell_header=cell_header,
     )
     if keep_next:
@@ -177,27 +196,38 @@ def _write_list_item(
     for content in item.content:
         if isinstance(content, ListBlock):
             p_index = _write_list(
-                commands, content, level=level + 1, p_index=p_index, num_ids=num_ids, th=th,
+                commands,
+                content,
+                level=level + 1,
+                p_index=p_index,
+                num_ids=num_ids,
+                th=th,
             )
             continue
         p_index += 1
         path = _add_body_paragraph(commands, p_index)
         if block.task and first_paragraph:
-            commands.append({
-                "command": "add",
-                "parent": path,
-                "type": "sdt",
-                "props": {
-                    "type": "checkbox",
-                    "checked": str(item.checked).lower(),
-                },
-            })
+            commands.append(
+                {
+                    "command": "add",
+                    "parent": path,
+                    "type": "sdt",
+                    "props": {
+                        "type": "checkbox",
+                        "checked": str(item.checked).lower(),
+                    },
+                }
+            )
             # 复选框 SDT 后补一个不换行空格：浏览器端靠 input 的 margin-right 留白，
             # 原生 DOCX 没有这段样式，不放分隔符会和正文首字（如「1.」）贴在一起。
-            commands.append({
-                "command": "add", "parent": path, "type": "run",
-                "props": {"text": "\u00A0"},
-            })
+            commands.append(
+                {
+                    "command": "add",
+                    "parent": path,
+                    "type": "run",
+                    "props": {"text": "\u00a0"},
+                }
+            )
         if not block.task and first_paragraph:
             # 编号只属于列表项首段；后续段落与首段共享缩进但不重复显示编号。
             props = _paragraph_props(content, th, in_list=True)
@@ -219,15 +249,22 @@ def _numbering_templates(th: PrintTheme) -> list[Command]:
         }
         for level in range(9):
             marker = f"%{level + 1}、" if fmt == "chineseLegalSimplified" and level == 0 else None
-            props.update({
-                f"level{level}.format": fmt,
-                f"level{level}.text": marker or ("•" if fmt == "bullet" else f"%{level + 1}."),
-                f"level{level}.indent": th.list_indent + level * th.list_level_indent,
-                f"level{level}.hanging": th.list_hanging,
-            })
-        commands.append({
-            "command": "add", "parent": "/numbering", "type": "abstractNum", "props": props,
-        })
+            props.update(
+                {
+                    f"level{level}.format": fmt,
+                    f"level{level}.text": marker or ("•" if fmt == "bullet" else f"%{level + 1}."),
+                    f"level{level}.indent": th.list_indent + level * th.list_level_indent,
+                    f"level{level}.hanging": th.list_hanging,
+                }
+            )
+        commands.append(
+            {
+                "command": "add",
+                "parent": "/numbering",
+                "type": "abstractNum",
+                "props": props,
+            }
+        )
     return commands
 
 
@@ -251,8 +288,14 @@ def _write_list(
         num_id = 0
     for item in block.items:
         p_index = _write_list_item(
-            commands, item, block, level=level, num_id=num_id, num_ids=num_ids,
-            p_index=p_index, th=th,
+            commands,
+            item,
+            block,
+            level=level,
+            num_id=num_id,
+            num_ids=num_ids,
+            p_index=p_index,
+            th=th,
         )
     return p_index
 
@@ -260,9 +303,7 @@ def _write_list(
 def _resolve_grid_twips(requested: list[int]) -> tuple[int, ...]:
     specified = sum(requested)
     if specified > _DEFAULT_CONTENT_WIDTH_TWIPS:
-        raise UnsupportedContentError(
-            "table column widths exceed the printable A4 content width"
-        )
+        raise UnsupportedContentError("table column widths exceed the printable A4 content width")
     missing = sum(width == 0 for width in requested)
     if missing:
         remaining = _DEFAULT_CONTENT_WIDTH_TWIPS - specified
@@ -278,6 +319,7 @@ def _resolve_grid_twips(requested: list[int]) -> tuple[int, ...]:
     if any(width <= 0 for width in requested):
         raise UnsupportedContentError("table grid columns must all have positive widths")
     return tuple(requested)
+
 
 def _table_grid_twips(table: Table) -> tuple[int, ...] | None:
     """Resolve partial ProseMirror widths against the A4 content width."""
@@ -313,18 +355,27 @@ def _write_cell(
     commands.append({"command": "set", "path": path, "props": props})
     first, *rest = cell.paragraphs
     _write_paragraph(
-        commands, f"{path}/p[1]", first, th,
-        in_table=True, compact=compact, cell_header=cell.header,
+        commands,
+        f"{path}/p[1]",
+        first,
+        th,
+        in_table=True,
+        compact=compact,
+        cell_header=cell.header,
     )
     for p_index, paragraph in enumerate(rest, 2):
         commands.append(
             {
-            "command": "add",
-            "parent": path,
-            "type": "paragraph",
-            "props": _paragraph_props(
-                paragraph, th, in_table=True, compact=compact, cell_header=cell.header,
-            ),
+                "command": "add",
+                "parent": path,
+                "type": "paragraph",
+                "props": _paragraph_props(
+                    paragraph,
+                    th,
+                    in_table=True,
+                    compact=compact,
+                    cell_header=cell.header,
+                ),
             }
         )
         _append_inline(commands, f"{path}/p[{p_index}]", paragraph)
@@ -394,15 +445,15 @@ def _write_table(commands: list[Command], table: Table, table_index: int, th: Pr
                         "path": cell_path,
                         "props": {"width": width_twips, "skipGridSync": "true"},
                     }
-            )
+                )
             grid_cursor += cell.colspan
             if candidate_layout and header_row:
                 for p_index in range(1, len(cell.paragraphs) + 1):
                     commands.append(
                         {
-                        "command": "set",
-                        "path": f"{cell_path}/p[{p_index}]",
-                        "props": {"keepNext": "true"},
+                            "command": "set",
+                            "path": f"{cell_path}/p[{p_index}]",
+                            "props": {"keepNext": "true"},
                         }
                     )
 
@@ -426,8 +477,10 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
             "parent": "/styles",
             "type": "style",
             "props": {
-                "id": "CodeBlock", "name": "code block",
-                "type": "paragraph", "basedOn": "Normal",
+                "id": "CodeBlock",
+                "name": "code block",
+                "type": "paragraph",
+                "basedOn": "Normal",
             },
         },
         {
@@ -441,8 +494,10 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
             "parent": "/styles",
             "type": "style",
             "props": {
-                "id": "DiscussionCompact", "name": "discussion compact",
-                "type": "paragraph", "basedOn": "Normal",
+                "id": "DiscussionCompact",
+                "name": "discussion compact",
+                "type": "paragraph",
+                "basedOn": "Normal",
             },
         },
         *[
@@ -527,32 +582,35 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
     ):
         font, cjk = (
             (th.title_font_name, th.title_cjk_font_name)
-            if title else (th.heading_font_name, th.heading_cjk_font_name)
+            if title
+            else (th.heading_font_name, th.heading_cjk_font_name)
         )
-        commands.append({
-            "command": "set",
-            "path": f"/styles/{style_id}",
-            "props": {
-                "font": font,
-                "font.ea": cjk,
-                "font.asciiTheme": "",
-                "font.hAnsiTheme": "",
-                "font.eaTheme": "",
-                "font.csTheme": "",
-                "color": th.heading,
-                "bold": th.heading_bold,
-                "size": size,
-                "size.cs": size,
-                "spaceBefore": th.heading_space_before,
-                "spaceAfter": th.heading_space_after,
-                "firstLineIndent": (
-                    th.title_first_line_indent if title else th.heading_first_line_indent
-                ),
-                "firstLineChars": 0 if title else th.first_line_chars,
-                "align": th.title_align if title else th.heading_align,
-                "keepNext": th.heading_keep_next,
-            },
-        })
+        commands.append(
+            {
+                "command": "set",
+                "path": f"/styles/{style_id}",
+                "props": {
+                    "font": font,
+                    "font.ea": cjk,
+                    "font.asciiTheme": "",
+                    "font.hAnsiTheme": "",
+                    "font.eaTheme": "",
+                    "font.csTheme": "",
+                    "color": th.heading,
+                    "bold": th.heading_bold,
+                    "size": size,
+                    "size.cs": size,
+                    "spaceBefore": th.heading_space_before,
+                    "spaceAfter": th.heading_space_after,
+                    "firstLineIndent": (
+                        th.title_first_line_indent if title else th.heading_first_line_indent
+                    ),
+                    "firstLineChars": 0 if title else th.first_line_chars,
+                    "align": th.title_align if title else th.heading_align,
+                    "keepNext": th.heading_keep_next,
+                },
+            }
+        )
     return commands
 
 
@@ -568,7 +626,12 @@ def compile_document(document: ExportDocument, th: PrintTheme) -> CompiledDocume
             _write_paragraph(commands, path, block, th)
         elif isinstance(block, ListBlock):
             p_index = _write_list(
-                commands, block, level=0, p_index=p_index, num_ids=num_ids, th=th,
+                commands,
+                block,
+                level=0,
+                p_index=p_index,
+                num_ids=num_ids,
+                th=th,
             )
         elif isinstance(block, Table):
             table_index += 1
@@ -576,33 +639,37 @@ def compile_document(document: ExportDocument, th: PrintTheme) -> CompiledDocume
         elif isinstance(block, HorizontalRule):
             p_index += 1
             path = _add_body_paragraph(commands, p_index)
-            commands.append({
-                "command": "set",
-                "path": path,
-                "props": {
-                    # Fourth descriptor is w:pBdr/w:bottom@w:space in points.
-                    # Keep the empty rule paragraph compact and independent
-                    # from Normal's 1.5x line spacing and 2-char first indent.
-                    "pbdr.bottom": "single;6;BFBFBF;6",
-                    "spaceBefore": "10pt",
-                    "spaceAfter": "12pt",
-                    "lineSpacing": "1x",
-                    "firstLineIndent": "0pt",
-                    "firstLineChars": 0,
-                },
-            })
+            commands.append(
+                {
+                    "command": "set",
+                    "path": path,
+                    "props": {
+                        # Fourth descriptor is w:pBdr/w:bottom@w:space in points.
+                        # Keep the empty rule paragraph compact and independent
+                        # from Normal's 1.5x line spacing and 2-char first indent.
+                        "pbdr.bottom": "single;6;BFBFBF;6",
+                        "spaceBefore": "10pt",
+                        "spaceAfter": "12pt",
+                        "lineSpacing": "1x",
+                        "firstLineIndent": "0pt",
+                        "firstLineChars": 0,
+                    },
+                }
+            )
         else:  # pragma: no cover - 类型系统已穷尽 Block
             raise TypeError(f"unsupported block: {type(block).__name__}")
     if document.footer:
-        commands.append({
-            "command": "add",
-            "parent": "/",
-            "type": "footer",
-            "props": {
-                "type": "default",
-                "text": document.footer,
-                "size": "8pt",
-                "align": "center",
-            },
-        })
+        commands.append(
+            {
+                "command": "add",
+                "parent": "/",
+                "type": "footer",
+                "props": {
+                    "type": "default",
+                    "text": document.footer,
+                    "size": "8pt",
+                    "align": "center",
+                },
+            }
+        )
     return tuple(commands)

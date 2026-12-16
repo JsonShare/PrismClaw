@@ -809,9 +809,7 @@ async def test_compaction_limit_reached_after_session_quota():
         )
     compactor = _FakeCompactor([_ok_result()])
 
-    outcome = await _run_try_compaction(
-        compactor=compactor, tree=tree, messages=_messages(tree)
-    )
+    outcome = await _run_try_compaction(compactor=compactor, tree=tree, messages=_messages(tree))
 
     assert outcome.ok is False
     assert outcome.error_code == "limit-reached"
@@ -827,9 +825,7 @@ async def test_failed_compaction_retries_at_most_twice_and_keeps_history():
     before_leaf = tree.leaf_id
     compactor = _FakeCompactor([_failed_result()])
 
-    outcome = await _run_try_compaction(
-        compactor=compactor, tree=tree, messages=_messages(tree)
-    )
+    outcome = await _run_try_compaction(compactor=compactor, tree=tree, messages=_messages(tree))
 
     assert outcome.ok is False
     assert len(compactor.calls) == 1 + MAX_COMPACTION_RETRIES
@@ -851,9 +847,7 @@ async def test_rejected_summary_is_not_persisted_and_history_is_untouched():
     without_anchor = _ok_result(summary="<summary>看起来正常的摘要</summary>", first_kept=None)
     compactor = _FakeCompactor([without_anchor])
 
-    outcome = await _run_try_compaction(
-        compactor=compactor, tree=tree, messages=_messages(tree)
-    )
+    outcome = await _run_try_compaction(compactor=compactor, tree=tree, messages=_messages(tree))
 
     assert outcome.ok is False
     assert outcome.error_code == "summary_rejected"
@@ -873,9 +867,7 @@ async def test_empty_summary_is_rejected_before_commit():
     before_ids = list(tree.order)
     compactor = _FakeCompactor([_ok_result(summary="   ", first_kept="m1")])
 
-    outcome = await _run_try_compaction(
-        compactor=compactor, tree=tree, messages=_messages(tree)
-    )
+    outcome = await _run_try_compaction(compactor=compactor, tree=tree, messages=_messages(tree))
 
     assert outcome.ok is False
     assert outcome.error_code == "summary_rejected"
@@ -926,9 +918,7 @@ async def test_summarizer_model_is_compaction_model_only() -> None:
     tree = _tree_with_messages(3)
     compactor = _FakeCompactor([_ok_result()])
 
-    outcome = await _run_try_compaction(
-        compactor=compactor, tree=tree, messages=_messages(tree)
-    )
+    outcome = await _run_try_compaction(compactor=compactor, tree=tree, messages=_messages(tree))
 
     assert outcome.ok is True
     assert [call["model"] for call in compactor.calls] == ["fake-model"]
@@ -998,9 +988,7 @@ async def test_overflow_continuation_happens_exactly_once():
     kwargs = _overflow_kwargs(
         compactor,
         tree,
-        signal=OverflowSignal(
-            model="fake-model", error_message=CONTEXT_LENGTH_ERROR_MARKERS[0]
-        ),
+        signal=OverflowSignal(model="fake-model", error_message=CONTEXT_LENGTH_ERROR_MARKERS[0]),
     )
 
     first = await recover_from_context_overflow(**kwargs)
@@ -1082,9 +1070,7 @@ def test_file_lists_inherit_across_generations():
         }
     ]
 
-    second = inherit_compaction_prompt_inputs(
-        tree=tree, messages=generation_two, will_retry=True
-    )
+    second = inherit_compaction_prompt_inputs(tree=tree, messages=generation_two, will_retry=True)
     assert second.read_files == ("c.py",)
     assert second.modified_files == ("a.py", "b.py")
     assert second.will_retry is True
@@ -1109,9 +1095,7 @@ def test_inheritance_reads_only_own_branch():
     shared_leaf = tree.leaf_id
 
     # 分叉：另一条分支上写一个不属于本分支的清单。
-    tree.append(
-        MessageEntry(id="branch-msg", parent_id=shared_leaf, role="user", content="分叉")
-    )
+    tree.append(MessageEntry(id="branch-msg", parent_id=shared_leaf, role="user", content="分叉"))
     _compaction_entry(tree, "sibling", read_files=["sibling.py"], modified_files=[])
 
     # 回到共享节点再延伸本分支。

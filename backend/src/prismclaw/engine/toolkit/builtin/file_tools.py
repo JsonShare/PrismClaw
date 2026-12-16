@@ -122,9 +122,7 @@ def _with_path_correction_notice(
     metadata = dict(result.metadata or {})
     metadata["file_path"] = actual_path
     metadata["corrected_from"] = corrected_from
-    return result.model_copy(
-        update={"content": [*result.content, notice], "metadata": metadata}
-    )
+    return result.model_copy(update={"content": [*result.content, notice], "metadata": metadata})
 
 
 def _project_path_suggestion(

@@ -133,9 +133,7 @@ class DocumentStore:
 
     # ── ReviewBatch ───────────────────────────────────────────────────
     def write_batch(self, batch: ReviewBatch) -> None:
-        self._atomic_write(
-            self.review_dir / f"{batch.id}.json", batch.model_dump_json(indent=2)
-        )
+        self._atomic_write(self.review_dir / f"{batch.id}.json", batch.model_dump_json(indent=2))
 
     def read_batch(self, batch_id: str) -> ReviewBatch | None:
         path = self.review_dir / f"{batch_id}.json"
@@ -208,8 +206,6 @@ class DocumentStore:
                 "ts": last["ts"],
                 "kind": "snapshot",
             }
-            payload = "\n".join(
-                json.dumps(e, ensure_ascii=False) for e in [snapshot, *tail]
-            )
+            payload = "\n".join(json.dumps(e, ensure_ascii=False) for e in [snapshot, *tail])
             self._atomic_write(self.events_path, payload + "\n")
             return True

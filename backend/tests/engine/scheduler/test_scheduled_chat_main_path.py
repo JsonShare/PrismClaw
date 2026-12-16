@@ -114,9 +114,7 @@ def _expert_registry(tmp_path: Path) -> ExpertRegistry:
 def _expert_web_deps(registry: ExpertRegistry) -> SimpleNamespace:
     """与 get_expert_registry 同源：web_deps.runner_deps.expert。"""
     return SimpleNamespace(
-        runner_deps=SimpleNamespace(
-            expert=SimpleNamespace(expert_registry=registry)
-        )
+        runner_deps=SimpleNamespace(expert=SimpleNamespace(expert_registry=registry))
     )
 
 
@@ -235,9 +233,7 @@ async def test_executor_binds_expert_to_session_header(tmp_path: Path) -> None:
     assert store.runs["r1"]["status"] == "success"
 
 
-async def test_executor_skips_invalid_expert_and_runs_plain_chat(
-    tmp_path: Path, caplog
-) -> None:
+async def test_executor_skips_invalid_expert_and_runs_plain_chat(tmp_path: Path, caplog) -> None:
     """失效 expert_id：记 expert_skipped 后按普通 chat 继续，任务不失败。"""
     registry = _expert_registry(tmp_path)
     session_store = FakeRedisSessionStore()

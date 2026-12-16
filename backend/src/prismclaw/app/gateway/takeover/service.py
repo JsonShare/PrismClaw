@@ -163,6 +163,7 @@ def _resolve_recovery_tag(eligibility: dict[str, Any], workspace_id: str) -> Wor
 
     return resolve_workspace_tag(user_id, workspace_id)
 
+
 def _parse_takeover_task_name(name: str) -> tuple[str, str] | None:
     if not name.startswith("takeover:"):
         return None

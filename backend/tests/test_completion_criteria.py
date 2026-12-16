@@ -387,9 +387,7 @@ def test_pdoc_is_utf8_markdown_and_satisfies_format_probe(tmp_path: Path):
         f"sessions/{SESSION_ID}/outbox/legal-draft.pdoc",
         "# 答辩状\n\n事实与理由。\n",
     )
-    contract = CompletionContract(
-        (Criterion("format_parsable", "outbox/legal-draft.pdoc"),)
-    )
+    contract = CompletionContract((Criterion("format_parsable", "outbox/legal-draft.pdoc"),))
 
     result = _evaluate(_reviewer(tmp_path), contract, [evidence])
 
@@ -474,9 +472,7 @@ def test_zip_reproduction_bundle_has_real_format_probe(tmp_path: Path) -> None:
 
     (tmp_path / "broken.zip").write_bytes(b"not zip")
     broken = CompletionContract((Criterion("format_parsable", "broken.zip"),))
-    outcome = _evaluate(
-        _reviewer(tmp_path), broken, [_evidence("broken.zip")]
-    ).outcomes[0]
+    outcome = _evaluate(_reviewer(tmp_path), broken, [_evidence("broken.zip")]).outcomes[0]
     assert outcome.status == "unmet"
     assert outcome.code == "format_unreadable"
 
@@ -498,7 +494,9 @@ def test_current_run_template_receipt_is_accepted(tmp_path: Path):
     path.parent.mkdir(parents=True)
     path.write_bytes(b"current report")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    contract = CompletionContract((Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),))
+    contract = CompletionContract(
+        (Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),)
+    )
     receipt = _evidence(
         rel_path,
         content_sha256=digest,
@@ -528,7 +526,9 @@ def test_cross_run_or_historical_template_evidence_is_ignored(
     path.parent.mkdir(parents=True)
     path.write_bytes(b"current report")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    contract = CompletionContract((Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),))
+    contract = CompletionContract(
+        (Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),)
+    )
     receipt = _evidence(
         rel_path,
         **identity,
@@ -547,9 +547,9 @@ def test_template_receipt_requires_matching_verifier_and_named_checks(tmp_path: 
     path.parent.mkdir(parents=True)
     path.write_bytes(b"current report")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    contract = CompletionContract((
-        Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),
-    ))
+    contract = CompletionContract(
+        (Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),)
+    )
 
     complete = _template_verification()
     missing_checks = {**complete, "checks": complete["checks"][:-1]}
@@ -572,9 +572,7 @@ def test_template_receipt_requires_matching_verifier_and_named_checks(tmp_path: 
         {**complete, "checks": [*complete["checks"], {"name": "fake", "status": "met"}]},
     )
     for verification in invalid_receipts:
-        receipt = _evidence(
-            rel_path, content_sha256=digest, verification=verification
-        )
+        receipt = _evidence(rel_path, content_sha256=digest, verification=verification)
         assert not _evaluate(_reviewer(tmp_path), contract, [receipt]).accepted
 
 
@@ -586,18 +584,16 @@ def test_prior_write_exception_does_not_relax_current_run_template_receipt(
     path.parent.mkdir(parents=True)
     path.write_bytes(b"current report")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    contract = CompletionContract((
-        Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),
-    ))
+    contract = CompletionContract(
+        (Criterion("template_verified", "outbox/report.docx", verifier="discussion-sheet-v1"),)
+    )
     old_receipt = _evidence(
         rel_path,
         run_id="run-old",
         content_sha256=digest,
         verification=_template_verification(),
     )
-    reviewer = CompletionReviewer(
-        ArtifactScanner(tmp_path), allow_prior_task_writes=True
-    )
+    reviewer = CompletionReviewer(ArtifactScanner(tmp_path), allow_prior_task_writes=True)
 
     result = _evaluate(reviewer, contract, [old_receipt])
 
@@ -607,9 +603,7 @@ def test_prior_write_exception_does_not_relax_current_run_template_receipt(
 def test_unresolvable_exact_path_does_not_fall_back_to_raw_stat(tmp_path: Path):
     outside = tmp_path.parent / "outside-report.docx"
     outside.write_bytes(b"outside")
-    contract = CompletionContract((
-        Criterion("file_exists", "../outside-report.docx"),
-    ))
+    contract = CompletionContract((Criterion("file_exists", "../outside-report.docx"),))
 
     result = _evaluate(_reviewer(tmp_path), contract)
 
@@ -703,9 +697,7 @@ def test_review_record_marks_unmet_and_unknown_with_criterion_notes(tmp_path: Pa
     )
     record = build_review_record(
         task_runtime=_runtime(),
-        result=_evaluate(
-            _reviewer(tmp_path), contract, [_evidence("data.bin")]
-        ),
+        result=_evaluate(_reviewer(tmp_path), contract, [_evidence("data.bin")]),
     )
     assert record.verdict == "repair"
     assert [entry.status for entry in record.acceptance_evaluation] == ["unknown", "unmet"]

@@ -207,9 +207,7 @@ def test_discovery_merge_ignores_failed_results_and_is_idempotent() -> None:
     turn_state = TurnState()
     delta = StateDeltaArtifact(
         delta_type="tool_discoveries",
-        tool_discoveries=[
-            {"canonical_name": "bash", "discovered_via": "tool_search"}
-        ],
+        tool_discoveries=[{"canonical_name": "bash", "discovered_via": "tool_search"}],
     )
 
     def result(*, is_error: bool) -> ToolResult:
@@ -223,9 +221,7 @@ def test_discovery_merge_ignores_failed_results_and_is_idempotent() -> None:
     record_tool_discoveries(turn_state, [result(is_error=True)])
     assert turn_state.discovered_tool_names() == set()
 
-    record_tool_discoveries(
-        turn_state, [result(is_error=False), result(is_error=False)]
-    )
+    record_tool_discoveries(turn_state, [result(is_error=False), result(is_error=False)])
     assert turn_state.discovered_tool_names() == {"bash"}
     assert len(turn_state.discovered_tool_ledger.records) == 1
 

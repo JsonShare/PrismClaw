@@ -201,8 +201,7 @@ async def _call_tool(tool: str, args: dict[str, Any], timeout_s: float) -> dict[
             resolution = resolution if isinstance(resolution, dict) else None
             candidates = (
                 [str(item) for item in resolution.get("candidates", [])]
-                if resolution is not None
-                and isinstance(resolution.get("candidates"), list)
+                if resolution is not None and isinstance(resolution.get("candidates"), list)
                 else []
             )
             raise KbToolError(
@@ -211,9 +210,7 @@ async def _call_tool(tool: str, args: dict[str, Any], timeout_s: float) -> dict[
                 candidates=candidates,
                 resolution=resolution,
             )
-        raise KbToolError(
-            detail or f"MCP 工具 {tool} 返回错误", status="upstream_error"
-        )
+        raise KbToolError(detail or f"MCP 工具 {tool} 返回错误", status="upstream_error")
 
     return dict(result.structured_content or {})
 

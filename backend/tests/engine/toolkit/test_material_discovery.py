@@ -219,13 +219,7 @@ async def test_read_missing_file_is_normal_not_found(
 async def test_read_unique_whitespace_variant_docx_is_corrected(tmp_path, resolver):
     from docx import Document
 
-    actual = (
-        tmp_path
-        / "sessions"
-        / "current"
-        / "inbox"
-        / "2025年10月22日 黄女士（袁）.docx"
-    )
+    actual = tmp_path / "sessions" / "current" / "inbox" / "2025年10月22日 黄女士（袁）.docx"
     doc = Document()
     doc.add_paragraph("病历事实：患者已完成检查。")
     doc.save(actual)

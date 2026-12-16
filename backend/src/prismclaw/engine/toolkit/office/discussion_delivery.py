@@ -60,9 +60,7 @@ def valid_receipt(verification: object) -> bool:
     if not isinstance(verification, dict) or verification.get("verifier") != VERIFIER:
         return False
     page_count = verification.get("page_count")
-    if verification.get("status") != "passed" or (
-        type(page_count) is not int or page_count != 1
-    ):
+    if verification.get("status") != "passed" or (type(page_count) is not int or page_count != 1):
         return False
     checks = verification.get("checks")
     if not isinstance(checks, list):
@@ -86,9 +84,7 @@ def renderer_available() -> bool:
     if exe is None:
         return False
     try:
-        result = subprocess.run(
-            [exe, "--version"], capture_output=True, timeout=5, check=False
-        )
+        result = subprocess.run([exe, "--version"], capture_output=True, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode == 0
@@ -109,10 +105,12 @@ def _document_text(path: Path) -> tuple[str, list[list[list[str]]]]:
     for table in root.findall(".//w:tbl", _NS):
         rows = []
         for row in table.findall("./w:tr", _NS):
-            rows.append([
-                "".join(node.text or "" for node in cell.findall(".//w:t", _NS))
-                for cell in row.findall("./w:tc", _NS)
-            ])
+            rows.append(
+                [
+                    "".join(node.text or "" for node in cell.findall(".//w:t", _NS))
+                    for cell in row.findall("./w:tc", _NS)
+                ]
+            )
         table_cells.append(rows)
     return "\n".join(paragraphs), table_cells
 
@@ -171,7 +169,8 @@ def _pdf_layout(
 
         def header_positions(header: str) -> list[int]:
             return [
-                index for index in positions(header)
+                index
+                for index in positions(header)
                 if notes_y + 5 < box(index)[1] < candidate_y - 5
             ]
 
@@ -180,15 +179,13 @@ def _pdf_layout(
             return 1, None, False
         # 真实表头位于候选标题与意见标题之间；每列取该区域最上方匹配。
         other_headers = [
-            max(values, key=lambda index: box(index)[1])
-            for values in header_matches[1:]
+            max(values, key=lambda index: box(index)[1]) for values in header_matches[1:]
         ]
         header_y = min(box(index)[1] for index in other_headers)
         if any(abs(box(index)[1] - header_y) > 5 for index in other_headers):
             return 1, None, False
         first_header_candidates = [
-            index for index in header_matches[0]
-            if abs(box(index)[1] - header_y) <= 5
+            index for index in header_matches[0] if abs(box(index)[1] - header_y) <= 5
         ]
         if len(first_header_candidates) != 1:
             return 1, None, False
@@ -227,8 +224,7 @@ def _pdf_layout(
         cells: list[str] = []
         for left, right in zip(bounds, bounds[1:], strict=False):
             selected = [
-                item for item in chars
-                if left <= item[1] < right and item[2] <= row_top + 5
+                item for item in chars if left <= item[1] < right and item[2] <= row_top + 5
             ]
             visual_lines: list[list[tuple[int, float, float, str]]] = []
             for item in sorted(selected, key=lambda entry: -entry[2]):
@@ -236,11 +232,15 @@ def _pdf_layout(
                     visual_lines.append([item])
                 else:
                     visual_lines[-1].append(item)
-            cells.append(compact_pdf("".join(
-                item[3]
-                for line in visual_lines
-                for item in sorted(line, key=lambda entry: entry[1])
-            )))
+            cells.append(
+                compact_pdf(
+                    "".join(
+                        item[3]
+                        for line in visual_lines
+                        for item in sorted(line, key=lambda entry: entry[1])
+                    )
+                )
+            )
         notes_space_ok = end_y < notes_y - 55
         return 1, tuple(cells), notes_space_ok
     finally:
@@ -284,8 +284,11 @@ def verify_discussion_delivery(
 
     candidate_table = next(
         (
-            rows for rows in table_cells
-            if rows and len(rows[0]) == 4 and all(
+            rows
+            for rows in table_cells
+            if rows
+            and len(rows[0]) == 4
+            and all(
                 compact(cell) == header
                 for cell, header in zip(rows[0], CANDIDATE_HEADERS, strict=True)
             )
@@ -296,15 +299,17 @@ def verify_discussion_delivery(
     checks.append(_check("candidate_headers", header_ok))
     expected_rows = len(data.candidates) + 1
     rows_ok = len(candidate_table) == expected_rows and all(
-        len(row) == 4 and all(cell.strip() for cell in row)
-        for row in candidate_table[1:]
+        len(row) == 4 and all(cell.strip() for cell in row) for row in candidate_table[1:]
     )
     checks.append(_check("candidate_rows", rows_ok))
 
-    notes_ok = "讨论意见" in text and "讨论意见区结束" in text and any(
-        len(rows) >= 3
-        and all(len(cells) == 1 and not cells[0].strip() for cells in rows)
-        for rows in table_cells
+    notes_ok = (
+        "讨论意见" in text
+        and "讨论意见区结束" in text
+        and any(
+            len(rows) >= 3 and all(len(cells) == 1 and not cells[0].strip() for cells in rows)
+            for rows in table_cells
+        )
     )
     checks.append(_check("writable_notes", notes_ok))
     last = data.candidates[-1]
@@ -328,28 +333,29 @@ def verify_discussion_delivery(
 
     try:
         pdf = convert(docx_path, "pdf", timeout=60)
-        page_count, last_cells, pdf_notes_ok = _pdf_layout(
-            pdf, len(data.candidates), anchors
-        )
+        page_count, last_cells, pdf_notes_ok = _pdf_layout(pdf, len(data.candidates), anchors)
     except ConvertError as exc:
         checks.append(_check("pdf_render", False, exc.kind))
-        return DiscussionVerification(
-            "unverifiable", tuple(checks), detail=f"pdf_{exc.kind}"
-        )
+        return DiscussionVerification("unverifiable", tuple(checks), detail=f"pdf_{exc.kind}")
     except Exception as exc:
         checks.append(_check("pdf_parse", False, type(exc).__name__))
-        return DiscussionVerification(
-            "unverifiable", tuple(checks), detail="pdf_unparseable"
-        )
+        return DiscussionVerification("unverifiable", tuple(checks), detail="pdf_unparseable")
 
-    pdf_last_ok = last_cells is not None and len(last_cells) == 4 and all(
-        compact(expected) in compact(actual)
-        for expected, actual in zip(expected_last_cells, last_cells, strict=True)
+    pdf_last_ok = (
+        last_cells is not None
+        and len(last_cells) == 4
+        and all(
+            compact(expected) in compact(actual)
+            for expected, actual in zip(expected_last_cells, last_cells, strict=True)
+        )
     )
-    checks.append(_check(
-        "pdf_last_candidate", pdf_last_ok,
-        "last row located by coordinates; all four cells required",
-    ))
+    checks.append(
+        _check(
+            "pdf_last_candidate",
+            pdf_last_ok,
+            "last row located by coordinates; all four cells required",
+        )
+    )
     checks.append(_check("pdf_notes", pdf_notes_ok))
     one_page = page_count == 1
     checks.append(_check("one_page", one_page, f"actual={page_count}"))

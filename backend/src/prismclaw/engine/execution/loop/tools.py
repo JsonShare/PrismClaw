@@ -133,9 +133,7 @@ def _resolved_write_target(
     if not isinstance(raw, str) or not raw.strip():
         return None
     # config 只供 WorkspaceResolver.resolve() 使用，resolve_within 不读它。
-    resolver = WorkspaceResolver(
-        WorkspaceConfig(workspaces={"default": str(workspace_path)})
-    )
+    resolver = WorkspaceResolver(WorkspaceConfig(workspaces={"default": str(workspace_path)}))
     try:
         session_root = session_dir_in(workspace_path, session_id)
         target = resolver.resolve_within(
@@ -182,9 +180,7 @@ def _outbox_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) 
 
     submit_tool = submit_tool_for(contracts)
     submit_hint = (
-        f"结论请调用 {submit_tool} 提交"
-        if submit_tool
-        else "本轮交付物由系统生成，不要自行写入"
+        f"结论请调用 {submit_tool} 提交" if submit_tool else "本轮交付物由系统生成，不要自行写入"
     )
     return (
         f"交付型运行中 outbox/ 由提交工具独占写入：{submit_hint}；"
@@ -385,10 +381,12 @@ def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> N
         for path in getattr(control, "declared_files", ()) or ():
             # present_files 只追加存在/非空；格式可解析由任务 declared targets
             # 或显式契约要求，避免 SVG/TIFF/ZIP 等辅助产物被额外格式门禁阻塞。
-            extra.extend((
-                Criterion("file_exists", path),
-                Criterion("file_nonempty", path),
-            ))
+            extra.extend(
+                (
+                    Criterion("file_exists", path),
+                    Criterion("file_nonempty", path),
+                )
+            )
             sources.append(f"present_files:{path}")
     extra = list(reviewer.unique_criteria(extra))
     if not extra:
@@ -492,9 +490,7 @@ async def execute_tools(
         for path in dict.fromkeys(_declared):
             try:
                 _resolved_paths[path] = str(
-                    _resolver.resolve_within(
-                        tool_workspace_path, path, session_root=_session_root
-                    )
+                    _resolver.resolve_within(tool_workspace_path, path, session_root=_session_root)
                 )
             except (WorkspaceBoundaryError, OSError, RuntimeError, ValueError):
                 # 工具执行本身会把解析失败转成单次调用错误；证据层不得在
@@ -608,9 +604,7 @@ async def execute_tools(
 
         # ── 11. Store results for after_tool_call ──
         state.frame.last_tool_results = list(execution_artifacts.results)
-        state.frame.original_result_fingerprints = dict(
-            execution_artifacts.original_fingerprints
-        )
+        state.frame.original_result_fingerprints = dict(execution_artifacts.original_fingerprints)
 
         # ── 12. Snapshot recording ──
         _record_latest_tool_effect(

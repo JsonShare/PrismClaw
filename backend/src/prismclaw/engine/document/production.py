@@ -52,9 +52,7 @@ def split_prismdoc_keys(
     return created, rewritten
 
 
-def read_export_request(
-    *, session_root: Path, outbox_rel: str
-) -> Literal["docx", "pdf"] | None:
+def read_export_request(*, session_root: Path, outbox_rel: str) -> Literal["docx", "pdf"] | None:
     """读 AI 产出侧的格式声明（§9 / P4-05）；缺失 / 非法一律返回 None。
 
     fail-open 到手动导出：AI 漏写声明时不影响 PrismDoc 本身，用户仍可在右栏
@@ -115,7 +113,5 @@ def materialize_prismdoc(
         content=content,
         source_path=rel.as_posix(),
     )
-    batch = open_batch(
-        store, message_id=message_id, base_revision=0, event_seqs=[1]
-    )
+    batch = open_batch(store, message_id=message_id, base_revision=0, event_seqs=[1])
     return store, meta, envelope, batch

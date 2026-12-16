@@ -13,8 +13,16 @@ from typing import Any, Literal
 
 type JSONNode = dict[str, Any]
 type ParagraphStyle = Literal[
-    "body", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
-    "code", "quote", "discussion_compact",
+    "body",
+    "heading1",
+    "heading2",
+    "heading3",
+    "heading4",
+    "heading5",
+    "heading6",
+    "code",
+    "quote",
+    "discussion_compact",
 ]
 
 
@@ -107,11 +115,20 @@ class ExportDocument:
     footer: str | None = None
 
 
-_TEXT_MARKS = frozenset({
-    "bold", "italic", "strike", "underline", "highlight", "code", "link",
-    # 审阅态不属于交付正文格式；insertion/deletion 的文字保留，标记丢弃。
-    "insertion", "deletion",
-})
+_TEXT_MARKS = frozenset(
+    {
+        "bold",
+        "italic",
+        "strike",
+        "underline",
+        "highlight",
+        "code",
+        "link",
+        # 审阅态不属于交付正文格式；insertion/deletion 的文字保留，标记丢弃。
+        "insertion",
+        "deletion",
+    }
+)
 _ALIGNMENTS = frozenset({"left", "center", "right", "justify"})
 _MAX_LIST_START = 2**31 - 1
 _HIGHLIGHT_COLORS = {
@@ -181,12 +198,7 @@ def _normalize_export_text(value: str) -> str:
     U+FE0F（VARIATION SELECTOR-16）请求 emoji 呈现；部分 Word 字体只认基础字符，
     把 VS16 当作独立字符显示为 tofu，紧贴在 ⚠ / ✍ 等符号后形成叠字。
     """
-    return (
-        value.replace("\r\n", "\n")
-        .replace("\r", "\n")
-        .replace("\v", "\n")
-        .replace("\ufe0f", "")
-    )
+    return value.replace("\r\n", "\n").replace("\r", "\n").replace("\v", "\n").replace("\ufe0f", "")
 
 
 def _image_parts(node: JSONNode) -> tuple[InlinePart, ...]:
@@ -290,7 +302,9 @@ def _children(node: JSONNode, expected: str) -> list[JSONNode]:
 
 
 def _paragraph(
-    node: JSONNode, degraded: set[str], style: ParagraphStyle = "body",
+    node: JSONNode,
+    degraded: set[str],
+    style: ParagraphStyle = "body",
 ) -> Paragraph:
     if style == "body" and node.get("type") == "heading":
         level = _integer_attr(node, "level", default=1)
@@ -305,7 +319,9 @@ def _paragraph(
 
 
 def _paragraphs(
-    nodes: list[JSONNode], degraded: set[str], style: ParagraphStyle = "body",
+    nodes: list[JSONNode],
+    degraded: set[str],
+    style: ParagraphStyle = "body",
 ) -> tuple[Paragraph, ...]:
     out: list[Paragraph] = []
     for node in nodes:
@@ -316,7 +332,9 @@ def _paragraphs(
 
 
 def _quote_blocks(
-    node: JSONNode, degraded: set[str], depth: int = 0,
+    node: JSONNode,
+    degraded: set[str],
+    depth: int = 0,
 ) -> tuple[Block, ...]:
     blocks: list[Block] = []
     for child in _children(node, "blockquote"):
@@ -390,6 +408,7 @@ def _positive_span(attrs: dict[str, Any], name: str) -> int:
         raise UnsupportedContentError(f"table {name} must be an integer in 1..63: {value!r}")
     return value
 
+
 def _colwidths(attrs: dict[str, Any], colspan: int) -> tuple[int, ...] | None:
     value = attrs.get("colwidth")
     # ProseMirror serializes the default null explicitly after a Tiptap roundtrip.
@@ -411,8 +430,10 @@ def _colwidths(attrs: dict[str, Any], colspan: int) -> tuple[int, ...] | None:
         )
     return tuple(int(round(width)) for width in value)
 
+
 def _expand_table_grid(
-    rows: list[Row], cell_widths: list[tuple[tuple[int, ...] | None, ...]],
+    rows: list[Row],
+    cell_widths: list[tuple[tuple[int, ...] | None, ...]],
 ) -> tuple[tuple[Row, ...], tuple[int, ...]]:
     """Validate spans and emit physical rows, including vMerge continuations.
 
@@ -541,15 +562,17 @@ def normalize_link(href: str) -> str:
     index = 0
     while index < len(href):
         char = href[index]
-        if char != "%" or index + 2 >= len(href) or not all(
-            digit in _HEX for digit in href[index + 1:index + 3]
+        if (
+            char != "%"
+            or index + 2 >= len(href)
+            or not all(digit in _HEX for digit in href[index + 1 : index + 3])
         ):
             out.append(char)
             index += 1
             continue
-        byte = int(href[index + 1:index + 3], 16)
+        byte = int(href[index + 1 : index + 3], 16)
         if byte < 128 and chr(byte) in _URI_RESERVED:
-            out.append(href[index:index + 3].upper())
+            out.append(href[index : index + 3].upper())
             index += 3
             continue
         # 收集连续的非保留 percent-encoded UTF-8 字节（含普通未转义字符
@@ -560,10 +583,12 @@ def normalize_link(href: str) -> str:
             continue
         encoded = bytearray()
         escaped_start = index
-        while index + 2 < len(href) and href[index] == "%" and all(
-            digit in _HEX for digit in href[index + 1:index + 3]
+        while (
+            index + 2 < len(href)
+            and href[index] == "%"
+            and all(digit in _HEX for digit in href[index + 1 : index + 3])
         ):
-            value = int(href[index + 1:index + 3], 16)
+            value = int(href[index + 1 : index + 3], 16)
             if value < 128 and chr(value) in _URI_RESERVED:
                 break
             encoded.append(value)

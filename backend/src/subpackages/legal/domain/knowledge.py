@@ -59,8 +59,16 @@ SCOPES: tuple[CorpusScope, ...] = (
         # 未在此列的 `data/`（元数据）、`tools/`、`visualisations/`、
         # `vulnerabilities/` 是运维目录，不是法律内容，不纳入检索。
         top_dirs=(
-            "宪法", "法律", "行政法规", "监察法规", "部门规章",
-            "司法解释", "地方", "党内法规", "规范性文件", "法律解释",
+            "宪法",
+            "法律",
+            "行政法规",
+            "监察法规",
+            "部门规章",
+            "司法解释",
+            "地方",
+            "党内法规",
+            "规范性文件",
+            "法律解释",
         ),
     ),
     CorpusScope(
@@ -282,11 +290,7 @@ def parse_search_result(payload: dict[str, Any]) -> SearchResult:
     raw_total = page.get("total")
     total_at_least = page.get("total_at_least")
 
-    hits = [
-        SearchHit.from_mcp(r)
-        for r in (payload.get("results") or [])
-        if isinstance(r, dict)
-    ]
+    hits = [SearchHit.from_mcp(r) for r in (payload.get("results") or []) if isinstance(r, dict)]
     hits = dedupe_hits(hits)
 
     # MCP 在 cut/unread 情况下给 total=None + total_at_least，此时 total 只是下限

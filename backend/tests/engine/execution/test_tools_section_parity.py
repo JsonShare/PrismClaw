@@ -60,9 +60,7 @@ def _plan(
     return TurnPlanner().plan(
         deps=deps,
         turn_state=TurnState(),
-        tool_ctx=SimpleNamespace(
-            subagent_depth=0, session_scope=session_scope, headless=False
-        ),
+        tool_ctx=SimpleNamespace(subagent_depth=0, session_scope=session_scope, headless=False),
         skill_invocation=skill_invocation,
     )
 

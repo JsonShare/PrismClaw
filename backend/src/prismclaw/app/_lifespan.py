@@ -705,8 +705,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 pass
         except Exception:
             logger.exception(
-                "trajectory audit table init failed; "
-                "trajectory will operate in degraded mode."
+                "trajectory audit table init failed; trajectory will operate in degraded mode."
             )
             app.state.trajectory_persistence = None
 

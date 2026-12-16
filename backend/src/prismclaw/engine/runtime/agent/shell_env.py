@@ -60,9 +60,7 @@ def build_bash_command(
     root = Path(workspace_root)
     workspace_view = workspace_view or str(root)
     relative_session = (
-        Path("sessions") / session_dir_name(session_id)
-        if session_id
-        else Path(".work/run/tmp")
+        Path("sessions") / session_dir_name(session_id) if session_id else Path(".work/run/tmp")
     )
     cache_slug = skill.slug if skill is not None else "_default"
     cache_relative = Path(".work/cache/projects") / cache_slug
@@ -73,10 +71,12 @@ def build_bash_command(
     session_dirs = [session_expr]
     if session_id:
         session_dirs.extend(f"{session_expr}/{sub}" for sub in SESSION_SUBDIRS)
-    session_dirs.extend((
-        f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/site-packages",
-        f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/node_modules",
-    ))
+    session_dirs.extend(
+        (
+            f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/site-packages",
+            f"$PRISMCLAW_WORKSPACE/{cache_relative.as_posix()}/node_modules",
+        )
+    )
     quoted_session_dirs = " ".join(f'"{path}"' for path in session_dirs)
 
     lines = [
@@ -141,18 +141,20 @@ def build_bash_command(
         global_node.append(global_root / "skills" / "_default" / "node_modules")
     quoted_py = ":".join(quote(str(path)) for path in global_py)
     quoted_node = ":".join(quote(str(path)) for path in global_node)
-    lines.extend([
-        f'export PRISMCLAW_SKILL_CACHE="{cache_expr}"',
-        f"export PRISMCLAW_SKILL_REF={quote(skill.ref if skill is not None else '')}",
-        f"export PRISMCLAW_RUNTIME_ROOT={quote(str(global_root))}",
-        f"export PRISMCLAW_SKILL_RUNTIME={quote(str(global_skill))}",
-        f'export PIP_TARGET="{cache_expr}/site-packages"',
-        f'export PYTHONPATH="{cache_expr}/site-packages":{quoted_py}'
-        "${PYTHONPATH:+:$PYTHONPATH}",
-        f'export NODE_PATH="{cache_expr}/node_modules":{quoted_node}'
-        "${NODE_PATH:+:$NODE_PATH}",
-        "export OFFICECLI_RESIDENT_FLUSH=each",
-    ])
+    lines.extend(
+        [
+            f'export PRISMCLAW_SKILL_CACHE="{cache_expr}"',
+            f"export PRISMCLAW_SKILL_REF={quote(skill.ref if skill is not None else '')}",
+            f"export PRISMCLAW_RUNTIME_ROOT={quote(str(global_root))}",
+            f"export PRISMCLAW_SKILL_RUNTIME={quote(str(global_skill))}",
+            f'export PIP_TARGET="{cache_expr}/site-packages"',
+            f'export PYTHONPATH="{cache_expr}/site-packages":{quoted_py}'
+            "${PYTHONPATH:+:$PYTHONPATH}",
+            f'export NODE_PATH="{cache_expr}/node_modules":{quoted_node}'
+            "${NODE_PATH:+:$NODE_PATH}",
+            "export OFFICECLI_RESIDENT_FLUSH=each",
+        ]
+    )
     if skill is None and requested_skill_ref:
         lines.append(
             "echo 'PRISMCLAW_SKILL_REF 未能解析为当前活动技能；"

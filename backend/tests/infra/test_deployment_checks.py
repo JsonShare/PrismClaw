@@ -123,16 +123,13 @@ def test_officecli_missing_fails_in_container(
         validate_officecli(_FakePolicy(), tmp_path)
 
 
-def test_officecli_version_too_low_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_officecli_version_too_low_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(deployment_checks, "is_container", lambda: True)
     _install_fake_officecli(
         tmp_path,
         monkeypatch,
         body=(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = \"--version\" ]; then echo 'officecli v1.0.100'; exit 0; fi\n"
+            '#!/bin/sh\nif [ "$1" = "--version" ]; then echo \'officecli v1.0.100\'; exit 0; fi\n'
         ),
     )
     with pytest.raises(DeploymentCheckError, match="版本过低"):
@@ -157,9 +154,7 @@ def test_officecli_sandbox_probe_must_create_file(
         tmp_path,
         monkeypatch,
         body=(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = \"--version\" ]; then echo 'officecli v1.0.163'; fi\n"
-            "exit 0\n"
+            '#!/bin/sh\nif [ "$1" = "--version" ]; then echo \'officecli v1.0.163\'; fi\nexit 0\n'
         ),
     )
     workspace = tmp_path / "ws"
@@ -177,8 +172,8 @@ def test_officecli_passes_when_sandbox_creates_file(
         monkeypatch,
         body=(
             "#!/bin/sh\n"
-            "if [ \"$1\" = \"--version\" ]; then echo 'officecli v1.0.163'; exit 0; fi\n"
-            "mkdir -p \"$(dirname \"$2\")\" && printf 'docx' > \"$2\"\n"
+            'if [ "$1" = "--version" ]; then echo \'officecli v1.0.163\'; exit 0; fi\n'
+            'mkdir -p "$(dirname "$2")" && printf \'docx\' > "$2"\n'
         ),
     )
     workspace = tmp_path / "ws"
@@ -186,9 +181,7 @@ def test_officecli_passes_when_sandbox_creates_file(
     validate_officecli(_FakePolicy(), workspace)
 
 
-def test_officecli_requires_sandbox_policy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_officecli_requires_sandbox_policy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """关掉沙箱时无法验证沙箱内可用性，必须拒绝启动而非放行。"""
     monkeypatch.setattr(deployment_checks, "is_container", lambda: True)
     _install_fake_officecli(

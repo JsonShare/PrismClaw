@@ -99,10 +99,7 @@ def test_missing_member_artifact_is_partial_but_unselected_members_are_absent() 
     )
     assert manifest.outcome == "partial"
     assert len(manifest.selected_members) == 1
-    assert all(
-        member["agent_name"] != "research-counsel"
-        for member in manifest.selected_members
-    )
+    assert all(member["agent_name"] != "research-counsel" for member in manifest.selected_members)
 
 
 def test_explicit_contract_complete_only_with_passing_review() -> None:
@@ -154,11 +151,13 @@ def test_needs_input_takes_priority_over_passing_contract() -> None:
     criterion = Criterion("file_nonempty", target="sessions/root/outbox/memo.md")
     review = ReviewResult((CriterionOutcome(criterion, "met", ("file-ev",)),))
     record = _subagent_record(
-        members=[{
-            "task_id": "pt:intake",
-            "submission_status": "accepted",
-            "handoff_status": "needs_user_input",
-        }],
+        members=[
+            {
+                "task_id": "pt:intake",
+                "submission_status": "accepted",
+                "handoff_status": "needs_user_input",
+            }
+        ],
         open_questions=["缺少转账凭证"],
     )
     manifest = build_delivery_manifest(
@@ -345,15 +344,17 @@ def test_budget_terminate_is_not_complete_verified_even_with_passing_review() ->
 
 def test_scoped_wait_is_disclosed_but_does_not_block_unrelated_delivery() -> None:
     record = _subagent_record(
-        members=[{
-            "task_id": "pt:intake",
-            "agent_name": "intake-counsel",
-            "execution_status": "success",
-            "submission_status": "accepted",
-            "handoff_status": "needs_user_input",
-            "affected_outputs": ["filing", "forum"],
-            "open_questions": ["请补充管辖连接事实"],
-        }],
+        members=[
+            {
+                "task_id": "pt:intake",
+                "agent_name": "intake-counsel",
+                "execution_status": "success",
+                "submission_status": "accepted",
+                "handoff_status": "needs_user_input",
+                "affected_outputs": ["filing", "forum"],
+                "open_questions": ["请补充管辖连接事实"],
+            }
+        ],
         open_questions=["请补充管辖连接事实"],
     )
     manifest = build_delivery_manifest(
@@ -421,7 +422,9 @@ def test_root_writes_and_sources_are_included_without_subagents() -> None:
     assert manifest.source_evidence_ids == ["ev-root:0"]
     assert manifest.source_attempt_counts == {"denied": 1, "no_hit": 1, "success": 1}
     assert compact_delivery_for_parent(manifest)["source_attempts"] == {
-        "denied": 1, "no_hit": 1, "success": 1
+        "denied": 1,
+        "no_hit": 1,
+        "success": 1,
     }
     assert any("未搜索语料" in gap for gap in manifest.gaps)
     assert any("denied" in gap and "相关内容未取得" in gap for gap in manifest.gaps)
@@ -436,9 +439,7 @@ def test_other_run_records_are_not_counted() -> None:
         tool_name="sub_agent",
         status="ok",
         origin="subagent",
-        delivery_facts={
-            "members": [{"task_id": "pt:old", "submission_status": "accepted"}]
-        },
+        delivery_facts={"members": [{"task_id": "pt:old", "submission_status": "accepted"}]},
     )
     manifest = build_delivery_manifest(
         task_id="pt:root",

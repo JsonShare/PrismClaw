@@ -228,9 +228,7 @@ class SubAgentExecutor:
         store = parent_ctx.task_runtime.parallel_task_store
 
         current_task_ctx = parent_ctx.task_runtime_ctx
-        handoff_enabled = bool(
-            getattr(manifest, "handoff_submission_enabled", False)
-        )
+        handoff_enabled = bool(getattr(manifest, "handoff_submission_enabled", False))
         resolved_task_id = task_id or current_task_ctx.parallel_task_id
         if resolved_task_id is None and (handoff_enabled or store is not None):
             # handoff.task_id 是必填身份字段；没有并行任务存储的试点执行也

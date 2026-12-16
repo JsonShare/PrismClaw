@@ -76,9 +76,7 @@ def register_builtin_tools(
         registry.register(ToolSearchTool(capability_catalog=capability_catalog))
         registry.register(SkillSearchTool(capability_catalog=capability_catalog))
         if skill_runtime is not None:
-            registry.register(
-                ActivateSkillTool(skill_runtime=skill_runtime)
-            )
+            registry.register(ActivateSkillTool(skill_runtime=skill_runtime))
 
 
 def register_tier2_builtin_tools(

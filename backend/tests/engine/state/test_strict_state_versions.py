@@ -23,34 +23,16 @@ def test_missing_versions_use_current_model_defaults() -> None:
     "payload",
     [
         {"schema_version": "turn_state.v2"},
-        {
-            "canonical_decision_state": {
-                "schema_version": "canonical_decision.v1"
-            }
-        },
-        {
-            "capability_decision_bundle": {
-                "schema_version": "capability_decision_bundle.v1"
-            }
-        },
+        {"canonical_decision_state": {"schema_version": "canonical_decision.v1"}},
+        {"capability_decision_bundle": {"schema_version": "capability_decision_bundle.v1"}},
         {
             "replacement_state": {
                 "schema_version": "replacement_state.v0",
                 "seen_ids": ["call-1"],
             }
         },
-        {
-            "discovered_tool_ledger": {
-                "schema_version": "tool_discovery_ledger.v0"
-            }
-        },
-        {
-            "discovered_tool_ledger": {
-                "records": [
-                    {"schema_version": "tool_discovery_record.v0"}
-                ]
-            }
-        },
+        {"discovered_tool_ledger": {"schema_version": "tool_discovery_ledger.v0"}},
+        {"discovered_tool_ledger": {"records": [{"schema_version": "tool_discovery_record.v0"}]}},
     ],
 )
 def test_explicit_old_versions_are_rejected_without_migration(payload: dict) -> None:

@@ -35,10 +35,18 @@ TEXT_SECOND = "The governing law is the law of Singapore."
 
 def finding(**changes):
     value = {
-        "id": "F1", "severity": "high", "clause": "1",
-        "anchor": {"quote": TEXT}, "issue": "付款期限过长", "basis": "合同约定",
-        "action": "replace", "original_text": "30 days", "recommended_text": "14 days",
-        "comment": "建议缩短", "verified": True, "verification_note": "",
+        "id": "F1",
+        "severity": "high",
+        "clause": "1",
+        "anchor": {"quote": TEXT},
+        "issue": "付款期限过长",
+        "basis": "合同约定",
+        "action": "replace",
+        "original_text": "30 days",
+        "recommended_text": "14 days",
+        "comment": "建议缩短",
+        "verified": True,
+        "verification_note": "",
     }
     value.update(changes)
     return value
@@ -46,8 +54,13 @@ def finding(**changes):
 
 def payload(findings=None):
     """顶层 5 键必须存在；生成器只消费 findings[]，其余为留档元信息。"""
-    return {"schema_version": "2", "source": {"name": "contract"}, "review": {"title": "审查"},
-            "findings": [finding()] if findings is None else findings, "summary": {}}
+    return {
+        "schema_version": "2",
+        "source": {"name": "contract"},
+        "review": {"title": "审查"},
+        "findings": [finding()] if findings is None else findings,
+        "summary": {},
+    }
 
 
 def docx_bytes(paragraphs):
@@ -64,11 +77,16 @@ def pdf_bytes(*pages):
     writer = PdfWriter()
     for page_text in pages or (TEXT,):
         page = writer.add_blank_page(width=612, height=792)
-        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
-                                 NameObject("/Subtype"): NameObject("/Type1"),
-                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
-        page[NameObject("/Resources")] = DictionaryObject({
-            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
         stream = DecodedStreamObject()
         ops = ["BT", "/F1 12 Tf", "72 770 Td", "18 TL"]
         for line in page_text.split("\n"):
@@ -143,8 +161,9 @@ def with_lang(data, lang="zh-CN"):
 
 
 def annots_on_page(data, page=0):
-    return [entry.get_object()
-            for entry in PdfReader(io.BytesIO(data)).pages[page].get("/Annots", [])]
+    return [
+        entry.get_object() for entry in PdfReader(io.BytesIO(data)).pages[page].get("/Annots", [])
+    ]
 
 
 def annot_count(data):
@@ -187,9 +206,15 @@ def cropbox_of(data, page=0):
 
 
 def located_item(**changes):
-    value = {"id": "F1", "status": "located", "para_id": "0", "page": 0,
-             "paragraph_text": TEXT, "quad_points": [72, 782, 300, 782, 72, 770, 300, 770],
-             "finding": finding()}
+    value = {
+        "id": "F1",
+        "status": "located",
+        "para_id": "0",
+        "page": 0,
+        "paragraph_text": TEXT,
+        "quad_points": [72, 782, 300, 782, 72, 770, 300, 770],
+        "finding": finding(),
+    }
     value.update(changes)
     if "edit_span" not in value and value["status"] == "located":
         text = value["paragraph_text"]
@@ -286,20 +311,22 @@ def test_submit_tool_schema_exposes_action_contract_and_enums():
     items = SubmitReviewFindingsTool.parameters["properties"]["findings"]["items"]
     assert items["properties"]["severity"]["enum"] == ["high", "medium", "low"]
     assert items["properties"]["action"]["enum"] == [
-        "replace", "delete", "insert", "comment",
+        "replace",
+        "delete",
+        "insert",
+        "comment",
     ]
     assert "original_text" not in items["required"]
-    assert "original_text 和 recommended_text 都必须为空" in (
-        SubmitReviewFindingsTool.parameters["properties"]["findings"]["description"]
+    assert (
+        "original_text 和 recommended_text 都必须为空"
+        in (SubmitReviewFindingsTool.parameters["properties"]["findings"]["description"])
     )
 
 
 def test_invalid_original_text_is_item_skip_not_batch_error():
     valid = finding(id="F1")
     invalid = finding(id="F42", original_text="not in quote")
-    items = resolve(
-        docx_bytes([TEXT]), [valid, invalid], "docx"
-    )
+    items = resolve(docx_bytes([TEXT]), [valid, invalid], "docx")
     assert [item["status"] for item in items] == ["located", "invalid_original_text"]
 
 
@@ -314,20 +341,23 @@ def test_one_bad_anchor_does_not_block_other_findings(tmp_path):
     assert (req.outbox / "contract_审阅修订版.docx").is_file()
 
 
-@pytest.mark.parametrize("mutate,message", [
-    (lambda f: f.pop("id"), "缺少字段"),
-    (lambda f: (f.pop("verification_note"), f.update(verified=False)), "verification_note"),
-    (lambda f: f.update(severity="critical"), "severity"),
-    (lambda f: f.update(action="format"), "action"),
-    (lambda f: f.update(action="insert", original_text=""), "original_text"),
-    (lambda f: f.update(verified=False), "verification_note"),
-    (lambda f: f.update(anchor="not json"), "anchor"),
-    (lambda f: f.update(recommended_text=""), "recommended_text"),
-    (lambda f: f.update(action="insert", recommended_text=""), "recommended_text"),
-    (lambda f: f.update(action="delete", recommended_text="14 days"), "必须留空"),
-    (lambda f: f.update(action="comment", comment=""), "comment"),
-    (lambda f: f.update(action="comment", original_text="30 days"), "必须留空"),
-])
+@pytest.mark.parametrize(
+    "mutate,message",
+    [
+        (lambda f: f.pop("id"), "缺少字段"),
+        (lambda f: (f.pop("verification_note"), f.update(verified=False)), "verification_note"),
+        (lambda f: f.update(severity="critical"), "severity"),
+        (lambda f: f.update(action="format"), "action"),
+        (lambda f: f.update(action="insert", original_text=""), "original_text"),
+        (lambda f: f.update(verified=False), "verification_note"),
+        (lambda f: f.update(anchor="not json"), "anchor"),
+        (lambda f: f.update(recommended_text=""), "recommended_text"),
+        (lambda f: f.update(action="insert", recommended_text=""), "recommended_text"),
+        (lambda f: f.update(action="delete", recommended_text="14 days"), "必须留空"),
+        (lambda f: f.update(action="comment", comment=""), "comment"),
+        (lambda f: f.update(action="comment", original_text="30 days"), "必须留空"),
+    ],
+)
 def test_validate_findings_invalid(mutate, message):
     item = finding()
     mutate(item)
@@ -335,12 +365,15 @@ def test_validate_findings_invalid(mutate, message):
         delivery.validate_findings(payload([item]))
 
 
-@pytest.mark.parametrize("changes", [
-    {"action": "comment", "original_text": "", "recommended_text": ""},
-    {"action": "delete", "recommended_text": ""},
-    {"action": "replace", "recommended_text": "14 days"},
-    {"action": "insert", "recommended_text": "但书："},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"action": "comment", "original_text": "", "recommended_text": ""},
+        {"action": "delete", "recommended_text": ""},
+        {"action": "replace", "recommended_text": "14 days"},
+        {"action": "insert", "recommended_text": "但书："},
+    ],
+)
 def test_action_field_contract_valid(changes):
     item = finding(**changes)
     loaded = delivery.validate_findings(payload([item]))
@@ -372,9 +405,7 @@ def test_resolve_text_quote_states():
 
 
 def doc(paragraphs, unsupported_texts=()):
-    return delivery.DocumentText(
-        paragraphs=paragraphs, unsupported_texts=tuple(unsupported_texts)
-    )
+    return delivery.DocumentText(paragraphs=paragraphs, unsupported_texts=tuple(unsupported_texts))
 
 
 def test_docx_anchor_three_states_by_quote():
@@ -392,10 +423,12 @@ def test_docx_anchor_three_states_by_quote():
 
 
 def test_docx_counts_all_hits_not_one_per_paragraph():
-    paragraphs = doc([
-        {"id": "0", "text": "same quote once"},
-        {"id": "1", "text": "same quote twice and same quote again"},
-    ])
+    paragraphs = doc(
+        [
+            {"id": "0", "text": "same quote once"},
+            {"id": "1", "text": "same quote twice and same quote again"},
+        ]
+    )
     f = finding(anchor={"quote": "same quote"}, original_text="same quote")
     with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
         item = resolve(b"x", [f], "docx")[0]
@@ -412,11 +445,13 @@ def test_docx_counts_overlapping_hits():
 
 
 def test_docx_in_paragraph_hit_wins_over_accidental_cross_paragraph_join():
-    paragraphs = doc([
-        {"id": "0", "text": "xxab"},
-        {"id": "1", "text": "cd"},
-        {"id": "2", "text": "abcd"},
-    ])
+    paragraphs = doc(
+        [
+            {"id": "0", "text": "xxab"},
+            {"id": "1", "text": "cd"},
+            {"id": "2", "text": "abcd"},
+        ]
+    )
     f = finding(anchor={"quote": "abcd"}, original_text="abcd")
     with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
         item = resolve(b"x", [f], "docx")[0]
@@ -464,24 +499,26 @@ def resolved_docx_items(text, findings):
 
 def test_docx_original_text_must_be_unique_inside_unique_quote():
     text = "Payment: aa; original outside aa."
-    f = finding(anchor={"quote": "Payment: aa;"}, original_text="aa",
-                recommended_text="bb")
+    f = finding(anchor={"quote": "Payment: aa;"}, original_text="aa", recommended_text="bb")
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "located"
     assert item["edit_span"] == (9, 11)
 
-    repeated = finding(anchor={"quote": "Payment: aa and aa."}, original_text="aa",
-                       recommended_text="bb")
+    repeated = finding(
+        anchor={"quote": "Payment: aa and aa."}, original_text="aa", recommended_text="bb"
+    )
     item = resolved_docx_items("Payment: aa and aa.", [repeated])[0]
     assert item["status"] == "ambiguous"
     assert "edit_span" not in item
 
 
 def test_partial_grapheme_hit_counts_across_paragraphs():
-    paragraphs = doc([
-        {"id": "0", "text": "f"},
-        {"id": "1", "text": "ﬁ"},
-    ])
+    paragraphs = doc(
+        [
+            {"id": "0", "text": "f"},
+            {"id": "1", "text": "ﬁ"},
+        ]
+    )
     f = finding(anchor={"quote": "f"}, original_text="f", recommended_text="X")
     with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
         item = resolve(b"x", [f], "docx")[0]
@@ -491,8 +528,12 @@ def test_partial_grapheme_hit_counts_across_paragraphs():
 
 def test_original_text_trailing_space_is_part_of_delete_span():
     text = "Pay 30 days  after invoice."
-    f = finding(action="delete", anchor={"quote": "30 days  after invoice"},
-                original_text="30 days ", recommended_text="")
+    f = finding(
+        action="delete",
+        anchor={"quote": "30 days  after invoice"},
+        original_text="30 days ",
+        recommended_text="",
+    )
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "located"
     assert item["edit_span"] == (4, 12)
@@ -503,8 +544,11 @@ def test_original_text_trailing_space_is_part_of_delete_span():
 def test_merge_rejects_ambiguous_bridge_search_outside_quote():
     """quote 外的同词不能被桥误当成替换目标；无法带偏移时必须跳过。"""
     text = "30 days elsewhere. Payment within 30 days."
-    f = finding(anchor={"quote": "Payment within 30 days."},
-                original_text="30 days", recommended_text="14 days")
+    f = finding(
+        anchor={"quote": "Payment within 30 days."},
+        original_text="30 days",
+        recommended_text="14 days",
+    )
     items = resolved_docx_items(text, [f])
     operations = delivery.build_docx_operations(items)
     assert operations == []
@@ -513,8 +557,9 @@ def test_merge_rejects_ambiguous_bridge_search_outside_quote():
 
 def test_docx_normalization_maps_fullwidth_and_whitespace_to_raw_span():
     text = "付款：３０　日内支付。"
-    f = finding(anchor={"quote": "付款:30日内支付。"}, original_text="30日",
-                recommended_text="１４日")
+    f = finding(
+        anchor={"quote": "付款:30日内支付。"}, original_text="30日", recommended_text="１４日"
+    )
     items = resolved_docx_items(text, [f])
     assert items[0]["status"] == "located"
     assert items[0]["quote_span"] == (0, len(text))
@@ -524,43 +569,45 @@ def test_docx_normalization_maps_fullwidth_and_whitespace_to_raw_span():
     assert operations[0]["replaceWith"] == "１４日"
 
 
-@pytest.mark.parametrize("text,quote,original", [
-    ("编号 ﬁ 合同", "编号 fi 合同", "f"),
-    ("编号 ㈱ 合同", "编号 (株) 合同", "("),
-])
+@pytest.mark.parametrize(
+    "text,quote,original",
+    [
+        ("编号 ﬁ 合同", "编号 fi 合同", "f"),
+        ("编号 ㈱ 合同", "编号 (株) 合同", "("),
+    ],
+)
 def test_docx_expanded_grapheme_cannot_be_partially_edited(text, quote, original):
-    f = finding(anchor={"quote": quote}, original_text=original,
-                recommended_text="X")
+    f = finding(anchor={"quote": quote}, original_text=original, recommended_text="X")
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "invalid_original_text"
     assert "edit_span" not in item
 
 
-@pytest.mark.parametrize("text,quote,original,expected_span", [
-    ("编号 ﬁ 合同", "编号 fi 合同", "fi", (3, 4)),
-    ("编号 ㈱ 合同", "编号 (株) 合同", "(株)", (3, 4)),
-])
-def test_docx_whole_expanded_grapheme_maps_to_raw_character(
-    text, quote, original, expected_span
-):
-    f = finding(anchor={"quote": quote}, original_text=original,
-                recommended_text="X")
+@pytest.mark.parametrize(
+    "text,quote,original,expected_span",
+    [
+        ("编号 ﬁ 合同", "编号 fi 合同", "fi", (3, 4)),
+        ("编号 ㈱ 合同", "编号 (株) 合同", "(株)", (3, 4)),
+    ],
+)
+def test_docx_whole_expanded_grapheme_maps_to_raw_character(text, quote, original, expected_span):
+    f = finding(anchor={"quote": quote}, original_text=original, recommended_text="X")
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "located"
     assert item["edit_span"] == expected_span
 
 
 def test_docx_quote_cannot_split_expanded_grapheme():
-    f = finding(anchor={"quote": "编号 f"}, original_text="编号 f",
-                recommended_text="编号 X")
+    f = finding(anchor={"quote": "编号 f"}, original_text="编号 f", recommended_text="编号 X")
     item = resolved_docx_items("编号 ﬁ", [f])[0]
     assert item["status"] == "unsupported" and item["hit_count"] == 1
 
 
 def test_docx_composed_graphemes_match_without_splitting():
     text = "Cafe\u0301 30 days"
-    f = finding(anchor={"quote": "Café 30 days"}, original_text="30 days",
-                recommended_text="14 days")
+    f = finding(
+        anchor={"quote": "Café 30 days"}, original_text="30 days", recommended_text="14 days"
+    )
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "located"
     assert item["quote_span"] == (0, len(text))
@@ -569,27 +616,45 @@ def test_docx_composed_graphemes_match_without_splitting():
 
 def test_insert_is_before_original_text():
     text = "Payment within 30 days."
-    f = finding(action="insert", anchor={"quote": "30 days"},
-                original_text="30 days", recommended_text="approximately ")
+    f = finding(
+        action="insert",
+        anchor={"quote": "30 days"},
+        original_text="30 days",
+        recommended_text="approximately ",
+    )
     items = resolved_docx_items(text, [f])
     operations = delivery.build_docx_operations(items)
-    assert operations == [{
-        "op": "insert_before", "ref": "0", "search": "30 days",
-        "insertText": "approximately ", "findingId": "F1",
-    }]
+    assert operations == [
+        {
+            "op": "insert_before",
+            "ref": "0",
+            "search": "30 days",
+            "insertText": "approximately ",
+            "findingId": "F1",
+        }
+    ]
 
 
 def test_real_resolve_multiple_edits_emit_one_small_operation_each():
     text = "Buyer pays 30 days after invoice; governing law is Singapore."
-    first = finding(id="F1", anchor={"quote": "Buyer pays 30 days after invoice"},
-                    original_text="30 days", recommended_text="14 days")
-    second = finding(id="F2", anchor={"quote": "governing law is Singapore"},
-                     original_text="Singapore", recommended_text="PRC")
+    first = finding(
+        id="F1",
+        anchor={"quote": "Buyer pays 30 days after invoice"},
+        original_text="30 days",
+        recommended_text="14 days",
+    )
+    second = finding(
+        id="F2",
+        anchor={"quote": "governing law is Singapore"},
+        original_text="Singapore",
+        recommended_text="PRC",
+    )
     items = resolved_docx_items(text, [first, second])
     assert [item["status"] for item in items] == ["located", "located"]
     operations = delivery.build_docx_operations(items)
     assert [(op["search"], op["replaceWith"]) for op in operations] == [
-        ("Singapore", "PRC"), ("30 days", "14 days"),
+        ("Singapore", "PRC"),
+        ("30 days", "14 days"),
     ]
 
 
@@ -640,16 +705,17 @@ def _rejected_text(xml):
     for inserted in list(root.iter(f"{w}ins")):
         parent = next(parent for parent in root.iter() if inserted in list(parent))
         parent.remove(inserted)
-    return ["".join(node.text or "" for node in p.iter(f"{w}t"))
-            for p in root.iter(f"{w}p")]
+    return ["".join(node.text or "" for node in p.iter(f"{w}t")) for p in root.iter(f"{w}p")]
 
 
 def test_real_docx_multiple_revisions_keep_context_and_formatting():
     text = "Buyer pays 30 days after invoice; governing law is Singapore."
-    first = finding(id="F1", anchor={"quote": "30 days"},
-                    original_text="30 days", recommended_text="14 days")
-    second = finding(id="F2", anchor={"quote": "Singapore"},
-                     original_text="Singapore", recommended_text="PRC")
+    first = finding(
+        id="F1", anchor={"quote": "30 days"}, original_text="30 days", recommended_text="14 days"
+    )
+    second = finding(
+        id="F2", anchor={"quote": "Singapore"}, original_text="Singapore", recommended_text="PRC"
+    )
     source = docx_bytes([text])
     items = resolved_docx_items(text, [first, second])
     artifact = delivery.build_docx_deliverable(
@@ -665,8 +731,12 @@ def test_real_docx_multiple_revisions_keep_context_and_formatting():
 
 def test_real_docx_insert_before_has_no_deletion():
     text = "Payment within 30 days."
-    f = finding(action="insert", anchor={"quote": "30 days"},
-                original_text="30 days", recommended_text="approximately ")
+    f = finding(
+        action="insert",
+        anchor={"quote": "30 days"},
+        original_text="30 days",
+        recommended_text="approximately ",
+    )
     source = docx_bytes([text])
     items = resolved_docx_items(text, [f])
     artifact = delivery.build_docx_deliverable(
@@ -686,7 +756,12 @@ def test_real_docx_insert_before_has_no_deletion():
     [
         ("replace", "14 days", TEXT.replace("30 days", "14 days"), ["30 days"]),
         ("delete", "", "Buyer shall pay within  after invoice.", ["30 days"]),
-        ("insert", "approximately ", "Buyer shall pay within approximately 30 days after invoice.", []),
+        (
+            "insert",
+            "approximately ",
+            "Buyer shall pay within approximately 30 days after invoice.",
+            [],
+        ),
     ],
 )
 def test_minimal_compiled_findings_drive_real_docx_revisions(
@@ -732,8 +807,7 @@ def test_comment_only_minimal_finding_stays_out_of_edit_operations():
 
 def test_real_docx_accept_and_reject_preserve_unmodified_text():
     text = "Buyer pays 30 days after invoice; governing law is Singapore."
-    f = finding(anchor={"quote": "30 days"}, original_text="30 days",
-                recommended_text="14 days")
+    f = finding(anchor={"quote": "30 days"}, original_text="30 days", recommended_text="14 days")
     source = docx_bytes([text])
     items = resolved_docx_items(text, [f])
     artifact = delivery.build_docx_deliverable(
@@ -777,10 +851,12 @@ def test_real_table_numeric_alias_and_insert_summary():
     document.save(buffer)
     data = buffer.getvalue()
 
-    first = finding(id="F1", anchor={"quote": "alpha"}, original_text="alpha",
-                    recommended_text="alpha revised")
-    second = finding(id="F2", anchor={"quote": "Beta"}, original_text="Beta",
-                     recommended_text="Beta revised")
+    first = finding(
+        id="F1", anchor={"quote": "alpha"}, original_text="alpha", recommended_text="alpha revised"
+    )
+    second = finding(
+        id="F2", anchor={"quote": "Beta"}, original_text="Beta", recommended_text="Beta revised"
+    )
     items = delivery._resolve_docx_items(data, [first, second])
     assert [item["para_id"] for item in items] == ["1A2B3C4D", "1"]
     result = delivery.build_docx_review_artifact(
@@ -788,8 +864,12 @@ def test_real_table_numeric_alias_and_insert_summary():
     )
     assert result.pending_changes >= 2
 
-    insert = finding(action="insert", anchor={"quote": "alpha"},
-                     original_text="alpha", recommended_text="before ")
+    insert = finding(
+        action="insert",
+        anchor={"quote": "alpha"},
+        original_text="alpha",
+        recommended_text="before ",
+    )
     insert_items = delivery._resolve_docx_items(data, [insert])
     inserted = delivery.build_docx_review_artifact(
         data, delivery.build_docx_operations(insert_items), author="Reviewer"
@@ -806,13 +886,22 @@ def test_real_heading_and_list_display_prefixes_are_not_source_text():
     data = buffer.getvalue()
 
     assert [p["text"] for p in delivery._read_paragraphs(data).paragraphs] == [
-        "Heading target", "List target",
+        "Heading target",
+        "List target",
     ]
     findings = [
-        finding(id="F1", anchor={"quote": "Heading target"},
-                original_text="Heading", recommended_text="Heading revised"),
-        finding(id="F2", anchor={"quote": "List target"},
-                original_text="List", recommended_text="List revised"),
+        finding(
+            id="F1",
+            anchor={"quote": "Heading target"},
+            original_text="Heading",
+            recommended_text="Heading revised",
+        ),
+        finding(
+            id="F2",
+            anchor={"quote": "List target"},
+            original_text="List",
+            recommended_text="List revised",
+        ),
     ]
     items = delivery._resolve_docx_items(data, findings)
     assert [item["status"] for item in items] == ["located", "located"]
@@ -824,8 +913,13 @@ def test_real_heading_and_list_display_prefixes_are_not_source_text():
 
 def test_real_clause_number_locates_paragraph(tmp_path):
     """回归：clause 填真实条款号时不得把整条 finding 判为 not_found。"""
-    f = finding(id="F-001", clause="第4.2条", anchor={"quote": CN_CLAUSE},
-                original_text="30日", recommended_text="14日")
+    f = finding(
+        id="F-001",
+        clause="第4.2条",
+        anchor={"quote": CN_CLAUSE},
+        original_text="30日",
+        recommended_text="14日",
+    )
     req = make_request(tmp_path, "采购合同.docx", docx_bytes([CN_CLAUSE, CN_OTHER]), [f])
     report = delivery.deliver(req)
     assert report["applied_inline"] == 1 and report["skipped"] == 0
@@ -881,9 +975,17 @@ def test_pdf_cross_line_quote_survives_rotation_and_line_order(rotation):
     quote = "within 30 days"
     source = pdf_bytes("Buyer shall pay within\n30 days after invoice.")
     source = with_rotation(source, rotation)
-    item = resolve(source, [finding(
-        anchor={"quote": quote}, original_text=quote, recommended_text="within 14 days",
-    )], "pdf")[0]
+    item = resolve(
+        source,
+        [
+            finding(
+                anchor={"quote": quote},
+                original_text=quote,
+                recommended_text="within 14 days",
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "located", item
     assert item["hit_count"] == 1
@@ -912,9 +1014,15 @@ def test_multiline_columns_are_matched_independently_even_when_lines_reverse(rot
     assert left["status"] == "located" and left["hit_count"] == 1, left
     assert right["status"] == "located" and right["hit_count"] == 1, right
     # Adjacent lines from the same reading sequence remain matchable.
-    left_cross_line = resolve(source, [finding(
-        anchor={"quote": "Left alpha one Left gamma two"},
-    )], "pdf")[0]
+    left_cross_line = resolve(
+        source,
+        [
+            finding(
+                anchor={"quote": "Left alpha one Left gamma two"},
+            )
+        ],
+        "pdf",
+    )[0]
     assert left_cross_line["status"] == "located", left_cross_line
     assert len(left_cross_line["quad_points"]) == 16
 
@@ -956,7 +1064,8 @@ def overlapping_long_line_columns_pdf_bytes(*, narrow: bool = False) -> bytes:
 def test_r1_column_counterexamples_cannot_write_cross_column_highlights(narrow, rotation):
     source = with_rotation(overlapping_long_line_columns_pdf_bytes(narrow=narrow), rotation)
     quote = (
-        "Left alpha one Right beta one" if narrow
+        "Left alpha one Right beta one"
+        if narrow
         else "Left alpha long line reaches beyond x330 and keeps going Right beta one"
     )
     item = resolve(source, [finding(anchor={"quote": quote})], "pdf")[0]
@@ -968,18 +1077,21 @@ def test_r1_column_counterexamples_cannot_write_cross_column_highlights(narrow, 
 def same_line_columns_pdf_bytes() -> bytes:
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-    })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-    })
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        }
+    )
     stream = DecodedStreamObject()
     stream.set_data(
-        b"BT /F1 11 Tf 72 700 Td (Left alpha one) Tj "
-        b"1 0 0 1 330 700 Tm (Right beta one) Tj ET"
+        b"BT /F1 11 Tf 72 700 Td (Left alpha one) Tj 1 0 0 1 330 700 Tm (Right beta one) Tj ET"
     )
     page[NameObject("/Contents")] = writer._add_object(stream)
     output = io.BytesIO()
@@ -993,18 +1105,27 @@ def test_same_text_line_columns_cannot_join_in_one_quote():
     right = resolve(source, [finding(anchor={"quote": "Right beta one"})], "pdf")[0]
     assert left["status"] == "located"
     assert right["status"] == "located"
-    crossing = resolve(source, [finding(
-        anchor={"quote": "Left alpha one Right beta one"},
-    )], "pdf")[0]
+    crossing = resolve(
+        source,
+        [
+            finding(
+                anchor={"quote": "Left alpha one Right beta one"},
+            )
+        ],
+        "pdf",
+    )[0]
     assert crossing["status"] == "geometry_unavailable", crossing
     assert crossing["quad_points"] == []
 
 
 @pytest.mark.parametrize(
-    ("first_x", "second_x"), [(100, 72), (72, 96)], ids=["first-indent", "hanging"],
+    ("first_x", "second_x"),
+    [(100, 72), (72, 96)],
+    ids=["first-indent", "hanging"],
 )
 def test_indented_cross_line_quote_fails_closed_instead_of_guessing_column_path(
-    first_x, second_x,
+    first_x,
+    second_x,
 ):
     from reportlab.pdfgen import canvas
 
@@ -1015,9 +1136,15 @@ def test_indented_cross_line_quote_fails_closed_instead_of_guessing_column_path(
     pdf.drawString(second_x, 700, "30 days after invoice.")
     pdf.save()
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "within 30 days"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "within 30 days"},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "geometry_unavailable", item
     assert item["search_status"] == "candidate_found"
@@ -1037,9 +1164,15 @@ def test_first_line_indent_in_single_column_body_is_allowed():
     pdf.drawString(72, 660, "Final body line closes the paragraph and remains aligned.")
     pdf.save()
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "within 30 days"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "within 30 days"},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "located", item
     assert item["quad_points"]
@@ -1059,9 +1192,15 @@ def test_guide_line_followed_by_indented_options_is_a_valid_reading_path():
     pdf.drawString(112, 610, "Option three court at the party location.")
     pdf.save()
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "before: Option one court at the contract signing place."},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "before: Option one court at the contract signing place."},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "located", item
     assert len(item["quad_points"]) == 16
@@ -1090,26 +1229,35 @@ def test_font_change_within_same_text_object_chain_keeps_phrase_matchable():
 def test_tj_array_font_continuation_handles_space_at_object_boundary():
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-    })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-    })
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        }
+    )
     stream = DecodedStreamObject()
     stream.set_data(
-        b"BT /F1 11 Tf 1 0 0 1 72 700 Tm [(Buyer) 0 ( shall)] TJ "
-        b"/F1 11 Tf [( pay)] TJ ET"
+        b"BT /F1 11 Tf 1 0 0 1 72 700 Tm [(Buyer) 0 ( shall)] TJ /F1 11 Tf [( pay)] TJ ET"
     )
     page[NameObject("/Contents")] = writer._add_object(stream)
     output = io.BytesIO()
     writer.write(output)
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "Buyer shall pay"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "Buyer shall pay"},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "located", item
     assert item["hit_count"] == 1
@@ -1119,14 +1267,18 @@ def test_tj_array_font_continuation_handles_space_at_object_boundary():
 def fill_line_pdf_bytes(*, with_line: bool | str) -> bytes:
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-    })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-    })
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        }
+    )
     line = b"q 1 0 0 1 140 698 cm 0 0 m 195 0 l S Q" if with_line else b""
     if with_line == "page-wide":
         line = b"q 1 0 0 1 72 698 cm 0 0 m 470 0 l S Q"
@@ -1159,14 +1311,18 @@ def test_same_bt_tm_column_jump_is_not_a_font_continuation():
     page = writer.add_blank_page(width=612, height=792)
     fonts = {}
     for name, base_font in (("F1", "Helvetica"), ("F2", "Helvetica-Bold")):
-        fonts[NameObject(f"/{name}")] = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject(f"/{base_font}"),
-        })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject(fonts),
-    })
+        fonts[NameObject(f"/{name}")] = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject(f"/{base_font}"),
+            }
+        )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(fonts),
+        }
+    )
     stream = DecodedStreamObject()
     stream.set_data(
         b"BT /F1 11 Tf 1 0 0 1 72 700 Tm (Left alpha one) Tj "
@@ -1176,9 +1332,15 @@ def test_same_bt_tm_column_jump_is_not_a_font_continuation():
     output = io.BytesIO()
     writer.write(output)
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "Left alpha one Right beta one"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "Left alpha one Right beta one"},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "geometry_unavailable", item
     assert item["quad_points"] == []
@@ -1189,14 +1351,18 @@ def test_same_bt_tj_numeric_shift_column_jump_is_not_a_font_continuation():
     page = writer.add_blank_page(width=612, height=792)
     fonts = {}
     for name, base_font in (("F1", "Helvetica"), ("F2", "Helvetica-Bold")):
-        fonts[NameObject(f"/{name}")] = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject(f"/{base_font}"),
-        })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject(fonts),
-    })
+        fonts[NameObject(f"/{name}")] = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject(f"/{base_font}"),
+            }
+        )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(fonts),
+        }
+    )
     stream = DecodedStreamObject()
     stream.set_data(
         b"BT /F1 11 Tf 1 0 0 1 72 700 Tm (Left alpha one) Tj "
@@ -1206,9 +1372,15 @@ def test_same_bt_tj_numeric_shift_column_jump_is_not_a_font_continuation():
     output = io.BytesIO()
     writer.write(output)
 
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "Left alpha one Right beta one"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "Left alpha one Right beta one"},
+            )
+        ],
+        "pdf",
+    )[0]
 
     assert item["status"] == "geometry_unavailable", item
     assert item["quad_points"] == []
@@ -1242,9 +1414,15 @@ def test_nonadjacent_lines_cannot_skip_an_intervening_line():
     pdf.drawString(72, 660, "Gamma last line")
     pdf.save()
     source = output.getvalue()
-    skipped = resolve(source, [finding(
-        anchor={"quote": "Alpha first line Gamma last line"},
-    )], "pdf")[0]
+    skipped = resolve(
+        source,
+        [
+            finding(
+                anchor={"quote": "Alpha first line Gamma last line"},
+            )
+        ],
+        "pdf",
+    )[0]
     assert skipped["status"] == "not_found", skipped
     middle = resolve(source, [finding(anchor={"quote": "Beta indented middle"})], "pdf")[0]
     assert middle["status"] == "located", middle
@@ -1296,33 +1474,45 @@ def test_page_number_and_short_header_do_not_disable_body_cross_line_quote():
     page = writer.pages[0]
     extra = DecodedStreamObject()
     extra.set_data(
-        b"q BT /F1 11 Tf 540 40 Td (2) Tj ET Q "
-        b"q BT /F1 11 Tf 260 730 Td (SHORT TITLE) Tj ET Q"
+        b"q BT /F1 11 Tf 540 40 Td (2) Tj ET Q q BT /F1 11 Tf 260 730 Td (SHORT TITLE) Tj ET Q"
     )
     original_stream = page.get_contents()
     assert original_stream is not None
-    page[NameObject("/Contents")] = ArrayObject([
-        writer._add_object(original_stream), writer._add_object(extra),
-    ])
+    page[NameObject("/Contents")] = ArrayObject(
+        [
+            writer._add_object(original_stream),
+            writer._add_object(extra),
+        ]
+    )
     output = io.BytesIO()
     writer.write(output)
-    item = resolve(output.getvalue(), [finding(
-        anchor={"quote": "within 30 days"},
-    )], "pdf")[0]
+    item = resolve(
+        output.getvalue(),
+        [
+            finding(
+                anchor={"quote": "within 30 days"},
+            )
+        ],
+        "pdf",
+    )[0]
     assert item["status"] == "located", item
 
 
 def test_narrow_same_line_columns_cannot_join():
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
-    font = DictionaryObject({
-        NameObject("/Type"): NameObject("/Font"),
-        NameObject("/Subtype"): NameObject("/Type1"),
-        NameObject("/BaseFont"): NameObject("/Helvetica"),
-    })
-    page[NameObject("/Resources")] = DictionaryObject({
-        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-    })
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        }
+    )
     stream = DecodedStreamObject()
     stream.set_data(
         b"BT /F1 11 Tf 72 700 Td (Left alpha one) Tj "
@@ -1344,9 +1534,7 @@ def test_pdf_first_page_geometry_does_not_use_last_page_text():
     source = pdf_bytes("TARGET", "x")
 
     item = delivery._resolve_pdf(source, [finding(anchor={"quote": "TARGET"})])[0]
-    single = delivery._resolve_pdf(
-        pdf_bytes("TARGET"), [finding(anchor={"quote": "TARGET"})]
-    )[0]
+    single = delivery._resolve_pdf(pdf_bytes("TARGET"), [finding(anchor={"quote": "TARGET"})])[0]
 
     assert item["status"] == "located"
     assert item["page"] == 0
@@ -1381,9 +1569,7 @@ def test_pdf_counts_normalized_hits_across_pages_including_overlaps():
     output = io.BytesIO()
     writer.write(output)
 
-    item = delivery._resolve_pdf(
-        output.getvalue(), [finding(anchor={"quote": "AA"})]
-    )[0]
+    item = delivery._resolve_pdf(output.getvalue(), [finding(anchor={"quote": "AA"})])[0]
 
     assert item["status"] == "ambiguous"
     assert item["hit_count"] == 4
@@ -1426,9 +1612,21 @@ def test_pdf_content_stream_decoder_uses_original_bytes_with_tounicode():
     assert str(high_byte_text) != "阶"
     assert delivery._display_operand_text([high_byte_text], font) == "阶"
     assert delivery._display_operand_text([byte_text], font) == "("
-    assert delivery._display_operand_text([ArrayObject([
-        high_byte_text, NumberObject(0), byte_text,
-    ])], font) == "阶("
+    assert (
+        delivery._display_operand_text(
+            [
+                ArrayObject(
+                    [
+                        high_byte_text,
+                        NumberObject(0),
+                        byte_text,
+                    ]
+                )
+            ],
+            font,
+        )
+        == "阶("
+    )
 
 
 def test_pdf_normalized_page_search_returns_raw_indices():
@@ -1464,21 +1662,30 @@ def test_pdf_unmappable_char_span_does_not_guess_geometry(monkeypatch):
 
 
 def test_operations_cover_only_actual_edit_spans():
-    second = finding(id="F2", action="delete", original_text="invoice",
-                     recommended_text="", anchor={"quote": "invoice"})
+    second = finding(
+        id="F2",
+        action="delete",
+        original_text="invoice",
+        recommended_text="",
+        anchor={"quote": "invoice"},
+    )
     items = [located_item(), located_item(id="F2", finding=second)]
     operations = delivery.build_docx_operations(items)
     assert [(op["search"], op["replaceWith"]) for op in operations] == [
-        ("invoice", ""), ("30 days", "14 days"),
+        ("invoice", ""),
+        ("30 days", "14 days"),
     ]
     assert all(op["ref"] == "0" for op in operations)
 
 
 def test_operation_rejects_item_without_resolved_edit_span():
     """operation 只消费 resolve 产物；缺失 edit_span 时不重新猜位置。"""
-    items = [located_item(edit_span=None),
-             located_item(id="F2", finding=finding(id="F2", original_text="invoice",
-                                                   recommended_text="receipt"))]
+    items = [
+        located_item(edit_span=None),
+        located_item(
+            id="F2", finding=finding(id="F2", original_text="invoice", recommended_text="receipt")
+        ),
+    ]
     operations = delivery.build_docx_operations(items)
     assert len(operations) == 1
     assert operations[0]["search"] == "invoice"
@@ -1487,14 +1694,24 @@ def test_operation_rejects_item_without_resolved_edit_span():
 
 
 def test_operation_overlap_is_scoped_to_same_paragraph():
-    first = finding(id="F1", anchor={"quote": "alpha pay 30 days"},
-                    original_text="30 days", recommended_text="14 days")
-    second = finding(id="F2", anchor={"quote": "beta pays 30 days"},
-                     original_text="30 days", recommended_text="60 days")
-    paragraphs = doc([
-        {"id": "0", "text": "alpha pay 30 days."},
-        {"id": "1", "text": "beta pays 30 days."},
-    ])
+    first = finding(
+        id="F1",
+        anchor={"quote": "alpha pay 30 days"},
+        original_text="30 days",
+        recommended_text="14 days",
+    )
+    second = finding(
+        id="F2",
+        anchor={"quote": "beta pays 30 days"},
+        original_text="30 days",
+        recommended_text="60 days",
+    )
+    paragraphs = doc(
+        [
+            {"id": "0", "text": "alpha pay 30 days."},
+            {"id": "1", "text": "beta pays 30 days."},
+        ]
+    )
     with patch.object(delivery, "_read_paragraphs", return_value=paragraphs):
         items = resolve(b"x", [first, second], "docx")
     operations = delivery.build_docx_operations(items)
@@ -1502,16 +1719,20 @@ def test_operation_overlap_is_scoped_to_same_paragraph():
     assert {op["ref"] for op in operations} == {"0", "1"}
 
 
-@pytest.mark.parametrize("quote,original,expected", [
-    ("30 days after.", "30 days ", (4, 12)),
-    (" 30 days after.", " 30 days", (4, 12)),
-])
+@pytest.mark.parametrize(
+    "quote,original,expected",
+    [
+        ("30 days after.", "30 days ", (4, 12)),
+        (" 30 days after.", " 30 days", (4, 12)),
+    ],
+)
 def test_quote_edge_whitespace_can_be_part_of_edit(quote, original, expected):
     text = "Pay 30 days after."
     if original.startswith(" "):
         text = "Pay  30 days after."
-    f = finding(anchor={"quote": quote}, original_text=original,
-                action="delete", recommended_text="")
+    f = finding(
+        anchor={"quote": quote}, original_text=original, action="delete", recommended_text=""
+    )
     item = resolved_docx_items(text, [f])[0]
     assert item["status"] == "located" and item["edit_span"] == expected
 
@@ -1519,10 +1740,10 @@ def test_quote_edge_whitespace_can_be_part_of_edit(quote, original, expected):
 def test_operation_conflict_only_marks_overlapping_items_ambiguous():
     items = [
         located_item(),
-        located_item(id="F2", finding=finding(id="F2", original_text="30",
-                                              recommended_text="60")),
-        located_item(id="F3", finding=finding(id="F3", original_text="invoice",
-                                              recommended_text="receipt")),
+        located_item(id="F2", finding=finding(id="F2", original_text="30", recommended_text="60")),
+        located_item(
+            id="F3", finding=finding(id="F3", original_text="invoice", recommended_text="receipt")
+        ),
     ]
     operations = delivery.build_docx_operations(items)
     assert len(operations) == 1
@@ -1566,15 +1787,25 @@ def test_pdf_annotation_identity_bijection():
     """输入 id 集合 == 产物可解析 id 集合；每张卡片自带配对弹窗，不多不少。"""
     source = pdf_bytes(TEXT + "\n" + TEXT_SECOND)
     # 故意倒序喂入：产物顺序必须由几何决定，不能沿用输入顺序。
-    findings = [finding(id="F2", clause="9", anchor={"quote": TEXT_SECOND},
-                        original_text="Singapore", recommended_text="the PRC"),
-                finding(id="F1")]
+    findings = [
+        finding(
+            id="F2",
+            clause="9",
+            anchor={"quote": TEXT_SECOND},
+            original_text="Singapore",
+            recommended_text="the PRC",
+        ),
+        finding(id="F1"),
+    ]
     items = resolve(source, findings, "pdf")
     artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
     assert artifact is not None
     named = pdf_annots(artifact)
-    on_page = [str(annot["/NM"]) for annot in annots_on_page(artifact)
-               if annot.get("/Subtype") == "/Highlight"]
+    on_page = [
+        str(annot["/NM"])
+        for annot in annots_on_page(artifact)
+        if annot.get("/Subtype") == "/Highlight"
+    ]
     assert on_page == ["F1", "F2"], "同页卡片顺序必须与正文阅读顺序一致"
     assert set(named) == {"F1", "F2"}, "产物 id 必须与输入 id 一一对应"
     assert "/Text" not in {str(annot.get("/Subtype")) for annot in named.values()}
@@ -1637,9 +1868,17 @@ def test_rotated_nonzero_crop_delivery_keeps_boxes_and_popup_inside_crop():
     source = output.getvalue()
 
     quote = "30 days after invoice."
-    item = resolve(source, [finding(
-        anchor={"quote": quote}, original_text=quote, recommended_text="14 days after invoice.",
-    )], "pdf")[0]
+    item = resolve(
+        source,
+        [
+            finding(
+                anchor={"quote": quote},
+                original_text=quote,
+                recommended_text="14 days after invoice.",
+            )
+        ],
+        "pdf",
+    )[0]
     assert item["status"] == "located"
     artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
     assert artifact is not None
@@ -1656,8 +1895,9 @@ def test_rotated_nonzero_crop_delivery_keeps_boxes_and_popup_inside_crop():
 def test_pdf_highlights_are_printable_and_translucent():
     """所有卡片都要能打印（/F 含 4），高亮要半透明（/CA=0.4）。"""
     source = pdf_bytes()
-    artifact = delivery.build_pdf_deliverable(source, resolve(source, [finding()], "pdf"),
-                                              author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, resolve(source, [finding()], "pdf"), author="Reviewer"
+    )
     highlight = pdf_annots(artifact)["F1"]
     # 必须是浮点：NumberObject 会把 0.4 截断成 0，高亮整片消失。
     assert isinstance(highlight["/CA"], FloatObject)
@@ -1672,8 +1912,11 @@ def test_pdf_geometry_follows_resolve_output():
     """跨行引用拆成每行一个 quad；产物几何回指 resolve() 输出，不另写一份期望。"""
     source = pdf_bytes("Buyer shall pay within\n30 days after invoice.")
     quote = "within 30 days"
-    item = resolve(source, [finding(anchor={"quote": quote}, original_text=quote,
-                                   recommended_text="within 14 days")], "pdf")[0]
+    item = resolve(
+        source,
+        [finding(anchor={"quote": quote}, original_text=quote, recommended_text="within 14 days")],
+        "pdf",
+    )[0]
     assert item["status"] == "located"
     assert len(item["quad_points"]) == 16, "跨行引用必须按行拆成两个 quad"
     artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
@@ -1688,25 +1931,49 @@ def test_pdf_geometry_follows_resolve_output():
 def test_pdf_pages_and_document_structure_preserved():
     """注释留在各自页；/Lang 不得丢失——丢了就说明走了逐页重建而非文档级克隆。"""
     source = with_lang(pdf_bytes(TEXT, TEXT_SECOND))
-    findings = [finding(id="F1"),
-                finding(id="F2", clause="9", anchor={"quote": TEXT_SECOND},
-                        original_text="Singapore", recommended_text="the PRC")]
-    artifact = delivery.build_pdf_deliverable(source, resolve(source, findings, "pdf"),
-                                              author="Reviewer")
+    findings = [
+        finding(id="F1"),
+        finding(
+            id="F2",
+            clause="9",
+            anchor={"quote": TEXT_SECOND},
+            original_text="Singapore",
+            recommended_text="the PRC",
+        ),
+    ]
+    artifact = delivery.build_pdf_deliverable(
+        source, resolve(source, findings, "pdf"), author="Reviewer"
+    )
     reread = PdfReader(io.BytesIO(artifact))
     assert str(reread.trailer["/Root"]["/Lang"]) == "zh-CN"
     assert len(reread.pages) == 2
-    page_ids = [[str(annot["/NM"]) for annot in annots_on_page(artifact, page)
-                 if annot.get("/Subtype") == "/Highlight"] for page in range(2)]
+    page_ids = [
+        [
+            str(annot["/NM"])
+            for annot in annots_on_page(artifact, page)
+            if annot.get("/Subtype") == "/Highlight"
+        ]
+        for page in range(2)
+    ]
     assert page_ids == [["F1"], ["F2"]]
 
 
 def test_pdf_skipped_summary_anchor_inside_cropbox():
     """未定位的意见由汇总便签披露，且便签框不越出 CropBox（否则打印时被裁掉）。"""
     source = pdf_bytes()
-    items = resolve(source, [finding(id="F1"),
-                             finding(id="F2", anchor={"quote": "missing text"},
-                                     original_text="missing", recommended_text="x")], "pdf")
+    items = resolve(
+        source,
+        [
+            finding(id="F1"),
+            finding(
+                id="F2",
+                anchor={"quote": "missing text"},
+                original_text="missing",
+                recommended_text="x",
+            ),
+        ],
+        "pdf",
+    )
     artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
     summaries = [annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text"]
     assert len(summaries) == 1, "未定位项必须有且仅有一个汇总便签"
@@ -1724,10 +1991,13 @@ def test_pdf_skipped_summary_anchor_inside_cropbox():
     assert left <= x0 < x1 <= right and bottom <= y0 < y1 <= top
 
 
-@pytest.mark.parametrize("items", [
-    [{"id": "F1", "status": "no_text_layer"}],
-    [{"id": "F1", "status": "located", "quad_points": []}],
-])
+@pytest.mark.parametrize(
+    "items",
+    [
+        [{"id": "F1", "status": "no_text_layer"}],
+        [{"id": "F1", "status": "located", "quad_points": []}],
+    ],
+)
 def test_pdf_deliverable_none_without_geometry(items):
     """没有可落痕几何时返回 None，不能交付一个空白批注版。"""
     assert delivery.build_pdf_deliverable(pdf_bytes(), items, author="Reviewer") is None
@@ -1745,11 +2015,13 @@ def test_pdf_located_without_geometry_is_disclosed_not_silently_dropped():
         [located_item(quad_points=[]), located_item(id="F2", finding=finding(id="F2"))],
         author="Reviewer",
     )
-    highlights = [str(annot.get("/NM")) for annot in annots_on_page(artifact)
-                  if annot.get("/Subtype") == "/Highlight"]
+    highlights = [
+        str(annot.get("/NM"))
+        for annot in annots_on_page(artifact)
+        if annot.get("/Subtype") == "/Highlight"
+    ]
     assert highlights == ["F2"], "空几何的条目不得画高亮"
-    summary = next(annot for annot in annots_on_page(artifact)
-                   if annot.get("/Subtype") == "/Text")
+    summary = next(annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text")
     assert "F1" in _text_of(summary, "/Contents"), "空几何的条目必须进跳过清单"
     assert "已定位但无可用几何" in _text_of(summary, "/Contents"), "披露必须说清原因"
 
@@ -1760,11 +2032,15 @@ def test_pdf_original_text_is_not_an_edit_contract():
     items = resolve(source, [finding(original_text="thirty (30) days")], "pdf")
     assert [item["status"] for item in items] == ["located"]
     artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
-    highlights = [str(annot.get("/NM")) for annot in annots_on_page(artifact)
-                  if annot.get("/Subtype") == "/Highlight"]
+    highlights = [
+        str(annot.get("/NM"))
+        for annot in annots_on_page(artifact)
+        if annot.get("/Subtype") == "/Highlight"
+    ]
     assert highlights == ["F1"]
-    assert not [annot for annot in annots_on_page(artifact)
-                if annot.get("/Subtype") == "/Text"], "落痕成功时不应出现跳过便签"
+    assert not [annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text"], (
+        "落痕成功时不应出现跳过便签"
+    )
 
 
 def test_pdf_unreadable_original_reports_unparseable():
@@ -1790,24 +2066,35 @@ def test_opinion_conclusion_uses_the_format_table(fmt):
     格式语义曾分散在三张按格式并行的表里（策略 / 交付说明 / 产物形态），加一种
     格式必漏一张；这里钉住「说话的那一处」就是表里那一行。
     """
-    report = {"format": fmt, "total": 1, "applied_inline": 0, "applied_comment": 0,
-              "skipped": 1, "source": {"sha256": "0" * 64}, "items": []}
+    report = {
+        "format": fmt,
+        "total": 1,
+        "applied_inline": 0,
+        "applied_comment": 0,
+        "skipped": 1,
+        "source": {"sha256": "0" * 64},
+        "items": [],
+    }
     assert delivery._require_format(fmt).delivery_note in delivery.render_opinion(
-        [finding()], report)
+        [finding()], report
+    )
 
 
-@pytest.mark.parametrize("box,highlight", [
-    ((0.0, 0.0, 612.0, 792.0), (72.0, 700.0, 300.0, 712.0)),    # 常规：放右
-    ((0.0, 0.0, 612.0, 792.0), (560.0, 700.0, 596.0, 712.0)),   # 贴右边缘：翻左
-    ((0.0, 0.0, 200.0, 300.0), (150.0, 200.0, 190.0, 212.0)),   # 窄页：宽度要收缩
-    ((0.0, 0.0, 612.0, 90.0), (100.0, 40.0, 300.0, 60.0)),      # 矮页：高度要收缩
-    ((0.0, 0.0, 612.0, 792.0), (72.0, 100.0, 300.0, 740.0)),    # 超高引用：高度要封顶
-    # 被裁剪的不可见文字：高亮锚点落在 CropBox 之外，弹窗仍必须留在页内。
-    ((0.0, 0.0, 612.0, 792.0), (606.0, 700.0, 640.0, 712.0)),
-    # 整段落在右边界之外：此时「翻到高亮左侧」也救不回来（x1 = 620 - 4），
-    # 只有横向夹取能把它拉回页内。
-    ((0.0, 0.0, 612.0, 792.0), (620.0, 700.0, 660.0, 712.0)),
-])
+@pytest.mark.parametrize(
+    "box,highlight",
+    [
+        ((0.0, 0.0, 612.0, 792.0), (72.0, 700.0, 300.0, 712.0)),  # 常规：放右
+        ((0.0, 0.0, 612.0, 792.0), (560.0, 700.0, 596.0, 712.0)),  # 贴右边缘：翻左
+        ((0.0, 0.0, 200.0, 300.0), (150.0, 200.0, 190.0, 212.0)),  # 窄页：宽度要收缩
+        ((0.0, 0.0, 612.0, 90.0), (100.0, 40.0, 300.0, 60.0)),  # 矮页：高度要收缩
+        ((0.0, 0.0, 612.0, 792.0), (72.0, 100.0, 300.0, 740.0)),  # 超高引用：高度要封顶
+        # 被裁剪的不可见文字：高亮锚点落在 CropBox 之外，弹窗仍必须留在页内。
+        ((0.0, 0.0, 612.0, 792.0), (606.0, 700.0, 640.0, 712.0)),
+        # 整段落在右边界之外：此时「翻到高亮左侧」也救不回来（x1 = 620 - 4），
+        # 只有横向夹取能把它拉回页内。
+        ((0.0, 0.0, 612.0, 792.0), (620.0, 700.0, 660.0, 712.0)),
+    ],
+)
 def test_popup_rect_stays_inside_page(box, highlight):
     """弹窗越界，阅读器就自己择位并拉一条长引线——正是本重构要消灭的形态。"""
     x0, y0, x1, y1 = delivery._popup_rect(highlight, box)
@@ -1832,9 +2119,15 @@ class _CharBoxes:
 
 
 def _line(top, count, start=72.0, step=6.0, height=11.0, drift=0.0):
-    return [(start + index * step, top - index * drift,
-             start + (index + 1) * step, top + height - index * drift)
-            for index in range(count)]
+    return [
+        (
+            start + index * step,
+            top - index * drift,
+            start + (index + 1) * step,
+            top + height - index * drift,
+        )
+        for index in range(count)
+    ]
 
 
 def test_quad_from_char_indices_groups_by_adjacency():
@@ -1864,7 +2157,8 @@ def test_pdf_quad_follows_character_baseline_for_long_and_short_quotes(text, ang
     textpage = document[0].get_textpage()
     raw = textpage.raw
     visible_indices = [
-        index for index in range(textpage.count_chars())
+        index
+        for index in range(textpage.count_chars())
         if textpage.get_charbox(index)[2] > textpage.get_charbox(index)[0]
     ]
     origins = {}
@@ -1876,7 +2170,8 @@ def test_pdf_quad_follows_character_baseline_for_long_and_short_quotes(text, ang
     last_origin = origins[visible_indices[-1]]
     if len(visible_indices) > 1:
         baseline_angle = math.atan2(
-            last_origin[1] - first_origin[1], last_origin[0] - first_origin[0],
+            last_origin[1] - first_origin[1],
+            last_origin[0] - first_origin[0],
         )
     else:
         # The source fixture applies this exact text matrix. Do not derive the
@@ -1902,7 +2197,10 @@ def test_pdf_quad_follows_character_baseline_for_long_and_short_quotes(text, ang
     actual_points = list(zip(actual[0::2], actual[1::2], strict=True))
     for actual_point, expected_point in zip(actual_points, expected_points, strict=True):
         assert math.dist(actual_point, expected_point) < 2.0, (
-            text, angle, actual_points, expected_points
+            text,
+            angle,
+            actual_points,
+            expected_points,
         )
 
     if text == TEXT:
@@ -1919,32 +2217,46 @@ def test_pdf_quad_follows_character_baseline_for_long_and_short_quotes(text, ang
         assert max(ys) == pytest.approx(max(box[3] for box in boxes), abs=0.02)
 
 
-@pytest.mark.parametrize("rotation,quadrant", [
-    (0, (1, 1)), (90, (-1, 1)), (180, (-1, -1)), (270, (1, -1)),
-])
+@pytest.mark.parametrize(
+    "rotation,quadrant",
+    [
+        (0, (1, 1)),
+        (90, (-1, 1)),
+        (180, (-1, -1)),
+        (270, (1, -1)),
+    ],
+)
 def test_corner_icon_follows_page_rotation(rotation, quadrant):
     """页旋转后视觉右上角变了；算错角会把汇总便签放到页外，跳过披露就没人看见。"""
     source = with_rotation(pdf_bytes(), rotation)
     artifact = delivery.build_pdf_deliverable(
-        source, [located_item(), {"id": "F2", "status": "not_found"}], author="Reviewer")
-    summary = next(annot for annot in annots_on_page(artifact)
-                   if annot.get("/Subtype") == "/Text")
+        source, [located_item(), {"id": "F2", "status": "not_found"}], author="Reviewer"
+    )
+    summary = next(annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text")
     x0, y0, x1, y1 = (float(value) for value in summary["/Rect"])
     left, bottom, right, top = cropbox_of(artifact)
     assert left <= x0 < x1 <= right and bottom <= y0 < y1 <= top, "汇总便签不得越出页面"
     middle = ((x0 + x1) / 2, (y0 + y1) / 2)
-    actual = (1 if middle[0] > (left + right) / 2 else -1,
-              1 if middle[1] > (bottom + top) / 2 else -1)
+    actual = (
+        1 if middle[0] > (left + right) / 2 else -1,
+        1 if middle[1] > (bottom + top) / 2 else -1,
+    )
     assert actual == quadrant, f"rotation={rotation} 的汇总便签应落在视觉右上角"
 
 
-@pytest.mark.parametrize("action,extra,expected", [
-    ("delete", {"recommended_text": ""}, "删除指定原文"),
-    ("insert", {"original_text": "30 days", "recommended_text": "14 days"},
-     "在指定原文前增加「14 days」"),
-    ("replace", {}, "14 days"),
-    ("comment", {"original_text": "", "recommended_text": ""}, "建议缩短"),
-])
+@pytest.mark.parametrize(
+    "action,extra,expected",
+    [
+        ("delete", {"recommended_text": ""}, "删除指定原文"),
+        (
+            "insert",
+            {"original_text": "30 days", "recommended_text": "14 days"},
+            "在指定原文前增加「14 days」",
+        ),
+        ("replace", {}, "14 days"),
+        ("comment", {"original_text": "", "recommended_text": ""}, "建议缩短"),
+    ],
+)
 def test_suggestion_text_never_empty(action, extra, expected):
     """意见书与卡片共用这份文案；delete 的 recommended_text 被契约强制为空。"""
     assert delivery._suggestion_text(finding(action=action, **extra)) == expected
@@ -1955,15 +2267,21 @@ def test_deliver_archives_v2_source_sha_and_item_locations(tmp_path):
     item.pop("original_text")
     req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [item])
     req = delivery.DeliveryRequest(
-        source=req.source, findings=req.findings, outbox=req.outbox,
-        report=req.report, source_ref="att_1", source_path="sessions/s1/inbox/contract.docx",
+        source=req.source,
+        findings=req.findings,
+        outbox=req.outbox,
+        report=req.report,
+        source_ref="att_1",
+        source_path="sessions/s1/inbox/contract.docx",
     )
     report = delivery.deliver(req)
     source_sha = hashlib.sha256(req.source.read_bytes()).hexdigest()
     assert report["schema_version"] == "2"
     assert report["source"] == {
-        "ref": "att_1", "path": "sessions/s1/inbox/contract.docx",
-        "name": "contract.docx", "sha256": source_sha,
+        "ref": "att_1",
+        "path": "sessions/s1/inbox/contract.docx",
+        "name": "contract.docx",
+        "sha256": source_sha,
     }
     assert report["items"][0]["hit_count"] == 1
     assert not Path(report["source"]["path"]).is_absolute()
@@ -1977,10 +2295,12 @@ def test_deliver_archives_v2_source_sha_and_item_locations(tmp_path):
 
 def test_bridge_failure_is_isolated_per_finding(tmp_path):
     text = "Alpha first and Beta second."
-    first = finding(id="F1", anchor={"quote": "Alpha"}, original_text="Alpha",
-                    recommended_text="Alpha revised")
-    second = finding(id="F2", anchor={"quote": "Beta"}, original_text="Beta",
-                     recommended_text="Beta revised")
+    first = finding(
+        id="F1", anchor={"quote": "Alpha"}, original_text="Alpha", recommended_text="Alpha revised"
+    )
+    second = finding(
+        id="F2", anchor={"quote": "Beta"}, original_text="Beta", recommended_text="Beta revised"
+    )
     req = make_request(tmp_path, "contract.docx", docx_bytes([text]), [first, second])
     real_builder = delivery.build_docx_review_artifact
 
@@ -1998,9 +2318,7 @@ def test_bridge_failure_is_isolated_per_finding(tmp_path):
             insertions=result.insertions,
             deletions=result.deletions,
             note=result.note,
-            operation_failures=(
-                {"findingId": "F2", "ref": "0", "error": "boom"},
-            ),
+            operation_failures=({"findingId": "F2", "ref": "0", "error": "boom"},),
             applied_finding_ids=result.applied_finding_ids,
         )
 
@@ -2018,7 +2336,8 @@ def test_total_bridge_failure_still_writes_opinion_and_report(tmp_path):
 
     req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [finding()])
     with patch.object(
-        delivery, "build_docx_review_artifact",
+        delivery,
+        "build_docx_review_artifact",
         side_effect=DocxReviewEngineGapError("down"),
     ):
         report = delivery.deliver(req)
@@ -2047,12 +2366,18 @@ def test_existing_tracked_changes_do_not_count_as_current_success(tmp_path):
 
     source = docx_bytes([TEXT])
     # 用合法旧修订构造输入：先在同一段替换 invoice，再以其产物作为新原件。
-    first = finding(anchor={"quote": "30 days"}, original_text="30 days",
-                    recommended_text="14 days")
-    old_ops = [{
-        "op": "suggest_change", "ref": "0", "search": "invoice",
-        "replaceWith": "receipt", "findingId": "old",
-    }]
+    first = finding(
+        anchor={"quote": "30 days"}, original_text="30 days", recommended_text="14 days"
+    )
+    old_ops = [
+        {
+            "op": "suggest_change",
+            "ref": "0",
+            "search": "invoice",
+            "replaceWith": "receipt",
+            "findingId": "old",
+        }
+    ]
     changed = delivery.build_docx_review_artifact(source, old_ops, author="Old")
     assert changed.pending_changes > 0
     req = make_request(tmp_path, "contract.docx", changed.review_docx_bytes, [first])
@@ -2061,8 +2386,11 @@ def test_existing_tracked_changes_do_not_count_as_current_success(tmp_path):
         review_docx_bytes=changed.review_docx_bytes,
         review_docx_sha=changed.review_docx_sha,
         pending_changes=changed.pending_changes,
-        insertions=0, deletions=0, note="",
-        operation_failures=(failure,), applied_finding_ids=(),
+        insertions=0,
+        deletions=0,
+        note="",
+        operation_failures=(failure,),
+        applied_finding_ids=(),
     )
     with patch.object(delivery, "build_docx_review_artifact", return_value=result):
         report = delivery.deliver(req)
@@ -2080,15 +2408,16 @@ def test_pdf_and_text_report_hit_counts():
 
 
 def test_run_report_counts_and_opinion(tmp_path):
-    comment = finding(id="F2", action="comment", clause="9",
-                      original_text="", recommended_text="")
+    comment = finding(id="F2", action="comment", clause="9", original_text="", recommended_text="")
     findings = [finding(clause="0"), comment]
     req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), findings)
     before = hashlib.sha256((tmp_path / "contract.docx").read_bytes()).hexdigest()
     report = delivery.deliver(req)
-    assert report["total"] == (
-        report["applied_inline"] + report["applied_comment"] + report["skipped"]
-    ) == 2
+    assert (
+        report["total"]
+        == (report["applied_inline"] + report["applied_comment"] + report["skipped"])
+        == 2
+    )
     assert report["applied_inline"] == 1
     assert report["applied_comment"] == 0
     assert report["skipped"] == 1
@@ -2124,9 +2453,12 @@ def test_run_pdf_end_to_end(tmp_path):
 
 
 def test_run_pdf_all_skipped_only_opinion(tmp_path):
-    req = make_request(tmp_path, "contract.pdf", pdf_bytes(),
-                    [finding(anchor={"quote": "no such text"},
-                             original_text="such", recommended_text="other")])
+    req = make_request(
+        tmp_path,
+        "contract.pdf",
+        pdf_bytes(),
+        [finding(anchor={"quote": "no such text"}, original_text="such", recommended_text="other")],
+    )
     report = delivery.deliver(req)
     assert report["skipped"] == 1
     assert report["artifact_kind"] == "none", "没有产物就不能声称落了高亮"
@@ -2212,9 +2544,7 @@ def test_pdf_user_summary_counts_annotation_content_not_comment_actions(tmp_path
 def test_docx_stage_counts_distinguish_search_target_and_comment(tmp_path):
     missing = finding(id="F2", anchor={"quote": "missing"})
     comment = finding(id="F3", action="comment", original_text="", recommended_text="")
-    req = make_request(
-        tmp_path, "contract.docx", docx_bytes([TEXT]), [finding(), missing, comment]
-    )
+    req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [finding(), missing, comment])
 
     report = delivery.deliver(req)
 
@@ -2267,8 +2597,13 @@ def test_run_unknown_format_rejected(tmp_path):
 def test_audit_job_directories_isolated(tmp_path):
     """同一会话内两次审查：中间产物与最终产物互不覆盖。"""
     first = make_request(tmp_path, "合同.md", TEXT.encode(), [finding()], audit_id="audit_a")
-    second = make_request(tmp_path, "合同.md", TEXT.encode(),
-                      [finding(id="F2", issue="第二次审查意见")], audit_id="audit_b")
+    second = make_request(
+        tmp_path,
+        "合同.md",
+        TEXT.encode(),
+        [finding(id="F2", issue="第二次审查意见")],
+        audit_id="audit_b",
+    )
     delivery.deliver(first)
     delivery.deliver(second)
     assert first.outbox != second.outbox and report_path(first) != report_path(second)
@@ -2307,6 +2642,5 @@ def test_docx_bridge_dependencies_importable():
         check=False,
     )
     assert result.returncode == 0, (
-        f"docx 桥依赖不可导入；请在 {bridge_dir} 下执行 npm ci。"
-        f" stderr: {result.stderr.strip()}"
+        f"docx 桥依赖不可导入；请在 {bridge_dir} 下执行 npm ci。 stderr: {result.stderr.strip()}"
     )

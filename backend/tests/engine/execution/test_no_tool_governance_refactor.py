@@ -160,8 +160,14 @@ def test_finalization_hint_terminates_with_budget_tool_calls_without_contract(
 
 
 def test_build_partial_answer_is_nonempty_for_empty_inputs() -> None:
-    out = build_partial_answer(tree=_tree(), evidence_ledger=[], task_id="t1", run_id="run-1", session_id="s1",
-        completion_state=CompletionState())
+    out = build_partial_answer(
+        tree=_tree(),
+        evidence_ledger=[],
+        task_id="t1",
+        run_id="run-1",
+        session_id="s1",
+        completion_state=CompletionState(),
+    )
 
     assert out.strip()
     assert "阶段性结论" in out
@@ -182,8 +188,12 @@ def test_build_partial_answer_folds_evidence_paths() -> None:
     )
 
     out = build_partial_answer(
-        tree=_tree(), evidence_ledger=[evidence], task_id="t1",
-        run_id="run-1", session_id="s1", completion_state=CompletionState(),
+        tree=_tree(),
+        evidence_ledger=[evidence],
+        task_id="t1",
+        run_id="run-1",
+        session_id="s1",
+        completion_state=CompletionState(),
     )
 
     assert "outbox/report.md" in out
@@ -193,18 +203,29 @@ def test_build_partial_answer_folds_evidence_paths() -> None:
 
 def test_build_partial_answer_excludes_other_run_artifacts() -> None:
     current = EvidenceRecord(
-        evidence_id="e-current", task_id="t1", run_id="run-new",
-        tool_name="submit_discussion_sheet", status="ok",
+        evidence_id="e-current",
+        task_id="t1",
+        run_id="run-new",
+        tool_name="submit_discussion_sheet",
+        status="ok",
         wrote_paths=["sessions/s1/outbox/new.docx"],
     )
     old = EvidenceRecord(
-        evidence_id="e-old", task_id="t1", run_id="run-old",
-        tool_name="bash", status="ok", wrote_paths=["sessions/s1/outbox/old.docx"],
+        evidence_id="e-old",
+        task_id="t1",
+        run_id="run-old",
+        tool_name="bash",
+        status="ok",
+        wrote_paths=["sessions/s1/outbox/old.docx"],
     )
 
     out = build_partial_answer(
-        tree=_tree(), evidence_ledger=[current, old], task_id="t1",
-        run_id="run-new", session_id="s1", completion_state=CompletionState(),
+        tree=_tree(),
+        evidence_ledger=[current, old],
+        task_id="t1",
+        run_id="run-new",
+        session_id="s1",
+        completion_state=CompletionState(),
     )
 
     assert "new.docx" in out
@@ -214,13 +235,21 @@ def test_build_partial_answer_excludes_other_run_artifacts() -> None:
 
 def test_build_partial_answer_excludes_unattributed_evidence_for_current_run() -> None:
     unattributed = EvidenceRecord(
-        evidence_id="e-old", task_id="t1", run_id="",
-        tool_name="write", status="ok", wrote_paths=["sessions/s1/outbox/old.docx"],
+        evidence_id="e-old",
+        task_id="t1",
+        run_id="",
+        tool_name="write",
+        status="ok",
+        wrote_paths=["sessions/s1/outbox/old.docx"],
     )
 
     out = build_partial_answer(
-        tree=_tree(), evidence_ledger=[unattributed], task_id="t1",
-        run_id="run-new", session_id="s1", completion_state=CompletionState(),
+        tree=_tree(),
+        evidence_ledger=[unattributed],
+        task_id="t1",
+        run_id="run-new",
+        session_id="s1",
+        completion_state=CompletionState(),
     )
 
     assert "old.docx" not in out
@@ -231,8 +260,14 @@ def test_build_partial_answer_sanitizes_fact_values_at_l3() -> None:
     tree = _tree()
     save_fact_sheet(tree, {"patient_contact": "alice@example.com", "status": "已确认"})
 
-    out = build_partial_answer(tree=tree, evidence_ledger=[], task_id="t1", run_id="run-1", session_id="s1",
-        completion_state=CompletionState())
+    out = build_partial_answer(
+        tree=tree,
+        evidence_ledger=[],
+        task_id="t1",
+        run_id="run-1",
+        session_id="s1",
+        completion_state=CompletionState(),
+    )
 
     assert "[PHI_REDACTED_EMAIL]" in out
     assert "alice@example.com" not in out
@@ -241,30 +276,46 @@ def test_build_partial_answer_sanitizes_fact_values_at_l3() -> None:
 
 def test_partial_answer_lists_concrete_gap_and_current_jobs() -> None:
     criterion = Criterion(
-        "template_verified", "sessions/s1/outbox/job/讨论单.docx",
-        scope="exact_file", verifier="discussion-sheet-v1",
+        "template_verified",
+        "sessions/s1/outbox/job/讨论单.docx",
+        scope="exact_file",
+        verifier="discussion-sheet-v1",
     )
     state = CompletionState(
         last_review=ReviewResult((CriterionOutcome(criterion, "unverifiable"),)),
         jobs={
             "job-1": BackgroundJobState(
-                job_id="job-1", status="unknown", kind="write",
-                run_id="run-1", session_id="s1",
+                job_id="job-1",
+                status="unknown",
+                kind="write",
+                run_id="run-1",
+                session_id="s1",
             ),
             "job-old": BackgroundJobState(
-                job_id="job-old", status="running", kind="write",
-                run_id="run-old", session_id="s1",
+                job_id="job-old",
+                status="running",
+                kind="write",
+                run_id="run-old",
+                session_id="s1",
             ),
         },
     )
 
     gaps = build_partial_answer(
-        tree=_tree(), evidence_ledger=[], task_id="t1",
-        run_id="run-1", session_id="s1", completion_state=state,
+        tree=_tree(),
+        evidence_ledger=[],
+        task_id="t1",
+        run_id="run-1",
+        session_id="s1",
+        completion_state=state,
     )
     blocked = build_partial_answer(
-        tree=_tree(), evidence_ledger=[], task_id="t1",
-        run_id="run-1", session_id="s1", completion_state=state,
+        tree=_tree(),
+        evidence_ledger=[],
+        task_id="t1",
+        run_id="run-1",
+        session_id="s1",
+        completion_state=state,
         reason_code=TerminalReason.BLOCKED_BACKGROUND_JOB,
     )
 

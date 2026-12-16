@@ -81,9 +81,12 @@ async def test_completed_job_keeps_drained_result_until_ack_and_ttl(tmp_path: Pa
     assert status["stdout_tail"] == "before"
     assert status["stderr_tail"] == "after"
     assert status["result_acked"] is False
-    assert executor.list_jobs(
-        workspace_root=str(tmp_path), run_id="run-1", session_id="session-1"
-    )[0]["job_id"] == job_id
+    assert (
+        executor.list_jobs(workspace_root=str(tmp_path), run_id="run-1", session_id="session-1")[0][
+            "job_id"
+        ]
+        == job_id
+    )
     job = executor._jobs[job_id]
     assert job.job_dir.exists()
 
@@ -256,18 +259,24 @@ async def test_new_runtime_generation_cannot_query_previous_executor(tmp_path: P
     )
     job_id = detached["job_id"]
 
-    assert await second.job_status(
-        job_id,
-        workspace_root=str(tmp_path),
-        run_id="run-1",
-        session_id="session-1",
-    ) is None
-    assert await second.job_kill(
-        job_id,
-        workspace_root=str(tmp_path),
-        run_id="run-1",
-        session_id="session-1",
-    ) is False
+    assert (
+        await second.job_status(
+            job_id,
+            workspace_root=str(tmp_path),
+            run_id="run-1",
+            session_id="session-1",
+        )
+        is None
+    )
+    assert (
+        await second.job_kill(
+            job_id,
+            workspace_root=str(tmp_path),
+            run_id="run-1",
+            session_id="session-1",
+        )
+        is False
+    )
 
     assert await first.job_kill(
         job_id,

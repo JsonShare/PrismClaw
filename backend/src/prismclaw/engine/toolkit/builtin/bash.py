@@ -111,13 +111,15 @@ def _resolve_bash_skill(
             continue
         raw = f"{identity.expert_name}__{identity.name}" if identity.expert_name else identity.name
         slug = re.sub(r"[^\w.\-]", "_", raw)[:96] or "_default"
-        candidates.append(BashSkillSpec(
-            ref=qid,
-            slug=slug,
-            source=source,
-            path=relative_path,
-            python=tuple(manifest.requirements.python),
-        ))
+        candidates.append(
+            BashSkillSpec(
+                ref=qid,
+                slug=slug,
+                source=source,
+                path=relative_path,
+                python=tuple(manifest.requirements.python),
+            )
+        )
     multiple = len(seen) > 1 and not requested
     if multiple:
         return None, True
@@ -138,7 +140,7 @@ def _bash_description() -> str:
         "**Shell model** (do not assume otherwise):\n"
         "  • Each call spawns a fresh `bash -c`. State does NOT persist.\n"
         "  • CWD starts at the current session root; use "
-        "`cd \"$PRISMCLAW_SESSION_DIR\"` after visiting the workspace root.\n"
+        '`cd "$PRISMCLAW_SESSION_DIR"` after visiting the workspace root.\n'
         "  • `$PRISMCLAW_WORKSPACE` is the workspace root, NOT the session root. "
         "Use `$PRISMCLAW_TOOL_RESULTS_DIR`, `$PRISMCLAW_OUTBOX_DIR` and "
         "`$PRISMCLAW_UPLOADS_DIR` for session files; `tool_results/`, `outbox/` "
@@ -180,9 +182,7 @@ def _bash_parameters() -> dict[str, Any]:
             },
             "blocking_budget_ms": {
                 "type": "number",
-                "description": (
-                    "How long to wait before detaching (max 15000ms, default 15000)."
-                ),
+                "description": ("How long to wait before detaching (max 15000ms, default 15000)."),
             },
             "timeout_seconds": {
                 "type": "number",

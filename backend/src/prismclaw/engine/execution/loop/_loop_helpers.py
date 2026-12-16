@@ -361,9 +361,7 @@ def _build_clarify_request(
     )
     _ac_queue = deps.session_queue
     if _ac_queue is None:
-        raise RuntimeError(
-            "AskUserQuestion 被调用，但 deps.session_queue 为 None：澄清通道缺失。"
-        )
+        raise RuntimeError("AskUserQuestion 被调用，但 deps.session_queue 为 None：澄清通道缺失。")
     _ac_pending = _ac_queue.create_pending(
         conversation_id=request.session_id,
         tool_call_id=_ac_tool_call_id,

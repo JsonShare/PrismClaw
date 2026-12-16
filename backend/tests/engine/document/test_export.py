@@ -171,26 +171,33 @@ def test_merged_table_is_real_ooxml_with_gridspan_vmerge_and_widths():
 
 
 def test_long_and_multiparagraph_table_preserves_rows_and_repeats_header():
-    rows = [{
-        "type": "tableRow",
-        "content": [
-            {"type": "tableHeader", "content": [_p(_text("章节"))]},
-            {"type": "tableHeader", "content": [_p(_text("说明")), _p(_text("补充"))]},
-            {"type": "tableHeader", "content": [_p(_text("状态"))]},
-        ],
-    }]
-    for index in range(40):
-        rows.append({
+    rows = [
+        {
             "type": "tableRow",
             "content": [
-                {"type": "tableCell", "content": [_p(_text(f"第{index + 1}行"))]},
-                {"type": "tableCell", "content": [
-                    _p(_text(f"说明{index + 1}第一段")),
-                    _p(_text(f"说明{index + 1}第二段")),
-                ]},
-                {"type": "tableCell", "content": [_p(_text("待核"))]},
+                {"type": "tableHeader", "content": [_p(_text("章节"))]},
+                {"type": "tableHeader", "content": [_p(_text("说明")), _p(_text("补充"))]},
+                {"type": "tableHeader", "content": [_p(_text("状态"))]},
             ],
-        })
+        }
+    ]
+    for index in range(40):
+        rows.append(
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "content": [_p(_text(f"第{index + 1}行"))]},
+                    {
+                        "type": "tableCell",
+                        "content": [
+                            _p(_text(f"说明{index + 1}第一段")),
+                            _p(_text(f"说明{index + 1}第二段")),
+                        ],
+                    },
+                    {"type": "tableCell", "content": [_p(_text("待核"))]},
+                ],
+            }
+        )
 
     docx_bytes, degraded = to_docx(_doc({"type": "table", "content": rows}))
 

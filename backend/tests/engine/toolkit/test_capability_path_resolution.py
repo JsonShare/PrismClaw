@@ -141,9 +141,7 @@ def test_resolve_within_treats_container_home_assets_as_absolute(
 
     # 普通前导斜杠路径仍按工作区虚拟路径处理。
     expected = session_root / "outbox" / "documents" / "report.md"
-    actual = resolver.resolve_within(
-        workspace, "/documents/report.md", session_root=session_root
-    )
+    actual = resolver.resolve_within(workspace, "/documents/report.md", session_root=session_root)
     assert actual == expected
 
     # HOME 下的非 assets 路径被视为绝对路径，但仍被工作区边界拒绝。

@@ -111,8 +111,7 @@ def migrate_turn_state_payload(payload: object) -> object:
         )
 
     canonical = CanonicalDecisionState.model_validate(
-        payload.get("canonical_decision_state")
-        or CanonicalDecisionState().model_dump(mode="json")
+        payload.get("canonical_decision_state") or CanonicalDecisionState().model_dump(mode="json")
     )
     manifest = RequestAssemblyManifest.model_validate(
         payload.get("request_assembly_manifest")

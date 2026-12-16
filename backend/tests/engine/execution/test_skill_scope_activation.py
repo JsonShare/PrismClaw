@@ -650,9 +650,7 @@ def test_recovery_keeps_persisted_contract_when_current_manifest_has_none() -> N
         skill_runtime=_RecordingSkillRuntime(),
         tools=SimpleNamespace(names=lambda: [], get=lambda _name: None),
     )
-    preparer = RunPreparer(
-        request, cast(AgentRunnerDeps, deps), tool_workspace_path=Path("/tmp")
-    )
+    preparer = RunPreparer(request, cast(AgentRunnerDeps, deps), tool_workspace_path=Path("/tmp"))
 
     with patch(
         "prismclaw.engine.execution.loop.preparer.project_active_skill_invocation",

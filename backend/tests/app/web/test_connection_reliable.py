@@ -26,8 +26,10 @@ async def test_reliable_returns_immediately_on_success():
 async def test_reliable_retries_until_delivered():
     state = object()
     responses = [(1, False), (2, False), (3, True)]
-    with patch.object(conn, "send_event", new_callable=AsyncMock) as send, \
-         patch.object(conn.asyncio, "sleep", new_callable=AsyncMock) as sleep:
+    with (
+        patch.object(conn, "send_event", new_callable=AsyncMock) as send,
+        patch.object(conn.asyncio, "sleep", new_callable=AsyncMock) as sleep,
+    ):
         send.side_effect = responses
         seq, sent = await conn.send_event_reliable(
             state, "event:outbox", "c1", {}, backoff=(0.01, 0.01)
@@ -42,13 +44,13 @@ async def test_reliable_retries_until_delivered():
 async def test_reliable_exhausts_backoff_and_returns_false():
     state = object()
     backoff = (0.01, 0.02)
-    with patch.object(conn, "send_event", new_callable=AsyncMock) as send, \
-         patch.object(conn.asyncio, "sleep", new_callable=AsyncMock) as sleep, \
-         patch.object(conn.logger, "warning") as warn:
+    with (
+        patch.object(conn, "send_event", new_callable=AsyncMock) as send,
+        patch.object(conn.asyncio, "sleep", new_callable=AsyncMock) as sleep,
+        patch.object(conn.logger, "warning") as warn,
+    ):
         send.return_value = (9, False)
-        seq, sent = await conn.send_event_reliable(
-            state, "event:outbox", "c1", {}, backoff=backoff
-        )
+        seq, sent = await conn.send_event_reliable(state, "event:outbox", "c1", {}, backoff=backoff)
     assert (seq, sent) == (9, False)
     assert send.await_count == len(backoff) + 1
     assert sleep.await_count == len(backoff)
@@ -60,8 +62,10 @@ async def test_reliable_exhausts_backoff_and_returns_false():
 async def test_reliable_reuses_same_payload_on_retry():
     state = object()
     payload = {"message_id": "m1", "files": ["outbox/a/x.md"]}
-    with patch.object(conn, "send_event", new_callable=AsyncMock) as send, \
-         patch.object(conn.asyncio, "sleep", new_callable=AsyncMock):
+    with (
+        patch.object(conn, "send_event", new_callable=AsyncMock) as send,
+        patch.object(conn.asyncio, "sleep", new_callable=AsyncMock),
+    ):
         send.side_effect = [(1, False), (2, True)]
         await conn.send_event_reliable(state, "event:outbox", "c1", payload, backoff=(0.01,))
     assert send.await_count == 2

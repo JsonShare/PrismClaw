@@ -363,9 +363,7 @@ class DreamEngine:
                 # 白名单：archive 是破坏性操作，模型幻觉出的 id 会误下架无关条目，
                 # 因此只接受本次 candidates 里真实存在的 id。
                 if fact_body.strip():
-                    valid_ids = [
-                        source_id for source_id in orig_ids if source_id in candidate_ids
-                    ]
+                    valid_ids = [source_id for source_id in orig_ids if source_id in candidate_ids]
                     if len(valid_ids) != len(orig_ids):
                         logger.warning(
                             "[%s] light sleep dropped unknown original_ids: %s",

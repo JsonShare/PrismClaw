@@ -182,9 +182,7 @@ async def test_none_scope_exposes_real_global_skill_set() -> None:
 
     entries = [to_entry(skill, None) for skill in result.global_skills]
     entries.extend(
-        to_entry(skill, package.name)
-        for package in result.enabled
-        for skill in package.skills
+        to_entry(skill, package.name) for package in result.enabled for skill in package.skills
     )
     assert len(entries) > len(result.global_skills)
 

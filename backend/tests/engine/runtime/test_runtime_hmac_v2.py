@@ -62,9 +62,7 @@ def test_tampering_any_signed_component_is_rejected(
     monkeypatch.setattr(server_mod, "HMAC_SECRET", "test-secret")
     signature = _signature(b"")
 
-    assert not server_mod._verify_hmac(
-        body, signature, method=method, path=path, query=query
-    )
+    assert not server_mod._verify_hmac(body, signature, method=method, path=path, query=query)
 
 
 def test_legacy_body_only_signature_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -110,9 +108,7 @@ async def test_http_client_get_signature_matches_actual_raw_query(
     runtime = client_mod.WorkspaceRuntimeClient(hmac_secret="test-secret")
     monkeypatch.setattr(runtime, "_ensure_client", _ensure_client)
 
-    jobs = await runtime.list_jobs(
-        workspace_root="/workspace", run_id="run 1", session_id="s/1"
-    )
+    jobs = await runtime.list_jobs(workspace_root="/workspace", run_id="run 1", session_id="s/1")
 
     assert jobs == []
     assert "run_id=run%201" in captured["url"]

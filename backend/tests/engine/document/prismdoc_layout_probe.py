@@ -73,9 +73,7 @@ def heading(level: int, value: str) -> dict[str, Any]:
     }
 
 
-def item(
-    *content: dict[str, Any], kind: str = "listItem", **attrs: Any
-) -> dict[str, Any]:
+def item(*content: dict[str, Any], kind: str = "listItem", **attrs: Any) -> dict[str, Any]:
     node: dict[str, Any] = {"type": kind, "content": list(content)}
     if attrs:
         node["attrs"] = attrs
@@ -188,9 +186,7 @@ def cases() -> dict[str, dict[str, Any]]:
     for index in range(1, 41):
         description = f"第 {index} 行：用于观察跨页、行拆分与表头重复的合成说明。"
         if index % 5 == 0:
-            description += (
-                " 这是较长的单元格文本，会增加行高并可能推动跨页；English layout text."
-            )
+            description += " 这是较长的单元格文本，会增加行高并可能推动跨页；English layout text."
         long_rows.append(
             row(
                 cell(str(index)),
@@ -228,10 +224,8 @@ def cases() -> dict[str, dict[str, Any]]:
         long_blocks.append(
             paragraph(
                 text(
-                    f"第 {index:02d} 段。"
-                    + "中英混排 The quick brown fox 跳过合成文本，"
-                    "用于形成可跨页的长文档并检查标题 keepNext、段落缩进、行距和孤行控制。"
-                    * 2
+                    f"第 {index:02d} 段。" + "中英混排 The quick brown fox 跳过合成文本，"
+                    "用于形成可跨页的长文档并检查标题 keepNext、段落缩进、行距和孤行控制。" * 2
                 )
             )
         )
@@ -305,9 +299,7 @@ def inventory(node: Any) -> dict[str, Any]:
     walk(node)
     return {
         "node_counts": dict(sorted(counts.items())),
-        "interesting_attr_values": {
-            key: dict(values) for key, values in sorted(attrs.items())
-        },
+        "interesting_attr_values": {key: dict(values) for key, values in sorted(attrs.items())},
     }
 
 
@@ -422,9 +414,7 @@ def _on_off(element: ET.Element | None) -> bool | None:
 def _named_attrs(element: ET.Element | None, names: tuple[str, ...]) -> dict[str, str]:
     if element is None:
         return {}
-    return {
-        name: value for name in names if (value := _attr(element, name)) is not None
-    }
+    return {name: value for name in names if (value := _attr(element, name)) is not None}
 
 
 def read_rpr(rpr: ET.Element | None) -> dict[str, Any]:
@@ -462,9 +452,7 @@ def read_ppr(ppr: ET.Element | None) -> dict[str, Any]:
     result: dict[str, Any] = {
         "jc": _attr(jc, "val"),
         "spacing": _named_attrs(spacing, ("before", "after", "line", "lineRule")),
-        "ind": _named_attrs(
-            ind, ("left", "right", "firstLine", "firstLineChars", "hanging")
-        ),
+        "ind": _named_attrs(ind, ("left", "right", "firstLine", "firstLineChars", "hanging")),
         "keepNext": _on_off(ppr.find("w:keepNext", NS)),
         "keepLines": _on_off(ppr.find("w:keepLines", NS)),
         "pageBreakBefore": _on_off(ppr.find("w:pageBreakBefore", NS)),
@@ -525,9 +513,7 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
     defaults_rpr = styles.find("w:docDefaults/w:rPrDefault/w:rPr", NS)
     resolved_styles: dict[str, Any] = {}
 
-    def resolve_style(
-        style_id: str, seen: frozenset[str] = frozenset()
-    ) -> dict[str, Any]:
+    def resolve_style(style_id: str, seen: frozenset[str] = frozenset()) -> dict[str, Any]:
         if style_id in resolved_styles:
             return resolved_styles[style_id]
         if style_id in seen or style_id not in style_defs:
@@ -566,8 +552,7 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         for index, paragraph in enumerate(body.findall("w:p", NS), 1):
             ppr = paragraph.find("w:pPr", NS)
             style_id = (
-                _attr(ppr.find("w:pStyle", NS) if ppr is not None else None, "val")
-                or "Normal"
+                _attr(ppr.find("w:pStyle", NS) if ppr is not None else None, "val") or "Normal"
             )
             first_run_rpr = paragraph.find("w:r/w:rPr", NS)
             resolved = resolve_style(style_id)
@@ -590,10 +575,7 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
     table_paragraph_styles: collections.Counter[str] = collections.Counter()
     for paragraph in document.findall(".//w:tbl//w:p", NS):
         ppr = paragraph.find("w:pPr", NS)
-        style_id = (
-            _attr(ppr.find("w:pStyle", NS) if ppr is not None else None, "val")
-            or "Normal"
-        )
+        style_id = _attr(ppr.find("w:pStyle", NS) if ppr is not None else None, "val") or "Normal"
         table_paragraph_styles[style_id] += 1
         resolved = resolve_style(style_id)
         for run in paragraph.findall("w:r", NS):
@@ -611,16 +593,12 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         tbl_pr = tbl.find("w:tblPr", NS)
         layout = tbl_pr.find("w:tblLayout", NS) if tbl_pr is not None else None
         width = tbl_pr.find("w:tblW", NS) if tbl_pr is not None else None
-        grid_widths = [
-            _attr(col, "w") for col in tbl.findall("w:tblGrid/w:gridCol", NS)
-        ]
+        grid_widths = [_attr(col, "w") for col in tbl.findall("w:tblGrid/w:gridCol", NS)]
         rows = tbl.findall("w:tr", NS)
         cells = tbl.findall("w:tr/w:tc", NS)
         first_row = rows[0] if rows else None
         first_row_pr = first_row.find("w:trPr", NS) if first_row is not None else None
-        first_row_runs = (
-            first_row.findall(".//w:r", NS) if first_row is not None else []
-        )
+        first_row_runs = first_row.findall(".//w:r", NS) if first_row is not None else []
         first_row_bold_nodes = [run.find("w:rPr/w:b", NS) for run in first_row_runs]
         tables.append(
             {
@@ -671,9 +649,7 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
                 overrides.append(
                     {
                         "ilvl": _attr(override, "ilvl"),
-                        "startOverride": _attr(
-                            override.find("w:startOverride", NS), "val"
-                        ),
+                        "startOverride": _attr(override.find("w:startOverride", NS), "val"),
                     }
                 )
             numbering_facts["nums"].append(
@@ -731,18 +707,14 @@ def inspect_docx(data: bytes) -> dict[str, Any]:
         },
         "section": {
             "pgSz": _named_attrs(pg_sz, ("w", "h", "orient")),
-            "pgMar": _named_attrs(
-                pg_mar, ("top", "right", "bottom", "left", "header", "footer")
-            ),
+            "pgMar": _named_attrs(pg_mar, ("top", "right", "bottom", "left", "header", "footer")),
         },
         "docDefaults": {
             "pPr": read_ppr(defaults_ppr),
             "rPr": read_rpr(defaults_rpr),
         },
         "styles": {
-            "definitions": {
-                key: style_defs[key] for key in resolved_styles if key in style_defs
-            },
+            "definitions": {key: style_defs[key] for key in resolved_styles if key in style_defs},
             "resolved_explicit": resolved_styles,
         },
         "body_paragraphs": body_paragraphs,
@@ -775,9 +747,7 @@ def css_blocks(path: Path) -> list[dict[str, Any]]:
                 continue
             prop, value = declaration.split(":", 1)
             declarations[prop.strip()] = " ".join(value.split())
-        blocks.append(
-            {"line": line, "selector": selector, "declarations": declarations}
-        )
+        blocks.append({"line": line, "selector": selector, "declarations": declarations})
     return blocks
 
 
@@ -795,19 +765,13 @@ def frontend_facts() -> dict[str, Any]:
     toolbar_path = ROOT / "frontend/src/components/file/docEditor/PrismDocToolbar.tsx"
     panel_path = ROOT / "frontend/src/components/file/docEditor/PrismDocPanel.tsx"
     css_path = ROOT / "frontend/src/components/file/docEditor/prismdoc-page.css"
-    tokens_path = (
-        ROOT / "frontend/src/components/file/docEditor/prismdoc-tokens.generated.css"
-    )
+    tokens_path = ROOT / "frontend/src/components/file/docEditor/prismdoc-tokens.generated.css"
     editor = editor_path.read_text(encoding="utf-8")
     toolbar = toolbar_path.read_text(encoding="utf-8")
     blocks = css_blocks(css_path)
     tokens = css_blocks(tokens_path)
     token_decls = next(
-        (
-            block["declarations"]
-            for block in tokens
-            if block["selector"] == ".prismdoc-editor"
-        ),
+        (block["declarations"] for block in tokens if block["selector"] == ".prismdoc-editor"),
         {},
     )
 
@@ -829,9 +793,7 @@ def frontend_facts() -> dict[str, Any]:
                     }
                 )
 
-    heading_module = (
-        ROOT / "frontend/node_modules/@tiptap/extension-heading/dist/index.js"
-    )
+    heading_module = ROOT / "frontend/node_modules/@tiptap/extension-heading/dist/index.js"
     heading_defaults: dict[str, Any] = {"available": heading_module.is_file()}
     if heading_module.is_file():
         heading_source = heading_module.read_text(encoding="utf-8")
@@ -839,9 +801,7 @@ def frontend_facts() -> dict[str, Any]:
         heading_defaults.update(
             {
                 "path": heading_module.relative_to(ROOT).as_posix(),
-                "levels": [
-                    int(value) for value in re.findall(r"\d+", levels_match.group(1))
-                ]
+                "levels": [int(value) for value in re.findall(r"\d+", levels_match.group(1))]
                 if levels_match
                 else None,
             }
@@ -860,14 +820,10 @@ def frontend_facts() -> dict[str, Any]:
         "tokens": token_decls,
         "prismdoc_css_rules": blocks,
         "tiptap": {
-            "starter_kit_unconfigured": bool(
-                re.search(r"extensions:\s*\[\s*StarterKit,", editor)
-            ),
+            "starter_kit_unconfigured": bool(re.search(r"extensions:\s*\[\s*StarterKit,", editor)),
             "toolbar_heading_levels": [
                 int(value)
-                for value in re.search(r"levels=\{\[([^\]]+)\]\}", toolbar)
-                .group(1)
-                .split(",")
+                for value in re.search(r"levels=\{\[([^\]]+)\]\}", toolbar).group(1).split(",")
             ]
             if re.search(r"levels=\{\[([^\]]+)\]\}", toolbar)
             else None,
@@ -896,9 +852,7 @@ def frontend_facts() -> dict[str, Any]:
             "settle_before_export_line": line_number(
                 panel_path, "const settled = await settleDraft"
             ),
-            "export_api_line": line_number(
-                panel_path, "const result = await exportDocument"
-            ),
+            "export_api_line": line_number(panel_path, "const result = await exportDocument"),
             "evidence": "PrismDocPanel.tsx doExport calls settleDraft(props.docId) before exportDocument; backend export endpoint calls store.read_content(). This probe invokes the same backend exporter directly and does not simulate UI save timing.",
         },
     }
@@ -1017,16 +971,12 @@ def assessment(
             }
         )
 
-    table_css = next(
-        (rule for rule in rules if rule["selector"] == ".prismdoc-editor table"), {}
-    )
+    table_css = next((rule for rule in rules if rule["selector"] == ".prismdoc-editor table"), {})
     table_size_inherit = table_css.get("declarations", {}).get("font-size") == "inherit"
     table_run_sizes: set[str] = set()
     for result in results:
         ooxml = result.get("ooxml") or {}
-        counts = ooxml.get("table_effective_runs", {}).get(
-            "size_half_points_counts", {}
-        )
+        counts = ooxml.get("table_effective_runs", {}).get("size_half_points_counts", {})
         if result["case"] == "long_table_40_rows":
             table_run_sizes.update(counts)
     if table_size_inherit and table_run_sizes:
@@ -1048,9 +998,7 @@ def assessment(
             }
         )
 
-    header_css = next(
-        (rule for rule in rules if rule["selector"] == ".prismdoc-editor th"), {}
-    )
+    header_css = next((rule for rule in rules if rule["selector"] == ".prismdoc-editor th"), {})
     header_weight = header_css.get("declarations", {}).get("font-weight")
     header_bold_values: dict[str, int] = {}
     for result in results:
@@ -1071,18 +1019,14 @@ def assessment(
             }
         )
 
-    code_css = next(
-        (rule for rule in rules if rule["selector"] == ".prismdoc-editor pre"), {}
-    )
+    code_css = next((rule for rule in rules if rule["selector"] == ".prismdoc-editor pre"), {})
     code_size_px = code_css.get("declarations", {}).get("font-size")
     code_sizes: set[str] = set()
     for result in results:
         if result["case"] == "quote_and_code":
             for paragraph in result.get("ooxml", {}).get("body_paragraphs", []):
                 if paragraph["style"] == "CodeBlock":
-                    size = paragraph.get("effective_first_run_rPr", {}).get(
-                        "sz_half_points"
-                    )
+                    size = paragraph.get("effective_first_run_rPr", {}).get("sz_half_points")
                     if size:
                         code_sizes.add(size)
     if code_size_px and code_sizes:
@@ -1102,23 +1046,13 @@ def assessment(
             }
         )
 
-    top_ol = next(
-        (rule for rule in rules if rule["selector"] == ".prismdoc-editor > ol"), {}
-    )
+    top_ol = next((rule for rule in rules if rule["selector"] == ".prismdoc-editor > ol"), {})
     top_before = next(
-        (
-            rule
-            for rule in rules
-            if rule["selector"] == ".prismdoc-editor > ol > li::before"
-        ),
+        (rule for rule in rules if rule["selector"] == ".prismdoc-editor > ol > li::before"),
         {},
     )
     continuation = next(
-        (
-            rule
-            for rule in rules
-            if rule["selector"] == ".prismdoc-editor > ol > li > p"
-        ),
+        (rule for rule in rules if rule["selector"] == ".prismdoc-editor > ol > li > p"),
         {},
     )
     if top_ol and top_before:
@@ -1146,10 +1080,7 @@ def assessment(
 
     outcomes = tiptap_roundtrip.get("outcomes", {})
     table_outcome = outcomes.get("table_colspan_rowspan_colwidth_attrs_only", {})
-    if (
-        table_outcome.get("ok")
-        and table_outcome.get("interesting_attrs_preserved") is False
-    ):
+    if table_outcome.get("ok") and table_outcome.get("interesting_attrs_preserved") is False:
         findings.append(
             {
                 "id": "prismdoc-tiptap-table-layout-attrs-filtered",
@@ -1299,9 +1230,7 @@ def main() -> int:
             except Exception as exc:
                 result["export"]["error"] = f"{type(exc).__name__}: {exc}"
         elif not spec["export_docx"]:
-            result["export"]["skipped_reason"] = (
-                "negative/ragged case; no DOCX expected"
-            )
+            result["export"]["skipped_reason"] = "negative/ragged case; no DOCX expected"
         elif args.skip_export:
             result["export"]["skipped_reason"] = "--skip-export"
         elif not result["parse"]["ok"]:

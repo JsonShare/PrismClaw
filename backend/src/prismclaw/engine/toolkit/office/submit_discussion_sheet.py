@@ -63,9 +63,7 @@ def _append_exact_criteria(context: ToolContext, target: str) -> None:
     additions = (
         Criterion("file_exists", target, scope="exact_file"),
         Criterion("file_nonempty", target, scope="exact_file"),
-        Criterion(
-            "template_verified", target, scope="exact_file", verifier=VERIFIER
-        ),
+        Criterion("template_verified", target, scope="exact_file", verifier=VERIFIER),
     )
     state.contract, added = reviewer.merge_criteria(state.contract, additions)
     if added:
@@ -112,9 +110,7 @@ def _generate_and_verify(
             if not closed:
                 with contextlib.suppress(Exception):
                     cli.close()
-        verification = verify_discussion_delivery(
-            docx_path=docx_path, document=document, data=data
-        )
+        verification = verify_discussion_delivery(docx_path=docx_path, document=document, data=data)
         report = verification.as_metadata()
         (job_dir / "verification.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -132,9 +128,7 @@ def _generate_and_verify(
         try:
             final_hash = hash_file_sha256(final_path)
         except Exception as exc:
-            raise PublishedWithoutReceiptError(
-                final_path, "最终内容哈希生成失败"
-            ) from exc
+            raise PublishedWithoutReceiptError(final_path, "最终内容哈希生成失败") from exc
         with contextlib.suppress(OSError):
             docx_path.unlink()
         report["content_sha256"] = final_hash
@@ -148,7 +142,8 @@ def _generate_and_verify(
                 with contextlib.suppress(OSError):
                     (job_dir / name).unlink()
         for created, directory in (
-            (outbox_created, outbox_dir), (job_created, job_dir),
+            (outbox_created, outbox_dir),
+            (job_created, job_dir),
         ):
             if created:
                 # 非空（可能有并发/外来文件）时 rmdir 失败并保留整个目录。

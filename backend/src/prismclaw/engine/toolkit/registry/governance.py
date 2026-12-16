@@ -446,9 +446,7 @@ class ExpertToolSurfaceReducer:
                 if tool_name in input_data.discovered_tools:
                     continue
                 if record.visible_to_llm or record.callable:
-                    updated = record.model_copy(
-                        update={"visible_to_llm": False, "callable": False}
-                    )
+                    updated = record.model_copy(update={"visible_to_llm": False, "callable": False})
                     next_draft = next_draft.with_tool(tool_name, updated).append_trace(
                         DecisionTraceEntry(
                             tool_name=tool_name,
@@ -553,8 +551,7 @@ def resolve_registry_tool_governance(
             skill_invocation.allowed_tools_override,
             allowed_tool_owners=allowed_tool_owners,
         )
-        if skill_invocation is not None
-        and skill_invocation.allowed_tools_override is not None
+        if skill_invocation is not None and skill_invocation.allowed_tools_override is not None
         else None
     )
     return (governance or ToolGovernance()).resolve(

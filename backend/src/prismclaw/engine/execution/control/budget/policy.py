@@ -106,9 +106,7 @@ class BudgetPolicy:
             config.max_steps is not None
             and state.steps_spent >= _NEAR_LIMIT_FRACTION * config.max_steps
         )
-        tools_near_limit = (
-            tools_left is not None and tools_left <= config.converge_tools
-        )
+        tools_near_limit = tools_left is not None and tools_left <= config.converge_tools
         if not last_turn and (steps_near_limit or tools_near_limit):
             signals.append(BudgetSignal.RUN_BUDGET_NEAR_LIMIT)
 

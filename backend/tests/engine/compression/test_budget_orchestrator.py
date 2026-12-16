@@ -316,9 +316,9 @@ def test_truncatable_sections_form_contiguous_tail():
     assert all(flags[first:]), f"可剔段被不可剔段隔开：{[s.name for s in sections]}"
     # 可剔段不得同时是 required-state anchor，否则尾部扫描一进门就 break，
     # 一个 token 也腾不出来（静默的"壳缩不动"）。
-    assert all(
-        section.priority != "critical" for section in sections if section.truncatable
-    ), f"可剔段不得为 critical：{[s.name for s in sections if s.truncatable]}"
+    assert all(section.priority != "critical" for section in sections if section.truncatable), (
+        f"可剔段不得为 critical：{[s.name for s in sections if s.truncatable]}"
+    )
 
     # 撤除序 = 倒序：bootstrap 最先撤、tools 最后撤。
     assert [section.name for section in sections if section.truncatable] == [
@@ -357,10 +357,7 @@ def test_static_shell_trim_never_persists():
         result_budget=0,
     )
     assert [block.source for block in result.context_layout.static_blocks] == ["tools"]
-    assert all(
-        not block.metadata.get("persisted")
-        for block in result.context_layout.static_blocks
-    )
+    assert all(not block.metadata.get("persisted") for block in result.context_layout.static_blocks)
 
 
 def test_static_truncation_drops_contiguous_tail():

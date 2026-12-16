@@ -641,23 +641,18 @@ def test_runtime_catalog_resolves_bare_and_canonical_agent_with_owner_scope() ->
     )
     catalog = RuntimeCatalog(agent_entries=(first_canonical, second))
 
-    assert catalog.get_agent_entry(
-        "research-counsel", expert_name="first-team"
-    ) == first_canonical
-    assert catalog.get_agent_entry(
-        "first-team:research-counsel", expert_name="first-team"
-    ) == first_canonical
+    assert catalog.get_agent_entry("research-counsel", expert_name="first-team") == first_canonical
+    assert (
+        catalog.get_agent_entry("first-team:research-counsel", expert_name="first-team")
+        == first_canonical
+    )
     assert catalog.get_agent_entry("research-counsel") is None
     # 两个团队存在同名 ID，不能在未指定 owner 时猜测。
-    assert catalog.get_agent_entry(
-        "research-counsel", expert_name="missing-team"
-    ) is None
+    assert catalog.get_agent_entry("research-counsel", expert_name="missing-team") is None
     foreign = _entry("outsider", package="other-team")
     foreign_canonical = replace(foreign, name="other-team:outsider")
     catalog = RuntimeCatalog(agent_entries=(first_canonical, foreign_canonical))
-    assert catalog.get_agent_entry(
-        "outsider", expert_name="first-team"
-    ) == foreign_canonical
+    assert catalog.get_agent_entry("outsider", expert_name="first-team") == foreign_canonical
 
 
 async def test_team_create_rejects_foreign_members_without_partial_registration(
@@ -891,9 +886,7 @@ def _member_registry() -> ToolRegistry:
         "memory": "all",
     }
     for name in sorted(EXPERT_MODE_TOOLS | forbidden.keys()):
-        registry.register(
-            cast(Tool, _DummyTool(name, visibility_scope=forbidden.get(name, "all")))
-        )
+        registry.register(cast(Tool, _DummyTool(name, visibility_scope=forbidden.get(name, "all"))))
     registry.register(cast(Tool, _DummyTool("server:lookup", mcp=True)))
     return registry
 

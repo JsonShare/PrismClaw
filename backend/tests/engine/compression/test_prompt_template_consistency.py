@@ -192,6 +192,7 @@ def test_single_typeerror_not_swallowed():
     assert len(ok_calls) == 1
     assert ok_calls[0][1] == "m2"
 
+
 # ─────────────── step 10: prompt 空段契约 ↔ hardening parser 联动守卫 ───────────────
 
 
@@ -221,8 +222,16 @@ def test_prompt_empty_section_marker_triggers_carry_forward():
 def test_empty_section_detection_does_not_eat_substantive_content():
     """归一化不得误伤：中英文空声明判空，含实质内容的章节仍判实质。"""
     empty_markers = (
-        "None", "N/A", "Nothing", "No pending tasks", "- none",
-        "（无）", "(无)", "- （无）", "（无）。", "无",
+        "None",
+        "N/A",
+        "Nothing",
+        "No pending tasks",
+        "- none",
+        "（无）",
+        "(无)",
+        "- （无）",
+        "（无）。",
+        "无",
     )
     for marker in empty_markers:
         assert _section_is_substantive(f"7. 待办任务\n{marker}") is False, marker
@@ -237,6 +246,7 @@ def test_empty_section_detection_does_not_eat_substantive_content():
         assert _section_is_substantive(f"7. 待办任务\n{body}") is True, body
 
     assert _section_is_substantive("7. 待办任务") is False
+
 
 def test_english_empty_prefix_does_not_swallow_real_content():
     """归一剥离项目符号/括号后，英文空声明短语不得吞掉带实质指令的长句。
@@ -253,6 +263,7 @@ def test_english_empty_prefix_does_not_swallow_real_content():
     )
     for sentence in sentences:
         assert _section_is_substantive(f"7. 待办任务\n{sentence}") is True, sentence
+
 
 def test_legacy_english_empty_phrases_still_detected():
     """既有英文空声明长写法不得因中文契约修复而丢失判空能力。
@@ -274,6 +285,7 @@ def test_legacy_english_empty_phrases_still_detected():
     for phrase in phrases:
         assert _section_is_substantive(f"7. 待办任务\n{phrase}") is False, phrase
 
+
 def test_summary_tags_do_not_hide_empty_last_section():
     """结构性 <summary> 标签不得并入段落正文，否则最后一个空段被判实质。
 
@@ -292,6 +304,7 @@ def test_summary_tags_do_not_hide_empty_last_section():
     out = carry_forward_missing_sections(new, prior)
     assert "二甲双胍" in out
     assert "[从既有摘要结转" in out
+
 
 def test_summary_literals_in_body_are_preserved():
     """只有最外层结构标签可剥离；正文里同形字面量必须逐字保留。

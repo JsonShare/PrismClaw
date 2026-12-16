@@ -166,13 +166,8 @@ class CompletionState:
             if job.kind == "write"
             and job.status in {"running", "unknown"}
             and job.run_id == run_id
-            and (
-                job.session_id == session_id
-                or job.session_id.startswith(session_prefix)
-            )
+            and (job.session_id == session_id or job.session_id.startswith(session_prefix))
         )
-
-
 
 
 def budget_terminal_reason(stop: BudgetStopReason) -> TerminalReason:

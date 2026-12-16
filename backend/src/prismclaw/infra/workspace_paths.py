@@ -186,9 +186,7 @@ def session_dir_name(session_id: str) -> str:
     ``ensure_session_layout`` 以及 Web 文件路由的入参归一化都经由它，
     避免前端自行拼接导致两侧规则漂移（曾造成会话 inbox/outbox 恒 404）。
     """
-    return _safe_segment(
-        session_id.replace("#", "-").replace(":", "-"), label="session_id"
-    )
+    return _safe_segment(session_id.replace("#", "-").replace(":", "-"), label="session_id")
 
 
 def normalize_session_rel_path(rel_path: str) -> str:

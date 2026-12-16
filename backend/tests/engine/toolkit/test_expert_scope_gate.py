@@ -136,9 +136,7 @@ def test_allowed_tools_keeps_in_scope(registry: ToolRegistry) -> None:
 
 
 def test_allowed_tools_unfiltered_without_scope(registry: ToolRegistry) -> None:
-    kept = normalize_registry_tool_names(
-        registry, ["legal:search"], allowed_tool_owners=None
-    )
+    kept = normalize_registry_tool_names(registry, ["legal:search"], allowed_tool_owners=None)
     assert kept == {"legal:search"}
 
 
@@ -154,9 +152,7 @@ class _Counter(HookHandler):
         return HookResult.success()
 
 
-def _dispatch(
-    dispatcher: HookDispatcher, scope: frozenset[str] | set[str] | None
-) -> None:
+def _dispatch(dispatcher: HookDispatcher, scope: frozenset[str] | set[str] | None) -> None:
     asyncio.run(dispatcher.dispatch(HookEvent.POST_TOOL, {}, active_experts=scope))
 
 

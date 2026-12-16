@@ -64,7 +64,11 @@ def _failure_detail(payload: dict[str, Any] | None) -> str:
 
 class OfficeCLI:
     def __init__(
-        self, exe: str, env: dict[str, str], docx_path: Path, batch_path: Path,
+        self,
+        exe: str,
+        env: dict[str, str],
+        docx_path: Path,
+        batch_path: Path,
     ) -> None:
         self._exe = exe
         self._env = env
@@ -95,12 +99,17 @@ class OfficeCLI:
 
     def batch(self, batch_number: int, commands: list[dict[str, Any]]) -> None:
         self._batch_path.write_text(
-            json.dumps(commands, ensure_ascii=False), encoding="utf-8",
+            json.dumps(commands, ensure_ascii=False),
+            encoding="utf-8",
         )
         self._run(
             [
-                "batch", str(self._docx_path),
-                "--input", str(self._batch_path), "--json", "--stop-on-error",
+                "batch",
+                str(self._docx_path),
+                "--input",
+                str(self._batch_path),
+                "--json",
+                "--stop-on-error",
             ],
             f"batch {batch_number} ({len(commands)} commands)",
         )
@@ -115,4 +124,4 @@ class OfficeCLI:
 def run_batches(cli: OfficeCLI, commands: tuple[dict[str, Any], ...]) -> None:
     for offset in range(0, len(commands), _BATCH_SIZE):
         batch_number = offset // _BATCH_SIZE + 1
-        cli.batch(batch_number, list(commands[offset:offset + _BATCH_SIZE]))
+        cli.batch(batch_number, list(commands[offset : offset + _BATCH_SIZE]))

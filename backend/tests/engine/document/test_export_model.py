@@ -38,11 +38,16 @@ def test_literal_markdown_and_whitespace_are_content():
 
 
 def test_hard_break_and_text_newline_share_semantics():
-    source = doc({"type": "paragraph", "content": [
-        {"type": "text", "text": "第一行"},
-        {"type": "hardBreak"},
-        {"type": "text", "text": "第二\n三行"},
-    ]})
+    source = doc(
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "第一行"},
+                {"type": "hardBreak"},
+                {"type": "text", "text": "第二\n三行"},
+            ],
+        }
+    )
     parsed = parse_document(source)
     assert paragraph_text(parsed.blocks[0]) == "第一行\v第二\v三行"
     assert sum(isinstance(part, Break) for part in parsed.blocks[0].parts) == 2
@@ -56,12 +61,20 @@ def test_empty_document_and_empty_paragraphs_are_distinct():
 
 
 def test_table_keeps_each_cell_paragraph_and_header_type():
-    source = doc({"type": "table", "content": [
-        {"type": "tableRow", "content": [
-            {"type": "tableCell", "content": [p("数据一"), p("数据二")]},
-            {"type": "tableHeader", "content": [p("显式表头")]},
-        ]},
-    ]})
+    source = doc(
+        {
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [p("数据一"), p("数据二")]},
+                        {"type": "tableHeader", "content": [p("显式表头")]},
+                    ],
+                },
+            ],
+        }
+    )
     table = parse_document(source).blocks[0]
     assert len(table.rows[0].cells[0].paragraphs) == 2
     assert table.rows[0].cells[0].header is False
@@ -69,11 +82,21 @@ def test_table_keeps_each_cell_paragraph_and_header_type():
 
 
 def test_list_start_and_task_state_are_structural():
-    source = doc({"type": "orderedList", "attrs": {"start": 3}, "content": [
-        {"type": "listItem", "content": [p("三")]},
-    ]}, {"type": "taskList", "content": [
-        {"type": "taskItem", "attrs": {"checked": True}, "content": [p("完成")]},
-    ]})
+    source = doc(
+        {
+            "type": "orderedList",
+            "attrs": {"start": 3},
+            "content": [
+                {"type": "listItem", "content": [p("三")]},
+            ],
+        },
+        {
+            "type": "taskList",
+            "content": [
+                {"type": "taskItem", "attrs": {"checked": True}, "content": [p("完成")]},
+            ],
+        },
+    )
     blocks = parse_document(source).blocks
     assert isinstance(blocks[0], ListBlock) and blocks[0].start == 3
     assert tuple(item.checked for item in blocks[1].items) == (True,)
@@ -82,11 +105,17 @@ def test_list_start_and_task_state_are_structural():
 
 
 def test_ordered_list_ignores_editor_item_numbers_and_uses_native_sequence():
-    source = doc({"type": "orderedList", "attrs": {"start": 1}, "content": [
-        {"type": "listItem", "attrs": {"number": 1}, "content": [p("一")]},
-        {"type": "listItem", "attrs": {"number": 1}, "content": [p("二")]},
-        {"type": "listItem", "attrs": {"number": 1}, "content": [p("三")]},
-    ]})
+    source = doc(
+        {
+            "type": "orderedList",
+            "attrs": {"start": 1},
+            "content": [
+                {"type": "listItem", "attrs": {"number": 1}, "content": [p("一")]},
+                {"type": "listItem", "attrs": {"number": 1}, "content": [p("二")]},
+                {"type": "listItem", "attrs": {"number": 1}, "content": [p("三")]},
+            ],
+        }
+    )
     block = parse_document(source).blocks[0]
     assert isinstance(block, ListBlock)
     assert block.start == 1
@@ -110,83 +139,163 @@ def test_image_is_explicit_placeholder_and_degradation():
     assert "示意图" in paragraph_text(parsed.blocks[0])
 
 
-@pytest.mark.parametrize("node", [
-    {"type": "video", "attrs": {}},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "x", "marks": [{"type": "mystery"}]},
-    ]},
-    {"type": "heading", "attrs": {"level": 1.5}, "content": []},
-    {"type": "orderedList", "attrs": {"start": True}, "content": []},
-    {"type": "orderedList", "attrs": {"start": 2**31}, "content": [p("超限")]},
-    {"type": "orderedList", "attrs": {"start": 0}, "content": [p("零")]},
-    {"type": "paragraph", "attrs": [], "content": []},
-    {"type": "paragraph", "attrs": "", "content": []},
-    {"type": "paragraph", "attrs": {"textAlign": []}, "content": []},
-    {"type": "paragraph", "content": ""},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "x", "marks": {}},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "x", "marks": [{"type": []}]},
-    ]},
-    {"type": "paragraph", "content": [{"text": "缺少 type"}]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "\b"},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": chr(0xD800)},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "\ufffe"},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "重复链接", "marks": [
-            {"type": "link", "attrs": {"href": "https://e.test/a"}},
-            {"type": "link", "attrs": {"href": "https://e.test/b"}},
-        ]},
-    ]},
-    {"type": "image", "attrs": {"alt": "图\b"}},
-    {"type": "image", "attrs": {"alt": "外层"}, "content": [p("隐藏")]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "空白链接", "marks": [
-            {"type": "link", "attrs": {"href": "   "}},
-        ]},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "裸锚点", "marks": [
-            {"type": "link", "attrs": {"href": "#"}},
-        ]},
-    ]},
-    {"type": "horizontalRule", "content": [p("隐藏文字")]},
-    {"type": "paragraph", "content": [
-        {"type": "hardBreak", "content": [{"type": "text", "text": "隐藏"}]},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "image", "attrs": {"alt": "图"}, "content": [{"type": "text", "text": "隐藏"}]},
-    ]},
-    {"type": "paragraph", "content": [{"type": "text", "text": "隐藏", "content": []}]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "链接", "marks": [
-            {"type": "link", "attrs": {"href": "https://e.test/\b"}},
-        ]},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "颜色", "marks": [
-            {"type": "highlight", "attrs": {"color": "#zzzzzz"}},
-        ]},
-    ]},
-    {"type": "taskList", "content": [
-        {"type": "listItem", "content": [p("类型错误")]},
-    ]},
-    {"type": "bulletList", "content": [{"type": "listItem", "content": []}]},
-    {"type": "bulletList", "content": [
-        {"type": "taskItem", "attrs": {"checked": True}, "content": [p("勾选会丢失")]},
-    ]},
-    {"type": "table", "content": [None]},
-    {"type": "table", "content": [{"type": "tableRow", "content": [
-        {"type": "tableCell", "attrs": [], "content": [p("x")]},
-    ]}]},
-])
+@pytest.mark.parametrize(
+    "node",
+    [
+        {"type": "video", "attrs": {}},
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "x", "marks": [{"type": "mystery"}]},
+            ],
+        },
+        {"type": "heading", "attrs": {"level": 1.5}, "content": []},
+        {"type": "orderedList", "attrs": {"start": True}, "content": []},
+        {"type": "orderedList", "attrs": {"start": 2**31}, "content": [p("超限")]},
+        {"type": "orderedList", "attrs": {"start": 0}, "content": [p("零")]},
+        {"type": "paragraph", "attrs": [], "content": []},
+        {"type": "paragraph", "attrs": "", "content": []},
+        {"type": "paragraph", "attrs": {"textAlign": []}, "content": []},
+        {"type": "paragraph", "content": ""},
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "x", "marks": {}},
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "x", "marks": [{"type": []}]},
+            ],
+        },
+        {"type": "paragraph", "content": [{"text": "缺少 type"}]},
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "\b"},
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": chr(0xD800)},
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "\ufffe"},
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "重复链接",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "https://e.test/a"}},
+                        {"type": "link", "attrs": {"href": "https://e.test/b"}},
+                    ],
+                },
+            ],
+        },
+        {"type": "image", "attrs": {"alt": "图\b"}},
+        {"type": "image", "attrs": {"alt": "外层"}, "content": [p("隐藏")]},
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "空白链接",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "   "}},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "裸锚点",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "#"}},
+                    ],
+                },
+            ],
+        },
+        {"type": "horizontalRule", "content": [p("隐藏文字")]},
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "hardBreak", "content": [{"type": "text", "text": "隐藏"}]},
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "image",
+                    "attrs": {"alt": "图"},
+                    "content": [{"type": "text", "text": "隐藏"}],
+                },
+            ],
+        },
+        {"type": "paragraph", "content": [{"type": "text", "text": "隐藏", "content": []}]},
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "链接",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "https://e.test/\b"}},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "颜色",
+                    "marks": [
+                        {"type": "highlight", "attrs": {"color": "#zzzzzz"}},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "taskList",
+            "content": [
+                {"type": "listItem", "content": [p("类型错误")]},
+            ],
+        },
+        {"type": "bulletList", "content": [{"type": "listItem", "content": []}]},
+        {
+            "type": "bulletList",
+            "content": [
+                {"type": "taskItem", "attrs": {"checked": True}, "content": [p("勾选会丢失")]},
+            ],
+        },
+        {"type": "table", "content": [None]},
+        {
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "attrs": [], "content": [p("x")]},
+                    ],
+                }
+            ],
+        },
+    ],
+)
 def test_unknown_or_malformed_content_fails_closed(node: JSON):
     with pytest.raises(UnsupportedContentError):
         parse_document(doc(node))
@@ -345,19 +454,28 @@ def test_rowspan_three_keeps_origin_for_every_continuation_row():
         assert continuation.rowspan is None
         assert continuation.header is False
         assert continuation.paragraphs[0].parts == ()
-    assert sum("纵向三行" in paragraph_text(cell.paragraphs[0]) for row in rows for cell in row.cells) == 1
+    assert (
+        sum("纵向三行" in paragraph_text(cell.paragraphs[0]) for row in rows for cell in row.cells)
+        == 1
+    )
 
 
 def test_multiparagraph_cell_keeps_paragraphs_and_header_state():
     node = {
         "type": "table",
         "content": [
-            {"type": "tableRow", "content": [
-                {"type": "tableHeader", "content": [p("表头一"), p("表头二")]},
-            ]},
-            {"type": "tableRow", "content": [
-                {"type": "tableCell", "content": [p("正文一"), p("正文二"), p("正文三")]},
-            ]},
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableHeader", "content": [p("表头一"), p("表头二")]},
+                ],
+            },
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "content": [p("正文一"), p("正文二"), p("正文三")]},
+                ],
+            },
         ],
     }
     table = parse_document(doc(node)).blocks[0]
@@ -368,12 +486,28 @@ def test_multiparagraph_cell_keeps_paragraphs_and_header_state():
 
 
 def test_nested_table_is_explicitly_unsupported_not_flattened():
-    nested = {"type": "table", "content": [{"type": "tableRow", "content": [
-        {"type": "tableCell", "content": [p("嵌套内容")]},
-    ]}]}
-    outer = {"type": "table", "content": [{"type": "tableRow", "content": [
-        {"type": "tableCell", "content": [nested]},
-    ]}]}
+    nested = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "content": [p("嵌套内容")]},
+                ],
+            }
+        ],
+    }
+    outer = {
+        "type": "table",
+        "content": [
+            {
+                "type": "tableRow",
+                "content": [
+                    {"type": "tableCell", "content": [nested]},
+                ],
+            }
+        ],
+    }
     with pytest.raises(UnsupportedContentError, match="expected paragraph"):
         parse_document(doc(outer))
 
@@ -421,7 +555,10 @@ def test_invalid_colwidth_fails_closed(width):
 def test_invalid_or_incomplete_table_grid_fails_closed(rows):
     table_node = {
         "type": "table",
-        "content": [{"type": "tableRow", "content": [{"type": "tableCell", **cell} for cell in row]} for row in rows],
+        "content": [
+            {"type": "tableRow", "content": [{"type": "tableCell", **cell} for cell in row]}
+            for row in rows
+        ],
     }
     with pytest.raises(UnsupportedContentError):
         parse_document(doc(table_node))

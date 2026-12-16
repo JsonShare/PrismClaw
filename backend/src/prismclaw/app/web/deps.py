@@ -62,9 +62,9 @@ class WebDeps:
         None  # apply_app_settings(app, settings, *, invalidate_expert_runtime=True)
     )
     cleanup_working_dir_fn: Any = None  # async cleanup_working_dir(working_dir)
-    workspace_runner_deps_fn: (
-        Callable[..., Awaitable[AgentRunnerDeps | None]] | None
-    ) = None  # async get_app_workspace_runner_deps_async(app, user_id, workspace_root)
+    workspace_runner_deps_fn: Callable[..., Awaitable[AgentRunnerDeps | None]] | None = (
+        None  # async get_app_workspace_runner_deps_async(app, user_id, workspace_root)
+    )
     workspace_runner_deps_state_fn: Any = (
         None  # get_app_workspace_runner_deps_state(app, user_id, workspace_root)
     )

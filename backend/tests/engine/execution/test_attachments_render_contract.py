@@ -249,11 +249,13 @@ def test_file_refs_include_ref_id_and_optional_refs_path(tmp_path: Path) -> None
     refs = workspace / "sessions" / "s1" / "inbox" / ".refs"
     refs.mkdir(parents=True)
     (refs / "合同.docx").write_bytes(b"docx")
-    raw = [{
-        "type": "file",
-        "path": "sessions/s1/inbox/.refs/合同.docx",
-        "name": "合同.docx",
-    }]
+    raw = [
+        {
+            "type": "file",
+            "path": "sessions/s1/inbox/.refs/合同.docx",
+            "name": "合同.docx",
+        }
+    ]
 
     decision = _route(workspace, "审查", raw, session_id="s1")
 
@@ -262,9 +264,7 @@ def test_file_refs_include_ref_id_and_optional_refs_path(tmp_path: Path) -> None
     assert ref.ref_id.startswith("att_")
     assert ref.path == "sessions/s1/inbox/.refs/合同.docx"
     session_root = workspace / "sessions" / "s1"
-    assert attachment_tool_path(ref, workspace, session_root) == (
-        "inbox/.refs/合同.docx"
-    )
+    assert attachment_tool_path(ref, workspace, session_root) == ("inbox/.refs/合同.docx")
     assert ref.name == "合同.docx"
     assert ref.ref_id in (decision.attachment_guidance or "")
     assert "不要主动 `ls inbox/.refs`" in (decision.attachment_guidance or "")
@@ -275,18 +275,21 @@ def test_cross_session_ref_keeps_physical_session_path(tmp_path: Path) -> None:
     other = workspace / "sessions" / "s2" / "inbox"
     other.mkdir(parents=True)
     (other / "合同.docx").write_bytes(b"docx")
-    raw = [{
-        "type": "file",
-        "path": "sessions/s2/inbox/合同.docx",
-        "name": "合同.docx",
-    }]
+    raw = [
+        {
+            "type": "file",
+            "path": "sessions/s2/inbox/合同.docx",
+            "name": "合同.docx",
+        }
+    ]
 
     decision = _route(workspace, "审查", raw, session_id="s1")
 
     assert decision.references[0].path == "sessions/s2/inbox/合同.docx"
-    assert attachment_tool_path(
-        decision.references[0], workspace, workspace / "sessions" / "s1"
-    ) == "sessions/s2/inbox/合同.docx"
+    assert (
+        attachment_tool_path(decision.references[0], workspace, workspace / "sessions" / "s1")
+        == "sessions/s2/inbox/合同.docx"
+    )
 
 
 def test_referenced_files_merge_with_uploads_by_canonical_path(tmp_path: Path) -> None:
@@ -300,22 +303,29 @@ def test_referenced_files_merge_with_uploads_by_canonical_path(tmp_path: Path) -
     (docs / "guide.md").write_text("guide", encoding="utf-8")
 
     decision = _route(
-        workspace, "审查",
+        workspace,
+        "审查",
         [{"type": "file", "path": "sessions/s1/inbox/a.md", "name": "a.md"}],
         session_id="s1",
         referenced_files=[
-            "sessions/s1/inbox/a.md", "project.md", "docs/guide.md", "missing.md",
+            "sessions/s1/inbox/a.md",
+            "project.md",
+            "docs/guide.md",
+            "missing.md",
         ],
     )
 
     assert [ref.path for ref in decision.references] == [
-        "sessions/s1/inbox/a.md", "project.md", "docs/guide.md",
+        "sessions/s1/inbox/a.md",
+        "project.md",
+        "docs/guide.md",
     ]
     session_root = workspace / "sessions" / "s1"
-    assert [
-        attachment_tool_path(ref, workspace, session_root)
-        for ref in decision.references
-    ] == ["inbox/a.md", "project/project.md", "project/docs/guide.md"]
+    assert [attachment_tool_path(ref, workspace, session_root) for ref in decision.references] == [
+        "inbox/a.md",
+        "project/project.md",
+        "project/docs/guide.md",
+    ]
     assert len({ref.ref_id for ref in decision.references}) == 3
 
 
@@ -345,9 +355,7 @@ def test_root_refs_remain_visible_after_session_creation(tmp_path: Path) -> None
     root_refs = workspace / ".refs"
     root_refs.mkdir(parents=True)
     (root_refs / "root.md").write_text("root", encoding="utf-8")
-    decision = _route(
-        workspace, "审查", [], session_id="s1", referenced_files=[".refs/root.md"]
-    )
+    decision = _route(workspace, "审查", [], session_id="s1", referenced_files=[".refs/root.md"])
     assert [ref.path for ref in decision.references] == [".refs/root.md"]
     assert decision.attachment_guidance is not None
     assert "att_" in decision.attachment_guidance
@@ -417,10 +425,12 @@ def test_project_docx_embedded_image_uses_readable_work_cache_path(tmp_path: Pat
     document = Document()
     document.add_paragraph("带图合同")
     image_path = tmp_path / "pixel.png"
-    image_path.write_bytes(base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg"
-        "YGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=="
-    ))
+    image_path.write_bytes(
+        base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg"
+            "YGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=="
+        )
+    )
     document.add_picture(str(image_path))
     source = project / "contract.docx"
     output = io.BytesIO()
@@ -471,24 +481,18 @@ def test_attachment_manifest_round_trip_and_restore_failures(tmp_path: Path) -> 
     manifest = build_attachment_manifest(refs, tmp_path)
     session_root = tmp_path / "sessions" / "s1"
 
-    restored = restore_attachment_refs(
-        manifest, workspace_path=tmp_path, session_root=session_root
-    )
+    restored = restore_attachment_refs(manifest, workspace_path=tmp_path, session_root=session_root)
     assert restored[0].ref_id != "att_old"
     assert restored[0].path == refs[0].path
 
     source.write_text("已变更", encoding="utf-8")
     with pytest.raises(AttachmentRestoreError) as changed:
-        restore_attachment_refs(
-            manifest, workspace_path=tmp_path, session_root=session_root
-        )
+        restore_attachment_refs(manifest, workspace_path=tmp_path, session_root=session_root)
     assert changed.value.code == "attachment_changed"
 
     source.unlink()
     with pytest.raises(AttachmentRestoreError) as missing:
-        restore_attachment_refs(
-            manifest, workspace_path=tmp_path, session_root=session_root
-        )
+        restore_attachment_refs(manifest, workspace_path=tmp_path, session_root=session_root)
     assert missing.value.code == "attachment_missing"
 
 
@@ -500,9 +504,13 @@ def test_restore_selects_spec_by_task_not_global_latest() -> None:
     tree = SessionTree(header=SessionHeader(id="s1", workspace_id="w", agent_id="a"))
     for task_id, message in (("t1", "first"), ("t2", "second")):
         spec = TaskSpec(
-            task_id=task_id, session_id="s1", goal=message,
-            source_message=message, attachment_refs=[],
-            designated_skills=[], delivery_contracts=[],
+            task_id=task_id,
+            session_id="s1",
+            goal=message,
+            source_message=message,
+            attachment_refs=[],
+            designated_skills=[],
+            delivery_contracts=[],
         )
         entry = CustomEntry(
             id=f"e-{task_id}",
@@ -589,7 +597,10 @@ def test_referenced_outbox_file_is_not_an_attachment_ref(tmp_path: Path) -> None
     outbox.mkdir(parents=True)
     (outbox / "result.docx").write_bytes(b"x")
     decision = _route(
-        workspace, "看下交付物", [], session_id="s1",
+        workspace,
+        "看下交付物",
+        [],
+        session_id="s1",
         referenced_files=["sessions/s1/outbox/result.docx"],
     )
     assert decision.references == ()

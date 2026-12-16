@@ -249,8 +249,7 @@ class TeamCreateTool:
             (
                 candidate
                 for candidate in self._expert_registry.list_experts()
-                if candidate.name == team_name
-                and expert_kind(candidate.manifest) == "team"
+                if candidate.name == team_name and expert_kind(candidate.manifest) == "team"
             ),
             None,
         )

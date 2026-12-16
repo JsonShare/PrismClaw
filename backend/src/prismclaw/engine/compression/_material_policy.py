@@ -402,9 +402,7 @@ def _context_block_policy_for(
     # 已保证输出仍有保底尺寸，无需额外魔数兜底。
     base_cap = 0
     if aggregate_budget_chars > 0:
-        base_cap = max(
-            RESULT_SQUEEZE_BASE_CAP_FLOOR, aggregate_budget_chars // max(1, block_count)
-        )
+        base_cap = max(RESULT_SQUEEZE_BASE_CAP_FLOOR, aggregate_budget_chars // max(1, block_count))
 
     # 挤压档：绝对下界 + 相对 base_cap 的倍数，全部来自
     # RESULT_MATERIAL_SQUEEZE_CAPS。

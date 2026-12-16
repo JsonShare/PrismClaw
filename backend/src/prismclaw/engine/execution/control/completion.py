@@ -62,7 +62,10 @@ class Criterion:
 
     def __post_init__(self) -> None:
         if self.kind not in {
-            "file_exists", "file_nonempty", "format_parsable", "template_verified"
+            "file_exists",
+            "file_nonempty",
+            "format_parsable",
+            "template_verified",
         }:
             raise ValueError(f"unknown criterion kind: {self.kind}")
         if self.scope not in {"exact_file", "artifact_set"}:
@@ -225,9 +228,7 @@ class CompletionReviewer:
             and record.task_id == task_id
             and (self._allow_prior_task_writes or record.run_id == run_id)
         )
-        current_run_records = tuple(
-            record for record in records if record.run_id == run_id
-        )
+        current_run_records = tuple(record for record in records if record.run_id == run_id)
         run_artifacts = tuple(self._artifact_candidates()) if self._artifact_candidates else ()
         criteria = self.unique_criteria(contract.criteria)
         outcomes = tuple(
@@ -340,9 +341,7 @@ class CompletionReviewer:
         else:
             candidates = (target,) if target else ()
         physical_candidates = tuple(
-            physical
-            for path in candidates
-            if (physical := self._physical_path(path)) is not None
+            physical for path in candidates if (physical := self._physical_path(path)) is not None
         )
         if candidates and not physical_candidates:
             return CriterionOutcome(criterion, "unverifiable")
@@ -364,9 +363,7 @@ class CompletionReviewer:
             )
 
         if criterion.kind == "template_verified":
-            return self._template_verification(
-                criterion, physical_candidates, current_run_records
-            )
+            return self._template_verification(criterion, physical_candidates, current_run_records)
 
         verdicts = [self._parsable(path) for path in physical_candidates]
         evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
@@ -513,14 +510,19 @@ def build_review_record(
 
     gaps = result.describe()
     if decision_verdict == "TERMINATE":
-        verdict = "blocked" if terminal_reason in {
-            "needs_user_input",
-            "blocked_member",
-            "blocked_declared",
-            "blocked_tools_denied",
-            "blocked_background_job",
-            "blocked_no_progress",
-        } else "terminated"
+        verdict = (
+            "blocked"
+            if terminal_reason
+            in {
+                "needs_user_input",
+                "blocked_member",
+                "blocked_declared",
+                "blocked_tools_denied",
+                "blocked_background_job",
+                "blocked_no_progress",
+            }
+            else "terminated"
+        )
         if terminal_reason == "blocked_no_progress" and gaps:
             reason = "交付物未通过验收：" + "；".join(gaps)
         else:

@@ -87,9 +87,7 @@ async def build_workspace_scoped_runner_deps(
             extension_manager=expert_runtime.extension_manager,
             lifecycle_manager=expert_lifecycle_manager,
             runtime_mcp_manager=base_deps.expert.runtime_mcp_manager,
-            environment_catalog=EnvironmentCatalog(
-                expert_registry=expert_runtime.expert_registry
-            ),
+            environment_catalog=EnvironmentCatalog(expert_registry=expert_runtime.expert_registry),
             expert_registry=expert_runtime.expert_registry,
         ),
     )

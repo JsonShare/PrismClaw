@@ -34,14 +34,17 @@ def test_unknown_node_fails_instead_of_becoming_degradation():
 
 
 def test_image_has_visible_placeholder_and_single_stable_code():
-    document = parse_document({"type": "doc", "content": [
-        {"type": "image", "attrs": {"alt": "证据截图"}},
-    ]})
+    document = parse_document(
+        {
+            "type": "doc",
+            "content": [
+                {"type": "image", "attrs": {"alt": "证据截图"}},
+            ],
+        }
+    )
     assert document.degraded == ("image",)
     paragraph = document.blocks[0]
-    assert "证据截图" in "".join(
-        part.text for part in paragraph.parts if isinstance(part, Run)
-    )
+    assert "证据截图" in "".join(part.text for part in paragraph.parts if isinstance(part, Run))
 
 
 def test_auto_export_logs_same_degradation_codes(tmp_path: Path, caplog: pytest.LogCaptureFixture):

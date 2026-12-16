@@ -80,9 +80,7 @@ class ToolExecutionArtifacts:
     compaction_turn: ResultCompactionTurn | None = None
     # 压缩前按 tool_call_id 保存的有界事实；不保存原始正文。
     original_fingerprints: dict[str, str] = field(default_factory=dict)
-    source_evidence: dict[str, list[SourceEvidence | SourceAttempt]] = field(
-        default_factory=dict
-    )
+    source_evidence: dict[str, list[SourceEvidence | SourceAttempt]] = field(default_factory=dict)
 
 
 @dataclass
@@ -177,9 +175,7 @@ async def postprocess_tool_results(
 
     if turn_state and compaction_turn.replacement_state:
         for cid, decision in compaction_turn.replacement_state.latest_by_source_id().items():
-            turn_state.replacement_state.freeze_replacement(
-                cid, decision.replacement_text
-            )
+            turn_state.replacement_state.freeze_replacement(cid, decision.replacement_text)
 
     return ToolExecutionArtifacts(
         tool_calls=execution_artifacts.tool_calls,

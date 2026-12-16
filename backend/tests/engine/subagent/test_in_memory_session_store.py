@@ -26,7 +26,9 @@ async def test_create_then_commit_messages_rebuilds_paired_conversation() -> Non
         agent_id="core-agent",
         run_id="run-1",
         attempt=0,
-        tool_calls=[{"id": "call-1", "type": "function", "function": {"name": "read", "arguments": "{}"}}],
+        tool_calls=[
+            {"id": "call-1", "type": "function", "function": {"name": "read", "arguments": "{}"}}
+        ],
     )
     await persistence.append_message(
         MessageEntry(

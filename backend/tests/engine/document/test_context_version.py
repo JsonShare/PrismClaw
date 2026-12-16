@@ -76,5 +76,5 @@ def test_document_context_without_assertion_keeps_legacy_behaviour(tmp_path):
 def test_document_context_unavailable_uses_expired_code():
     ctx = build_document_context_unavailable('doc_"><script>')
     assert 'code="DOC_CONTEXT_EXPIRED"' in ctx
-    assert '&quot;' in ctx and '<script>' not in ctx
+    assert "&quot;" in ctx and "<script>" not in ctx
     assert ".pdoc" in ctx and "document.patch" not in ctx

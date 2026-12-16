@@ -155,9 +155,7 @@ def _get_user_from_request(request: Request) -> str:
 files_router = APIRouter(prefix="/files", tags=["files"])
 
 # 目录项层级隐藏：沿用既有语义（只隐藏该目录项，不改变其内部可见性）。
-_HIDDEN_DIR_NAMES = frozenset(
-    {".git", ".DS_Store", ".work", ".refs", DOCUMENTS_DIR_NAME}
-)
+_HIDDEN_DIR_NAMES = frozenset({".git", ".DS_Store", ".work", ".refs", DOCUMENTS_DIR_NAME})
 
 
 def _is_document_store_path(path: Path, root: Path) -> bool:

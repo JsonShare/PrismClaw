@@ -355,9 +355,7 @@ class SubagentControlTool:
             "submission_attempts": envelope.get("submission_attempts"),
             "handoff_id": envelope.get("handoff_id"),
             "handoff_validation": (
-                handoff_validation.get("status")
-                if isinstance(handoff_validation, dict)
-                else None
+                handoff_validation.get("status") if isinstance(handoff_validation, dict) else None
             ),
             "artifact_status": validation.get("status"),
             "artifact_refs": [str(ref) for ref in artifact_refs[:10]],
@@ -448,9 +446,7 @@ class SubagentControlTool:
 
         records = await store.list_for_session(session_id=context.session_id)
         owner = next((item for item in records if item.task_id == task_id), None)
-        if owner is not None and (
-            owner.agent_id == agent_id or owner.agent_name == agent_id
-        ):
+        if owner is not None and (owner.agent_id == agent_id or owner.agent_name == agent_id):
             # Lead 从 handoff 看到的是包内成员 ID；状态工具同时接受它和
             # 运行时 agent_id，但返回的 persistent 查询仍用真实实例 ID。
             return owner.agent_id, task_id

@@ -120,9 +120,7 @@ _EXTERNAL_META = ToolSafetyMeta(
 
 
 def _deny_tag() -> WorkspaceTag:
-    return build_workspace_tag(
-        workspace_id="w", owner_id="u", meta={"allow_external_write": False}
-    )
+    return build_workspace_tag(workspace_id="w", owner_id="u", meta={"allow_external_write": False})
 
 
 def test_rule4_observe_only_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -142,9 +140,7 @@ def test_rule4_allows_when_external_write_permitted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(rg_mod, "_workspace_tag_enforced", lambda: True)
-    tag = build_workspace_tag(
-        workspace_id="w", owner_id="u", meta={"allow_external_write": True}
-    )
+    tag = build_workspace_tag(workspace_id="w", owner_id="u", meta={"allow_external_write": True})
     result = rg_mod.RuleGate._check_workspace_tag("send_email", _EXTERNAL_META, tag)
     assert result.allowed is True
 

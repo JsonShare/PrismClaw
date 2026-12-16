@@ -311,12 +311,15 @@ def test_stable_spawn_key_ignores_call_id_but_separates_inputs() -> None:
     assert len(baseline.rsplit(":", 1)[1]) == 64
     assert key(purpose="independent_review") != baseline
     assert key(task="inspect twice") != baseline
-    assert key(
-        context_snapshot=SubagentContextSnapshot(
-            task_goal="inspect once",
-            key_findings=["new evidence"],
+    assert (
+        key(
+            context_snapshot=SubagentContextSnapshot(
+                task_goal="inspect once",
+                key_findings=["new evidence"],
+            )
         )
-    ) != baseline
+        != baseline
+    )
     assert key(overrides={"model": "model-b"}) != baseline
     assert key(root_run_id="other-root") != baseline
     assert key(agent_name="researcher") != baseline
@@ -780,9 +783,7 @@ def test_multi_agent_aggregate_budget_keeps_signals_and_full_metadata() -> None:
     from prismclaw.schema.content.subagent import EvidenceRef, SubagentResultEnvelope
 
     def large_envelope(member: str, *, later_failure: bool) -> SubagentResultEnvelope:
-        findings = [
-            f"[HIGH] {member} 常规发现 {i} " + "详细证据分析" * 30 for i in range(24)
-        ]
+        findings = [f"[HIGH] {member} 常规发现 {i} " + "详细证据分析" * 30 for i in range(24)]
         if later_failure:
             findings.append("[LOW] 无法获取文献7数据")
         return SubagentResultEnvelope(
@@ -790,8 +791,7 @@ def test_multi_agent_aggregate_budget_keeps_signals_and_full_metadata() -> None:
             handoff={
                 "status": "blocked",
                 "evidence_matrix": [
-                    {"evidence_id": f"E-{member}-{i}", "row": "y" * 600}
-                    for i in range(24)
+                    {"evidence_id": f"E-{member}-{i}", "row": "y" * 600} for i in range(24)
                 ],
                 "missing_facts_or_files": [f"{member} 缺少关键全文"],
             },
@@ -847,8 +847,7 @@ def test_multi_agent_aggregate_budget_keeps_signals_and_full_metadata() -> None:
     from prismclaw.engine.subagent.core.contract import render_result_envelope_handover
 
     original_length = sum(
-        len(render_result_envelope_handover(envelope))
-        for envelope in envelopes.values()
+        len(render_result_envelope_handover(envelope)) for envelope in envelopes.values()
     )
     assert original_length > 10000
 
@@ -945,9 +944,7 @@ def test_aggregate_budget_overflow_folds_categories_not_later_failures() -> None
     assert "child-clinical" in text
     assert "child-evidence" in text
     assert aggregated.metadata is not None
-    for raw_item, envelope in zip(
-        aggregated.metadata["results"], envelopes, strict=True
-    ):
+    for raw_item, envelope in zip(aggregated.metadata["results"], envelopes, strict=True):
         assert len(raw_item["envelope"]["findings"]) == 501
         assert raw_item["envelope"]["findings"][-1].endswith("无法获取文献7数据")
         assert raw_item["envelope"]["summary"] == envelope.summary

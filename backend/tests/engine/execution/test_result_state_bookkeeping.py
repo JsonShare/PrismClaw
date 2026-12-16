@@ -246,9 +246,7 @@ def test_frozen_replacement_is_replayed_and_persisted_with_seen_id(
         )
         return SimpleNamespace(
             artifacts=[SimpleNamespace(result=result)],
-            replacement_state=SimpleNamespace(
-                latest_by_source_id=lambda: {"call-read": decision}
-            ),
+            replacement_state=SimpleNamespace(latest_by_source_id=lambda: {"call-read": decision}),
         )
 
     import prismclaw.engine.execution.dispatch.execution as execution_module

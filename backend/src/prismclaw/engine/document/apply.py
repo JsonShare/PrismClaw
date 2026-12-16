@@ -115,6 +115,7 @@ def ensure_node_ids(content: JSONNode) -> JSONNode:
             walk(child)
     return out
 
+
 def _merge_marks(
     base: list[dict[str, Any]], incoming: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -137,14 +138,10 @@ def _set_text(node: JSONNode, text: str, marks: list[dict[str, Any]]) -> None:
     node["content"] = [tn]
 
 
-def _set_marks(
-    node: JSONNode, start: int, end: int, marks: list[dict[str, Any]]
-) -> None:
+def _set_marks(node: JSONNode, start: int, end: int, marks: list[dict[str, Any]]) -> None:
     """对纯文本块节点的字符区间 [start, end) 叠加 inline mark。"""
     texts = node.get("content") or []
-    if not texts or not all(
-        isinstance(t, dict) and t.get("type") == "text" for t in texts
-    ):
+    if not texts or not all(isinstance(t, dict) and t.get("type") == "text" for t in texts):
         raise ValueError("set_marks requires a flat text-only node")
     chars: list[tuple[str, list[dict[str, Any]]]] = []
     for t in texts:

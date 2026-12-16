@@ -65,9 +65,7 @@ def _context(tmp_path: Path, *paths: str, missing_manifest: bool = False) -> Too
             attachment_refs=[
                 AttachmentManifestEntry.from_ref(
                     ref,
-                    "0" * 64
-                    if missing_manifest
-                    else hash_file_sha256(tmp_path / ref.path),
+                    "0" * 64 if missing_manifest else hash_file_sha256(tmp_path / ref.path),
                 )
                 for ref in context.attachment_refs
             ],
@@ -96,9 +94,7 @@ def _outbox_jobs(root: Path) -> list[Path]:
     return sorted(p for p in (root / "outbox").iterdir() if p.is_dir())
 
 
-@pytest.mark.parametrize(
-    ("reviewer", "expected_author"), [("测试", "测试"), ("  ", "PrismClaw")]
-)
+@pytest.mark.parametrize(("reviewer", "expected_author"), [("测试", "测试"), ("  ", "PrismClaw")])
 @pytest.mark.asyncio
 async def test_submit_generates_deliverables(tmp_path, reviewer, expected_author):
     root = _write_source(tmp_path, "合同.docx", _docx_bytes())
@@ -193,9 +189,7 @@ async def test_submit_rejects_known_ref_whose_file_disappeared(tmp_path):
     root = ensure_session_layout(tmp_path, "s1")
     result = await SubmitReviewFindingsTool().execute(
         {"_call_id": "c1", "source_ref": "att_1", "findings": [_finding()], "review": {}},
-        _context(
-            tmp_path, "sessions/s1/inbox/不存在.docx", missing_manifest=True
-        ),
+        _context(tmp_path, "sessions/s1/inbox/不存在.docx", missing_manifest=True),
     )
     assert result.is_error is True
     assert "原件不存在" in _result_text(result)
@@ -226,7 +220,8 @@ async def test_submit_accepts_minimal_delete_and_comment_findings(tmp_path):
         {
             key: value
             for key, value in _finding(action="delete").items()
-            if key not in {
+            if key
+            not in {
                 "original_text",
                 "recommended_text",
                 "comment",
@@ -557,11 +552,13 @@ async def test_attachment_route_preserves_symlink_for_submit_rejection(tmp_path,
 
     decision = route_attachments_for_turn(
         user_message="审查",
-        raw_attachments=[{
-            "type": "file",
-            "path": "sessions/s1/inbox/链接.docx",
-            "name": "链接.docx",
-        }],
+        raw_attachments=[
+            {
+                "type": "file",
+                "path": "sessions/s1/inbox/链接.docx",
+                "name": "链接.docx",
+            }
+        ],
         workspace_path=tmp_path,
         session_id="s1",
     )
@@ -605,9 +602,7 @@ async def test_submit_rejects_linked_delivery_dir_without_writing_other_session(
 
 @pytest.mark.parametrize("linked_dir", ["outbox", "tool_results"])
 @pytest.mark.asyncio
-async def test_submit_rejects_existing_audit_directory_link(
-    tmp_path, linked_dir, monkeypatch
-):
+async def test_submit_rejects_existing_audit_directory_link(tmp_path, linked_dir, monkeypatch):
     s1 = ensure_session_layout(tmp_path, "s1")
     s2 = ensure_session_layout(tmp_path, "s2")
     source = s1 / "inbox" / "合同.docx"

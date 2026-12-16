@@ -57,6 +57,7 @@ def test_concurrent_terminal_calls_apply_side_effects_once() -> None:
     terminal_module.persist_snapshot_fn = _persist
     terminal_module.mark_task_blocked = _block
     try:
+
         async def _run():
             await asyncio.gather(
                 terminate(rt, state, "timeout"),

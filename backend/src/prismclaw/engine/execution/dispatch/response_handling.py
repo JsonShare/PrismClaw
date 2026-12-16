@@ -83,9 +83,7 @@ def decide_no_tool_turn(
         action="retry" if should_retry else "finalize",
         classification=classification,
         tools_available=tools_available,
-        finalization_hint=(
-            "budget_exhausted" if not tools_available and retryable else None
-        ),
+        finalization_hint=("budget_exhausted" if not tools_available and retryable else None),
     )
 
 

@@ -245,18 +245,14 @@ async def run_subagent_turn_loop(
                 int((time.monotonic() - _t0) * 1000),
             )
             remaining = deadline - time.monotonic() if deadline is not None else None
-            if (
-                not finalization_attempted
-                and remaining is not None
-                and remaining >= 1.0
-            ):
+            if not finalization_attempted and remaining is not None and remaining >= 1.0:
                 finalization_attempted = True
                 logger.warning(
                     "AgentInstance '%s' LLM call hit its cap; attempting one short finalization.",
                     manifest.name,
                 )
                 final_system = (
-                    f"{system_prompt}\n\n<system_directive scope=\"finalization\">\n"
+                    f'{system_prompt}\n\n<system_directive scope="finalization">\n'
                     "上一次生成已超时。现在只输出一个简短 JSON envelope：summary、status、"
                     "stage、execution、open_questions、artifact_refs 和已有 handoff 关键字段。"
                     "不要调用工具，不要复制长表格或完整矩阵；完整内容只引用已写入的 outbox。"
@@ -296,12 +292,8 @@ async def run_subagent_turn_loop(
                     messages.append({"role": "assistant", "content": assistant_text})
                     usage = getattr(response, "usage", None)
                     if usage is not None:
-                        s.ledger.total_input_tokens += int(
-                            getattr(usage, "input_tokens", 0) or 0
-                        )
-                        s.ledger.total_output_tokens += int(
-                            getattr(usage, "output_tokens", 0) or 0
-                        )
+                        s.ledger.total_input_tokens += int(getattr(usage, "input_tokens", 0) or 0)
+                        s.ledger.total_output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
                     # 交给 preflight 的无工具响应路径正常结束；不能在这里
                     # 直接 return，否则 run_loop 会把 response=None 带入下一轮。
                     s.llm_response = response
@@ -477,9 +469,7 @@ async def run_subagent_turn_loop(
                 child_run_id=sub_ctx.subagent_run_id,
                 child_session_id=sub_ctx.session_id,
             )
-            sub_ctx.source_evidence.extend(
-                item.model_dump(mode="json") for item in evidence_items
-            )
+            sub_ctx.source_evidence.extend(item.model_dump(mode="json") for item in evidence_items)
         # A run may execute many retrieval calls; retain a bounded projection
         # while preserving first-seen order for audit.
         if len(sub_ctx.source_evidence) > 100:
@@ -534,7 +524,7 @@ async def run_subagent_turn_loop(
                             {
                                 "role": "user",
                                 "content": (
-                                    "<system_directive scope=\"delivery_correction\">\n"
+                                    '<system_directive scope="delivery_correction">\n'
                                     f"{evidence_note}\n"
                                     "现在只做必要的最小补证：先实际读取任务指定材料；"
                                     "如需声称写入文件，必须先成功调用写入工具。"
@@ -564,10 +554,7 @@ async def run_subagent_turn_loop(
         if sub_ctx.should_break_after_results:
             # 开启提交协议的成员只有 accepted submission 才能以 break_flag
             # 提前完成；其他工具或未开启成员保持原有语义。
-            delivery_ok = (
-                submission.get("accepted")
-                or not sub_ctx.handoff_submission_required
-            )
+            delivery_ok = submission.get("accepted") or not sub_ctx.handoff_submission_required
             end["cause"], end["turns"] = (
                 ("break_flag" if delivery_ok else "handoff_rejected"),
                 s.iteration + 1,

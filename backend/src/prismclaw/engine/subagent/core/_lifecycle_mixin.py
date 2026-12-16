@@ -269,9 +269,8 @@ class LifecycleMixin(_InstanceBase):
                 ),
             )
             normalized_result_text = envelope.model_dump_json()
-        elif (
-            sub_ctx.handoff_submission_required
-            and isinstance(submission_state.get("last_attempt"), dict)
+        elif sub_ctx.handoff_submission_required and isinstance(
+            submission_state.get("last_attempt"), dict
         ):
             # 被拒提交中的 artifact_refs 与 handoff 仍需对父级可见，尤其文件
             # 已真实写入时不能因 envelope 未 accepted 而从结果中消失。
@@ -281,9 +280,7 @@ class LifecycleMixin(_InstanceBase):
                 summary=str(attempt.get("summary") or final_text or ""),
                 handoff=candidate_handoff if isinstance(candidate_handoff, dict) else None,
                 artifact_refs=[
-                    str(ref)
-                    for ref in attempt.get("artifact_refs") or []
-                    if isinstance(ref, str)
+                    str(ref) for ref in attempt.get("artifact_refs") or [] if isinstance(ref, str)
                 ],
                 evidence=auto_evidence,
             )
@@ -339,9 +336,11 @@ class LifecycleMixin(_InstanceBase):
 
             # 未通过 submit_handoff 不代表必须丢弃旧文本 envelope：保留其中
             # 可解析的 handoff/refs 供父级与校验器评估，但它不是 accepted 提交。
-            legacy_envelope = parse_subagent_result_envelope(
-                normalize_result_envelope_text(detail)
-            ) if detail else None
+            legacy_envelope = (
+                parse_subagent_result_envelope(normalize_result_envelope_text(detail))
+                if detail
+                else None
+            )
             if legacy_envelope is not None:
                 legacy_envelope.evidence = auto_evidence
                 envelope = legacy_envelope
@@ -352,9 +351,7 @@ class LifecycleMixin(_InstanceBase):
                 )
 
         if submission_status == "not_configured" and envelope is not None:
-            submission_status = (
-                "legacy_parsed" if envelope.handoff is not None else "not_required"
-            )
+            submission_status = "legacy_parsed" if envelope.handoff is not None else "not_required"
         accepted_handoff_id = (
             str(accepted_submission.get("handoff_id") or "")
             if isinstance(accepted_submission, dict)
@@ -377,14 +374,9 @@ class LifecycleMixin(_InstanceBase):
             # 成员未提交或两次提交被拒是明确的交付协议失败，即使解析出文本
             # envelope 也不能伪装成成功交接。
             is_error=(
-                outcome in {"delivery_incomplete", "handoff_rejected"}
-                and not accepted_submission
+                outcome in {"delivery_incomplete", "handoff_rejected"} and not accepted_submission
             )
-            or (
-                outcome != "success"
-                and not accepted_submission
-                and envelope is None
-            ),
+            or (outcome != "success" and not accepted_submission and envelope is None),
             subagent_envelope=SubagentEnvelopeArtifact(
                 agent_name=self._manifest.name,
                 agent_source=getattr(self._manifest, "source", None),
@@ -543,13 +535,9 @@ def _record_child_tool_audit(
             "handoff_submission_status": submission_status,
             "handoff_submission_attempts": attempt_count,
         }
-        target = (
-            session_dir_in(Path(workspace), session_id) / "tool_results" / "tool_calls.json"
-        )
+        target = session_dir_in(Path(workspace), session_id) / "tool_results" / "tool_calls.json"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:  # noqa: BLE001 - 审计写入失败不得影响成员结果
         logger.warning("failed to persist child tool audit", exc_info=True)
 

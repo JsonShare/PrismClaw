@@ -109,10 +109,7 @@ def build_partial_answer(
     仍返回确定性的非空文本。
     """
     facts = load_fact_sheet(tree)
-    evidence = [
-        ev for ev in evidence_ledger
-        if ev.task_id == task_id and ev.run_id == run_id
-    ]
+    evidence = [ev for ev in evidence_ledger if ev.task_id == task_id and ev.run_id == run_id]
 
     def _display_path(path: str) -> str:
         folded = to_model_path(path)
@@ -136,9 +133,7 @@ def build_partial_answer(
     if grouped:
         for tool_name in sorted(grouped):
             counts = grouped[tool_name]
-            lines.append(
-                f"- {tool_name}：成功 {counts['ok']} 次，失败 {counts['error']} 次"
-            )
+            lines.append(f"- {tool_name}：成功 {counts['ok']} 次，失败 {counts['error']} 次")
     else:
         lines.append("- 本任务尚无已记录的工具调用。")
 
@@ -174,15 +169,15 @@ def build_partial_answer(
 
     if blocked_by_job:
         lines.append("后台作业：")
-        jobs = completion_state.unsettled_write_jobs_for(
-            run_id=run_id, session_id=session_id
-        )
+        jobs = completion_state.unsettled_write_jobs_for(run_id=run_id, session_id=session_id)
         for job in jobs:
             lines.append(f"- {job.job_id}：{job.status}（{job.kind}）")
         lines.append("未覆盖项：后台写入仍在执行或运行时失联，目标文件是否完整尚未确认。")
     else:
         lines.append("未覆盖项：工具调用预算耗尽，无法继续取证，尚不能确认全部完成要求已满足。")
-    lines.append("下一步：先核对后台进程与目标文件，再继续未覆盖部分；不要把未确认文件当作最终交付。")
+    lines.append(
+        "下一步：先核对后台进程与目标文件，再继续未覆盖部分；不要把未确认文件当作最终交付。"
+    )
     return "\n".join(lines)
 
 
@@ -273,8 +268,7 @@ async def evaluate_no_tool_governance(
     visible_names = {
         name
         for tool in (prepared_turn.tools_for_llm or ())
-        if isinstance(tool, dict)
-        and (name := (tool.get("function") or {}).get("name"))
+        if isinstance(tool, dict) and (name := (tool.get("function") or {}).get("name"))
     }
     frozen_names = {
         ToolRegistry.to_llm_name(name)
@@ -339,10 +333,11 @@ async def evaluate_no_tool_governance(
 
     # ── 2. 工具可用且重试已用尽仍无可见答复：硬边界终态 ──
     # 工具被冻结时 finalization_hint 非空，不走这个硬终态，交内核裁决。
-    if (
-        decision_no_tool.finalization_hint is None
-        and decision_no_tool.classification in {"empty", "reasoning", "tool_markup"}
-    ):
+    if decision_no_tool.finalization_hint is None and decision_no_tool.classification in {
+        "empty",
+        "reasoning",
+        "tool_markup",
+    }:
         logger.info(
             "no_tool_exhausted: classification=%s task_id=%s",
             decision_no_tool.classification,
@@ -375,9 +370,7 @@ async def evaluate_no_tool_governance(
     block_intent = getattr(tool_ctx, "goal_block_intent", None)
     if block_intent is not None:
         tool_ctx.goal_block_intent = None
-    decision = kernel.decide(
-        replace(event, finalization_hint=decision_no_tool.finalization_hint)
-    )
+    decision = kernel.decide(replace(event, finalization_hint=decision_no_tool.finalization_hint))
     review = kernel.last_review
     if review is None and decision.verdict in {"COMPLETE", "TERMINATE", "REPAIR"}:
         # 无显式契约时内核不做准则评审，但仍需保存 open/needs_input/blocked
@@ -627,15 +620,13 @@ async def finalize_completion_core(
         actor_kind="loop",
         evidence_ids=evidence_ids,
     )
-    task_runtime, completion_applied, completion_reason = (
-        await _evaluate_and_apply_task_mutation(
-            deps=deps,
-            tree=tree,
-            snapshot=snapshot,
-            task_runtime=task_runtime,
-            mutation=terminal_mutation,
-            evidence_records=evidence_ledger,
-        )
+    task_runtime, completion_applied, completion_reason = await _evaluate_and_apply_task_mutation(
+        deps=deps,
+        tree=tree,
+        snapshot=snapshot,
+        task_runtime=task_runtime,
+        mutation=terminal_mutation,
+        evidence_records=evidence_ledger,
     )
     if not completion_applied:
         raise RuntimeError(f"completion mutation rejected after review: {completion_reason}")
@@ -644,7 +635,9 @@ async def finalize_completion_core(
     _set_resume_boundary(snapshot, boundary=ResumeBoundary.AFTER_TURN_FINALIZE)
     await persist_snapshot_fn(rt)
     await _persist_session_memory_snapshot(
-        deps, tree, session_id=rt.request.session_id,
+        deps,
+        tree,
+        session_id=rt.request.session_id,
     )
 
 

@@ -124,9 +124,7 @@ def _run(
 
 
 def test_skill_switch_appends_switch_and_activation_messages() -> None:
-    prior: list[ProjectionInputMessage] = [
-        {"role": "user", "content": "earlier-injection"}
-    ]
+    prior: list[ProjectionInputMessage] = [{"role": "user", "content": "earlier-injection"}]
     invocation = SkillInvocationState(
         skill_name="skill_a",
         identities=[SkillIdentity(name="skill_a")],
@@ -201,13 +199,9 @@ def test_subagent_reads_current_active_invocation_and_records() -> None:
     from prismclaw.engine.toolkit.registry.discovery import _coerce_skill_invocation as discover
 
     identity = SkillIdentity(name="shared", expert_name="alpha", origin="expert")
-    active = SkillInvocationState(
-        skill_name="shared", identities=[identity], is_active=True
-    )
+    active = SkillInvocationState(skill_name="shared", identities=[identity], is_active=True)
     record = InvokedSkillRecord(identity=identity)
-    state = InvokedSkillState(active_invocation=active, records=[record]).model_dump(
-        mode="json"
-    )
+    state = InvokedSkillState(active_invocation=active, records=[record]).model_dump(mode="json")
     ctx = SimpleNamespace(invoked_skill_state=state)
 
     assert _coerce_skill_invocation(state) == active
@@ -458,11 +452,13 @@ def test_fork_dispatch_registers_manifest_for_real_subagent_tool() -> None:
     )
     deps = SimpleNamespace(
         tools=SimpleNamespace(
-            get=lambda name: tool
-            if name == "sub_agent"
-            else SimpleNamespace(name=name)
-            if name == "read"
-            else None,
+            get=lambda name: (
+                tool
+                if name == "sub_agent"
+                else SimpleNamespace(name=name)
+                if name == "read"
+                else None
+            ),
             names=lambda: ["read", "sub_agent"],
         ),
         capability_catalog=None,

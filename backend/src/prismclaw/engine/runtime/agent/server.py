@@ -108,18 +108,16 @@ executor = RuntimeExecutor(
 # ── HMAC 验证中间件 ────────────────────────────────────────────────────
 
 
-def _verify_hmac(
-    body: bytes, signature: str, *, method: str, path: str, query: str
-) -> bool:
+def _verify_hmac(body: bytes, signature: str, *, method: str, path: str, query: str) -> bool:
     if not signature:
         return False
     try:
         version, key_version, provided = signature.split(":", 2)
         if version != "v2" or key_version != HMAC_KEY_VERSION:
             return False
-        canonical = "\n".join((
-            method.upper(), path, query, hashlib.sha256(body).hexdigest()
-        )).encode()
+        canonical = "\n".join(
+            (method.upper(), path, query, hashlib.sha256(body).hexdigest())
+        ).encode()
         digest = hmac.new(HMAC_SECRET.encode(), canonical, hashlib.sha256).hexdigest()
         return hmac.compare_digest(provided, digest)
     except (ValueError, TypeError):
@@ -216,9 +214,7 @@ async def job_status(
         ack=ack,
     )
     if status is None:
-        return JSONResponse(
-            status_code=404, content={"error": "no such job", "job_id": job_id}
-        )
+        return JSONResponse(status_code=404, content={"error": "no such job", "job_id": job_id})
     return status
 
 

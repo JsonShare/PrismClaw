@@ -71,12 +71,18 @@ def test_tool_json_schema_is_generated_from_strict_input_model() -> None:
     fact = schema["$defs"]["CaseFact"]
     assert fact["required"] == ["topic", "status"]
     assert set(fact["properties"]["status"]["enum"]) == {
-        "reported", "negative", "not_provided", "unknown",
+        "reported",
+        "negative",
+        "not_provided",
+        "unknown",
     }
     assert fact["additionalProperties"] is False
     candidate = schema["$defs"]["Candidate"]
     assert candidate["required"] == [
-        "name", "supporting_clues", "evidence_gaps", "next_tests",
+        "name",
+        "supporting_clues",
+        "evidence_gaps",
+        "next_tests",
     ]
     assert candidate["properties"]["name"]["maxLength"] == 40
     assert candidate["properties"]["supporting_clues"]["maxLength"] == 120
@@ -105,7 +111,10 @@ def test_six_candidates_map_to_complete_discussion_ir():
     assert candidate_table.layout == "discussion_candidates"
     assert len(candidate_table.rows) == 7
     assert [cell.paragraphs[0].parts[0].text for cell in candidate_table.rows[0].cells] == [
-        "候选病因", "支持线索", "证据缺口", "下一步检查",
+        "候选病因",
+        "支持线索",
+        "证据缺口",
+        "下一步检查",
     ]
     assert paragraph_text(candidate_table.rows[1].cells[0].paragraphs[0]) == "1. 候选病因1"
     assert all(cell.header for cell in candidate_table.rows[0].cells)
@@ -123,9 +132,14 @@ def test_six_candidates_map_to_complete_discussion_ir():
     assert "病例讨论单" in texts[0]
     candidate_anchor, notes_anchor, end_anchor = delivery_anchors(document)
     assert candidate_anchor in texts and notes_anchor in texts and end_anchor in texts
-    suffixes = {text.rsplit(" · ", 1)[1] for text in (
-        candidate_anchor, notes_anchor, end_anchor,
-    )}
+    suffixes = {
+        text.rsplit(" · ", 1)[1]
+        for text in (
+            candidate_anchor,
+            notes_anchor,
+            end_anchor,
+        )
+    }
     assert len(suffixes) == 1 and len(next(iter(suffixes))) == 8
     assert candidate_anchor.startswith("候选病因 · ")
     assert notes_anchor.startswith("讨论意见 · ")
@@ -137,19 +151,30 @@ def test_six_candidates_map_to_complete_discussion_ir():
     assert "阴性发现（阴性）：未闻及湿性啰音" in joined
     assert "病例分析草稿，待执业医师结合原始资料复核" == document.footer
     assert {topic for topic, _ in CASE_TOPICS} == {
-        "chief_complaint", "course", "temperature", "associated_symptoms",
-        "epidemiology", "prior_tests", "treatment_response", "negative_findings", "unknowns",
+        "chief_complaint",
+        "course",
+        "temperature",
+        "associated_symptoms",
+        "epidemiology",
+        "prior_tests",
+        "treatment_response",
+        "negative_findings",
+        "unknowns",
     }
 
 
 def test_unknown_and_omitted_facts_never_become_negative_or_normal():
-    document = build_export_document({
-        "case_summary": [fact("epidemiology", "unknown", "接触史不明")],
-        "candidates": [candidate()],
-    })
+    document = build_export_document(
+        {
+            "case_summary": [fact("epidemiology", "unknown", "接触史不明")],
+            "candidates": [candidate()],
+        }
+    )
     summary = next(
-        paragraph_text(block) for block in document.blocks
-        if isinstance(block, Paragraph) and block.style == "discussion_compact"
+        paragraph_text(block)
+        for block in document.blocks
+        if isinstance(block, Paragraph)
+        and block.style == "discussion_compact"
         and "流行病学" in paragraph_text(block)
     )
     assert "流行病学（未知，待核实）：接触史不明" in summary
@@ -165,19 +190,23 @@ def test_unknown_and_omitted_facts_never_become_negative_or_normal():
 def test_explicit_statuses_require_nonblank_text(status: str):
     for text in (None, "", "   "):
         with pytest.raises(DiscussionSheetValidationError) as caught:
-            parse_discussion_sheet({
-                "case_summary": [{"topic": "unknowns", "status": status, "text": text}],
-                "candidates": [candidate()],
-            })
+            parse_discussion_sheet(
+                {
+                    "case_summary": [{"topic": "unknowns", "status": status, "text": text}],
+                    "candidates": [candidate()],
+                }
+            )
         assert "$.case_summary[0].text" in caught.value.field_paths
 
 
 def test_not_provided_may_omit_text_and_blank_discussion_notes_become_absent():
-    parsed = parse_discussion_sheet({
-        "case_summary": [{"topic": "prior_tests", "status": "not_provided"}],
-        "candidates": [candidate()],
-        "discussion_notes": "   ",
-    })
+    parsed = parse_discussion_sheet(
+        {
+            "case_summary": [{"topic": "prior_tests", "status": "not_provided"}],
+            "candidates": [candidate()],
+            "discussion_notes": "   ",
+        }
+    )
     assert parsed.case_summary[0].text is None
     assert parsed.discussion_notes is None
 
@@ -185,43 +214,57 @@ def test_not_provided_may_omit_text_and_blank_discussion_notes_become_absent():
 @pytest.mark.parametrize("text", ["否认发热", "体温正常", "  nonblank  "])
 def test_not_provided_cannot_smuggle_negative_or_normal_facts(text: str):
     with pytest.raises(DiscussionSheetValidationError) as caught:
-        parse_discussion_sheet({
-            "case_summary": [{
-                "topic": "temperature", "status": "not_provided", "text": text,
-            }],
-            "candidates": [candidate()],
-        })
+        parse_discussion_sheet(
+            {
+                "case_summary": [
+                    {
+                        "topic": "temperature",
+                        "status": "not_provided",
+                        "text": text,
+                    }
+                ],
+                "candidates": [candidate()],
+            }
+        )
     assert "$.case_summary[0].text" in caught.value.field_paths
 
 
 def test_duplicate_topics_fail_closed():
     with pytest.raises(DiscussionSheetValidationError) as duplicate:
-        parse_discussion_sheet(payload() | {
-            "case_summary": [
-                fact("temperature", text="39"),
-                fact("temperature", "unknown", "热型未知"),
-            ],
-        })
+        parse_discussion_sheet(
+            payload()
+            | {
+                "case_summary": [
+                    fact("temperature", text="39"),
+                    fact("temperature", "unknown", "热型未知"),
+                ],
+            }
+        )
     assert "$.case_summary" in duplicate.value.field_paths
 
 
 def test_topic_mapping_is_not_a_second_input_format():
     with pytest.raises(DiscussionSheetValidationError) as mapped:
-        parse_discussion_sheet({
-            "case_summary": {
-                "temperature": {"status": "reported", "text": "39"},
-            },
-            "candidates": [candidate()],
-        })
+        parse_discussion_sheet(
+            {
+                "case_summary": {
+                    "temperature": {"status": "reported", "text": "39"},
+                },
+                "candidates": [candidate()],
+            }
+        )
     assert "$.case_summary" in mapped.value.field_paths
 
 
 def test_summary_and_source_ref_list_cardinality_are_bounded():
     with pytest.raises(DiscussionSheetValidationError) as summary:
-        parse_discussion_sheet(payload() | {
-            "case_summary": [fact(topic, text="x") for topic, _ in CASE_TOPICS]
-            + [fact("chief_complaint", text="x")],
-        })
+        parse_discussion_sheet(
+            payload()
+            | {
+                "case_summary": [fact(topic, text="x") for topic, _ in CASE_TOPICS]
+                + [fact("chief_complaint", text="x")],
+            }
+        )
     assert "$.case_summary" in summary.value.field_paths
 
     data = payload()
@@ -257,7 +300,8 @@ def test_schema_version_accepts_only_integer_one(version: object):
 @pytest.mark.parametrize("control", ["\n", "\r\n", "\v", "\x00", "\u2028"])
 @pytest.mark.parametrize("location", ["summary", "candidate", "source", "notes"])
 def test_line_breaks_and_control_characters_are_rejected_before_ir_roundtrip(
-    control: str, location: str,
+    control: str,
+    location: str,
 ) -> None:
     data = payload()
     if location == "summary":
@@ -297,12 +341,15 @@ def test_zero_and_seven_candidates_fail_without_truncation():
     assert "$.candidates" in direct.value.field_paths
 
 
-@pytest.mark.parametrize("field,length", [
-    ("name", 41),
-    ("supporting_clues", 121),
-    ("evidence_gaps", 121),
-    ("next_tests", 121),
-])
+@pytest.mark.parametrize(
+    "field,length",
+    [
+        ("name", 41),
+        ("supporting_clues", 121),
+        ("evidence_gaps", 121),
+        ("next_tests", 121),
+    ],
+)
 def test_candidate_field_overlong_has_json_field_path(field: str, length: int):
     data = payload()
     data["candidates"][0][field] = "x" * length
@@ -336,8 +383,11 @@ def test_fact_text_and_total_summary_length_are_bounded():
     data["case_summary"] = [
         fact(topic, text="x" * 101)
         for topic in (
-            "chief_complaint", "course", "temperature",
-            "associated_symptoms", "epidemiology",
+            "chief_complaint",
+            "course",
+            "temperature",
+            "associated_symptoms",
+            "epidemiology",
         )
     ]
     with pytest.raises(DiscussionSheetValidationError) as total:
@@ -385,19 +435,23 @@ def test_compile_uses_supported_discussion_layout_properties():
     commands = compile_document(build_export_document(payload(6)), LIGHT)
 
     add_table = next(
-        command for command in commands
-        if command["command"] == "add" and command.get("type") == "table"
+        command
+        for command in commands
+        if command["command"] == "add"
+        and command.get("type") == "table"
         and command["props"].get("rows") == 7
     )
     assert add_table["props"]["colWidths"] == "1440,2700,2700,2160"
     table_set = next(
-        command for command in commands
+        command
+        for command in commands
         if command["command"] == "set" and command["path"] == "/body/tbl[1]"
     )
     assert table_set["props"]["padding"] == 60
 
     candidate_rows = [
-        command for command in commands
+        command
+        for command in commands
         if command["command"] == "set"
         and command["path"].startswith("/body/tbl[1]/tr[")
         and "/tc[" not in command["path"]
@@ -411,7 +465,8 @@ def test_compile_uses_supported_discussion_layout_properties():
     assert header_row["props"]["header"] == "true"
 
     header_keep_next = [
-        command for command in commands
+        command
+        for command in commands
         if command["command"] == "set"
         and command["path"].startswith("/body/tbl[1]/tr[1]/tc[")
         and command["path"].endswith("/p[1]")
@@ -419,14 +474,15 @@ def test_compile_uses_supported_discussion_layout_properties():
     ]
     assert len(header_keep_next) == 4
     compact_paragraph = next(
-        command for command in commands
-        if command["command"] == "set"
-        and command["path"] == "/body/tbl[1]/tr[2]/tc[1]/p[1]"
+        command
+        for command in commands
+        if command["command"] == "set" and command["path"] == "/body/tbl[1]/tr[2]/tc[1]/p[1]"
     )
     assert compact_paragraph["props"]["size"] == "8pt"
 
     note_rows = [
-        command for command in commands
+        command
+        for command in commands
         if command["command"] == "set"
         and command["path"].startswith("/body/tbl[2]/tr[")
         and "/tc[" not in command["path"]
@@ -434,7 +490,8 @@ def test_compile_uses_supported_discussion_layout_properties():
     assert [command["props"]["height"] for command in note_rows] == ["40pt"] * 3
     assert all(command["props"]["cantSplit"] == "true" for command in note_rows)
     footer = next(
-        command for command in commands
+        command
+        for command in commands
         if command["command"] == "add" and command.get("type") == "footer"
     )
     assert footer["props"]["text"] == "病例分析草稿，待执业医师结合原始资料复核"

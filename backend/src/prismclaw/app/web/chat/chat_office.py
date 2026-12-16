@@ -91,9 +91,7 @@ def _output_delivery_root_valid(
     expected_session: tuple[int, int] | None,
     expected_outbox: tuple[int, int] | None,
 ) -> bool:
-    if workspace_root is None or not all(
-        (expected_root, expected_session, expected_outbox)
-    ):
+    if workspace_root is None or not all((expected_root, expected_session, expected_outbox)):
         return False
     if not (
         _same_directory_identity(workspace_root, expected_root)

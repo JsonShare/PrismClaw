@@ -208,12 +208,8 @@ def _active_skill_instruction_messages(
     if active is None or not active.is_active:
         return []
 
-    active_identities = {
-        (identity.name, identity.expert_name) for identity in active.identities
-    }
-    known_texts = {
-        text for message in existing_messages if (text := _message_text(message))
-    }
+    active_identities = {(identity.name, identity.expert_name) for identity in active.identities}
+    known_texts = {text for message in existing_messages if (text := _message_text(message))}
     replayed: list[SystemReminderProjection] = []
     for record in state.records:
         identity_key = (record.identity.name, record.identity.expert_name)

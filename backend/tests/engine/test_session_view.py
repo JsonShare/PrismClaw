@@ -233,8 +233,7 @@ def test_legacy_expert_id_is_unavailable_without_implicit_mapping(
     legacy_id = f"writer@{legacy_source}"
 
     view = build_session_scope(
-        _header("session", expert_id=legacy_id, expert_activation_source="user"),
-        _catalog(builtin)
+        _header("session", expert_id=legacy_id, expert_activation_source="user"), _catalog(builtin)
     )
 
     assert view.kind == "rejected"
@@ -248,14 +247,13 @@ def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path)
     builtin = _registry([deployed, alternate])
 
     ambiguous = build_session_scope(
-        _header("ambiguous", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin)
+        _header("ambiguous", expert_id="writer", expert_activation_source="user"), _catalog(builtin)
     )
     exact_views = [
         build_session_scope(
             _header("exact", expert_id=expert_id, expert_activation_source="user"),
-            _catalog(builtin)
-    )
+            _catalog(builtin),
+        )
         for expert_id in ("writer@experts", "writer@builtin")
     ]
 
@@ -277,8 +275,7 @@ def test_missing_expert_degrades_with_structured_unavailable_reason(
     builtin = _registry([])
 
     view = build_session_scope(
-        _header("session", expert_id="missing", expert_activation_source="user"),
-        _catalog(builtin)
+        _header("session", expert_id="missing", expert_activation_source="user"), _catalog(builtin)
     )
 
     assert view.kind == "rejected"
@@ -313,12 +310,10 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     builtin = _registry([agent, team])
 
     agent_view = build_session_scope(
-        _header("agent", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin)
+        _header("agent", expert_id="writer", expert_activation_source="user"), _catalog(builtin)
     )
     team_view = build_session_scope(
-        _header("team", expert_id="legal-team", expert_activation_source="user"),
-        _catalog(builtin)
+        _header("team", expert_id="legal-team", expert_activation_source="user"), _catalog(builtin)
     )
     no_expert_view = build_session_scope(_header("plain"), _catalog(builtin))
 
@@ -331,9 +326,7 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     assert {"sub_agent", "subagent_control"} <= team_view.tool_surface.active
     assert not {"team_create", "team_delete"} & team_view.tool_surface.active
     assert {"team_create", "team_delete"} <= team_view.tool_surface.deferred
-    assert not {"sub_agent", "subagent_control"} & (
-        team_view.tool_surface.member
-    )
+    assert not {"sub_agent", "subagent_control"} & (team_view.tool_surface.member)
     assert not agent_view.tool_surface.allows("web_fetch")
     assert team_view.tool_surface.allows("team_create", include_deferred=True)
     assert not team_view.tool_surface.allows("team_create")
@@ -557,8 +550,7 @@ def test_runner_expert_bundle_builds_a_view_for_each_session_header(
     assert selected.expert.name == "writer"
     assert unselected.kind == "none"
     assert selected == build_session_scope(
-        _header("selected", expert_id="writer", expert_activation_source="user"),
-        _catalog(builtin)
+        _header("selected", expert_id="writer", expert_activation_source="user"), _catalog(builtin)
     )
 
 

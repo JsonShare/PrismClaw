@@ -262,14 +262,18 @@ def test_steering_user_does_not_steal_task_delivery_review() -> None:
 def test_new_user_after_terminal_review_does_not_inherit_old_task() -> None:
     from prismclaw.schema.session.types import TASK_SPEC_CUSTOM_TYPE
 
-    tree = _tree([
-        _user("u1", 1),
-        _assistant("a1", 2, "第一轮"),
-        _user("u2", 21, "第二轮提前退出"),
-        _assistant("a2", 22, "hook 阻断"),
-    ])
+    tree = _tree(
+        [
+            _user("u1", 1),
+            _assistant("a1", 2, "第一轮"),
+            _user("u2", 21, "第二轮提前退出"),
+            _assistant("a2", 22, "hook 阻断"),
+        ]
+    )
     spec = CustomEntry(
-        id="spec-1", parent_id=None, seq=5,
+        id="spec-1",
+        parent_id=None,
+        seq=5,
         custom_type=TASK_SPEC_CUSTOM_TYPE,
         data={"task_id": "task-1", "session_id": "s1", "goal": "g", "source_user_entry_id": "u1"},
     )
@@ -293,7 +297,9 @@ def test_many_steering_groups_do_not_share_review_seq() -> None:
         entries.append(_assistant(f"a{i}", i * 2 + 2, f"阶段{i}"))
     tree = _tree(entries)
     spec = CustomEntry(
-        id="spec-1", parent_id=None, seq=299,
+        id="spec-1",
+        parent_id=None,
+        seq=299,
         custom_type=TASK_SPEC_CUSTOM_TYPE,
         data={"task_id": "task-1", "session_id": "s1", "goal": "g", "source_user_entry_id": "u1"},
     )
@@ -310,14 +316,23 @@ def test_many_steering_groups_do_not_share_review_seq() -> None:
 
 
 def test_repair_after_assistant_group_migration_raises_old_group_for_clear() -> None:
-    tree = _tree([
-        _user("u1", 1), _assistant("a1", 2, "失败时回答"),
-        _user("u2", 11, "继续"), _assistant("a2", 12, "修复中"),
-    ])
+    tree = _tree(
+        [
+            _user("u1", 1),
+            _assistant("a1", 2, "失败时回答"),
+            _user("u2", 11, "继续"),
+            _assistant("a2", 12, "修复中"),
+        ]
+    )
     failed = _review("r-failed", "u1", 10)
     repair = _review(
-        "r-repair", "u1", 20, verdict="repair",
-        terminal_reason=None, decision_verdict="REPAIR", status="met",
+        "r-repair",
+        "u1",
+        20,
+        verdict="repair",
+        terminal_reason=None,
+        decision_verdict="REPAIR",
+        status="met",
     )
     for review in (failed, repair):
         tree.entries[review.id] = review
@@ -376,8 +391,13 @@ def test_complete_review_without_assistant_emits_clear_tombstone_only_for_sync()
     tree = _tree([_user("u1", 1)])
     failed = _review("r-failed", "u1", 20)
     complete = _review(
-        "r-complete", "u1", 21,
-        verdict="complete", terminal_reason=None, decision_verdict="COMPLETE", status="met",
+        "r-complete",
+        "u1",
+        21,
+        verdict="complete",
+        terminal_reason=None,
+        decision_verdict="COMPLETE",
+        status="met",
     )
     tree.entries[failed.id] = failed
     tree.entries[complete.id] = complete

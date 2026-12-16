@@ -133,25 +133,18 @@ async def test_openai_stream_hides_split_reference_block(
         tmp_path,
         [
             TextChunk(text="答案\n<!--ref"),
-            TextChunk(
-                text='erences\n[{"title":"指南","url":"https://example.com"}]\n-->'
-            ),
+            TextChunk(text='erences\n[{"title":"指南","url":"https://example.com"}]\n-->'),
             Done(),
         ],
     )
 
-    frames = [
-        frame async for frame in openai_compat._stream_sse(_request(), "m", tmp_path)
-    ]
+    frames = [frame async for frame in openai_compat._stream_sse(_request(), "m", tmp_path)]
     payloads = [
         json.loads(frame.removeprefix("data: ").strip())
         for frame in frames
         if frame.strip() != "data: [DONE]"
     ]
-    content = "".join(
-        payload["choices"][0]["delta"].get("content", "")
-        for payload in payloads
-    )
+    content = "".join(payload["choices"][0]["delta"].get("content", "") for payload in payloads)
 
     assert content == "答案\n"
     assert "references" not in content
@@ -211,9 +204,7 @@ async def test_url_fallback_is_persisted_before_done_and_reused_for_push(
     )
     state = SimpleNamespace(
         user_id="u1",
-        ws=SimpleNamespace(
-            app=SimpleNamespace(state=SimpleNamespace(web_deps=web_deps))
-        ),
+        ws=SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(web_deps=web_deps))),
     )
     msg = ChatSendMessage(
         conversation_id=conversation_id,
@@ -346,7 +337,10 @@ async def test_new_agent_docx_is_styled_before_outbox_and_failure_is_nonfatal(
         return len(frames), True
 
     def fake_spawn_background(
-        coro: Coroutine[Any, Any, Any], *, label: str, session_queue: SessionQueue,
+        coro: Coroutine[Any, Any, Any],
+        *,
+        label: str,
+        session_queue: SessionQueue,
     ) -> None:
         background_tasks.append(asyncio.create_task(coro))
 
@@ -361,7 +355,8 @@ async def test_new_agent_docx_is_styled_before_outbox_and_failure_is_nonfatal(
     monkeypatch.setattr(chat_runner, "_generate_reference_sources", fake_noop)
     monkeypatch.setattr(chat_runner, "_persist_reference_sources_metadata", fake_noop)
     monkeypatch.setattr(
-        chat_runner, "_extract_presented_paths",
+        chat_runner,
+        "_extract_presented_paths",
         lambda *_args, **_kwargs: [f"sessions/{session_id}/outbox/notes.md"],
     )
     monkeypatch.setattr(chat_runner, "persist_output_files_metadata", fake_persist_outputs)
@@ -395,7 +390,8 @@ async def test_new_agent_docx_is_styled_before_outbox_and_failure_is_nonfatal(
     )
     msg = ChatSendMessage(
         conversation_id=conversation_id,
-        workspace_id="default", content="生成两份 Word",
+        workspace_id="default",
+        content="生成两份 Word",
     )
     await chat_runner._run_chat(state, msg)
     if background_tasks:
@@ -513,7 +509,9 @@ async def test_root_identity_failure_fails_closed_in_real_chat(
             return original_should_style(*args, **kwargs)
 
         monkeypatch.setattr(
-            chat_runner, "should_style_new_outbox_docx", swap_on_first_authorization,
+            chat_runner,
+            "should_style_new_outbox_docx",
+            swap_on_first_authorization,
         )
 
     class _CreatedChatService:
@@ -537,7 +535,8 @@ async def test_root_identity_failure_fails_closed_in_real_chat(
     )
     msg = ChatSendMessage(
         conversation_id=conversation_id,
-        workspace_id="default", content="生成 Word",
+        workspace_id="default",
+        content="生成 Word",
     )
     await chat_runner._run_chat(state, msg)
 
@@ -569,7 +568,8 @@ def test_output_delivery_rejects_swapped_outbox_identity(tmp_path: Path) -> None
         "expected_outbox": (outbox_stat.st_dev, outbox_stat.st_ino),
     }
     assert chat_runner._filter_existing_output_files(
-        ["outbox/victim.docx"], **common,
+        ["outbox/victim.docx"],
+        **common,
     ) == ["sessions/s1/outbox/victim.docx"]
 
     other_outbox = tmp_path / "other-outbox"
@@ -577,9 +577,13 @@ def test_output_delivery_rejects_swapped_outbox_identity(tmp_path: Path) -> None
     (other_outbox / "victim.docx").write_bytes(b"external")
     outbox.rename(session_root / "original-outbox")
     outbox.symlink_to(other_outbox, target_is_directory=True)
-    assert chat_runner._filter_existing_output_files(
-        ["outbox/victim.docx"], **common,
-    ) == []
+    assert (
+        chat_runner._filter_existing_output_files(
+            ["outbox/victim.docx"],
+            **common,
+        )
+        == []
+    )
 
 
 def test_verified_discussion_sheet_evidence_is_excluded_from_docx_styling() -> None:
@@ -654,7 +658,10 @@ async def test_stale_present_files_and_duplicate_done_keep_single_warning(
         return len(frames), True
 
     def fake_spawn_background(
-        coro: Coroutine[Any, Any, Any], *, label: str, session_queue: SessionQueue,
+        coro: Coroutine[Any, Any, Any],
+        *,
+        label: str,
+        session_queue: SessionQueue,
     ) -> None:
         background_tasks.append(asyncio.create_task(coro))
 
@@ -716,7 +723,8 @@ async def test_stale_present_files_and_duplicate_done_keep_single_warning(
     )
     msg = ChatSendMessage(
         conversation_id=conversation_id,
-        workspace_id="default", content="生成两份 Word",
+        workspace_id="default",
+        content="生成两份 Word",
     )
     await chat_runner._run_chat(state, msg)
     if background_tasks:
@@ -726,16 +734,10 @@ async def test_stale_present_files_and_duplicate_done_keep_single_warning(
     outbox_frames = [data for event, data in frames if event == SERVER_OUTBOX]
     assert len(outbox_frames) == 1
     assert outbox_frames[0]["export_warnings"] == [expected_warning]
-    assert any(
-        str(path).endswith("/outbox/good.docx")
-        for path in outbox_frames[0]["files"]
-    )
+    assert any(str(path).endswith("/outbox/good.docx") for path in outbox_frames[0]["files"])
     assert len(persisted) >= 2
     assert all(item["export_warnings"] == [expected_warning] for item in persisted)
-    assert any(
-        str(path).endswith("/outbox/good.docx")
-        for path in persisted[0]["files"]
-    )
+    assert any(str(path).endswith("/outbox/good.docx") for path in persisted[0]["files"])
     assert len([data for event, data in frames if event == SERVER_CHAT_DONE]) == 1
     errors = [data for event, data in frames if event == SERVER_ERROR]
     if failure_mode == "outbox":
@@ -766,9 +768,7 @@ async def test_auto_export_failure_does_not_break_terminal_finalization(
     )
     state = SimpleNamespace(
         user_id="u1",
-        ws=SimpleNamespace(
-            app=SimpleNamespace(state=SimpleNamespace(web_deps=web_deps))
-        ),
+        ws=SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(web_deps=web_deps))),
     )
     msg = ChatSendMessage(
         conversation_id=conversation_id,
@@ -818,9 +818,7 @@ async def test_auto_export_failure_does_not_break_terminal_finalization(
 
     def fake_materialize(**_kwargs: object) -> tuple[object, ...]:
         store = SimpleNamespace(read_content=lambda: {"type": "doc", "content": []})
-        meta = SimpleNamespace(
-            id="doc1", headRevision=1, title="文稿", schemaVersion=1
-        )
+        meta = SimpleNamespace(id="doc1", headRevision=1, title="文稿", schemaVersion=1)
         envelope = {"schemaVersion": 1}
         batch = SimpleNamespace(id="batch1")
         return store, meta, envelope, batch
@@ -876,8 +874,8 @@ async def test_auto_export_failure_does_not_break_terminal_finalization(
     assert errors == []
     assert len(outbox) == 1
     assert outbox[0]["message_id"] == "a1"
-    expected = [] if failure_stage == "read_request" else [
-        {"code": "auto_export_failed", "format": "pdf"}
-    ]
+    expected = (
+        [] if failure_stage == "read_request" else [{"code": "auto_export_failed", "format": "pdf"}]
+    )
     assert outbox[0]["export_warnings"] == expected
     assert persisted[0]["export_warnings"] == expected

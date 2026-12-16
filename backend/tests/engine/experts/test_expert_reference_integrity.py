@@ -44,8 +44,7 @@ def _tool_group(
     status: str,
 ) -> dict[str, ToolBaselineEntry]:
     return {
-        f"mcp__{server}__{tool}": ToolBaselineEntry(owner=owner, status=status)
-        for tool in tools
+        f"mcp__{server}__{tool}": ToolBaselineEntry(owner=owner, status=status) for tool in tools
     }
 
 
@@ -115,9 +114,7 @@ TOOL_BASELINE: dict[str, ToolBaselineEntry] = {
     ),
 }
 
-_MCP_REF_RE = re.compile(
-    r"mcp__[A-Za-z0-9_*.-]+__[A-Za-z0-9_*.-]+"
-)
+_MCP_REF_RE = re.compile(r"mcp__[A-Za-z0-9_*.-]+__[A-Za-z0-9_*.-]+")
 _YUANDIAN_REF_RE = re.compile(
     r"mcp__yuandian__[A-Za-z0-9_*.-]+|yuandian:[A-Za-z0-9_*.-]+|yuandian_[A-Za-z0-9_*]+"
 )
@@ -143,8 +140,11 @@ _REF_RE = re.compile(r"(?:\.agents/skills/[A-Za-z0-9_-]+/)?scripts/[A-Za-z0-9_./
 
 
 def _references(skill_md: Path) -> set[str]:
-    return {m for m in _REF_RE.findall(skill_md.read_text(encoding="utf-8"))
-            if not m.startswith(".agents/")}
+    return {
+        m
+        for m in _REF_RE.findall(skill_md.read_text(encoding="utf-8"))
+        if not m.startswith(".agents/")
+    }
 
 
 def test_local_script_references_exist() -> None:
@@ -174,9 +174,7 @@ def test_inline_skill_markdown_references_resolve() -> None:
                 continue
             _path, error = _resolve_reference(skill_md.parent, ref)
             if error:
-                offenders.append(
-                    f"{skill_md.relative_to(EXPERTS_ROOT)}: {ref} ({error})"
-                )
+                offenders.append(f"{skill_md.relative_to(EXPERTS_ROOT)}: {ref} ({error})")
     assert not offenders, "unresolvable inline skill references:\n" + "\n".join(offenders)
 
 
@@ -249,9 +247,7 @@ def _tool_references(line: str) -> list[_ToolReference]:
             absolute_end = match.start("names") + name_match.end(0)
             audit_only, clause = _audit_only_at(line, absolute_start, absolute_end)
             references.append(
-                _ToolReference(
-                    f"mcp__{server}__{name_match.group(1)}", clause, audit_only
-                )
+                _ToolReference(f"mcp__{server}__{name_match.group(1)}", clause, audit_only)
             )
     return references
 
@@ -316,9 +312,7 @@ def test_registered_tool_catalog_satisfies_reference_check(tmp_path: Path) -> No
         encoding="utf-8",
     )
 
-    _validate_tool_references(
-        tmp_path, registered_tools={"china-law-mcp:find_provision"}
-    )
+    _validate_tool_references(tmp_path, registered_tools={"china-law-mcp:find_provision"})
 
 
 def test_all_expert_markdown_mcp_references_are_baselined() -> None:
@@ -394,9 +388,7 @@ def test_server_context_single_and_conjoined_names_are_checked(
 ) -> None:
     (tmp_path / "tools.md").write_text(sentence, encoding="utf-8")
     with pytest.raises(AssertionError, match="definitely_not_a_tool"):
-        _validate_tool_references(
-            tmp_path, registered_tools={"china-law-mcp:search_law"}
-        )
+        _validate_tool_references(tmp_path, registered_tools={"china-law-mcp:search_law"})
 
 
 def test_contract_scan_rejects_every_yuandian_tool_name(
@@ -404,9 +396,7 @@ def test_contract_scan_rejects_every_yuandian_tool_name(
 ) -> None:
     package = tmp_path / "contract-law" / "skills" / "nda-review"
     package.mkdir(parents=True)
-    (package / "probe.md").write_text(
-        "调用 yuandian_rh_ft_search 检索。\n", encoding="utf-8"
-    )
+    (package / "probe.md").write_text("调用 yuandian_rh_ft_search 检索。\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="yuandian_rh_ft_search"):
         test_contract_review_has_no_legacy_yuandian_tool_contracts(tmp_path)
 
@@ -432,12 +422,8 @@ def test_scanner_rejects_repeated_positive_invocation(tmp_path: Path) -> None:
         "yuandian_law_*",
     ],
 )
-def test_scanner_rejects_every_wildcard_grant(
-    tmp_path: Path, reference: str
-) -> None:
-    (tmp_path / "wildcard.md").write_text(
-        f"授予 {reference} 全部权限。\n", encoding="utf-8"
-    )
+def test_scanner_rejects_every_wildcard_grant(tmp_path: Path, reference: str) -> None:
+    (tmp_path / "wildcard.md").write_text(f"授予 {reference} 全部权限。\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="wildcard tool grant"):
         _validate_tool_references(tmp_path)
 
@@ -469,9 +455,7 @@ def test_server_context_tool_names_use_same_registration(tmp_path: Path) -> None
         encoding="utf-8",
     )
     with pytest.raises(AssertionError, match="definitely_not_a_tool"):
-        _validate_tool_references(
-            tmp_path, registered_tools={"china-law-mcp:search_law"}
-        )
+        _validate_tool_references(tmp_path, registered_tools={"china-law-mcp:search_law"})
 
 
 def test_source_catalog_covers_documented_china_law_tools() -> None:
@@ -505,8 +489,7 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
                 skill_md.read_text(encoding="utf-8").splitlines(), 1
             ):
                 is_contract_core = pkg == "contract-law" or any(
-                    name in skill_md.parts
-                    for name in skill_names - {"corporate-law-playbook"}
+                    name in skill_md.parts for name in skill_names - {"corporate-law-playbook"}
                 )
                 for reference in _MCP_REF_RE.findall(line):
                     audit_only = any(
@@ -516,11 +499,7 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
                     if reference.startswith("mcp__chineselaw__") and (
                         is_contract_core or not audit_only
                     ):
-                        offenders.append(
-                            f"{skill_md.relative_to(root)}:{line_number}: {reference}"
-                        )
+                        offenders.append(f"{skill_md.relative_to(root)}:{line_number}: {reference}")
                 for reference in _YUANDIAN_REF_RE.findall(line):
-                    offenders.append(
-                        f"{skill_md.relative_to(root)}:{line_number}: {reference}"
-                    )
+                    offenders.append(f"{skill_md.relative_to(root)}:{line_number}: {reference}")
     assert not offenders, "legacy Yuandian tool contracts:\n" + "\n".join(offenders)

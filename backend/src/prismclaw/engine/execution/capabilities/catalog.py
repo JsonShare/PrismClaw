@@ -202,8 +202,7 @@ class RuntimeCatalog:
         if len(exact) > 1 or ":" in agent_name:
             return None
         candidates = [
-            entry for entry in self.agent_entries
-            if entry.name.rsplit(":", 1)[-1] == agent_name
+            entry for entry in self.agent_entries if entry.name.rsplit(":", 1)[-1] == agent_name
         ]
         if expert_name is not None:
             own = [entry for entry in candidates if entry.expert_name == expert_name]

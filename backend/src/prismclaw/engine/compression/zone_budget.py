@@ -32,6 +32,7 @@ PROFILE_THRESHOLD_SMALL: Final = 65_536
 PROFILE_THRESHOLD_LARGE: Final = 262_144
 """w ≥ 256K → aggressive；其间 balanced。"""
 
+
 def select_profile(window: int) -> str:
     """按窗口大小自动选档。用户不可配，纯代码逻辑。"""
     if window < PROFILE_THRESHOLD_SMALL:
@@ -39,6 +40,7 @@ def select_profile(window: int) -> str:
     if window < PROFILE_THRESHOLD_LARGE:
         return "balanced"
     return "aggressive"
+
 
 PROFILE_TABLE: Final[dict[str, dict[str, float]]] = {
     "conservative": {

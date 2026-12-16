@@ -50,9 +50,7 @@ def _strip_html_tags(text: str) -> tuple[str, bool]:
     return stripped, stripped != replaced
 
 
-def _push_text(
-    out: list[JSONNode], text: str, marks: list[dict[str, Any]] | None = None
-) -> None:
+def _push_text(out: list[JSONNode], text: str, marks: list[dict[str, Any]] | None = None) -> None:
     """把一段文本按硬换行哨兵切分写入 inline 节点序列。"""
     for index, segment in enumerate(text.split(_HARD_BREAK)):
         if index:
@@ -115,11 +113,7 @@ def _inline_to_md(nodes: list[JSONNode]) -> str:
             out.append(_plain(node))
             continue
         text = str(node.get("text", ""))
-        marks = [
-            m.get("type")
-            for m in node.get("marks") or []
-            if isinstance(m, dict)
-        ]
+        marks = [m.get("type") for m in node.get("marks") or [] if isinstance(m, dict)]
         # strike 先于 bold 包裹：officecli 实测 **~~text~~** 能同时拿到
         # w:b 与 w:strike，内层语法先生成才不会被外层吞掉。
         if "strike" in marks:
@@ -239,9 +233,7 @@ def markdown_to_nodes(md: str) -> tuple[JSONNode, list[str]]:
                         {
                             "type": "taskItem",
                             "attrs": {"checked": mt.group(1).lower() == "x"},
-                            "content": [
-                                {"type": "paragraph", "content": _inline(mt.group(2))}
-                            ],
+                            "content": [{"type": "paragraph", "content": _inline(mt.group(2))}],
                         }
                     )
                     i += 1
@@ -256,36 +248,26 @@ def markdown_to_nodes(md: str) -> tuple[JSONNode, list[str]]:
                 item_text = mo.group(2) if ordered else mo.group(1)
                 list_item: JSONNode = {
                     "type": "listItem",
-                    "content": [
-                        {"type": "paragraph", "content": _inline(item_text)}
-                    ],
+                    "content": [{"type": "paragraph", "content": _inline(item_text)}],
                 }
                 if ordered:
                     list_item["attrs"] = {"number": int(mo.group(1))}
                 items.append(list_item)
                 i += 1
             block: JSONNode = {
-                "type": (
-                    "orderedList" if ordered else ("taskList" if task_list else "bulletList")
-                ),
+                "type": ("orderedList" if ordered else ("taskList" if task_list else "bulletList")),
                 "content": items,
             }
             if ordered:
                 block["attrs"] = {"start": list_start}
             blocks.append(block)
             continue
-        if (
-            s.startswith("|")
-            and i + 1 < len(lines)
-            and _TABLE_SEP_RE.match(lines[i + 1].strip())
-        ):
+        if s.startswith("|") and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1].strip()):
             header = [c.strip() for c in s.strip("|").split("|")]
             i += 2
             rows: list[list[str]] = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append(
-                    [c.strip() for c in lines[i].strip().strip("|").split("|")]
-                )
+                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
                 i += 1
             trows: list[JSONNode] = [
                 {
@@ -325,16 +307,12 @@ def _node_to_md(node: JSONNode) -> str:
         lang = (node.get("attrs") or {}).get("language", "")
         return f"```{lang}\n{text}\n```"
     if typ == "blockquote":
-        return "\n".join(
-            "> " + _node_to_md(c) for c in node.get("content") or []
-        )
+        return "\n".join("> " + _node_to_md(c) for c in node.get("content") or [])
     if typ == "taskList":
         out = []
         for item in node.get("content") or []:
             checked = bool((item.get("attrs") or {}).get("checked"))
-            inner = " ".join(
-                _node_to_md(c) for c in item.get("content") or []
-            )
+            inner = " ".join(_node_to_md(c) for c in item.get("content") or [])
             out.append(("- [x] " if checked else "- [ ] ") + inner)
         return "\n".join(out)
     if typ in ("bulletList", "orderedList"):
@@ -342,30 +320,20 @@ def _node_to_md(node: JSONNode) -> str:
         start = int((node.get("attrs") or {}).get("start", 1)) if ordered else 1
         out = []
         for offset, item in enumerate(node.get("content") or []):
-            number = (
-                int((item.get("attrs") or {}).get("number", start + offset))
-                if ordered else 1
-            )
+            number = int((item.get("attrs") or {}).get("number", start + offset)) if ordered else 1
             if ordered:
                 prefix = (
-                    f"{cn_number(number)}、"
-                    if ORDERED_MARKER == "chinese_legal"
-                    else f"{number}. "
+                    f"{cn_number(number)}、" if ORDERED_MARKER == "chinese_legal" else f"{number}. "
                 )
             else:
                 prefix = "- "
-            inner = " ".join(
-                _node_to_md(c) for c in item.get("content") or []
-            )
+            inner = " ".join(_node_to_md(c) for c in item.get("content") or [])
             out.append(prefix + inner)
         return "\n".join(out)
     if typ == "table":
         rows = []
         for r_i, row in enumerate(node.get("content") or []):
-            cells = [
-                _cell_md(c) for c in row.get("content") or []
-                if isinstance(c, dict)
-            ]
+            cells = [_cell_md(c) for c in row.get("content") or [] if isinstance(c, dict)]
             rows.append("| " + " | ".join(cells) + " |")
             if r_i == 0:
                 rows.append("| " + " | ".join("---" for _ in cells) + " |")

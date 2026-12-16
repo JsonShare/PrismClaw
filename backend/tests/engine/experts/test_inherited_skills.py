@@ -68,12 +68,9 @@ def _write_expert(experts_dir: Path, name: str, own_skill: str) -> None:
         ],
         "members": [],
     }
-    (root / ".plugin" / "plugin.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (root / ".plugin" / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
     (root / "agents" / f"{name}-lead.md").write_text(
-        f"---\nname: {name}-lead\ndescription: {name} lead agent\n---\n"
-        f"{name} persona prompt\n",
+        f"---\nname: {name}-lead\ndescription: {name} lead agent\n---\n{name} persona prompt\n",
         encoding="utf-8",
     )
     _write_skill(root / "skills", own_skill)
@@ -123,9 +120,7 @@ async def test_global_skills_not_listed_as_expert_own_skills(loaded: tuple[Path,
 
     alpha = next(p for p in result.enabled if p.name == "alpha-law")
     own_names = {s.name for s in alpha.skills}
-    assert own_names == {"alpha-playbook"}, (
-        f"expert.skills 混入了非本包技能: {sorted(own_names)}"
-    )
+    assert own_names == {"alpha-playbook"}, f"expert.skills 混入了非本包技能: {sorted(own_names)}"
 
 
 @pytest.mark.asyncio
@@ -184,18 +179,14 @@ async def test_base_skill_registered_once_as_global(loaded: tuple[Path, Path]) -
     experts_dir, base_skills = loaded
     _result, catalog = await _build_catalog(experts_dir, base_skills)
 
-    pdf_entries = [
-        e for e in catalog.list_skill_entries() if e.name.split(":")[-1] == "pdf"
-    ]
+    pdf_entries = [e for e in catalog.list_skill_entries() if e.name.split(":")[-1] == "pdf"]
     assert len(pdf_entries) == 1, (
         f"基础技能被复制了 {len(pdf_entries)} 份: {[e.name for e in pdf_entries]}"
     )
     assert pdf_entries[0].expert_name is None, (
         f"基础技能被错误归属到专家: {pdf_entries[0].expert_name}"
     )
-    assert pdf_entries[0].name == "pdf", (
-        f"基础技能不应拼接专家前缀: {pdf_entries[0].name}"
-    )
+    assert pdf_entries[0].name == "pdf", f"基础技能不应拼接专家前缀: {pdf_entries[0].name}"
 
 
 @pytest.mark.asyncio

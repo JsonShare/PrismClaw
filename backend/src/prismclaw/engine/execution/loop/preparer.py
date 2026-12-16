@@ -142,6 +142,7 @@ from prismclaw.schema.session.types import SessionTree, generate_entry_id, now_i
 
 logger = logging.getLogger(__name__)
 
+
 def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
     """解析本次 run 的沙箱档位：只认 ``workspace_tag.sandbox_tier``。
 
@@ -474,9 +475,7 @@ class RunPreparer:
             )
         if restoring_task and restore_task_spec is not None and not denying_confirmation:
             try:
-                request.delivery_contracts = collect_contracts(
-                    restore_task_spec.delivery_contracts
-                )
+                request.delivery_contracts = collect_contracts(restore_task_spec.delivery_contracts)
             except UnknownDeliveryContractError as exc:
                 return EarlyExit(
                     events=_single_event_iter(
@@ -563,9 +562,7 @@ class RunPreparer:
         _traj_scope = setup_trajectory_early(tree, request, deps)
 
         if not recovery_mode:
-            source_entry = _find_user_entry_by_client_id(
-                tree, request.client_message_id
-            )
+            source_entry = _find_user_entry_by_client_id(tree, request.client_message_id)
             existing_user_entry = source_entry
             if existing_user_entry is not None:
                 existing_user_entry.content = user_entry_content
@@ -823,13 +820,13 @@ class RunPreparer:
                 return EarlyExit(
                     events=_single_event_iter(
                         ErrorEvent(
-                        error_code="entry_runtime_bootstrap_failed",
-                        message="入口运行时引导失败",
-                    )
-                ),
-                runtime=rt,
-                terminal_reason=TerminalReason.ERROR,
-            )
+                            error_code="entry_runtime_bootstrap_failed",
+                            message="入口运行时引导失败",
+                        )
+                    ),
+                    runtime=rt,
+                    terminal_reason=TerminalReason.ERROR,
+                )
             # ── Preflight probe ──
             preflight_probe_event = None
             if initial_task_spec.preflight_probe is not None:
@@ -1192,9 +1189,7 @@ class RunPreparer:
             completion_state=rt.completion_state,
             task_spec=initial_task_spec,
             attachment_refs=(
-                restored_refs
-                if attachment_decision is None
-                else attachment_decision.references
+                restored_refs if attachment_decision is None else attachment_decision.references
             ),
             task_runtime=ParallelTaskExtras(
                 parallel_task_store=deps.parallel_task_store,
@@ -1397,13 +1392,13 @@ class RunPreparer:
                     return EarlyExit(
                         events=_single_event_iter(
                             ErrorEvent(
-                            error_code=f"unknown_delivery_contract:{exc}",
-                            message=str(exc),
-                        )
-                    ),
-                    runtime=rt,
-                    terminal_reason=TerminalReason.ERROR,
-                )
+                                error_code=f"unknown_delivery_contract:{exc}",
+                                message=str(exc),
+                            )
+                        ),
+                        runtime=rt,
+                        terminal_reason=TerminalReason.ERROR,
+                    )
                 _auto_strategy = None
                 try:
                     _skill_rt = getattr(deps, "skill_runtime", None)
@@ -1443,10 +1438,7 @@ class RunPreparer:
                         request.session_id,
                         exc_info=True,
                     )
-                if (
-                    _auto_strategy is not None
-                    and _auto_strategy.invocation_state is not None
-                ):
+                if _auto_strategy is not None and _auto_strategy.invocation_state is not None:
                     self._record_startup_activation(
                         request=request,
                         snapshot=snapshot,
@@ -1477,9 +1469,7 @@ class RunPreparer:
             _missing_lines: list[str] = []
             for _rf in dict.fromkeys(p.strip() for p in request.referenced_files if p.strip()):
                 try:
-                    _missing = not resolve_attachment_path(
-                        resolved_ws_path, _rf
-                    ).is_file()
+                    _missing = not resolve_attachment_path(resolved_ws_path, _rf).is_file()
                 except WorkspaceBoundaryError:
                     _missing = True
                 if _missing:
@@ -1680,9 +1670,7 @@ class RunPreparer:
         """逐个激活 designated_skills，返回合并后的 active_skill_invocation。"""
         view = tool_ctx.skill_view()
         states: list[SkillInvocationState] = []
-        activated: list[
-            tuple[SkillInvocationState, SkillCatalogEntry, list[dict[str, Any]]]
-        ] = []
+        activated: list[tuple[SkillInvocationState, SkillCatalogEntry, list[dict[str, Any]]]] = []
         resolved_by_name: dict[str, SkillManifest] = {}
         for skill_ref in dict.fromkeys(n for n in request.designated_skills if n):
             manifest, error_code = resolve_designated_in_scope(view, skill_ref)
@@ -1711,16 +1699,13 @@ class RunPreparer:
         try:
             request.delivery_contracts = (
                 collect_contracts(
-                    manifest.delivery_contract
-                    for manifest in resolved_by_name.values()
+                    manifest.delivery_contract for manifest in resolved_by_name.values()
                 )
                 if persisted_contracts is None
                 else collect_contracts(persisted_contracts)
             )
         except UnknownDeliveryContractError as exc:
-            raise SkillActivationError(
-                f"unknown_delivery_contract:{exc}"
-            ) from exc
+            raise SkillActivationError(f"unknown_delivery_contract:{exc}") from exc
 
         # 先完成整批解析，避免后续冲突时已注入前一个技能的提示或状态。
         for skill_name, manifest in resolved_by_name.items():

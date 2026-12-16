@@ -158,9 +158,7 @@ def _binary_write_guidance(verb: str, ext: str, *, skill_names: tuple[str, ...] 
     避免引导模型去激活不存在的技能名（历史 bug：文案写死 docx/pptx/
     excel-analysis，实际部署的是 officecli-docx 等，导致激活失败死循环）。
     """
-    skill_hint = (
-        f"（如 {'、'.join(skill_names)}）" if skill_names else ""
-    )
+    skill_hint = f"（如 {'、'.join(skill_names)}）" if skill_names else ""
     return (
         f"{verb}：拒绝把纯文本写入 '{ext}' 文件。真正的 {ext} 是二进制文档"
         f"（Office/ODF/EPUB 等采用 zip 容器结构），在此写入 UTF-8 文本会生成"

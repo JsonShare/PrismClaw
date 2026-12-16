@@ -317,9 +317,7 @@ class BwrapPolicy:
         for deny in _HARDCODED_DENY_BIND:
             deny_root = Path(deny).resolve()
             if resolved_ws == deny_root or deny_root in resolved_ws.parents:
-                raise ValueError(
-                    f"workspace_root={workspace_root} falls inside denied path {deny}"
-                )
+                raise ValueError(f"workspace_root={workspace_root} falls inside denied path {deny}")
 
         # 运行时卷与静态能力的只读挂载点。二者都不在 /usr 体系内：
         # 技能安装的包在 runtime 卷，skills/experts/agents 在 assets 下。

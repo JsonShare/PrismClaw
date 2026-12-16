@@ -23,21 +23,28 @@ RUN = "run-v15"
 def _snapshot() -> dict[str, object]:
     state = CompletionState(
         task_id=TASK,
-        contract=CompletionContract((
-            Criterion("file_exists", "outbox/report.docx"),
-            Criterion(
-                "template_verified", "outbox/report.docx",
-                verifier="discussion-sheet-v1",
-            ),
-        )),
+        contract=CompletionContract(
+            (
+                Criterion("file_exists", "outbox/report.docx"),
+                Criterion(
+                    "template_verified",
+                    "outbox/report.docx",
+                    verifier="discussion-sheet-v1",
+                ),
+            )
+        ),
         repair_used=True,
         contract_resolved=True,
         revision=4,
         delivery_contracts=("contract-review",),
         jobs={
             "job-1": BackgroundJobState(
-                job_id="job-1", status="running", kind="write",
-                run_id=RUN, session_id=SESSION, stderr_tail="secret",
+                job_id="job-1",
+                status="running",
+                kind="write",
+                run_id=RUN,
+                session_id=SESSION,
+                stderr_tail="secret",
             ),
         },
     )
@@ -58,7 +65,8 @@ def test_v15_round_trip_restores_all_completion_fields() -> None:
     assert restored.contract.criteria == (
         Criterion("file_exists", "outbox/report.docx"),
         Criterion(
-            "template_verified", "outbox/report.docx",
+            "template_verified",
+            "outbox/report.docx",
             verifier="discussion-sheet-v1",
         ),
     )

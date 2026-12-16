@@ -32,8 +32,7 @@ class ConnectorRegistry:
         unknown = set(raw) - {"connectors"}
         if unknown:
             raise ValueError(
-                f"MCP connector registry {path} has unsupported top-level keys: "
-                f"{sorted(unknown)}"
+                f"MCP connector registry {path} has unsupported top-level keys: {sorted(unknown)}"
             )
         connectors = raw.get("connectors", {})
         if not isinstance(connectors, dict):
@@ -42,9 +41,7 @@ class ConnectorRegistry:
         servers: dict[str, McpServerConfig] = {}
         for name, value in connectors.items():
             if not isinstance(value, dict):
-                raise ValueError(
-                    f"MCP connector registry {path} entry {name!r} must be an object"
-                )
+                raise ValueError(f"MCP connector registry {path} entry {name!r} must be an object")
             try:
                 servers[str(name)] = McpServerConfig.model_validate({**value})
             except ValueError as exc:

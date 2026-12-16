@@ -74,9 +74,7 @@ def test_mcp_url_fails_fast_on_missing_or_broken_file(config_root: Path) -> None
 
 
 class _FakeSession:
-    def __init__(
-        self, *, initialize_error: Exception | None = None, result: object = None
-    ) -> None:
+    def __init__(self, *, initialize_error: Exception | None = None, result: object = None) -> None:
         self.initialize_error = initialize_error
         self.result = result
 
@@ -94,13 +92,9 @@ class _FakeSession:
         return self.result
 
 
-def _install_fake_mcp(
-    monkeypatch: pytest.MonkeyPatch, session: _FakeSession
-) -> None:
+def _install_fake_mcp(monkeypatch: pytest.MonkeyPatch, session: _FakeSession) -> None:
     @asynccontextmanager
-    async def _stream(
-        *_args: object, **_kwargs: object
-    ) -> AsyncIterator[tuple[object, object]]:
+    async def _stream(*_args: object, **_kwargs: object) -> AsyncIterator[tuple[object, object]]:
         yield object(), object()
 
     monkeypatch.setattr(ks, "mcp_url", lambda: "http://law/mcp")
@@ -199,9 +193,7 @@ def test_document_read_success_without_text_is_not_rewritten_as_not_found(
 
     monkeypatch.setattr(knowledge_api, "read_law", _read_law)
 
-    result = asyncio.run(
-        knowledge_api.get_document(path="民法典585", user_id="probe")
-    )
+    result = asyncio.run(knowledge_api.get_document(path="民法典585", user_id="probe"))
 
     assert result["text"] == ""
     assert result["why"] == "not in force on this date"

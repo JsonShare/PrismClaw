@@ -199,9 +199,7 @@ return {next_version, encoded}
         poll_interval: float = 0.2,
     ) -> ReleaseDocument:
         active = await workers.active_workers()
-        expected = {
-            str(worker["id"]) for worker in active if worker.get("status") == "healthy"
-        }
+        expected = {str(worker["id"]) for worker in active if worker.get("status") == "healthy"}
         published = await self.publish(document)
         await self.wait_for_acks(
             published.version,

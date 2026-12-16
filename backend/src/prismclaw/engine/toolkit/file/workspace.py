@@ -289,9 +289,7 @@ class WorkspaceResolver:
         # 不在 workspace 内，此处禁止是为了不产生同名影子目录）
         if cleaned == ".refs" or cleaned.startswith(".refs/"):
             if for_write:
-                raise WorkspaceBoundaryError(
-                    f"路径 {relative!r} 是 landing 附件引用区，禁止写入。"
-                )
+                raise WorkspaceBoundaryError(f"路径 {relative!r} 是 landing 附件引用区，禁止写入。")
             target = workspace_abs / cleaned
         elif preset_target is not None:
             target = preset_target
@@ -365,9 +363,7 @@ class WorkspaceResolver:
 
         # 所有词法分支在 .. 展开后共用最终写策略，不能只检查原始前缀。
         if for_write:
-            _validate_write_target(
-                resolved, workspace_abs, session_root, raw_path=relative
-            )
+            _validate_write_target(resolved, workspace_abs, session_root, raw_path=relative)
         return resolved
 
 
@@ -490,17 +486,11 @@ def _validate_write_target(
     if parts and parts[0] == "sessions":
         current_sid = session_root.name if session_root is not None else None
         if len(parts) < 2 or parts[1] != current_sid:
-            raise WorkspaceBoundaryError(
-                f"路径 {raw_path!r} 指向其他会话私有目录，禁止写入。"
-            )
+            raise WorkspaceBoundaryError(f"路径 {raw_path!r} 指向其他会话私有目录，禁止写入。")
     if ".work" in parts or ".refs" in parts:
-        raise WorkspaceBoundaryError(
-            f"路径 {raw_path!r} 属于系统/引用目录，禁止写入。"
-        )
+        raise WorkspaceBoundaryError(f"路径 {raw_path!r} 属于系统/引用目录，禁止写入。")
     if parts and parts[0] == "biz_domain":
-        raise WorkspaceBoundaryError(
-            f"路径 {raw_path!r} 属于业务域数据目录，禁止写入。"
-        )
+        raise WorkspaceBoundaryError(f"路径 {raw_path!r} 属于业务域数据目录，禁止写入。")
 
 
 _FS_ROOT_SEGMENTS = frozenset(

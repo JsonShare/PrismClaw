@@ -26,8 +26,7 @@ def _large_document() -> dict[str, Any]:
         {
             "type": "tableRow",
             "content": [
-                {"type": "tableCell", "content": [_p(f"单元格 {row}-{col}")]}
-                for col in range(10)
+                {"type": "tableCell", "content": [_p(f"单元格 {row}-{col}")]} for col in range(10)
             ],
         }
         for row in range(10)
@@ -63,7 +62,8 @@ def test_large_document_uses_fixed_batches_not_one_process_per_paragraph(tmp_pat
     assert len(calls) < 500
     assert all(
         len(__import__("json").loads(Path(cmd[cmd.index("--input") + 1]).read_text())) <= 200
-        for cmd in calls if "batch" in cmd
+        for cmd in calls
+        if "batch" in cmd
     )
 
 

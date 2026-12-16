@@ -60,8 +60,8 @@ ACTION_RULES: dict[str, dict[str, tuple[str, ...]]] = {
 _ACTION_HINTS = {
     "replace": (
         "若要用新文本替换原文，填写非空 recommended_text；"
-        "若本意是删除原文，改 `delete`（即 action=\"delete\"）并省略 recommended_text；"
-        "若只披露风险而不修改正文，改 `comment`（即 action=\"comment\"），"
+        '若本意是删除原文，改 `delete`（即 action="delete"）并省略 recommended_text；'
+        '若只披露风险而不修改正文，改 `comment`（即 action="comment"），'
         "省略 original_text/recommended_text 并填写 comment。"
         "不要用重复原文、“无”、占位符或空白绕过校验。"
     ),
@@ -193,9 +193,7 @@ def finding_json_schema() -> dict[str, Any]:
             },
             "comment": {
                 "type": "string",
-                "description": (
-                    "批注或修改理由；action=comment 时必填非空，其他动作可省略。"
-                ),
+                "description": ("批注或修改理由；action=comment 时必填非空，其他动作可省略。"),
             },
             "verified": {"type": "boolean"},
             "verification_note": {
@@ -373,9 +371,8 @@ def compile_findings(raw_findings: object) -> list[dict[str, Any]]:
 
         if verified is False:
             note = finding.get("verification_note")
-            note_missing_or_blank = (
-                "verification_note" not in finding
-                or (isinstance(note, str) and not note.strip())
+            note_missing_or_blank = "verification_note" not in finding or (
+                isinstance(note, str) and not note.strip()
             )
             if note_missing_or_blank:
                 add(
@@ -421,8 +418,10 @@ def compile_findings(raw_findings: object) -> list[dict[str, Any]]:
         canonical = dict(finding)
         for field in OPTIONAL_TEXT_FIELDS:
             value = canonical.get(field)
-            canonical[field] = "" if value is None and field == "original_text" else (
-                value if isinstance(value, str) else ""
+            canonical[field] = (
+                ""
+                if value is None and field == "original_text"
+                else (value if isinstance(value, str) else "")
             )
         if isinstance(anchor, dict):
             canonical["anchor"] = dict(anchor)

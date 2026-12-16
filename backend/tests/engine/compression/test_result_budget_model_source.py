@@ -121,12 +121,8 @@ def test_result_zone_char_budget_has_no_absolute_floor() -> None:
         # 换算回 token 后必须装得进本轮窗口（下界失效时这里会红）。
         assert aggregate // CHARS_PER_TOKEN <= budget.effective_window
 
-        block_aggregate = _resolve_context_block_aggregate_budget_chars(
-            token_budget=budget.dynamic
-        )
-        assert block_aggregate == int(
-            budget.dynamic * CHARS_PER_TOKEN * CONTEXT_BLOCK_RATIO
-        )
+        block_aggregate = _resolve_context_block_aggregate_budget_chars(token_budget=budget.dynamic)
+        assert block_aggregate == int(budget.dynamic * CHARS_PER_TOKEN * CONTEXT_BLOCK_RATIO)
         assert block_aggregate // CHARS_PER_TOKEN <= budget.effective_window
 
 

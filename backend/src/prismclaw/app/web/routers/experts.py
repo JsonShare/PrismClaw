@@ -86,9 +86,7 @@ def raise_expert_http_error(exc: ExpertError) -> NoReturn:
     raise HTTPException(status_code=status, detail=detail) from exc
 
 
-async def verify_session_owner(
-    session_store: SessionStore, session_id: str, user_id: str
-) -> None:
+async def verify_session_owner(session_store: SessionStore, session_id: str, user_id: str) -> None:
     tree = await session_store.load(session_id)
     if tree is None:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -109,11 +107,7 @@ def _find_expert(request: Request, expert_id: str) -> ExpertPackage:
     expert = builtin.get(expert_id)
     if expert is None:
         listed = builtin.issue_for(expert_id) is not None
-        code = (
-            ExpertErrorCode.EXPERT_UNAVAILABLE
-            if listed
-            else ExpertErrorCode.EXPERT_NOT_FOUND
-        )
+        code = ExpertErrorCode.EXPERT_UNAVAILABLE if listed else ExpertErrorCode.EXPERT_NOT_FOUND
         message = (
             "Expert is listed but unavailable."
             if listed
@@ -285,9 +279,7 @@ async def _select_expert(
     return ExpertStateResponse.model_validate(state)
 
 
-@experts_router.post(
-    "/sessions/{session_id}/expert", response_model=ExpertStateResponse
-)
+@experts_router.post("/sessions/{session_id}/expert", response_model=ExpertStateResponse)
 async def select_expert(
     session_id: str,
     payload: SelectExpertRequest,
@@ -297,9 +289,7 @@ async def select_expert(
     return await _select_expert(request, session_id, payload.expert_id, user_id)
 
 
-@experts_router.delete(
-    "/sessions/{session_id}/expert", response_model=ExpertStateResponse
-)
+@experts_router.delete("/sessions/{session_id}/expert", response_model=ExpertStateResponse)
 async def cancel_expert(
     session_id: str,
     request: Request,

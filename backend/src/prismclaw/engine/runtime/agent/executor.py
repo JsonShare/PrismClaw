@@ -81,6 +81,7 @@ def _tighten_tier(current: SandboxTier, override: SandboxTier | None) -> Sandbox
         return current
     return override if _TIER_ORDER[override] > _TIER_ORDER[current] else current
 
+
 # 落盘引用（tr_/mc_/cb_）的文件名形如 ``<前缀>_<id>_<sha256[:12]>.txt``，其中 id 与
 # 哈希都可能被模型抄错。id（tool_use_id）在引用文本的 ``tool_use_id:`` 字段里另有一份，
 # 短、有位置语义，实测抄得住；哈希只是一段不可推导的十六进制 —— 实测模型把 12 位哈希
@@ -458,11 +459,14 @@ class RuntimeExecutor:
     def _command_may_write(command: str) -> bool:
         # 任意 shell 无法可靠证明只读。只放行不含控制符、重定向、命令替换或
         # 危险参数的简单读取命令；管道、复合命令、find -delete 等均按 write。
-        return re.match(
-            r"^\s*(?:ls|cat|head|tail|grep|wc|stat|file)\b"
-            r"[^;<>&|`$()\n\r]*$",
-            command,
-        ) is None
+        return (
+            re.match(
+                r"^\s*(?:ls|cat|head|tail|grep|wc|stat|file)\b"
+                r"[^;<>&|`$()\n\r]*$",
+                command,
+            )
+            is None
+        )
 
     @staticmethod
     def _signal_group(proc: asyncio.subprocess.Process, sig: int) -> None:
@@ -588,7 +592,8 @@ class RuntimeExecutor:
     def _expire_jobs(self) -> None:
         now = time.monotonic()
         expired = [
-            job_id for job_id, job in self._jobs.items()
+            job_id
+            for job_id, job in self._jobs.items()
             if job.expires_at is not None and job.expires_at <= now
         ]
         for job_id in expired:

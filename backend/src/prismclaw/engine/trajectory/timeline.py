@@ -343,9 +343,7 @@ class TaskExecutionProjector:
     def _has_completed_text(self) -> bool:
         """是否存在已结束（被后续轮次取代）轮次的自然语言文本。"""
         return any(
-            txt.strip()
-            for sid, txt in self._segment_texts.items()
-            if sid < self._current_segment
+            txt.strip() for sid, txt in self._segment_texts.items() if sid < self._current_segment
         )
 
     def set_message_id(self, message_id: str | None) -> None:
@@ -572,9 +570,7 @@ class TaskExecutionProjector:
             segment_ids.update(
                 sid
                 for sid, txt in self._segment_texts.items()
-                if sid < self._current_segment
-                and txt.strip()
-                and sid not in segments_with_ops
+                if sid < self._current_segment and txt.strip() and sid not in segments_with_ops
             )
 
         # 按 segmentId 聚合 + startedAt 排序（扁平，不再有 group 层）

@@ -53,11 +53,18 @@ def test_strike_wraps_inside_bold_for_officecli():
     # officecli 实测 **~~text~~** 同时产出 w:b 与 w:strike，内层先包裹不能反。
     doc = {
         "type": "doc",
-        "content": [{
-            "type": "paragraph",
-            "content": [{"type": "text", "text": "粗删",
-                         "marks": [{"type": "bold"}, {"type": "strike"}]}],
-        }],
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "粗删",
+                        "marks": [{"type": "bold"}, {"type": "strike"}],
+                    }
+                ],
+            }
+        ],
     }
     assert doc_to_markdown(doc).strip() == "**~~粗删~~**"
 
@@ -126,4 +133,3 @@ def test_break_only_paragraph_dropped_from_markdown_view():
     """回写给 AI 的文稿视图不保留纯换行段落，避免堆出连续空行。"""
     doc, _ = markdown_to_nodes("甲\n\n<br>\n\n乙")
     assert doc_to_markdown(doc) == "甲\n\n乙\n"
-

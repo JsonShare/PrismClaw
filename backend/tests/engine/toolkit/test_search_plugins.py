@@ -100,9 +100,7 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
         root, name="no-agent", plugin={"name": "no-agent", "displayName": "无 lead 包"}
     )
     # 有 agentName 但 catalog 里没有对应条目：跳过，不臆造 id。
-    ghost = _write_package(
-        root, name="ghost", plugin={"name": "ghost", "agentName": "ghost-lead"}
-    )
+    ghost = _write_package(root, name="ghost", plugin={"name": "ghost", "agentName": "ghost-lead"})
 
     entries = [
         _agent(single, "contract-law"),
@@ -120,7 +118,10 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
     _root, entries = packages
     results = _expert_candidates(_Catalog(entries))  # type: ignore[arg-type]
 
-    assert [item["id"] for item in results] == ["contract-law:contract-law", "legal-team:legal-team-lead"]
+    assert [item["id"] for item in results] == [
+        "contract-law:contract-law",
+        "legal-team:legal-team-lead",
+    ]
     by_id = {item["id"]: item for item in results}
 
     single = by_id["contract-law:contract-law"]
@@ -176,7 +177,9 @@ async def test_execute_with_empty_catalog_stays_well_formed(tmp_path: Path) -> N
 
 def _view(*, description: str | None) -> Any:
     by_name = (
-        {} if description is None else {"recommend-experts": SimpleNamespace(description=description)}
+        {}
+        if description is None
+        else {"recommend-experts": SimpleNamespace(description=description)}
     )
     return SimpleNamespace(surface=SimpleNamespace(by_name=by_name))
 
@@ -319,5 +322,3 @@ def test_tool_and_skill_descriptions_share_one_criteria_set() -> None:
     # 反向断言：工具描述也不得回退到后果型判据，否则两侧并存的是两套判据。
     for legacy in ("后果型", "按规范", "需核验"):
         assert legacy not in tool, f"工具描述混入后果型判据「{legacy}」"
-
-

@@ -150,9 +150,7 @@ class MemoryTool:
 
     # ── search ─────────────────────────────────────────────────────────
 
-    async def _search(
-        self, call_id: str, args: dict[str, Any], context: ToolContext
-    ) -> ToolResult:
+    async def _search(self, call_id: str, args: dict[str, Any], context: ToolContext) -> ToolResult:
         query = str(args.get("query") or "").strip()
         if not query:
             return error_result(call_id, "memory：search 需要 'query'（检索要点）")

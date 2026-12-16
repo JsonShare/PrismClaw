@@ -164,9 +164,7 @@ async def should_continue(
                 decision.code,
             )
         delivery_review = (
-            terminal_review_record
-            if decision.code == TerminalReason.BLOCKED_NO_PROGRESS
-            else None
+            terminal_review_record if decision.code == TerminalReason.BLOCKED_NO_PROGRESS else None
         )
         await _terminal.terminate(
             rt,
@@ -241,9 +239,7 @@ async def should_continue(
         progress_guidance = observe_progress_turn(
             rt.tool_loop_state,
             calls=(
-                _parsed
-                if len(response.tool_calls) == 1
-                else parse_tool_calls(response.tool_calls)
+                _parsed if len(response.tool_calls) == 1 else parse_tool_calls(response.tool_calls)
             ),
             results=state.last_tool_results,
             original_fingerprints=state.original_result_fingerprints,

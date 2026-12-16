@@ -262,9 +262,7 @@ async def _list_runtime_skills(
         raise RuntimeError(
             "workspace runner deps must provide capability_catalog for skill listing"
         )
-    return [
-        entry.manifest for entry in capability_catalog.list_skill_entries()
-    ], extension_manager
+    return [entry.manifest for entry in capability_catalog.list_skill_entries()], extension_manager
 
 
 async def _load_and_verify(session_id: str, user_id: str) -> SessionTree:
@@ -385,9 +383,7 @@ def _mark_in_progress(messages: list[dict[str, Any]], run_state: str) -> None:
 def _merge_output_entry_values(
     entries: list[tuple[list[str], list[dict[str, str]]]],
 ) -> tuple[list[str], list[dict[str, str]]]:
-    files = sorted(
-        set(path for entry_files, _ in entries for path in entry_files)
-    )
+    files = sorted(set(path for entry_files, _ in entries for path in entry_files))
     warnings = sorted(
         {
             (item["code"], item["format"]): item
@@ -452,9 +448,7 @@ def _output_snapshots(
     写入点的持久化契约，直接忽略，不能充当删除消息的墓碑。seq 不同则较大
     值完整替换旧快照；同 seq 先排除有候选后代的祖先，再合并不可比末端。
     """
-    candidates: dict[
-        str, list[tuple[CustomEntry, list[str], list[dict[str, str]]]]
-    ] = {}
+    candidates: dict[str, list[tuple[CustomEntry, list[str], list[dict[str, str]]]]] = {}
     for entry in tree.entries.values():
         if not isinstance(entry, CustomEntry) or entry.custom_type != OUTPUT_FILES_CUSTOM_TYPE:
             continue
@@ -482,15 +476,14 @@ def _output_snapshots(
         terminals = _output_causal_terminals(tree, latest)
         terminal_ids = {entry.id for entry in terminals}
         selected = [
-            item for item in message_entries
+            item
+            for item in message_entries
             if item[0].seq == latest_seq and item[0].id in terminal_ids
         ]
         if len(selected) == 1:
             _, files, warnings = selected[0]
         else:
-            files, warnings = _merge_output_entry_values(
-                [(item[1], item[2]) for item in selected]
-            )
+            files, warnings = _merge_output_entry_values([(item[1], item[2]) for item in selected])
         snapshots[mid] = (latest_seq, files, warnings)
     return snapshots
 
@@ -1033,11 +1026,7 @@ async def get_messages(
         page = persisted[offset : offset + limit]
         if not page:
             return []
-        page_turns = {
-            int(m["turn_order"])
-            for m in page
-            if m.get("turn_order") is not None
-        }
+        page_turns = {int(m["turn_order"]) for m in page if m.get("turn_order") is not None}
         projection_items = [
             m
             for m in messages
@@ -1110,9 +1099,7 @@ async def sync_conversation(
         resolved_session_id = running_id
 
     tree = await _load_and_verify(resolved_session_id, user_id)
-    messages = _build_conversation_messages(
-        request, tree, user_id=user_id, include_tombstones=True
-    )
+    messages = _build_conversation_messages(request, tree, user_id=user_id, include_tombstones=True)
     watermark = max((entry.seq for entry in tree.entries.values()), default=0)
     history_reset = after_seq > watermark
 

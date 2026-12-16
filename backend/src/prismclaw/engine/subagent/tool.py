@@ -327,9 +327,7 @@ def _build_delivery_facts(
         status = str(handoff.get("status") or "")
         raw_tool_result = raw.get("tool_result")
         artifact = (
-            raw_tool_result.subagent_envelope
-            if isinstance(raw_tool_result, ToolResult)
-            else None
+            raw_tool_result.subagent_envelope if isinstance(raw_tool_result, ToolResult) else None
         )
         member_questions: list[Any] = []
         if item.envelope is not None and isinstance(item.envelope.open_questions, list):
@@ -338,13 +336,15 @@ def _build_delivery_facts(
             value = handoff.get(key)
             if isinstance(value, list):
                 member_questions.extend(value[:10])
-        affected_outputs = sorted({
-            str(output)
-            for gap in handoff.get("missing_facts_or_files") or []
-            if isinstance(gap, dict) and gap.get("blocking") is True
-            for output in gap.get("affected_outputs") or []
-            if isinstance(output, str) and output
-        })
+        affected_outputs = sorted(
+            {
+                str(output)
+                for gap in handoff.get("missing_facts_or_files") or []
+                if isinstance(gap, dict) and gap.get("blocking") is True
+                for output in gap.get("affected_outputs") or []
+                if isinstance(output, str) and output
+            }
+        )
         member = {
             "task_id": raw.get("task_id") or getattr(artifact, "task_id", None),
             "run_id": item.run_id,
@@ -416,9 +416,7 @@ def _delivery_facts_note(facts: dict[str, Any]) -> str:
         for ref in (member.get("missing_artifacts") or [])
     ]
     source_count = sum(
-        int(member.get("source_count") or 0)
-        for member in members
-        if isinstance(member, dict)
+        int(member.get("source_count") or 0) for member in members if isinstance(member, dict)
     )
     line = (
         "delivery_ledger: "
@@ -636,8 +634,7 @@ def _append_aggregate_section(
         return
     # 元素可能是对象：str() 对字符串是恒等，对对象给出稳定文本化，join 才不会炸。
     clipped = [
-        str(value) if preserve_all else _clip_aggregate_text(value, entry_chars)
-        for value in values
+        str(value) if preserve_all else _clip_aggregate_text(value, entry_chars) for value in values
     ]
     rendered = " | ".join(clipped)
     parts.append(f"{label}[{len(values)}]: {rendered}")
@@ -702,9 +699,7 @@ def _render_compact_aggregate_item(
             parts, "signal_findings", signal_findings, entry_chars=priority_chars
         )
     else:
-        _append_aggregate_section(
-            parts, "findings", envelope.findings, entry_chars=entry_chars
-        )
+        _append_aggregate_section(parts, "findings", envelope.findings, entry_chars=entry_chars)
     # 显式标注 + 不复用 values（上面同一函数里它已被定成 list[str]）：
     # open_questions 的元素可能是对象，artifact_refs 一定是字符串。
     ordered_sections: list[tuple[str, Sequence[str | dict[str, Any]]]] = [
@@ -712,9 +707,7 @@ def _render_compact_aggregate_item(
         ("artifact_refs", envelope.artifact_refs),
     ]
     for label, section_values in ordered_sections:
-        _append_aggregate_section(
-            parts, label, section_values, entry_chars=priority_chars
-        )
+        _append_aggregate_section(parts, label, section_values, entry_chars=priority_chars)
 
     if collapse_ordinary:
         if envelope.evidence:
@@ -734,9 +727,7 @@ def _render_compact_aggregate_item(
     )
 
     if include_optional:
-        _append_aggregate_section(
-            parts, "decisions", envelope.decisions, entry_chars=entry_chars
-        )
+        _append_aggregate_section(parts, "decisions", envelope.decisions, entry_chars=entry_chars)
         _append_aggregate_section(
             parts,
             "recommended_next_actions",
@@ -1641,9 +1632,7 @@ class SubAgentTool:
                 "turns": result.turns if result else 0,
                 "duration_seconds": result.duration_seconds if result else 0.0,
                 "error_message": outcome.run.error_summary,
-                "submission_status": (
-                    artifact.submission_status if artifact is not None else None
-                ),
+                "submission_status": (artifact.submission_status if artifact is not None else None),
                 "handoff_id": artifact.handoff_id if artifact is not None else None,
                 "tool_result": tool_result,
             }
@@ -1789,15 +1778,14 @@ class SubAgentTool:
     ) -> ToolResult:
         """把「派发回执」聚合成一条不含任何结果正文的秒回消息。"""
         launched = [
-            r for r in results
+            r
+            for r in results
             if r.get("task_id") and r.get("run_status", "running") in {"queued", "running"}
         ]
-        completed = [
-            r for r in results
-            if r.get("task_id") and r.get("run_status") == "succeeded"
-        ]
+        completed = [r for r in results if r.get("task_id") and r.get("run_status") == "succeeded"]
         failed = [
-            r for r in results
+            r
+            for r in results
             if not r.get("task_id")
             or r.get("run_status") not in {None, "queued", "running", "succeeded"}
         ]
@@ -1883,8 +1871,7 @@ class SubAgentTool:
                 update={
                     "handoff": handoff,
                     "evidence": [
-                        item.model_copy(update={"quoted_text": ""})
-                        for item in envelope.evidence
+                        item.model_copy(update={"quoted_text": ""}) for item in envelope.evidence
                     ],
                     "projection": "accepted_compact",
                 }
@@ -1903,9 +1890,7 @@ class SubAgentTool:
         ) or raw.get("submission_status")
         if submission_status is None:
             if status in {"delivery_incomplete", "handoff_rejected"}:
-                submission_status = (
-                    "rejected" if status == "handoff_rejected" else "not_submitted"
-                )
+                submission_status = "rejected" if status == "handoff_rejected" else "not_submitted"
             elif envelope is not None and envelope.handoff is not None:
                 # 历史记录没有独立 submission 字段；只能确认可解析，不能推断 accepted。
                 submission_status = "legacy_parsed"
@@ -1919,9 +1904,9 @@ class SubAgentTool:
             and envelope.handoff is not None
             and submission_status == "accepted"
         )
-        handoff_id = (
-            artifact.handoff_id if artifact is not None else None
-        ) or raw.get("handoff_id")
+        handoff_id = (artifact.handoff_id if artifact is not None else None) or raw.get(
+            "handoff_id"
+        )
         handoff_validation = None
         artifact_validation = None
         if envelope is not None:
@@ -1998,9 +1983,7 @@ class SubAgentTool:
             submitted_at=str(submitted_at) if submitted_at else None,
             handoff_validation=handoff_validation,
             artifact_validation=artifact_validation,
-            source_evidence=list(
-                getattr(artifact, "source_evidence", None) or []
-            )
+            source_evidence=list(getattr(artifact, "source_evidence", None) or [])
             if artifact is not None
             else [],
             error=raw.get("error_message")
@@ -2052,9 +2035,7 @@ class SubAgentTool:
             dict.fromkeys(
                 str(checked["path"])
                 for item in items
-                for checked in (
-                    (item.artifact_validation or {}).get("checked") or []
-                )
+                for checked in ((item.artifact_validation or {}).get("checked") or [])
                 if isinstance(checked, dict)
                 and checked.get("exists") is True
                 and isinstance(checked.get("path"), str)
@@ -2164,9 +2145,7 @@ class SubAgentTool:
                 readable_parts.append(text or item.error or "无结果")
         readable_text = "\n".join(readable_parts)
         if len(readable_text) > _AGGREGATE_INLINE_CHARS:
-            readable_text = _render_bounded_aggregate(
-                items, results, success_count=success_count
-            )
+            readable_text = _render_bounded_aggregate(items, results, success_count=success_count)
 
         is_error = success_count == 0
         return ToolResult(
@@ -2180,12 +2159,8 @@ class SubAgentTool:
             ),
             subagent_envelope=SubagentEnvelopeArtifact(
                 results=items,
-                handoff_validation=(
-                    items[0].handoff_validation if len(items) == 1 else None
-                ),
-                artifact_validation=(
-                    items[0].artifact_validation if len(items) == 1 else None
-                ),
+                handoff_validation=(items[0].handoff_validation if len(items) == 1 else None),
+                artifact_validation=(items[0].artifact_validation if len(items) == 1 else None),
             ),
             metadata={"results": result_payloads},
         )

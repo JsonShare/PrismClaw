@@ -76,16 +76,12 @@ def _overflows(
         "right": max(0.0, right - cr),
         "top": max(0.0, top - ct),
     }
-    amounts = {
-        side: round(value, 4) for side, value in amounts.items() if value > tolerance
-    }
+    amounts = {side: round(value, 4) for side, value in amounts.items() if value > tolerance}
     return amounts or None
 
 
 def _ref_key(value: Any) -> str | None:
-    ref = (
-        value if hasattr(value, "idnum") else getattr(value, "indirect_reference", None)
-    )
+    ref = value if hasattr(value, "idnum") else getattr(value, "indirect_reference", None)
     if ref is None or not hasattr(ref, "idnum"):
         return None
     return f"{ref.idnum}:{ref.generation}"
@@ -102,9 +98,7 @@ def _text(value: Any) -> str | None:
 
 def _canonical(value: Any) -> Any:
     if isinstance(value, dict):
-        return {
-            str(key): _canonical(item) for key, item in sorted(value.items(), key=str)
-        }
+        return {str(key): _canonical(item) for key, item in sorted(value.items(), key=str)}
     if isinstance(value, (list, tuple, ArrayObject)):
         return [_canonical(item) for item in value]
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -195,9 +189,7 @@ def add_annotation(
         popup_obj[NameObject("/Contents")] = TextStringObject(f"popup {nm}")
     if corrupt_quad_rect:
         # Keep /QuadPoints untouched while making /Rect inconsistent with it.
-        annot[NameObject("/Rect")] = RectangleObject(
-            (rect[0], rect[1], rect[0] + 2, rect[1] + 2)
-        )
+        annot[NameObject("/Rect")] = RectangleObject((rect[0], rect[1], rect[0] + 2, rect[1] + 2))
     return _write(writer)
 
 
@@ -296,9 +288,7 @@ def embedded_font_pdf() -> bytes:
     from reportlab.pdfbase.ttfonts import TTFont
 
     font_path = Path(
-        importlib.metadata.distribution("reportlab").locate_file(
-            "reportlab/fonts/Vera.ttf"
-        )
+        importlib.metadata.distribution("reportlab").locate_file("reportlab/fonts/Vera.ttf")
     )
     if not font_path.is_file():
         raise RuntimeError(f"Vera.ttf unavailable: {font_path}")
@@ -431,9 +421,7 @@ def diff_annotations(before: bytes, after: bytes) -> dict[str, Any]:
         candidates = remaining.get(key(old_record), [])
         match = candidates.pop(0) if candidates else None
         if match is None:
-            removed.append(
-                {k: old_record[k] for k in ("page", "nm", "subtype", "rect")}
-            )
+            removed.append({k: old_record[k] for k in ("page", "nm", "subtype", "rect")})
         elif match["fingerprint"] != old_record["fingerprint"]:
             modified.append(
                 {
@@ -636,9 +624,7 @@ def scan_pdf(
                     "invalid MediaBox",
                 )
             if crop is None:
-                _add_finding(
-                    findings, "cropbox_invalid", "error", page_index, "invalid CropBox"
-                )
+                _add_finding(findings, "cropbox_invalid", "error", page_index, "invalid CropBox")
             if media and crop and _overflows(crop, media):
                 _add_finding(
                     findings,
@@ -657,8 +643,7 @@ def scan_pdf(
                     media
                     and crop
                     and any(
-                        abs(a - b) > GEOMETRY_TOLERANCE
-                        for a, b in zip(media, crop, strict=True)
+                        abs(a - b) > GEOMETRY_TOLERANCE for a, b in zip(media, crop, strict=True)
                     )
                 ),
                 "rotation": rotation,
@@ -894,9 +879,7 @@ def scan_pdf(
                             max(box[3] for box in boxes),
                         )
                         page_facts[
-                            "text_outside_crop"
-                            if target is outside_crop
-                            else "text_outside_media"
+                            "text_outside_crop" if target is outside_crop else "text_outside_media"
                         ] = {
                             "count": len(boxes),
                             "union": list(union),
@@ -921,9 +904,7 @@ def scan_pdf(
                         }
                         passed = abs(errors["left"]) <= float(
                             marker.get("left_tolerance", 1.0)
-                        ) and abs(errors["bottom"]) <= float(
-                            marker.get("bottom_tolerance", 0.35)
-                        )
+                        ) and abs(errors["bottom"]) <= float(marker.get("bottom_tolerance", 0.35))
                         calibration = {
                             "space": "PDFium raw page user space; no rotation/top-left conversion",
                             "expected_left": marker["left"],
@@ -974,9 +955,7 @@ def scan_pdf(
             )
     result["counts"] = dict(Counter(finding["code"] for finding in findings))
     result["error_count"] = sum(finding["severity"] == "error" for finding in findings)
-    result["warning_count"] = sum(
-        finding["severity"] == "warning" for finding in findings
-    )
+    result["warning_count"] = sum(finding["severity"] == "warning" for finding in findings)
     return result
 
 
@@ -1062,13 +1041,10 @@ def probe_current_delivery(
             and old["mediabox"] == new["mediabox"]
             and old["cropbox"] == new["cropbox"]
             and old["rotation"] == new["rotation"]
-            for old, new in zip(
-                before_facts["pages"], after_facts["pages"], strict=True
-            )
+            for old, new in zip(before_facts["pages"], after_facts["pages"], strict=True)
         )
         and all(
-            after_facts["catalog"][key] == value
-            for key, value in before_facts["catalog"].items()
+            after_facts["catalog"][key] == value for key, value in before_facts["catalog"].items()
         )
     )
     result["scan"] = scan_pdf(artifact)
@@ -1113,12 +1089,8 @@ def probe_current_delivery(
             page_visual = visual_rect(crop, crop, rotation)
             center = ((visual[0] + visual[2]) / 2, (visual[1] + visual[3]) / 2)
             quadrant = (
-                "right"
-                if center[0] > (page_visual[2] - page_visual[0]) / 2
-                else "left",
-                "top"
-                if center[1] < (page_visual[3] - page_visual[1]) / 2
-                else "bottom",
+                "right" if center[0] > (page_visual[2] - page_visual[0]) / 2 else "left",
+                "top" if center[1] < (page_visual[3] - page_visual[1]) / 2 else "bottom",
             )
             result["summary_visual_center"] = [round(value, 3) for value in center]
             result["summary_visual_quadrant"] = "-".join(quadrant)
@@ -1167,9 +1139,7 @@ def generate_samples() -> dict[str, bytes]:
     samples["existing_plus_new"] = add_annotation(
         samples["existing_annotation"], rect=(180, 700, 260, 714), nm="probe-new"
     )
-    samples["existing_removed"] = remove_annotation(
-        samples["existing_plus_new"], "existing-1"
-    )
+    samples["existing_removed"] = remove_annotation(samples["existing_plus_new"], "existing-1")
     samples["nm_duplicate"] = add_annotation(
         samples["existing_annotation"], rect=(180, 700, 260, 714), nm="existing-1"
     )
@@ -1180,9 +1150,7 @@ def generate_samples() -> dict[str, bytes]:
     )
     two_named = add_annotation(normal, nm="parent-a")
     two_named = add_annotation(two_named, rect=(180, 700, 260, 714), nm="parent-b")
-    samples["popup_parent_mismatch"] = corrupt_popup_parent(
-        two_named, "parent-a", "parent-b"
-    )
+    samples["popup_parent_mismatch"] = corrupt_popup_parent(two_named, "parent-a", "parent-b")
     samples["tounicode_missing"] = remove_tounicode(embedded_font_pdf())
 
     clipped_text = base_pdf("CLIPPED", x=510, y=700)
@@ -1240,14 +1208,10 @@ def run_suite() -> dict[str, Any]:
         missing = sorted(set(expectation["required_codes"]) - codes)
         clean_ok = not expectation.get("clean") or not scan["findings"]
         calibration_ok = scan["calibration"] is None or scan["calibration"]["passed"]
-        passed = (
-            not missing and clean_ok and calibration_ok and scan["status"] == "scanned"
-        )
+        passed = not missing and clean_ok and calibration_ok and scan["status"] == "scanned"
         if name == "existing_plus_new":
             diff = diff_annotations(samples["existing_annotation"], data)
-            added_highlights = sum(
-                item["subtype"] == "/Highlight" for item in diff["added"]
-            )
+            added_highlights = sum(item["subtype"] == "/Highlight" for item in diff["added"])
             added_popups = sum(item["subtype"] == "/Popup" for item in diff["added"])
             passed = (
                 passed
@@ -1293,22 +1257,14 @@ def run_suite() -> dict[str, Any]:
         expect_overflow = name == "text_outside_crop"
         quote = "CLIPPED" if expect_overflow else "TARGET"
         try:
-            origin = (
-                ("CLIPPED", 510.0, 700.0)
-                if expect_overflow
-                else ("TARGET", 72.0, 700.0)
-            )
-            probe = probe_current_delivery(
-                samples[name], quote=quote, text_origin=origin
-            )
+            origin = ("CLIPPED", 510.0, 700.0) if expect_overflow else ("TARGET", 72.0, 700.0)
+            probe = probe_current_delivery(samples[name], quote=quote, text_origin=origin)
             scan = probe.get("scan")
             findings = scan["findings"] if scan else []
             codes = {item["code"] for item in findings}
             probe["independent_finding_codes"] = sorted(codes)
             required = (
-                {"annotation_outside_crop", "quad_outside_crop"}
-                if expect_overflow
-                else set()
+                {"annotation_outside_crop", "quad_outside_crop"} if expect_overflow else set()
             )
             forbidden = {
                 "coordinate_calibration_failed",
@@ -1344,9 +1300,7 @@ def run_suite() -> dict[str, Any]:
         detected = not any(
             code in {"pdf_unreadable", "mediabox_invalid", "cropbox_invalid"}
             for code in report["scan"]["counts"]
-        ) and set(report["expectation"]["required_codes"]).issubset(
-            report["scan"]["counts"]
-        )
+        ) and set(report["expectation"]["required_codes"]).issubset(report["scan"]["counts"])
         clean = not report["scan"]["findings"]
         if expected_positive:
             confusion["tp" if detected else "fn"] += 1
@@ -1376,9 +1330,7 @@ def run_suite() -> dict[str, Any]:
         "summary": {
             "synthetic_samples": len(reports),
             "sample_checks_passed": sum(
-                item["passed"]
-                for item in checks
-                if not item["sample"].startswith("production:")
+                item["passed"] for item in checks if not item["sample"].startswith("production:")
             ),
             "production_cases": len(production),
             "production_checks_passed": sum(

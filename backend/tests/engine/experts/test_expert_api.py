@@ -85,9 +85,7 @@ def _expert_package(
         ],
         "members": members,
     }
-    (root / ".plugin" / "plugin.json").write_text(
-        json.dumps(raw_manifest), encoding="utf-8"
-    )
+    (root / ".plugin" / "plugin.json").write_text(json.dumps(raw_manifest), encoding="utf-8")
     (root / "agents" / f"{name}-lead.md").write_text(
         f"---\nname: {name}-lead\n---\n{name} persona prompt\n", encoding="utf-8"
     )
@@ -113,9 +111,7 @@ def api_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[TestClient, FakeRedisSessionStore]:
     writer = _expert_package(tmp_path, "writer", skills=("draft",))
-    global_skills = [
-        SkillManifest(name="pdf", name_zh="PDF 处理", description="pdf base skill")
-    ]
+    global_skills = [SkillManifest(name="pdf", name_zh="PDF 处理", description="pdf base skill")]
     team = _expert_package(tmp_path, "clinical-team", expert_type="team")
     research = _expert_package(
         tmp_path,
@@ -276,9 +272,7 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
     for package in result.enabled:
         if package.name not in law_ids:
             continue
-        summary = experts_router._summary(
-            package, experts_router._expert_manifest(package)
-        )
+        summary = experts_router._summary(package, experts_router._expert_manifest(package))
         expected = list(
             dict.fromkeys(
                 category
@@ -293,21 +287,31 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
         assert isinstance(summary.category_name, str)
 
     ai_law = next(package for package in result.enabled if package.name == "ai-law")
-    ai_law_summary = experts_router._summary(
-        ai_law, experts_router._expert_manifest(ai_law)
-    )
+    ai_law_summary = experts_router._summary(ai_law, experts_router._expert_manifest(ai_law))
     assert ai_law_summary.ability_categories == ["AI 治理"]
 
 
 @pytest.mark.asyncio
 async def test_shipped_medical_capabilities_are_loaded() -> None:
     medical_ids = {
-        "record-med", "translation-med", "case-analysis-med",
-        "medication-safety-med", "patient-education-med", "medical-evidence-med",
-        "literature-review-med", "study-design-med", "biostatistics-med",
-        "medical-writing-med", "wellness-med", "psych-counseling",
-        "tcm-classics", "compliance-med", "contracts-med", "informatics-med",
-        "record-quality-team", "clinical-research-team",
+        "record-med",
+        "translation-med",
+        "case-analysis-med",
+        "medication-safety-med",
+        "patient-education-med",
+        "medical-evidence-med",
+        "literature-review-med",
+        "study-design-med",
+        "biostatistics-med",
+        "medical-writing-med",
+        "wellness-med",
+        "psych-counseling",
+        "tcm-classics",
+        "compliance-med",
+        "contracts-med",
+        "informatics-med",
+        "record-quality-team",
+        "clinical-research-team",
     }
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
     assert not result.errors
@@ -375,9 +379,7 @@ def test_successful_select_and_cancel_broadcast_expert_state_changed(
     broadcast = AsyncMock(return_value=0)
     monkeypatch.setattr(experts_router, "broadcast_to_user", broadcast)
 
-    selected = client.post(
-        f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "writer"}
-    )
+    selected = client.post(f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "writer"})
     cancelled = client.delete(f"/api/sessions/{SESSION_ID}/expert")
 
     assert selected.status_code == 200
@@ -406,9 +408,7 @@ def test_failed_select_and_cancel_do_not_broadcast(
     broadcast = AsyncMock(return_value=0)
     monkeypatch.setattr(experts_router, "broadcast_to_user", broadcast)
 
-    selected = client.post(
-        f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "missing"}
-    )
+    selected = client.post(f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": "missing"})
     cancelled = client.delete("/api/sessions/missing-session/expert")
 
     assert selected.status_code == 404
@@ -495,9 +495,7 @@ async def test_skill_list_base_group_contains_all_shipped_global_skills(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    result = await assemble_expert_load_result(
-        directories=[], extra_skill_dirs=[BASE_SKILLS_ROOT]
-    )
+    result = await assemble_expert_load_result(directories=[], extra_skill_dirs=[BASE_SKILLS_ROOT])
     assert result.errors == []
     client, _ = api_client
     extension_manager = client.app.state.web_deps.runner_deps.expert.extension_manager
@@ -519,9 +517,7 @@ async def test_skill_list_base_group_contains_all_shipped_global_skills(
         return web_deps.runner_deps
 
     web_deps.workspace_runner_deps_fn = _runner_deps
-    monkeypatch.setattr(
-        skills_router, "_resolve_workspace_root", lambda **_kw: tmp_path
-    )
+    monkeypatch.setattr(skills_router, "_resolve_workspace_root", lambda **_kw: tmp_path)
 
     response = client.get("/api/skills")
 
@@ -592,18 +588,14 @@ def test_skill_list_carries_expert_category_and_qualified_identity(
         skills_router,
         "get_web_deps",
         lambda _request: SimpleNamespace(
-            settings_full=SimpleNamespace(
-                skills=SimpleNamespace(asset_skills_dir=str(tmp_path))
-            ),
+            settings_full=SimpleNamespace(skills=SimpleNamespace(asset_skills_dir=str(tmp_path))),
             skill_origin_fns={
                 "classify_skill_group_path": lambda *_a, **_kw: ["assets"],
                 "classify_skill_group_label": lambda *_a, **_kw: "内置",
             },
         ),
     )
-    monkeypatch.setattr(
-        skills_router, "get_expert_registry", lambda _request: builtin
-    )
+    monkeypatch.setattr(skills_router, "get_expert_registry", lambda _request: builtin)
 
     response = client.get("/api/skills/list")
 
@@ -761,9 +753,7 @@ def test_expert_selection_and_detail_reject_unavailable_ids(
 ) -> None:
     client, _ = api_client
 
-    selected = client.post(
-        f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": expert_id}
-    )
+    selected = client.post(f"/api/sessions/{SESSION_ID}/expert", json={"expert_id": expert_id})
     detail = client.get(f"/api/experts/{expert_id}")
 
     assert selected.status_code == status

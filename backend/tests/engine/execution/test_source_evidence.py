@@ -74,9 +74,7 @@ def test_read_law_single_provision_is_excerpt_not_full_statute() -> None:
             "caveats": ["record ends 2026-12-01"],
         }
     )
-    receipts, attempts = _receipt_and_attempt(
-        _extract("china-law-mcp:read_law", result)
-    )
+    receipts, attempts = _receipt_and_attempt(_extract("china-law-mcp:read_law", result))
     assert len(receipts) == 1
     item = receipts[0]
     assert item.access_scope == "provision_excerpt"
@@ -152,25 +150,38 @@ def test_double_underscore_name_and_local_search_exclusion() -> None:
     assert items[0].tool_name == "china-law-mcp__read_law"
 
     for local_tool in ("skill_search", "tool_search", "search_plugins", "read", "bash"):
-        assert extract_source_items(
-            tool_name=local_tool,
-            arguments={"query": "x"},
-            result=text_result("c", "local discovery"),
-        ) == []
+        assert (
+            extract_source_items(
+                tool_name=local_tool,
+                arguments={"query": "x"},
+                result=text_result("c", "local discovery"),
+            )
+            == []
+        )
 
 
 @pytest.mark.parametrize(
     ("status", "result", "expected_kind"),
     [
-        ("denied", _result({"error": {"code": "permission_denied"}}, text="forbidden", is_error=True), "denied"),
-        ("timeout", _result({"error_code": "timeout"}, text="remote failed", is_error=True), "timeout"),
-        ("error", _result({"error": "upstream 500 with secret detail"}, text="failed", is_error=True), "tool_error"),
+        (
+            "denied",
+            _result({"error": {"code": "permission_denied"}}, text="forbidden", is_error=True),
+            "denied",
+        ),
+        (
+            "timeout",
+            _result({"error_code": "timeout"}, text="remote failed", is_error=True),
+            "timeout",
+        ),
+        (
+            "error",
+            _result({"error": "upstream 500 with secret detail"}, text="failed", is_error=True),
+            "tool_error",
+        ),
     ],
 )
 def test_failures_have_attempt_only(status: str, result, expected_kind: str) -> None:
-    receipts, attempts = _receipt_and_attempt(
-        _extract("china-law-mcp:read_law", result)
-    )
+    receipts, attempts = _receipt_and_attempt(_extract("china-law-mcp:read_law", result))
     assert receipts == []
     assert len(attempts) == 1
     assert attempts[0].status == status
@@ -180,60 +191,74 @@ def test_failures_have_attempt_only(status: str, result, expected_kind: str) -> 
 
 
 def test_timeout_text_and_http_403_are_classified_without_structured_code() -> None:
-    _, timeout = _receipt_and_attempt(_extract(
-        "china-law-mcp:read_law",
-        _result({}, text="request timed out after 100s", is_error=True),
-    ))
-    _, denied = _receipt_and_attempt(_extract(
-        "web-search-mcp:fetch",
-        _result({}, text="HTTP 403 Forbidden", is_error=True),
-        arguments={"url": "https://example.com"},
-    ))
+    _, timeout = _receipt_and_attempt(
+        _extract(
+            "china-law-mcp:read_law",
+            _result({}, text="request timed out after 100s", is_error=True),
+        )
+    )
+    _, denied = _receipt_and_attempt(
+        _extract(
+            "web-search-mcp:fetch",
+            _result({}, text="HTTP 403 Forbidden", is_error=True),
+            arguments={"url": "https://example.com"},
+        )
+    )
     assert timeout[0].status == "timeout"
     assert denied[0].status == "denied"
     assert denied[0].error_kind == "http_403"
 
 
 def test_zero_hit_has_no_receipt_but_attempt() -> None:
-    receipts, attempts = _receipt_and_attempt(_extract(
-        "china-law-mcp:find_provision",
-        _result({"results": [], "summary": "nothing"}, text="No results found."),
-        arguments={"query": "不存在的术语"},
-    ))
+    receipts, attempts = _receipt_and_attempt(
+        _extract(
+            "china-law-mcp:find_provision",
+            _result({"results": [], "summary": "nothing"}, text="No results found."),
+            arguments={"query": "不存在的术语"},
+        )
+    )
     assert receipts == []
     assert [item.status for item in attempts] == ["no_hit"]
 
 
 def test_empty_success_response_is_no_hit_not_empty_receipt() -> None:
-    receipts, attempts = _receipt_and_attempt(_extract(
-        "web-search-mcp:search",
-        _result({"results": [], "result_count": 0}, text="No usable sources were found."),
-        arguments={"query": "x"},
-    ))
+    receipts, attempts = _receipt_and_attempt(
+        _extract(
+            "web-search-mcp:search",
+            _result({"results": [], "result_count": 0}, text="No usable sources were found."),
+            arguments={"query": "x"},
+        )
+    )
     assert receipts == []
     assert attempts[0].status == "no_hit"
 
 
 def test_missing_provision_and_unresolved_citation_are_not_success_receipts() -> None:
-    missing, read_attempts = _receipt_and_attempt(_extract(
-        "china-law-mcp:read_law",
-        _result({"summary": "not found", "text": None, "why": "missing"}),
-    ))
-    unresolved, citation_attempts = _receipt_and_attempt(_extract(
-        "china-law-mcp:resolve_citation",
-        _result({"resolution": {"status": "not_a_citation", "candidates": []}}),
-        arguments={"citation": "不是引用"},
-    ))
+    missing, read_attempts = _receipt_and_attempt(
+        _extract(
+            "china-law-mcp:read_law",
+            _result({"summary": "not found", "text": None, "why": "missing"}),
+        )
+    )
+    unresolved, citation_attempts = _receipt_and_attempt(
+        _extract(
+            "china-law-mcp:resolve_citation",
+            _result({"resolution": {"status": "not_a_citation", "candidates": []}}),
+            arguments={"citation": "不是引用"},
+        )
+    )
     assert missing == [] and read_attempts[0].status == "no_hit"
     assert unresolved == [] and citation_attempts[0].status == "no_hit"
 
 
 def test_canonical_single_provision_path_controls_scope() -> None:
-    item = _first_receipt(_extract(
-        "china-law-mcp:read_law",
-        _result({"path": "china/national/acts/民法典/第0585条.md", "text": "条文"}),
-        arguments={"path": "china/民法典/第五百八十五条"},
-    ))
+    item = _first_receipt(
+        _extract(
+            "china-law-mcp:read_law",
+            _result({"path": "china/national/acts/民法典/第0585条.md", "text": "条文"}),
+            arguments={"path": "china/民法典/第五百八十五条"},
+        )
+    )
     assert item.access_scope == "provision_excerpt"
 
 
@@ -259,9 +284,9 @@ def test_mcp_timeout_sets_structured_error_code() -> None:
     result = asyncio.run(adapter.execute({}, SimpleNamespace(tool_call_id="call-timeout")))
     assert result.is_error is True
     assert result.metadata == {"error_code": "timeout"}
-    _, attempts = _receipt_and_attempt(_extract(
-        "china-law-mcp:read_law", result, arguments={"path": "x.md"}
-    ))
+    _, attempts = _receipt_and_attempt(
+        _extract("china-law-mcp:read_law", result, arguments={"path": "x.md"})
+    )
     assert attempts[0].status == "timeout"
     assert attempts[0].error_kind == "timeout"
 
@@ -306,24 +331,31 @@ def test_root_record_splits_and_deduplicates_child_identity() -> None:
 
 def test_batch_child_results_keep_each_member_identity() -> None:
     first = _extract(
-        "china-law-mcp:read_law", _result({"text": "第一条"}),
-        child_run_id="child-a", child_session_id="session-a",
+        "china-law-mcp:read_law",
+        _result({"text": "第一条"}),
+        child_run_id="child-a",
+        child_session_id="session-a",
     )
     second = _extract(
         "web-search-mcp:search",
         _result({"results": []}, text="No results found."),
         arguments={"query": "x"},
-        child_run_id="child-b", child_session_id="session-b",
+        child_run_id="child-b",
+        child_session_id="session-b",
     )
     envelope = SimpleNamespace(
-        source_evidence=[], run_id=None, child_session_id=None,
+        source_evidence=[],
+        run_id=None,
+        child_session_id=None,
         results=[
             SimpleNamespace(
-                run_id="child-a", child_session_id="session-a",
+                run_id="child-a",
+                child_session_id="session-a",
                 source_evidence=[item.model_dump(mode="json") for item in first],
             ),
             SimpleNamespace(
-                run_id="child-b", child_session_id="session-b",
+                run_id="child-b",
+                child_session_id="session-b",
                 source_evidence=[item.model_dump(mode="json") for item in second],
             ),
         ],
@@ -331,15 +363,22 @@ def test_batch_child_results_keep_each_member_identity() -> None:
     result = text_result("sub-call", "done")
     result.subagent_envelope = envelope
     record = record_tool_evidence(
-        task_id="pt:root", run_id="root", session_id="root-s",
-        call=SimpleNamespace(name="sub_agent", arguments={}), result=result,
-        before={}, after={}, workspace_root="/tmp/ws", resolved_paths={},
+        task_id="pt:root",
+        run_id="root",
+        session_id="root-s",
+        call=SimpleNamespace(name="sub_agent", arguments={}),
+        result=result,
+        before={},
+        after={},
+        workspace_root="/tmp/ws",
+        resolved_paths={},
     )
     assert [(item.child_run_id, item.access_scope) for item in record.source_evidence] == [
         ("child-a", "provision_excerpt")
     ]
     assert [(item.child_run_id, item.status) for item in record.source_attempts] == [
-        ("child-a", "success"), ("child-b", "no_hit")
+        ("child-a", "success"),
+        ("child-b", "no_hit"),
     ]
 
 
@@ -365,10 +404,19 @@ def test_invalid_untagged_or_old_child_payloads_are_skipped() -> None:
     assert attempts == []
 
 
-@pytest.mark.parametrize("field", [
-    "retrieval_kind", "text_scope", "full_text_verified", "in_force",
-    "record_commit", "source_kind", "server_name", "remote_tool",
-])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "retrieval_kind",
+        "text_scope",
+        "full_text_verified",
+        "in_force",
+        "record_commit",
+        "source_kind",
+        "server_name",
+        "remote_tool",
+    ],
+)
 def test_deleted_source_fields_are_rejected(field: str) -> None:
     payload = {
         "tool_name": "china-law-mcp:read_law",
@@ -382,7 +430,9 @@ def test_deleted_source_fields_are_rejected(field: str) -> None:
 def test_lightrag_reference_and_external_http_locator_have_no_source_kind() -> None:
     internal = _extract(
         "lightrag-mcp:query",
-        _result({"references": [{"file_path": "knowledge/guide.pdf"}], "results": [{"content": "摘要"}]}),
+        _result(
+            {"references": [{"file_path": "knowledge/guide.pdf"}], "results": [{"content": "摘要"}]}
+        ),
         arguments={"query": "违约金"},
     )[0]
     assert internal.access_scope == "search_result_rows"
@@ -400,8 +450,11 @@ def test_lightrag_reference_and_external_http_locator_have_no_source_kind() -> N
 def test_unknown_server_search_mode_is_not_external_source() -> None:
     result = _result({"results": [{"content": "内部摘要"}]})
     result.reference_artifact = SimpleNamespace(search_evidence={"mode": "web_search"})
-    assert extract_source_items(
-        tool_name="unknown-internal:search",
-        arguments={"query": "x"},
-        result=result,
-    ) == []
+    assert (
+        extract_source_items(
+            tool_name="unknown-internal:search",
+            arguments={"query": "x"},
+            result=result,
+        )
+        == []
+    )

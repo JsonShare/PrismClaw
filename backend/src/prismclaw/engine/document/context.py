@@ -81,7 +81,7 @@ def build_document_context(
         attrs.append(f'clientRevision="{client_revision}"')
     return "\n".join(
         (
-            f'<document-context {" ".join(attrs)}>',
+            f"<document-context {' '.join(attrs)}>",
             structure_summary(content),
             doc_to_markdown(content),
             "</document-context>",

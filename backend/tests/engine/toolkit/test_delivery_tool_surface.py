@@ -74,10 +74,7 @@ def test_legal_team_member_policy_hides_review_submit_from_real_governance() -> 
     )
     from prismclaw.engine.experts.loading.load_result import ExpertPackage
 
-    root = (
-        Path(__file__).parents[3]
-        / ".prismclaw/experts/legal-team"
-    )
+    root = Path(__file__).parents[3] / ".prismclaw/experts/legal-team"
     package = ExpertPackage(
         name="legal-team",
         source="test",
@@ -91,9 +88,7 @@ def test_legal_team_member_policy_hides_review_submit_from_real_governance() -> 
     assert "submit_review_findings" in surface.active
     assert "submit_review_findings" not in surface.member
 
-    member_scope = apply_member_tool_policy(
-        resolve_scope_for_test(package, member=False)
-    )
+    member_scope = apply_member_tool_policy(resolve_scope_for_test(package, member=False))
     resolved_member = resolve_registry_tool_governance(
         registry,
         skill_invocation=None,

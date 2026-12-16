@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 _event_logger = SessionEventLogger()
 
+
 # Sentinel returned by try_handle_slash_command when a built-in command has
 # fully handled the message locally (reply already delivered over the WS).
 # Distinct from None (= "not a command, fall through to normal chat") so the

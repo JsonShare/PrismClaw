@@ -20,9 +20,7 @@ from prismclaw.schema.agent.task_runtime import (
 )
 
 # 需要为「受影响产出」单独记账的等待态：父级要知道哪几份产物卡在等用户输入。
-_HANDOFF_WAIT_STATUSES = frozenset(
-    {"needs_user_input", "needs_input", "blocked", "cannot_proceed"}
-)
+_HANDOFF_WAIT_STATUSES = frozenset({"needs_user_input", "needs_input", "blocked", "cannot_proceed"})
 
 
 def _bounded(value: object, limit: int = 20) -> list[object]:
@@ -146,9 +144,7 @@ def build_delivery_manifest(
     for member in scoped_waits:
         affected = member.get("affected_outputs")
         outputs = (
-            ", ".join(str(item) for item in affected)
-            if isinstance(affected, (list, tuple))
-            else ""
+            ", ".join(str(item) for item in affected) if isinstance(affected, (list, tuple)) else ""
         )
         partial_reasons.append(
             f"成员 {member.get('agent_name') or member.get('agent_id') or 'unknown'} "
@@ -195,12 +191,15 @@ def build_delivery_manifest(
         outcome = "needs_input"
     elif blocked:
         outcome = "blocked"
-    elif (review is not None and review.gaps) or partial_reasons or any(
-        member.get("execution_status")
-        not in {None, "completed", "success", "break_flag"}
-        or member.get("submission_status") in {"rejected", "not_submitted"}
-        or member.get("artifact_status") in {"missing", "unavailable"}
-        for member in member_runs
+    elif (
+        (review is not None and review.gaps)
+        or partial_reasons
+        or any(
+            member.get("execution_status") not in {None, "completed", "success", "break_flag"}
+            or member.get("submission_status") in {"rejected", "not_submitted"}
+            or member.get("artifact_status") in {"missing", "unavailable"}
+            for member in member_runs
+        )
     ):
         outcome = "partial"
     elif decision_verdict == "TERMINATE":

@@ -55,9 +55,7 @@ logger = logging.getLogger(__name__)
 
 
 skills_router = APIRouter(prefix="/skills", tags=["skills"])
-session_skills_router = APIRouter(
-    prefix="/sessions/{session_id}/skills", tags=["skills"]
-)
+session_skills_router = APIRouter(prefix="/sessions/{session_id}/skills", tags=["skills"])
 
 # ---------------------------------------------------------------------------
 # Pydantic models
@@ -392,9 +390,7 @@ async def replace_session_skills(
     )
 
 
-@session_skills_router.delete(
-    "/{skill_id:path}", response_model=SessionSkillSelectionResponse
-)
+@session_skills_router.delete("/{skill_id:path}", response_model=SessionSkillSelectionResponse)
 async def remove_session_skill(
     session_id: str,
     skill_id: str,
@@ -730,11 +726,7 @@ async def delete_skill(
         settings_full=settings_full,
     )
     target_entry = next(
-        (
-            entry
-            for entry in entries
-            if qualified_id(entry.expert_name, entry.name) == skill_name
-        ),
+        (entry for entry in entries if qualified_id(entry.expert_name, entry.name) == skill_name),
         None,
     )
     if target_entry is None:

@@ -48,9 +48,17 @@ def test_edit_and_other_paths(tmp_path):
     assert _registered_pdoc_write_reason(rt, "read", {"file_path": "outbox/报告.pdoc"}) is None
     assert _registered_pdoc_write_reason(rt, "write", {"file_path": "project/报告.pdoc"}) is None
     # 路径口径与 write/edit 工具一致：格式泄漏、会话自引用与 outbox 内 .. 都归一。
-    assert _registered_pdoc_write_reason(rt, "write", {"file_path": '"outbox/报告.pdoc"'}) is not None
-    assert _registered_pdoc_write_reason(rt, "write", {"file_path": "sessions/s1/outbox/报告.pdoc"}) is not None
-    assert _registered_pdoc_write_reason(rt, "write", {"file_path": "outbox/sub/../报告.pdoc"}) is not None
+    assert (
+        _registered_pdoc_write_reason(rt, "write", {"file_path": '"outbox/报告.pdoc"'}) is not None
+    )
+    assert (
+        _registered_pdoc_write_reason(rt, "write", {"file_path": "sessions/s1/outbox/报告.pdoc"})
+        is not None
+    )
+    assert (
+        _registered_pdoc_write_reason(rt, "write", {"file_path": "outbox/sub/../报告.pdoc"})
+        is not None
+    )
     # 裸文件名写入会被文件工具本身拒绝（缺虚拟前缀），门不必误拦。
     assert _registered_pdoc_write_reason(rt, "write", {"file_path": "报告.pdoc"}) is None
     assert _registered_pdoc_write_reason(rt, "write", {"file_path": "outbox/../报告.pdoc"}) is None

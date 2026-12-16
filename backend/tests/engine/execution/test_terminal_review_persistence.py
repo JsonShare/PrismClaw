@@ -28,9 +28,7 @@ async def test_terminal_review_audit_failure_does_not_skip_terminate(
         ),
         completion_kernel=SimpleNamespace(
             last_review=None,
-            decide=lambda event: Decision(
-                "TERMINATE", TerminalReason.BUDGET_ITERATIONS
-            ),
+            decide=lambda event: Decision("TERMINATE", TerminalReason.BUDGET_ITERATIONS),
         ),
         completion_config=SimpleNamespace(),
         abort_event=None,
@@ -107,9 +105,7 @@ def _preflight_runtime(decision: Decision) -> SimpleNamespace:
     )
 
 
-async def _run_preflight_governance(
-    monkeypatch: pytest.MonkeyPatch, decision: Decision
-) -> object:
+async def _run_preflight_governance(monkeypatch: pytest.MonkeyPatch, decision: Decision) -> object:
     async def fail_persist(*args: object, **kwargs: object) -> NoReturn:
         raise OSError("session store unavailable")
 

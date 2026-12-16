@@ -162,9 +162,7 @@ def _expert_state(
         "expert_id": header.expert_id,
         "source": header.expert_activation_source,
         "selected_skill_ids": list(header.selected_skill_ids),
-        "unavailable_reason": (
-            scope.reject.code.value if scope.reject is not None else None
-        ),
+        "unavailable_reason": (scope.reject.code.value if scope.reject is not None else None),
     }
 
 

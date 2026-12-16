@@ -50,11 +50,7 @@ def _expert(root: Path, name: str, source: str, *, persona: str = "") -> ExpertP
     manifest = ExpertManifest.model_validate(
         {
             "name": name,
-            **(
-                {"expertType": "agent", "agentName": f"{name}-lead"}
-                if source == "experts"
-                else {}
-            ),
+            **({"expertType": "agent", "agentName": f"{name}-lead"} if source == "experts" else {}),
         }
     )
     graph_agents = (
@@ -88,9 +84,7 @@ def _write_agent(root: Path, agent_name: str, body: str) -> Path:
     return path
 
 
-def _deps(
-    tmp_path: Path, expert: ExpertPackage | list[ExpertPackage]
-) -> SimpleNamespace:
+def _deps(tmp_path: Path, expert: ExpertPackage | list[ExpertPackage]) -> SimpleNamespace:
     experts = expert if isinstance(expert, list) else [expert]
     builtin = ExpertRegistry(experts)
     registry = ToolRegistry()
@@ -159,9 +153,7 @@ async def _build(
         tool_workspace_path="/tmp/workspace",
         effective_model=model,
         visible_tool_names={"read"},
-        session_scope=build_session_scope(
-            tree.header, deps.expert.environment_catalog.snapshot()
-        ),
+        session_scope=build_session_scope(tree.header, deps.expert.environment_catalog.snapshot()),
     )
 
 
@@ -198,9 +190,11 @@ async def test_static_prompt_reads_agent_file_and_invalidates_persona_cache(
 
     assert first.frozen_result.text.count(ROLE_OVERRIDE) == 1
     assert first_body in first.frozen_result.text
-    assert first.frozen_result.text.index("<role>") < first.frozen_result.text.index(
-        ROLE_OVERRIDE
-    ) < first.frozen_result.text.index("<principles>")
+    assert (
+        first.frozen_result.text.index("<role>")
+        < first.frozen_result.text.index(ROLE_OVERRIDE)
+        < first.frozen_result.text.index("<principles>")
+    )
     assert "Second expert body." not in first.frozen_result.text
     assert "Second expert body." in second.frozen_result.text
     assert first_body not in second.frozen_result.text

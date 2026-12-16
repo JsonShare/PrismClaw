@@ -298,6 +298,7 @@ def _apply_bundle_to_runner_deps(
         refresh_mcp_tools=True,
     )
 
+
 async def _shutdown_replaced_runtime_mcp_manager(
     lifecycle: ExpertLifecycleManager,
     runtime_mcp_manager: object,

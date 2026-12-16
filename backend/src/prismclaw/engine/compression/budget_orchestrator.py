@@ -742,9 +742,7 @@ def _keep_all_decision(*, stage: str, zone: str, total: int) -> list[BudgetDecis
     ]
 
 
-def _still_over_decision(
-    *, stage: str, zone: str, before: int, after: int
-) -> BudgetDecision:
+def _still_over_decision(*, stage: str, zone: str, before: int, after: int) -> BudgetDecision:
     return BudgetDecision(
         stage=stage,
         action="keep",

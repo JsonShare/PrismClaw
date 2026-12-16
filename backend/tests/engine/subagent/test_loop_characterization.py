@@ -265,9 +265,7 @@ async def test_enabled_handoff_member_gets_one_delivery_correction_then_fails() 
     assert len(llm.calls) == 2
     correction = llm.calls[1]["messages"][-1]
     assert correction["role"] == "user"
-    assert correction["content"].startswith(
-        '<system_directive scope="delivery_correction">'
-    )
+    assert correction["content"].startswith('<system_directive scope="delivery_correction">')
     assert "没有任何工具调用" in correction["content"]
     assert llm.calls[1]["n_tools"] == 2
 

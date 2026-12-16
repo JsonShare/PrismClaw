@@ -138,9 +138,7 @@ def _record_invoked_skill_from_runtime_control(
         return
     invocation = runtime_control.skill_invocation
     identity = invocation.identity if invocation is not None else None
-    catalog_entry = _entry_for_invocation(
-        deps.capability_catalog, skill_view, skill_name, identity
-    )
+    catalog_entry = _entry_for_invocation(deps.capability_catalog, skill_view, skill_name, identity)
     if catalog_entry is not None:
         identity = SkillIdentity.from_entry(catalog_entry)
     if identity is None:
@@ -154,9 +152,7 @@ def _record_invoked_skill_from_runtime_control(
             else None
         )
     )
-    allowed_tools = _normalize_allowed_tool_names(
-        deps.tools, raw_allowed_tools, tool_ctx=tool_ctx
-    )
+    allowed_tools = _normalize_allowed_tool_names(deps.tools, raw_allowed_tools, tool_ctx=tool_ctx)
     record_skill_activation(
         snapshot=snapshot,
         identity=identity,
@@ -239,12 +235,8 @@ async def _dispatch_skill_execution_strategy_result(
         task = f"执行技能 '{plan.skill_name}'。"
     if invocation is None:
         raise ValueError("skill dispatch is missing its invocation identity")
-    raw_allowed_tools = (
-        list(plan.allowed_tools) if isinstance(plan.allowed_tools, list) else None
-    )
-    allowed_tools = _normalize_allowed_tool_names(
-        deps.tools, raw_allowed_tools, tool_ctx=tool_ctx
-    )
+    raw_allowed_tools = list(plan.allowed_tools) if isinstance(plan.allowed_tools, list) else None
+    allowed_tools = _normalize_allowed_tool_names(deps.tools, raw_allowed_tools, tool_ctx=tool_ctx)
     skill_state = SkillInvocationState(
         skill_name=plan.skill_name,
         allowed_tools_override=allowed_tools,
@@ -373,14 +365,8 @@ def _apply_context_modifiers_from_results(
         already_active = identity in old_identities
         new_skill_name = modifier.active_skill_name
         old_display_name = old_skill_name
-        if (
-            old_skill_name == new_skill_name
-            and activation_changed
-            and resolved_state is not None
-        ):
-            old_display_name = ", ".join(
-                item.qualified_name for item in resolved_state.identities
-            )
+        if old_skill_name == new_skill_name and activation_changed and resolved_state is not None:
+            old_display_name = ", ".join(item.qualified_name for item in resolved_state.identities)
             if identity is not None:
                 new_skill_name = identity.qualified_name
         if old_skill_name is not None and not already_active:

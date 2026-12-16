@@ -37,9 +37,7 @@ def user_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _write_meta(user_id: str, payload: dict[str, dict[str, str]]) -> None:
     root = Path(ws_router.resolve_user_root(user_id))
     root.mkdir(parents=True, exist_ok=True)
-    (root / "workspaces.json").write_text(
-        json.dumps({"workspaces": payload}), encoding="utf-8"
-    )
+    (root / "workspaces.json").write_text(json.dumps({"workspaces": payload}), encoding="utf-8")
 
 
 def _tier(user_id: str, workspace_id: str) -> SandboxTier:

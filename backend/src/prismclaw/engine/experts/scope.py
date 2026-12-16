@@ -170,9 +170,7 @@ def build_session_scope(
         owner=expert_package.name,
         expert_type=expert_type,
         lead_agent=(
-            manifest.agent_name
-            if expert_type == "team" and manifest is not None
-            else None
+            manifest.agent_name if expert_type == "team" and manifest is not None else None
         ),
         allowlist=_lead_allowlist(expert_package),
         tool_surface=tool_surface_for_expert(expert_package),
@@ -221,9 +219,7 @@ def _selected_skill_ids(
     header: SessionHeader, selected_skill_ids: Iterable[str] | None
 ) -> set[str]:
     """本轮显式技能快照；None 仅表示沿用会话持久化投影。"""
-    return set(
-        header.selected_skill_ids if selected_skill_ids is None else selected_skill_ids
-    )
+    return set(header.selected_skill_ids if selected_skill_ids is None else selected_skill_ids)
 
 
 def _expert_skill_selection_rejection(

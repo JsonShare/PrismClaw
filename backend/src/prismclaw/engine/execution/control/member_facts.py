@@ -68,9 +68,7 @@ def latest_member_facts(records: Iterable[EvidenceRecord]) -> list[MemberFact]:
     sequence = 0
     for record in records:
         is_member_result = record.origin == "subagent"
-        is_root_control = (
-            record.origin == "main" and record.tool_name == "subagent_control"
-        )
+        is_root_control = record.origin == "main" and record.tool_name == "subagent_control"
         if not (is_member_result or is_root_control):
             continue
         if not isinstance(record.delivery_facts, dict):
@@ -94,9 +92,7 @@ def latest_member_facts(records: Iterable[EvidenceRecord]) -> list[MemberFact]:
             member = dict(raw_member)
             member["evidence_id"] = record.evidence_id
             submitted_ms = _submitted_at_epoch_ms(member.get("submitted_at"))
-            event_ms = (
-                submitted_ms if submitted_ms is not None else record.created_at_epoch_ms
-            )
+            event_ms = submitted_ms if submitted_ms is not None else record.created_at_epoch_ms
             order = (event_ms, record.created_at_epoch_ms, sequence)
             identity = execution_identity(member)
             if not identity:
@@ -131,11 +127,7 @@ def _global_wait(member: Mapping[str, Any]) -> bool:
 def aggregate_wait_state(members: Iterable[Mapping[str, Any]]) -> str | None:
     """Return a root-level wait only for an unscoped/global member block."""
 
-    statuses = {
-        accepted_handoff_status(member)
-        for member in members
-        if _global_wait(member)
-    }
+    statuses = {accepted_handoff_status(member) for member in members if _global_wait(member)}
     if statuses & {"needs_user_input", "needs_input"}:
         return "needs_user_input"
     if statuses & {"blocked", "cannot_proceed"}:

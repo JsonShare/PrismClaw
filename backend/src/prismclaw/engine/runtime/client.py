@@ -108,9 +108,7 @@ def _sign_payload(
     query: str = "",
 ) -> str:
     """签名 method/path/raw query/body，防止 GET 与 kill query 被篡改。"""
-    canonical = "\n".join((
-        method.upper(), path, query, hashlib.sha256(body).hexdigest()
-    )).encode()
+    canonical = "\n".join((method.upper(), path, query, hashlib.sha256(body).hexdigest())).encode()
     sig = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
     return f"v2:{key_version}:{sig}"
 
@@ -306,12 +304,14 @@ class WorkspaceRuntimeClient:
         if tag_payload is not None:
             payload["workspace_tag"] = tag_payload
         _with_root(payload, workspace_root)
-        payload.update({
-            "session_id": session_id,
-            "run_id": run_id,
-            "tool_call_id": tool_call_id,
-            "multiple_skills": multiple_skills,
-        })
+        payload.update(
+            {
+                "session_id": session_id,
+                "run_id": run_id,
+                "tool_call_id": tool_call_id,
+                "multiple_skills": multiple_skills,
+            }
+        )
         if skill is not None:
             payload["skill"] = skill.to_payload() if hasattr(skill, "to_payload") else skill
         if requested_skill_ref is not None:

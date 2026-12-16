@@ -54,9 +54,7 @@ def test_user_file_overrides_defaults(isolated_home: Path) -> None:
 
 def test_shipped_default_matches_repo_profile() -> None:
     """随包 PREFERENCES.md 与内置常量必须语义一致，否则两条路径给出不同人格。"""
-    repo_profile = (
-        Path(__file__).resolve().parents[3] / ".prismclaw" / "PREFERENCES.md"
-    )
+    repo_profile = Path(__file__).resolve().parents[3] / ".prismclaw" / "PREFERENCES.md"
     if not repo_profile.is_file():
         pytest.skip("仓库内默认偏好文件不存在")
     shipped = repo_profile.read_text(encoding="utf-8")

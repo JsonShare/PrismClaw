@@ -186,9 +186,7 @@ class SearchMixin(_PostgresBackendBase):
         try:
             return await self._embedding.embed(normalized)
         except Exception:
-            logger.warning(
-                "query embedding failed; degrading to text-only search", exc_info=True
-            )
+            logger.warning("query embedding failed; degrading to text-only search", exc_info=True)
             return None
 
     # ── 按 id 打相关性分（L1 索引排序用） ─────────────────────────────
@@ -226,6 +224,4 @@ class SearchMixin(_PostgresBackendBase):
                     "query_vec": json.dumps(query_vec),
                 },
             )
-            return {
-                str(row["id"]): float(row["similarity"] or 0.0) for row in result.mappings()
-            }
+            return {str(row["id"]): float(row["similarity"] or 0.0) for row in result.mappings()}

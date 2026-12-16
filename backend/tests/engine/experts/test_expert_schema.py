@@ -32,9 +32,7 @@ _INVALID_CASES = (
 
 
 def _read_manifest(package: Path) -> dict[str, Any]:
-    raw: dict[str, Any] = json.loads(
-        (package / MANIFEST_REL_PATH).read_text(encoding="utf-8")
-    )
+    raw: dict[str, Any] = json.loads((package / MANIFEST_REL_PATH).read_text(encoding="utf-8"))
     return raw
 
 
@@ -63,9 +61,7 @@ def _write_agent(package: Path, frontmatter: str, body: str = "你是医学科�
     )
 
 
-def test_plugin_json_parsed_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_plugin_json_parsed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     package = _copy_fixture(tmp_path)
     manifest_path = package / MANIFEST_REL_PATH
     read_paths: list[Path] = []
@@ -178,9 +174,7 @@ async def test_invalid_fixture_is_rejected_as_a_whole_package(
     strategy = DeclarativeLoadStrategy(
         agent_loader=DefaultExpertAgentLoader(), data_base_dir=tmp_path / "data"
     )
-    loaded, errors = await strategy.load(
-        ExpertID(name=fixture_name, source=EXPERT_SOURCE), package
-    )
+    loaded, errors = await strategy.load(ExpertID(name=fixture_name, source=EXPERT_SOURCE), package)
 
     assert loaded is None
     assert len(errors) == 1
@@ -343,9 +337,7 @@ def test_all_agent_tool_field_spellings_are_forbidden(tmp_path: Path, field: str
 
 
 @pytest.mark.parametrize("declaration", ["maxTurns: 1", "skills: []"])
-def test_agent_max_turns_and_skills_aliases_are_accepted(
-    tmp_path: Path, declaration: str
-) -> None:
+def test_agent_max_turns_and_skills_aliases_are_accepted(tmp_path: Path, declaration: str) -> None:
     package = _copy_fixture(tmp_path)
     _write_agent(package, f"name: valid-agent\ndescription: test\n{declaration}")
 

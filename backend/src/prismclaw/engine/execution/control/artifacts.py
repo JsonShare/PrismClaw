@@ -25,8 +25,7 @@ def matches_delivery_pattern(path: str, pattern: str) -> bool:
     if len(path_parts) != len(pattern_parts):
         return False
     return all(
-        fnmatch.fnmatchcase(part, pat)
-        for part, pat in zip(path_parts, pattern_parts, strict=True)
+        fnmatch.fnmatchcase(part, pat) for part, pat in zip(path_parts, pattern_parts, strict=True)
     )
 
 

@@ -289,8 +289,6 @@ async def apply_domain_sql(target: SchemaTarget, bundle: object) -> int:
         logger.debug("域 %s 未提供 %s，跳过 SQL 扫描", name, PACKAGE_SQL_SUBDIR)
         return 0
 
-    count = await apply_package_sql(
-        target, sql_dir, scope=f"domain:{name}", required=False
-    )
+    count = await apply_package_sql(target, sql_dir, scope=f"domain:{name}", required=False)
     logger.info("域 %s SQL 扫描完成：%s（%d 个文件）", name, sql_dir, count)
     return count

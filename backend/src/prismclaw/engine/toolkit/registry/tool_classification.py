@@ -79,10 +79,7 @@ def denied_owner_reason(
     owner = getattr(tool, "expert_name", None)
     if owner is None or owner in allowed_owners:
         return None
-    return (
-        f"allowed_tool_owners_denied:{owner}"
-        f"（该工具属于未启用的连接器或专家包「{owner}」）"
-    )
+    return f"allowed_tool_owners_denied:{owner}（该工具属于未启用的连接器或专家包「{owner}」）"
 
 
 # ---------------------------------------------------------------------------

@@ -63,9 +63,7 @@ async def test_hash_mismatch_is_not_ready_and_does_not_build_or_ack(tmp_path: Pa
     package = tmp_path / "expert-a"
     package.mkdir()
     (package / "SKILL.md").write_text("# old\n", encoding="utf-8")
-    document = build_local_release_document(
-        {"expert-a": package}, version=1, metadata={}
-    )
+    document = build_local_release_document({"expert-a": package}, version=1, metadata={})
     (package / "SKILL.md").write_text("# drifted\n", encoding="utf-8")
     store = _Store(document)
     build_calls = 0

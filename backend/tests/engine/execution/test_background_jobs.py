@@ -161,9 +161,7 @@ def test_runtime_status_injects_each_transition_once() -> None:
     # 外部传入的 notified=True 表示已知版本；真实状态变化会由 observe_job 重置。
     assert state.jobs["job_1"].notified is False
     third = _build_runtime_status_blocks(deps, completion_state=state)
-    failed_text = "\n".join(
-        block.content for block in third if block.id == "runtime_bash_jobs"
-    )
+    failed_text = "\n".join(block.content for block in third if block.id == "runtime_bash_jobs")
     assert "failed" in failed_text and "exit_code=3" in failed_text
 
 
@@ -172,8 +170,12 @@ def test_v14_snapshot_round_trip_excludes_stderr_and_restores_running_unknown() 
     state.observe_job(_job("running", stderr_tail="secret"))
     state.observe_job(
         BackgroundJobState(
-            job_id="job_2", status="completed", notified=True, exit_code=0,
-            run_id=RUN_ID, session_id=SESSION_ID,
+            job_id="job_2",
+            status="completed",
+            notified=True,
+            exit_code=0,
+            run_id=RUN_ID,
+            session_id=SESSION_ID,
         )
     )
     snapshot = RunSnapshot(
@@ -227,10 +229,12 @@ def _rt(runtime: Any, state: CompletionState, *, steps: int = 0) -> SimpleNamesp
 
 @pytest.mark.asyncio
 async def test_reconcile_bounded_wait_uses_runtime_scope_and_publishes_terminal() -> None:
-    runtime = _Runtime([
-        {"status": "running", "kind": "write"},
-        {"status": "completed", "exit_code": 0, "stdout_tail": "", "stderr_tail": "done"},
-    ])
+    runtime = _Runtime(
+        [
+            {"status": "running", "kind": "write"},
+            {"status": "completed", "exit_code": 0, "stdout_tail": "", "stderr_tail": "done"},
+        ]
+    )
     state = CompletionState(jobs={"job_1": _job()})
     rt = _rt(runtime, state)
 

@@ -62,9 +62,7 @@ async def list_notifications(
 
     ``unread`` 始终是**全量**未读数（不是本页的），否则前端角标会随翻页跳动。
     """
-    rows, unread, has_more = await _store(request).list_page(
-        user_id, limit=limit, offset=offset
-    )
+    rows, unread, has_more = await _store(request).list_page(user_id, limit=limit, offset=offset)
     return NotificationListResponse(
         items=[
             NotificationItem(

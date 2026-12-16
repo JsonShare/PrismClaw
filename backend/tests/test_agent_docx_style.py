@@ -82,7 +82,8 @@ def test_new_docx_gets_unified_font_spacing_heading_and_table(tmp_path: Path) ->
     document = _xml(target)
     styles = _xml(target, "word/styles.xml")
     normal = next(
-        style for style in styles.findall(f"{{{W}}}style")
+        style
+        for style in styles.findall(f"{{{W}}}style")
         if style.get(f"{{{W}}}styleId") == "Normal"
     )
     normal_rpr = normal.find(f"{{{W}}}rPr")
@@ -120,8 +121,16 @@ def test_new_docx_gets_unified_font_spacing_heading_and_table(tmp_path: Path) ->
     for part_root in (document, styles):
         for jc in part_root.iter(f"{{{W}}}jc"):
             assert _attr(jc, "val") in {
-                "both", "left", "center", "right", "distribute",
-                "start", "end", "highKashida", "lowKashida", "thaiDistribute",
+                "both",
+                "left",
+                "center",
+                "right",
+                "distribute",
+                "start",
+                "end",
+                "highKashida",
+                "lowKashida",
+                "thaiDistribute",
             }
         for container_name, order in _CHILD_ORDER.items():
             rank = {name: index for index, name in enumerate(order)}
@@ -140,16 +149,14 @@ def test_content_character_semantics_and_idempotence(tmp_path: Path) -> None:
     before = Document(target)
     before_text = [p.text for p in before.paragraphs]
     before_tables = [
-        [[cell.text for cell in row.cells] for row in table.rows]
-        for table in before.tables
+        [[cell.text for cell in row.cells] for row in table.rows] for table in before.tables
     ]
 
     normalize_agent_docx(target)
     after = Document(target)
     assert [p.text for p in after.paragraphs] == before_text
     assert [
-        [[cell.text for cell in row.cells] for row in table.rows]
-        for table in after.tables
+        [[cell.text for cell in row.cells] for row in table.rows] for table in after.tables
     ] == before_tables
     mixed = after.paragraphs[1].runs[1]
     assert mixed.bold is True
@@ -228,19 +235,27 @@ def test_selector_excludes_existing_prismdoc_and_escape(tmp_path: Path) -> None:
     target = outbox / "a.docx"
     target.write_bytes(b"docx")
     existing, reason = should_style_new_outbox_docx(
-        target, session_root=session_root,
-        baseline={"outbox/a.docx": (1, 2)}, outbox_key="outbox/a.docx",
+        target,
+        session_root=session_root,
+        baseline={"outbox/a.docx": (1, 2)},
+        outbox_key="outbox/a.docx",
     )
     assert (existing, reason) == (False, "existing_path")
     prism, reason = should_style_new_outbox_docx(
-        target, session_root=session_root, baseline={},
-        outbox_key="outbox/a.docx", excluded_keys={"outbox/a.docx"},
+        target,
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/a.docx",
+        excluded_keys={"outbox/a.docx"},
     )
     assert (prism, reason) == (False, "verified_business_delivery")
     escape = tmp_path / "outside.docx"
     escape.write_bytes(b"x")
     allowed, reason = should_style_new_outbox_docx(
-        escape, session_root=session_root, baseline={}, outbox_key="outbox/../../outside.docx",
+        escape,
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/../../outside.docx",
     )
     assert (allowed, reason) == (False, "outside_outbox")
 
@@ -324,7 +339,9 @@ def test_outbox_root_symlink_cannot_authorize_external_docx(tmp_path: Path) -> N
     outbox.symlink_to(external, target_is_directory=True)
     eligible, reason = should_style_new_outbox_docx(
         outbox / "escape.docx",
-        session_root=session_root, baseline={}, outbox_key="outbox/escape.docx",
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/escape.docx",
     )
     assert (eligible, reason) == (False, "symlink")
 
@@ -405,10 +422,16 @@ def test_trusted_workspace_root_swap_is_rejected(tmp_path: Path) -> None:
     identities: list[tuple[int, int]] = []
     ancestors: list[tuple[str, int, int]] = []
     eligible, _ = should_style_new_outbox_docx(
-        target, session_root=session_root, baseline={}, outbox_key="outbox/root-swap.docx",
-        trusted_root=workspace, expected_root=expected_root,
-        expected_session=expected_session, expected_outbox=expected_outbox,
-        parent_identity=identities, ancestor_identities=ancestors,
+        target,
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/root-swap.docx",
+        trusted_root=workspace,
+        expected_root=expected_root,
+        expected_session=expected_session,
+        expected_outbox=expected_outbox,
+        parent_identity=identities,
+        ancestor_identities=ancestors,
     )
     assert eligible
     external = tmp_path / "external-workspace"
@@ -490,7 +513,10 @@ def test_parent_swap_after_authorization_cannot_write_external_docx(
     _make_report(target)
     identities: list[tuple[int, int]] = []
     eligible, _ = should_style_new_outbox_docx(
-        target, session_root=session_root, baseline={}, outbox_key="outbox/race.docx",
+        target,
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/race.docx",
         parent_identity=identities,
     )
     assert eligible
@@ -620,7 +646,8 @@ def test_landscape_page_and_h2_have_no_first_line_indent(tmp_path: Path) -> None
     with zipfile.ZipFile(target) as package:
         styles = etree.fromstring(package.read("word/styles.xml"))
     h2 = next(
-        style for style in styles.findall(f"{{{W}}}style")
+        style
+        for style in styles.findall(f"{{{W}}}style")
         if style.get(f"{{{W}}}styleId") == "Heading2"
     )
     ind = h2.find(f"{{{W}}}pPr/{{{W}}}ind")
@@ -648,7 +675,8 @@ def test_all_headings_drop_left_and_hanging_indent_but_body_keeps_first_line(
     root = _xml(target)
     for level in range(1, 4):
         paragraph = next(
-            p for p in root.findall(f".//{{{W}}}body/{{{W}}}p")
+            p
+            for p in root.findall(f".//{{{W}}}body/{{{W}}}p")
             if f"标题 {level}" in "".join(p.itertext())
         )
         ind = paragraph.find(f"{{{W}}}pPr/{{{W}}}ind")
@@ -657,8 +685,7 @@ def test_all_headings_drop_left_and_hanging_indent_but_body_keeps_first_line(
         for attr in ("left", "leftChars", "hanging", "hangingChars"):
             assert ind.get(f"{{{W}}}{attr}") is None, (level, attr)
     body_ind = next(
-        p for p in root.findall(f".//{{{W}}}body/{{{W}}}p")
-        if "正文应保留" in "".join(p.itertext())
+        p for p in root.findall(f".//{{{W}}}body/{{{W}}}p") if "正文应保留" in "".join(p.itertext())
     ).find(f"{{{W}}}pPr/{{{W}}}ind")
     assert _attr(body_ind, "firstLine") == "560"
     assert _attr(body_ind, "firstLineChars") == "200"
@@ -704,7 +731,8 @@ def test_format_revision_is_skipped_before_xml_rewrite(tmp_path: Path) -> None:
 
 
 def test_limits_run_before_full_zip_crc_decompression(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     import prismclaw.engine.document.agent_docx_style as module
 
@@ -806,13 +834,15 @@ def test_comments_signature_and_protection_are_skipped(tmp_path: Path) -> None:
 
 
 def test_content_mismatch_keeps_original(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     target = tmp_path / "mismatch.docx"
     _make_report(target)
     before = target.read_bytes()
 
     import prismclaw.engine.document.agent_docx_style as module
+
     calls = 0
     original = module._package_content_fingerprint
 
@@ -831,7 +861,8 @@ def test_content_mismatch_keeps_original(
 
 
 def test_size_limit_and_replace_failure_preserve_original(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     import prismclaw.engine.document.agent_docx_style as module
 
@@ -856,7 +887,8 @@ def test_size_limit_and_replace_failure_preserve_original(
 
 
 def test_xml_size_and_node_limits_preserve_original(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     import prismclaw.engine.document.agent_docx_style as module
 
@@ -914,7 +946,9 @@ def test_symlink_and_uppercase_inbox_copy_are_excluded(tmp_path: Path) -> None:
     link = outbox / "new-link.docx"
     link.symlink_to(old)
     eligible, reason = should_style_new_outbox_docx(
-        link, session_root=session_root, baseline={"outbox/old.docx": (1, 1)},
+        link,
+        session_root=session_root,
+        baseline={"outbox/old.docx": (1, 1)},
         outbox_key="outbox/new-link.docx",
     )
     assert (eligible, reason) == (False, "symlink")
@@ -923,8 +957,11 @@ def test_symlink_and_uppercase_inbox_copy_are_excluded(tmp_path: Path) -> None:
     copied.write_bytes(old.read_bytes())
     (inbox / "SOURCE.DOCX").write_bytes(old.read_bytes())
     eligible, reason = should_style_new_outbox_docx(
-        copied, session_root=session_root, baseline={},
-        outbox_key="outbox/copy.docx", inbox_root=inbox,
+        copied,
+        session_root=session_root,
+        baseline={},
+        outbox_key="outbox/copy.docx",
+        inbox_root=inbox,
     )
     assert (eligible, reason) == (False, "inbox_copy")
 
@@ -959,8 +996,7 @@ def test_cell_revision_and_header_table_are_protected(tmp_path: Path) -> None:
     with zipfile.ZipFile(header) as source:
         members = {name: source.read(name) for name in source.namelist()}
     header_name = next(
-        name for name in members
-        if name.startswith("word/header") and name.endswith(".xml")
+        name for name in members if name.startswith("word/header") and name.endswith(".xml")
     )
     root = etree.fromstring(members[header_name])
     text_node = root.find(f".//{{{W}}}t")
@@ -976,7 +1012,8 @@ def test_cell_revision_and_header_table_are_protected(tmp_path: Path) -> None:
     normalize_agent_docx(header)
     with zipfile.ZipFile(header) as package:
         header_xml = b"".join(
-            package.read(name) for name in package.namelist()
+            package.read(name)
+            for name in package.namelist()
             if name.startswith("word/header") and name.endswith(".xml")
         )
     assert "页眉表格秘密".encode() in header_xml

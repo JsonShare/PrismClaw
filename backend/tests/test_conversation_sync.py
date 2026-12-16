@@ -212,9 +212,7 @@ def test_empty_assistant_with_output_metadata_is_retained(monkeypatch):
             user_id="admin",
         )
         assert [message["id"] for message in page] == ["u1", "a1"]
-        assert page[1]["export_warnings"] == [
-            {"code": "auto_export_failed", "format": "docx"}
-        ]
+        assert page[1]["export_warnings"] == [{"code": "auto_export_failed", "format": "docx"}]
 
     _run(run())
 
@@ -269,9 +267,7 @@ def test_same_seq_causal_successor_supersedes_old_snapshot(monkeypatch):
                 data={
                     "message_id": "a1",
                     "files": ["old.pdoc"],
-                    "export_warnings": [
-                        {"code": "auto_export_failed", "format": "pdf"}
-                    ],
+                    "export_warnings": [{"code": "auto_export_failed", "format": "pdf"}],
                 },
             )
             successor = CustomEntry(
@@ -282,9 +278,7 @@ def test_same_seq_causal_successor_supersedes_old_snapshot(monkeypatch):
                 data={
                     "message_id": "a1",
                     "files": [],
-                    "export_warnings": [
-                        {"code": "auto_export_failed", "format": "docx"}
-                    ],
+                    "export_warnings": [{"code": "auto_export_failed", "format": "docx"}],
                 },
             )
             first = _assistant("a1", 2, "")
@@ -321,9 +315,7 @@ def test_same_seq_causal_successor_supersedes_old_snapshot(monkeypatch):
             result = await _sync(SessionQueue(), after_seq=2)
             synced = next(message for message in result["messages"] if message["id"] == "a1")
             assert synced["output_files"] == []
-            assert synced["export_warnings"] == [
-                {"code": "auto_export_failed", "format": "docx"}
-            ]
+            assert synced["export_warnings"] == [{"code": "auto_export_failed", "format": "docx"}]
 
     monkeypatch.setattr("prismclaw.app.web.routes.get_expert_registry", lambda: None)
     _run(run())
@@ -331,12 +323,16 @@ def test_same_seq_causal_successor_supersedes_old_snapshot(monkeypatch):
 
 def test_invalid_empty_output_does_not_clear_valid_snapshot_or_sync(monkeypatch):
     old = CustomEntry(
-        id="output-old", parent_id="a1", seq=5,
+        id="output-old",
+        parent_id="a1",
+        seq=5,
         custom_type=OUTPUT_FILES_CUSTOM_TYPE,
         data={"message_id": "a1", "files": ["old.pdoc"]},
     )
     empty = CustomEntry(
-        id="output-empty", parent_id="output-old", seq=6,
+        id="output-empty",
+        parent_id="output-old",
+        seq=6,
         custom_type=OUTPUT_FILES_CUSTOM_TYPE,
         data={"message_id": "a1", "files": [], "export_warnings": []},
     )
@@ -354,8 +350,11 @@ def test_invalid_empty_output_does_not_clear_valid_snapshot_or_sync(monkeypatch)
         assert synced["seq"] == 6
         assert result["settled_seq"] == 6
         page = await get_messages(
-            _fake_request(SessionQueue()), session_id=CID,
-            offset=0, limit=50, user_id="admin",
+            _fake_request(SessionQueue()),
+            session_id=CID,
+            offset=0,
+            limit=50,
+            user_id="admin",
         )
         assistant = next(message for message in page if message["id"] == "a1")
         assert assistant["output_files"] == ["old.pdoc"]
@@ -367,15 +366,22 @@ def test_explicit_empty_clear_tombstone_replaces_old_snapshot(monkeypatch):
     from prismclaw.app.web import routes as routes_mod
 
     old = CustomEntry(
-        id="output-old", parent_id="a1", seq=3,
+        id="output-old",
+        parent_id="a1",
+        seq=3,
         custom_type=OUTPUT_FILES_CUSTOM_TYPE,
         data={"message_id": "a1", "files": ["sessions/s1/outbox/good.docx"]},
     )
     clear = CustomEntry(
-        id="output-clear", parent_id="output-old", seq=4,
+        id="output-clear",
+        parent_id="output-old",
+        seq=4,
         custom_type=OUTPUT_FILES_CUSTOM_TYPE,
         data={
-            "message_id": "a1", "files": [], "export_warnings": [], "clear": True,
+            "message_id": "a1",
+            "files": [],
+            "export_warnings": [],
+            "clear": True,
         },
     )
     first = _assistant("a1", 2, "")
@@ -402,16 +408,23 @@ def test_same_seq_cycle_shared_ancestor_is_order_independent():
 
     for reverse in (False, True):
         old = CustomEntry(
-            id="output-old", parent_id="anchor", seq=5,
+            id="output-old",
+            parent_id="anchor",
+            seq=5,
             custom_type=OUTPUT_FILES_CUSTOM_TYPE,
             data={"message_id": "a1", "files": ["old.pdoc"]},
         )
         anchor = CustomEntry(
-            id="anchor", parent_id=old.id, seq=4,
-            custom_type="run_snapshot", data={},
+            id="anchor",
+            parent_id=old.id,
+            seq=4,
+            custom_type="run_snapshot",
+            data={},
         )
         clear = CustomEntry(
-            id="output-clear", parent_id=anchor.id, seq=5,
+            id="output-clear",
+            parent_id=anchor.id,
+            seq=5,
             custom_type=OUTPUT_FILES_CUSTOM_TYPE,
             data={
                 "message_id": "a1",
@@ -438,9 +451,7 @@ def test_same_seq_output_snapshots_merge_without_dict_or_parent_order(monkeypatc
                 data={
                     "message_id": "a1",
                     "files": ["b.pdoc"],
-                    "export_warnings": [
-                        {"code": "auto_export_failed", "format": "pdf"}
-                    ],
+                    "export_warnings": [{"code": "auto_export_failed", "format": "pdf"}],
                 },
             ),
             CustomEntry(
@@ -451,9 +462,7 @@ def test_same_seq_output_snapshots_merge_without_dict_or_parent_order(monkeypatc
                 data={
                     "message_id": "a1",
                     "files": ["a.pdoc"],
-                    "export_warnings": [
-                        {"code": "auto_export_failed", "format": "docx"}
-                    ],
+                    "export_warnings": [{"code": "auto_export_failed", "format": "docx"}],
                 },
             ),
         ]
@@ -578,9 +587,7 @@ def test_sync_replays_output_snapshot_updated_after_message_seq(monkeypatch):
         assert result["settled_seq"] == 7
         assert [message["id"] for message in result["messages"]] == ["a1"]
         assert result["messages"][0]["seq"] == 7
-        assert result["messages"][0]["output_files"] == [
-            "sessions/s1/outbox/报告.docx"
-        ]
+        assert result["messages"][0]["output_files"] == ["sessions/s1/outbox/报告.docx"]
 
     _run(run())
 
@@ -656,28 +663,38 @@ def test_sync_many_groups_with_single_review_seq_does_not_skip_last_group(monkey
         entries.append(_user(f"u{i + 1}", i * 2 + 1, "继续"))
         entries.append(_assistant(f"a{i}", i * 2 + 2, f"阶段{i}"))
     record = ReviewDecisionRecord(
-        decision_id="r1", task_id="task-1", source_user_entry_id="u1",
-        verdict="blocked", reason="缺少产物", terminal_reason="blocked_no_progress",
+        decision_id="r1",
+        task_id="task-1",
+        source_user_entry_id="u1",
+        verdict="blocked",
+        reason="缺少产物",
+        terminal_reason="blocked_no_progress",
         decision_verdict="TERMINATE",
         acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="unmet")],
     )
-    entries.extend([
-        CustomEntry(
-            id="spec1", parent_id=None, seq=299,
-            custom_type=TASK_SPEC_CUSTOM_TYPE,
-            data={
-                "task_id": "task-1",
-                "session_id": CID,
-                "goal": "g",
-                "source_user_entry_id": "u1",
-            },
-        ),
-        CustomEntry(
-            id="review1", parent_id=None, seq=300,
-            custom_type=REVIEW_DECISION_CUSTOM_TYPE,
-            data=record.model_dump(mode="json"),
-        ),
-    ])
+    entries.extend(
+        [
+            CustomEntry(
+                id="spec1",
+                parent_id=None,
+                seq=299,
+                custom_type=TASK_SPEC_CUSTOM_TYPE,
+                data={
+                    "task_id": "task-1",
+                    "session_id": CID,
+                    "goal": "g",
+                    "source_user_entry_id": "u1",
+                },
+            ),
+            CustomEntry(
+                id="review1",
+                parent_id=None,
+                seq=300,
+                custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+                data=record.model_dump(mode="json"),
+            ),
+        ]
+    )
     tree = _tree(CID, entries)
     _patch_verify(monkeypatch, tree)
 
@@ -703,38 +720,54 @@ def test_sync_page_does_not_split_same_seq_update_group(monkeypatch):
         review_seq = 1000 + i
         entries.extend([_user(uid, i * 2 + 1), _assistant(aid, i * 2 + 2, "答")])
         failed = ReviewDecisionRecord(
-            decision_id=f"fail{i}", task_id=f"task-{i}", source_user_entry_id=uid,
-            verdict="blocked", reason="缺少产物", terminal_reason="blocked_no_progress",
+            decision_id=f"fail{i}",
+            task_id=f"task-{i}",
+            source_user_entry_id=uid,
+            verdict="blocked",
+            reason="缺少产物",
+            terminal_reason="blocked_no_progress",
             decision_verdict="TERMINATE",
             acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="unmet")],
         )
         complete = ReviewDecisionRecord(
-            decision_id=f"complete{i}", task_id=f"task-{i}", source_user_entry_id=uid,
-            verdict="complete", reason="完成", decision_verdict="COMPLETE",
+            decision_id=f"complete{i}",
+            task_id=f"task-{i}",
+            source_user_entry_id=uid,
+            verdict="complete",
+            reason="完成",
+            decision_verdict="COMPLETE",
             acceptance_evaluation=[AcceptanceEvaluation(criterion="x", status="met")],
         )
-        entries.extend([
-            CustomEntry(
-                id=f"spec{i}", parent_id=None, seq=700 + i,
-                custom_type="task_spec_snapshot",
-                data={
-                    "task_id": f"task-{i}",
-                    "session_id": CID,
-                    "goal": "g",
-                    "source_user_entry_id": uid,
-                },
-            ),
-            CustomEntry(
-                id=f"fail-entry{i}", parent_id=None, seq=500 + i,
-                custom_type=REVIEW_DECISION_CUSTOM_TYPE,
-                data=failed.model_dump(mode="json"),
-            ),
-            CustomEntry(
-                id=f"complete-entry{i}", parent_id=None, seq=review_seq,
-                custom_type=REVIEW_DECISION_CUSTOM_TYPE,
-                data=complete.model_dump(mode="json"),
-            ),
-        ])
+        entries.extend(
+            [
+                CustomEntry(
+                    id=f"spec{i}",
+                    parent_id=None,
+                    seq=700 + i,
+                    custom_type="task_spec_snapshot",
+                    data={
+                        "task_id": f"task-{i}",
+                        "session_id": CID,
+                        "goal": "g",
+                        "source_user_entry_id": uid,
+                    },
+                ),
+                CustomEntry(
+                    id=f"fail-entry{i}",
+                    parent_id=None,
+                    seq=500 + i,
+                    custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+                    data=failed.model_dump(mode="json"),
+                ),
+                CustomEntry(
+                    id=f"complete-entry{i}",
+                    parent_id=None,
+                    seq=review_seq,
+                    custom_type=REVIEW_DECISION_CUSTOM_TYPE,
+                    data=complete.model_dump(mode="json"),
+                ),
+            ]
+        )
     entries.append(_user("u-extra", 2000))
     tree = _tree(CID, entries)
     _patch_verify(monkeypatch, tree)
@@ -746,10 +779,7 @@ def test_sync_page_does_not_split_same_seq_update_group(monkeypatch):
         # 每 source 有 assistant 更新和同 seq 墓碑；第 100 条附近不能拆开组。
         assert len(ids) >= 100
         boundary_seq = first["messages"][-1]["seq"]
-        assert all(
-            m["seq"] != boundary_seq or m["id"] in ids
-            for m in first["messages"]
-        )
+        assert all(m["seq"] != boundary_seq or m["id"] in ids for m in first["messages"])
         second = await _sync(SessionQueue(), after_seq=first["settled_seq"])
         assert second["messages"]
         assert all(m["seq"] > first["settled_seq"] for m in second["messages"])

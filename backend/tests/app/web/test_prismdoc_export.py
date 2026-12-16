@@ -43,7 +43,9 @@ def _post(client: TestClient):
     )
 
 
-def test_export_response_exposes_degradation_header(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+def test_export_response_exposes_degradation_header(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
     monkeypatch.setattr(documents, "to_docx", lambda content, theme: (b"PK-docx", ["image"]))
     response = _post(client)
     assert response.status_code == 200
@@ -52,7 +54,9 @@ def test_export_response_exposes_degradation_header(client: TestClient, monkeypa
     assert response.headers["content-disposition"].startswith("attachment;")
 
 
-def test_export_without_degradation_has_no_header(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+def test_export_without_degradation_has_no_header(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
     monkeypatch.setattr(documents, "to_docx", lambda content, theme: (b"PK-docx", []))
     response = _post(client)
     assert response.status_code == 200
@@ -60,7 +64,8 @@ def test_export_without_degradation_has_no_header(client: TestClient, monkeypatc
 
 
 def test_deleted_document_cannot_be_exported(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     store = documents._store(Path("/unused"), DOC_ID)
     store.read_meta.return_value.state = "deleted"
@@ -71,7 +76,8 @@ def test_deleted_document_cannot_be_exported(
 
 
 def test_unsupported_content_is_422_not_silent_degradation(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     def reject(content, theme):
         raise UnsupportedContentError("unsupported block: 'video'")
@@ -82,32 +88,59 @@ def test_unsupported_content_is_422_not_silent_degradation(
     assert response.json()["detail"]["code"] == "EXPORT_UNSUPPORTED_CONTENT"
 
 
-@pytest.mark.parametrize("block", [
-    {"type": "paragraph", "attrs": [], "content": []},
-    {"type": "paragraph", "attrs": {"textAlign": []}, "content": []},
-    {"type": "paragraph", "content": [{"type": "text", "text": "x", "marks": {}}]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "x", "marks": [{"type": []}]},
-    ]},
-    {"type": "paragraph", "content": [{"type": "text", "text": chr(0xD800)}]},
-    {"type": "paragraph", "content": [{"type": "text", "text": "\ufffe"}]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "空白", "marks": [
-            {"type": "link", "attrs": {"href": "   "}},
-        ]},
-    ]},
-    {"type": "paragraph", "content": [
-        {"type": "text", "text": "裸锚点", "marks": [
-            {"type": "link", "attrs": {"href": "#"}},
-        ]},
-    ]},
-    {"type": "horizontalRule", "content": [
-        {"type": "paragraph", "content": [{"type": "text", "text": "隐藏"}]},
-    ]},
-    {"type": "image", "attrs": {"alt": "外层"}, "content": [
-        {"type": "paragraph", "content": [{"type": "text", "text": "隐藏"}]},
-    ]},
-])
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "paragraph", "attrs": [], "content": []},
+        {"type": "paragraph", "attrs": {"textAlign": []}, "content": []},
+        {"type": "paragraph", "content": [{"type": "text", "text": "x", "marks": {}}]},
+        {
+            "type": "paragraph",
+            "content": [
+                {"type": "text", "text": "x", "marks": [{"type": []}]},
+            ],
+        },
+        {"type": "paragraph", "content": [{"type": "text", "text": chr(0xD800)}]},
+        {"type": "paragraph", "content": [{"type": "text", "text": "\ufffe"}]},
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "空白",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "   "}},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "paragraph",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "裸锚点",
+                    "marks": [
+                        {"type": "link", "attrs": {"href": "#"}},
+                    ],
+                },
+            ],
+        },
+        {
+            "type": "horizontalRule",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "隐藏"}]},
+            ],
+        },
+        {
+            "type": "image",
+            "attrs": {"alt": "外层"},
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "隐藏"}]},
+            ],
+        },
+    ],
+)
 def test_malformed_content_types_are_422_without_calling_officecli(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -120,7 +153,8 @@ def test_malformed_content_types_are_422_without_calling_officecli(
         raise AssertionError("OfficeCLI must not run for malformed content")
 
     monkeypatch.setattr(
-        "prismclaw.engine.document.export.ooxml.officecli", fail_if_called,
+        "prismclaw.engine.document.export.ooxml.officecli",
+        fail_if_called,
     )
     response = _post(client)
     assert response.status_code == 422
@@ -128,7 +162,8 @@ def test_malformed_content_types_are_422_without_calling_officecli(
 
 
 def test_verification_failure_is_not_a_successful_download(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     def reject(content, theme):
         raise VerificationError("/body/p[1]: missing paragraph")

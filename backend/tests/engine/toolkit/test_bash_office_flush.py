@@ -101,9 +101,7 @@ def test_clean_env_has_officecli_flush_and_grep_probe_still_works(
     assert "export OFFICECLI_RESIDENT_FLUSH=each" in wrapped
     assert "set -e" not in wrapped
     assert "set -o errexit" not in wrapped
-    text = "".join(
-        block.text for block in result.content if isinstance(block, TextBlock)
-    )
+    text = "".join(block.text for block in result.content if isinstance(block, TextBlock))
     assert "run=run-with-'quote flush=each" in text
     assert "grep-probe-ok" in text
     assert "[exit_code=0]" in text

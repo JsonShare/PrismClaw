@@ -227,9 +227,7 @@ _SECTION_HEADER_RE = re.compile(
 
 # 只匹配最外层的一对结构标记（锚定首尾）：正文里同形的字面量
 # （用户原话、标识符）必须逐字保留，不能用全局替换删除。
-_SUMMARY_WRAPPER_RE = re.compile(
-    r"^\s*<\s*summary\s*>|<\s*/\s*summary\s*>\s*$", re.IGNORECASE
-)
+_SUMMARY_WRAPPER_RE = re.compile(r"^\s*<\s*summary\s*>|<\s*/\s*summary\s*>\s*$", re.IGNORECASE)
 
 # Sections whose content is structurally mandatory for carry-forward.
 # When the new summary is missing one of these sections that was present

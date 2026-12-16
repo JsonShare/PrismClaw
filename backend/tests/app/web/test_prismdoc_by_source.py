@@ -23,7 +23,11 @@ SOURCE = "出院小结.pdoc"
 
 
 def _doc(
-    doc_id: str, *, state: str = "active", source: str | None = SOURCE, updated: str,
+    doc_id: str,
+    *,
+    state: str = "active",
+    source: str | None = SOURCE,
+    updated: str,
 ) -> PrismDoc:
     return PrismDoc(
         id=doc_id,
@@ -77,7 +81,8 @@ def test_returns_latest_active_document_for_source(client: TestClient) -> None:
 
 def test_archived_or_deleted_document_is_not_returned(client: TestClient) -> None:
     res = client.get(
-        f"/api/sessions/{SESSION}/documents/by-source", params={"path": "别的文件.pdoc"},
+        f"/api/sessions/{SESSION}/documents/by-source",
+        params={"path": "别的文件.pdoc"},
     )
     # doc_other 的 state 是 deleted，索引里只剩它 → 404
     assert res.status_code == 404
@@ -90,9 +95,7 @@ def test_unknown_source_returns_404(client: TestClient) -> None:
     assert res.json()["detail"]["code"] == "DOC_NOT_FOUND"
 
 
-def test_same_second_prefers_later_fraction(
-    client: TestClient, docs_root: Path
-) -> None:
+def test_same_second_prefers_later_fraction(client: TestClient, docs_root: Path) -> None:
     """同一秒内两份：微秒为 0 的 isoformat 会省掉小数段。
 
     按字符串比大小 "…:00Z" > "…:00.5Z"，会错选整秒那份；本用例锁住解析后比较。

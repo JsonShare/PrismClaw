@@ -33,9 +33,7 @@ DEFAULT_BASELINES = {
     / "medical-expert-refactor"
     / "baseline-2026-12-08.json",
 }
-DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name(
-    "legal_expert_independence_allowlist.json"
-)
+DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name("legal_expert_independence_allowlist.json")
 
 # Existing packages plus the approved target IDs.  Category detection below also
 # catches future legal packages whose categoryName starts with 法律 etc.
@@ -119,13 +117,30 @@ MEDICAL_CATEGORY_IDS = {
 DOMAIN_IDS = {"legal": LEGAL_EXPERT_IDS, "medical": MEDICAL_EXPERT_IDS}
 DOMAIN_CATEGORIES = {"legal": LEGAL_CATEGORY_IDS, "medical": MEDICAL_CATEGORY_IDS}
 TEXT_SUFFIXES = {
-    ".md", ".json", ".yaml", ".yml", ".py", ".sh", ".txt",
-    ".ts", ".tsx", ".mts", ".cts", ".mjs", ".cjs", ".js", ".jsx",
-    ".html", ".htm", ".css", ".swift", ".sql", ".toml", ".xml",
+    ".md",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".py",
+    ".sh",
+    ".txt",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".mjs",
+    ".cjs",
+    ".js",
+    ".jsx",
+    ".html",
+    ".htm",
+    ".css",
+    ".swift",
+    ".sql",
+    ".toml",
+    ".xml",
 }
-SKILL_PATH_RE = re.compile(
-    r"`(skills/[a-z0-9-]+/[A-Za-z0-9_./-]+)(?:\s+[^`]*)?`"
-)
+SKILL_PATH_RE = re.compile(r"`(skills/[a-z0-9-]+/[A-Za-z0-9_./-]+)(?:\s+[^`]*)?`")
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
 
 # These phrases describe handoff rather than merely naming a boundary.  The
@@ -225,9 +240,7 @@ def _add(
     )
 
 
-def _package_domain(
-    package_dir: Path, manifest: dict[str, Any] | None
-) -> str | None:
+def _package_domain(package_dir: Path, manifest: dict[str, Any] | None) -> str | None:
     if package_dir.name in MEDICAL_EXPERT_IDS:
         return "medical"
     if package_dir.name in LEGAL_EXPERT_IDS:
@@ -401,9 +414,7 @@ def _audit_manifest_and_paths(
         members = team_info.get("memberAgents") or []
         expected = {lead, *members}
         displayed = {
-            item.get("id")
-            for item in manifest.get("members") or []
-            if isinstance(item, dict)
+            item.get("id") for item in manifest.get("members") or [] if isinstance(item, dict)
         }
         agent_ids = {
             Path(rel).stem
@@ -476,7 +487,7 @@ def _context_allows(line: str, position: int, *, domain: str) -> bool:
     clause = prefix[clause_start:]
     contrast = list(CONTRAST_RE.finditer(clause))
     if contrast:
-        clause = clause[contrast[-1].end():]
+        clause = clause[contrast[-1].end() :]
     if NEGATED_DEPENDENCY_RE.search(clause):
         return True
     if domain == "legal" and PRODUCT_CONTEXT_RE.search(clause):
@@ -760,9 +771,7 @@ def render_markdown(reports: list[PackageReport], *, domain: str) -> str:
         lines.append("")
         for item in report.findings:
             location = item.path + (f":{item.line}" if item.line else "")
-            lines.append(
-                f"- **{item.severity}** `{item.code}` `{location}` — {item.message}"
-            )
+            lines.append(f"- **{item.severity}** `{item.code}` `{location}` — {item.message}")
             if item.evidence:
                 lines.append(f"  - 证据：`{item.evidence.replace('`', "'")}`")
         lines.append("")

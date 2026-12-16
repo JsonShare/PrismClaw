@@ -337,7 +337,7 @@ class ReferenceBlockStreamFilter:
                         self._captured += self._buffer
                         self._buffer = ""
                     if len(self._captured) > _MAX_HOLDBACK * 8:
-                        self._captured = self._captured[-_MAX_HOLDBACK :]
+                        self._captured = self._captured[-_MAX_HOLDBACK:]
                     return "".join(out)
                 self._captured += self._buffer[:close]
                 self._buffer = self._buffer[close + len(_CLOSE_MARKER) :]

@@ -38,9 +38,7 @@ def _load_json_file(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _resolve_canonical_manifest(
-    install_path: Path, *, source: str | None = None
-) -> ExpertManifest:
+def _resolve_canonical_manifest(install_path: Path, *, source: str | None = None) -> ExpertManifest:
     """定位并加载 canonical ``.plugin/plugin.json``，立即解析为 pydantic 模型。"""
     manifest_json_path = install_path / MANIFEST_REL_PATH
     raw = _load_json_file(manifest_json_path)
@@ -60,6 +58,3 @@ def _resolve_relative_paths(base: Path, raw: object) -> list[Path]:
     if isinstance(raw, list):
         return [base / item for item in raw if isinstance(item, str)]
     return []
-
-
-

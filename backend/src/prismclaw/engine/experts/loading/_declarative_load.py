@@ -91,8 +91,7 @@ def _undeclared_agent_names(
     for agent in agents:
         actual_path = agents_dir / f"{agent.name}.md"
         if any(
-            _declaration_covers_path(declared_path, actual_path)
-            for declared_path in declared_paths
+            _declaration_covers_path(declared_path, actual_path) for declared_path in declared_paths
         ):
             continue
         undeclared.append(agent.name)

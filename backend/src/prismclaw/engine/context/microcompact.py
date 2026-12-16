@@ -80,12 +80,8 @@ _TOOL_LIFECYCLE: dict[str, ToolResultLifecycle] = {
         TOOL_RESULT_KEEP_RECENT["bash"], "使用 `bash` 工具重新执行该命令。"
     ),
     "ls": ToolResultLifecycle(TOOL_RESULT_KEEP_RECENT["ls"], "使用 `ls` 工具重新列出该目录。"),
-    "grep": ToolResultLifecycle(
-        TOOL_RESULT_KEEP_RECENT["grep"], "使用 `grep` 工具重新执行搜索。"
-    ),
-    "glob": ToolResultLifecycle(
-        TOOL_RESULT_KEEP_RECENT["glob"], "使用 `glob` 工具重新执行搜索。"
-    ),
+    "grep": ToolResultLifecycle(TOOL_RESULT_KEEP_RECENT["grep"], "使用 `grep` 工具重新执行搜索。"),
+    "glob": ToolResultLifecycle(TOOL_RESULT_KEEP_RECENT["glob"], "使用 `glob` 工具重新执行搜索。"),
     # Tier 3: persistent — multi-turn reference (code, docs, reports)
     "read": ToolResultLifecycle(
         TOOL_RESULT_KEEP_RECENT["read"], "使用 `read` 工具重新读取该文件。"

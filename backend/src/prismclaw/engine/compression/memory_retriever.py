@@ -183,9 +183,7 @@ class MemoryRetriever:
         if not scores:
             return list(entries)
         scored = [entry for entry in entries if str(getattr(entry, "id", "") or "") in scores]
-        unscored = [
-            entry for entry in entries if str(getattr(entry, "id", "") or "") not in scores
-        ]
+        unscored = [entry for entry in entries if str(getattr(entry, "id", "") or "") not in scores]
         scored.sort(key=lambda entry: scores[str(getattr(entry, "id", "") or "")], reverse=True)
         return [*scored, *unscored]
 

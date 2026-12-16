@@ -267,8 +267,7 @@ async def test_real_redis_publish_retains_versions_and_republishes_old_document(
         assert await store.fetch_version(2) == published_second
         assert rolled_back.to_dict()["packages"] == published_first.to_dict()["packages"]
         messages = [
-            await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
-            for _ in range(3)
+            await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0) for _ in range(3)
         ]
         assert [message["data"] for message in messages if message is not None] == ["1", "2", "3"]
     finally:

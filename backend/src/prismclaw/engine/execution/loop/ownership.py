@@ -191,9 +191,7 @@ async def _release_run_ownership(lease: _RunOwnershipLease | None, deps: AgentRu
         )
 
 
-def _restore_task_spec_from_tree(
-    tree: SessionTree, task_id: str | None = None
-) -> TaskSpec | None:
+def _restore_task_spec_from_tree(tree: SessionTree, task_id: str | None = None) -> TaskSpec | None:
     """从唯一的 task_spec_snapshot 事件恢复指定任务，禁止跨 task 取最新。"""
     from prismclaw.schema.session.projection import SessionProjectionEngine
 

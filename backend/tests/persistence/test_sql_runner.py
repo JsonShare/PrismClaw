@@ -135,9 +135,7 @@ async def test_apply_package_sql_runs_files_in_name_order(
         (tmp_path / name).write_text("SELECT 1;", encoding="utf-8")
     calls = []
 
-    async def fake_apply_file(
-        target, path, *, lock_name, required, check_extensions=False
-    ) -> None:
+    async def fake_apply_file(target, path, *, lock_name, required, check_extensions=False) -> None:
         calls.append((path.name, lock_name, required, check_extensions))
 
     monkeypatch.setattr(sql_runner, "_apply_file", fake_apply_file)
@@ -170,9 +168,7 @@ async def test_apply_package_sql_required_missing_or_empty(tmp_path: Path) -> No
         == 0
     )
     assert (
-        await sql_runner.apply_package_sql(
-            "target", empty, scope="domain:demo", required=False
-        )
+        await sql_runner.apply_package_sql("target", empty, scope="domain:demo", required=False)
         == 0
     )
 
@@ -247,9 +243,7 @@ async def test_apply_domain_sql_delegates_with_domain_scope(
 ) -> None:
     calls = []
 
-    async def fake_package_sql(
-        target, sql_dir, *, scope, required, check_extensions=False
-    ) -> int:
+    async def fake_package_sql(target, sql_dir, *, scope, required, check_extensions=False) -> int:
         calls.append((target, sql_dir, scope, required, check_extensions))
         return 1
 

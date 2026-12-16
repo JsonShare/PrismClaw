@@ -244,9 +244,7 @@ def test_projection_fold_populates_audit_fields() -> None:
     assert rec.pipeline_out_budget_summary.get("decision_count") == 3, (
         rec.pipeline_out_budget_summary
     )
-    assert rec.pipeline_out_budget_summary.get("action:drop") == 1, (
-        rec.pipeline_out_budget_summary
-    )
+    assert rec.pipeline_out_budget_summary.get("action:drop") == 1, rec.pipeline_out_budget_summary
     print(f"budget_summary={rec.pipeline_out_budget_summary}")
 
     assert len(rec.pipeline_out_compressors_used) == 2, rec.pipeline_out_compressors_used
@@ -337,9 +335,7 @@ def test_previous_iteration_committed_before_next_start() -> None:
         ),
     )
 
-    assert state.orphan_count == 0, (
-        f"orphan_count={state.orphan_count}, expected 0"
-    )
+    assert state.orphan_count == 0, f"orphan_count={state.orphan_count}, expected 0"
     # iter 1 was committed via SessionIterationFinished (status=error, gap=True)
     # iter 2 was started but had no LLM/layer data — _apply_turn_finished
     # silently drops empty pendings to avoid polluting the audit trail.
@@ -348,9 +344,7 @@ def test_previous_iteration_committed_before_next_start() -> None:
         f"expected 1 record (iter 2 dropped as empty), got {len(state.records)}"
     )
     rec1 = state.records[0]
-    assert rec1.iteration == 1 and rec1.status == "error", (
-        f"rec1={rec1.iteration}/{rec1.status}"
-    )
+    assert rec1.iteration == 1 and rec1.status == "error", f"rec1={rec1.iteration}/{rec1.status}"
     print(
         f"orphan_count={state.orphan_count} "
         f"rec1={rec1.iteration}/{rec1.status} "
@@ -434,5 +428,3 @@ def test_last_iteration_committed_before_turn_finished() -> None:
         f"orphan_count={state.orphan_count} "
         f"rec1={rec1.iteration}/{rec1.status} rec2={rec2.iteration}/{rec2.status}"
     )
-
-

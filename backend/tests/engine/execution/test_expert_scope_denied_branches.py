@@ -156,9 +156,7 @@ class _AgentCatalog:
     def __init__(self, entries: list) -> None:
         self._entries = entries
 
-    def get_agent_entry(
-        self, name: str, *, expert_name: str | None = None
-    ) -> object | None:
+    def get_agent_entry(self, name: str, *, expert_name: str | None = None) -> object | None:
         return next((e for e in self._entries if e.name == name), None)
 
     def list_agent_entries(self) -> list:
@@ -280,6 +278,4 @@ def test_collaboration_refuses_run_for_rejected_parent_scope() -> None:
     )
 
     with pytest.raises(SubagentCollaborationError, match="EXPERT_UNAVAILABLE"):
-        asyncio.run(
-            service.spawn(launch, task="t", lifecycle="one_shot", request_id="r1")
-        )
+        asyncio.run(service.spawn(launch, task="t", lifecycle="one_shot", request_id="r1"))

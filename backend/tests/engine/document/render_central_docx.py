@@ -98,11 +98,7 @@ def main() -> int:
     (out / "replay.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(
-        json.dumps(
-            {"output_dir": str(out), "samples": len(records)}, ensure_ascii=False
-        )
-    )
+    print(json.dumps({"output_dir": str(out), "samples": len(records)}, ensure_ascii=False))
     return 0
 
 

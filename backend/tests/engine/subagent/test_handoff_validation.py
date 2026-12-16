@@ -168,9 +168,7 @@ def test_aggregate_uses_each_member_schema_root(tmp_path: Path) -> None:
             content=[TextBlock(text=envelope.model_dump_json())],
             subagent_envelope=SubagentEnvelopeArtifact(result_envelope=envelope),
         )
-        results.append(
-            {"agent_name": name, "outcome": "success", "tool_result": tool_result}
-        )
+        results.append({"agent_name": name, "outcome": "success", "tool_result": tool_result})
 
     tool = SimpleNamespace(capability_catalog=_Catalog())
     aggregated = SubAgentTool._aggregate_results(tool, results, "call-aggregate")  # type: ignore[arg-type]

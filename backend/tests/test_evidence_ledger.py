@@ -70,9 +70,15 @@ def test_record_tool_evidence_counts_real_write(tmp_path: Path):
     after = scanner.stat_paths((str(target),))
 
     record = record_tool_evidence(
-        task_id="t1", run_id="r1", session_id="s1",
-        call=call, result=_Result("c1"), before=before, after=after,
-        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=call,
+        result=_Result("c1"),
+        before=before,
+        after=after,
+        workspace_root=str(workspace),
+        resolved_paths={"out.md": str(target)},
     )
     assert record.wrote_paths == ["out.md"]
     assert record.status == "ok"
@@ -91,9 +97,15 @@ def test_record_tool_evidence_unchanged_file_is_not_a_write(tmp_path: Path):
     after = scanner.stat_paths((str(target),))
 
     record = record_tool_evidence(
-        task_id="t1", run_id="r1", session_id="s1",
-        call=call, result=_Result("c1"), before=before, after=after,
-        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=call,
+        result=_Result("c1"),
+        before=before,
+        after=after,
+        workspace_root=str(workspace),
+        resolved_paths={"out.md": str(target)},
     )
     assert record.wrote_paths == []
 
@@ -110,9 +122,15 @@ def test_record_tool_evidence_read_and_error_have_no_writes(tmp_path: Path):
     after = scanner.stat_paths((str(target),))
 
     read_record = record_tool_evidence(
-        task_id="t1", run_id="r1", session_id="s1",
-        call=read_call, result=_Result("c1"), before=before, after=after,
-        workspace_root=str(workspace), resolved_paths={"out.md": str(target)},
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=read_call,
+        result=_Result("c1"),
+        before=before,
+        after=after,
+        workspace_root=str(workspace),
+        resolved_paths={"out.md": str(target)},
     )
     assert read_record.wrote_paths == []
 
@@ -190,9 +208,15 @@ def test_record_tool_evidence_imports_verified_child_artifact(tmp_path: Path):
 def test_record_tool_evidence_sub_agent_origin(tmp_path: Path):
     call = _Call("c1", "sub_agent", None)
     record = record_tool_evidence(
-        task_id="t1", run_id="r1", session_id="s1",
-        call=call, result=_Result("c1"), before={}, after={},
-        workspace_root=str(tmp_path), resolved_paths={},
+        task_id="t1",
+        run_id="r1",
+        session_id="s1",
+        call=call,
+        result=_Result("c1"),
+        before={},
+        after={},
+        workspace_root=str(tmp_path),
+        resolved_paths={},
     )
     assert record.origin == "subagent"
     assert record.wrote_paths == []

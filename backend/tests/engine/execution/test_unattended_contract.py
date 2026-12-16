@@ -60,8 +60,7 @@ def test_tool_context_headless_derives_from_unattended() -> None:
     values = _kwarg_values(module, "headless")
     assert values, "preparer 中找不到 headless 实参——tool_ctx 构造方式变了"
     assert any("request.unattended" in value for value in values), (
-        "headless 未参与无人值守判定：定时任务会重新向模型宣传交互工具。"
-        f"实际实参：{values}"
+        f"headless 未参与无人值守判定：定时任务会重新向模型宣传交互工具。实际实参：{values}"
     )
 
 
@@ -71,8 +70,7 @@ def test_prompt_contract_only_injected_when_unattended() -> None:
     values = _kwarg_values(module, "runtime_strategy_notes")
     assert values, "turn_preparation 中找不到 runtime_strategy_notes 组装——提示词结构变了"
     assert any("_UNATTENDED_NOTES" in value and "unattended" in value for value in values), (
-        "行为契约未受 unattended 守卫：有人值守的对话也会收到「不要提问」指令。"
-        f"实际组装：{values}"
+        f"行为契约未受 unattended 守卫：有人值守的对话也会收到「不要提问」指令。实际组装：{values}"
     )
 
 
@@ -94,8 +92,7 @@ def test_interactive_entry_never_marks_run_unattended() -> None:
     assert calls, "chat_auth 中找不到 _run_chat 调用——WS 主链路入口变了"
     for call in calls:
         assert not any(keyword.arg == "unattended" for keyword in call.keywords), (
-            "交互式入口给 _run_chat 传了 unattended：会把用户在场的一次对话"
-            "降级为无人值守。"
+            "交互式入口给 _run_chat 传了 unattended：会把用户在场的一次对话降级为无人值守。"
         )
 
 
@@ -275,9 +272,7 @@ async def test_active_snapshot_is_not_published_before_final_task_spec(
         description="",
         location="/base/review-skill/SKILL.md",
         instructions="",
-        manifest=SkillManifest(
-            name="review-skill", body="", delivery_contract="contract-review"
-        ),
+        manifest=SkillManifest(name="review-skill", body="", delivery_contract="contract-review"),
     )
     catalog = RuntimeCatalog(skill_entries=(entry,))
     deps = AgentRunnerDeps(

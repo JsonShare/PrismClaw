@@ -227,7 +227,5 @@ class SkillDiscoveryRuntime:
         return entries[:limit]
 
     def _candidates(self, surface: SkillSurface) -> list[SkillCatalogEntry]:
-        metadata = {
-            id(entry.manifest): entry for entry in self._catalog.list_skill_entries()
-        }
+        metadata = {id(entry.manifest): entry for entry in self._catalog.list_skill_entries()}
         return [metadata[id(manifest)] for manifest in surface.by_name.values()]

@@ -213,12 +213,7 @@ def test_preload_owner_skill_filtered_by_scope_still_raises(tmp_path: Path) -> N
 
 @pytest.mark.asyncio
 async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> None:
-    package_root = (
-        Path(__file__).resolve().parents[3]
-        / ".prismclaw"
-        / "experts"
-        / "legal-team"
-    )
+    package_root = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts" / "legal-team"
     loaded = await assemble_expert_load_result(directories=[package_root.parent])
     package = next(expert for expert in loaded.enabled if expert.name == "legal-team")
     assert not [error for error in loaded.errors if error.expert == "legal-team"]

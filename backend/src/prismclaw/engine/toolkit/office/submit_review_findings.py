@@ -295,16 +295,12 @@ class SubmitReviewFindingsTool:
         if not author:
             author = "PrismClaw"
         if len(author) > 30:
-            return error_result(
-                call_id, "submit_review_findings：review.reviewer 最多 30 个字符。"
-            )
+            return error_result(call_id, "submit_review_findings：review.reviewer 最多 30 个字符。")
         # 先完成纯契约编译，再解析附件和创建任何 job 目录。
         try:
             canonical_findings = compile_findings(findings)
         except FindingsValidationError as exc:
-            return _findings_validation_result(
-                call_id, exc, session_id=context.session_id
-            )
+            return _findings_validation_result(call_id, exc, session_id=context.session_id)
 
         if not context.session_id or not context.workspace_path:
             return error_result(
@@ -363,9 +359,7 @@ class SubmitReviewFindingsTool:
             )
         except FindingsValidationError as exc:
             _cleanup_failed_job(job_dir, outbox_dir)
-            return _findings_validation_result(
-                call_id, exc, session_id=context.session_id
-            )
+            return _findings_validation_result(call_id, exc, session_id=context.session_id)
         except Exception as exc:
             _cleanup_failed_job(job_dir, outbox_dir)
             logger.exception("web.contract_review.deliver_failed audit_id=%s", audit_id)
@@ -376,9 +370,7 @@ class SubmitReviewFindingsTool:
                 "不要改用其它方式生成文件。",
             )
 
-        delivery_by_id = {
-            item["id"]: item.get("delivery_status") for item in report["items"]
-        }
+        delivery_by_id = {item["id"]: item.get("delivery_status") for item in report["items"]}
         lines = [
             f"已生成审查交付物（{audit_id}）。",
             "",
@@ -388,11 +380,7 @@ class SubmitReviewFindingsTool:
         # findings 已经过 deliver 的契约校验，id / severity / clause 必然存在；
         # 这里用索引而不是 .get 兜底，缺字段时宁可报错也不要静默输出空单元格。
         for item in canonical_findings:
-            state = (
-                "已落痕"
-                if delivery_by_id[item["id"]] == "applied"
-                else "未落痕（见意见书）"
-            )
+            state = "已落痕" if delivery_by_id[item["id"]] == "applied" else "未落痕（见意见书）"
             clause = item["clause"].replace("|", "｜")
             lines.append(f"| {item['id']} | {item['severity']} | {clause} | {state} |")
         lines.extend(

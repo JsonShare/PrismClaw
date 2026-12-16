@@ -81,9 +81,7 @@ async def test_accepts_valid_handoff_and_breaks_after_result(tmp_path: Path) -> 
     assert state["accepted"]["handoff"]["stage"] == "intake"
     assert state["accepted"]["handoff_id"].startswith("H-SUBMIT-")
     assert (tmp_path / "sessions/parent-sub-child/outbox").is_dir()
-    handoff_files = list(
-        (tmp_path / "sessions/parent-sub-child/handoffs").glob("*.json")
-    )
+    handoff_files = list((tmp_path / "sessions/parent-sub-child/handoffs").glob("*.json"))
     assert len(handoff_files) == 1
 
     replay = await tool.execute(
@@ -115,10 +113,7 @@ async def test_invalid_handoff_allows_one_correction_then_stops(tmp_path: Path) 
     assert first.is_error is True
     assert context.should_break_after_results is False
     assert context.handoff_submission_state["attempts"] == 1
-    assert (
-        context.handoff_submission_state["last_attempt"]["handoff"]["stage"]
-        == "intake"
-    )
+    assert context.handoff_submission_state["last_attempt"]["handoff"]["stage"] == "intake"
 
     second = await tool.execute(
         {
@@ -221,12 +216,10 @@ async def test_aggregate_marks_accepted_submission_without_runtime_refill(tmp_pa
     assert aggregated.subagent_envelope.handoff_id == "H-SUBMIT-1"
     assert aggregated.subagent_envelope.results == []
     assert any(
-        "submission_status: accepted" in getattr(block, "text", "")
-        for block in aggregated.content
+        "submission_status: accepted" in getattr(block, "text", "") for block in aggregated.content
     )
     assert any(
-        "handoff_validation: valid" in getattr(block, "text", "")
-        for block in aggregated.content
+        "handoff_validation: valid" in getattr(block, "text", "") for block in aggregated.content
     )
 
 
@@ -288,9 +281,7 @@ async def test_accepted_result_does_not_repeat_task_goal_or_full_evidence_quotes
     assert aggregated.is_error is False
     result_envelope = aggregated.subagent_envelope.result_envelope
     assert result_envelope is not None
-    assert "full task goal retained in submission record" in (
-        result_envelope.handoff["task_goal"]
-    )
+    assert "full task goal retained in submission record" in (result_envelope.handoff["task_goal"])
     assert "pt:member-1" in result_envelope.handoff["task_goal"]
     assert result_envelope.evidence[0].quoted_text == ""
     serialized = aggregated.content[0].text
@@ -432,10 +423,7 @@ def test_legacy_text_handoff_is_not_promoted_to_accepted(tmp_path: Path) -> None
 async def test_commercial_schema_accepts_real_submission_without_unknown_retry_count(
     tmp_path: Path,
 ) -> None:
-    root = (
-        Path(__file__).parents[3]
-        / ".prismclaw/experts/commercial-dispute-team"
-    )
+    root = Path(__file__).parents[3] / ".prismclaw/experts/commercial-dispute-team"
     context = _context(tmp_path, root)
     context.subagent_name = "commercial-dispute-team-procedure-counsel"
     context.session_scope = SimpleNamespace(
@@ -502,10 +490,7 @@ async def test_real_commercial_package_resolves_qualified_runtime_member_id() ->
     from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
     from prismclaw.engine.toolkit.handoff_submission import _resolve_member_id
 
-    root = (
-        Path(__file__).parents[3]
-        / ".prismclaw/experts/commercial-dispute-team"
-    ).resolve()
+    root = (Path(__file__).parents[3] / ".prismclaw/experts/commercial-dispute-team").resolve()
     package, errors = await _load_declarative_expert(
         ExpertID(name=root.name, source=EXPERT_SOURCE),
         root,
@@ -744,9 +729,7 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
     from prismclaw.engine.subagent.definition.manifest import AgentManifest
 
-    package_root = (
-        Path(__file__).parents[3] / ".prismclaw/experts/legal-team"
-    ).resolve()
+    package_root = (Path(__file__).parents[3] / ".prismclaw/experts/legal-team").resolve()
     package, errors = await _load_declarative_expert(
         ExpertID(name=package_root.name, source=EXPERT_SOURCE),
         package_root,
@@ -818,11 +801,7 @@ def test_child_tool_audit_records_missing_submission(tmp_path: Path) -> None:
         final_text="我将调用 <function=submit_handoff> 提交",
     )
 
-    path = (
-        session_dir_in(tmp_path, "subagent:parent:ag:1:s:2")
-        / "tool_results"
-        / "tool_calls.json"
-    )
+    path = session_dir_in(tmp_path, "subagent:parent:ag:1:s:2") / "tool_results" / "tool_calls.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["tool_calls"] == ["read"]
     assert payload["submit_handoff_called"] is False

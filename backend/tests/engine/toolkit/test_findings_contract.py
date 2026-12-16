@@ -140,9 +140,7 @@ def test_non_string_action_is_validation_error_not_type_error(action: object) ->
     with pytest.raises(FindingsValidationError) as caught:
         compile_findings([_minimal(action=action)])
 
-    action_issues = [
-        issue for issue in caught.value.issues if issue.path.endswith(".action")
-    ]
+    action_issues = [issue for issue in caught.value.issues if issue.path.endswith(".action")]
     assert len(action_issues) == 1
     assert action_issues[0].code == "invalid_type"
     assert action_issues[0].action is None
@@ -158,9 +156,7 @@ def test_non_string_action_is_validation_error_not_type_error(action: object) ->
         ("verification_note", None, False),
     ],
 )
-def test_null_contract_is_explicit(
-    field: str, value: None, valid: bool
-) -> None:
+def test_null_contract_is_explicit(field: str, value: None, valid: bool) -> None:
     item = _minimal("delete", **{field: value})
     if valid:
         expected = QUOTE if field == "original_text" else ""
@@ -170,16 +166,12 @@ def test_null_contract_is_explicit(
     with pytest.raises(FindingsValidationError) as caught:
         compile_findings([item])
     assert any(
-        issue.code == "invalid_type" and issue.field == field
-        for issue in caught.value.issues
+        issue.code == "invalid_type" and issue.field == field for issue in caught.value.issues
     )
 
 
 def test_repeated_action_hint_is_rendered_once() -> None:
-    items = [
-        _minimal("replace", id=f"f{i:03d}")
-        for i in range(3)
-    ]
+    items = [_minimal("replace", id=f"f{i:03d}") for i in range(3)]
     with pytest.raises(FindingsValidationError) as caught:
         compile_findings(items)
 
@@ -207,13 +199,15 @@ def test_synthetic_legacy_batch_replays_four_two_zero_failures() -> None:
             if action == "delete" or (second and index == 6):
                 action = "delete"
                 recommended = ""
-            items.append({
-                **_minimal(action, id=fid),
-                "original_text": "",
-                "recommended_text": recommended,
-                "comment": "合成审查意见",
-                "verification_note": "",
-            })
+            items.append(
+                {
+                    **_minimal(action, id=fid),
+                    "original_text": "",
+                    "recommended_text": recommended,
+                    "comment": "合成审查意见",
+                    "verification_note": "",
+                }
+            )
         return items
 
     with pytest.raises(FindingsValidationError) as first:
@@ -273,14 +267,11 @@ def test_legal_team_skill_keeps_handoff_boundary() -> None:
     assert "所有最终输出严格分四段" not in text
     assert "delivery_contract: contract-review" not in text
 
-    workflow = (
-        path.parents[2] / "skills/legal-workflows/SKILL.md"
-    ).read_text(encoding="utf-8")
+    workflow = (path.parents[2] / "skills/legal-workflows/SKILL.md").read_text(encoding="utf-8")
     assert "不是 `submit_review_findings` 的合同 DTO" in workflow
 
     playbook = (
-        path.parents[2]
-        / "skills/contract-law-playbook/references/commands/review.md"
+        path.parents[2] / "skills/contract-law-playbook/references/commands/review.md"
     ).read_text(encoding="utf-8")
     assert "submit_handoff" in playbook
     assert "confirm_routing" not in playbook

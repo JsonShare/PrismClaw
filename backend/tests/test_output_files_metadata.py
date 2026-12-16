@@ -56,12 +56,14 @@ async def test_auto_export_warnings_persist_with_output_files() -> None:
 
 
 def test_docx_style_warning_normalizes_to_fixed_public_shape() -> None:
-    assert normalize_export_warnings([
-        {"code": "docx_style_failed", "format": "docx"},
-        {"code": "docx_style_failed", "format": "../../secret", "detail": "/tmp/private"},
-        {"code": "docx_style_failed", "format": ["unhashable"]},
-        {"code": "unknown", "format": "docx"},
-    ]) == [{"code": "docx_style_failed", "format": "docx"}]
+    assert normalize_export_warnings(
+        [
+            {"code": "docx_style_failed", "format": "docx"},
+            {"code": "docx_style_failed", "format": "../../secret", "detail": "/tmp/private"},
+            {"code": "docx_style_failed", "format": ["unhashable"]},
+            {"code": "unknown", "format": "docx"},
+        ]
+    ) == [{"code": "docx_style_failed", "format": "docx"}]
 
 
 @pytest.mark.parametrize("fmt", ["docx", "pdf"])

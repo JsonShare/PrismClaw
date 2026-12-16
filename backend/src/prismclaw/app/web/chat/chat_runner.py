@@ -676,9 +676,7 @@ async def _run_chat(
         reference_sources = artifact_reference_sources
         _current = ArtifactScanner(tool_workspace_path).scan(_outbox_scope)
         auto_scanned = [
-            path
-            for path, signature in _current.items()
-            if outbox_baseline.get(path) != signature
+            path for path, signature in _current.items() if outbox_baseline.get(path) != signature
         ]
         # Declarations and this turn's delta are additive: a stale or narrow
         # present_files list must not hide another new outbox deliverable.
@@ -701,12 +699,19 @@ async def _run_chat(
         if (auto_scanned or final_output_files) and not docx_style_scan_done:
             inbox_root = session_root / "inbox"
             outbox_root = session_root / "outbox"
-            candidates = [
-                path for path in outbox_root.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() == ".docx"
-                and not any(part.startswith(".") for part in path.relative_to(outbox_root).parts)
-            ] if outbox_root.is_dir() else []
+            candidates = (
+                [
+                    path
+                    for path in outbox_root.rglob("*")
+                    if path.is_file()
+                    and path.suffix.lower() == ".docx"
+                    and not any(
+                        part.startswith(".") for part in path.relative_to(outbox_root).parts
+                    )
+                ]
+                if outbox_root.is_dir()
+                else []
+            )
             for path in candidates:
                 rel = path.relative_to(outbox_root).as_posix()
                 try:
@@ -759,7 +764,10 @@ async def _run_chat(
                         session_name=session_root.name,
                     )
                     if not styled.changed and styled.reason not in {
-                        "revisions", "protected", "signature", "comments",
+                        "revisions",
+                        "protected",
+                        "signature",
+                        "comments",
                     }:
                         logger.info("web.docx.style_noop file=%s reason=%s", rel, styled.reason)
                 except Exception:
@@ -793,18 +801,26 @@ async def _run_chat(
             return (info.st_dev, info.st_ino) == documents_root_identity
 
         def _guard_delivery_root() -> None:
-            if not _output_delivery_root_valid(
-                tool_workspace_path, session_root=session_root, **delivery_identity,
-            ) or not _prismdoc_storage_valid():
+            if (
+                not _output_delivery_root_valid(
+                    tool_workspace_path,
+                    session_root=session_root,
+                    **delivery_identity,
+                )
+                or not _prismdoc_storage_valid()
+            ):
                 raise ValueError("delivery_root_changed")
 
         delivery_root_valid = _output_delivery_root_valid(
-            tool_workspace_path, session_root=session_root, **delivery_identity,
+            tool_workspace_path,
+            session_root=session_root,
+            **delivery_identity,
         )
         if not delivery_root_valid:
             final_output_files = []
             file_changes[:] = [
-                change for change in file_changes
+                change
+                for change in file_changes
                 if not _is_outbox_change_path(change.get("path"), session_root.name)
             ]
         if (
@@ -818,16 +834,14 @@ async def _run_chat(
             # 说明是整篇重写（应走 document.patch），再 materialize 一份会
             # 另起 docId、右栏用户已确认的手改不再跟随。换标题写第二份文稿
             # 仍合法（新文件名不在基线里）。判定收口在领域层纯函数，可单测。
-            _pdoc_keys, _rewritten_pdocs = split_prismdoc_keys(
-                final_output_files, outbox_baseline
-            )
+            _pdoc_keys, _rewritten_pdocs = split_prismdoc_keys(final_output_files, outbox_baseline)
             if _rewritten_pdocs:
-                logger.warning(
-                    "web.document.rewrite_ignored files=%s", _rewritten_pdocs
-                )
+                logger.warning("web.document.rewrite_ignored files=%s", _rewritten_pdocs)
             for _key in _pdoc_keys[:1]:
                 if not _output_delivery_root_valid(
-                    tool_workspace_path, session_root=session_root, **delivery_identity,
+                    tool_workspace_path,
+                    session_root=session_root,
+                    **delivery_identity,
                 ):
                     break
                 _rel = _key.split("/outbox/", 1)[-1]
@@ -852,7 +866,9 @@ async def _run_chat(
                 # PrismDoc 本身（用户仍可在右栏手动导出），不静默改格式。
                 _fmt: Literal["docx", "pdf"] | None = None
                 if not _output_delivery_root_valid(
-                    tool_workspace_path, session_root=session_root, **delivery_identity,
+                    tool_workspace_path,
+                    session_root=session_root,
+                    **delivery_identity,
                 ):
                     continue
                 try:
@@ -902,7 +918,9 @@ async def _run_chat(
                 export_warnings=export_warnings,
             )
             if output_metadata_persisted and not _output_delivery_root_valid(
-                tool_workspace_path, session_root=session_root, **delivery_identity,
+                tool_workspace_path,
+                session_root=session_root,
+                **delivery_identity,
             ):
                 final_output_files = []
                 output_metadata_persisted = await persist_output_files_metadata(
@@ -946,11 +964,14 @@ async def _run_chat(
                     logger.warning("web.outbox.persist.retry_exhausted")
 
                 _spawn_background(
-                    _retry_output_metadata(), label="output-metadata-retry",
+                    _retry_output_metadata(),
+                    label="output-metadata-retry",
                     session_queue=session_queue,
                 )
         if not _output_delivery_root_valid(
-            tool_workspace_path, session_root=session_root, **delivery_identity,
+            tool_workspace_path,
+            session_root=session_root,
+            **delivery_identity,
         ):
             final_output_files = []
         if (final_output_files or export_warnings) and not outbox_sent:
@@ -973,7 +994,9 @@ async def _run_chat(
 
         if created_doc is not None and (
             not _output_delivery_root_valid(
-                tool_workspace_path, session_root=session_root, **delivery_identity,
+                tool_workspace_path,
+                session_root=session_root,
+                **delivery_identity,
             )
             or not _prismdoc_storage_valid()
         ):
@@ -988,9 +1011,14 @@ async def _run_chat(
                 revision=_meta.headRevision,
                 batch_id=_batch.id,
             )
-            if _output_delivery_root_valid(
-                tool_workspace_path, session_root=session_root, **delivery_identity,
-            ) and _prismdoc_storage_valid():
+            if (
+                _output_delivery_root_valid(
+                    tool_workspace_path,
+                    session_root=session_root,
+                    **delivery_identity,
+                )
+                and _prismdoc_storage_valid()
+            ):
                 document_created_sent = True
                 await send_event(
                     state,
@@ -1006,10 +1034,13 @@ async def _run_chat(
                 )
 
         if not _output_delivery_root_valid(
-            tool_workspace_path, session_root=session_root, **delivery_identity,
+            tool_workspace_path,
+            session_root=session_root,
+            **delivery_identity,
         ):
             file_changes[:] = [
-                change for change in file_changes
+                change
+                for change in file_changes
                 if not _is_outbox_change_path(change.get("path"), session_root.name)
             ]
         if file_changes:
@@ -1022,10 +1053,13 @@ async def _run_chat(
                     {"message_id": anchor_id, "changes": file_changes},
                 )
             if not _output_delivery_root_valid(
-                tool_workspace_path, session_root=session_root, **delivery_identity,
+                tool_workspace_path,
+                session_root=session_root,
+                **delivery_identity,
             ):
                 file_changes[:] = [
-                    change for change in file_changes
+                    change
+                    for change in file_changes
                     if not _is_outbox_change_path(change.get("path"), session_root.name)
                 ]
             if anchor_id and file_changes and not file_changes_metadata_persisted:
@@ -1175,9 +1209,7 @@ async def _run_chat(
             {"text": text, "segmentId": projector.current_segment},
         )
         projector.on_iteration_text(text)
-        web_proj = session_queue.get_or_create_web_runtime_projection(
-            msg.conversation_id
-        )
+        web_proj = session_queue.get_or_create_web_runtime_projection(msg.conversation_id)
         seg = projector.current_segment
         if web_proj.streaming_segment != seg:
             # 新迭代段：上一段已结束（过程过语），正文从当前段重新开始。
@@ -1375,14 +1407,9 @@ async def _run_chat(
                             session_root=session_root,
                         )
                     )
-                verified_business_docx.update(
-                    _verified_business_docx_keys(tool_name, event.result)
-                )
+                verified_business_docx.update(_verified_business_docx_keys(tool_name, event.result))
 
-                if (
-                    tool_name == "document.patch"
-                    and not getattr(event.result, "is_error", False)
-                ):
+                if tool_name == "document.patch" and not getattr(event.result, "is_error", False):
                     _doc_meta = getattr(event.result, "metadata", None) or {}
                     _doc_env = _doc_meta.get("documentEnvelope")
                     if _doc_env:

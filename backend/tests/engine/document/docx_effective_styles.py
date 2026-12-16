@@ -113,9 +113,7 @@ def parse_theme(theme_root: etree._Element | None) -> dict[str, str]:
         return {}
     fonts: dict[str, str] = {}
     for scheme in ("minor", "major"):
-        node = theme_root.find(
-            f"a:themeElements/a:fontScheme/a:{scheme}Font", namespaces=NS
-        )
+        node = theme_root.find(f"a:themeElements/a:fontScheme/a:{scheme}Font", namespaces=NS)
         if node is None:
             continue
         latin = node.find("a:latin", namespaces=NS)
@@ -127,9 +125,7 @@ def parse_theme(theme_root: etree._Element | None) -> dict[str, str]:
         if not ea_name:
             for script in ("Hans", "Hant"):
                 supplemental = node.find(f"a:font[@script='{script}']", namespaces=NS)
-                ea_name = (
-                    supplemental.get("typeface") if supplemental is not None else None
-                ) or ""
+                ea_name = (supplemental.get("typeface") if supplemental is not None else None) or ""
                 if ea_name:
                     break
         fonts[f"{scheme}EastAsia"] = ea_name
@@ -166,9 +162,7 @@ class EffectiveStyles:
                 if style_id:
                     self.styles[style_id] = style
                 style_type = style.get(qn("type"))
-                if style_type in self.default_styles and _on_off(
-                    style.find("w:default", NS)
-                ):
+                if style_type in self.default_styles and _on_off(style.find("w:default", NS)):
                     self.default_styles[style_type] = style_id
             for style_type, fallback in (
                 ("paragraph", "Normal"),
@@ -200,9 +194,7 @@ class EffectiveStyles:
         self._unknown_keys.add(key)
         self.unknowns.append({"code": code, "source": source, **details})
 
-    def _style_chain(
-        self, style_id: str | None, source: str
-    ) -> list[tuple[str, etree._Element]]:
+    def _style_chain(self, style_id: str | None, source: str) -> list[tuple[str, etree._Element]]:
         chain: list[tuple[str, etree._Element]] = []
         seen: set[str] = set()
         current = style_id
@@ -357,9 +349,9 @@ class EffectiveStyles:
                     unsupported["spacing_character_units"] += 1
             for attr in ("beforeAutospacing", "afterAutospacing"):
                 attribute_value = spacing_node.get(qn(attr))
-                if (
-                    attribute_value is not None and _flag_is_on(attribute_value)
-                ) or _on_off(spacing_node.find(f"w:{attr}", NS)):
+                if (attribute_value is not None and _flag_is_on(attribute_value)) or _on_off(
+                    spacing_node.find(f"w:{attr}", NS)
+                ):
                     unsupported["autospacing"] += 1
 
         ind_node = ppr.find("w:ind", NS)
@@ -581,11 +573,7 @@ def _observe_fonts(stats: dict[str, Any], run: dict[str, Any], is_cjk: bool) -> 
         size = run["sizes"].get(field)
         size_value = size["value"] if size else "<unspecified>"
         stats["sizes"][f"effective_{field}_half_points"][size_value] += 1
-        points = (
-            str(size["points"])
-            if size and size.get("points") is not None
-            else "<unspecified>"
-        )
+        points = str(size["points"]) if size and size.get("points") is not None else "<unspecified>"
         stats["sizes"][f"effective_{field}_points"][points] += 1
         if field == "sz":
             stats["sizes"]["effective_half_points"][size_value] += 1
@@ -625,9 +613,7 @@ def analyze_document(
     paragraphs = document.xpath(
         "//w:p[not(ancestor::w:del or ancestor::w:moveFrom)]", namespaces=NS
     )
-    runs = document.xpath(
-        "//w:r[not(ancestor::w:del or ancestor::w:moveFrom)]", namespaces=NS
-    )
+    runs = document.xpath("//w:r[not(ancestor::w:del or ancestor::w:moveFrom)]", namespaces=NS)
     runs_by_paragraph: dict[etree._Element, list[etree._Element]] = {}
     for run in runs:
         parents = run.xpath("ancestor::w:p[1]", namespaces=NS)
@@ -683,9 +669,7 @@ def analyze_document(
         if linked:
             unsupported["linked_paragraph_character_styles"] += len(linked)
     if document.xpath("//w:txbxContent", namespaces=NS):
-        unsupported["textboxes"] += len(
-            document.xpath("//w:txbxContent", namespaces=NS)
-        )
+        unsupported["textboxes"] += len(document.xpath("//w:txbxContent", namespaces=NS))
     fields = document.xpath("//w:instrText", namespaces=NS)
     if fields:
         unsupported["field_caches"] += len(fields)
@@ -741,8 +725,7 @@ def _finalize_stats(stats: dict[str, Any]) -> dict[str, Any]:
         "indent",
     ):
         result[section] = {
-            field: dict(sorted(counter.items()))
-            for field, counter in stats[section].items()
+            field: dict(sorted(counter.items())) for field, counter in stats[section].items()
         }
     result["cjk_eastAsia"] = dict(sorted(stats["cjk_eastAsia"].items()))
     result["cjk_eastAsia_sources"] = dict(sorted(stats["cjk_eastAsia_sources"].items()))
@@ -793,17 +776,11 @@ def audit_bytes(data: bytes) -> dict[str, Any]:
             else None
         )
         theme_name = "word/theme/theme1.xml"
-        theme = (
-            etree.fromstring(archive.read(theme_name), parser)
-            if theme_name in names
-            else None
-        )
+        theme = etree.fromstring(archive.read(theme_name), parser) if theme_name in names else None
         return analyze_document(document, styles, theme, names)
 
 
-def _audit_path_with_stats(
-    path: Path, root: Path
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+def _audit_path_with_stats(path: Path, root: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
     data = path.read_bytes()
     record: dict[str, Any] = {
         "path": path.relative_to(root).as_posix(),
@@ -854,9 +831,7 @@ def _production_docx_files(root: Path) -> list[Path]:
         is_other_prismclaw = in_prismclaw and not (is_central or is_expert)
         is_test = "tests" in parts or "test-data" in parts
         is_temporary = parts[0].startswith(".tmp-") or parts[0] == "tmp"
-        if not (
-            is_central or is_expert or is_other_prismclaw or is_test or is_temporary
-        ):
+        if not (is_central or is_expert or is_other_prismclaw or is_test or is_temporary):
             selected.append(path)
     return selected
 
@@ -892,25 +867,19 @@ def build_report(
     selected_cohorts = list(cohorts)
     baselines: dict[str, dict[str, str]] = {"central": {}, "other": {}}
     metadata_by_cohort: dict[str, dict[str, Any]] = {
-        "central": {
-            "selection": "current backend/.prismclaw/legal-templates/**/*.docx"
-        },
+        "central": {"selection": "current backend/.prismclaw/legal-templates/**/*.docx"},
         "other": {
             "selection": "current filesystem discovery excluding test/expert/central/temporary assets"
         },
     }
     other_paths = _production_docx_files(root)
-    central_paths = sorted(
-        (root / "backend/.prismclaw/legal-templates").rglob("*.docx")
-    )
+    central_paths = sorted((root / "backend/.prismclaw/legal-templates").rglob("*.docx"))
     if baseline_manifest is not None:
         for cohort, asset_class in (
             ("central", "central-legal-template"),
             ("other", "other"),
         ):
-            paths, hashes, metadata = _cohort_from_manifest(
-                root, baseline_manifest, asset_class
-            )
+            paths, hashes, metadata = _cohort_from_manifest(root, baseline_manifest, asset_class)
             if cohort == "central":
                 central_paths = paths
             else:
@@ -974,22 +943,16 @@ def build_report(
             "finding_counts": dict(sorted(finding_counts.items())),
             "files_with_unknowns": files_with_unknowns,
             "unknown_counts": dict(sorted(unknown_counts.items())),
-            "files_with_inferred_default_style": dict(
-                sorted(inferred_default_counts.items())
-            ),
+            "files_with_inferred_default_style": dict(sorted(inferred_default_counts.items())),
             "p0_findings": sum(
-                finding.get("p0") is True
-                for record in records
-                for finding in record["findings"]
+                finding.get("p0") is True for record in records for finding in record["findings"]
             ),
             "unsupported_counts": dict(sorted(unsupported.items())),
             "distributions": _finalize_stats(aggregate),
             "files": records,
         }
     total_files = sum(item["files_total"] for item in output_cohorts.values())
-    total_findings = sum(
-        sum(item["finding_counts"].values()) for item in output_cohorts.values()
-    )
+    total_findings = sum(sum(item["finding_counts"].values()) for item in output_cohorts.values())
     total_p0 = sum(item["p0_findings"] for item in output_cohorts.values())
     return {
         "schema": "docx-effective-styles/v1",
@@ -1015,9 +978,7 @@ def build_report(
                     "cjk_text_runs": item["cjk_text_runs"],
                     "finding_counts": item["finding_counts"],
                     "unknown_counts": item["unknown_counts"],
-                    "sha256_changed_since_prior_scan": item[
-                        "sha256_changed_since_prior_scan"
-                    ],
+                    "sha256_changed_since_prior_scan": item["sha256_changed_since_prior_scan"],
                 }
                 for name, item in output_cohorts.items()
             },

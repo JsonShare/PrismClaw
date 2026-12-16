@@ -188,9 +188,7 @@ class ConnectionMixin(_MCPBackendBase):
                     self._servers[name] = ServerStatus(
                         name=name,
                         status="disabled",
-                        reason=(
-                            f"环境变量 {key!r} 仍为未填写占位符——请在专家包配置中填写后再启用"
-                        ),
+                        reason=(f"环境变量 {key!r} 仍为未填写占位符——请在专家包配置中填写后再启用"),
                     )
                     logger.info(
                         "MCP server %r disabled: env %r is an unfilled placeholder",
@@ -579,9 +577,7 @@ class ConnectionMixin(_MCPBackendBase):
         expected_name = f"mcp:reconnect:{name}"
         if any(task.get_name() == expected_name for task in self._retry_tasks):
             return
-        task = asyncio.create_task(
-            self._reconnect_with_retries(name), name=f"mcp:reconnect:{name}"
-        )
+        task = asyncio.create_task(self._reconnect_with_retries(name), name=f"mcp:reconnect:{name}")
         self._retry_tasks.add(task)
         task.add_done_callback(self._retry_tasks.discard)
 
@@ -622,9 +618,7 @@ class ConnectionMixin(_MCPBackendBase):
         current = self._servers.get(name)
         if current is not None and current.status != "connected":
             current.reason = f"{reason}（已自动重连 {_CONNECT_RETRY_ATTEMPTS} 次仍失败）"
-        msg = (
-            "MCP server %r giving up after %d reconnect attempts: %s"
-        )
+        msg = "MCP server %r giving up after %d reconnect attempts: %s"
         logger.error(msg, name, _CONNECT_RETRY_ATTEMPTS, reason)
         try:
             self._server_logger(name).error(msg, name, _CONNECT_RETRY_ATTEMPTS, reason)

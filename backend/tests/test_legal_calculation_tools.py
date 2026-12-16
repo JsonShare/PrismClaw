@@ -332,14 +332,10 @@ def test_tr8_1_r6_contribution_calendar_never_substitutes_run_date() -> None:
         "paid_status_at_facts_through": "unknown",
         "current_status_at_as_of": "not_established",
     }
-    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == (
-        "not_assessed"
-    )
+    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == ("not_assessed")
     assert "overdue" not in json.dumps(result, ensure_ascii=False).lower()
 
-    at_material_date = _corporate_call(
-        "contribution_calendar", facts, as_of="2025-03-10"
-    )
+    at_material_date = _corporate_call("contribution_calendar", facts, as_of="2025-03-10")
     assert at_material_date["calendar"]["as_of_relation_to_due"] == "before_due_date"
     assert at_material_date["calendar"]["as_of_relation_to_material"] == "on_material_date"
     assert at_material_date["calendar"]["material_relation_to_due"] == "before_due_date"
@@ -351,18 +347,17 @@ def test_tr8_1_r6_contribution_calendar_never_substitutes_run_date() -> None:
     assert '"breach_notice_cure_forfeiture_and_loss_of_rights": "not_assessed"' in (
         serialized_historical
     )
-    assert at_material_date["scope"][
-        "breach_notice_cure_forfeiture_and_loss_of_rights"
-    ] == "not_assessed"
+    assert (
+        at_material_date["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"]
+        == "not_assessed"
+    )
 
     before_material = _corporate_call(
         "contribution_calendar",
         {"material_date": "2025-03-10", "due_date": "2025-06-30"},
         as_of="2025-03-01",
     )
-    assert before_material["calendar"]["as_of_relation_to_material"] == (
-        "before_material_date"
-    )
+    assert before_material["calendar"]["as_of_relation_to_material"] == ("before_material_date")
     assert before_material["calendar"]["as_of_relation_to_due"] == "before_due_date"
     assert before_material["calendar"]["elapsed_days_material_to_as_of"] == -9
 
@@ -372,12 +367,8 @@ def test_tr8_1_r6_contribution_calendar_never_substitutes_run_date() -> None:
         as_of="2026-12-10",
     )
     assert without_status["facts_through"] is None
-    assert without_status["reported_contribution"]["paid_status_at_facts_through"] == (
-        "unknown"
-    )
-    assert without_status["reported_contribution"]["current_status_at_as_of"] == (
-        "not_established"
-    )
+    assert without_status["reported_contribution"]["paid_status_at_facts_through"] == ("unknown")
+    assert without_status["reported_contribution"]["current_status_at_as_of"] == ("not_established")
 
     missing_as_of = {"operation": "contribution_calendar", "facts": facts}
     with pytest.raises(ValueError, match="missing required keys: as_of_date"):
@@ -402,9 +393,7 @@ def test_r6_contribution_example_file_uses_material_date_as_historical_as_of() -
     assert result["calendar"]["signed_days_due_to_as_of"] == -112
     assert result["reported_contribution"]["paid_status_at_facts_through"] == "unknown"
     assert result["reported_contribution"]["current_status_at_as_of"] == "not_established"
-    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == (
-        "not_assessed"
-    )
+    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == ("not_assessed")
 
 
 def test_contribution_calendar_known_unpaid_fact_still_is_not_breach_conclusion() -> None:
@@ -419,9 +408,7 @@ def test_contribution_calendar_known_unpaid_fact_still_is_not_breach_conclusion(
     )
     assert result["reported_contribution"]["paid_status_at_facts_through"] == "unpaid"
     assert result["reported_contribution"]["current_status_at_as_of"] == "reported_as_of"
-    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == (
-        "not_assessed"
-    )
+    assert result["scope"]["breach_notice_cure_forfeiture_and_loss_of_rights"] == ("not_assessed")
 
     with pytest.raises(ValueError, match="must not be after as_of_date"):
         _corporate_call(
@@ -602,12 +589,12 @@ def test_corporate_equity_rejects_unknown_shape_and_duplicate_new_holder() -> No
 
 
 def test_skill_docs_require_tools_and_preserve_legal_boundaries() -> None:
-    personal_skill = (
-        PERSONAL_ROOT / "skills" / "private-lending-analysis" / "SKILL.md"
-    ).read_text(encoding="utf-8")
-    corporate_skill = (
-        CORPORATE_ROOT / "skills" / "corporate-law-playbook" / "SKILL.md"
-    ).read_text(encoding="utf-8")
+    personal_skill = (PERSONAL_ROOT / "skills" / "private-lending-analysis" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    corporate_skill = (CORPORATE_ROOT / "skills" / "corporate-law-playbook" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
     employment_skill = (
         EXPERTS / "employment-law" / "skills" / "employment-arbitration" / "SKILL.md"
     ).read_text(encoding="utf-8")

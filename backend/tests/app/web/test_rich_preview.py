@@ -86,9 +86,7 @@ def test_html_gets_strict_csp_and_nosniff(env) -> None:
     r = _get(client, "outbox/page.html")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
-    assert r.headers["content-security-policy"] == (
-        "default-src 'none'; style-src 'unsafe-inline'"
-    )
+    assert r.headers["content-security-policy"] == ("default-src 'none'; style-src 'unsafe-inline'")
     assert r.headers["x-content-type-options"] == "nosniff"
 
 
@@ -162,9 +160,7 @@ def test_unauthorized_request_is_rejected(tmp_path: Path, monkeypatch: pytest.Mo
     )
     app = FastAPI()
     # 真实鉴权依赖：无 token 必须 401，且不应触碰会话文件解析。
-    app.state.web_deps = SimpleNamespace(
-        web_settings=SimpleNamespace(jwt_secret="test-secret")
-    )
+    app.state.web_deps = SimpleNamespace(web_settings=SimpleNamespace(jwt_secret="test-secret"))
     app.include_router(rich_preview_router, prefix="/api")
     client = TestClient(app)
     r = client.get(

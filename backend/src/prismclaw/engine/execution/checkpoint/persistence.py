@@ -85,9 +85,7 @@ class RunSnapshot(BaseModel):
         default_factory=SystemPromptSectionState
     )
     invoked_skill_state: InvokedSkillState = Field(default_factory=InvokedSkillState)
-    completion: CompletionSnapshot = Field(
-        default_factory=lambda: CompletionSnapshot(task_id="")
-    )
+    completion: CompletionSnapshot = Field(default_factory=lambda: CompletionSnapshot(task_id=""))
     active_context: ActiveRunContextSnapshot = Field(default_factory=ActiveRunContextSnapshot)
     snapshot_cursor: str = ""
     created_at_epoch_ms: int = Field(default_factory=lambda: int(time.time() * 1000))

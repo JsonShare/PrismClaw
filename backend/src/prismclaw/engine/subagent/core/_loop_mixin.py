@@ -86,9 +86,7 @@ class LoopMixin(_InstanceBase):
         visible_names = set(resolved_toolset.visible_tools_for_llm)
         callable_names = set(resolved_toolset.callable_tools)
         manifest = getattr(self, "_manifest", None)
-        submission_enabled = bool(
-            getattr(manifest, "handoff_submission_enabled", False)
-        )
+        submission_enabled = bool(getattr(manifest, "handoff_submission_enabled", False))
         if submission_enabled and self._tools.get("submit_handoff") is None:
             raise RuntimeError(
                 f"Agent '{getattr(manifest, 'name', '')}' enables "

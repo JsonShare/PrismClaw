@@ -72,9 +72,7 @@ def commit(
 
         pending = store.pending_batch()
         if actor == "ai" and pending is not None and batch_id != pending.id:
-            raise DocumentError(
-                "BATCH_ALREADY_OPEN", 409, openBatchId=pending.id
-            )
+            raise DocumentError("BATCH_ALREADY_OPEN", 409, openBatchId=pending.id)
 
         content = store.read_content()
         missing = validate_anchors(content, patches) if kind != "create" else []
@@ -178,9 +176,7 @@ def open_batch(
     with store.lock:
         existing = store.pending_batch()
         if existing is not None:
-            raise DocumentError(
-                "BATCH_ALREADY_OPEN", 409, openBatchId=existing.id
-            )
+            raise DocumentError("BATCH_ALREADY_OPEN", 409, openBatchId=existing.id)
         meta = store.read_meta()
         batch = ReviewBatch(
             id=new_batch_id(),

@@ -98,9 +98,7 @@ class DocumentPatchTool:
                 patches.append({"op": "delete", "nodeId": node_id})
                 continue
             if op == "set_text":
-                patches.append(
-                    {"op": "set_text", "nodeId": node_id, "text": edit.get("text", "")}
-                )
+                patches.append({"op": "set_text", "nodeId": node_id, "text": edit.get("text", "")})
                 continue
             markdown = edit.get("markdown")
             if not isinstance(markdown, str) or not markdown.strip():
@@ -137,9 +135,7 @@ class DocumentPatchTool:
         # batch.eventSeqs；已有未结算批次则复用，连续多轮 AI 修改一次结算。
         pending = store.pending_batch()
         if pending is None:
-            pending = open_batch(
-                store, message_id=message_id, base_revision=args["baseRevision"]
-            )
+            pending = open_batch(store, message_id=message_id, base_revision=args["baseRevision"])
         _result, envelope = commit(
             store,
             base_revision=args["baseRevision"],

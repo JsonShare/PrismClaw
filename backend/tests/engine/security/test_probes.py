@@ -17,8 +17,12 @@ def _write(root: Path, relative: str, content: str = "x") -> None:
 
 def _task_spec(goal: str) -> TaskSpec:
     return TaskSpec(
-        task_id="t1", session_id="s1", goal=goal,
-        attachment_refs=[], designated_skills=[], delivery_contracts=[],
+        task_id="t1",
+        session_id="s1",
+        goal=goal,
+        attachment_refs=[],
+        designated_skills=[],
+        delivery_contracts=[],
     )
 
 
@@ -115,8 +119,7 @@ async def test_initial_task_spec_persists_preflight_without_guessing_outputs(
         header=SessionHeader(id="session-1", workspace_id="default", agent_id="agent-1")
     )
     message = (
-        "生成 outbox/report.html，然后运行 check_output.py；"
-        "读取 inbox/input.md 但不要修改它。"
+        "生成 outbox/report.html，然后运行 check_output.py；读取 inbox/input.md 但不要修改它。"
     )
 
     spec = await build_initial_task_spec(
@@ -134,9 +137,7 @@ async def test_initial_task_spec_persists_preflight_without_guessing_outputs(
 
 
 def test_task_spec_source_user_entry_survives_serialization() -> None:
-    spec = _task_spec("生成讨论单").model_copy(
-        update={"source_user_entry_id": "user-entry-1"}
-    )
+    spec = _task_spec("生成讨论单").model_copy(update={"source_user_entry_id": "user-entry-1"})
 
     restored = TaskSpec.model_validate(spec.model_dump(mode="json"))
 

@@ -38,9 +38,7 @@ def test_same_title_rewrite_is_not_registered_again():
 def test_baseline_compares_by_basename():
     """基线键是完整路径；判定按文件名，跨轮同目录同名仍算重写。"""
     key = "sessions/s1/outbox/报告.pdoc"
-    created, rewritten = split_prismdoc_keys(
-        [key], {"sessions/s0/outbox/报告.pdoc": "sig-old"}
-    )
+    created, rewritten = split_prismdoc_keys([key], {"sessions/s0/outbox/报告.pdoc": "sig-old"})
     assert created == []
     assert rewritten == [key]
 
@@ -52,9 +50,7 @@ def test_mixed_files_only_new_titles_are_created():
         "sessions/s1/outbox/notes.md",  # 非 .pdoc → 忽略
         "sessions/s1/outbox/报告.pdoc.export",  # 声明文件 → 忽略
     ]
-    created, rewritten = split_prismdoc_keys(
-        files, {"sessions/s1/outbox/报告.pdoc": "sig"}
-    )
+    created, rewritten = split_prismdoc_keys(files, {"sessions/s1/outbox/报告.pdoc": "sig"})
     assert created == ["sessions/s1/outbox/补充意见.pdoc"]
     assert rewritten == ["sessions/s1/outbox/报告.pdoc"]
 
@@ -78,9 +74,7 @@ def test_export_request_reads_sidecar(outbox):
     sidecar = outbox / "outbox" / ("报告" + EXPORT_REQUEST_SUFFIX)
     sidecar.write_text("docx\n", encoding="utf-8")
     assert sidecar.name == "报告.pdoc.export"
-    assert (
-        read_export_request(session_root=outbox, outbox_rel="报告.pdoc") == "docx"
-    )
+    assert read_export_request(session_root=outbox, outbox_rel="报告.pdoc") == "docx"
 
 
 @pytest.mark.parametrize(
@@ -96,9 +90,7 @@ def test_export_request_reads_sidecar(outbox):
 )
 def test_export_request_values(outbox, raw, expected):
     (outbox / "outbox" / "报告.pdoc.export").write_text(raw, encoding="utf-8")
-    assert (
-        read_export_request(session_root=outbox, outbox_rel="报告.pdoc") == expected
-    )
+    assert read_export_request(session_root=outbox, outbox_rel="报告.pdoc") == expected
 
 
 def test_export_request_missing_sidecar_fails_open(outbox):

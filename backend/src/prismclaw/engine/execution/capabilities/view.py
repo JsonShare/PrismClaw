@@ -32,9 +32,7 @@ def derive_skill_view(
     for entry in candidates:
         if entry.expert_name is not None and entry.name not in base_names:
             owners_by_name.setdefault(entry.name, set()).add(entry.expert_name)
-    ambiguous_names = frozenset(
-        name for name, owners in owners_by_name.items() if len(owners) > 1
-    )
+    ambiguous_names = frozenset(name for name, owners in owners_by_name.items() if len(owners) > 1)
     # 可见性只有一个来源：本轮专家作用域。所以只有一份 surface，
     # 用户侧（选择器 / 斜杠命令 / chips）与模型侧（检索 / 自主激活）
     # 读的是同一份候选集，不可能再出现两侧不一致。
@@ -105,10 +103,7 @@ def _build_surface(
     return SkillSurface(
         by_name=MappingProxyType(by_name),
         by_owner=MappingProxyType(
-            {
-                owner: tuple(dict.fromkeys(names))
-                for owner, names in names_by_owner.items()
-            }
+            {owner: tuple(dict.fromkeys(names)) for owner, names in names_by_owner.items()}
         ),
         by_qualified_id=MappingProxyType(by_qualified_id),
         ambiguous_qualified_ids=frozenset(ambiguous_qualified_ids),

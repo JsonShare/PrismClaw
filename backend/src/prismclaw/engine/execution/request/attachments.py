@@ -154,11 +154,7 @@ def normalize_attachment_blocks(
     for item in raw_attachments:
         if isinstance(item, ImageBlock):
             source_path = item.source_path
-            target = (
-                _workspace_target(source_path, workspace_path)
-                if source_path
-                else None
-            )
+            target = _workspace_target(source_path, workspace_path) if source_path else None
             if target is not None:
                 physical_path = target.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
                 normalized_image = item.model_copy(update={"source_path": physical_path})
@@ -263,15 +259,9 @@ def _attachment_references(
         if canonical in seen:
             continue
         seen.add(canonical)
-        lexical_path = source.relative_to(
-            Path(os.path.abspath(workspace_path))
-        ).as_posix()
+        lexical_path = source.relative_to(Path(os.path.abspath(workspace_path))).as_posix()
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
-        refs.append(
-            AttachmentRef(
-                ref_id=f"att_{len(refs) + 1}_{digest}", path=lexical_path
-            )
-        )
+        refs.append(AttachmentRef(ref_id=f"att_{len(refs) + 1}_{digest}", path=lexical_path))
     return tuple(refs)
 
 
@@ -279,9 +269,7 @@ def build_attachment_manifest(
     refs: Sequence[AttachmentRef], workspace_path: Path
 ) -> list[AttachmentManifestEntry]:
     return [
-        AttachmentManifestEntry.from_ref(
-            ref, hash_file_sha256(workspace_path / ref.path)
-        )
+        AttachmentManifestEntry.from_ref(ref, hash_file_sha256(workspace_path / ref.path))
         for ref in refs
     ]
 
@@ -342,9 +330,7 @@ def _attachment_policy(
     模型能力限制。完整性由渲染层的事实陈述承担，此处不做任何完整性断言。
     """
     has_uploaded_files = (
-        has_file_attachments
-        or bool(references)
-        or _message_mentions_uploaded_files(user_message)
+        has_file_attachments or bool(references) or _message_mentions_uploaded_files(user_message)
     )
     if not has_image_attachments and not has_uploaded_files:
         return None
@@ -365,10 +351,7 @@ def _attachment_policy(
             *(
                 [
                     "本轮可用文件引用（需要 source_ref 的工具必须逐字使用）：",
-                    *[
-                        _reference_choice(ref, workspace_path, session_root)
-                        for ref in references
-                    ],
+                    *[_reference_choice(ref, workspace_path, session_root) for ref in references],
                 ]
                 if references
                 else []
@@ -390,11 +373,7 @@ def _is_cross_session_source(source_rel_path: str, session_root: Path | None) ->
     if session_root is None:
         return False
     parts = Path(source_rel_path).parts
-    return (
-        len(parts) >= 2
-        and parts[0] == "sessions"
-        and parts[1] != session_root.name
-    )
+    return len(parts) >= 2 and parts[0] == "sessions" and parts[1] != session_root.name
 
 
 def _extract_file_blocks(
@@ -685,6 +664,7 @@ def project_blocks(
     文档的多块内容聚合到同一 unit，内嵌图片按文档顺序参与统一序号。
     kind 由“是否真有可内联内容”派生，不做额外状态标记。
     """
+
     def display_path(path: str) -> str | None:
         if workspace_path is None:
             return path
@@ -712,9 +692,7 @@ def project_blocks(
             source_path = block.source_path or ""
             resolved_path = display_path(source_path) or Path(source_path).name
             current_index = next_image_index()
-            unit = AttachmentUnit(
-                path=resolved_path, kind="image", image_index=current_index
-            )
+            unit = AttachmentUnit(path=resolved_path, kind="image", image_index=current_index)
             unit.display_blocks.append(_image_display(block))
             if block.text:
                 ocr_block = _image_ocr_text(block)
@@ -733,11 +711,7 @@ def project_blocks(
                 # 文档内嵌图片只进 llm 通道（模型经 read_image 引用 / OCR 内联），
                 # 不进 display：展示须与「用户实际上传」一致——用户传的是一份文件，
                 # 而非它内部抽取出的若干图片，气泡里重复铺开属于冗余泄漏。
-                image_path = (
-                    display_path(extracted.source_path)
-                    if extracted.source_path
-                    else None
-                )
+                image_path = display_path(extracted.source_path) if extracted.source_path else None
                 if image_path is None:
                     # 外部/不可映射资源不计数、不编号，也不产生虚假 read 引用。
                     continue
@@ -827,10 +801,7 @@ def _reference_lines(
             else:
                 lines.append(f"[Document {display} — 未提取到文本；请见下方图片引用。]")
         else:
-            lines.append(
-                f"[File {unit.path} — 未提取到文本；"
-                "请用 read 工具读取该路径以查看内容。]"
-            )
+            lines.append(f"[File {unit.path} — 未提取到文本；请用 read 工具读取该路径以查看内容。]")
     lines.extend(
         _image_reference_note(path, index, image_total, chars=chars)
         for path, index, chars in unit.image_refs
@@ -961,9 +932,7 @@ def route_attachments_for_turn(
     # 2. Preprocess file attachments (documents) — OOM 预检在 _extract_file_blocks 内
     extracted_map: dict[str, Sequence[TextBlock | ImageBlock | FileBlock]] = {}
     if has_file_attachments:
-        extracted_map = _preprocess_file_attachments(
-            normalized.files, workspace_path, session_root
-        )
+        extracted_map = _preprocess_file_attachments(normalized.files, workspace_path, session_root)
 
     # 3. 批量 OCR 用户直接上传的图片（文档内嵌图不自动外发）
     ocr_results = _batch_ocr_attachments(

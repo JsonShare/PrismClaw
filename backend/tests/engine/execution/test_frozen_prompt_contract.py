@@ -181,9 +181,7 @@ def test_full_deployment_section_order_is_the_cache_prefix() -> None:
 
 def test_expert_persona_is_one_complete_critical_section_after_role() -> None:
     body = "\n".join(f"Expert rule {i}: preserve every requirement." for i in range(1500))
-    persona = build_expert_agent_prompt(
-        f"---\nname: writer\n---\n{body}"
-    )
+    persona = build_expert_agent_prompt(f"---\nname: writer\n---\n{body}")
     inputs = replace(_inputs(), expert_persona=persona)
 
     sections = build_frozen_prompt_sections(inputs)
@@ -234,7 +232,7 @@ def test_xml_sections_separate_tags_from_markdown_blocks() -> None:
     for section in build_frozen_prompt_sections(_inputs()):
         for match in re.finditer(r"<([a-z_]+)>\n", section.text):
             tag = match.group(1)
-            assert section.text[match.end():match.end() + 1] == "\n", (
+            assert section.text[match.end() : match.end() + 1] == "\n", (
                 section.name,
                 tag,
                 "开始标签后必须保留空行",
@@ -242,7 +240,7 @@ def test_xml_sections_separate_tags_from_markdown_blocks() -> None:
         for match in re.finditer(r"\n</([a-z_]+)>", section.text):
             tag = match.group(1)
             start = match.start()
-            assert section.text[start - 1:start] == "\n", (
+            assert section.text[start - 1 : start] == "\n", (
                 section.name,
                 tag,
                 "结束标签前必须保留空行",
@@ -265,7 +263,8 @@ def test_core_prompt_has_no_domain_specific_rules() -> None:
 
     sections = build_frozen_prompt_sections(_inputs())
     rule_sections = [
-        section for section in sections
+        section
+        for section in sections
         if section.name not in {"role", "expert", "catalogs", "bootstrap"}
     ]
     text = "\n".join(section.text for section in rule_sections)

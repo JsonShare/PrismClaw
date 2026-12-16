@@ -283,9 +283,7 @@ def check_hitl(
         denied_execution_reason,
     )
 
-    denied_reason = denied_execution_reason(
-        rt.deps.tools, "ask_user_question", rt.tool_ctx
-    )
+    denied_reason = denied_execution_reason(rt.deps.tools, "ask_user_question", rt.tool_ctx)
     if rt.tool_ctx is not None and denied_reason is not None:
         return HITLCheckResult(needs_clarification=False)
     return HITLCheckResult(

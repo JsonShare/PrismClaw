@@ -59,8 +59,7 @@ async def prepare_next_turn(
         BudgetState.of(rt.run_state.loop_state),
         phase=BudgetPhase.PREPARE,
         now=clock_now_for_origin(
-            getattr(rt, "run_started", 0.0)
-            or rt.run_state.loop_state.started_at
+            getattr(rt, "run_started", 0.0) or rt.run_state.loop_state.started_at
         ),
     )
     if _decision.wrapup_step_to_set is not None:

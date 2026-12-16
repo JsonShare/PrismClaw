@@ -58,9 +58,7 @@ def _attrs(node: etree._Element | None, names: tuple[str, ...]) -> dict[str, Any
 
 def _rel_count(archive: zipfile.ZipFile, prefix: str) -> int:
     return sum(
-        1
-        for name in archive.namelist()
-        if name.startswith(prefix) and not name.endswith("/")
+        1 for name in archive.namelist() if name.startswith(prefix) and not name.endswith("/")
     )
 
 
@@ -188,9 +186,7 @@ def inspect_docx(path: Path, root: Path) -> dict[str, Any]:
                 "move_from": len(document.xpath("//w:moveFrom", namespaces=NS)),
                 "move_to": len(document.xpath("//w:moveTo", namespaces=NS)),
                 "property_changes": len(
-                    document.xpath(
-                        "//w:pPrChange|//w:rPrChange|//w:tblPrChange", namespaces=NS
-                    )
+                    document.xpath("//w:pPrChange|//w:rPrChange|//w:tblPrChange", namespaces=NS)
                 ),
             }
             numbering = {
@@ -212,15 +208,12 @@ def inspect_docx(path: Path, root: Path) -> dict[str, Any]:
             compat = {}
             if settings is not None:
                 compat = {
-                    "track_revisions": settings.find("w:trackRevisions", NS)
-                    is not None,
+                    "track_revisions": settings.find("w:trackRevisions", NS) is not None,
                     "update_fields": _bool_attr(settings.find("w:updateFields", NS)),
                     "compat_settings": len(
                         settings.xpath("./w:compat/w:compatSetting", namespaces=NS)
                     ),
-                    "do_not_expand_shift_return": settings.find(
-                        "w:doNotExpandShiftReturn", NS
-                    )
+                    "do_not_expand_shift_return": settings.find("w:doNotExpandShiftReturn", NS)
                     is not None,
                 }
             doc_grid = []
@@ -255,13 +248,9 @@ def inspect_docx(path: Path, root: Path) -> dict[str, Any]:
             if structure["textboxes"]:
                 result["unsupported"].append("textbox geometry not calculated")
             if revisions["ins"] or revisions["del"]:
-                result["unsupported"].append(
-                    "revision-view geometry requires rendering"
-                )
+                result["unsupported"].append("revision-view geometry requires rendering")
             if structure["sections"] != 1:
-                result["unsupported"].append(
-                    "multi-section header/footer semantics not evaluated"
-                )
+                result["unsupported"].append("multi-section header/footer semantics not evaluated")
 
             result.update(
                 {
@@ -292,12 +281,8 @@ def inspect_docx(path: Path, root: Path) -> dict[str, Any]:
                         "cell_width_types": dict(tc_width_types),
                         "grid_columns": grid_columns[:100],
                         "grid_columns_truncated": len(grid_columns) > 100,
-                        "cant_split_rows": len(
-                            document.xpath("//w:cantSplit", namespaces=NS)
-                        ),
-                        "tbl_header_rows": len(
-                            document.xpath("//w:tblHeader", namespaces=NS)
-                        ),
+                        "cant_split_rows": len(document.xpath("//w:cantSplit", namespaces=NS)),
+                        "tbl_header_rows": len(document.xpath("//w:tblHeader", namespaces=NS)),
                     },
                 }
             )
@@ -331,9 +316,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
-        "--scope", choices=["all", "production", "central"], default="production"
-    )
+    parser.add_argument("--scope", choices=["all", "production", "central"], default="production")
     args = parser.parse_args()
     root = args.root.resolve()
     if args.scope == "central":
@@ -346,15 +329,11 @@ def main() -> int:
             and "node_modules" not in p.parts
             and ".git" not in p.parts
             and not (
-                args.scope == "production"
-                and p.relative_to(root).parts[0].startswith(".tmp-")
+                args.scope == "production" and p.relative_to(root).parts[0].startswith(".tmp-")
             )
             # Generated audit evidence is not an input asset cohort. Research
             # and archived material remain included but are classified separately.
-            and not (
-                p.relative_to(root).parts[:3]
-                == (".trae", "specs", "document-layout-audit")
-            )
+            and not (p.relative_to(root).parts[:3] == (".trae", "specs", "document-layout-audit"))
         )
 
     records = []
@@ -383,9 +362,7 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(
-            {"summary": summary, "files": records}, ensure_ascii=False, indent=2
-        ),
+        json.dumps({"summary": summary, "files": records}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))

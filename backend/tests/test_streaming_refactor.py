@@ -30,7 +30,7 @@ def _tree(entries: dict[str, MessageEntry], order: list[str]) -> SessionTree:
 
 def test_reload_body_is_last_nonempty_turn():
     """正文蓝框只取最后一条非空 assistant content。
-    
+
     中间迭代的过语（a1）已通过 timeline projector 收集并在灰框展示，
     不应再拼进正文蓝框。终态轮次 a2 的完整答复是正文的唯一来源。
     """

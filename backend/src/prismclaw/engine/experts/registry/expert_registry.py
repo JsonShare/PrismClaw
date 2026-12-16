@@ -42,9 +42,7 @@ class ExpertRegistry:
     def get(self, expert_id: str) -> ExpertPackage | None:
         """按 ``expert.name`` 或 ``expert_id`` 命中专家包；多来源命中视为歧义。"""
         matches = [
-            expert
-            for expert in self._packages
-            if expert_id in (expert.name, expert.expert_id)
+            expert for expert in self._packages if expert_id in (expert.name, expert.expert_id)
         ]
         sources = sorted({expert.source for expert in matches})
         if len(sources) > 1:

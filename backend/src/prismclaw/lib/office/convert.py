@@ -48,9 +48,7 @@ def convert(source: Path, fmt: Format = "pdf", *, timeout: int = 60) -> bytes:
     """同步纯函数：把已有文件转成 ``fmt``，返回产物字节。"""
     exe = soffice_path()
     if not exe:
-        raise ConvertError(
-            "LibreOffice is not installed (soffice not found)", kind="missing"
-        )
+        raise ConvertError("LibreOffice is not installed (soffice not found)", kind="missing")
     with tempfile.TemporaryDirectory(prefix="prismdoc_convert_") as tmp:
         outdir = Path(tmp)
         # 每次转换独立 UserInstallation：并发导出若共享默认 profile，会碰撞
@@ -70,9 +68,7 @@ def convert(source: Path, fmt: Format = "pdf", *, timeout: int = 60) -> bytes:
             str(source),
         ]
         try:
-            proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout, check=False
-            )
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         except subprocess.TimeoutExpired as e:
             raise ConvertError("Office conversion timed out", kind="timeout") from e
         if proc.returncode != 0:

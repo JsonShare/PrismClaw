@@ -249,8 +249,7 @@ async def select_relevant_memories(
         if selector_metrics is not None:
             selector_metrics["selector_empty_choice"] = True
         logger.info(
-            "[selector] empty memory selection "
-            "(candidates=%d, query=%.60r) — trusted",
+            "[selector] empty memory selection (candidates=%d, query=%.60r) — trusted",
             len(memory_candidates),
             retrieval_query,
         )
@@ -458,9 +457,7 @@ def _decay_lambda(entry: MemoryEntry) -> float:
     return _DECAY_LAMBDA_DEFAULT
 
 
-def _composite_scores(
-    candidates: list[MemoryEntry], *, decay_applied: bool
-) -> dict[str, float]:
+def _composite_scores(candidates: list[MemoryEntry], *, decay_applied: bool) -> dict[str, float]:
     """Multiplicative composite:
 
         relevance × decay × log-capped use × confidence × expansion_bias

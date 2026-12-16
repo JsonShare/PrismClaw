@@ -121,9 +121,7 @@ class RequestAuditRecord(BaseModel):
     @model_validator(mode="after")
     def _consistent_counts(self) -> RequestAuditRecord:
         n = self.projector_input_order_count
-        if len(self.projector_input_entry_types) > 0 and len(
-            self.projector_input_entry_types
-        ) != n:
+        if len(self.projector_input_entry_types) > 0 and len(self.projector_input_entry_types) != n:
             raise ValueError(
                 f"projector_input: order_count={n} but "
                 f"len(entry_types)={len(self.projector_input_entry_types)}. "

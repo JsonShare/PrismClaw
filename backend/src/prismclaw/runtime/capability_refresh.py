@@ -281,7 +281,6 @@ def refresh_runner_capabilities(
         skill_parser=parse_skill_file,
     )
 
-
     deps.capability_catalog = capability_catalog
     deps.skill_runtime = skill_runtime
 
@@ -297,9 +296,7 @@ def refresh_runner_capabilities(
     # together with the freshly rebuilt catalog/runtime pair.
     if "activate_skill" in current_names:
         registry.unregister("activate_skill")
-    registry.register(
-        ActivateSkillTool(skill_runtime=skill_runtime)
-    )
+    registry.register(ActivateSkillTool(skill_runtime=skill_runtime))
 
     if "fetch_mcp_resource" in current_names:
         registry.unregister("fetch_mcp_resource")

@@ -254,14 +254,17 @@ def test_progress_uses_all_parallel_results_and_warns_only_once() -> None:
     assert state.no_progress_turns == 0
 
     for expected in (1, 2):
-        assert observe_progress_turn(
-            state,
-            calls=calls,
-            results=[
-                _progress_result("c1", "same empty result"),
-                _progress_result("c2", "new judicial interpretation"),
-            ],
-        ) is None
+        assert (
+            observe_progress_turn(
+                state,
+                calls=calls,
+                results=[
+                    _progress_result("c1", "same empty result"),
+                    _progress_result("c2", "new judicial interpretation"),
+                ],
+            )
+            is None
+        )
         assert state.no_progress_turns == expected
 
     guidance = observe_progress_turn(
@@ -275,52 +278,64 @@ def test_progress_uses_all_parallel_results_and_warns_only_once() -> None:
     assert guidance is not None
     assert "no_progress" in guidance
     assert state.progress_guidance_turns == 1
-    assert observe_progress_turn(
-        state,
-        calls=calls,
-        results=[
-            _progress_result("c1", "same empty result"),
-            _progress_result("c2", "new judicial interpretation"),
-        ],
-    ) is None
+    assert (
+        observe_progress_turn(
+            state,
+            calls=calls,
+            results=[
+                _progress_result("c1", "same empty result"),
+                _progress_result("c2", "new judicial interpretation"),
+            ],
+        )
+        is None
+    )
 
 
 def test_progress_errors_do_not_count_but_real_write_and_accepted_handoff_do() -> None:
     state = ToolLoopState()
     failed_write = _progress_call("w1", "write")
-    assert observe_progress_turn(
-        state,
-        calls=[failed_write],
-        results=[_progress_result("w1", "permission denied", is_error=True)],
-    ) is None
+    assert (
+        observe_progress_turn(
+            state,
+            calls=[failed_write],
+            results=[_progress_result("w1", "permission denied", is_error=True)],
+        )
+        is None
+    )
     assert state.no_progress_turns == 1
 
     successful_write = _progress_call("w2", "write")
-    assert observe_progress_turn(
-        state,
-        calls=[successful_write],
-        results=[
-            _progress_result(
-                "w2",
-                "written",
-                metadata={"file_path": "sessions/child/outbox/memo.md"},
-            )
-        ],
-    ) is None
+    assert (
+        observe_progress_turn(
+            state,
+            calls=[successful_write],
+            results=[
+                _progress_result(
+                    "w2",
+                    "written",
+                    metadata={"file_path": "sessions/child/outbox/memo.md"},
+                )
+            ],
+        )
+        is None
+    )
     assert state.no_progress_turns == 0
 
     handoff = _progress_call("h1", "submit_handoff")
-    assert observe_progress_turn(
-        state,
-        calls=[handoff],
-        results=[
-            _progress_result(
-                "h1",
-                "accepted",
-                metadata={"submission": {"status": "accepted"}},
-            )
-        ],
-    ) is None
+    assert (
+        observe_progress_turn(
+            state,
+            calls=[handoff],
+            results=[
+                _progress_result(
+                    "h1",
+                    "accepted",
+                    metadata={"submission": {"status": "accepted"}},
+                )
+            ],
+        )
+        is None
+    )
     assert state.no_progress_turns == 0
 
 

@@ -106,7 +106,7 @@ async def test_executor_uses_same_python_for_python3_and_pip(
     command = (
         'printf "PRISMCLAW_PYTHON=%s\\n" "$PRISMCLAW_PYTHON"; '
         'python3 -c "import sys; print(sys.executable)"; '
-        'python3 -m pip --version'
+        "python3 -m pip --version"
     )
 
     result = await executor.bash(command, workspace_root=str(tmp_path))
@@ -127,9 +127,7 @@ async def test_executor_rejects_invalid_configured_python_before_command(
     executor = RuntimeExecutor(workspace_root=str(tmp_path))
     marker = tmp_path / "should-not-exist"
 
-    result = await executor.bash(
-        f'touch "{marker}"', workspace_root=str(tmp_path)
-    )
+    result = await executor.bash(f'touch "{marker}"', workspace_root=str(tmp_path))
 
     assert result["exit_code"] != 0
     assert "PRISMCLAW_PYTHON" in result["stderr"]
@@ -275,10 +273,16 @@ def test_python_requirements_reject_duplicates() -> None:
     from prismclaw.schema.shared.exceptions import SkillParseError
 
     with pytest.raises(SkillParseError, match="重复"):
-        _parse_requirements({"requires": {"python": [
-            {"package": "bs4", "import": "bs4"},
-            {"package": "bs4", "import": "bs4"},
-        ]}})
+        _parse_requirements(
+            {
+                "requires": {
+                    "python": [
+                        {"package": "bs4", "import": "bs4"},
+                        {"package": "bs4", "import": "bs4"},
+                    ]
+                }
+            }
+        )
 
 
 def test_resolve_bash_skill_rejects_reference_outside_active_scope(tmp_path: Path) -> None:
@@ -347,9 +351,7 @@ async def test_bash_skill_payload_survives_http_transport(tmp_path: Path) -> Non
     http.is_closed = False
     http.post = AsyncMock(return_value=response)
     client._clients["http://agent:9001"] = http
-    spec = _resolve_bash_skill(
-        _skill_context(tmp_path, (skill,), invocation), None
-    )[0]
+    spec = _resolve_bash_skill(_skill_context(tmp_path, (skill,), invocation), None)[0]
     assert spec is not None
 
     await client.bash(
@@ -588,26 +590,33 @@ def test_session_path_hint_only_for_workspace_root_mixups(tmp_path: Path) -> Non
     )
     assert "PRISMCLAW_TOOL_RESULTS_DIR" in hinted
     assert _session_path_hint("ls tool_results/record-facts.json", stderr, tmp_path) == ""
-    assert _session_path_hint(
-        'cd "$PRISMCLAW_WORKSPACE" && run_tool_results_helper',
-        "run_tool_results_helper: command not found",
-        tmp_path,
-    ) == ""
-    assert _session_path_hint(
-        'cd "$PRISMCLAW_WORKSPACE" && ls tool_results/',
-        "other permission denied",
-        tmp_path,
-    ) == ""
-    correct_session_path = (
-        'ls "$PRISMCLAW_WORKSPACE/sessions/s1/tool_results/record-facts.json"'
+    assert (
+        _session_path_hint(
+            'cd "$PRISMCLAW_WORKSPACE" && run_tool_results_helper',
+            "run_tool_results_helper: command not found",
+            tmp_path,
+        )
+        == ""
     )
+    assert (
+        _session_path_hint(
+            'cd "$PRISMCLAW_WORKSPACE" && ls tool_results/',
+            "other permission denied",
+            tmp_path,
+        )
+        == ""
+    )
+    correct_session_path = 'ls "$PRISMCLAW_WORKSPACE/sessions/s1/tool_results/record-facts.json"'
     assert _session_path_hint(correct_session_path, stderr, tmp_path) == ""
     (tmp_path / "tool_results").mkdir()
-    assert _session_path_hint(
-        'cd "$PRISMCLAW_WORKSPACE" && ls tool_results/record-facts.json',
-        stderr,
-        tmp_path,
-    ) == ""
+    assert (
+        _session_path_hint(
+            'cd "$PRISMCLAW_WORKSPACE" && ls tool_results/record-facts.json',
+            stderr,
+            tmp_path,
+        )
+        == ""
+    )
 
 
 @pytest.mark.asyncio
@@ -625,10 +634,7 @@ async def test_workspace_mixup_then_session_variable_finds_facts(tmp_path: Path)
 
     wrong = await BashTool().execute(
         {
-            "command": (
-                'cd "$PRISMCLAW_WORKSPACE" && '
-                "cat tool_results/record-facts.json"
-            ),
+            "command": ('cd "$PRISMCLAW_WORKSPACE" && cat tool_results/record-facts.json'),
             "_call_id": "wrong",
         },
         context,

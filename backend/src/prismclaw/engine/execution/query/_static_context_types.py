@@ -172,10 +172,7 @@ def _skill_catalog_fingerprint(catalog: RuntimeCatalog | None) -> str:
         return ""
     ids = tuple(
         sorted(
-            {
-                qualified_id(entry.expert_name, entry.name)
-                for entry in catalog.list_skill_entries()
-            }
+            {qualified_id(entry.expert_name, entry.name) for entry in catalog.list_skill_entries()}
         )
     )
     if not ids:

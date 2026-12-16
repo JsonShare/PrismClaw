@@ -114,9 +114,7 @@ def _member_evidence(
         origin="subagent",
         created_at_epoch_ms=created_at_epoch_ms or 1000,
         delivery_facts={
-            "members": [
-                {key: value for key, value in member.items() if value is not None}
-            ]
+            "members": [{key: value for key, value in member.items() if value is not None}]
         },
     )
 

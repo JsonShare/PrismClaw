@@ -508,6 +508,4 @@ def _merge_subagent_result_update(
         update.open_questions.append(_item(str(value), kind="question", source_ref=source_ref))
     # 写入 evidence（原始 dict 列表，由 _collect_prior_evidence 在下游解析）
     if "evidence" in sections:
-        update.evidence.extend(
-            item for item in sections["evidence"] if isinstance(item, dict)
-        )
+        update.evidence.extend(item for item in sections["evidence"] if isinstance(item, dict))

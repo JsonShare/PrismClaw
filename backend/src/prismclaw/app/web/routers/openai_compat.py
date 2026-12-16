@@ -163,9 +163,7 @@ def _resolve_tool_workspace(user_id: str, workspace_id: str) -> Path:
     return workspace.resolve()
 
 
-async def _stream_sse(
-    request: RunRequest, model: str, tool_workspace: Path
-) -> AsyncIterator[str]:
+async def _stream_sse(request: RunRequest, model: str, tool_workspace: Path) -> AsyncIterator[str]:
     assert _chat_service is not None
     completion_id = f"chatcmpl-{secrets.token_hex(12)}"
 

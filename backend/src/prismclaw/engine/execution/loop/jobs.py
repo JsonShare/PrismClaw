@@ -33,8 +33,7 @@ def budget_allows_job_io(rt: LoopRuntime) -> bool:
         BudgetState.of(rt.run_state.loop_state),
         phase=BudgetPhase.DECIDE,
         now=clock_now_for_origin(
-            getattr(rt, "run_started", 0.0)
-            or rt.run_state.loop_state.started_at
+            getattr(rt, "run_started", 0.0) or rt.run_state.loop_state.started_at
         ),
     )
     return decision.stop_reason is None
@@ -78,9 +77,7 @@ async def _query_one(
         if data is None:
             # 已发布终态可能刚被 TTL 清掉；不能因 ack 404 把它降级为 unknown。
             updated = (
-                job
-                if job.status in _TERMINAL
-                else job.model_copy(update={"status": "unknown"})
+                job if job.status in _TERMINAL else job.model_copy(update={"status": "unknown"})
             )
         else:
             status = data.get("status")
@@ -95,11 +92,7 @@ async def _query_one(
             )
     except Exception:
         logger.warning("background job reconcile failed: job=%s", job.job_id, exc_info=True)
-        updated = (
-            job
-            if job.status in _TERMINAL
-            else job.model_copy(update={"status": "unknown"})
-        )
+        updated = job if job.status in _TERMINAL else job.model_copy(update={"status": "unknown"})
     state.observe_job(updated)
 
 
@@ -116,14 +109,9 @@ async def reconcile_jobs(rt: LoopRuntime, *, wait: bool) -> None:
 
     while True:
         # 未终态持续查询；已通知的终态只确认 ack；未通知终态保留原文供注入。
-        jobs = [
-            job for job in state.jobs.values()
-            if job.status not in _TERMINAL or job.notified
-        ]
+        jobs = [job for job in state.jobs.values() if job.status not in _TERMINAL or job.notified]
         if jobs:
-            await asyncio.gather(*(
-                _query_one(rt, job, scope, timeout) for job in jobs
-            ))
+            await asyncio.gather(*(_query_one(rt, job, scope, timeout) for job in jobs))
         running = [job for job in state.jobs.values() if job.status == "running"]
         if not wait or not running or time.monotonic() >= deadline:
             return

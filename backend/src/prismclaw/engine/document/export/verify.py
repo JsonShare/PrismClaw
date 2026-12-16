@@ -97,13 +97,17 @@ def _read_numbering(xml: bytes) -> Numbering:
         for level_node in abstract.findall("w:lvl", NS):
             ilvl = int(_attr(level_node, "w", "ilvl") or "0")
             fmt_node = _required_child(
-                level_node, "w:numFmt", f"abstract {abstract_id}",
+                level_node,
+                "w:numFmt",
+                f"abstract {abstract_id}",
             )
             fmt = _attr(fmt_node, "w", "val")
             start_node = _child(level_node, "w:start")
             start = int(_attr(start_node, "w", "val") or "1") if start_node is not None else 1
             text_node = _required_child(
-                level_node, "w:lvlText", f"abstract {abstract_id} level {ilvl}",
+                level_node,
+                "w:lvlText",
+                f"abstract {abstract_id} level {ilvl}",
             )
             text = _attr(text_node, "w", "val") or ""
             levels[ilvl] = (fmt or "", start, text)
@@ -221,9 +225,7 @@ def _paragraph_content(
             if rel_id:
                 target = relationships.get(rel_id)
                 if not target:
-                    raise VerificationError(
-                        f"{context}: hyperlink missing relationship {rel_id!r}"
-                    )
+                    raise VerificationError(f"{context}: hyperlink missing relationship {rel_id!r}")
             elif anchor:
                 target = f"#{anchor}"
             else:
@@ -238,10 +240,9 @@ def _paragraph_content(
             for child in element:
                 if child.tag == _qn("w", "t"):
                     text = child.text or ""
-                    if (
-                        (text[:1].isspace() or text[-1:].isspace())
-                        and child.get(f"{{{XML}}}space") != "preserve"
-                    ):
+                    if (text[:1].isspace() or text[-1:].isspace()) and child.get(
+                        f"{{{XML}}}space"
+                    ) != "preserve":
                         raise VerificationError(
                             f"{context}: whitespace text lacks xml:space=preserve"
                         )
@@ -251,9 +252,7 @@ def _paragraph_content(
                 elif child.tag == _qn("w", "br"):
                     break_type = _attr(child, "w", "type")
                     if break_type not in (None, "textWrapping"):
-                        raise VerificationError(
-                            f"{context}: unexpected break type {break_type!r}"
-                        )
+                        raise VerificationError(f"{context}: unexpected break type {break_type!r}")
                     append_text("\v")
                 elif child.tag == _qn("w", "tab"):
                     append_text("\t")
@@ -308,7 +307,8 @@ def _list_paragraph_count(block: ListBlock) -> int:
         sum(1 for content in item.content if isinstance(content, Paragraph))
         + sum(
             _list_paragraph_count(content)
-            for content in item.content if isinstance(content, ListBlock)
+            for content in item.content
+            if isinstance(content, ListBlock)
         )
         for item in block.items
     )
@@ -359,14 +359,19 @@ def _expected_paragraph(paragraph: Paragraph) -> dict[str, Any]:
         if part.href:
             links.append((position, position + len(part.text), normalize_link(part.href)))
         fill = part.highlight or (_CODE_FILL if "code" in part.marks else "")
-        formats.append((part.text.replace("\t", ""), (
-            "bold" in part.marks,
-            "italic" in part.marks,
-            "strike" in part.marks,
-            "single" if "underline" in part.marks or part.href else None,
-            fill,
-            "code" in part.marks,
-        )))
+        formats.append(
+            (
+                part.text.replace("\t", ""),
+                (
+                    "bold" in part.marks,
+                    "italic" in part.marks,
+                    "strike" in part.marks,
+                    "single" if "underline" in part.marks or part.href else None,
+                    fill,
+                    "code" in part.marks,
+                ),
+            )
+        )
         position += len(part.text)
     text = "".join("\v" if isinstance(part, Break) else part.text for part in paragraph.parts)
     return {
@@ -423,8 +428,7 @@ def _verify_paragraph(
     expected_values = _expected_paragraph(expected)
     if force_bold:
         expected_values["formats"] = [
-            (text, (True, *formats[1:]))
-            for text, formats in expected_values["formats"]
+            (text, (True, *formats[1:])) for text, formats in expected_values["formats"]
         ]
     actual_links = _normalize_links(actual["links"])
     expected_links = _normalize_links(expected_values["links"])
@@ -434,12 +438,12 @@ def _verify_paragraph(
     # 编译器在原生复选框后插入一个 NBSP 做视觉间隔；它不属于源文档正文。
     # _normalize_formats 会把同格式的 NBSP 与首段合并，需同时从 formats 里剔除。
     if leading_spacer:
-        actual_values["text"] = actual_values["text"].removeprefix("\u00A0")
-        if actual_formats and actual_formats[0][0].startswith("\u00A0"):
+        actual_values["text"] = actual_values["text"].removeprefix("\u00a0")
+        if actual_formats and actual_formats[0][0].startswith("\u00a0"):
             first_text, first_format = actual_formats[0]
-            remainder = first_text.removeprefix("\u00A0")
-            actual_formats = (
-                ([(remainder, first_format)] if remainder else []) + list(actual_formats[1:])
+            remainder = first_text.removeprefix("\u00a0")
+            actual_formats = ([(remainder, first_format)] if remainder else []) + list(
+                actual_formats[1:]
             )
     for key in ("style", "text", "align"):
         if actual_values[key] != expected_values[key]:
@@ -449,13 +453,11 @@ def _verify_paragraph(
             )
     if actual_links != expected_links:
         raise VerificationError(
-            f"{context}: links mismatch: "
-            f"expected {expected_links!r}, got {actual_links!r}"
+            f"{context}: links mismatch: expected {expected_links!r}, got {actual_links!r}"
         )
     if actual_formats != expected_formats:
         raise VerificationError(
-            f"{context}: formats mismatch: "
-            f"expected {expected_formats!r}, got {actual_formats!r}"
+            f"{context}: formats mismatch: expected {expected_formats!r}, got {actual_formats!r}"
         )
 
 
@@ -481,8 +483,14 @@ def _verify_list(
             if isinstance(content, ListBlock):
                 child_index += 1
                 cursor = _verify_list(
-                    paragraphs, cursor, content, numbering, relationships,
-                    f"{item_path}/child[{child_index}]", level + 1, used_num_ids,
+                    paragraphs,
+                    cursor,
+                    content,
+                    numbering,
+                    relationships,
+                    f"{item_path}/child[{child_index}]",
+                    level + 1,
+                    used_num_ids,
                 )
                 continue
             paragraph_index += 1
@@ -493,7 +501,9 @@ def _verify_list(
             cursor += 1
             actual = _paragraph_content(paragraph, relationships, context)
             _verify_paragraph(
-                actual, content, context,
+                actual,
+                content,
+                context,
                 leading_spacer=bool(block.task and first_paragraph),
             )
             num = _paragraph_numbering(paragraph)
@@ -501,8 +511,7 @@ def _verify_list(
                 expected_checked = item.checked if first_paragraph else None
                 if actual["checked"] != expected_checked:
                     raise VerificationError(
-                        f"{context}: checkbox expected {expected_checked}, "
-                        f"got {actual['checked']}"
+                        f"{context}: checkbox expected {expected_checked}, got {actual['checked']}"
                     )
                 if num is not None:
                     raise VerificationError(
@@ -534,8 +543,8 @@ def _verify_list(
                         f"{context}: numId {num_id} level {level} format {actual_format!r} "
                         f"!= {expected_format!r}"
                     )
-                expected_text = "•" if not block.ordered else (
-                    "%1、" if level == 0 else f"%{level + 1}."
+                expected_text = (
+                    "•" if not block.ordered else ("%1、" if level == 0 else f"%{level + 1}.")
                 )
                 actual_text = numbering.texts.get(num_id, {}).get(level)
                 if actual_text != expected_text:
@@ -545,8 +554,7 @@ def _verify_list(
                 actual_start = numbering.starts.get(num_id, {}).get(level)
                 if actual_start != block.start:
                     raise VerificationError(
-                        f"{context}: level {level} start expected {block.start}, "
-                        f"got {actual_start}"
+                        f"{context}: level {level} start expected {block.start}, got {actual_start}"
                     )
             elif num is not None:
                 raise VerificationError(f"{context}: continuation paragraph repeats numPr")
@@ -567,14 +575,15 @@ def _expected_grid_twips(table: Table) -> tuple[int, ...] | None:
         share, remainder = divmod(9026 - sum(requested), missing)
         iterator = iter(range(missing))
         requested = [
-            width or share + (1 if next(iterator) < remainder else 0)
-            for width in requested
+            width or share + (1 if next(iterator) < remainder else 0) for width in requested
         ]
     return tuple(requested)
 
 
 def _verify_table_geometry(
-    table: ET.Element, expected: Table, path: str,
+    table: ET.Element,
+    expected: Table,
+    path: str,
 ) -> tuple[int, ...] | None:
     grid = _child(table, "w:tblGrid")
     if grid is None:
@@ -589,27 +598,24 @@ def _verify_table_geometry(
         actual = [_attr(column, "w", "w") for column in columns]
         wanted = [str(width) for width in widths]
         if actual != wanted:
-            raise VerificationError(
-                f"{path}/tblGrid: expected widths {wanted}, got {actual}"
-            )
+            raise VerificationError(f"{path}/tblGrid: expected widths {wanted}, got {actual}")
     return widths
 
 
 def _verify_cell_geometry(
-    cell: ET.Element, expected: Cell, path: str, widths: tuple[int, ...] | None,
-    grid_cursor: int, *, require_cell_width: bool,
+    cell: ET.Element,
+    expected: Cell,
+    path: str,
+    widths: tuple[int, ...] | None,
+    grid_cursor: int,
+    *,
+    require_cell_width: bool,
 ) -> None:
     properties = _child(cell, "w:tcPr")
     span = None if properties is None else _child(properties, "w:gridSpan")
-    actual_span = (
-        _positive_decimal(span, "w", "val", f"{path}/gridSpan")
-        if span is not None
-        else 1
-    )
+    actual_span = _positive_decimal(span, "w", "val", f"{path}/gridSpan") if span is not None else 1
     if actual_span != expected.colspan:
-        raise VerificationError(
-            f"{path}: gridSpan expected {expected.colspan}, got {actual_span}"
-        )
+        raise VerificationError(f"{path}: gridSpan expected {expected.colspan}, got {actual_span}")
 
     merge = None if properties is None else _child(properties, "w:vMerge")
     raw_merge = None if merge is None else _attr(merge, "w", "val")
@@ -617,14 +623,10 @@ def _verify_cell_geometry(
         raise VerificationError(f"{path}/vMerge: w:val must be restart or continue")
     merge_value = "continue" if merge is not None and raw_merge is None else raw_merge
     expected_merge = (
-        None if expected.rowspan == 1
-        else "continue" if expected.rowspan is None
-        else "restart"
+        None if expected.rowspan == 1 else "continue" if expected.rowspan is None else "restart"
     )
     if merge_value != expected_merge:
-        raise VerificationError(
-            f"{path}: vMerge expected {expected_merge!r}, got {merge_value!r}"
-        )
+        raise VerificationError(f"{path}: vMerge expected {expected_merge!r}, got {merge_value!r}")
 
     if widths is not None:
         width = None if properties is None else _child(properties, "w:tcW")
@@ -632,11 +634,10 @@ def _verify_cell_geometry(
             return
         actual_width = None if width is None else _attr(width, "w", "w")
         actual_type = None if width is None else _attr(width, "w", "type")
-        expected_width = sum(widths[grid_cursor:grid_cursor + expected.colspan])
+        expected_width = sum(widths[grid_cursor : grid_cursor + expected.colspan])
         if actual_width != str(expected_width) or actual_type != "dxa":
             raise VerificationError(
-                f"{path}: tcW expected {expected_width}/dxa, "
-                f"got {actual_width}/{actual_type}"
+                f"{path}: tcW expected {expected_width}/dxa, got {actual_width}/{actual_type}"
             )
 
 
@@ -661,16 +662,18 @@ def _verify_table(
         header = tr_pr is not None and _child(tr_pr, "w:tblHeader") is not None
         expected_header = any(cell.header for cell in expected_row.cells)
         if header != expected_header:
-            raise VerificationError(
-                f"{row_path}: header expected {expected_header}, got {header}"
-            )
+            raise VerificationError(f"{row_path}: header expected {expected_header}, got {header}")
         grid_cursor = 0
         for cell_index, (cell, expected_cell) in enumerate(
             zip(cells, expected_row.cells, strict=True), 1
         ):
             cell_path = f"{row_path}/tc[{cell_index}]"
             _verify_cell_geometry(
-                cell, expected_cell, cell_path, grid_widths, grid_cursor,
+                cell,
+                expected_cell,
+                cell_path,
+                grid_widths,
+                grid_cursor,
                 require_cell_width=expected.layout != "discussion_candidates",
             )
             grid_cursor += expected_cell.colspan
@@ -687,7 +690,10 @@ def _verify_table(
                 context = f"{cell_path}/p[{p_index}]"
                 actual = _paragraph_content(paragraph, relationships, context)
                 _verify_paragraph(
-                    actual, expected_paragraph, context, force_bold=expected_cell.header,
+                    actual,
+                    expected_paragraph,
+                    context,
+                    force_bold=expected_cell.header,
                 )
                 _verify_plain_paragraph(paragraph, actual, context)
 
@@ -710,14 +716,18 @@ def verify_docx(path: Path, document: ExportDocument) -> None:
     actual_kinds = _actual_body_kinds(body)
     if actual_kinds != expected_kinds:
         position = next(
-            (index for index, (expected, actual) in enumerate(
-                zip(expected_kinds, actual_kinds, strict=False), 1,
-            ) if expected != actual),
+            (
+                index
+                for index, (expected, actual) in enumerate(
+                    zip(expected_kinds, actual_kinds, strict=False),
+                    1,
+                )
+                if expected != actual
+            ),
             min(len(expected_kinds), len(actual_kinds)) + 1,
         )
         raise VerificationError(
-            f"/body child[{position}]: expected block order {expected_kinds}, "
-            f"got {actual_kinds}"
+            f"/body child[{position}]: expected block order {expected_kinds}, got {actual_kinds}"
         )
     paragraphs = _body_paragraphs(body)
     tables = _tables(body)
@@ -736,7 +746,13 @@ def verify_docx(path: Path, document: ExportDocument) -> None:
             cursor += 1
         elif isinstance(block, ListBlock):
             cursor = _verify_list(
-                paragraphs, cursor, block, numbering, rels, f"block[{block_index}]", 0,
+                paragraphs,
+                cursor,
+                block,
+                numbering,
+                rels,
+                f"block[{block_index}]",
+                0,
                 used_num_ids,
             )
         elif isinstance(block, Table):

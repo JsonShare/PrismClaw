@@ -103,9 +103,7 @@ class TeamRegistry:
             expert_package=payload["expert_package"],
         )
 
-    async def register(
-        self, registration: TeamRegistration
-    ) -> tuple[TeamRegistration, bool]:
+    async def register(self, registration: TeamRegistration) -> tuple[TeamRegistration, bool]:
         team_name = registration.team_name
         client = self._client("register", team_name)
         try:

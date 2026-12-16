@@ -192,12 +192,8 @@ def test_duplicate_expert_namespace_is_reported_and_skipped() -> None:
         _dedupe_loaded_packages,
     )
 
-    first = ExpertPackage(
-        name="dir-a", source=EXPERT_SOURCE, path="/tmp/a", expert_name="dup"
-    )
-    second = ExpertPackage(
-        name="dir-b", source=EXPERT_SOURCE, path="/tmp/b", expert_name="dup"
-    )
+    first = ExpertPackage(name="dir-a", source=EXPERT_SOURCE, path="/tmp/a", expert_name="dup")
+    second = ExpertPackage(name="dir-b", source=EXPERT_SOURCE, path="/tmp/b", expert_name="dup")
     errors: list[PackageError] = []
 
     deduped = _dedupe_loaded_packages([first, second], errors)

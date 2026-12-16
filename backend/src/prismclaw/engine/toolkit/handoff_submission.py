@@ -205,8 +205,7 @@ class SubmitHandoffTool:
             return self._reject(call_id, context, state, "summary 过长；请压缩为短摘要。")
         partial_reason = args.get("partial_reason")
         if partial_reason is not None and (
-            not isinstance(partial_reason, str)
-            or len(partial_reason) > _MAX_SUMMARY_CHARS
+            not isinstance(partial_reason, str) or len(partial_reason) > _MAX_SUMMARY_CHARS
         ):
             return self._reject(
                 call_id,

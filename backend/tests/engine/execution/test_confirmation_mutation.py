@@ -99,9 +99,7 @@ def test_completed_task_cannot_transition_back_to_blocked() -> None:
 
 def test_complete_requires_executing_state() -> None:
     runtime = _runtime(state="blocked")
-    mutation = _new_task_mutation(
-        runtime, actor_kind="loop", mutation_type="task.complete"
-    )
+    mutation = _new_task_mutation(runtime, actor_kind="loop", mutation_type="task.complete")
 
     decision = evaluate_task_mutation(mutation, task_runtime=runtime)
 

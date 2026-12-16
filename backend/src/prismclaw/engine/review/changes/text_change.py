@@ -18,9 +18,7 @@ class TextChange:
         conversation_id = intent.conversation_id
         if conversation_id is None:
             return {"status": "error", "path": intent.path, "error": "missing conversation_id"}
-        return self._registry.reject_path(
-            conversation_id, intent.path, force=intent.force
-        )
+        return self._registry.reject_path(conversation_id, intent.path, force=intent.force)
 
     def accept(self, intent: ReviewIntent) -> dict[str, Any]:
         conversation_id = intent.conversation_id

@@ -669,7 +669,7 @@ async def test_integration_parallel_researchers_with_architect():
             name="architect",
             description="推理",
             model="test-model",
-                max_turns=3,
+            max_turns=3,
             timeout_seconds=30.0,
         ),
     ]

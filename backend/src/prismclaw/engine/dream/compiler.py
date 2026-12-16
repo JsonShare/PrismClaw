@@ -339,9 +339,7 @@ class DreamCompiler:
                 "merged_entries": 1,
                 "temporal_updates": 0,
                 "published_memory_ids": [target.id],
-                "published_memory_kinds": [
-                    infer_memory_kind(layer=final_layer, type_=final_type)
-                ],
+                "published_memory_kinds": [infer_memory_kind(layer=final_layer, type_=final_type)],
             }, llm_cost
 
         if action == "contradict":

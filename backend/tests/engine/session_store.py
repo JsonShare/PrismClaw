@@ -12,9 +12,7 @@ from prismclaw.schema.session.types import SessionTree
 
 
 class _FakeLockManager:
-    async def acquire(
-        self, _key: str, ttl_ms: int = 30_000, *, owner: str = ""
-    ) -> str:
+    async def acquire(self, _key: str, ttl_ms: int = 30_000, *, owner: str = "") -> str:
         _ = ttl_ms, owner
         return "token"
 

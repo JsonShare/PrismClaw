@@ -105,15 +105,13 @@ def _compact_web_page_text(text: str, *, max_chars: int) -> str:
     headings = [
         line for line in lines if line.startswith("#") or line.endswith(":") or line.istitle()
     ][:SEMANTIC_SUMMARY_WEB_MAX_HEADINGS]
-    paragraphs = [
-        line for line in lines if len(line) > SEMANTIC_SUMMARY_PARAGRAPH_MIN_CHARS
-    ][:SEMANTIC_SUMMARY_WEB_MAX_PARAGRAPHS]
+    paragraphs = [line for line in lines if len(line) > SEMANTIC_SUMMARY_PARAGRAPH_MIN_CHARS][
+        :SEMANTIC_SUMMARY_WEB_MAX_PARAGRAPHS
+    ]
     summary_lines = ["[网页内容摘要]"]
     if headings:
         summary_lines.append("标题：")
-        summary_lines.extend(
-            f"- {line[:SEMANTIC_SUMMARY_HEADING_MAX_CHARS]}" for line in headings
-        )
+        summary_lines.extend(f"- {line[:SEMANTIC_SUMMARY_HEADING_MAX_CHARS]}" for line in headings)
     if paragraphs:
         summary_lines.append("关键段落：")
         summary_lines.extend(
@@ -129,9 +127,9 @@ def _compact_document_extraction_text(text: str, *, max_chars: int) -> str:
     sections = [
         line for line in lines[1:] if line.endswith(":") or line.startswith(("1.", "2.", "3."))
     ][:SEMANTIC_SUMMARY_DOC_MAX_SECTIONS]
-    evidence = [
-        line for line in lines if len(line) > SEMANTIC_SUMMARY_EVIDENCE_MIN_CHARS
-    ][:SEMANTIC_SUMMARY_DOC_MAX_EVIDENCE_LINES]
+    evidence = [line for line in lines if len(line) > SEMANTIC_SUMMARY_EVIDENCE_MIN_CHARS][
+        :SEMANTIC_SUMMARY_DOC_MAX_EVIDENCE_LINES
+    ]
     summary_lines = ["[文档抽取摘要]"]
     if title:
         summary_lines.append(f"标题：{title}")

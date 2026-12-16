@@ -31,7 +31,9 @@ def test_real_result_item_projection_feeds_latest_member_manifest() -> None:
     )
     facts = _build_delivery_facts(
         [item],
-        raw_results=[{"task_id": "pt:followup", "purpose": "independent_review", "tool_result": None}],
+        raw_results=[
+            {"task_id": "pt:followup", "purpose": "independent_review", "tool_result": None}
+        ],
     )
 
     member = facts["members"][0]
@@ -81,13 +83,15 @@ def test_control_followup_runtime_fact_is_persisted_as_subagent_evidence() -> No
 
 def test_subagent_runtime_delivery_facts_enter_root_evidence() -> None:
     facts = {
-        "members": [{
-            "task_id": "pt:research",
-            "agent_name": "research-counsel",
-            "execution_status": "success",
-            "submission_status": "accepted",
-            "handoff_status": "completed",
-        }]
+        "members": [
+            {
+                "task_id": "pt:research",
+                "agent_name": "research-counsel",
+                "execution_status": "success",
+                "submission_status": "accepted",
+                "handoff_status": "completed",
+            }
+        ]
     }
     result = ToolResult(
         tool_call_id="call-subagent",

@@ -175,8 +175,12 @@ async def test_interactive_mode_tightens_retrieval_and_disables_llm_selector():
             messages=[],
             prompt="今天天气怎么样",
             task_spec=TaskSpec(
-                task_id="t1", session_id="s", goal="今天天气怎么样？",
-                attachment_refs=[], designated_skills=[], delivery_contracts=[],
+                task_id="t1",
+                session_id="s",
+                goal="今天天气怎么样？",
+                attachment_refs=[],
+                designated_skills=[],
+                delivery_contracts=[],
             ),
         )
     assert retriever.retrieve_calls == 1
@@ -207,8 +211,12 @@ async def test_create_mode_keeps_default_budget_and_llm_selector():
             messages=[],
             prompt="生成报告",
             task_spec=TaskSpec(
-                task_id="t2", session_id="s", goal="产出季度报告文件",
-                attachment_refs=[], designated_skills=[], delivery_contracts=[],
+                task_id="t2",
+                session_id="s",
+                goal="产出季度报告文件",
+                attachment_refs=[],
+                designated_skills=[],
+                delivery_contracts=[],
             ),
         )
     assert retriever.retrieve_calls == 1

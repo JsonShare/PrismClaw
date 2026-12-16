@@ -419,10 +419,7 @@ def _build_display_messages(
     for entry in tree.entries.values():
         if entry.id not in branch_ids and entry.parent_id is not None:
             continue
-        if not (
-            isinstance(entry, CustomEntry)
-            and entry.custom_type == "task_spec_snapshot"
-        ):
+        if not (isinstance(entry, CustomEntry) and entry.custom_type == "task_spec_snapshot"):
             continue
         data = entry.data or {}
         tid = data.get("task_id")
@@ -449,9 +446,7 @@ def _build_display_messages(
             selected_keys.add((current_tid, sid))
         elif len(tids) == 1:
             selected_keys.add((tids[0], sid))
-    latest_reviews = {
-        key: value for key, value in all_reviews.items() if key in selected_keys
-    }
+    latest_reviews = {key: value for key, value in all_reviews.items() if key in selected_keys}
 
     def review_for(
         source_id: str | None,
@@ -755,7 +750,8 @@ def _build_display_messages(
             # 失败发生时的承载组：原始消息 seq 不超过失败事件 seq 的最后一组。
             # 不能提升所有当前同 key 组，否则又回到 100 项共享 seq 的问题。
             earlier = [
-                i for i, message in enumerate(out[: idx + 1])
+                i
+                for i, message in enumerate(out[: idx + 1])
                 if message.get("_review_key") == key
                 and int(message.get("_base_seq") or 0) <= failure_seq
             ]

@@ -244,9 +244,7 @@ def gc_documents(
 
     cutoff_seconds = older_than_days * 86400
     for meta_path in sorted(
-        workspace_base.glob(
-            f"web_*/*/sessions/*/{DOCUMENTS_DIR_NAME}/*/meta.json"
-        )
+        workspace_base.glob(f"web_*/*/sessions/*/{DOCUMENTS_DIR_NAME}/*/meta.json")
     ):
         report.total_blobs += 1
         try:
@@ -325,9 +323,7 @@ def sweep_workspace_base(
         aggregate.removed += part.removed
         aggregate.freed_bytes += part.freed_bytes
 
-    doc_part = gc_documents(
-        workspace_base, dry_run=dry_run, older_than_days=older_than_days
-    )
+    doc_part = gc_documents(workspace_base, dry_run=dry_run, older_than_days=older_than_days)
     aggregate.total_blobs += doc_part.total_blobs
     aggregate.kept_referenced += doc_part.kept_referenced
     aggregate.kept_young += doc_part.kept_young

@@ -230,9 +230,7 @@ def _activation_failure_message(
         )
     if active_state is not None:
         owners = sorted(
-            identity.expert_name
-            for identity in active_state.identities
-            if identity.expert_name
+            identity.expert_name for identity in active_state.identities if identity.expert_name
         )
         lines.append(
             f"当前已激活技能：{active_state.skill_name}"

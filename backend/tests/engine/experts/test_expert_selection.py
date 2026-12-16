@@ -227,9 +227,7 @@ async def test_legacy_clinical_session_reselect_clears_old_package_skills(
     after = await _load_tree(store, header.id)
     # 专家与技能选择只追加 request_header 事件，不改写消息树或历史正文。
     assert (after.entries, after.order, after.leaf_id) == before_history
-    assert "Keep this message" in str(
-        [entry.model_dump() for entry in after.entries.values()]
-    )
+    assert "Keep this message" in str([entry.model_dump() for entry in after.entries.values()])
     request_headers = [
         event
         for event in await store.get_events(header.id)
@@ -377,9 +375,7 @@ async def test_user_expert_lifecycle_preserves_session(
     bus.subscribe(ExpertStateChanged, state_events.append)
     bus.subscribe(ExpertCancelled, cancelled_events.append)
 
-    with bus.bind(), caplog.at_level(
-        logging.INFO, logger="prismclaw.engine.experts.selection"
-    ):
+    with bus.bind(), caplog.at_level(logging.INFO, logger="prismclaw.engine.experts.selection"):
         assert await get_session_expert_state(
             header.id,
             session_store=store,
@@ -548,9 +544,7 @@ async def test_same_user_selection_does_not_commit_or_emit_again(
     state_events: list[ExpertStateChanged] = []
     bus.subscribe(ExpertStateChanged, state_events.append)
 
-    with bus.bind(), caplog.at_level(
-        logging.INFO, logger="prismclaw.engine.experts.selection"
-    ):
+    with bus.bind(), caplog.at_level(logging.INFO, logger="prismclaw.engine.experts.selection"):
         result = await select_session_expert(
             header.id,
             "writer",
@@ -614,9 +608,7 @@ async def test_repeated_cancellation_does_not_commit_or_emit_again(
     bus.subscribe(ExpertStateChanged, state_events.append)
     bus.subscribe(ExpertCancelled, cancelled_events.append)
 
-    with bus.bind(), caplog.at_level(
-        logging.INFO, logger="prismclaw.engine.experts.selection"
-    ):
+    with bus.bind(), caplog.at_level(logging.INFO, logger="prismclaw.engine.experts.selection"):
         result = await select_session_expert(
             header.id,
             None,
@@ -742,9 +734,11 @@ async def test_unavailable_user_selection_emits_event_and_audit_without_state_ch
     bus.subscribe(ExpertUnavailable, unavailable_events.append)
     bus.subscribe(ExpertStateChanged, state_events.append)
 
-    with bus.bind(), caplog.at_level(
-        logging.INFO, logger="prismclaw.engine.experts.selection"
-    ), pytest.raises(ExpertError) as raised:
+    with (
+        bus.bind(),
+        caplog.at_level(logging.INFO, logger="prismclaw.engine.experts.selection"),
+        pytest.raises(ExpertError) as raised,
+    ):
         await select_session_expert(
             header.id,
             "broken",

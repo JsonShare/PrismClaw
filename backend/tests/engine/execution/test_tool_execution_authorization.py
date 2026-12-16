@@ -30,9 +30,7 @@ class _CountingTool:
     def validate(self, _args: dict[str, Any], _context: ToolContext) -> None:
         self.validate_count += 1
 
-    async def execute(
-        self, _args: dict[str, Any], _context: ToolContext
-    ) -> ToolResult:
+    async def execute(self, _args: dict[str, Any], _context: ToolContext) -> ToolResult:
         self.execute_count += 1
         return ToolResult(
             tool_call_id="",
@@ -52,9 +50,7 @@ def test_hidden_tool_cannot_execute_even_with_forged_historical_call() -> None:
         identities=[SkillIdentity(name="review", expert_name="legal")],
         is_active=True,
     )
-    toolset = resolve_registry_tool_governance(
-        registry, skill_invocation=invocation
-    )
+    toolset = resolve_registry_tool_governance(registry, skill_invocation=invocation)
     context = ToolContext(
         workspace_id="w",
         workspace_path=Path("/tmp"),
@@ -94,9 +90,7 @@ def test_main_loop_subagent_bucket_denies_without_execute() -> None:
     )
     calls = [{"id": "call-sub", "function": {"name": "sub_agent", "arguments": "{}"}}]
 
-    results = asyncio.run(
-        execute_tool_calls(registry, calls, context, default_tool_timeout_s=1)
-    )
+    results = asyncio.run(execute_tool_calls(registry, calls, context, default_tool_timeout_s=1))
 
     assert len(results) == 1
     assert results[0].is_error
@@ -118,9 +112,7 @@ def test_streaming_denial_returns_error_result() -> None:
 
     async def run() -> list[object]:
         executor = StreamingExecutor(tools=registry, tool_ctx=context)
-        executor.add_tool(
-            {"id": "call-bash", "function": {"name": "bash", "arguments": "{}"}}
-        )
+        executor.add_tool({"id": "call-bash", "function": {"name": "bash", "arguments": "{}"}})
         return [update async for update in executor.get_remaining_results()]
 
     updates = asyncio.run(run())

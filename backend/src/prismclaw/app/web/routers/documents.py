@@ -71,9 +71,7 @@ logger = logging.getLogger(__name__)
 documents_router = APIRouter(tags=["documents"])
 
 # docId 是路径段，不是自由文本；禁止 /、.、..、空段与超长串。
-_CONFLICT_CODES = frozenset(
-    {"REVISION_CONFLICT", "PATCH_CONFLICT", "BATCH_ALREADY_OPEN"}
-)
+_CONFLICT_CODES = frozenset({"REVISION_CONFLICT", "PATCH_CONFLICT", "BATCH_ALREADY_OPEN"})
 
 
 class CreateDocumentBody(BaseModel):
@@ -326,9 +324,7 @@ async def find_document_by_source(
     **必须声明在 ``GET /documents/{doc_id}`` 之前**：FastAPI 按注册顺序匹配，
     否则 ``by-source`` 会被当成 docId 吃掉，永远走不到这里。
     """
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     meta = await asyncio.to_thread(_find_by_source, docs_root, path)
     if meta is None:
         raise HTTPException(
@@ -345,9 +341,7 @@ async def get_document(
     request: Request,
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
     content = await _call(store.read_content)
@@ -371,9 +365,7 @@ async def commit_document(
     request: Request,
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     patches = [p.model_dump(by_alias=True) for p in body.patches]
     meta = await _call(store.read_meta)
@@ -415,9 +407,7 @@ async def confirm_document(
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Confirm 零 DocEvent、零版本改动（C5）。"""
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     batch = await _call(confirm, store, body.batchId)
     envelope = _current_envelope(store)
@@ -440,14 +430,10 @@ async def revert_document(
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Reject = revert 提交（revision +1）；新建文档则软删（零新提交）。"""
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     try:
-        outcome, result, envelope = await _call(
-            revert, store, batch_id=body.batchId
-        )
+        outcome, result, envelope = await _call(revert, store, batch_id=body.batchId)
     except HTTPException as e:
         if isinstance(e.detail, dict) and e.detail.get("code") == "PATCH_CONFLICT":
             await _emit_conflict(request, user_id, session_id, store, e.detail)
@@ -478,9 +464,7 @@ async def list_document_events(
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """``?since=<revision>`` 增量补拉（断线重连 / 多标签页，C9）。"""
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
     events = await _call(store.read_events, since)
@@ -504,17 +488,13 @@ async def create_document_quote(
     零 DocEvent、零 revision 变化；卡片只拿到 quoteId，正文由服务端按
     quoteId 取快照注入（§16.2）。baseRevision 做 CAS，保证「所见即所引」。
     """
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
     if meta.sessionId != session_id or meta.ownerUserId != user_id:
         raise HTTPException(status_code=403, detail={"code": "DOC_QUOTE_FORBIDDEN"})
     if meta.state != "active":
-        raise HTTPException(
-            status_code=404, detail={"code": "DOC_NOT_FOUND", "docId": meta.id}
-        )
+        raise HTTPException(status_code=404, detail={"code": "DOC_NOT_FOUND", "docId": meta.id})
     if body.baseRevision != meta.headRevision:
         raise HTTPException(
             status_code=409,
@@ -588,9 +568,7 @@ async def export_document(
     user_id: str = Depends(get_current_user),
 ) -> Response:
     """结构化节点 → 真 OOXML →（可选）PDF；转换失败不返回伪成功文件。"""
-    docs_root, _ = await _docs_root(
-        request=request, session_id=session_id, user_id=user_id
-    )
+    docs_root, _ = await _docs_root(request=request, session_id=session_id, user_id=user_id)
     store = _store(docs_root, doc_id)
     meta = await _call(store.read_meta)
     if meta.state != "active":
@@ -621,16 +599,12 @@ async def export_document(
         ext = "pdf"
     else:
         payload = docx_bytes
-        media_type = (
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        )
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         ext = "docx"
 
     filename = quote(f"{meta.title}.{ext}")
     headers = {
-        "Content-Disposition": (
-            f"attachment; filename=document.{ext}; filename*=UTF-8''{filename}"
-        )
+        "Content-Disposition": (f"attachment; filename=document.{ext}; filename*=UTF-8''{filename}")
     }
     if degraded:
         headers["X-PrismDoc-Export-Degraded"] = ",".join(degraded)

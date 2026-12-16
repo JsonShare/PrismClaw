@@ -48,9 +48,7 @@ if TYPE_CHECKING:
     from pypdfium2 import PdfDocument, PdfPage, PdfTextPage
 
 _PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
-_PARA_DISPLAY_PREFIX_RE = re.compile(
-    r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?"
-)
+_PARA_DISPLAY_PREFIX_RE = re.compile(r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?")
 _HIGHLIGHT_COLORS = {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"}
 _SEVERITY_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险"}
 # 半透明：实色块在中文合同里会被读作「删除／否决」，且吃掉客户手写空间。
@@ -201,7 +199,10 @@ def _docx_unsupported_texts(base_bytes: bytes) -> tuple[str, ...]:
 
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     story_prefixes = (
-        "word/header", "word/footer", "word/footnotes", "word/endnotes",
+        "word/header",
+        "word/footer",
+        "word/footnotes",
+        "word/endnotes",
         "word/comments",
     )
     texts: list[str] = []
@@ -226,9 +227,7 @@ def _docx_unsupported_texts(base_bytes: bytes) -> tuple[str, ...]:
     return tuple(texts)
 
 
-def _find_text_hits(
-    quote: str, paragraphs: list[dict[str, str]]
-) -> list[TextHit]:
+def _find_text_hits(quote: str, paragraphs: list[dict[str, str]]) -> list[TextHit]:
     """收集所有段落中的全部重叠命中，绝不为每段只保留第一次。"""
     if not quote:
         return []
@@ -236,9 +235,7 @@ def _find_text_hits(
     for paragraph in paragraphs:
         mapper = TextMap.build(paragraph["text"])
         for start, end in mapper.find_all(quote):
-            hits.append(
-                TextHit(paragraph, mapper.source_span(start, end), (start, end))
-            )
+            hits.append(TextHit(paragraph, mapper.source_span(start, end), (start, end)))
     return hits
 
 
@@ -299,9 +296,7 @@ def _quote_source_span(quote: str, hit: TextHit) -> tuple[int, int] | None:
     if hit.source_span is None:
         return None
     leading, trailing = _outer_space_counts(quote)
-    return _extend_space(
-        hit.paragraph["text"], *hit.source_span, leading, trailing, strict=False
-    )
+    return _extend_space(hit.paragraph["text"], *hit.source_span, leading, trailing, strict=False)
 
 
 def _extend_space(
@@ -390,9 +385,7 @@ def _resolve_docx(finding: dict[str, Any], document: DocumentText) -> dict[str, 
     }
     multiline = "\n" in finding["anchor"]["quote"] or "\r" in finding["anchor"]["quote"]
     hits = _find_text_hits(quote, document.paragraphs)
-    unsupported_paragraphs = [
-        {"id": "", "text": text} for text in document.unsupported_texts
-    ]
+    unsupported_paragraphs = [{"id": "", "text": text} for text in document.unsupported_texts]
     unsupported_hits = _find_text_hits(quote, unsupported_paragraphs)
     item["hit_count"] = len(hits) + len(unsupported_hits)
     status, hit = _resolve_hit_status(hits, unsupported_hits)
@@ -410,13 +403,11 @@ def _resolve_docx(finding: dict[str, Any], document: DocumentText) -> dict[str, 
             cross_paragraph_found = True
     item["status"] = status
     if hit is None:
-        search = (
-            "candidate_found"
-            if item["hit_count"] or cross_paragraph_found
-            else status
-        )
+        search = "candidate_found" if item["hit_count"] or cross_paragraph_found else status
         _mark_item_stage(
-            item, search=search, anchor=status,
+            item,
+            search=search,
+            anchor=status,
             target="not_ready" if search == "candidate_found" else None,
         )
         return item
@@ -435,20 +426,14 @@ def _resolve_docx(finding: dict[str, Any], document: DocumentText) -> dict[str, 
                 item, search="candidate_found", anchor="resolved", target=item["status"]
             )
             return item
-        edit_status, edit_span = _resolve_edit_span(
-            finding["original_text"], hit, quote_span
-        )
+        edit_status, edit_span = _resolve_edit_span(finding["original_text"], hit, quote_span)
         if edit_status != "located" or edit_span is None:
             item["status"] = edit_status
-            _mark_item_stage(
-                item, search="candidate_found", anchor="resolved", target=edit_status
-            )
+            _mark_item_stage(item, search="candidate_found", anchor="resolved", target=edit_status)
             return item
         item["edit_span"] = edit_span
     item["status"] = "located"
-    _mark_item_stage(
-        item, search="candidate_found", anchor="resolved", target="ready"
-    )
+    _mark_item_stage(item, search="candidate_found", anchor="resolved", target="ready")
     return item
 
 
@@ -522,11 +507,13 @@ def _horizontal_page_lines(
                         continue
                     if abs(first[0] - second[0]) <= 2.0:
                         continue
-                    lines.append((
-                        min(first[0], second[0]),
-                        max(first[0], second[0]),
-                        (first[1] + second[1]) / 2,
-                    ))
+                    lines.append(
+                        (
+                            min(first[0], second[0]),
+                            max(first[0], second[0]),
+                            (first[1] + second[1]) / 2,
+                        )
+                    )
                 current = []
             elif operator in (b"n", b"f", b"F", b"f*"):
                 current = []
@@ -600,9 +587,7 @@ def _native_geometry_is_continuous(
         return result
 
     line_for = {
-        char_index: line_index
-        for line_index, line in enumerate(lines)
-        for char_index in line
+        char_index: line_index for line_index, line in enumerate(lines) for char_index in line
     }
     selected_by_line: dict[int, list[tuple[int, tuple[float, float, float, float]]]] = {}
     for index in indices:
@@ -631,7 +616,11 @@ def _native_geometry_is_continuous(
                     and same_baseline
                     and gap > 0
                     and _underlines_gap(
-                        page_lines, previous[2], box[0], previous_center, height,
+                        page_lines,
+                        previous[2],
+                        box[0],
+                        previous_center,
+                        height,
                     )
                 )
                 if not same_baseline or not (ordinary_gap or filled_gap):
@@ -641,16 +630,14 @@ def _native_geometry_is_continuous(
         if geometry is None:
             return False
         line_boxes = [
-            box for char_index in lines[line_index]
+            box
+            for char_index in lines[line_index]
             if (char := textpage.get_text_range(char_index, 1))
             and not char.isspace()
             and (box := _visible_char_box(textpage, char_index, char)) is not None
         ]
         heights = sorted(box[3] - box[1] for box in line_boxes)
-        height = (
-            max(8.0, heights[len(heights) // 2])
-            if heights else geometry[3] - geometry[1]
-        )
+        height = max(8.0, heights[len(heights) // 2]) if heights else geometry[3] - geometry[1]
         lefts.append((line_index, geometry[0], height, geometry))
 
     if len(lefts) == 1:
@@ -696,22 +683,20 @@ def _native_geometry_is_continuous(
             page_line_rows.append((box, line_height))
     body_left = first_left if list_path else later_left
     body_lines = [
-        (box, height) for box, height in page_line_rows
+        (box, height)
+        for box, height in page_line_rows
         if abs(box[0] - body_left) <= max(3.0, 0.45 * height)
     ]
     if len(body_lines) < (1 if list_path else 3):
         return False
-    if sum(box[2] - box[0] > 12.0 * height for box, height in body_lines) < (
-        0 if list_path else 2
-    ):
+    if sum(box[2] - box[0] > 12.0 * height for box, height in body_lines) < (0 if list_path else 2):
         return False
     if list_path:
         option_lines = lefts[1:]
         if any(box[2] - box[0] > 40.0 * height for _, _, height, box in option_lines):
             return False
         if any(
-            abs(left - later_left) > max(3.0, 0.45 * height)
-            for _, left, height, _ in option_lines
+            abs(left - later_left) > max(3.0, 0.45 * height) for _, left, height, _ in option_lines
         ):
             return False
         # A quote covering only one option needs the following unselected line
@@ -803,7 +788,8 @@ def _quad_from_char_indices(textpage: PdfTextPage, indices: Iterable[int]) -> li
             last_origin = _char_origin(textpage, last_index)
             if first_origin and last_origin and last_origin[0] != first_origin[0]:
                 angle = math.atan2(
-                    last_origin[1] - first_origin[1], last_origin[0] - first_origin[0],
+                    last_origin[1] - first_origin[1],
+                    last_origin[0] - first_origin[0],
                 )
             else:
                 angle = 0.0
@@ -851,7 +837,9 @@ def _raw_line_indices(textpage: PdfTextPage) -> list[list[int]]:
 
 
 def _visible_char_box(
-    textpage: PdfTextPage, index: int, char: str,
+    textpage: PdfTextPage,
+    index: int,
+    char: str,
 ) -> tuple[float, float, float, float] | None:
     if not char or char.isspace() or any(unicodedata.combining(unit) for unit in char):
         return None
@@ -943,9 +931,7 @@ def _display_operand_text(operands: list[Any], font: Any = None) -> str | None:
         character_map = getattr(font, "character_map", None)
         if not isinstance(character_map, dict):
             return None
-        chunks.append("".join(
-            character_map.get(chr(code), chr(code)) for code in raw
-        ))
+        chunks.append("".join(character_map.get(chr(code), chr(code)) for code in raw))
     return "".join(chunks)
 
 
@@ -958,14 +944,15 @@ def _tj_has_positioning_adjustment(operands: list[Any]) -> bool:
     if not operands or not isinstance(operands[0], list):
         return False
     return any(
-        isinstance(item, (int, float)) and not isinstance(item, bool)
-        and float(item) != 0.0
+        isinstance(item, (int, float)) and not isinstance(item, bool) and float(item) != 0.0
         for item in operands[0]
     )
 
 
 def _font_continuation_edges(
-    source_page: PageObject, pdf_page: PdfPage, textpage: PdfTextPage,
+    source_page: PageObject,
+    pdf_page: PdfPage,
+    textpage: PdfTextPage,
 ) -> frozenset[tuple[int, int]]:
     """Prove adjacent text objects are font-only continuations in one BT.
 
@@ -1055,8 +1042,7 @@ def _font_continuation_edges(
         if len(objects) != len(display_texts):
             return frozenset()
         verified = [
-            display is not None
-            and _compact_pdf_text(object_text) == _compact_pdf_text(display)
+            display is not None and _compact_pdf_text(object_text) == _compact_pdf_text(display)
             for (_, object_text), display in zip(objects, display_texts, strict=True)
         ]
         return frozenset(
@@ -1069,7 +1055,8 @@ def _font_continuation_edges(
 
 
 def _visual_lines(
-    textpage: PdfTextPage, font_edges: frozenset[tuple[int, int]],
+    textpage: PdfTextPage,
+    font_edges: frozenset[tuple[int, int]],
 ) -> list[list[list[int]]]:
     """Split at unexplained gaps and separate unproven objects on one raw line."""
     lines: list[list[list[int]]] = []
@@ -1089,21 +1076,29 @@ def _visual_lines(
                 height = max(previous_box[3] - previous_box[1], box[3] - box[1], 1.0)
                 split = box[0] - previous_box[2] > max(12.0, 1.5 * height)
             font_continuation = (
-                previous_object is not None and object_id is not None
+                previous_object is not None
+                and object_id is not None
                 and (previous_object, object_id) in font_edges
             )
             if (
-                current and object_id is not None and previous_object is not None
-                and object_id != previous_object and not font_continuation
+                current
+                and object_id is not None
+                and previous_object is not None
+                and object_id != previous_object
+                and not font_continuation
             ):
                 # Distinct objects at ordinary word spacing are indistinguishable
                 # from columns by geometry alone. Never bridge them speculatively.
                 split = True
             if (
-                current and origin is not None and previous_origin is not None
+                current
+                and origin is not None
+                and previous_origin is not None
                 and math.hypot(
-                    origin[0] - previous_origin[0], origin[1] - previous_origin[1],
-                ) > 1.0
+                    origin[0] - previous_origin[0],
+                    origin[1] - previous_origin[1],
+                )
+                > 1.0
                 and not font_continuation
             ):
                 split = True
@@ -1131,11 +1126,13 @@ def _visual_lines(
 
 
 def _run_geometry(
-    textpage: PdfTextPage, run: list[int],
+    textpage: PdfTextPage,
+    run: list[int],
 ) -> tuple[float, float, float] | None:
     """Return left origin, baseline and visible height for one raw-line run."""
     visible = [
-        (index, box) for index in run
+        (index, box)
+        for index in run
         if (box := _visible_char_box(textpage, index, textpage.get_text_range(index, 1)))
         is not None
     ]
@@ -1151,7 +1148,8 @@ def _run_geometry(
 
 
 def _reading_sequences(
-    textpage: PdfTextPage, lines: list[list[list[int]]],
+    textpage: PdfTextPage,
+    lines: list[list[list[int]]],
 ) -> list[list[list[int]]]:
     """Connect only unique, left-aligned continuations on adjacent raw lines.
 
@@ -1163,9 +1161,14 @@ def _reading_sequences(
     """
     sequences: list[list[list[int]]] = []
     # run, geometry, path, direction of the last baseline step (-1/0/1)
-    previous: list[tuple[
-        list[int], tuple[float, float, float], list[list[int]], int,
-    ]] = []
+    previous: list[
+        tuple[
+            list[int],
+            tuple[float, float, float],
+            list[list[int]],
+            int,
+        ]
+    ] = []
     for line in lines:
         current: list[tuple[list[int], tuple[float, float, float]]] = []
         for run in line:
@@ -1194,9 +1197,14 @@ def _reading_sequences(
                 previous_index = matches[0]
                 chosen[previous_index] = chosen.get(previous_index, 0) + 1
 
-        next_previous: list[tuple[
-            list[int], tuple[float, float, float], list[list[int]], int,
-        ]] = []
+        next_previous: list[
+            tuple[
+                list[int],
+                tuple[float, float, float],
+                list[list[int]],
+                int,
+            ]
+        ] = []
         for (run, geometry), matches in zip(current, candidates, strict=True):
             connected = False
             if len(matches) == 1:
@@ -1223,7 +1231,8 @@ def _reading_sequences(
 
 
 def _direct_text_order(
-    textpage: PdfTextPage, runs: list[list[int]],
+    textpage: PdfTextPage,
+    runs: list[list[int]],
 ) -> PdfTextOrder:
     text_parts: list[str] = []
     char_map: list[int] = []
@@ -1244,7 +1253,8 @@ def _direct_text_order(
 
 
 def _pdf_text_orders(
-    textpage: PdfTextPage, font_edges: frozenset[tuple[int, int]],
+    textpage: PdfTextPage,
+    font_edges: frozenset[tuple[int, int]],
 ) -> tuple[PdfTextOrder, ...]:
     """Return independently matchable, explicitly ordered reading paths."""
     lines = _visual_lines(textpage, font_edges)
@@ -1255,30 +1265,28 @@ def _pdf_text_orders(
 
 
 def _pdf_match_char_span(
-    textpage: PdfTextPage, order: PdfTextOrder, mapper: TextMap, start: int, end: int,
+    textpage: PdfTextPage,
+    order: PdfTextOrder,
+    mapper: TextMap,
+    start: int,
+    end: int,
 ) -> tuple[int, ...] | None:
     source_span = mapper.source_span(start, end)
     if source_span is None or order.chars is None:
         return None
     first, last = source_span
-    selected = tuple(
-        raw_index for raw_index in order.chars[first:last] if raw_index >= 0
-    )
+    selected = tuple(raw_index for raw_index in order.chars[first:last] if raw_index >= 0)
     if not selected:
         return None
     # Multiple extracted code points may share one PDFium raw index. Compare
     # unique raw characters, not repeated entries from the source map.
-    raw_quote = "".join(
-        textpage.get_text_range(index, 1) for index in dict.fromkeys(selected)
-    )
+    raw_quote = "".join(textpage.get_text_range(index, 1) for index in dict.fromkeys(selected))
     if _normalize(raw_quote) != mapper.normalized[start:end]:
         return None
     return selected
 
 
-def _pdf_native_matches(
-    pdf: PdfDocument, quotes: list[str]
-) -> list[list[dict[str, Any]]]:
+def _pdf_native_matches(pdf: PdfDocument, quotes: list[str]) -> list[list[dict[str, Any]]]:
     """Return all PDFium-native exact matches as raw character intervals.
 
     Native search works across text-object boundaries where the bespoke
@@ -1298,20 +1306,23 @@ def _pdf_native_matches(
                     if hit is None:
                         break
                     start, count = hit
-                    all_matches[finding_index].append({
-                        "page": page_index,
-                        "start": start,
-                        "count": count,
-                        "mapping_failed": False,
-                        "search_stage": "native",
-                    })
+                    all_matches[finding_index].append(
+                        {
+                            "page": page_index,
+                            "start": start,
+                            "count": count,
+                            "mapping_failed": False,
+                            "search_stage": "native",
+                        }
+                    )
             finally:
                 searcher.close()
     return all_matches
 
 
 def _pdf_normalized_page_matches(
-    textpage: PdfTextPage, quotes: list[str],
+    textpage: PdfTextPage,
+    quotes: list[str],
 ) -> list[list[dict[str, Any]]]:
     """Find NFKC/whitespace-normalized quotes in raw PDFium character order.
 
@@ -1329,16 +1340,19 @@ def _pdf_normalized_page_matches(
         for start, end in mapper.find_all(quote):
             source_span = mapper.source_span(start, end)
             if source_span is None:
-                all_matches[finding_index].append({
-                    "start": None,
-                    "count": None,
-                    "mapping_failed": True,
-                    "search_stage": "normalized_raw_page",
-                })
+                all_matches[finding_index].append(
+                    {
+                        "start": None,
+                        "count": None,
+                        "mapping_failed": True,
+                        "search_stage": "normalized_raw_page",
+                    }
+                )
                 continue
             first, last = source_span
             selected = tuple(
-                index for index in range(first, last)
+                index
+                for index in range(first, last)
                 if raw_chars[index] and raw_chars[index] not in ("\r", "\n")
             )
             if not selected:
@@ -1347,13 +1361,15 @@ def _pdf_normalized_page_matches(
             # Store the inclusive raw range for native-style diagnostics;
             # geometry uses only visible selected characters, while quads may
             # include extraction newlines without drawing them.
-            all_matches[finding_index].append({
-                "start": selected[0],
-                "count": selected[-1] - selected[0] + 1,
-                "char_indices": selected,
-                "mapping_failed": False,
-                "search_stage": "normalized_raw_page",
-            })
+            all_matches[finding_index].append(
+                {
+                    "start": selected[0],
+                    "count": selected[-1] - selected[0] + 1,
+                    "char_indices": selected,
+                    "mapping_failed": False,
+                    "search_stage": "normalized_raw_page",
+                }
+            )
     return all_matches
 
 
@@ -1386,7 +1402,9 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
             if source_pdf is not None and page_index < len(source_pdf.pages):
                 try:
                     font_edges = _font_continuation_edges(
-                        source_pdf.pages[page_index], pdf_page, textpage,
+                        source_pdf.pages[page_index],
+                        pdf_page,
+                        textpage,
                     )
                 except Exception:
                     # Content-stream evidence is optional. Unexpected parser or
@@ -1462,11 +1480,13 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                 else:
                     quads = []
                     continuous = False
-                native_candidates.append({
-                    **candidate,
-                    "quad_points": quads,
-                    "mapping_failed": not continuous,
-                })
+                native_candidates.append(
+                    {
+                        **candidate,
+                        "quad_points": quads,
+                        "mapping_failed": not continuous,
+                    }
+                )
 
             # The normalized path preserves overlapping occurrences and
             # full-width/whitespace compatibility. Never merge both lists by
@@ -1476,18 +1496,25 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                 for order, mapper in groups:
                     for start, end in mapper.find_all(quote):
                         char_indices = _pdf_match_char_span(
-                            textpage, order, mapper, start, end,
+                            textpage,
+                            order,
+                            mapper,
+                            start,
+                            end,
                         )
                         quads = (
                             _quad_from_char_indices(textpage, char_indices)
-                            if char_indices is not None else []
+                            if char_indices is not None
+                            else []
                         )
-                        legacy_candidates.append({
-                            "page": page_index,
-                            "quad_points": quads,
-                            "mapping_failed": char_indices is None,
-                            "search_stage": "reading_order",
-                        })
+                        legacy_candidates.append(
+                            {
+                                "page": page_index,
+                                "quad_points": quads,
+                                "mapping_failed": char_indices is None,
+                                "search_stage": "reading_order",
+                            }
+                        )
 
             if legacy_candidates:
                 # Preserve all established normalized, overlapping and
@@ -1561,11 +1588,7 @@ def _resolve_text(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dic
             "status": status,
             "hit_count": hit_count,
         }
-        search = (
-            "candidate_found"
-            if status == "unsupported"
-            else status
-        )
+        search = "candidate_found" if status == "unsupported" else status
         _mark_item_stage(
             item,
             search=search,
@@ -1635,14 +1658,22 @@ def build_docx_operations(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             item["target_status"] = "ambiguous"
             continue
         if finding["action"] == "insert":
-            operation = {"op": "insert_before", "ref": item["para_id"],
-                          "search": search, "insertText": finding["recommended_text"],
-                          "findingId": item["id"]}
+            operation = {
+                "op": "insert_before",
+                "ref": item["para_id"],
+                "search": search,
+                "insertText": finding["recommended_text"],
+                "findingId": item["id"],
+            }
         else:
             replace_with = "" if finding["action"] == "delete" else finding["recommended_text"]
-            operation = {"op": "suggest_change", "ref": item["para_id"],
-                         "search": search, "replaceWith": replace_with,
-                         "findingId": item["id"]}
+            operation = {
+                "op": "suggest_change",
+                "ref": item["para_id"],
+                "search": search,
+                "replaceWith": replace_with,
+                "findingId": item["id"],
+            }
         planned.append((str(item["para_id"]), start, end, operation))
 
     planned.sort(key=lambda entry: (entry[0], -entry[1], -entry[2]))
@@ -1937,23 +1968,31 @@ class _Format:
 
 _FORMATS: dict[str, _Format] = {
     "docx": _Format(
-        _resolve_docx_items, _build_docx, "_审阅修订版.docx",
+        _resolve_docx_items,
+        _build_docx,
+        "_审阅修订版.docx",
         "原件为 Word：可落痕产物是原生审阅修订版，可接受/拒绝。"
         "修订桥不生成 Word 批注，批注类意见见意见书。",
         "revision",
     ),
     "pdf": _Format(
-        _resolve_pdf, build_pdf_deliverable, "_审阅批注版.pdf",
+        _resolve_pdf,
+        build_pdf_deliverable,
+        "_审阅批注版.pdf",
         "原件为 PDF：支持高亮与批注卡片版，不具备 Word 式正文修订语义，无法接受/拒绝修订。",
         "highlight",
     ),
     "md": _Format(
-        _resolve_text, _no_deliverable, "",
+        _resolve_text,
+        _no_deliverable,
+        "",
         "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
         "none",
     ),
     "txt": _Format(
-        _resolve_text, _no_deliverable, "",
+        _resolve_text,
+        _no_deliverable,
+        "",
         "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
         "none",
     ),
@@ -1968,8 +2007,7 @@ def _delivery_failure_note(report: dict[str, Any]) -> list[str]:
     if report["artifact_kind"] == "none":
         return [
             "",
-            f"**本次{noun}全部失败，未生成落痕产物；"
-            "请勿把本意见书当作已完成修改的文件。**",
+            f"**本次{noun}全部失败，未生成落痕产物；请勿把本意见书当作已完成修改的文件。**",
         ]
     return ["", f"**{len(failed)} 项落痕失败；产物只包含已确认成功的{noun}，失败项未写入。**"]
 
@@ -2003,22 +2041,17 @@ def delivery_notice(report: dict[str, Any]) -> str:
             detail = _stage_failure_detail(stages)
             suffix = f"；{detail}" if detail else ""
             return (
-                capability + f" 本次已写入 {highlighted} 项高亮/批注，"
-                f"{skipped} 项未交付{suffix}。"
+                capability + f" 本次已写入 {highlighted} 项高亮/批注，{skipped} 项未交付{suffix}。"
             )
         if stages.get("render"):
             return (
-                capability
-                + " 本次批注写入失败，未生成批注版；"
-                "请勿将意见书当作已写入的 PDF 批注。"
+                capability + " 本次批注写入失败，未生成批注版；请勿将意见书当作已写入的 PDF 批注。"
             )
         if stages.get("search") == total and any(
             item.get("search_status") == "no_text_layer" for item in report.get("items", [])
         ):
             return (
-                capability
-                + " 当前 PDF 没有可用文本层，无法自动定位；"
-                "需要可搜索 PDF 或另行 OCR。"
+                capability + " 当前 PDF 没有可用文本层，无法自动定位；需要可搜索 PDF 或另行 OCR。"
             )
         return (
             capability + f" 本次没有生成批注版：{total} 项均未通过原文定位、"
@@ -2029,15 +2062,10 @@ def delivery_notice(report: dict[str, Any]) -> str:
         applied = report.get("revisions_applied", report["applied_inline"])
         detail = _stage_failure_detail(stages)
         suffix = f"；{detail}" if detail else ""
-        return (
-            capability + f" 本次确认写入 {applied} 项修订，"
-            f"{skipped} 项未交付{suffix}。"
-        )
+        return capability + f" 本次确认写入 {applied} 项修订，{skipped} 项未交付{suffix}。"
     if stages.get("render"):
         return capability + " 本次修订写入失败，未生成修订版。"
-    if report.get("items") and all(
-        item.get("status") == "unsupported" for item in report["items"]
-    ):
+    if report.get("items") and all(item.get("status") == "unsupported" for item in report["items"]):
         return capability + " comment 类意见不进入 Word 原生修订，已统一列入意见书。"
     return capability + " 本次没有生成修订版：没有 finding 通过原文定位与修订目标解析。"
 
@@ -2179,11 +2207,7 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
         for item in items:
             if item["status"] == "located":
                 item["status"] = "bridge_failed"
-                item["error"] = (
-                    "未生成可写入的批注"
-                    if fmt == "pdf"
-                    else "未生成可写入的修订"
-                )
+                item["error"] = "未生成可写入的批注" if fmt == "pdf" else "未生成可写入的修订"
 
     if deliverable is not None and fmt == "pdf":
         written_ids = _pdf_confirmed_annotation_ids(deliverable)
@@ -2201,17 +2225,13 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
         item["status"] == "bridge_failed" for item in items
     )
     for item in items:
-        item["delivery_status"] = (
-            "applied" if item["status"] == "located" else "skipped"
-        )
+        item["delivery_status"] = "applied" if item["status"] == "located" else "skipped"
     applied_inline = sum(
-        item["delivery_status"] == "applied"
-        and item["finding"]["action"] in _EDIT_ACTIONS
+        item["delivery_status"] == "applied" and item["finding"]["action"] in _EDIT_ACTIONS
         for item in items
     )
     applied_comment = sum(
-        item["delivery_status"] == "applied"
-        and item["finding"]["action"] == "comment"
+        item["delivery_status"] == "applied" and item["finding"]["action"] == "comment"
         for item in items
     )
     skipped = sum(item["delivery_status"] != "applied" for item in items)
@@ -2232,9 +2252,7 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
         "artifact_kind": handler.artifact_kind if deliverable is not None else "none",
         "render_attempted": render_attempted,
         "render_succeeded": deliverable is not None,
-        "resolved_count": sum(
-            item.get("target_status") == "ready" for item in items
-        ),
+        "resolved_count": sum(item.get("target_status") == "ready" for item in items),
         "highlighted": applied_inline + applied_comment if fmt == "pdf" else 0,
         "revisions_applied": applied_inline if fmt == "docx" else 0,
         "annotation_comments": applied_inline + applied_comment if fmt == "pdf" else 0,

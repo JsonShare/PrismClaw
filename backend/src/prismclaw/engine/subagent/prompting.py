@@ -123,11 +123,7 @@ def resolve_preloaded_skill_context(
         from prismclaw.engine.execution.skills.doc_inline import _inline_referenced_docs
 
         skill = skill.model_copy(
-            update={
-                "body": _inline_referenced_docs(
-                    skill.body or "", skill.file_path or ""
-                )
-            }
+            update={"body": _inline_referenced_docs(skill.body or "", skill.file_path or "")}
         )
         instructions = (skill.body or "").strip()
         if not instructions:

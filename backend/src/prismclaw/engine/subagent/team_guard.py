@@ -115,8 +115,7 @@ async def guard_dispatch(
             reason="agent_name must exactly match a team member ID",
         )
     if not getattr(entry, "trusted_internal", False) and (
-        entry.expert_name != registration.expert_package
-        or agent_name not in registration.members
+        entry.expert_name != registration.expert_package or agent_name not in registration.members
     ):
         raise TeamGuardError(
             TeamErrorCode.TEAM_MEMBER_NOT_IN_PACKAGE,

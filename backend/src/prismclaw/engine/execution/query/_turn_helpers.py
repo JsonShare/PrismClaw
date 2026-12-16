@@ -118,9 +118,7 @@ def _try_auto_activate_skill(
 
     # --- Path 2: single search match ---
     if user_message.strip() in view.surface.ambiguous_qualified_ids:
-        raise SkillActivationError(
-            f"skill_name_conflict:{user_message.strip()}"
-        )
+        raise SkillActivationError(f"skill_name_conflict:{user_message.strip()}")
     if workspace_path is None:
         return None
     try:
@@ -237,8 +235,7 @@ def _build_runtime_status_blocks(
             for job in visible_jobs:
                 exit_code = "" if job.exit_code is None else f" exit_code={job.exit_code}"
                 lines.append(
-                    f'<job id="{job.job_id}" status="{job.status}" '
-                    f'kind="{job.kind}"{exit_code}>'
+                    f'<job id="{job.job_id}" status="{job.status}" kind="{job.kind}"{exit_code}>'
                 )
                 if job.status == "running":
                     lines.append("仍在执行；不要重复启动同一写入，也不要把它当作已完成。")

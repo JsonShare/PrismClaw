@@ -119,9 +119,7 @@ def test_resolution_is_single_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_duplicate_bare_name_without_scope_is_not_resolved_by_catalog_order() -> None:
-    catalog = RuntimeCatalog(
-        skill_entries=(_entry("shared", "alpha"), _entry("shared", "beta"))
-    )
+    catalog = RuntimeCatalog(skill_entries=(_entry("shared", "alpha"), _entry("shared", "beta")))
 
     with pytest.raises(LookupError, match="ambiguous across experts"):
         catalog.resolve_skill_reference("shared")

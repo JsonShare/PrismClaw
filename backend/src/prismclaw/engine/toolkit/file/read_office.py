@@ -251,8 +251,7 @@ def _read_paged_document(
     if start is not None and start.hash8 != hash8:
         return error_result(
             call_id,
-            "read：续读游标与当前文件不匹配（文件已变更或游标来自其它文件），"
-            "请不带 after 重新读取",
+            "read：续读游标与当前文件不匹配（文件已变更或游标来自其它文件），请不带 after 重新读取",
         )
 
     doc = open_doc(raw, fmt, workspace_path=workspace_path, source_rel_path=source_rel)
@@ -324,9 +323,7 @@ def _read_paged_document(
     else:
         body, next_cursor = render_blocks(blocks, hash8=hash8, tier=tier, start=start)
         if next_cursor is None and dropped is not None:
-            next_cursor = Cursor(
-                hash8=hash8, page=dropped.page, index=dropped.index, tier=tier
-            )
+            next_cursor = Cursor(hash8=hash8, page=dropped.page, index=dropped.index, tier=tier)
 
     header = render_page_header(
         raw_path,
@@ -467,10 +464,7 @@ def _ocr_from_jpeg(
     if error:
         message = f"该页 OCR 失败：{error}"
         if text.strip():
-            message += (
-                "\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n"
-                + text
-            )
+            message += "\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n" + text
         return [Block(kind="unsupported", page=page, index=1, text=message)]
     blocks = build_ocr_page_blocks(
         page, text, jpeg, workspace_path=workspace_path, source_rel_path=source_rel

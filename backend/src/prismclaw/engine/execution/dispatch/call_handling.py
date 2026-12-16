@@ -190,8 +190,7 @@ def observe_progress_turn(
     from prismclaw.engine.execution.loop._loop_helpers import compute_result_fingerprint
 
     by_call_id = {
-        str(getattr(result, "tool_call_id", "") or ""): result
-        for result in (results or [])
+        str(getattr(result, "tool_call_id", "") or ""): result for result in (results or [])
     }
     fingerprints: list[str] = []
     made_side_effect = False
@@ -236,8 +235,7 @@ def observe_progress_turn(
                 made_side_effect = True
         control = getattr(result, "runtime_control", None)
         if control is not None and (
-            getattr(control, "declared_files", None)
-            or getattr(control, "evidence_files", None)
+            getattr(control, "declared_files", None) or getattr(control, "evidence_files", None)
         ):
             made_side_effect = True
 
@@ -252,7 +250,7 @@ def observe_progress_turn(
         return None
     state.progress_guidance_turns += 1
     return (
-        f"<system_directive scope=\"no_progress\">\n"
+        f'<system_directive scope="no_progress">\n'
         f"已连续 {no_progress_turns} 个工具回合没有新的有效内容、真实产物、"
         "accepted handoff 或成功成员结果。重复列目录、换近似关键词、重复读取"
         "相同内容和寻找模板均不构成进展。\n"

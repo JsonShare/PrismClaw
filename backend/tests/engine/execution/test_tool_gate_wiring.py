@@ -31,9 +31,7 @@ def _runtime(monkeypatch, tmp_path, contracts=("contract-review",)):
     async def _no_hooks(rt, calls, **kwargs):
         return {}, False
 
-    monkeypatch.setattr(
-        "prismclaw.engine.execution.dispatch.tools.run_pre_tool_checks", _no_hooks
-    )
+    monkeypatch.setattr("prismclaw.engine.execution.dispatch.tools.run_pre_tool_checks", _no_hooks)
     monkeypatch.setattr(
         "prismclaw.engine.execution.dispatch.call_handling.check_frozen_call",
         lambda **kwargs: SimpleNamespace(action="allow", guidance=None),
@@ -102,9 +100,7 @@ def test_pdoc_branch_is_reachable_through_gate(monkeypatch, tmp_path):
 
 def test_non_contract_run_passes_outbox_write(monkeypatch, tmp_path):
     rt = _runtime(monkeypatch, tmp_path, contracts=())
-    result = asyncio.run(
-        gate_tool_call(rt, _before_ctx("write", {"file_path": "outbox/a.md"}))
-    )
+    result = asyncio.run(gate_tool_call(rt, _before_ctx("write", {"file_path": "outbox/a.md"})))
     assert result is None
 
 
@@ -114,8 +110,6 @@ def test_physical_session_dir_name_still_blocked_through_gate(monkeypatch, tmp_p
     physical = session_dir_name(_SESSION_ID)
     assert physical != _SESSION_ID
     result = asyncio.run(
-        gate_tool_call(
-            rt, _before_ctx("write", {"file_path": f"sessions/{physical}/outbox/a.md"})
-        )
+        gate_tool_call(rt, _before_ctx("write", {"file_path": f"sessions/{physical}/outbox/a.md"}))
     )
     assert result is not None and result.block is True

@@ -356,9 +356,7 @@ class StaticContextBuilder:
         # 壳长用冻结段实测值收口 h，并被 s_budget（档位比例的段级上限）封顶，
         # 所以 h 是实测值而非按 s_budget 推的保守下界。图片 token 无法在本轮
         # messages 之前计数，差异由后续运行时钳制吸收。
-        resolved = zone_complete(
-            resolved, shell=min(resolved.s_budget, int(fixed_prompt_tokens))
-        )
+        resolved = zone_complete(resolved, shell=min(resolved.s_budget, int(fixed_prompt_tokens)))
         # 冻结区上限来自档位比例。
         system_zone_budget = resolved.s_budget
         return StaticTurnShellSnapshot(

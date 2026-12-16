@@ -323,11 +323,7 @@ def _expert_candidates(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
         kind = expert_kind(read_package_manifest(root))
 
         lead = next(
-            (
-                entry
-                for entry in entries
-                if entry.name.rsplit(":", 1)[-1] == raw.get("agentName")
-            ),
+            (entry for entry in entries if entry.name.rsplit(":", 1)[-1] == raw.get("agentName")),
             None,
         )
         if lead is None:

@@ -219,9 +219,7 @@ async def stream_llm(
                 # 不回写 ResolvedBudget，压缩判定完全看不到 usage。
                 record_drift(
                     model=rt.effective_model or "",
-                    estimate=prompt_token_estimate(
-                        _telemetry, tools_tokens=_pt.tools_wire_tokens
-                    ),
+                    estimate=prompt_token_estimate(_telemetry, tools_tokens=_pt.tools_wire_tokens),
                     actual=_turn_input,
                 )
             # ── 静默 / 填满溢出 ──

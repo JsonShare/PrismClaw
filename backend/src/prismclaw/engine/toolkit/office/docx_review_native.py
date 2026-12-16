@@ -130,9 +130,7 @@ def normalize_docx_suggested_changes(
             raise UnsupportedDocxChangeError(
                 f"docx suggest_change requires string replaceWith for {ref}"
             )
-        if op == "insert_before" and (
-            not isinstance(insert_text, str) or not insert_text
-        ):
+        if op == "insert_before" and (not isinstance(insert_text, str) or not insert_text):
             raise UnsupportedDocxChangeError(
                 f"docx insert_before requires non-empty string insertText for {ref}"
             )

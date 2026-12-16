@@ -74,4 +74,3 @@ class AgentDescriptor(BaseDescriptor):
     manifest: AgentManifest | None = None
     expert_description: str | None = None
     expert_root: Path | None = None
-

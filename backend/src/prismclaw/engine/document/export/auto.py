@@ -4,6 +4,7 @@
 document_ref、不进 PrismDoc 内核、不影响 revision 与 ReviewBatch。
 PDF 仍走 soffice；转换失败由调用方记录并 fail-open 到手动导出。
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,7 +46,10 @@ def export_prismdoc(
     if degraded:
         logger.warning(
             "PrismDoc auto-export degraded session=%s source=%s format=%s codes=%s",
-            session_root.name, outbox_rel, fmt, ",".join(degraded),
+            session_root.name,
+            outbox_rel,
+            fmt,
+            ",".join(degraded),
         )
     if fmt == "pdf":
         payload = convert_bytes(docx_bytes, target_rel.with_suffix(".docx").name, "pdf")

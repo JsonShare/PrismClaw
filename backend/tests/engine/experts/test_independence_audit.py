@@ -27,9 +27,7 @@ def _make_package(root: Path, package_id: str, *, body: str = "") -> Path:
         "agents": [f"./agents/{package_id}.md"],
         "skills": [f"./skills/{package_id}-playbook"],
     }
-    (package / ".plugin" / "plugin.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (package / ".plugin" / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
     (package / "agents" / f"{package_id}.md").write_text(
         f"---\nname: {package_id}\nskills: [{package_id}-playbook]\n---\n\n{body}\n",
         encoding="utf-8",
@@ -101,8 +99,7 @@ def test_external_handoff_fails_but_product_route_is_not_execution(tmp_path: Pat
     package = root / "alpha-law"
     agent = package / "agents" / "alpha-law.md"
     agent.write_text(
-        "---\nname: alpha-law\n---\n\n"
-        "产品层可由前端路由至 beta-law；这不是本包的调用指令。\n",
+        "---\nname: alpha-law\n---\n\n产品层可由前端路由至 beta-law；这不是本包的调用指令。\n",
         encoding="utf-8",
     )
     reports = audit_module.audit(root, allowlist_path=None)
@@ -131,12 +128,14 @@ def test_team_agents_list_must_match_team_info_and_members(tmp_path: Path) -> No
     package = _make_package(root, "alpha-law")
     manifest_path = package / ".plugin" / "plugin.json"
     manifest = json.loads(manifest_path.read_text())
-    manifest.update({
-        "expertType": "team",
-        "agentName": "alpha-law",
-        "teamInfo": {"leadAgent": "alpha-law", "memberAgents": []},
-        "members": [{"id": "alpha-law"}],
-    })
+    manifest.update(
+        {
+            "expertType": "team",
+            "agentName": "alpha-law",
+            "teamInfo": {"leadAgent": "alpha-law", "memberAgents": []},
+            "members": [{"id": "alpha-law"}],
+        }
+    )
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     reports = audit_module.audit(root, allowlist_path=None)
@@ -149,9 +148,7 @@ def test_team_agents_list_must_match_team_info_and_members(tmp_path: Path) -> No
     _, findings = _findings(reports, "alpha-law")
     assert any(item.code == "external-team-route" for item in findings)
     lead_path.write_text(
-        lead_path.read_text(encoding="utf-8").replace(
-            "\n派发 `outside-counsel`。\n", ""
-        ),
+        lead_path.read_text(encoding="utf-8").replace("\n派发 `outside-counsel`。\n", ""),
         encoding="utf-8",
     )
 
@@ -175,21 +172,23 @@ def test_medical_audit_rejects_external_ids_and_never_allows_exemptions(tmp_path
     _medical_package(root, "medication-safety-med")
     allowlist = tmp_path / "medical-allowlist.json"
     allowlist.write_text(
-        json.dumps({
-            "entries": [{
-                "package": "case-analysis-med",
-                "code": "external-expert-id",
-                "path": "agents/case-analysis-med.md",
-                "reason": "must not be accepted",
-            }]
-        }),
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "package": "case-analysis-med",
+                        "code": "external-expert-id",
+                        "path": "agents/case-analysis-med.md",
+                        "reason": "must not be accepted",
+                    }
+                ]
+            }
+        ),
         encoding="utf-8",
     )
 
     with pytest.raises(ValueError, match="cannot be allowlisted"):
-        audit_module.audit(
-            root, domain="medical", allowlist_path=allowlist
-        )
+        audit_module.audit(root, domain="medical", allowlist_path=allowlist)
 
     reports = audit_module.audit(root, domain="medical", allowlist_path=None)
     _, findings = _findings(reports, "case-analysis-med")
@@ -257,8 +256,7 @@ def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -
     package = _medical_package(root, "record-med")
     script = package / "skills" / f"{package.name}-playbook" / "audit.ts"
     script.write_text(
-        "const route = 'clinical-med';\n"
-        "const legal = 'contract-law:contract-review';\n",
+        "const route = 'clinical-med';\nconst legal = 'contract-law:contract-review';\n",
         encoding="utf-8",
     )
 

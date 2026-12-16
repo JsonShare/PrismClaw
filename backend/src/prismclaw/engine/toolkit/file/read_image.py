@@ -300,10 +300,7 @@ async def read_image_branch(
     if error:
         message = f"read：{raw_path} 的视觉模型识别失败：{error}"
         if text.strip():
-            message += (
-                "\n\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n"
-                + text
-            )
+            message += "\n\n以下仅为已识别的部分文本，不得当作完整页面或据此补造缺失内容：\n" + text
         return error_result(call_id, message)
 
     return text_result(

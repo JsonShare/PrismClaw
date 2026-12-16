@@ -112,9 +112,7 @@ def evaluate_task_mutation(
         return MutationDecision(
             accepted=False,
             reason_code="invalid_task_transition",
-            error_message=(
-                f"{mutation.mutation_type} 不允许从 {task_runtime.state} 状态迁移"
-            ),
+            error_message=(f"{mutation.mutation_type} 不允许从 {task_runtime.state} 状态迁移"),
         )
 
     if mutation.mutation_type == "task.review.record":

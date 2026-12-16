@@ -64,9 +64,7 @@ def _make_prompt_inputs(
     )
 
 
-def _make_summary(
-    name: str, *, description: str = "", skill_count: int = 1
-) -> MarketplaceSummary:
+def _make_summary(name: str, *, description: str = "", skill_count: int = 1) -> MarketplaceSummary:
     from prismclaw.engine.execution.request._prompt_types import MarketplaceSummary
 
     return MarketplaceSummary(name=name, description=description, skill_count=skill_count)
@@ -181,12 +179,8 @@ class TestPackagesSection:
         inputs = _make_prompt_inputs(
             summaries=[_make_summary("legal-chineselaw", skill_count=4)],
             subagents=[
-                _make_subagent(
-                    "docket-watcher", expert_name="legal-chineselaw"
-                ),
-                _make_subagent(
-                    "case-analyst", expert_name="legal-chineselaw"
-                ),
+                _make_subagent("docket-watcher", expert_name="legal-chineselaw"),
+                _make_subagent("case-analyst", expert_name="legal-chineselaw"),
             ],
         )
         result = packages_section(inputs)
@@ -216,9 +210,7 @@ class TestPackagesSection:
 
         inputs = _make_prompt_inputs(
             summaries=[_make_summary("legal", skill_count=1)],
-            subagents=[
-                _make_subagent("docket-watcher", expert_name="legal")
-            ],
+            subagents=[_make_subagent("docket-watcher", expert_name="legal")],
         )
         result = packages_section(inputs)
         assert result is not None
@@ -270,9 +262,7 @@ class TestSubagentsSection:
         inputs = _make_prompt_inputs(
             subagents=[
                 _make_subagent("architect", description="架构规划"),
-                _make_subagent(
-                    "docket-watcher", expert_name="legal"
-                ),
+                _make_subagent("docket-watcher", expert_name="legal"),
             ]
         )
         result = subagents_section(inputs)
@@ -465,9 +455,7 @@ class TestBuildSkillExecutionErrors:
         from prismclaw.schema.services.skills import SkillInvocation
 
         svc = RuntimeCatalog(
-            skill_entries=(
-                _make_catalog_entry(name="tech-mining", expert_name="research-kit"),
-            )
+            skill_entries=(_make_catalog_entry(name="tech-mining", expert_name="research-kit"),)
         )
         rt = SkillRuntime(capability_catalog=svc)
         invocation = SkillInvocation(skill_name="research-kit", task_context="", source="model")
@@ -722,7 +710,7 @@ class TestRouteSkillHints:
             _route_skill_hints(
                 user_message="x",
                 capability_catalog=cast(RuntimeCatalog, object()),
-            view=_empty_view(),
+                view=_empty_view(),
                 workspace_path=None,
             )
             == ()
@@ -731,7 +719,7 @@ class TestRouteSkillHints:
             _route_skill_hints(
                 user_message="  ",
                 capability_catalog=cast(RuntimeCatalog, object()),
-            view=_empty_view(),
+                view=_empty_view(),
                 workspace_path="/tmp",
             )
             == ()
@@ -752,9 +740,7 @@ class TestRouteSkillHints:
         )
         assert hints == ()
 
-    def test_hints_capped_at_three(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_hints_capped_at_three(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         from prismclaw.engine.execution.state.streaming import _route_skill_hints
 
         _patch_discovery(

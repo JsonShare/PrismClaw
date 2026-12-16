@@ -136,10 +136,7 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
     assert scope.persona_source == persona_source
     assert await StaticContextBuilder._read_expert_agent_markdown(scope) == "Lead persona"
     assert scope.expert is not None
-    assert (
-        load_team_manifest(scope.expert.root_path or scope.expert.path).name
-        == "legal-team"
-    )
+    assert load_team_manifest(scope.expert.root_path or scope.expert.path).name == "legal-team"
 
     member = replace(scope, member=True)
     assert scope.member is False
@@ -149,20 +146,22 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
 
 
 def _skill_selection_catalog(tmp_path: Path) -> EnvironmentCatalog:
-    registry = ExpertRegistry([
-        ExpertPackage(
-            name="writer",
-            source="experts",
-            path="writer",
-            skills=[SkillManifest(name="draft")],
-        ),
-        ExpertPackage(
-            name="other",
-            source="experts",
-            path="other",
-            skills=[SkillManifest(name="review")],
-        ),
-    ])
+    registry = ExpertRegistry(
+        [
+            ExpertPackage(
+                name="writer",
+                source="experts",
+                path="writer",
+                skills=[SkillManifest(name="draft")],
+            ),
+            ExpertPackage(
+                name="other",
+                source="experts",
+                path="other",
+                skills=[SkillManifest(name="review")],
+            ),
+        ]
+    )
     return EnvironmentCatalog(
         expert_registry=registry,
     )
@@ -286,9 +285,7 @@ def test_any_expert_rejects_foreign_selected_skill_owner(tmp_path: Path) -> None
         expert_id="writer",
         expert_activation_source="user",
     )
-    scope = build_session_scope(
-        header, catalog, selected_skill_ids=["other:review"]
-    )
+    scope = build_session_scope(header, catalog, selected_skill_ids=["other:review"])
     assert scope.kind == "rejected"
     assert scope.reject is not None
     assert scope.reject.code.value == "EXTERNAL_SKILLS_CONFLICT"
@@ -303,9 +300,7 @@ def test_preload_never_falls_back_to_another_owner_same_name() -> None:
         surface=SkillSurface(
             by_name=MappingProxyType({"review": foreign, "draft": own}),
             by_owner=MappingProxyType({"other": ("review",), "contract-law": ("draft",)}),
-            by_qualified_id=MappingProxyType(
-                {"other:review": foreign, "contract-law:draft": own}
-            ),
+            by_qualified_id=MappingProxyType({"other:review": foreign, "contract-law:draft": own}),
         )
     )
     assert resolve_preload_in_scope(view, "review", owner="contract-law") is None

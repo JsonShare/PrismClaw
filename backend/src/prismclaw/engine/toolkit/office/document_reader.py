@@ -192,6 +192,7 @@ IMAGE_MIME_BY_EXT: dict[str, str] = {
     ".tiff": "image/tiff",
 }
 
+
 # ---------------------------------------------------------------------------
 # 块模型
 # ---------------------------------------------------------------------------
@@ -695,15 +696,14 @@ def _parse_docx(
                 if not isinstance(child, CT_Tbl):
                     continue
                 table = Table(child, doc)
-                rows = tuple(
-                    tuple(cell.text.strip() for cell in row.cells) for row in table.rows
-                )
+                rows = tuple(tuple(cell.text.strip() for cell in row.cells) for row in table.rows)
                 blocks.append(Block(kind="table", page=1, index=next_index(), rows=rows))
             elif tag == "sdt":
                 # 内容控件（w:sdt）包着正文；只遍历直接子节点会整段丢掉。
                 for sub in child.iterchildren():
                     if sub.tag.rsplit("}", 1)[-1] == "sdtContent":
                         emit_children(sub)
+
     emit_children(doc.element.body)
     return blocks
 

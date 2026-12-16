@@ -37,9 +37,7 @@ def test_contract_registry_known_and_unknown() -> None:
 
 def test_collect_contracts_three_states() -> None:
     assert collect_contracts([None, None]) == ()
-    assert collect_contracts(["contract-review", None, "contract-review"]) == (
-        "contract-review",
-    )
+    assert collect_contracts(["contract-review", None, "contract-review"]) == ("contract-review",)
     with pytest.raises(UnknownDeliveryContractError):
         collect_contracts([None, "nope"])
 

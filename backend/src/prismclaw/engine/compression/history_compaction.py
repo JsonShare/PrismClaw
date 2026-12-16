@@ -778,9 +778,7 @@ async def _truncate_history_fallback(
             error_message=f"摘要被拒（{rejection}），历史未超预算，无需截断",
         )
 
-    kept = truncate_head_for_ptl_retry(
-        history, token_gap, keep_recent=resolved_budget.keep_recent
-    )
+    kept = truncate_head_for_ptl_retry(history, token_gap, keep_recent=resolved_budget.keep_recent)
     start = _first_kept_message_index(history, kept)
     if start is None or start == 0:
         logger.warning(
@@ -1147,9 +1145,7 @@ async def recover_from_context_overflow(
             ok=False,
             compacted=False,
             error_code="overflow_retry_exhausted",
-            error_message=(
-                f"本会话已用完 {MAX_OVERFLOW_RETRY} 次溢出续跑许可，本次不再续跑"
-            ),
+            error_message=(f"本会话已用完 {MAX_OVERFLOW_RETRY} 次溢出续跑许可，本次不再续跑"),
             overflow_form=form,
         )
     if retry_after:

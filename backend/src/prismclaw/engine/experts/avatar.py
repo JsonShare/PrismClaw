@@ -41,9 +41,7 @@ def expert_avatar_url(package: ExpertPackage, manifest: ExpertPackageManifest) -
     ``.plugin/icon.*`` 约定在所有包中都不存在）。前端按既有 ``?_token=`` 约定
     附加鉴权（``<img>`` 无法携带 Authorization 头）。
     """
-    return versioned_avatar_url(
-        package, f"/api/experts/{package.name}/avatar", manifest.avatar
-    )
+    return versioned_avatar_url(package, f"/api/experts/{package.name}/avatar", manifest.avatar)
 
 
 def member_avatar_url(package: ExpertPackage, member: ExpertMember) -> str:

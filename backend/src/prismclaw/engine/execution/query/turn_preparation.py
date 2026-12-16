@@ -213,11 +213,7 @@ class QueryTurnPreparator:
                     (
                         # 无人值守契约排在最前：它约束的是「怎么回答」这一层，
                         # 优先于内容层面的策略提示。有人值守时为空，零影响。
-                        *(
-                            _UNATTENDED_NOTES
-                            if request.unattended
-                            else ()
-                        ),
+                        *(_UNATTENDED_NOTES if request.unattended else ()),
                         # 保留 context_preparation 写入的策略提示（含后续动作 note），
                         # 再追加本轮基于 task_profile 的提示，重复项只保留一次。
                         *prompt_inputs.runtime_strategy_notes,
@@ -241,9 +237,7 @@ class QueryTurnPreparator:
             )
 
             # 不做二次向量化：检索已经算过本轮的查询向量，索引排序复用它。
-            l1_entries = await deps.context_memory_provider.get_l1_snapshot(
-                request.session_id
-            )
+            l1_entries = await deps.context_memory_provider.get_l1_snapshot(request.session_id)
             l1_snapshot_text = (
                 format_l1_snapshot(
                     l1_entries,

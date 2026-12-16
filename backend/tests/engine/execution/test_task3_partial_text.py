@@ -84,10 +84,7 @@ def test_timeout_preserves_received_text_on_error_outcome(monkeypatch) -> None:
 
     async def _collect():
         return [
-            event
-            async for event in call_llm_stream_with_outcome(
-                rt, _params(), _outcome=holder
-            )
+            event async for event in call_llm_stream_with_outcome(rt, _params(), _outcome=holder)
         ]
 
     events = asyncio.run(_collect())
@@ -213,6 +210,7 @@ def test_stream_error_persists_one_incomplete_partial_message_before_terminal() 
     response_module.append_assistant_response = _append_response
     terminal_module.terminate = _terminate
     try:
+
         async def _collect():
             return [event async for event in stream_llm(rt, state)]
 
@@ -311,6 +309,7 @@ def test_hard_cancellation_persists_partial_and_propagates_cancel() -> None:
     original_persist = stream_module._persist_partial_text
     stream_module._persist_partial_text = _fake_persist
     try:
+
         async def _run():
             with pytest.raises(asyncio.CancelledError):
                 async for _event in stream_llm(rt, state):

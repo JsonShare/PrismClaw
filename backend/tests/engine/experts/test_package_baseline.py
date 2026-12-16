@@ -66,12 +66,7 @@ def test_all_shipped_packages_validate() -> None:
 
 
 def test_personal_team_offline_package_check_has_no_errors() -> None:
-    script = (
-        EXPERTS_ROOT
-        / "personal-dispute-consultation-team"
-        / "scripts"
-        / "check_package.py"
-    )
+    script = EXPERTS_ROOT / "personal-dispute-consultation-team" / "scripts" / "check_package.py"
     completed = subprocess.run(
         [sys.executable, str(script), "--json"],
         check=False,
@@ -130,9 +125,7 @@ async def test_shipped_expert_skills_have_stable_qualified_identities() -> None:
     # 数量按真实装配重算：legal-team 整合 4 个推理技能后包内总数已变化，
     # 硬编码快照会把正常内容迁移误报为回归。这里守「身份唯一且装配一致」。
     expected_identities = {
-        (loaded.name, skill.name)
-        for loaded in result.enabled
-        for skill in loaded.skills
+        (loaded.name, skill.name) for loaded in result.enabled for skill in loaded.skills
     }
     assert descriptors
     assert len(descriptors) == len(identities)

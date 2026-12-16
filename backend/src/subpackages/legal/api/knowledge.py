@@ -50,10 +50,7 @@ async def list_scopes(user_id: str = Depends(get_current_user)) -> dict[str, Any
     目录清单的唯一来源是领域层的 `SCOPES`，不能让前端再抄一份。
     """
     return {
-        "scopes": [
-            {"key": s.key, "label": s.label, "top_dirs": list(s.top_dirs)}
-            for s in SCOPES
-        ]
+        "scopes": [{"key": s.key, "label": s.label, "top_dirs": list(s.top_dirs)} for s in SCOPES]
     }
 
 
@@ -144,9 +141,7 @@ async def get_job(
 @router.get("/document")
 async def get_document(
     path: Annotated[str, Query(min_length=1, description="MCP 返回的原始 path")],
-    offset: Annotated[
-        int, Query(ge=0, description="续读起点（MCP text_part.next_offset）")
-    ] = 0,
+    offset: Annotated[int, Query(ge=0, description="续读起点（MCP text_part.next_offset）")] = 0,
     user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """读原文。整篇体直接返回全文；条文体返回该条。
@@ -227,9 +222,7 @@ async def get_document(
     title = doc_title_of_path(real_path)
     provision = provision_label_of_path(real_path)
     as_of = str(payload.get("date") or "")
-    citation = build_citation(
-        cite_text, title=title, provision=provision, as_of=as_of
-    )
+    citation = build_citation(cite_text, title=title, provision=provision, as_of=as_of)
 
     return {
         "path": real_path,

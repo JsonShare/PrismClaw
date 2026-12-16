@@ -320,11 +320,15 @@ class RepositoryMixin(_PostgresBackendBase):
         try:
             async with self._async_sessionmaker() as session:
                 rows = (
-                    await session.execute(
-                        stmt,
-                        {"session_key": session_key, "ids": list(entry_ids)},
+                    (
+                        await session.execute(
+                            stmt,
+                            {"session_key": session_key, "ids": list(entry_ids)},
+                        )
                     )
-                ).mappings().all()
+                    .mappings()
+                    .all()
+                )
         except Exception:
             logger.warning("get_entries_by_ids failed for %s", session_key, exc_info=True)
             return []
@@ -541,11 +545,19 @@ class RepositoryMixin(_PostgresBackendBase):
         try:
             async with self._async_sessionmaker() as session:
                 rows = (
-                    await session.execute(
-                        stmt,
-                        {"session_key": session_key, "statuses": list(statuses), "limit": limit},
+                    (
+                        await session.execute(
+                            stmt,
+                            {
+                                "session_key": session_key,
+                                "statuses": list(statuses),
+                                "limit": limit,
+                            },
+                        )
                     )
-                ).mappings().all()
+                    .mappings()
+                    .all()
+                )
         except Exception:
             logger.warning("list_entries_by_status failed for %s", session_key, exc_info=True)
             return []

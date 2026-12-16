@@ -76,9 +76,7 @@ class _RecordingHookDispatcher:
     def __init__(self) -> None:
         self.events: list[tuple[HookEvent, dict[str, object]]] = []
 
-    async def dispatch(
-        self, event: HookEvent, payload: dict[str, object] | None
-    ) -> HookResult:
+    async def dispatch(self, event: HookEvent, payload: dict[str, object] | None) -> HookResult:
         self.events.append((event, dict(payload or {})))
         return HookResult(outcome=HookOutcome.SUCCESS)
 
@@ -174,9 +172,7 @@ async def test_preparer_injects_session_expert_into_tool_context(
 
 
 def _expert_bundle() -> ExpertBundle:
-    return ExpertBundle(
-        environment_catalog=EnvironmentCatalog(expert_registry=ExpertRegistry([]))
-    )
+    return ExpertBundle(environment_catalog=EnvironmentCatalog(expert_registry=ExpertRegistry([])))
 
 
 @pytest.mark.asyncio
@@ -263,9 +259,7 @@ async def test_hook_block_takes_early_exit(tmp_path: Path) -> None:
     """USER_PROMPT_SUBMIT 被阻断时必须走 EarlyExit 并在 teardown 上报 early_exit。"""
 
     class _BlockingDispatcher(_RecordingHookDispatcher):
-        async def dispatch(
-            self, event: HookEvent, payload: dict[str, object] | None
-        ) -> HookResult:
+        async def dispatch(self, event: HookEvent, payload: dict[str, object] | None) -> HookResult:
             result = await super().dispatch(event, payload)
             if event == HookEvent.USER_PROMPT_SUBMIT:
                 return HookResult(

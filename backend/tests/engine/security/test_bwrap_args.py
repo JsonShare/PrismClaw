@@ -90,9 +90,7 @@ def test_proc_probe_shares_unshare_flags_with_real_wrap(fake_bwrap, monkeypatch)
     assert "--proc" in probe_cmd
 
 
-def test_proc_mode_falls_back_to_bind_when_mount_denied(
-    fake_bwrap, monkeypatch
-) -> None:
+def test_proc_mode_falls_back_to_bind_when_mount_denied(fake_bwrap, monkeypatch) -> None:
     """mount 探测失败时必须继续探测 ro-bind，而不是直接判定 /proc 不可用。"""
     calls: list[tuple[str, ...]] = []
 

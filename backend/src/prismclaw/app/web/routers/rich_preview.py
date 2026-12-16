@@ -39,19 +39,12 @@ _ALLOWED_SUBDIRS = frozenset({"outbox", "inbox", "context_blocks", "tool_results
 _ABSOLUTE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
-def _resolve_session_preview_file(
-    *, raw_path: str, thread_id: str, workspace_root: Path
-) -> Path:
+def _resolve_session_preview_file(*, raw_path: str, thread_id: str, workspace_root: Path) -> Path:
     """把 ``path`` 解析到本会话内的真实文件；越界/非法一律 403，缺失 404。"""
     raw = (raw_path or "").strip()
     # clean_rel_path 会剥掉 leading '/'，故绝对路径必须在清洗前拒绝；
     # 远程 URL（含 file://）同样在入口拒绝，绝不落盘拼接。
-    if (
-        not raw
-        or raw.startswith(("/", "~"))
-        or _ABSOLUTE_RE.match(raw)
-        or is_remote_url(raw)
-    ):
+    if not raw or raw.startswith(("/", "~")) or _ABSOLUTE_RE.match(raw) or is_remote_url(raw):
         raise HTTPException(status_code=403, detail=_INVALID_PATH)
 
     # 富预览的 src 来自围栏字面量，不需要相对跳转；任何 .. 段一律视为穿越。
@@ -69,13 +62,9 @@ def _resolve_session_preview_file(
 
     # 虚拟路径前缀（outbox/、inbox/、sessions/<sid>/... 等）的唯一解析入口。
     # config 只供 WorkspaceResolver.resolve() 使用，resolve_within 不读它。
-    resolver = WorkspaceResolver(
-        WorkspaceConfig(workspaces={"default": str(workspace_root)})
-    )
+    resolver = WorkspaceResolver(WorkspaceConfig(workspaces={"default": str(workspace_root)}))
     try:
-        target = resolver.resolve_within(
-            workspace_root, normalized, session_root=session_dir
-        )
+        target = resolver.resolve_within(workspace_root, normalized, session_root=session_dir)
     except (WorkspaceBoundaryError, ValueError, OSError, RuntimeError):
         raise HTTPException(status_code=403, detail=_INVALID_PATH) from None
 
@@ -103,9 +92,7 @@ async def get_rich_preview(
 ) -> Response:
     """按会话取富预览资源；响应头统一 nosniff，html 额外收紧 CSP。"""
     wid = _clean_workspace_id(workspaceId)
-    workspace_root = _resolve_workspace_root(
-        request=request, user_id=user_id, workspace_id=wid
-    )
+    workspace_root = _resolve_workspace_root(request=request, user_id=user_id, workspace_id=wid)
     target = _resolve_session_preview_file(
         raw_path=path, thread_id=threadId, workspace_root=workspace_root
     )
