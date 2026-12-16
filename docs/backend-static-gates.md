@@ -88,8 +88,10 @@ cd backend && python -m mypy src/prismclaw
 所以闸门先钉死"今天就能强制"的部分；`ruff check src`（全量）仍然会列出那 88 处，
 这是**有意保留的可见性**——它们没被忽略，只是还没被强制。
 
-**不跑 `tests/`**：存量 98 处（`E501` 83、`I001` 8、`E402` 6、`UP035` 1），而且 `ANN` 组在测试里
-几乎全是"缺返回注解"的噪声。要接得先单独清一轮，与类型闸门"不对 tests 跑 strict"同一判断。
+**不跑 `tests/` 的 `check`**：存量 78 处（`E501` 63、`I001` 8、`E402` 6、`UP035` 1），而且 `ANN` 组在测试里
+几乎全是"缺返回注解"的噪声（`ANN201/001/202` 合计 2057 处）。要接得先单独清一轮，与类型闸门
+"不对 tests 跑 strict"同一判断。注意 78 是**格式化之后**的数：格式化把 `E501` 从 83 降到 63、
+`I001` 从 8 保持 8（import 排序与格式是两条规则），之前那张表里的 98 处已过期。
 
 **版本同样精确 pin**（`ruff==0.15.14`）：ruff 每个 minor 都会往既有规则组里加新规则，
 浮动版本会让闸门在没有任何代码改动的情况下变红。
@@ -103,4 +105,31 @@ cd backend && python -m mypy src/prismclaw
   只出现在注解里，靠 `from __future__ import annotations` 才没在运行时炸——补上 import。
 - `document/numbering.py` 的生成头与 `scripts/compile/document_style.py` 的模板同步缩短
   （原来 107 字符），`--check` 仍一致。
+
+### 5.1 格式闸门：`ruff format --check src tests`
+
+格式化是**第三类**检查，与前两道不同：它不看语义风险，只要求同一段代码在全仓只有一种写法。
+此前它从未接过闸门，仓库存量 `src` 143 个文件 + `tests` 114 个文件不符合规范——同一段代码在
+不同文件里被手写成两种样子，review 噪音盖过实质改动。一轮对齐后全仓 1126 个文件零差异。
+
+**为什么格式覆盖 `src + tests` 而 lint 只卡 `src`**：格式化的失败模式是"意见分歧"而不是"潜在 bug"，
+统一成本极低、收益是全仓一致；lint 的失败模式是"这条规则值不值得为它改代码"，`tests` 侧的
+`ANN` 存量就是典型的不值得。两者口径不同，不该绑在同一个路径范围上。
+
+**零语义变更怎么证**：对 257 个由格式化改动的 `.py` 文件逐个比对
+`ast.dump(ast.parse(...))` 与 HEAD 版本。256 个完全一致；1 个不同——
+`tests/test_streaming_refactor.py` 是 docstring 内空行的行尾空格被 formatter 去掉
+（formatter 既定行为，只改 docstring 字符串值，无运行时影响）。
+`.prismclaw/**` 下两个文件按 `exclude` 配置不参与格式化，其工作区改动与本轮无关。
+
+**格式化暴露的一个真问题**：`tests/engine/document/test_document_style_contract.py` 断言
+`scripts/compile/document_style.py --check` 的生成物与磁盘逐字节一致。格式化重排了
+`document/export/theme.py` 与 `document/numbering.py`，于是生成器输出（模板里手写的空行数）
+与被格式化的文件不再相等——**生成物与格式化天生冲突**。修法不是把这两个文件排除出格式化，
+而是让模板产出格式化后的形状：补上 docstring 后与类定义前的空行。现在生成器输出与
+`ruff format` 结果逐字节一致，`--check` 幂等，格式闸门和生成物闸门同时成立。
+
+**版本对格式同样敏感**：用 0.15.22 跑完 `ruff format` 后，pin 的 0.15.14 仍要求重排
+`src/subpackages/{legal,medical}/_manifest_generated.py`。格式化与 lint 必须用同一 pin 版本的
+ruff 执行，否则本地"已格式化"在 CI 上会变红。
 
