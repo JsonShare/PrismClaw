@@ -1289,8 +1289,8 @@ effective_window`）与 `..._is_monotonic_in_window`（断言无重复值 = 无�
 | R8 | 验收 20 被 drop 的段在渲染层不可区分 | **仍在** |
 | R9 | 验收 18 目录不预扫描：`project_layout` / 3000ms / 20000 字符 / `exhausted` 全未实现 | **v8 已划出范围**（用户 2026-12-16 决定）：改为设计裁定「布局按需发现」，不是"待实现"。实测 20000 字符在三档小窗口下占静态壳 90%–359%，且静态壳尾部整段丢会把它整段扔掉；能力已由 `glob`/`file.read`/`grep` 覆盖。论证与实测数据见 §11.5.14 |
 | R10 | 小模型绝对下界 `RESULT_MIN_CHARS=2000` / `RESULT_MIN_BLOCK_CHARS=1200` | **v7 已修**：两个绝对下界删除，字符预算只留系数（`dynamic × 4` / `token_budget × 4 × 0.6`）。实测 w=2048 旧值 2000 字符 = `d×16.4` = effective_window 的 130%；`SEGMENT_CAPS.result_per_result_chars=8000` **经实测不是缺陷**（单条结果始终被聚合预算与骨架两闸夹住：w=2048/8192/32768 下 100k 字符结果压到 124 字符，w=131072 压到 8196 字符 ≤ d×4），故保留为产品可读上限 |
-| R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（存量 126 处，须先单独清一轮），见 §11.5.13 二 |
-| R12 | `foundation/telemetry.CacheBreakDetector` 在删掉 `DefaultPromptCacheRuntimeContract` 后零运行时消费者（仅剩定义 + `telemetry/__init__` 导出） | 新增；对外导出符号，删前需确认无插件依赖 |
+| R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（实测存量 **98 处**：E501 83 / I001 8 / E402 6 / UP035 1），见 §11.5.13 二 |
+| R12 | `foundation/telemetry.CacheBreakDetector` 在删掉 `DefaultPromptCacheRuntimeContract` 后零运行时消费者（仅剩定义 + `telemetry/__init__` 导出） | **已闭环**：全仓 `grep -rn CacheBreakDetector --include=*.py` 零命中，符号与导出都已删除，只剩本文这一行记录 |
 | R13 | 软预算可观测性缺口：`ratio_at_warning` / `warning_injected` 两个指标随死函数一起删除，活路径 `_context_advisory` 目前**不发**任何软预算指标 | **v8 已修**：`_inject_directives` 在警告**真正写进 system 之后**补发 histogram + counter，`last_turn` 压制与 system 形态异常两种"未注入"情形都不记账；见 §11.5.13 三 |
 | R14 | 记忆选择器提示词现在**不含任何任务信号**（原来的 `task_profile: name/priority` 是 read 不存在属性的产物，恒为 "general / balanced"） | **v7 已修**：`_task_profile_hints()` 把 `prefers_tooling` / `requires_grounding` / `material_types` / `notes` 四个真实字段翻成偏置判据（方向与 `TaskProfile.tune_block` 同源），无信号时整块不出现；`memory_retriever.retrieve_evidence` 把 `task_profile` 真实传入 |
 
@@ -1323,8 +1323,8 @@ A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数�
 - `ruff==0.15.14` 精确 pin：ruff 每个 minor 都会往既有规则组里加新规则，浮动版本会让闸门
   在零代码改动下变红。
 - 不跑全量 `select`：`N815`（56 处，HTTP/JSON camelCase 外部契约）与 `ANN401`（19 处，
-  插件协议/JSON payload 边界有意为之）**不能靠改代码解决**；`tests` 存量 126 处（E501 92 /
-  I001 15 …）要接得先单独清一轮。先钉死今天就能强制的部分，理由与清单见
+  插件协议/JSON payload 边界有意为之）**不能靠改代码解决**；`tests` 存量实测 98 处（E501 83 /
+  I001 8 / E402 6 / UP035 1）要接得先单独清一轮。先钉死今天就能强制的部分，理由与清单见
   `docs/backend-static-gates.md` §5。
 - 清存量过程中修掉 4 处**测试侧真缺陷**（非风格）：`test_projection_audit.py` 的 `main()`
   调用 4 个已改名函数（脚本执行必 `NameError`）+ `sys.exit(1)` 会中断整个 pytest 会话；
