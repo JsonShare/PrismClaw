@@ -292,3 +292,162 @@ def test_checker_rejects_split_class_on_wrong_element(tmp_path: Path) -> None:
     )
     assert proc.returncode == 1
     assert "实际 .split 元素" in proc.stdout
+
+
+def test_invalid_risk_level_reports_path_value_and_allowed_values(tmp_path: Path) -> None:
+    data = _facts()
+    data["risks"] = [{"level": "i", "title": "治疗进展", "facts": []}]
+    output = tmp_path / "invalid-risk-level.html"
+
+    with pytest.raises(BuildError) as exc_info:
+        build(data, output, run_check=False)
+
+    message = str(exc_info.value)
+    assert 'risks[0].level="i"' in message
+    assert "d=关注、w=重点、o=观察" in message
+    assert not output.exists()
+
+
+def test_nonnumeric_series_point_reports_path_and_removal_instruction(
+    tmp_path: Path,
+) -> None:
+    data = _facts()
+    data["series"] = [{
+        "name": "CEA",
+        "unit": "ng/mL",
+        "reference": [0, 5],
+        "points": [["03-18", "待确认"], ["05-06", 1805.1]],
+    }]
+    output = tmp_path / "invalid-series-point.html"
+
+    with pytest.raises(BuildError) as exc_info:
+        build(data, output, run_check=False)
+
+    message = str(exc_info.value)
+    assert 'series[0].points[0][1]="待确认"' in message
+    assert "删除无有效数值的趋势点" in message
+    assert "不得转为 0" in message
+    assert not output.exists()
+
+
+def test_short_series_with_invalid_point_is_not_silently_skipped(tmp_path: Path) -> None:
+    data = _facts()
+    data["series"] = [{
+        "name": "CEA",
+        "points": [["03-18", "待确认"]],
+    }]
+
+    with pytest.raises(BuildError, match="series\\[0\\]\\.points\\[0\\]\\[1\\]"):
+        build(data, tmp_path / "short-invalid-series.html", run_check=False)
+
+
+def test_facts_preflight_reports_risk_and_series_errors_together(tmp_path: Path) -> None:
+    data = _facts()
+    data["risks"] = [{"level": "i", "title": "治疗进展", "facts": []}]
+    data["series"] = [{
+        "name": "CEA",
+        "reference": [0, 5],
+        "points": [["03-18", "待确认"], ["05-06", 1805.1], ["06-05", 2680.3]],
+    }]
+    output = tmp_path / "multiple-invalid-facts.html"
+
+    with pytest.raises(BuildError) as exc_info:
+        build(data, output, run_check=False)
+
+    message = str(exc_info.value)
+    assert "facts 校验发现 2 项" in message
+    assert "risks[0].level" in message
+    assert "series[0].points[0][1]" in message
+    assert not output.exists()
+
+
+def test_unknown_age_uses_numeric_field_guidance(tmp_path: Path) -> None:
+    data = _facts()
+    data["patient"]["age"] = "待确认"
+
+    with pytest.raises(BuildError) as exc_info:
+        build(data, tmp_path / "invalid-age.html", run_check=False)
+
+    message = str(exc_info.value)
+    assert 'patient.age="待确认"' in message
+    assert "未知时省略或设为 null" in message
+
+
+def test_skill_minimal_facts_example_is_buildable(tmp_path: Path) -> None:
+    skill_text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    match = re.search(r"最小事实结构.*?```json\n(.*?)\n```", skill_text, re.S)
+    assert match is not None
+    data = json.loads(match.group(1))
+
+    result = build(data, tmp_path / "skill-example.html")
+
+    assert result["check"]["returncode"] == 0
+    html = (tmp_path / "skill-example.html").read_text(encoding="utf-8")
+    assert "2026-11-08" in html
+    assert "可选；" not in html
+    assert "可选变化" not in html
+
+
+def test_unknown_patient_values_and_valid_single_point_series_are_allowed(
+    tmp_path: Path,
+) -> None:
+    data = _facts()
+    data["patient"] = {"name_or_code": "患者A", "sex": "待确认", "age": None}
+    data["series"] = [{
+        "name": "CEA",
+        "unit": "ng/mL",
+        "points": [["05-06", 1805.1]],
+    }]
+
+    result = build(data, tmp_path / "unknown-patient-single-point.html")
+
+    assert result["check"]["returncode"] == 0
+    html = (tmp_path / "unknown-patient-single-point.html").read_text(encoding="utf-8")
+    assert "男 ·" not in html
+    assert "女 ·" not in html
+    assert "参考待确认" in html
+
+
+def test_invalid_patient_container_is_reported_before_rendering(tmp_path: Path) -> None:
+    data = _facts()
+    data["patient"] = "待确认"
+
+    with pytest.raises(BuildError, match="patient=\"待确认\" 必须是对象或省略"):
+        build(data, tmp_path / "invalid-patient.html", run_check=False)
+
+
+def test_false_points_value_is_not_treated_as_missing(tmp_path: Path) -> None:
+    data = _facts()
+    data["series"] = [{"name": "CEA", "points": False}]
+
+    with pytest.raises(BuildError, match=r"series\[0\]\.points 必须是数组"):
+        build(data, tmp_path / "false-points.html", run_check=False)
+
+
+@pytest.mark.parametrize("level", [None, "", "i"])
+def test_risk_level_must_be_explicit_and_valid(tmp_path: Path, level: str | None) -> None:
+    data = _facts()
+    data["risks"] = [{"title": "治疗进展", "facts": [], "level": level}]
+
+    with pytest.raises(BuildError, match=r"risks\[0\]\.level="):
+        build(data, tmp_path / "missing-risk-level.html", run_check=False)
+
+
+def test_empty_string_age_is_not_an_undocumented_alias_for_unknown(tmp_path: Path) -> None:
+    data = _facts()
+    data["patient"]["age"] = ""
+
+    with pytest.raises(BuildError, match='patient.age="" 必须是数字'):
+        build(data, tmp_path / "empty-age.html", run_check=False)
+
+
+def test_short_series_still_validates_reference(tmp_path: Path) -> None:
+    data = _facts()
+    data["series"] = [{
+        "name": "CEA",
+        "points": [["05-06", 1805.1]],
+        "reference": [0, "待确认"],
+    }]
+
+    with pytest.raises(BuildError, match=r"series\[0\]\.reference\[1\]=\"待确认\""):
+        build(data, tmp_path / "short-invalid-reference.html", run_check=False)

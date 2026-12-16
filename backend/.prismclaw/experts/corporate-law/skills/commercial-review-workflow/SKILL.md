@@ -29,7 +29,7 @@ delivery_contract: contract-review
 
 > **类型红线**：`findings` 是**对象数组**，直接作为工具参数传入；**不要先 `json.dumps` / `JSON.stringify` 成字符串**，也不要把每条 finding 包成字符串。正文里的双引号必须正常转义。若工具提示 JSON 语法错误，重新生成完整参数，不要只反复修改 `original_text`。
 
-每条 finding 的公共必填字段只有：`id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`。其余字段按 action 填写；**不适用的字段直接省略，不必传空字符串占位**。
+每条 finding 的公共必填字段只有：`id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`。`basis` 必须是非空字符串；没有外部法条、案号或其他已核验来源时，明确写 `仅依据合同原文，未做外部法条核验`，**不得编造依据，也不要省略该字段或传空字符串**。其余字段按 action 填写；**不适用的字段直接省略，不必传空字符串占位**。
 
 | 字段 | 说明 |
 |---|---|

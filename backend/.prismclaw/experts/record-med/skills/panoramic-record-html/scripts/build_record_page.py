@@ -19,7 +19,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from bs4 import BeautifulSoup, Tag
 
@@ -77,7 +77,9 @@ def _new_tag(
 
 
 def _require_sources(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    sources = data.get("sources") or []
+    sources = data.get("sources")
+    if sources is None:
+        sources = []
     if not isinstance(sources, list):
         raise BuildError("sources 必须是数组")
     by_id: dict[str, dict[str, Any]] = {}
@@ -126,26 +128,144 @@ def _validate_source_refs(items: list[Any], sources: dict[str, dict[str, Any]], 
 
 
 def _object_field(data: dict[str, Any], key: str) -> dict[str, Any]:
-    value = data.get(key) or {}
+    value = data.get(key)
+    if value is None:
+        value = {}
     if not isinstance(value, dict):
         raise BuildError(f"{key} 必须是对象")
     return value
 
 
 def _list_field(data: dict[str, Any], key: str) -> list[Any]:
-    value = data.get(key) or []
+    value = data.get(key)
+    if value is None:
+        value = []
     if not isinstance(value, list):
         raise BuildError(f"{key} 必须是数组")
     return value
 
 
-def _finite_number(value: object, path: str) -> float:
+def _actual_value(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _is_finite_number(value: object) -> TypeGuard[int | float]:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+    )
+
+
+def _number_problem(value: object) -> str | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise BuildError(f"{path} 必须是数字")
-    number = float(value)
-    if not math.isfinite(number):
-        raise BuildError(f"{path} 必须是有限数字")
-    return number
+        return "必须是数字"
+    if not math.isfinite(float(value)):
+        return "必须是有限数字"
+    return None
+
+
+def _finite_number(value: object, path: str) -> float:
+    if not _is_finite_number(value):
+        problem = _number_problem(value) or "必须是有限数字"
+        raise BuildError(f"{path} {problem}")
+    return float(value)
+
+
+def _preflight_facts(data: dict[str, Any]) -> None:
+    """Collect common scalar/shape errors before rendering or writing output."""
+    problems: list[str] = []
+
+    patient = data.get("patient")
+    if patient is None:
+        patient = {}
+    if not isinstance(patient, dict):
+        problems.append(f"- patient={_actual_value(patient)} 必须是对象或省略")
+        patient = {}
+    sex = _text(patient.get("sex"), default="")
+    if sex not in {"", PENDING, "未知", "未提供", "male", "female"}:
+        problems.append(
+            f"- patient.sex={_actual_value(patient.get('sex'))} 无效；"
+            "只能是 male/female、待确认或省略"
+        )
+    age = patient.get("age")
+    if age is not None:
+        if not _is_finite_number(age):
+            age_problem = _number_problem(age) or "必须是有限数字"
+            problems.append(
+                f"- patient.age={_actual_value(age)} {age_problem}；"
+                "未知时省略或设为 null，不要写“待确认”"
+            )
+        elif not 0 <= float(age) <= 130 or float(age) != int(float(age)):
+            problems.append(
+                f"- patient.age={_actual_value(age)} 必须是 0–130 的整数；"
+                "未知时省略或设为 null"
+            )
+
+    for index, item in enumerate(_list_field(data, "risks")):
+        if not isinstance(item, dict):
+            problems.append(f"- risks[{index}] 必须是对象")
+            continue
+        raw_level = item.get("level")
+        level = "" if raw_level is None else str(raw_level).strip()
+        if level not in {"d", "w", "o"}:
+            problems.append(
+                f"- risks[{index}].level={_actual_value(raw_level)} 无效；"
+                "只能使用 d=关注、w=重点、o=观察"
+            )
+
+    for index, item in enumerate(_list_field(data, "series")):
+        if not isinstance(item, dict):
+            problems.append(f"- series[{index}] 必须是对象")
+            continue
+        raw_points = item.get("points")
+        if raw_points is None:
+            raw_points = []
+        if not isinstance(raw_points, list):
+            problems.append(f"- series[{index}].points 必须是数组")
+            continue
+        for point_index, point in enumerate(raw_points):
+            path = f"series[{index}].points[{point_index}]"
+            if not isinstance(point, (list, tuple)) or len(point) != 2:
+                problems.append(f"- {path}={_actual_value(point)} 每项必须是 [MM-DD, 数字]")
+                continue
+            if not _text(point[0], default=""):
+                problems.append(f"- {path}[0]={_actual_value(point[0])} 缺少日期")
+            value_problem = _number_problem(point[1])
+            if value_problem:
+                problems.append(
+                    f"- {path}[1]={_actual_value(point[1])} {value_problem}；"
+                    "请删除无有效数值的趋势点，不得转为 0。"
+                    "有效点不足 2 个时将 series 设为 []"
+                )
+
+        raw_ref = item.get("reference")
+        if raw_ref is None:
+            raw_ref = [0, 999]
+        if not isinstance(raw_ref, (list, tuple)) or len(raw_ref) != 2:
+            problems.append(
+                f"- series[{index}].reference={_actual_value(raw_ref)} 必须是 [lower, upper]"
+            )
+            continue
+        ref: list[float] = []
+        for ref_index, raw_value in enumerate(raw_ref):
+            value_problem = _number_problem(raw_value)
+            if value_problem:
+                problems.append(
+                    f"- series[{index}].reference[{ref_index}]"
+                    f"={_actual_value(raw_value)} {value_problem}"
+                )
+            else:
+                ref.append(float(raw_value))
+        if len(ref) == 2 and ref[0] > ref[1]:
+            problems.append(
+                f"- series[{index}].reference 下限不能大于上限：{_actual_value(raw_ref)}"
+            )
+
+    if problems:
+        raise BuildError(
+            f"facts 校验发现 {len(problems)} 项：\n" + "\n".join(problems)
+        )
 
 
 def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
@@ -157,9 +277,7 @@ def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
     for index, item in enumerate(risks, 1):
         if not isinstance(item, dict):
             raise BuildError(f"risks[{index - 1}] 必须是对象")
-        level = _text(item.get("level"), default="w")
-        if level not in {"d", "w", "o"}:
-            raise BuildError("risk.level 只能是 d/w/o")
+        level = str(item["level"]).strip()
         article = _new_tag(soup, "article", class_names=["risk", level])
         header = _new_tag(soup, "header", class_names=["risk-top"])
         header.append(_new_tag(soup, "span", class_names=["risk-no"], text=f"{index:02d}"))
@@ -171,7 +289,9 @@ def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
                 text={"d": "关注", "w": "重点", "o": "观察"}[level],
             )
         )
-        facts = item.get("facts") or []
+        facts = item.get("facts")
+        if facts is None:
+            facts = []
         if not isinstance(facts, list):
             raise BuildError(f"risks[{index - 1}].facts 必须是数组")
         header.append(_new_tag(soup, "span", class_names=["risk-cnt"], text=f"{len(facts)} 条事实"))
@@ -188,7 +308,11 @@ def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
             row.append(dd)
             dl.append(row)
         article.append(dl)
-        evidence = item.get("evidence") or []
+        evidence = item.get("evidence")
+        if evidence is None:
+            evidence = []
+        if not isinstance(evidence, list):
+            raise BuildError(f"risks[{index - 1}].evidence 必须是数组")
         if evidence:
             ul = _new_tag(soup, "ul", class_names=["evi"])
             for ev in evidence:
@@ -327,7 +451,11 @@ def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
             + " / ".join(_text(value) for value in values)
             for conflict in [conflict]
         )
-        source_ids = conflict.get("sources") or []
+        source_ids = conflict.get("sources")
+        if source_ids is None:
+            source_ids = []
+        if not isinstance(source_ids, list):
+            raise BuildError(f"conflicts[{index}].sources 必须是数组")
         if source_ids:
             text += "（来源：" + "、".join(str(source_id) for source_id in source_ids) + "）"
         p = _new_tag(soup, "p", class_names=["rd"])
@@ -490,29 +618,24 @@ def _build_series(soup: BeautifulSoup, data: dict[str, Any]) -> None:
     for index, item in enumerate(series):
         if not isinstance(item, dict):
             raise BuildError(f"series[{index}] 必须是对象")
-        raw_points = item.get("points") or []
+        raw_points = item.get("points")
+        if raw_points is None:
+            raw_points = []
         if not isinstance(raw_points, list):
             raise BuildError(f"series[{index}].points 必须是数组")
         if len(raw_points) < 2:
             continue
         points: list[list[object]] = []
         for point_index, point in enumerate(raw_points):
-            if not isinstance(point, (list, tuple)) or len(point) != 2:
-                raise BuildError("series.points 每项必须是 [MM-DD, number]")
-            label = _text(point[0], default="")
-            if not label:
-                raise BuildError(f"series[{index}].points[{point_index}] 缺少日期")
             value = _finite_number(point[1], f"series[{index}].points[{point_index}][1]")
-            points.append([label, value])
-        raw_ref = item.get("reference") or [0, 999]
-        if not isinstance(raw_ref, (list, tuple)) or len(raw_ref) != 2:
-            raise BuildError(f"series[{index}].reference 必须是 [lower, upper]")
+            points.append([_text(point[0], default=""), value])
+        raw_ref = item.get("reference")
+        if raw_ref is None:
+            raw_ref = [0, 999]
         ref = [
             _finite_number(raw_ref[0], f"series[{index}].reference[0]"),
             _finite_number(raw_ref[1], f"series[{index}].reference[1]"),
         ]
-        if ref[0] > ref[1]:
-            raise BuildError(f"series[{index}].reference 下限不能大于上限")
         valid_series.append((item, points, ref))
     payload = []
     for item, points, ref in valid_series:
@@ -616,7 +739,7 @@ def _build_footer(soup: BeautifulSoup, data: dict[str, Any], events: list[dict[s
     dates = sorted(_text(e.get("date"), default="") for e in events if e.get("date"))
     start = dates[0] if dates else PENDING
     end = dates[-1] if dates else PENDING
-    source_count = len(data.get("sources") or [])
+    source_count = len(_list_field(data, "sources"))
     _set_text(
         soup,
         "footer.foot p",
@@ -685,7 +808,12 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
             reject_unknown_fields(item, supported_nested[kind], f"{kind}[{index}]")
     for risk_index, risk in enumerate(_list_field(data, "risks")):
         if isinstance(risk, dict):
-            for fact_index, fact in enumerate(risk.get("facts") or []):
+            facts = risk.get("facts")
+            if facts is None:
+                facts = []
+            if not isinstance(facts, list):
+                raise BuildError(f"risks[{risk_index}].facts 必须是数组")
+            for fact_index, fact in enumerate(facts):
                 reject_unknown_fields(
                     fact,
                     supported_nested["facts"],
@@ -702,6 +830,7 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
         raise BuildError("lesion-map 至少需要一个 pin；纯检查/非病灶资料请使用 no-lesion")
     if mode == "no-lesion" and pins:
         raise BuildError("no-lesion 不接受 pins；有可定位病灶时改用 lesion-map")
+    _preflight_facts(data)
     sources = _require_sources(data)
     for key in ("risks", "metrics", "reads", "timeline", "conflicts", "medications"):
         _validate_source_refs(_list_field(data, key), sources, key)
@@ -712,16 +841,12 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
     sex = _text(patient.get("sex"), default="")
     if sex in {PENDING, "未知", "未提供"}:
         sex = ""
-    if sex not in {"", "male", "female"}:
-        raise BuildError("patient.sex 只能是 male/female、待确认或省略")
     age = patient.get("age")
-    if age not in (None, ""):
-        age_number = _finite_number(age, "patient.age")
-        if age_number < 0 or age_number > 130 or age_number != int(age_number):
-            raise BuildError("patient.age 必须是 0–130 的整数")
-        age_text = f"{int(age_number)} 岁"
-    else:
-        age_text = PENDING
+    age_text = (
+        f"{int(_finite_number(age, 'patient.age'))} 岁"
+        if age is not None
+        else PENDING
+    )
     sex_text = {"male": "男", "female": "女", "": PENDING}[sex]
 
     soup = BeautifulSoup(BLANK_TEMPLATE.read_text(encoding="utf-8"), "html.parser")
