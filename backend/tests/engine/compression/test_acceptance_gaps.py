@@ -9,9 +9,6 @@
   ``cache_control`` 键，不看任何 mock 调用记录；
 - 持久化路径不 mock：``_PersistToDiskPorts`` 直接委托真实的
   ``persist_context_block``，断言落在磁盘文件与引用文本上。
-
-标 ``xfail(strict=True)`` 的用例是**已确认不满足规格**的项：断言按规格写，
-当前失败；一旦有人实现该行为，strict 模式会让它变成失败提醒复核。
 """
 
 from __future__ import annotations
@@ -396,15 +393,8 @@ def test_dropped_section_emits_budget_overflow_log(caplog: pytest.LogCaptureFixt
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "实现缺陷：SystemPromptSectionRecord 没有 truncated/exhausted 字段；被 drop 的段"
-        "直接从 static_sections 消失，与「本来就没有该段」无法区分"
-    ),
-)
-def test_dropped_section_carries_truncation_marker_in_rendered_state() -> None:
-    """任何被截断/省略的段都要能在渲染层查到结构化标记。"""
+def test_dropped_section_is_recorded_in_section_state() -> None:
+    """被预算裁掉的段要在段记录里留名，否则与「本来没有这一段」再也分不开。"""
     inputs = _inputs()
     pristine = build_frozen_prefix(inputs, bootstrap=_cjk_text(9_000))
     trimmed = build_frozen_prefix(
@@ -412,14 +402,32 @@ def test_dropped_section_carries_truncation_marker_in_rendered_state() -> None:
         budget=_system_budget(_SMALL_WINDOW),
         bootstrap=_cjk_text(9_000),
     )
-    dropped = [block.source for block in pristine.blocks]
-    dropped = [source for source in dropped if source not in {b.source for b in trimmed.blocks}]
-    assert dropped
+    kept = {block.source for block in trimmed.blocks}
+    dropped = [block.source for block in pristine.blocks if block.source not in kept]
+    assert dropped, "预算没有裁掉任何段，这条用例失去意义"
 
-    state = build_system_prompt_section_state(ContextPackLayout(static_blocks=trimmed.blocks))
-    marked = [
-        record
-        for record in state.static_sections
-        if record.metadata.get("truncated") or record.metadata.get("exhausted")
-    ]
-    assert marked, f"被剔的段 {dropped} 在渲染层没有任何 truncated/exhausted 标记"
+    state = build_system_prompt_section_state(
+        ContextPackLayout(static_blocks=trimmed.blocks),
+        dropped_sections=trimmed.dropped_sections,
+    )
+    assert sorted(state.dropped_sections) == sorted(dropped)
+    # 被丢的段整段消失（静态壳不挖洞），所以两边不能有交集。
+    assert not kept & set(state.dropped_sections)
+
+
+def test_absent_section_is_not_recorded_as_dropped() -> None:
+    """没超预算时列表为空：「本来就没有的段」不靠这个字段表达。"""
+    inputs = _inputs()
+    pristine = build_frozen_prefix(inputs, bootstrap=_cjk_text(9_000))
+    state = build_system_prompt_section_state(
+        ContextPackLayout(static_blocks=pristine.blocks),
+        dropped_sections=pristine.dropped_sections,
+    )
+    assert pristine.dropped_sections == []
+    assert state.dropped_sections == []
+
+    # 同样没有 bootstrap 输入时，bootstrap 段根本不产生 —— 那不是「被丢」。
+    bare = build_frozen_prefix(_inputs())
+    bare_state = build_system_prompt_section_state(ContextPackLayout(static_blocks=bare.blocks))
+    assert "bootstrap" not in {record.name for record in bare_state.static_sections}
+    assert bare_state.dropped_sections == []

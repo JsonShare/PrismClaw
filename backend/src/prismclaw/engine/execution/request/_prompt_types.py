@@ -100,11 +100,19 @@ class SystemPromptResult:
     text: str
     token_breakdown: dict[str, int]
     blocks: list[ContextBlock]
+    dropped_sections: list[str] = field(default_factory=list)
+    """被静态壳预算整段丢弃的段名（丢弃顺序）。
+
+    裁剪发生在 ``build_frozen_prefix`` 内部，audit 原本就地丢弃；不在这里带出来，
+    「这段被裁了」与「本来就没这段」在段记录里就再也分不开（验收 20 / R8）。
+    """
 
     @classmethod
     def from_blocks(
         cls,
         blocks: list[ContextBlock],
+        *,
+        dropped_sections: list[str] | None = None,
     ) -> SystemPromptResult:
         text = "\n\n".join(block.content for block in blocks)
         token_breakdown = {block.source: block.estimated_tokens for block in blocks}
@@ -112,6 +120,7 @@ class SystemPromptResult:
             text=text,
             token_breakdown=token_breakdown,
             blocks=list(blocks),
+            dropped_sections=list(dropped_sections or ()),
         )
 
 
@@ -133,6 +142,8 @@ def _section_record_from_block(block: ContextBlock) -> SystemPromptSectionRecord
 
 def build_system_prompt_section_state(
     plan: ContextPackLayout,
+    *,
+    dropped_sections: Sequence[str] = (),
 ) -> SystemPromptSectionState:
     static_sections = [_section_record_from_block(block) for block in plan.static_blocks]
     dynamic_sections = [_section_record_from_block(block) for block in plan.dynamic_blocks]
@@ -146,4 +157,5 @@ def build_system_prompt_section_state(
         static_sections=static_sections,
         dynamic_sections=dynamic_sections,
         cache_break_sections=cache_break_sections,
+        dropped_sections=list(dropped_sections),
     )

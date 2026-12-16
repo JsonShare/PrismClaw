@@ -88,6 +88,13 @@ class SystemPromptSectionState(BaseModel):
     static_sections: list[SystemPromptSectionRecord] = Field(default_factory=list)
     dynamic_sections: list[SystemPromptSectionRecord] = Field(default_factory=list)
     cache_break_sections: list[str] = Field(default_factory=list)
+    dropped_sections: list[str] = Field(default_factory=list)
+    """因预算裁剪被整段丢弃的段名（丢弃顺序）。
+
+    存在是为了区分「段被预算丢掉」与「本来就没有这一段」——后者不会进这个列表
+    （未部署技能、无 bootstrap、空人格都不产生段）。静态壳只做整段丢、不挖洞，
+    所以被丢的段不出现在 ``static_sections`` 里，但仍可在审计时查到它曾经存在。
+    """
 
 
 class InvokedSkillRecord(BaseModel):

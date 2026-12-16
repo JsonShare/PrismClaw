@@ -905,8 +905,17 @@ def build_frozen_prefix(
             result_budget=0,
         )
         blocks = budgeted.context_layout.static_blocks
+        # 段记录要能区分「被预算裁掉」与「本来没有这一段」。裁剪决策原本只落在
+        # 日志与就地丢弃的 audit 里，这里只把段名带出去（验收 20 / R8）。
+        dropped = [
+            decision.source
+            for decision in budgeted.audit_trail.decisions
+            if decision.reason == "trim_shell_tail" and decision.source
+        ]
+    else:
+        dropped = []
 
-    return SystemPromptResult.from_blocks(blocks)
+    return SystemPromptResult.from_blocks(blocks, dropped_sections=dropped)
 
 
 async def build_per_turn_suffix(

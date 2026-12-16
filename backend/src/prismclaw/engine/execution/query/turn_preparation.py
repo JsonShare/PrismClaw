@@ -429,7 +429,10 @@ class QueryTurnPreparator:
                 assembled_budget_audit,
                 budgeted.audit_trail,
             ),
-            system_prompt_sections=build_system_prompt_section_state(turn_context_layout),
+            system_prompt_sections=build_system_prompt_section_state(
+                turn_context_layout,
+                dropped_sections=frozen_result.dropped_sections,
+            ),
         )
 
     async def prepare_turn(

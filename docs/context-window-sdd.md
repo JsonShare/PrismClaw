@@ -658,7 +658,7 @@ P4 压缩生命周期完整化（状态机/门禁/溢出三形态/清单继承�
 | 17 | 工具结果超 `ResolvedBudget.result_skeleton_bytes`（= 窗口 × 2 UTF-8 字节/token，`w=131072` 时 262144）剥成骨架，`_meta.compacted=true`、`structuredContentKeys` 保留、`h` 不变 | `test_microcompact_batch.py` |
 | ~~18~~ | ~~`workspace` 段：10000 文件目录 3000ms 内产出 ≤20000 字符 `project_layout` 且带 `exhausted`~~ → **已划出范围（用户 2026-12-16 决定）**：改为设计裁定「布局按需发现，不预扫描」。实测 20000 字符 ≈ 5882 tok，占 w=32768 静态壳预算的 90%、w=16384 的 180%；而静态壳是**尾部整段丢**，`workspace` 排第 4 位——大目录下产出会被整段丢弃。能力已由 `glob` / `file.read` / `grep` 覆盖。论证见 §11.5.14 | `test_workspace_section_does_not_scan_directory_yet`（反向守卫） |
 | 19 | `cache_control_format=null` 不发 `cache_control`；`anthropic` 断点 ≤4 | 单测 |
-| 20 | 截断可见（INV8）：任何 `truncated`/`exhausted`/`compacted` 段都能在日志与渲染层查到。**⚠️ 第五轮实测：日志侧通过（剔段有 WARNING、persist 段带 `metadata{persisted:True}`）；渲染层侧未实现——被 drop 的段与"本来没有这段"不可区分，`SystemPromptSectionRecord` 无该字段（R8）** | `test_acceptance_gaps.py`（部分 `xfail(strict)`） |
+| 20 | 截断可见（INV8）：任何 `truncated`/`exhausted`/`compacted` 段都能在日志与渲染层查到。**v8 已通过**：日志侧（剔段 WARNING + persist 段 `metadata{persisted:True}`）+ 渲染层侧 `SystemPromptSectionState.dropped_sections`（被裁段名按丢弃顺序留档，跨 `durable` 收敛存活）。本仓无段内截断，故不设 `truncated`/`exhausted` 标记——一张丢弃名单已能区分「被裁」与「本来没有」（R8 / §11.5.15） | `test_acceptance_gaps.py`（`test_dropped_section_is_recorded_in_section_state` + 反证用例） |
 
 **P4 — 压缩生命周期（v4 21–25，v5 26–32）**
 
@@ -1286,7 +1286,7 @@ effective_window`）与 `..._is_monotonic_in_window`（断言无重复值 = 无�
 | # | 遗留 | 现状 |
 |---|---|---|
 | R7 | 验收 13/14 剔段挖洞破坏字节前缀 | **v7 已修**：剔段改为尾部连续整段丢，`evict_rank` 元数据删除、静态池不再 persist；实测 w=32768 起壳地板 2638 tok 可容纳 |
-| R8 | 验收 20 被 drop 的段在渲染层不可区分 | **仍在** |
+| R8 | 验收 20 被 drop 的段在渲染层不可区分 | **v8 已修**：`SystemPromptSectionState.dropped_sections` 记下被静态壳整段丢弃的段名（丢弃顺序），一路从 `build_frozen_prefix` 的 audit（`reason="trim_shell_tail"`）带到 `turn_preparation` 的快照，并**跨 `durable` 收敛存活**（`retain_durable_static_sections` 此前会把它重置为空，同本轮修复）。不新增 `truncated`/`exhausted` 字段：本仓静态壳只做整段丢、不挖洞，「被裁」与「本来没有」用一张丢弃名单就能区分，加两套布尔标记是重复表述。见 §11.5.15 |
 | R9 | 验收 18 目录不预扫描：`project_layout` / 3000ms / 20000 字符 / `exhausted` 全未实现 | **v8 已划出范围**（用户 2026-12-16 决定）：改为设计裁定「布局按需发现」，不是"待实现"。实测 20000 字符在三档小窗口下占静态壳 90%–359%，且静态壳尾部整段丢会把它整段扔掉；能力已由 `glob`/`file.read`/`grep` 覆盖。论证与实测数据见 §11.5.14 |
 | R10 | 小模型绝对下界 `RESULT_MIN_CHARS=2000` / `RESULT_MIN_BLOCK_CHARS=1200` | **v7 已修**：两个绝对下界删除，字符预算只留系数（`dynamic × 4` / `token_budget × 4 × 0.6`）。实测 w=2048 旧值 2000 字符 = `d×16.4` = effective_window 的 130%；`SEGMENT_CAPS.result_per_result_chars=8000` **经实测不是缺陷**（单条结果始终被聚合预算与骨架两闸夹住：w=2048/8192/32768 下 100k 字符结果压到 124 字符，w=131072 压到 8196 字符 ≤ d×4），故保留为产品可读上限 |
 | R11 | CI 无 `ruff`/`mypy` | **v8 已修**：`tests.yml` 新增 `backend-lint` job（`ruff check src --select E,F,I,UP,B`，零容忍），`ruff==0.15.14` 精确 pin 冻结规则集，src 存量 20 处已清零；tests 仍不跑（实测存量 **98 处**：E501 83 / I001 8 / E402 6 / UP035 1），见 §11.5.13 二 |
@@ -1366,7 +1366,7 @@ A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数�
 |---|---|
 | `grep -rn "project_layout" backend/src` | **0 命中**（唯一出现处是守护测试的注释与断言） |
 | `grep -rn "exhausted" backend/src` | 只有 `SoftBudgetExhaustedError` / `maybe_raise_soft_budget_exhausted`（软预算终止）；**不存在**段级 `exhausted` 字段 |
-| `SystemPromptSectionRecord` 字段 | `name`/`block_id`/`zone`/`stability`/`priority`/`cacheable`/`truncatable`/`replaceable`/`estimated_tokens`/`content_digest`/`metadata`——无 `truncated`/`exhausted`（与 R8 同源） |
+| `SystemPromptSectionRecord` 字段 | `name`/`block_id`/`zone`/`stability`/`priority`/`cacheable`/`truncatable`/`replaceable`/`estimated_tokens`/`content_digest`/`metadata`——无 `truncated`/`exhausted`。R8 已改在**状态层**解决（`SystemPromptSectionState.dropped_sections`），不往段记录上加布尔标记：静态壳只做整段丢，被丢的段连记录都不存在，标记无处可挂 |
 | `workspace_section(inputs)` | 纯 `PromptInputs` 的静态函数，不读文件系统 |
 | 段位置 | static 区、`truncatable=True`、可剔尾部第 4 位（撤除序 bootstrap → catalogs → reference_sources → **workspace** → tools） |
 | 裁剪语义 | `_apply_static_shell_budget`：只从尾往前**整段丢**，遇第一个不可剔段即停，不做段内截断 |
@@ -1379,7 +1379,8 @@ A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数�
    role / principles / data_safety / tools，不可能容下。
 2. **它会被整段丢弃**。静态壳是尾部整段丢，`workspace` 排在 `tools` 之前：预算不足时先丢
    bootstrap / catalogs / reference_sources，再丢 workspace 本身。**扫 10000 个文件付掉 3000ms，
-   产出却被整段扔掉**，模型看到的字节与"本来没有这段"完全一样（这正是 R8 记录的可观测性缺口）。
+   产出却被整段扔掉**，模型看到的字节与"本来没有这段"完全一样（R8 补的可观测性
+   正是为此：`dropped_sections` 至少让「被裁」在快照里留名，而模型看到的字节无法区分）。
 3. **能力已覆盖且更准**。`engine/toolkit/file/glob.py` + `file.read` + `grep` 就是按需发现，看到的是
    **当下**目录而不是某次快照；预扫描还会让冻结前缀随目录内容变化——每写一个文件就改缓存前缀，
    直接打掉验收 14 刚修好的前缀复用。
@@ -1403,6 +1404,54 @@ A 会话连续失败 3 次，B 会话的压缩就会被判熔断。熔断计数�
 
 **落地**：保留 `test_workspace_section_does_not_scan_directory_yet`，注释改为记录该裁定——
 它现在是**设计守卫**而非 TODO 探针，将来谁去实现预扫描，这条会先红。
+
+### 11.5.15 第九轮（续）：验收 20 可观测性闭环（R8，2026-12-16）
+
+**缺口**：静态壳裁剪发生在 `build_frozen_prefix` 内部，被丢的段**整段消失**——`static_sections`
+里没有它，`metadata` 里也没有任何标记。于是「这段被预算裁了」与「本来就没有这一段」
+（未部署技能、无 bootstrap、空人格）在快照里完全同形。日志里有 WARNING，但日志不是快照，
+重启后审计拿不到。
+
+**为什么改状态层而不是段记录**：被丢的段连 `SystemPromptSectionRecord` 都不会生成，
+往记录上加 `truncated`/`exhausted` 等于给一个不存在的对象挂标记。丢弃是**壳级事实**，
+所以记在 `SystemPromptSectionState`：`dropped_sections: list[str]`（按丢弃顺序）。
+
+**链路（逐段可查）**
+
+| 步 | 位置 | 事实 |
+|---|---|---|
+| 1 | `compression/budget_orchestrator._apply_static_shell_budget` | 每丢一段追加 `BudgetDecision(action="drop", reason="trim_shell_tail", source=<段名>)` |
+| 2 | `execution/request/system_prompt.build_frozen_prefix` | 从 `budget.audit_trail.decisions` 筛 `reason == "trim_shell_tail"` 的 `source`，交给 `SystemPromptResult.dropped_sections`；无预算分支给 `[]` |
+| 3 | `execution/query/turn_preparation`（第 432 行） | `build_system_prompt_section_state(layout, dropped_sections=frozen_result.dropped_sections)` |
+| 4 | `execution/checkpoint/persistence` | `AgentCheckpoint.system_prompt_sections` 落盘，`model_dump(mode="json")` 带上该字段 |
+| 5 | `compression/retention.retain_durable_static_sections` | **本轮同修的断链**：它用 `type(state)(...)` 重建状态，原先没传 `dropped_sections`——运行终结收敛到 `durable` 时会被重置成空，落盘快照变成「静态段还在、被裁记录消失」。已补 `dropped_sections=list(state.dropped_sections)` |
+
+生产调用点各只有一处（`grep build_frozen_prefix` → `context_preparation:373`；
+`grep build_system_prompt_section_state` → `turn_preparation:432`；`SystemPromptSectionState(...)`
+构造点 → `_prompt_types:155` 与 `retention:24`），所以不存在第二条半接线的路径。
+
+**实测**
+
+```
+全预算壳段：principles / rich_output / data_safety / tools / workspace / reference_sources / bootstrap
+w=8192（s_budget=1638）裁剪后：principles / rich_output / data_safety
+dropped_sections = ['bootstrap', 'reference_sources', 'workspace', 'tools']
+```
+
+序列化与旧快照兼容（实测）：
+
+```
+dump keys  = ['cache_break_sections','dropped_sections','dynamic_sections','lifecycle_phase','static_sections']
+roundtrip  = ['workspace','tools']
+旧快照（无该键）解析 → dropped_sections = []
+```
+
+**用例改造**：`test_acceptance_gaps.py` 的 `xfail(strict=True)` 用例摘掉标记，改名为
+`test_dropped_section_is_recorded_in_section_state`（断言 `dropped_sections` 与
+「全预算 vs 裁剪后」的差集一致，且与 `static_sections` 无交集），并补反证
+`test_absent_section_is_not_recorded_as_dropped`（未超预算时列表为空；无 bootstrap 输入时
+bootstrap 段根本不产生、也不能出现在丢弃名单里）。`test_preservation_retention.py` 补
+`test_durable_static_keeps_dropped_sections`。实测 `tests/engine/compression`：**246 passed**。
 
 ---
 

@@ -2,7 +2,8 @@
 
 这条路径此前没有任何用例覆盖，而它决定了落盘快照在下一轮被读到时
 是否带着上一轮的动态段残留。``durable`` 收敛的语义只有一条：
-静态段原样保留、动态段全部丢弃、cache 断点只留仍是活的段名。
+静态段原样保留、动态段全部丢弃、cache 断点只留仍是活的段名、被裁段的
+记录原样保留。
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ def _active_state() -> SystemPromptSectionState:
         static_sections=[_record("bootstrap", "durable"), _record("catalogs", "durable")],
         dynamic_sections=[_record("runtime_context", "active"), _record("memory_facts", "active")],
         cache_break_sections=["catalogs", "memory_facts"],
+        dropped_sections=["workspace", "reference_sources"],
     )
 
 
@@ -55,3 +57,10 @@ def test_durable_static_does_not_alias_source_sections() -> None:
 
     assert cleaned.static_sections[0] is not state.static_sections[0]
     assert cleaned.static_sections[0] == state.static_sections[0]
+
+
+def test_durable_static_keeps_dropped_sections() -> None:
+    """被裁段的记录要活到落盘：它是静态壳的另一半，不是本轮运行的临时状态。"""
+    cleaned = retain_durable_static_sections(_active_state())
+
+    assert cleaned.dropped_sections == ["workspace", "reference_sources"]
