@@ -1,26 +1,60 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 
 from prismclaw.engine.compression._material_policy import ResultMaterialType
-from prismclaw.engine.context.context_constants import (
-    SEMANTIC_SUMMARY_DATASET_HEADER_MAX_CHARS,
-    SEMANTIC_SUMMARY_DATASET_ROW_MAX_CHARS,
-    SEMANTIC_SUMMARY_DATASET_SAMPLE_ROWS,
-    SEMANTIC_SUMMARY_DOC_MAX_EVIDENCE_LINES,
-    SEMANTIC_SUMMARY_DOC_MAX_SECTIONS,
-    SEMANTIC_SUMMARY_DOC_TITLE_MAX_CHARS,
-    SEMANTIC_SUMMARY_EVIDENCE_MAX_CHARS,
-    SEMANTIC_SUMMARY_EVIDENCE_MIN_CHARS,
-    SEMANTIC_SUMMARY_HEADING_MAX_CHARS,
-    SEMANTIC_SUMMARY_PARAGRAPH_MAX_CHARS,
-    SEMANTIC_SUMMARY_PARAGRAPH_MIN_CHARS,
-    SEMANTIC_SUMMARY_RETRIEVAL_LINE_MAX_CHARS,
-    SEMANTIC_SUMMARY_RETRIEVAL_MAX_KEPT_LINES,
-    SEMANTIC_SUMMARY_SECTION_MAX_CHARS,
-    SEMANTIC_SUMMARY_WEB_MAX_HEADINGS,
-    SEMANTIC_SUMMARY_WEB_MAX_PARAGRAPHS,
-)
+
+SEMANTIC_SUMMARY_RETRIEVAL_MAX_KEPT_LINES: Final = 12
+"""检索结果列表摘要最多保留的条目数（达到即停止收集，不是截断已有条目）。"""
+
+SEMANTIC_SUMMARY_RETRIEVAL_LINE_MAX_CHARS: Final = 160
+"""检索结果列表摘要里单条目保留的字符宽度。"""
+
+SEMANTIC_SUMMARY_WEB_MAX_HEADINGS: Final = 10
+"""网页摘要最多保留的标题行数。"""
+
+SEMANTIC_SUMMARY_HEADING_MAX_CHARS: Final = 120
+"""网页摘要里单条标题行的字符宽度（标题短，宽度留给正文）。"""
+
+SEMANTIC_SUMMARY_WEB_MAX_PARAGRAPHS: Final = 4
+"""网页摘要最多保留的关键段落数。"""
+
+SEMANTIC_SUMMARY_PARAGRAPH_MIN_CHARS: Final = 60
+"""网页摘要认定「关键段落」的最小行长；更短视为噪声行。"""
+
+SEMANTIC_SUMMARY_PARAGRAPH_MAX_CHARS: Final = 180
+"""网页摘要里单条关键段落行的字符宽度。"""
+
+SEMANTIC_SUMMARY_DOC_MAX_SECTIONS: Final = 8
+"""文档抽取摘要最多保留的章节行数。"""
+
+SEMANTIC_SUMMARY_DOC_TITLE_MAX_CHARS: Final = 160
+"""文档抽取摘要里标题的字符宽度（与检索条目的 160 语义不同，不共用）。"""
+
+SEMANTIC_SUMMARY_SECTION_MAX_CHARS: Final = 140
+"""文档抽取摘要里单条章节行的字符宽度。"""
+
+SEMANTIC_SUMMARY_DOC_MAX_EVIDENCE_LINES: Final = 5
+"""文档抽取摘要最多保留的高信息量行数。"""
+
+SEMANTIC_SUMMARY_EVIDENCE_MIN_CHARS: Final = 40
+"""文档抽取摘要认定「高信息量行」的最小行长（文档行普遍比网页段落短）。"""
+
+SEMANTIC_SUMMARY_EVIDENCE_MAX_CHARS: Final = 180
+"""文档抽取摘要里单条高信息量行的字符宽度。"""
+
+SEMANTIC_SUMMARY_DATASET_SAMPLE_ROWS: Final = 4
+"""结构化数据集摘要采样的数据行数（不含表头）。
+
+取样例窗口 ``lines[1 : 1 + 本值]`` 与「是否还有未采样行」的判定
+``len(lines) > 1 + 本值`` 必须同源，否则样例与截断判定会打架。
+"""
+
+SEMANTIC_SUMMARY_DATASET_HEADER_MAX_CHARS: Final = 200
+"""结构化数据集摘要里表头行的字符宽度（表头列多，宽度最宽）。"""
+
+SEMANTIC_SUMMARY_DATASET_ROW_MAX_CHARS: Final = 180
+"""结构化数据集摘要里单条样例行（含尾部行）的字符宽度。"""
 
 
 def _semantic_compact_text(

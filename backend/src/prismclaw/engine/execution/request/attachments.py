@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceBoundaryError,
@@ -52,7 +52,6 @@ from prismclaw.schema.agent.task_types import AttachmentManifestEntry
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.office.document_reader import DocLike
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.schema.config.config import WorkspaceConfig
 
 logger = logging.getLogger(__name__)
@@ -70,6 +69,8 @@ _THREAD_POOL_MAX_WORKERS = 4
 # 完整内容由模型按需 read。非运营旋钮。
 _ATTACHMENT_PREVIEW_PAGES = 3
 _SUPPORTED_DOC_FORMATS = set(DOC_FORMATS) | set(STRUCTURED_OFFICE_FORMATS)
+
+ATTACHMENT_CHAR_BUDGET: Final = 30_000
 
 
 def _resolve_mime(mime_type: object, source_path: str) -> str:
@@ -92,7 +93,7 @@ def _compute_attachment_char_budget() -> int:
     附件路由发生在静态壳构建之前，拿不到精确 history，所以不按窗口推导——
     那需要 hasattr + try/except 兜底，换不来精度。
     """
-    return SEGMENT_CAPS["attachment_char_budget"]
+    return ATTACHMENT_CHAR_BUDGET
 
 
 @dataclass

@@ -2,6 +2,9 @@
 
 > 状态：设计稿 v5。v4 由**四家竞品的逆向调研**驱动（`context-window-competitor-survey.md`）；  
 > v5 由**第五家 pi-mono 的源码级调研**驱动（`context-window-pi-survey.md`，TS 源码、行号可复现）。  
+> **v5.6 落地修订**：`context_constants.py` 集中常量表已删除（实测 51/77 单一消费方），
+> 改为**常量归属主模块**。本文涉及该文件的段落已加作废标注，清单见
+> `context-config-reference.md` §2.4。
 > 范围：`agent.context.budget`、`agent.context.compaction` 的窗口相关字段，`models.yaml` 的  
 > `context_window` / `max_output_tokens` / **`cache_control_format`** 的消费方式。
 >
@@ -122,7 +125,7 @@ WorkBuddy 对工具结果、项目目录树、专家人格各设一个硬上限�
 - **INV3 预留与钳制同源**：`reserve` 由公式产出；`client.py` 的钳制读同一份 `ResolvedBudget`，不再回读 `get_model_spec()`；预算面零旋钮后两者天然同源。
 - **INV4 预备期模型是窗口唯一来源**：`w ≡ prepared_model.context_window`（`context_preparation` 收到的 `effective_model`，预算计算时已确定），**无 override、无放大路径**。缺登记用 `unknown_window_tokens`(32768) + 计数。运行期不查网络。**不宣称"激活模型"**——client fallback 发生在预算之后（D36），换小窗口走 INV15 溢出回收重建。
 - **INV12（v5.2）预算面零旋钮**：`profile`/`window_override`/`reserve_override` 全部删除；档位由 `w` 自动选、预留由公式推导，schema 用 `extra="forbid"` 禁止旧键。
-- **INV13（v5.3）精简配置 + 常量单源**：compaction 只留 4 个真开关（2 个熔断 kill switch + 摘要模型 + 超时）；`subcaps` 与所有固定值收敛到单一 `context_constants.py`，禁止配置默认值 / 代码签名默认值 / 内联魔数三源并存。
+- **INV13（v5.3，定位 v5.6 修订）精简配置 + 常量单源**：compaction 只留 4 个真开关（2 个熔断 kill switch + 摘要模型 + 超时）；`subcaps` 与所有固定值**只在其属主模块定义一次**（v5.6 起；原定收敛到单一 `context_constants.py`，该文件已删——实测 51/77 只有单一消费方，集中堆放不构成单一来源），禁止配置默认值 / 代码签名默认值 / 内联魔数三源并存。
 - **INV14（v5.4）上下文域业务代码零硬编码**：预算/压缩/段级 cap/缓存断点的数值字面量只出现在常量表；业务代码只引用常量或读 `ResolvedBudget`；引擎签名禁预算相关默认；lint + CI 拦截。**范围严格限定上下文域**，不波及 memory/document/security 等。
 - **INV15（v5.5）fallback 后预算重建**：client 层实际模型与预备期模型不同且窗口更小时，溢出回收先用新模型窗口重建 `ResolvedBudget` 再判压缩（D36）。
 - **v5.5 撤回项**：INV4 从"激活模型"改为"预备期模型"（时序不可达）；INV10 `pre_send` 闸降级为 P4 待设计（落点未确认）。
@@ -854,7 +857,12 @@ v5 追加：双闸、溢出三形态、摘要完整性门禁、文件清单继�
 
 ---
 
-## 12. 常量表（单一来源 `context_constants.py`，不属于配置面）
+## 12. 常量表（单一来源 `context_constants.py`，不属于配置面）——**v5.6 已推翻**
+
+> ⚠️ **作废说明（v5.6）**：`context_constants.py` 已删除。实测 77 个常量里 51 个只有单一
+> 消费方、4 个零消费方，`SEGMENT_CAPS` 每个键只被 1 个文件读取——集中文件没有带来单一来源，
+> 只把散落魔数换成集中堆放。现行规则是**常量归属主模块**（唯一消费方定义一次），
+> 现状见 `context-config-reference.md` §2.4。下文保留为历史记录。
 
 **v5.3（D32/INV13）：所有固定值只在此文件定义一次。** 已删除的竞争定义：
 `schema/config/compaction_defaults.py`（整文件）、`history_compaction.py:734 emergency_ratio=0.90`、

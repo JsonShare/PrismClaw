@@ -6,9 +6,8 @@ import logging
 import math
 import re
 import time
-from typing import Any
+from typing import Any, Final
 
-from prismclaw.engine.context.context_constants import MEMORY_TASK_NOTE_MAX_CHARS
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.content.context import TaskProfile
 from prismclaw.schema.llm.request import PackedLLMRequest
@@ -27,6 +26,12 @@ _SELECTOR_LIMIT_S = 8.0
 # 侧查询超时后进入冷却：provider 慢是持续状态，逐轮重试只会线性放大延迟。
 _SELECTOR_COOLDOWN_S = 300.0
 _selector_cooldown_until = 0.0
+
+MEMORY_TASK_NOTE_MAX_CHARS: Final = 160
+"""``TaskProfile.notes`` 单条在记忆选择器提示词里的字符上限。
+
+notes 是自由文本（"只改前端""保留原 API"），不设上限会让一条备注挤掉候选清单。
+"""
 
 
 def _selector_cooldown_active() -> bool:

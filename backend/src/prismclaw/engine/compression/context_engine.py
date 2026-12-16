@@ -10,7 +10,6 @@ from prismclaw.engine.compression.context_bundle import (
 from prismclaw.engine.compression.memory_retriever import MemoryRetrievalSettings
 from prismclaw.engine.compression.ports import ContextRuntimePorts
 from prismclaw.engine.compression.summary_engine import SummarizerCallable
-from prismclaw.engine.context.context_constants import DEFAULT_COMPACTION_SAFETY_TIMEOUT_S
 from prismclaw.schema.agent.context import (
     BootstrapContextProvider,
     ContextEngine,
@@ -20,6 +19,7 @@ from prismclaw.schema.agent.context import (
 from prismclaw.schema.agent.session import SessionContextState
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.audit.audit import RetrievalAuditLogger
+from prismclaw.schema.config.config import DEFAULT_COMPACTION_TIMEOUT_SECONDS
 from prismclaw.schema.content.compaction import AssembleResult, CompactResult
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.memory_graph import EdgeStoreProtocol
@@ -44,7 +44,7 @@ class DefaultContextEngine:
         self,
         *,
         summarize: SummarizerCallable | None = None,
-        compaction_timeout_s: float = DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
+        compaction_timeout_s: float = DEFAULT_COMPACTION_TIMEOUT_SECONDS,
         workspace_store: WorkspaceStore | None = None,
         bootstrap_files: list[str] | None = None,
         memory_store: MemoryStore | None = None,

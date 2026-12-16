@@ -19,6 +19,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from prismclaw.engine.compression._result_budget import (
+    CHARS_PER_TOKEN,
+    CONTEXT_BLOCK_RATIO,
+    RESULT_DYNAMIC_CHARS_FACTOR,
     _resolve_aggregate_budget_chars,
     _resolve_context_block_aggregate_budget_chars,
 )
@@ -27,11 +30,6 @@ from prismclaw.engine.compression.result_compaction import (
     compact_tool_results_for_turn,
 )
 from prismclaw.engine.compression.zone_budget import ResolvedBudget, complete, resolve
-from prismclaw.engine.context.context_constants import (
-    CHARS_PER_TOKEN,
-    CONTEXT_BLOCK_RATIO,
-    RESULT_DYNAMIC_CHARS_FACTOR,
-)
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.config.config import CompactionConfig
 from prismclaw.schema.content.content_types import ToolResult

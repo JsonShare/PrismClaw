@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from prismclaw.engine.compression._compact_prompt import (
     _METRIC_COMPACT_OUTPUT_TOKENS,
@@ -21,15 +21,7 @@ from prismclaw.engine.compression.hardening import (
     split_into_chunks,
     summarize_in_stages,
 )
-from prismclaw.engine.context.context_constants import (
-    FALLBACK_SUMMARY_ASSISTANT_SNIPPET_CHARS,
-    FALLBACK_SUMMARY_RECENT_ASSISTANT_MESSAGES,
-    FALLBACK_SUMMARY_RECENT_USER_MESSAGES,
-    FALLBACK_SUMMARY_USER_SNIPPET_CHARS,
-    SUMMARY_MAX_TOKENS_RATIO,
-    SUMMARY_MAX_TOKENS_RATIO_RETRY,
-    UNKNOWN_WINDOW_TOKENS,
-)
+from prismclaw.engine.compression.zone_budget import UNKNOWN_WINDOW_TOKENS
 
 _METRIC_SUMMARY_REJECTED = "compaction.summary_rejected"
 
@@ -43,6 +35,31 @@ _STOP_REASON_LENGTH = "length"
 # 摘要请求的缓存姿态：摘要是一次性产物，重复命中缓存没有收益，反而会把
 # 压缩请求粘到主链路的前缀缓存键上，污染后续轮次的 cache_read。
 _CACHE_RETENTION_NONE = "none"
+
+SUMMARY_MAX_TOKENS_RATIO: Final = 0.8
+"""摘要请求输出上限占输出预留 r 的比例：``min(ratio × r, model.max_output_tokens)``。"""
+
+SUMMARY_MAX_TOKENS_RATIO_RETRY: Final = 0.5
+"""重试轮的摘要输出上限比例；减半避免再次被截断。"""
+
+FALLBACK_SUMMARY_RECENT_USER_MESSAGES: Final = 5
+"""回退摘要保留的最近 user 消息条数。
+
+尾切片 ``[-N:]``、编号起点 ``len - N + 1``、省略提示触发条件 ``len > N``、
+"更早 N 条已省略"的计数 ``len - N`` 四处派生必须同源。
+"""
+
+FALLBACK_SUMMARY_USER_SNIPPET_CHARS: Final = 300
+"""回退摘要里单条 user 消息的片段字符宽度（同时决定「被截断」提示的触发点）。"""
+
+FALLBACK_SUMMARY_RECENT_ASSISTANT_MESSAGES: Final = 3
+"""回退摘要保留的最近助手回复条数。
+
+与 user 侧同理，四处派生同源。助手回复单条常带工具调用，条数比 user 侧更省。
+"""
+
+FALLBACK_SUMMARY_ASSISTANT_SNIPPET_CHARS: Final = 200
+"""回退摘要里单条助手回复的片段字符宽度（正文之外还要带工具调用名）。"""
 
 
 @dataclass(frozen=True, slots=True)

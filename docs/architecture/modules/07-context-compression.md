@@ -198,7 +198,7 @@
   - `predict_compaction_trigger()` — 预测性触发
 - **溢出恢复接线**：`loop/stream.py` 捕获 `LLMErrorCode.CONTEXT_OVERFLOW` 时调用一次 `recover_from_context_overflow()` 并重启本回合；同一 run 内第二次溢出直接终态，避免无限压缩循环。
 - **数据类**：`CompactionOutcome`（ok, compacted, error_code, error_message, result）
-- **Cooldown**：常量 `MIN_INTERVAL_ENTRIES = 25`（`engine/context/context_constants.py`，非配置键）
+- **Cooldown**：常量 `MIN_INTERVAL_ENTRIES = 25`（`engine/compression/history_compaction.py`，非配置键）
 - **Carry-forward**（C-1）：`carry_forward_missing_sections()` — 确定性章节前向传递
   - `_CARRY_FORWARD_SECTION_NUMBERS = {7}` — 必须前传的章节号
   - `_VOIDED_MARKERS` — voided/superseded/cancelled/retracted/replaced
@@ -522,23 +522,24 @@ compact_tool_results_for_turn() / compact_tool_results_for_turn_async()
 `compaction_timeout_s` 而是 `timeout_seconds`，断路器阈值不是一个配置键而是常量
 `MAX_CONSECUTIVE_FAILURES`。
 
-以下是**模块常量而非配置键**（要改得改代码，位置见右列，写进 yaml 无效）：
+以下是**模块常量而非配置键**（要改得改代码，位置见右列，写进 yaml 无效）。
+每个常量只在**唯一消费它的模块**里定义一次；不存在集中常量表：
 
 | 常量 | 值 | 位置 |
 |------|----|------|
-| `DEFAULT_THRESHOLD` | 0.75 | `engine/context/context_constants.py` |
-| `EMERGENCY_RATIO` | 0.90 | 同上 |
-| `SOFT_BUDGET_WARNING_RATIO` | 0.90 | 同上 |
-| `SOFT_BUDGET_TERMINATE_RATIO` | 0.95 | 同上 |
-| `MIN_INTERVAL_ENTRIES` | 25 | 同上 |
-| `MAX_CONSECUTIVE_FAILURES` | 3 | 同上 |
-| `PREDICTIVE_HORIZON` | 3 | 同上 |
-| `PREDICTIVE_MIN_SAMPLES` | 4 | 同上 |
-| `MAX_PTL_RETRIES` | 3 | 同上 |
-| `MAX_COMPACTIONS_PER_SESSION` | 8 | 同上 |
-| `CHUNK_BUDGET_NUMERATOR` / `CHUNK_BUDGET_DENOMINATOR` | 2 / 3 | 同上 |
-| `PTL_MIN_KEEP_DIVISOR` | 2 | 同上 |
-| `BOOTSTRAP_FILE_WARN_BYTES` | 10240 | 同上 |
-| `DEFAULT_COMPACTION_SAFETY_TIMEOUT_S` | 900.0 | 同上 |
-| `TOOL_RESULT_KEEP_RECENT` | 按工具分档 | 同上 |
+| `DEFAULT_THRESHOLD` | 0.75 | `engine/compression/compaction.py` |
+| `EMERGENCY_RATIO` | 0.90 | `engine/compression/history_compaction.py` |
+| `SOFT_BUDGET_WARNING_RATIO` | 0.90 | `engine/compression/_soft_budget.py` |
+| `SOFT_BUDGET_TERMINATE_RATIO` | 0.95 | `engine/compression/_soft_budget.py` |
+| `MIN_INTERVAL_ENTRIES` | 25 | `engine/compression/history_compaction.py` |
+| `MAX_CONSECUTIVE_FAILURES` | 3 | `engine/compression/history_compaction.py` |
+| `PREDICTIVE_HORIZON` | 3 | `engine/compression/orchestrator.py` |
+| `PREDICTIVE_MIN_SAMPLES` | 4 | `engine/compression/orchestrator.py` |
+| `MAX_PTL_RETRIES` | 3 | `engine/compression/_ptl_retry.py` |
+| `MAX_COMPACTIONS_PER_SESSION` | 8 | `engine/compression/history_compaction.py` |
+| `CHUNK_BUDGET_NUMERATOR` / `CHUNK_BUDGET_DENOMINATOR` | 2 / 3 | `engine/compression/history_compactor.py` |
+| `PTL_MIN_KEEP_DIVISOR` | 2 | `engine/compression/_ptl_retry.py` |
+| `BOOTSTRAP_FILE_WARN_BYTES` | 10240 | `engine/compression/bootstrap.py` |
+| `DEFAULT_COMPACTION_TIMEOUT_SECONDS` | 900.0 | `schema/config/config.py`（与 `compaction.timeout_seconds` 的默认值同一处） |
+| `TOOL_RESULT_KEEP_RECENT` | 按工具分档 | `engine/context/microcompact.py` |
 | `ARCHIVE_CACHE_MAX_ENTRIES` | 200 | `engine/compression/memory_retriever.py` |

@@ -6,6 +6,10 @@
 > **v5.5（批判审查修订）**：撤回虚假的 P1 等价承诺；修正 working_set 口径错配；
 > 闭环幽灵配置读取；降级"激活模型"为"请求预备期模型"；前置闸转为待设计；
 > 拆分 forbid 与阈值分母（D34–D39）。**这是行为重基线，不是行为等价。**  
+> **v5.6（落地修订）**：`context_constants.py` 集中常量表**已删除**——实测 77 个常量里
+> 51 个只有一个消费方、4 个零消费方，集中文件未实现单一来源，只把散落魔数换成集中堆放。
+> 现行规则为**常量归属唯一消费它的模块**。§3.5 整节作废、INV13/INV14 定位已修订；
+> 当前常量清单见 `context-config-reference.md` §2.2 / §2.4。  
 > **上游依据**：`context-layout-design.md`（设计推理）、`context-window-competitor-survey.md`（四家竞品逆向）、
 > `context-window-pi-survey.md`（pi-mono 源码级调研）、`context-open-questions.md`（决策台账）。  
 > **代码基线**：本文所有文件路径与符号已在本机 `backend/src/prismclaw/` 核对存在；行号为核对时的位置，
@@ -35,7 +39,7 @@
 5. 裁剪单点：只在每请求 `turn_preparation` 裁剪，结果保持全壳的字节前缀。
 6. 缓存：按模型能力 `cache_control_format` 决定是否发 `cache_control`。
 7. 压缩生命周期：状态机 + 产物外壳 + 双闸 + 溢出三形态 + 摘要门禁 + 次数上限。
-8. **常量收敛**：所有固定值进 `context_constants.py`，消灭「配置 vs 代码默认」双源与散落魔数。
+8. **常量收敛**：所有固定值只在其**属主模块**定义一次（v5.6 起；集中文件 `context_constants.py` 已删除），消灭「配置 vs 代码默认」双源与散落魔数。
 9. 可观测性：压力比、截断上报、压缩状态、估算漂移。
 
 ### 1.2 明确不做
@@ -59,8 +63,8 @@
 | **INV4** | **请求预备期模型是窗口来源**：`w ≡ prepared_model.context_window`——`context_preparation` 拿到的 `effective_model` 参数（该阶段已确定，是真实决策点）。无 override、无放大路径。缺登记 → 32768 + 计数。运行期不查网络。**v5.5 修正**：不宣称"激活模型"——client 层 fallback 发生在预算算完之后，时序上来不及重算；fallback 换模型走 `over_window` 溢出回收路径重建预算（INV15） | 窗口解析（配置期断言 + 每请求复断） |
 | **INV15** | **fallback 后预算重建（v5.5）**：client 层实际模型与 `prepared_model` 不同且窗口更小时，溢出回收必须先用新模型窗口重建 `ResolvedBudget`，再决定是否压缩；不得沿用旧预算判断 | 溢出回收路径 |
 | **INV12** | **预算面零旋钮（v5.2）**：`profile`/`window_override`/`reserve_override` 全部删除；档位由 `w` 自动选、`r` 由公式推导，用户不配任何窗口数值 | schema 层禁止这些键（`extra="forbid"`） |
-| **INV13** | **精简配置 + 常量单源（v5.3）**：compaction 只保留 4 个真开关（`enable_soft_budget`/`enable_autocompact_breaker`/`model`/`timeout_seconds`）；其余键删除或推导；**每个固定值只有一个定义处**——`context_constants.py`，禁止「配置默认值 vs 代码签名默认值 vs 内联魔数」三源并存 | schema 白名单 + lint（禁裸魔数） |
-| **INV14** | **上下文域业务代码零硬编码（v5.4）**：预算/压缩/段级 cap/缓存断点相关的**所有数值字面量**只能出现在 `context_constants.py`；业务代码只引用常量或从 `ResolvedBudget` 读推导值。引擎函数签名不得有预算相关默认值；**范围严格限定上下文域**，不波及 memory/document/security 等域 | lint（预算/压缩模块禁裸数字 ≥3 且非 0/1）+ CI |
+| **INV13** | **精简配置 + 常量单源（v5.3，定位 v5.6 修订）**：compaction 只保留 4 个真开关（`enable_soft_budget`/`enable_autocompact_breaker`/`model`/`timeout_seconds`）；其余键删除或推导；**每个固定值只有一个定义处**——v5.6 起改指「其唯一消费方的属主模块」，不再是集中文件 `context_constants.py`（已删除，见 §3.5 作废说明）；禁止「配置默认值 vs 代码签名默认值 vs 内联魔数」三源并存 | schema 白名单 + lint（禁裸魔数） |
+| **INV14** | **上下文域业务代码零硬编码（v5.4，定位 v5.6 修订）**：预算/压缩/段级 cap/缓存断点相关的**所有数值字面量**只能出现在其**属主模块的模块级常量**中（v5.6 前为 `context_constants.py`）；业务代码只引用常量或从 `ResolvedBudget` 读推导值。引擎函数签名不得有字面默认，只可引用命名常量；**范围严格限定上下文域**，不波及 memory/document/security 等域 | lint（预算/压缩模块禁裸数字 ≥3 且非 0/1）+ CI |
 | INV5 | 裁剪单点：只在每请求 `turn_preparation` 裁剪；建壳期不 persist、不丢段；整段丢尾部，结果仍是全壳的字节前缀 | 裁剪处 |
 | INV6 | 失败不放大：单模型/单分片问题不得让进程退出；只有无兜底的能力缺失才 abort | 所有装配点 |
 | INV7 | 段级自限：单段超限只影响本段，不改变几何成立性、不触发模型降级 | 段级 cap 应用点 |
@@ -218,7 +222,15 @@ cache_control_format: Literal["anthropic"] | None = None
 > 走 `FlatStringCacheAdapter` 本就不发 `cache_control`。再加一个配置字段等于**第三套**表达
 > 同一件事。`ProviderModelSpecEntry` 实测字段只有 `context_window` / `max_output_tokens`。
 
-### 3.5 单一常量表 `context_constants.py`（v5.3，D32）
+### 3.5 单一常量表 `context_constants.py`（v5.3，D32）——**v5.6 已推翻，本节作废**
+
+> ⚠️ **作废说明（v5.6）**：`engine/context/context_constants.py` 已删除。
+> 实测该文件 77 个常量中 **51 个只有单一消费方、4 个零消费方**，`SEGMENT_CAPS` 12 个键
+> 每个只被 1 个文件读取——它没有实现"单一来源"，只是把散落的魔数换了个集中堆放处。
+> 现行规则改为**常量归属主模块**：每个固定值只在唯一消费它的模块里定义一次，
+> 跨模块共享时才提升位置。现状清单见 `context-config-reference.md` §2.2 / §2.4，
+> 架构说明见 `architecture/modules/07-context-compression.md`。
+> 下文保留为 v5.3 的历史决策记录，**不要照它实施**。
 
 **所有固定值只有这一个定义处。** 现存三源并存必须消灭：
 - `schema/config/compaction_defaults.py` 的 `DEFAULT_KEEP_RECENT=20000` / `DEFAULT_THRESHOLD=0.75` /
@@ -254,14 +266,14 @@ cache_control_format: Literal["anthropic"] | None = None
 | 层 | 判定标准 | 落点 | 数量 |
 |---|---|---|---|
 | ① 配置 | 随部署变化、人工可干预 | yaml 4 键 + 模型条目 3 字段 | 7 |
-| ② 常量 | 策略固定、不可推导 | `context_constants.py` 一处命名 | ~40 |
+| ② 常量 | 策略固定、不可推导 | 属主模块的模块级常量（v5.6；原 `context_constants.py` 已删） | ~40 |
 | ③ 推导 | 由前两层可算出 | `ResolvedBudget`，业务代码只读 | 全部 `h` 派生量 |
 
 **三条硬规则**：
 
 1. **Resolver 单一入口**：所有预算值从 `zone_budget.resolve()/complete()` 出，业务代码只拿
    `ResolvedBudget`，不自己算、不读已删配置字段。
-2. **签名禁默认**：引擎函数签名不再写 `=0.90`、`=3`、`=4`，一律 `from context_constants import ...`。
+2. **签名禁默认**：引擎函数签名不再写 `=0.90`、`=3`、`=4`，一律 `from <属主模块> import <常量>`（v5.6；原为 `from context_constants import ...`）。
 3. **lint 拦截**：预算/压缩模块禁止裸数字字面量（≥3 且非 0/1），CI 卡死防回潮。
 
 **范围严格限定上下文域**：只处理 `engine/compression/*`（预算/压缩/段级 cap/缓存断点相关）、
@@ -613,7 +625,7 @@ P4 压缩生命周期完整化（状态机/门禁/溢出三形态/清单继承�
 | 1 | **v5.5 改为重基线断言（撤回等价）**：131072 模型 `resolve()` 的 `r=24576`/`d=12288`/档位=balanced 相等；**`keep_recent` 从 12000 降到 ≈7585–8043 属预期重基线**，用基准测试记录新旧差异（D34）；`agent.yaml` budget 段为 `{}` | `test_config_yaml_parity.py` / `test_zone_wiring.py` + 基准测试 |
 | **1b** | **预算面零旋钮（INV12）**：yml 里写 `profile`/`window_override`/`reserve_override` 任一 → 启动失败 + `budget.forbidden_key`；六档 `w→profile` 映射正确（8192/16384/32768→conservative，65536/131072→balanced，1048576→aggressive）；`budget.profile_selected` 可查 | `test_config_yaml_parity.py` / `test_zone_wiring.py` |
 | **1c** | **compaction 精简到 4 键（INV13）**：只接受 `model`/`timeout_seconds`/`safety.enable_soft_budget`/`safety.enable_autocompact_breaker`；写 `keep_recent_tokens`/`subcaps`/`preamble_no_tools` 等任一 → 启动失败；4 个 kill switch/选择项仍可正常生效 | `test_config_yaml_parity.py` |
-| **1d** | **常量单源（INV13/D32）**：`compaction_defaults.py` 已删除；`emergency_ratio`/`ratio=0.6`/`max_constraints=4`/`MAX_ENTRIES=64` 全部从 `context_constants` 导入且无字面量；grep 确认预算/压缩模块无裸魔数；改常量表一处即全链生效 | `test_budget_orchestrator.py` + lint |
+| **1d** | **常量单源（INV13/D32）**：`compaction_defaults.py` 已删除；`emergency_ratio`/`ratio=0.6`/`max_constraints=4`/`MAX_ENTRIES=64` 全部从**属主模块**导入且无字面量（v5.6：原判据写"从 `context_constants` 导入"，该文件已删，判据改为"各常量在其属主模块定义一次、消费方只 import"）；grep 确认预算/压缩模块无裸魔数；改常量一处即全链生效 | `test_budget_orchestrator.py` + lint |
 | **1e** | **上下文域零硬编码（INV14/D33）**：§3.6 全部落点（p75 分位/persona 4000/描述 100/包列表 5/30/bootstrap 10240/evict 99/ptl 3 等）无字面量；CI lint 能拦截新增裸魔数；**memory/document/security 域不受影响** | `test_budget_orchestrator.py` + lint + grep |
 | **1f** | **幽灵配置零引用（D35）**：`grep -r "budget\.subcaps\|budget\.window_tokens\|budget\.dynamic_zone_tokens\|budget\.system_zone_tokens\|budget\.output_reserve_tokens\|context_blocks\." backend/src` **零命中**；删 schema 字段与改 6 个消费点在同一提交（P1-19）；删字段后所有测试仍通过（无 AttributeError） | CI grep 门禁 + `test_zone_wiring.py` |
 | 2 | 写回 `models.yaml` 后同进程 `get_model_spec()` 立即返回新值（D10） | `test_zone_wiring.py` |

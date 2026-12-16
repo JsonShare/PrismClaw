@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from pathlib import Path as _Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
     from prismclaw.engine.compression.zone_budget import ResolvedBudget
@@ -23,7 +23,6 @@ from prismclaw.engine.compression.budget_orchestrator import (
     merge_budget_audit_trails,
 )
 from prismclaw.engine.compression.context_zones import resolve_runtime_zones
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.context.projection_engine import ContextProjectionEngine
 from prismclaw.engine.context.projection_models import ProjectionMessageSet
 from prismclaw.engine.execution.capabilities.delta_projection import build_capability_delta_blocks
@@ -67,6 +66,8 @@ _UNATTENDED_NOTES: tuple[str, ...] = (
 # ---------------------------------------------------------------------------
 # Async entry-points
 # ---------------------------------------------------------------------------
+
+L1_SNAPSHOT_TOKEN_CAP: Final = 650
 
 
 async def _prepare_query_turn_from_prompt_inputs(
@@ -246,7 +247,7 @@ class QueryTurnPreparator:
             l1_snapshot_text = (
                 format_l1_snapshot(
                     l1_entries,
-                    token_cap=SEGMENT_CAPS["l1_snapshot"],
+                    token_cap=L1_SNAPSHOT_TOKEN_CAP,
                     # 已以正文进入 <memory_facts>/<memory_procedures> 的条目不再
                     # 进索引：索引补的是「正文没覆盖到的部分」，重复展示只会
                     # 用稀缺位置复读。

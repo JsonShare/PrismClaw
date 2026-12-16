@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
+from typing import Final
 from urllib.parse import unquote
 
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.experts.manifest.substitution import (
     build_expert_variables,
     substitute_variables,
@@ -19,6 +19,10 @@ _logger = logging.getLogger(__name__)
 _MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 _BACKTICK_REF_RE = re.compile(r"`((?:\.\./)*references/[^`\n]+?\.md)`")
 _PACKAGE_ROOT_MARKERS = frozenset({"agents", "skills"})
+
+DOC_INLINE_TOTAL_TOKENS: Final = 7_500
+
+DOC_INLINE_PER_DOC_TOKENS: Final = 2_500
 
 
 def _reference_targets(body: str) -> list[str]:
@@ -121,8 +125,8 @@ def _inline_referenced_docs(body: str | None, skill_file_path: str | Path) -> st
     total_tokens = 0
     loaded_count = 0
     skipped: list[tuple[str, str, Path | None]] = []
-    max_total = SEGMENT_CAPS["doc_inline_total_tokens"]
-    max_single = SEGMENT_CAPS["doc_inline_per_doc_tokens"]
+    max_total = DOC_INLINE_TOTAL_TOKENS
+    max_single = DOC_INLINE_PER_DOC_TOKENS
 
     for raw in targets:
         ref_file, error = _resolve_reference(skill_dir, raw)

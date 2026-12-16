@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.query._static_context_types import (
     format_l1_snapshot,
 )
 from prismclaw.engine.execution.request.attachments import (
+    ATTACHMENT_CHAR_BUDGET,
     _compute_attachment_char_budget,
 )
 from prismclaw.schema.memory.memory_types import MemoryEntry
@@ -21,7 +21,7 @@ from prismclaw.token_counting import count_text
 
 def test_g1_attachment_budget_is_constant():
     """附件预算是固定策略常量，不随 window 推导。"""
-    assert _compute_attachment_char_budget() == SEGMENT_CAPS["attachment_char_budget"]
+    assert _compute_attachment_char_budget() == ATTACHMENT_CHAR_BUDGET
 
 
 # ---------------------------------------------------------------------------

@@ -12,9 +12,8 @@ import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-from prismclaw.engine.context.context_constants import REINJECT_MAX_FILES, SEGMENT_CAPS
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.session.types import CompactionEntry, SessionTree
 from prismclaw.schema.shared.model_path import to_model_path
@@ -23,6 +22,12 @@ logger = logging.getLogger(__name__)
 
 _READ_TOOL_NAMES = {"read"}
 
+REINJECT_MAX_FILES: Final = 5
+"""压缩后允许重注入的最大文件数。"""
+
+REINJECT_FILE_TOKENS: Final = 3_200
+"""压缩后重注入单个文件的 token 上限。"""
+
 
 def _resolve_reinject_budgets() -> tuple[int, int]:
     """重注入预算：(reinject_max_files, reinject_file_tokens)。
@@ -30,7 +35,7 @@ def _resolve_reinject_budgets() -> tuple[int, int]:
     两者都是固定策略常量（D30/D31），不随部署变化。
     全局预算 = 单文件 × 文件数（3200×5=16000）。
     """
-    return REINJECT_MAX_FILES, SEGMENT_CAPS["reinject_file_tokens"]
+    return REINJECT_MAX_FILES, REINJECT_FILE_TOKENS
 
 
 def build_file_reinjection_messages(

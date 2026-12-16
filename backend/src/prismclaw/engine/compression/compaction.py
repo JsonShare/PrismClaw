@@ -3,10 +3,12 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
-from prismclaw.engine.context.context_constants import DEFAULT_THRESHOLD
 from prismclaw.schema.shared.model_path import to_model_path
+
+DEFAULT_THRESHOLD: Final = 0.75
+"""引擎签名兜底压缩阈值（生产值来自档位 compact_trigger）。"""
 
 
 def _image_token_estimate() -> int:

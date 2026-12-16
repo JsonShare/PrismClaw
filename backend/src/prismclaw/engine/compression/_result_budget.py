@@ -1,21 +1,25 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from prismclaw.engine.context.context_constants import (
-    CHARS_PER_TOKEN,
-    CONTEXT_BLOCK_RATIO,
-    RESULT_DYNAMIC_CHARS_FACTOR,
-    SEGMENT_CAPS,
-)
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from prismclaw.engine.compression.zone_budget import ResolvedBudget
 
+CHARS_PER_TOKEN: Final = 4
+"""字符/token 换算，只用于段级 cap 换算，不进 h 与任何阈值。"""
+
+RESULT_DYNAMIC_CHARS_FACTOR: Final = 4
+"""dynamic token → 字符的换算系数（结果区聚合字符预算 = ``dynamic × 本系数``）。"""
+
+CONTEXT_BLOCK_RATIO: Final = 0.6
+"""context block 占 token_budget 的默认比例。"""
+
+RESULT_PER_RESULT_CHARS: Final = 8_000
+
 
 def _resolve_default_max_chars() -> int:
     """单条工具结果的字符上限；工具自身的 max_output_chars 会覆盖它。"""
-    return SEGMENT_CAPS["result_per_result_chars"]
+    return RESULT_PER_RESULT_CHARS
 
 
 def _resolve_aggregate_budget_chars(resolved_budget: ResolvedBudget) -> int:

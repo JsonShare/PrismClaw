@@ -8,8 +8,8 @@
 > ```bash
 > cd backend && PYTHONPATH=src python -c "
 > from prismclaw.schema.config.config import CompactionConfig
-> from prismclaw.engine.context.context_constants import SEGMENT_CAPS, PROFILE_TABLE
-> print(list(CompactionConfig.model_fields)); print(SEGMENT_CAPS); print(PROFILE_TABLE)"
+> from prismclaw.engine.compression.zone_budget import PROFILE_TABLE
+> print(list(CompactionConfig.model_fields)); print(PROFILE_TABLE)"
 > ```
 
 ---
@@ -97,22 +97,22 @@ w ≥ 262144         → aggressive
 `balanced` @ `w=131072`、实测壳 6400：`r=24576`、`d=12288`、`s_budget=32768`、
 `h=89600`、`keep_recent=8207`、触发点 `0.65×h=58240`。
 
-### 2.2 `SEGMENT_CAPS`（12 项，段级展示上限，不参与几何）
+### 2.2 段级展示上限（12 项，不参与几何，各自定义在属主模块）
 
-| 键 | 值 | 单位 |
-|---|---|---|
-| `result_per_result_chars` | 8000 | 字符 |
-| `runtime_status` | 500 | token |
-| `l1_snapshot` | 650 | token |
-| `doc_inline_per_doc_tokens` | 2500 | token |
-| `doc_inline_total_tokens` | 7500 | token |
-| `max_constraints` | 4 | 条 |
-| `reinject_file_tokens` | 3200 | token/文件 |
-| `profile_max_chars` | 4000 | 字符 |
-| `package_list_limit` | 5 | 条 |
-| `package_desc_tokens` | 30 | token |
-| `subagent_desc_truncate` | 100 | 字符 |
-| `attachment_char_budget` | 30000 | 字符 |
+| 常量 | 值 | 单位 | 属主模块 |
+|---|---|---|---|
+| `RESULT_PER_RESULT_CHARS` | 8000 | 字符 | `engine/compression/_result_budget.py` |
+| `RUNTIME_STATUS_MAX_CHARS` | 500 | 字符 | `engine/execution/query/_turn_helpers.py` |
+| `L1_SNAPSHOT_TOKEN_CAP` | 650 | token | `engine/execution/query/turn_preparation.py` |
+| `DOC_INLINE_PER_DOC_TOKENS` | 2500 | token | `engine/execution/skills/doc_inline.py` |
+| `DOC_INLINE_TOTAL_TOKENS` | 7500 | token | `engine/execution/skills/doc_inline.py` |
+| `MAX_CONSTRAINTS` | 4 | 条 | `engine/execution/request/system_prompt.py` |
+| `REINJECT_FILE_TOKENS` | 3200 | token/文件 | `engine/compression/file_reinjection.py` |
+| `PROFILE_MAX_CHARS` | 4000 | 字符 | `engine/execution/request/system_prompt.py` |
+| `PACKAGE_LIST_LIMIT` | 5 | 条 | `engine/execution/request/system_prompt.py` |
+| `PACKAGE_DESC_TOKENS` | 30 | token | `engine/execution/request/system_prompt.py` |
+| `SUBAGENT_DESC_TRUNCATE` | 100 | 字符 | `engine/execution/request/system_prompt.py` |
+| `ATTACHMENT_CHAR_BUDGET` | 30000 | 字符 | `engine/execution/request/attachments.py` |
 
 > 已删除 9 项旧分区 cap（`bootstrap`/`persona`/`catalogs`/`reference_sources`/`workspace`/
 > `tools`/`tool_result_bytes`/`summary_tool_result_chars`/`l1_snapshot_lines`）：几何按档位
@@ -128,32 +128,30 @@ chunk        = keep_recent × CHUNK_BUDGET_NUMERATOR / CHUNK_BUDGET_DENOMINATOR
 ```
 
 `ptl_min_keep_tokens`(6400) 与 `chunk_token_budget`(8000) 曾经是 `agent.context.compaction`
-下的两个配置键，B1② 把它们收进常量表并按上式派生——固定值在 `w ≲ 8K` 上会退化为
+下的两个配置键，B1② 把它们收进常量（`_ptl_retry.PTL_MIN_KEEP_DIVISOR` /
+`history_compactor.CHUNK_BUDGET_*`）并按上式派生——固定值在 `w ≲ 8K` 上会退化为
 "保留全部"，即几何量被部署参数压过。
 
-### 2.4 单一常量表 `context_constants.py`（实测 68 个导出）
+### 2.4 常量归属（**没有**单一常量表）
 
-> 核验：`PYTHONPATH=src python -c "import prismclaw.engine.context.context_constants as c; print(len(c.__all__))"`
-> 逐项以 `__all__` 为准，下表只按域分组举例，不重复抄名单。
+**规则**：每个固定值只在**唯一消费它的模块**里定义一次；跨模块共享时才提升位置。
+不存在 `context_constants.py` 这类集中常量文件——曾有过一版（v5.3 / D32），实测 77 个常量里
+51 个只有单一消费方、4 个零消费方，等于把配置垃圾搬成了代码垃圾，已删除。
 
-| 分组 | 代表常量 |
+| 域 | 常量（属主模块） |
 |---|---|
-| 窗口/预留 | `UNKNOWN_WINDOW_TOKENS`(32768)、`RESERVE_FLOOR`(1024)、`RESERVE_CAP_DIVISOR`(4) |
-| 档位 | `select_profile`、`PROFILE_TABLE`、`SEGMENT_CAPS`（§2.2） |
-| 保留最近段 | `KEEP_RECENT_CAP_RATIO`(0.5) |
-| 压缩阈值（分母不同，不得合并） | `DEFAULT_THRESHOLD`(0.75)、`EMERGENCY_RATIO`(0.9)、`GROWTH_P75_QUANTILE`(0.75)、`SOFT_BUDGET_WARNING_RATIO`(0.9)、`SOFT_BUDGET_TERMINATE_RATIO`(0.95) |
-| 压缩治理 | `MIN_INTERVAL_ENTRIES`(25)、`MAX_CONSECUTIVE_FAILURES`(3)、`PREDICTIVE_HORIZON`(3)、`PREDICTIVE_MIN_SAMPLES`(4)、`MAX_COMPACTIONS_PER_SESSION`(8)、`MAX_COMPACTION_RETRIES`(2)、`MAX_OVERFLOW_RETRY`(1)、`OVERFLOW_FILL_RATIO`(0.99) |
-| PTL 重试 | `MAX_PTL_RETRIES`(3)、`PTL_MIN_KEEP_DIVISOR`(2) |
-| 分块摘要 | `CHUNK_BUDGET_NUMERATOR`(2) / `CHUNK_BUDGET_DENOMINATOR`(3)、`SUMMARY_MAX_TOKENS_RATIO`(0.8)、`SUMMARY_MAX_TOKENS_RATIO_RETRY`(0.5) |
-| 摘要超时 | `DEFAULT_COMPACTION_SAFETY_TIMEOUT_S`(900.0) |
-| 缓存 | `MAX_STATIC_ENTRIES`(64)、`MIN_CACHE_TOKENS`(1024) |
-| 换算 | `CHARS_PER_TOKEN`(4) |
-| 结果压缩 | `RESULT_DYNAMIC_CHARS_FACTOR`(4)、`CONTEXT_BLOCK_RATIO`(0.6)、`RESULT_MATERIAL_CAPS`、`RESULT_MATERIAL_SQUEEZE_CAPS`、`TOOL_RESULT_KEEP_RECENT`、`RESULT_TRUNCATE_*` |
-| 语义摘要抽取 | `SEMANTIC_SUMMARY_*`（14 项） |
-| 回退摘要 | `FALLBACK_SUMMARY_*`（4 项） |
-| 溢出/限流识别 | `CONTEXT_LENGTH_ERROR_MARKERS`、`RATE_LIMIT_TOKENS_MARKER` |
-| 记忆选择器 | `MEMORY_TASK_NOTE_MAX_CHARS`(160) |
-| 其它 | `BOOTSTRAP_FILE_WARN_BYTES`(10240)、`REINJECT_MAX_FILES`(5)、`TOOL_RESULT_SKELETON_BYTES_PER_TOKEN`(2) |
+| 窗口/预留/档位 | `UNKNOWN_WINDOW_TOKENS`(32768)、`RESERVE_FLOOR`(1024)、`RESERVE_CAP_DIVISOR`(4)、`KEEP_RECENT_CAP_RATIO`(0.5)、`PROFILE_THRESHOLD_SMALL`(65536)、`PROFILE_THRESHOLD_LARGE`(262144)、`PROFILE_TABLE`、`select_profile`（`compression/zone_budget.py`） |
+| 几何换算 | `TOOL_RESULT_SKELETON_BYTES_PER_TOKEN`(2)（`zone_budget.py`）、`CHARS_PER_TOKEN`(4)（`_result_budget.py`） |
+| 压缩阈值（分母不同，不得合并） | `DEFAULT_THRESHOLD`(0.75)（`compaction.py`）、`EMERGENCY_RATIO`(0.9)（`history_compaction.py`）、`GROWTH_P75_QUANTILE`(0.75)、`SOFT_BUDGET_WARNING_RATIO`(0.9)、`SOFT_BUDGET_TERMINATE_RATIO`(0.95)（`_soft_budget.py`） |
+| 压缩治理 | `MIN_INTERVAL_ENTRIES`(25)、`MAX_CONSECUTIVE_FAILURES`(3)、`MAX_COMPACTIONS_PER_SESSION`(8)、`MAX_COMPACTION_RETRIES`(2)、`MAX_OVERFLOW_RETRY`(1)、`OVERFLOW_FILL_RATIO`(0.99)（`history_compaction.py`）；`PREDICTIVE_HORIZON`(3)、`PREDICTIVE_MIN_SAMPLES`(4)（`orchestrator.py`） |
+| PTL 重试 | `MAX_PTL_RETRIES`(3)、`PTL_MIN_KEEP_DIVISOR`(2)（`_ptl_retry.py`） |
+| 分块摘要 | `CHUNK_BUDGET_NUMERATOR`(2)/`CHUNK_BUDGET_DENOMINATOR`(3)（`history_compactor.py`）、`SUMMARY_MAX_TOKENS_RATIO`(0.8)/`_RETRY`(0.5)、`FALLBACK_SUMMARY_*`（`summary_engine.py`） |
+| 摘要超时 | `DEFAULT_COMPACTION_TIMEOUT_SECONDS`(900.0)（`schema/config/config.py`，与配置 `timeout_seconds` 默认值同一定义） |
+| 缓存 | `MAX_STATIC_ENTRIES`(64)（`execution/query/_static_context_types.py`）、`MIN_CACHE_TOKENS`(1024)（`cache_block_packing.py`） |
+| 结果压缩 | `RESULT_DYNAMIC_CHARS_FACTOR`(4)、`CONTEXT_BLOCK_RATIO`(0.6)、`RESULT_PER_RESULT_CHARS`(8000)（`_result_budget.py`）；`RESULT_MATERIAL_CAPS`、`RESULT_MATERIAL_SQUEEZE_CAPS`、`RESULT_COMMAND_RECENT_{MIN_CHARS,DIVISOR,MAX_CHARS}`、`RESULT_MIN_PER_RESULT_CHARS`、`RESULT_MIN_AGGRESSIVE_CHARS`、`RESULT_SQUEEZE_BASE_CAP_FLOOR`、`RESULT_SNIFF_*`（`_material_policy.py`）；`RESULT_TRUNCATE_*`（`_helpers.py`）；`TOOL_RESULT_KEEP_RECENT`/`_DEFAULT`、`TOOL_CALL_SUMMARY_MAX_CHARS`、`PREVIOUS_TOOL_CALL_TAG`（`engine/context/microcompact.py`） |
+| 语义摘要抽取 | `SEMANTIC_SUMMARY_*`（16 项，`_semantic_compress.py`） |
+| 溢流/限流识别 | `CONTEXT_LENGTH_ERROR_MARKERS`、`RATE_LIMIT_TOKENS_MARKER`、`OVERFLOW_FORM_*`（`history_compaction.py`） |
+| 其它 | `BOOTSTRAP_FILE_WARN_BYTES`(10240)（`bootstrap.py`）、`REINJECT_MAX_FILES`(5)（`file_reinjection.py`）、`MEMORY_TASK_NOTE_MAX_CHARS`(160)（`memory_selector.py`） |
 
 > **结果区已无绝对下界**（B3①）：`RESULT_MIN_CHARS`(2000) 与 `RESULT_MIN_BLOCK_CHARS`(1200)
 > 已删除。旧实现 `max(2000, dynamic × 4)` 在 `w=2048`（`d=122`）上给出 2000 字符的聚合预算，
@@ -180,12 +178,12 @@ chunk        = keep_recent × CHUNK_BUDGET_NUMERATOR / CHUNK_BUDGET_DENOMINATOR
 | 删除 | 说明 |
 |---|---|
 | `predictive_threshold` | 与档位 `compact_trigger` 重复；`HistoryCompactor` 改用 override/`DEFAULT_THRESHOLD` |
-| `tool_results.per_result_char_cap` | 值与 `SEGMENT_CAPS["result_per_result_chars"]` 重复 |
+| `tool_results.per_result_char_cap` | 值与 `_result_budget.RESULT_PER_RESULT_CHARS` 重复 |
 | `tool_results.aggregate_char_budget` | 零读取，改由动态区推导 |
 | `context_blocks.*`（整块 `ContextBlockBudgetConfig`） | 零读取，由 `CONTEXT_BLOCK_RATIO` 等常量承担 |
 | `summary_output_token_cap` | 零读取 |
 | `history.keep_recent_tokens` | A3：双源合并为 `ResolvedBudget.keep_recent`（`working_set_ratio × h`）派生 |
-| `history.min_interval_entries` / `preamble_no_tools` / `predictive_horizon` / `predictive_min_samples` | B1②：全部收进常量表（`MIN_INTERVAL_ENTRIES` 等），`preamble_no_tools` 升为不变量 |
+| `history.min_interval_entries` / `preamble_no_tools` / `predictive_horizon` / `predictive_min_samples` | B1②：全部收进常量（`MIN_INTERVAL_ENTRIES` 等），`preamble_no_tools` 升为不变量 |
 | `history.prompt.enabled` / `template` / `strip_analysis_block` | B1②：提示词随包发布，不再是部署参数 |
 | `tool_results.per_result_summary.*`（4 键） | B1②：`RESULT_MATERIAL_CAPS` 分档 + 常量 |
 | `safety.max_consecutive_failures` / `safety.soft_budget.*`（3 键） | B1②：常量 `MAX_CONSECUTIVE_FAILURES` / `SOFT_BUDGET_*` + 内置文案 |
@@ -195,7 +193,7 @@ chunk        = keep_recent × CHUNK_BUDGET_NUMERATOR / CHUNK_BUDGET_DENOMINATOR
 
 > **现在只有 4 个键**（§1.3）：`model` / `timeout_seconds` /
 > `safety.enable_autocompact_breaker` / `safety.enable_soft_budget`。上表里"B1②"的那些键
-> 全部有活消费者，但消费者改吃常量表——**有消费者不等于必须是配置**，判断标准是
+> 全部有活消费者，但消费者改吃常量——**有消费者不等于必须是配置**，判断标准是
 > "换模型时需不需要跟着改"。
 >
 > `tool_results.per_result_summary.target_chars` 从未存在于 schema。
@@ -204,9 +202,9 @@ chunk        = keep_recent × CHUNK_BUDGET_NUMERATOR / CHUNK_BUDGET_DENOMINATOR
 
 | 删除 | 归于 |
 |---|---|
-| `subcaps.{runtime_status, l1_snapshot, doc_inline_*, max_constraints, reinject_file_tokens}` | 并入 `SEGMENT_CAPS`（D31） |
+| `subcaps.{runtime_status, l1_snapshot, doc_inline_*, max_constraints, reinject_file_tokens}` | 改为各属主模块的命名常量（`RUNTIME_STATUS_MAX_CHARS` / `L1_SNAPSHOT_TOKEN_CAP` / `DOC_INLINE_*` / `MAX_CONSTRAINTS` / `REINJECT_FILE_TOKENS`，见 §2.2） |
 | `schema/config/compaction_defaults.py`（整文件） | 对应配置键已删，成为无主默认值 |
-| 内联魔数 `emergency_ratio=0.90`、`ratio=0.6`、`max_constraints=4`、`MAX_ENTRIES=32` | 改从 `context_constants` 导入 |
+| 内联魔数 `emergency_ratio=0.90`、`ratio=0.6`、`max_constraints=4`、`MAX_ENTRIES=32` | 改从各属主模块导入（§2.4） |
 
 ---
 
@@ -223,7 +221,7 @@ chunk        = keep_recent × CHUNK_BUDGET_NUMERATOR / CHUNK_BUDGET_DENOMINATOR
 历史预算 h    → w − r − 实测壳 − d − tools
 keep_recent   → working_set_ratio × h（实测壳收口后重算）
 压缩触发      → compact_trigger × h
-所有固定值    → 只在 context_constants.py 定义一次
+所有固定值    → 只在其属主模块定义一次（无集中常量表）
 
 cache_control_format → 不存在（旧文档虚构，代码中无此字段）
 ```

@@ -104,12 +104,8 @@ def test_batch_threshold_equals_dynamic_zone_of_resolved_budget():
     重构前由 window 二次推导 dynamic_ratio × window；
     现在直接读预算对象的 dynamic 段。两者必须同值，否则批量清理阈值会漂移。
     """
-    from prismclaw.engine.compression.zone_budget import resolve
-    from prismclaw.engine.context.context_constants import (
-        PROFILE_TABLE,
-        RESULT_DYNAMIC_CHARS_FACTOR,
-        select_profile,
-    )
+    from prismclaw.engine.compression._result_budget import RESULT_DYNAMIC_CHARS_FACTOR
+    from prismclaw.engine.compression.zone_budget import PROFILE_TABLE, resolve, select_profile
 
     for window in (32_768, 131_072, 400_000):
         ratios = PROFILE_TABLE[select_profile(window)]

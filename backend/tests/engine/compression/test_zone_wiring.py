@@ -9,10 +9,11 @@ from prismclaw.engine.compression.context_zones import (
     clamp_keep_recent,
     resolve_runtime_zones,
 )
-from prismclaw.engine.compression.zone_budget import complete, resolve
-from prismclaw.engine.context.context_constants import (
+from prismclaw.engine.compression.zone_budget import (
     KEEP_RECENT_CAP_RATIO,
     PROFILE_TABLE,
+    complete,
+    resolve,
     select_profile,
 )
 

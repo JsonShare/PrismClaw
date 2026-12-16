@@ -29,6 +29,12 @@ from prismclaw.engine.compression.hardening import (
     carry_forward_missing_sections,
 )
 from prismclaw.engine.compression.history_compaction import (
+    CONTEXT_LENGTH_ERROR_MARKERS,
+    MAX_COMPACTION_RETRIES,
+    MAX_COMPACTIONS_PER_SESSION,
+    MAX_OVERFLOW_RETRY,
+    OVERFLOW_FILL_RATIO,
+    RATE_LIMIT_TOKENS_MARKER,
     OverflowSignal,
     classify_overflow,
     inherit_compaction_prompt_inputs,
@@ -45,16 +51,7 @@ from prismclaw.engine.compression.state_store import (
     take_checkpoint,
 )
 from prismclaw.engine.compression.summary_engine import SummaryEngine, SummaryResponse
-from prismclaw.engine.compression.zone_budget import ResolvedBudget, resolve
-from prismclaw.engine.context.context_constants import (
-    CONTEXT_LENGTH_ERROR_MARKERS,
-    MAX_COMPACTION_RETRIES,
-    MAX_COMPACTIONS_PER_SESSION,
-    MAX_OVERFLOW_RETRY,
-    OVERFLOW_FILL_RATIO,
-    PROFILE_TABLE,
-    RATE_LIMIT_TOKENS_MARKER,
-)
+from prismclaw.engine.compression.zone_budget import PROFILE_TABLE, ResolvedBudget, resolve
 from prismclaw.schema.agent.session import MessageEntry, SessionHeader
 from prismclaw.schema.content.compaction import CompactResult
 from prismclaw.schema.session.cache_types import CompressionRuntimeState

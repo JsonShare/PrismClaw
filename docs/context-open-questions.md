@@ -264,8 +264,8 @@ v4 §3.2 用字符口径给 cap、用 `count_text` 计量 token，换算只在 `
 | **V4**（用户评审） | 窗口能否由 `window_override` 放大 | **不能（用户已确认）**。模型配置的 `context_window` 是唯一上限（D28/INV4）：要扩窗改 `models.yaml`。**V5 进一步删除了该键** |
 | **V5**（用户评审） | 三个预算旋钮是否保留 | **全部删除（用户已确认）**：上线后无人调档位，取值全可自适应（D29/INV12）。`profile` 由 `w` 自动选、`w ≡ prepared_model.context_window`、`r` 由公式推导；schema `extra="forbid"`。验收 1b |
 | **V6**（用户评审） | 是零配置还是精简配置 | **精简配置（用户已确认）**：预算面 0 键，但 compaction 保留 4 个真开关（2 熔断 kill switch + 摘要模型 + 超时）（D30/INV13）。验收 1c |
-| **V7**（用户评审） | `subcaps` 6 键是否保留 | **全部删除（用户已确认）**：每个仅 1 消费点，与段级 cap 同概念，并入 `context_constants.py`（D31）。验收 1c |
-| **V8**（用户评审） | 硬编码怎么处理 | **收敛到单一常量表（用户已确认）**：删 `compaction_defaults.py`、`emergency_ratio=0.90`、`ratio=0.6`、`max_constraints=4` 等三源并存；禁裸魔数（D32/INV13）。验收 1d |
+| **V7**（用户评审） | `subcaps` 6 键是否保留 | **全部删除（用户已确认）**：每个仅 1 消费点，与段级 cap 同概念，改为各属主模块的命名常量（v5.6 起不再并入集中文件 `context_constants.py`，该文件已删）。验收 1c |
+| **V8**（用户评审） | 硬编码怎么处理 | **收敛到常量（用户已确认，v5.6 修订落点）**：删 `compaction_defaults.py`、`emergency_ratio=0.90`、`ratio=0.6`、`max_constraints=4` 等三源并存；禁裸魔数（D32/INV13）。**v5.6**：常量归各属主模块、不设集中表——实测集中表中 51/77 只有一个消费方，集中堆放不构成单一来源。验收 1d |
 | **V9**（用户评审） | 零硬编码的范围与 schema 默认值 | **只处理上下文域（用户已确认）**：不动 memory/document/security；业务代码零字面量而非常量为零；schema 4 键保留 `Field(default=...)`（A 方案，B 方案与精简配置矛盾）（D33/INV14）。验收 1e |
 | **V10**（批判审查） | P1 是否行为等价；A/B 方案选哪个 | **否 + 采纳 A 方案（用户已确认）**：撤回等价承诺，改行为重基线；固定 `working_set_ratio=0.0916`、`keep_recent=ratio×h` 浮动，接受 7585–8043。B 方案（反解 0.1395 锁绝对值）不采纳——ratio 会随 tools_wire 浮动，破坏常量单源（D34/验收 1） |
 | **V11**（批判审查） | "激活模型"能否作为窗口来源 | **不能（已确认）**：fallback 在 client 发送时发生，预算早已算完。改预备期 `effective_model`，fallback 走溢出回收重建（D36/INV15/验收 2b） |

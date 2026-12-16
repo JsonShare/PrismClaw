@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from prismclaw.engine.compression._autocompact_breaker import (
     _METRIC_AUTOCOMPACT_FAILURE,
@@ -15,7 +15,6 @@ from prismclaw.engine.compression.compaction import (
     estimate_message_tokens,
 )
 from prismclaw.engine.compression.zone_budget import ResolvedBudget
-from prismclaw.engine.context.context_constants import MAX_PTL_RETRIES, PTL_MIN_KEEP_DIVISOR
 from prismclaw.schema.content.compaction import CompactResult
 
 if TYPE_CHECKING:
@@ -26,6 +25,16 @@ if TYPE_CHECKING:
     from prismclaw.schema.agent.types import RunRequest
 
 logger = logging.getLogger(__name__)
+
+MAX_PTL_RETRIES: Final = 3
+"""prompt-too-long 重试上限。"""
+
+PTL_MIN_KEEP_DIVISOR: Final = 2
+"""PTL 重试保留量：``ptl_min_keep = keep_recent // PTL_MIN_KEEP_DIVISOR``。
+
+必须随 ``keep_recent`` 派生：固定 6400 在 8K 窗口下等于"刚溢出就要求保留窗口
+的 78%"，PTL 重试必然再溢出。
+"""
 
 
 def group_messages_by_api_round(messages: list[Any]) -> list[list[Any]]:

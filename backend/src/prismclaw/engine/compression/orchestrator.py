@@ -6,23 +6,19 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from prismclaw.engine.compression.budget_orchestrator import (
     BudgetOrchestrator,
     HistoryCompactionAssessment,
 )
 from prismclaw.engine.compression.history_compaction import (
+    EMERGENCY_RATIO,
+    MIN_INTERVAL_ENTRIES,
     maybe_pretrim_history,
     predict_compaction_trigger,
 )
 from prismclaw.engine.compression.zone_budget import ResolvedBudget
-from prismclaw.engine.context.context_constants import (
-    EMERGENCY_RATIO,
-    MIN_INTERVAL_ENTRIES,
-    PREDICTIVE_HORIZON,
-    PREDICTIVE_MIN_SAMPLES,
-)
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
 
@@ -51,6 +47,12 @@ _HOTPATH = HotPathTelemetry()
 PrepareTurnCallable = Callable[..., Awaitable[Any]]
 CompactionCallable = Callable[..., Awaitable[Any]]
 CompressionExecutionMode = Literal["must_block", "may_defer"]
+
+PREDICTIVE_HORIZON: Final = 3
+"""预测性压缩向前预判的轮数。"""
+
+PREDICTIVE_MIN_SAMPLES: Final = 4
+"""预测性压缩所需的最小 history_tokens 快照数；样本更少时线性外推不可信。"""
 
 
 @dataclass

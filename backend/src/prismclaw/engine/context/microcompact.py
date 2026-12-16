@@ -3,14 +3,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-from prismclaw.engine.context.context_constants import (
-    PREVIOUS_TOOL_CALL_TAG,
-    TOOL_CALL_SUMMARY_MAX_CHARS,
-    TOOL_RESULT_KEEP_RECENT,
-    TOOL_RESULT_KEEP_RECENT_DEFAULT,
-)
 from prismclaw.engine.execution.staging.tool_result_persistence import (
     PERSISTED_OUTPUT_TAG,
     is_persisted_content,
@@ -19,6 +13,39 @@ from prismclaw.engine.toolkit.registry.tool_classification import is_network_rea
 from prismclaw.schema.shared.model_path import to_model_path
 
 logger = logging.getLogger(__name__)
+
+PREVIOUS_TOOL_CALL_TAG: Final = "previous_tool_call"
+"""旧工具调用占位符的标签名（写作 ``<previous_tool_call>…</previous_tool_call>``）。
+
+占位符保留 ``tool_name`` 与内容摘要而不整条删除：模型需要知道这里曾经有过什么，
+才能判断是否值得重取。
+"""
+
+TOOL_CALL_SUMMARY_MAX_CHARS: Final = 200
+"""占位符里保留的单条工具内容摘要上限（字符）。"""
+
+TOOL_RESULT_KEEP_RECENT: Final[dict[str, int]] = {
+    # ephemeral：当前推理步用完即弃
+    "fetch_mcp_resource": 1,
+    "tool_search": 1,
+    "skill_search": 1,
+    "activate_skill": 1,
+    # short-term：1~3 轮后可能被回指
+    "bash": 3,
+    "ls": 4,
+    "grep": 4,
+    "glob": 4,
+    # persistent：跨多轮引用（代码、文档、报告）
+    "read": 8,
+}
+"""按工具登记「microcompact 保留最近 N 条结果」，超出后旧结果被清理成占位符。
+
+保留条数越小越早被清；1 表示当前步用完即可清。未登记的工具走
+``TOOL_RESULT_KEEP_RECENT_DEFAULT``。
+"""
+
+TOOL_RESULT_KEEP_RECENT_DEFAULT: Final = 3
+"""未登记（但可压缩）的工具的保留条数兜底。"""
 
 
 @dataclass(frozen=True, slots=True)

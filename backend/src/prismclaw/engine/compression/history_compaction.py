@@ -6,7 +6,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 
 if TYPE_CHECKING:
     from prismclaw.engine.compression.ports import ContextRuntimePorts
@@ -57,18 +57,6 @@ from prismclaw.engine.compression.state_store import (
     take_checkpoint,
 )
 from prismclaw.engine.compression.zone_budget import ResolvedBudget
-from prismclaw.engine.context.context_constants import (
-    CONTEXT_LENGTH_ERROR_MARKERS,
-    EMERGENCY_RATIO,
-    GROWTH_P75_QUANTILE,
-    MAX_COMPACTION_RETRIES,
-    MAX_COMPACTIONS_PER_SESSION,
-    MAX_CONSECUTIVE_FAILURES,
-    MAX_OVERFLOW_RETRY,
-    MIN_INTERVAL_ENTRIES,
-    OVERFLOW_FILL_RATIO,
-    RATE_LIMIT_TOKENS_MARKER,
-)
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.engine.state.state_protocol import normalize_state_payload
 from prismclaw.schema.agent.context import ContextCompactor
@@ -93,6 +81,43 @@ from prismclaw.schema.session.types import (
 logger = logging.getLogger(__name__)
 
 _event_logger = SessionEventLogger()
+
+MAX_COMPACTIONS_PER_SESSION: Final = 8
+"""同一会话历史压缩次数上限，达到后进入 limit-reached，不再尝试压缩。"""
+
+MAX_COMPACTION_RETRIES: Final = 2
+"""单轮内压缩失败后的重试次数（首次失败后再试 2 次，共 3 次尝试）。"""
+
+MAX_OVERFLOW_RETRY: Final = 1
+"""溢出后「压缩 + 续跑」的许可次数；与上面的会话配额分开计数。"""
+
+OVERFLOW_FILL_RATIO: Final = 0.99
+"""填满型溢出判据：input + cache_read ≥ ratio × 毛窗口。"""
+
+CONTEXT_LENGTH_ERROR_MARKERS: Final[tuple[str, ...]] = (
+    "context length",
+    "context_length",
+    "context window",
+    "maximum context",
+    "prompt is too long",
+    "input length",
+)
+"""报错型溢出的文案特征（小写比较）；限流文案必须先被排除。"""
+
+RATE_LIMIT_TOKENS_MARKER: Final = "Too many tokens, please wait"
+"""Bedrock 限流文案：含 tokens / too many，但不是上下文溢出，不得触发压缩。"""
+
+MIN_INTERVAL_ENTRIES: Final = 25
+"""同一会话两次历史压缩之间的冷却窗口，按 session-tree 条目数计。"""
+
+MAX_CONSECUTIVE_FAILURES: Final = 3
+"""自动压缩连续失败多少次后熔断。"""
+
+GROWTH_P75_QUANTILE: Final = 0.75
+"""per-turn 增长 delta 的 p75 分位点。"""
+
+EMERGENCY_RATIO: Final = 0.90
+"""紧急压缩阈值，分母是 history 预算 h。"""
 
 
 @dataclass

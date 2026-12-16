@@ -126,7 +126,7 @@ async def test_false_flags_emit_nothing() -> None:
 @pytest.mark.asyncio
 async def test_long_note_is_clipped() -> None:
     """单条备注有上限，否则一条长备注能把候选清单挤出预算。"""
-    from prismclaw.engine.context.context_constants import MEMORY_TASK_NOTE_MAX_CHARS
+    from prismclaw.engine.compression.memory_selector import MEMORY_TASK_NOTE_MAX_CHARS
 
     long_note = "约束" * (MEMORY_TASK_NOTE_MAX_CHARS * 2)
     prompt = await _prompt_for(TaskProfile(notes=[long_note]))

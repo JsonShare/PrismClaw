@@ -4,10 +4,10 @@ import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final
 
 from prismclaw.engine.compression.budget_orchestrator import BudgetOrchestrator
 from prismclaw.engine.compression.ports import ContextRuntimePorts
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.request._prompt_budget import _block_from_text
 from prismclaw.engine.execution.request._prompt_types import (
     PromptInputs as PromptInputs,
@@ -26,13 +26,23 @@ from prismclaw.schema.shared.utils import truncate_by_tokens
 
 logger = logging.getLogger(__name__)
 
+PROFILE_MAX_CHARS: Final = 4_000
+
+PACKAGE_LIST_LIMIT: Final = 5
+
+PACKAGE_DESC_TOKENS: Final = 30
+
+SUBAGENT_DESC_TRUNCATE: Final = 100
+
+MAX_CONSTRAINTS: Final = 4
+
 
 def _truncate_by_tokens(text: str, token_budget: int) -> str:
     """CJK 感知 token 截断——统一实现已收敛至 schema.shared.utils.truncate_by_tokens。"""
     return truncate_by_tokens(text, token_budget)
 
 
-_PROFILE_MAX_CHARS = SEGMENT_CAPS["profile_max_chars"]
+_PROFILE_MAX_CHARS = PROFILE_MAX_CHARS
 _PROFILE_CACHE: dict[str, tuple[float, str]] = {}
 _MISSING_PROFILE_WARNED: set[str] = set()
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
@@ -308,8 +318,8 @@ def tooling_section(inputs: PromptInputs) -> str | None:
     return _wrap_xml("tools", "\n".join(lines))
 
 
-_PACKAGE_LIST_LIMIT = SEGMENT_CAPS["package_list_limit"]
-_PACKAGE_DESC_TOKENS = SEGMENT_CAPS["package_desc_tokens"]
+_PACKAGE_LIST_LIMIT = PACKAGE_LIST_LIMIT
+_PACKAGE_DESC_TOKENS = PACKAGE_DESC_TOKENS
 
 
 def packages_section(inputs: PromptInputs) -> str | None:
@@ -392,7 +402,7 @@ def skills_section(inputs: PromptInputs) -> str | None:
     return _wrap_xml("skills", f"{content}\n{footer}")
 
 
-_SUBAGENT_DESC_TRUNCATE = SEGMENT_CAPS["subagent_desc_truncate"]
+_SUBAGENT_DESC_TRUNCATE = SUBAGENT_DESC_TRUNCATE
 
 
 def _subagent_compact_description(text: str | None, max_len: int = _SUBAGENT_DESC_TRUNCATE) -> str:
@@ -755,7 +765,7 @@ def runtime_context_section(inputs: PromptInputs) -> str | None:
         if inputs.task_spec.preflight_probe is not None:
             lines.append(f"<preflight>{inputs.task_spec.preflight_probe.summary}</preflight>")
         if inputs.task_spec.constraints:
-            max_constraints = SEGMENT_CAPS["max_constraints"]
+            max_constraints = MAX_CONSTRAINTS
             lines.append(
                 "<constraints>"
                 + "; ".join(

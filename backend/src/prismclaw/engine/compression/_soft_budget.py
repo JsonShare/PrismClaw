@@ -4,14 +4,21 @@ import contextlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
-from prismclaw.engine.context.context_constants import (
-    SOFT_BUDGET_TERMINATE_RATIO,
-    SOFT_BUDGET_WARNING_RATIO,
-)
 from prismclaw.engine.foundation.metrics import emit
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+
+SOFT_BUDGET_WARNING_RATIO: Final = 0.90
+"""软预算警告阈值，分母是 ``effective_window``（毛窗口 − 输出预留）。
+
+与 ``EMERGENCY_RATIO`` 数值相同但**分母不同，不得合并**：并成一个常量，
+改一处会同时移动"历史占满"和"整窗占满"两条互不相干的判据。
+"""
+
+SOFT_BUDGET_TERMINATE_RATIO: Final = 0.95
+"""软预算强制收尾阈值，分母同 ``effective_window``。"""
 
 
 def _strip_comments(template: str) -> str:

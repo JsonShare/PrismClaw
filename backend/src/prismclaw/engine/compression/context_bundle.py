@@ -14,12 +14,12 @@ from prismclaw.engine.compression.memory_retriever import (
 from prismclaw.engine.compression.state_store import SessionStateStore
 from prismclaw.engine.compression.summary_engine import SummarizerCallable, SummaryEngine
 from prismclaw.engine.compression.task_profile_inference import TaskProfileInference
-from prismclaw.engine.context.context_constants import DEFAULT_COMPACTION_SAFETY_TIMEOUT_S
 from prismclaw.schema.agent.context import (
     ContextIngestor,
     MemoryAftermathBoundary,
 )
 from prismclaw.schema.audit.audit import RetrievalAuditLogger
+from prismclaw.schema.config.config import DEFAULT_COMPACTION_TIMEOUT_SECONDS
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.memory_graph import EdgeStoreProtocol
 from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore, WorkspaceStore
@@ -45,7 +45,7 @@ class ContextServiceBundle:
 def build_context_service_bundle(
     *,
     summarize: SummarizerCallable | None = None,
-    compaction_timeout_s: float = DEFAULT_COMPACTION_SAFETY_TIMEOUT_S,
+    compaction_timeout_s: float = DEFAULT_COMPACTION_TIMEOUT_SECONDS,
     workspace_store: WorkspaceStore | None = None,
     bootstrap_files: list[str] | None = None,
     memory_store: MemoryStore | None = None,

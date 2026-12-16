@@ -42,7 +42,7 @@ def resolve_runtime_zones(
 
 def clamp_keep_recent(keep_recent_tokens: int, history_budget: int) -> int:
     """保留最近段不超过历史预算的 50%（系数来自常量表）。"""
-    from prismclaw.engine.context.context_constants import KEEP_RECENT_CAP_RATIO
+    from prismclaw.engine.compression.zone_budget import KEEP_RECENT_CAP_RATIO
 
     return min(
         max(0, int(keep_recent_tokens)),

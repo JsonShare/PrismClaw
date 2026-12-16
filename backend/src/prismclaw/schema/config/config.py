@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_COMPACTION_TIMEOUT_SECONDS: Final = 900.0
+"""单次压缩的默认安全超时（秒）。
+
+配置面的 ``compaction.timeout_seconds`` 与引擎签名的兜底值共用这一个定义——
+值只在这里写一次，引擎侧不得再立第二个数。
+"""
 
 
 class WorkspaceConfig(BaseModel):
@@ -52,7 +59,7 @@ class CompactionSafetyConfig(BaseModel):
     """压缩治理的两个 kill switch。
 
     这里**只有开关，没有阈值**：熔断阈值、软预算比例、告警正文
-    都是算法与产品语义的一部分，收在 ``context_constants``；留成配置只会制造
+    都是算法与产品语义的一部分，定义在各自的属主模块；留成配置只会制造
     「代码默认值 vs 配置默认值」两个真值源。
 
     只保留 kill switch 的理由很窄但成立：线上出问题时，运维需要在**不改代码、
@@ -102,7 +109,7 @@ class CompactionConfig(BaseModel):
         ),
     )
     timeout_seconds: float = Field(
-        default=900.0,
+        default=DEFAULT_COMPACTION_TIMEOUT_SECONDS,
         description=(
             "Wall-clock safety timeout for a single compaction attempt. Crossing it aborts the "
             "summarizer call and returns a failed CompactResult instead of blocking the turn."

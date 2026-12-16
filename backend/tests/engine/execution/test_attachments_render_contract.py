@@ -648,10 +648,8 @@ def test_mixed_input_over_budget_renders_reference_manifest(
         {"type": "file", "path": "uploads/spec.md", "name": "spec.md"},
         {"type": "file", "path": "uploads/blob.xyz", "name": "blob.xyz"},
     ]
-    # 模拟小预算：直接改常量表（无生产兼容分支）
-    monkeypatch.setitem(
-        attachments_mod.SEGMENT_CAPS, "attachment_char_budget", 10_000
-    )
+    # 模拟小预算：直接改属主模块的常量（无生产兼容分支）
+    monkeypatch.setattr(attachments_mod, "ATTACHMENT_CHAR_BUDGET", 10_000)
     decision = _route(tmp_path, "", raw)
 
     llm = _flat(decision.llm_content)

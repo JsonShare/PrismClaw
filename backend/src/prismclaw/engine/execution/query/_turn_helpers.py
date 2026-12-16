@@ -11,14 +11,13 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from prismclaw.engine.compression.budget_orchestrator import (
     BudgetApplicationResult,
     BudgetOrchestrator,
 )
 from prismclaw.engine.compression.compaction import estimate_messages_tokens
-from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
 from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.checkpoint import SystemPromptSectionState
@@ -60,6 +59,8 @@ _USAGE_MISSING_STREAK = 0
 # ---------------------------------------------------------------------------
 # T14: Skill auto-activation
 # ---------------------------------------------------------------------------
+
+RUNTIME_STATUS_MAX_CHARS: Final = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +184,7 @@ def _build_runtime_status_blocks(
     """
     blocks: list[ContextBlock] = []
     total_tokens = 0
-    budget_cap = SEGMENT_CAPS["runtime_status"]
+    budget_cap = RUNTIME_STATUS_MAX_CHARS
 
     # 1. Follow-up attention items (from session_tree)
     try:

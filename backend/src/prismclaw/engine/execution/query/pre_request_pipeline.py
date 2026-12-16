@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.engine.compression._result_budget import RESULT_DYNAMIC_CHARS_FACTOR
 from prismclaw.engine.compression.compaction import estimate_tokens
 from prismclaw.engine.compression.digest import build_tool_pool_id
 from prismclaw.engine.compression.file_reinjection import (
     build_file_reinjection_messages,
 )
-from prismclaw.engine.context.context_constants import RESULT_DYNAMIC_CHARS_FACTOR
 from prismclaw.engine.context.microcompact import (
     batch_microcompact_tick,
 )

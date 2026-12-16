@@ -4,7 +4,7 @@ import hashlib
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from prismclaw.schema.session import SessionTree
 
 from prismclaw.engine.compression.zone_budget import ResolvedBudget
-from prismclaw.engine.context.context_constants import MAX_STATIC_ENTRIES
 from prismclaw.engine.execution.capabilities.catalog import (
     RuntimeCatalog,
 )
@@ -44,6 +43,9 @@ ShellCacheKey = tuple[
     str,  # expert_persona_digest
     str,  # skill_view_fingerprint
 ]
+
+MAX_STATIC_ENTRIES: Final = 64
+"""静态段缓存条目上限；5 并发子代理会挤出父壳，故不能更小。"""
 
 
 @dataclass
@@ -262,7 +264,7 @@ def format_l1_snapshot(
 ) -> str:
     """渲染 <memory_index>；行数、token 上限与省略计数都在此单点决定。
 
-    ``token_cap`` 由调用方从单一常量表注入（``SEGMENT_CAPS.l1_snapshot``），
+    ``token_cap`` 由调用方注入（``turn_preparation.L1_SNAPSHOT_TOKEN_CAP``），
     计量走 ``token_counting`` 的权威口径——预算核算与截断
     用同一个计数器，调用点不再另立一套换算。
 

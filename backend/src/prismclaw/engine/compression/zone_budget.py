@@ -3,7 +3,7 @@
 ``resolve()`` 只依赖模型能力（window / max_output）与 tools_wire，产出全部几何；
 ``complete(budget, shell=...)`` 再用段级 cap 后的实测壳长收口 ``history``。
 
-所有固定值来自 ``context_constants``；本模块不读 config，不写预算数值字面量。
+几何常量定义在本模块；本模块不读 config，其它模块不得另立数值或二次求窗口。
 其它模块只能消费 ``ResolvedBudget``，不得自行推导。
 
 恒等式：``s + d + r + tools + h ≡ w``（s 在 resolve 后是 s_budget，complete 后是实测壳长）。
@@ -12,14 +12,65 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Final
 
-from prismclaw.engine.context.context_constants import (
-    PROFILE_TABLE,
-    RESERVE_CAP_DIVISOR,
-    RESERVE_FLOOR,
-    TOOL_RESULT_SKELETON_BYTES_PER_TOKEN,
-    select_profile,
-)
+UNKNOWN_WINDOW_TOKENS: Final = 32_768
+"""模型未登记 context_window 时的保守兜底。"""
+
+RESERVE_FLOOR: Final = 1_024
+"""输出预留 r 的下界。"""
+
+RESERVE_CAP_DIVISOR: Final = 4
+"""输出预留 r 的上界 = w // RESERVE_CAP_DIVISOR。"""
+
+KEEP_RECENT_CAP_RATIO: Final = 0.5
+"""保留最近段的硬上限占 h 的比例（clamp_keep_recent）。"""
+
+PROFILE_THRESHOLD_SMALL: Final = 65_536
+"""w < 64K → conservative。"""
+
+PROFILE_THRESHOLD_LARGE: Final = 262_144
+"""w ≥ 256K → aggressive；其间 balanced。"""
+
+def select_profile(window: int) -> str:
+    """按窗口大小自动选档。用户不可配，纯代码逻辑。"""
+    if window < PROFILE_THRESHOLD_SMALL:
+        return "conservative"
+    if window < PROFILE_THRESHOLD_LARGE:
+        return "balanced"
+    return "aggressive"
+
+PROFILE_TABLE: Final[dict[str, dict[str, float]]] = {
+    "conservative": {
+        "output_ratio": 0.25,
+        "dynamic_ratio": 0.06,
+        "system_cap_ratio": 0.20,
+        "working_set_ratio": 0.06,
+        "compact_trigger": 0.60,
+    },
+    "balanced": {
+        "output_ratio": 0.1875,
+        "dynamic_ratio": 0.09375,
+        "system_cap_ratio": 0.25,
+        "working_set_ratio": 0.0916,
+        "compact_trigger": 0.65,
+    },
+    "aggressive": {
+        "output_ratio": 0.125,
+        "dynamic_ratio": 0.125,
+        "system_cap_ratio": 0.30,
+        "working_set_ratio": 0.15,
+        "compact_trigger": 0.75,
+    },
+}
+
+TOOL_RESULT_SKELETON_BYTES_PER_TOKEN: Final = 2
+"""工具结果超过「窗口 token 数 × 本倍数」个 UTF-8 字节即剥成骨架。
+
+单位是 UTF-8 字节而非字符：CJK 结果 100K 字符就是 300K 字节，按字符判会漏。
+用倍数而非绝对字节，阈值才能跟着窗口缩放——写死 262144 在 32K 窗口下等于
+永不触发。派生入口唯一：``ResolvedBudget.result_skeleton_bytes``。
+"""
 
 
 @dataclass(frozen=True, slots=True)

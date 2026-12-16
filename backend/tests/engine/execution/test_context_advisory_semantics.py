@@ -17,6 +17,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from prismclaw.engine.compression._soft_budget import (
+    SOFT_BUDGET_TERMINATE_RATIO,
+    SOFT_BUDGET_WARNING_RATIO,
     evaluate_soft_budget,
     render_budget_warning,
 )
@@ -24,10 +26,6 @@ from prismclaw.engine.compression.zone_budget import (
     ResolvedBudget,
     complete,
     resolve,
-)
-from prismclaw.engine.context.context_constants import (
-    SOFT_BUDGET_TERMINATE_RATIO,
-    SOFT_BUDGET_WARNING_RATIO,
 )
 from prismclaw.engine.execution.loop.stream import _context_advisory
 from prismclaw.engine.execution.query.pre_request_pipeline import PreparedTurn

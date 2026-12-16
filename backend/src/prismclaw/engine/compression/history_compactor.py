@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from typing import Any
+from typing import Any, Final
 
 from prismclaw.engine.compression.compaction import (
+    DEFAULT_THRESHOLD,
     build_compaction,
     estimate_messages_tokens,
 )
@@ -30,11 +31,6 @@ from prismclaw.engine.compression.summary_engine import (
     SummaryEngine,
     SummaryRejectedError,
 )
-from prismclaw.engine.context.context_constants import (
-    CHUNK_BUDGET_DENOMINATOR,
-    CHUNK_BUDGET_NUMERATOR,
-    DEFAULT_THRESHOLD,
-)
 from prismclaw.engine.state.state_protocol import derive_state_payload
 from prismclaw.schema.content.compaction import (
     CompactionArtifact,
@@ -42,6 +38,15 @@ from prismclaw.schema.content.compaction import (
     CompactionPreservedSegment,
     CompactResult,
 )
+
+CHUNK_BUDGET_NUMERATOR: Final = 2
+"""分块摘要单块上限的分子：``chunk = keep_recent × NUMERATOR / DENOMINATOR``。
+
+同 PTL：固定 8000 在 8K 窗口下等于不分块，分块摘要退化为一次性全文摘要。
+"""
+
+CHUNK_BUDGET_DENOMINATOR: Final = 3
+"""分块摘要单块上限的分母。"""
 
 
 class HistoryCompactor:

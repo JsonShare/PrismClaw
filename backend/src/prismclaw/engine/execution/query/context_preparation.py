@@ -13,9 +13,9 @@ if TYPE_CHECKING:
     from prismclaw.schema.agent.session import SessionHeader
     from prismclaw.schema.session import SessionTree
 
+from prismclaw.engine.compression.zone_budget import UNKNOWN_WINDOW_TOKENS
 from prismclaw.engine.compression.zone_budget import complete as zone_complete
 from prismclaw.engine.compression.zone_budget import resolve as zone_resolve
-from prismclaw.engine.context.context_constants import UNKNOWN_WINDOW_TOKENS
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 
