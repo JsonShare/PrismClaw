@@ -58,9 +58,9 @@ jobs:
           -q
           --ignore=tests/engine/compression/test_batch7_closure.py
 
-  # 类型闸门：mypy strict 全量零容忍，无 baseline 豁免。它拦下过的真实事故
-  # （构造参数不匹配导致后端启动即崩、摘要静默失效）见 docs/backend-static-gates.md；
+  # 类型闸门：mypy strict 全量零容忍，无 baseline 豁免。
   # mypy 版本在 pyproject 的 dev extra 里精确 pin：小版本会改推断规则。
+  # 说明见 docs/architecture/backend-static-gates.md。
   backend-types:
     runs-on: ubuntu-latest
     defaults:
@@ -79,10 +79,9 @@ jobs:
       - name: Type check (strict, zero tolerance)
         run: python -m mypy src/prismclaw
 
-  # lint 闸门：src 与 tests 的 E/F/I/UP/B 零容忍。为什么用显式 --select 而非
-  # pyproject 全量（N815 是外部契约、ANN401 是有意 Any、tests 的 ANN2xx 是噪声），
-  # 见 docs/backend-static-gates.md §5；ruff 与 mypy 一样在 dev extra 里精确 pin。
-  # 格式闸门同样覆盖 src + tests：格式化不看语义风险、只看一致性，全仓都该一致。
+  # lint 与格式闸门：src 与 tests 的 E/F/I/UP/B 零容忍。
+  # 规则范围、未启用规则的边界和版本 pin 见
+  # docs/architecture/backend-static-gates.md。
   backend-lint:
     runs-on: ubuntu-latest
     defaults:
