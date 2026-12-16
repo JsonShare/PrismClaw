@@ -48,8 +48,14 @@ async def get_domain_manifests(request: Request) -> list[dict[str, Any]]:
                     ],
                 }
             )
-        except Exception:
+        except Exception as e:
+            # 一个域坏掉不连累其他域，所以这里仍然跳过它；但不能只留一条日志——
+            # 前端看到的是「菜单里凭空少一项」，没有任何可查的地方。写进
+            # registry.errors，GET /api/domains/status 就能看到是哪一步坏的。
             logger.exception("Failed to serialize domain manifest for bundle %s", bundle)
+            registry = getattr(request.app.state, "domain_registry", None)
+            if isinstance(registry, DomainRegistry):
+                registry.record_error(bundle.name, f"manifest: {e}")
     return manifests
 
 
