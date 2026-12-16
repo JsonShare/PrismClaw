@@ -11,7 +11,7 @@
 - **工具结果压缩**：材质检测 + 语义压缩 + 磁盘持久化 + per-result LLM 摘要
 - **语义保真**：PreservationContract + SemanticCapsule + 不变量验证
 - **压缩编排**：circuit breaker + 预测性触发 + soft budget 降级
-- **Section Retention**：preflight / snapshot / unchanged 三态生命周期管理
+- **Section Retention**：运行终结时一次性收敛为 durable 静态段
 
 ## 架构总览
 
@@ -80,7 +80,7 @@
   - `get_bootstrap()` — 获取引导上下文
   - `get_l1_snapshot()` — 获取 L1 快照
   - `get_session_state()` — 获取会话状态
-  - `set_result_compaction_config()` — 设置结果压缩配置
+  - `set_ports()` — 设置运行时端口（持久化/工作目录）
   - `set_session_store()` — 设置会话存储
 - **构造方式**：`DefaultContextEngine` 直接实例化，子服务由 `build_context_service_bundle()` 一次组装
 
@@ -100,8 +100,7 @@
   - `edge_store`：Any
 - **构建函数**：`build_context_service_bundle()` — 一站式组装所有子服务
 - **Ingestor**：
-  - `NoopContextIngestor` — 空实现
-  - `StateContextIngestor` — 委托给 SessionStateStore.ingest_message()
+  - `StateContextIngestor` — 唯一实现，委托给 `SessionStateStore.ingest_message()`；由 `build_context_service_bundle()` 直接构造，`context_engine.py` 与 `execution/loop/tree_writer.py` 均按 `ContextIngestor` 协议调用它
 
 ### AssembleCoordinator（`engine/compression/assemble_coordinator.py`）
 
@@ -110,7 +109,8 @@
 - **类**：`AssembleCoordinator`
 - **核心方法**：
   - `assemble()` — 完整组装流程
-  - `set_compaction_config()` — 设置压缩配置
+  - `set_ports()` — 设置运行时端口
+  - `set_memory_core_cache()` — 注入记忆核心缓存
   - `set_session_store()` — 设置会话存储
 - **内部方法**：
   - `_ensure_session_state_loaded()` — 确保会话状态已加载
@@ -146,9 +146,9 @@
   - `BudgetAuditTrail`（decisions 列表 + 统计方法）
   - `BudgetApplicationResult`（context_layout + audit_trail）
   - `HistoryCompactionAssessment`（should_compact, trigger_budget, threshold_override, ...）
-- **静态池截断优先级**：tools → skills → workspace → repository_map → bootstrap → l1_snapshot → subagent_advisory → invoked_skill_attachments
-- **动态池截断优先级**：hooks_prepend → hooks_append → memory_archives → memory_procedures → subagent_advisory → attachment_guidance → memory_facts → runtime_context
-- **逐级披露**：`truncate_context_block_for_overflow()` — 持久化→替换为引用→丢弃
+- **静态壳截断**（`_apply_static_shell_budget()`）：只从尾部**连续整段丢弃**，遇到第一个不可剔段即停。撤除序就是段序倒序：bootstrap → catalogs → reference_sources → workspace → tools（`truncatable=False` 的 role / expert / principles / rich_output / delegation / data_safety / expert_discovery 排在前，不进候选）。不落盘、不替换引用——任何原位改写都会让壳不再是上一次全壳的字节前缀（INV5/验收 13）。
+- **动态池截断优先级**（`_apply_priority_budget()`）：l1_snapshot → hooks_prepend → hooks_append → memory_archives → memory_procedures → attachment_guidance → memory_facts → runtime_context；这块按价值排序、允许 persist 为 `<context-block-ref>`（信息零丢失优先于缓存命中）
+- **逐级披露**：`truncate_context_block_for_overflow()` — 持久化→替换为引用→丢弃（仅动态/结果区使用）
 - **值排序**：`_context_selection_sort_key()` — (value_category, grounding_required, priority_rank, replaceable, tokens)
 
 ### HistoryCompactor（`engine/compression/history_compactor.py`）
@@ -198,7 +198,7 @@
   - `predict_compaction_trigger()` — 预测性触发
 - **溢出恢复接线**：`loop/stream.py` 捕获 `LLMErrorCode.CONTEXT_OVERFLOW` 时调用一次 `recover_from_context_overflow()` 并重启本回合；同一 run 内第二次溢出直接终态，避免无限压缩循环。
 - **数据类**：`CompactionOutcome`（ok, compacted, error_code, error_message, result）
-- **Cooldown**：`_resolve_min_interval_entries()` — 最小间隔条目数
+- **Cooldown**：常量 `MIN_INTERVAL_ENTRIES = 25`（`engine/context/context_constants.py`，非配置键）
 - **Carry-forward**（C-1）：`carry_forward_missing_sections()` — 确定性章节前向传递
   - `_CARRY_FORWARD_SECTION_NUMBERS = {7}` — 必须前传的章节号
   - `_VOIDED_MARKERS` — voided/superseded/cancelled/retracted/replaced
@@ -238,10 +238,10 @@
 - **Staged 摘要**：
   - `split_into_chunks()` — 按 chunk_token_budget 分块
   - `summarize_in_stages()` — 多阶段摘要（每块独立摘要 → 合并摘要）
-- **异常**：`CompactionTimeout` / `CompactionAborted`
+- **异常**：`CompactionTimeoutError` / `CompactionAbortedError`
 - **回退**：`fallback_summary()` — 无 LLM 时的结构化摘要
-- **原因码分类**：`classify_compaction_reason()` → CompactionReasonCode
-  - compacted / no_compactable_entries / below_threshold / already_compacted_recently / summary_failed / timeout / aborted / provider_error_4xx / provider_error_5xx / unknown
+- **原因码**：不再有独立的分类函数；各返回点直接构造 `CompactResult(reason_code=...)`，取值受 `prismclaw/schema/content/compaction.py` 的 `CompactionReasonCode` 约束
+  - compacted / no_compactable_entries / below_threshold / already_compacted_recently / live_context_still_exceeds_target / summary_rejected / summary_failed / handler_error / timeout / aborted / prompt_too_long / compaction_failed / provider_error_4xx / provider_error_5xx / unknown
 
 ### Semantic Fidelity（`engine/compression/semantic_fidelity.py`）
 
@@ -276,19 +276,11 @@
 
 ### Section Retention（`engine/compression/retention.py`）
 
-系统提示段保留策略，管理压缩前后的段生命周期。
+系统提示段保留策略，只在运行终结、快照落盘前收敛一次。
 
-- **数据类**：`SectionRetention`
-  - `source`：preflight / snapshot / unchanged
-  - `lifecycle_phase`：active / durable / None
-  - `retain_all_dynamic_sections`：bool
-  - `retained_dynamic_section_names`：tuple[str, ...]
-- **工厂方法**：
-  - `unchanged()` — 不变更
-  - `active_from_preflight()` — 从 preflight 激活（保留所有动态段）
-  - `durable_static()` — 持久静态（仅静态段）
-  - `durable_with_dynamic_sections()` — 持久 + 指定动态段
-- **核心函数**：`apply_section_retention()` — 应用保留策略
+- **核心函数**：`retain_durable_static_sections(state)` — 保留静态段、丢弃全部动态段，把快照定格到 `lifecycle_phase="durable"`（`cache_break_sections` 同步收敛到仍存在的静态段名）
+- **唯一调用方**：`preservation.cleanup_preservation_runtime_on_terminal_exit()`
+- **不做的事**：运行中的段集合由每轮重建决定（`execution/query/turn_preparation.py`），不再有 preflight / snapshot / unchanged 三态，也不存在通用的段保留应用函数
 
 ### TaskProfileInference（`engine/compression/task_profile_inference.py`）
 
@@ -340,20 +332,16 @@
 - **核心函数**：`build_context_graph()`
 - **图结构**：ContextGraph（packets + edges + metadata）
 - **边类型**：anchors / supports / supersedes / derived_from / related_to
-- **辅助函数**：`context_graph_metadata()` — 图摘要元数据
 
 ### Preservation（`engine/compression/preservation.py`）
 
-压缩后技能附件保持与运行时状态同步。
+技能调用态与运行时状态的投影，以及运行终结时的收敛清理。
 
 - **核心函数**：
-  - `sync_prompt_inputs_active_skill()` — 同步技能激活状态
-  - `project_preservation_runtime()` — 投影保持运行时
-  - `apply_section_retention_outcome()` — 应用段保留结果
+  - `project_preservation_runtime()` — 投影保持运行时（系统提示段 + 技能调用态同步到 ToolContext）
   - `project_active_skill_invocation()` — 投影技能调用
   - `cleanup_preservation_runtime_on_terminal_exit()` — 终端退出清理
-  - `build_invoked_skill_attachment()` — 构建技能附件
-- **常量**：`INVOKED_SKILL_ATTACHMENT_MAX_CHARS = 24_000` — 技能附件字符上限
+- **段保留活路径**：只有 `cleanup_preservation_runtime_on_terminal_exit()` 一处——调用 `retain_durable_static_sections()` 裁掉动态段、`retain_durable_records()` 收敛技能记录，变更时才回写快照
 
 ### BootstrapProvider（`engine/compression/bootstrap.py`）
 
@@ -372,9 +360,8 @@
   - `load_fact_sheet()` — 从 SessionTree 加载事实表
   - `save_fact_sheet()` — 增量保存事实表（只保存 diff）
   - `render_fact_sheet_text()` — 渲染为可读文本（含 P3-FUS-01 脱敏）
-  - `extract_facts_from_message()` — LLM 提取结构化事实
 - **VOID 语义**：值为 "VOID" 的键从事实表中移除
-- **LLM 提取**：`_FACT_EXTRACTION_SYSTEM` 提示词 + JSON 输出约束
+- **事实来源**：本模块只负责读写与渲染，没有 LLM 提取路径。事实由 `save_fact_sheet()` 写入的 `CustomEntry("fact_sheet")` 增量条目累积（无变更时不追加），注入侧由 `turn_preparation.py`（每轮）与 `_query_messages_for_compaction()`（压缩时）调用 `load_fact_sheet()` + `render_fact_sheet_text()`
 
 ### Digest（`engine/compression/digest.py`）
 
@@ -489,11 +476,10 @@ compact_tool_results_for_turn() / compact_tool_results_for_turn_async()
 | `carry_forward_missing_sections()` | `hardening.py` | 章节前传 |
 | `BootstrapProvider.get_bootstrap()` | `bootstrap.py` | 引导上下文 |
 | `load_fact_sheet()` | `fact_sheet.py` | 加载事实表 |
-| `extract_facts_from_message()` | `fact_sheet.py` | LLM 事实提取 |
 
 ## 依赖关系
 
-- **LLM Client**：SummaryEngine 摘要、per-result LLM 摘要、Fact Sheet 提取
+- **LLM Client**：SummaryEngine 摘要、per-result LLM 摘要
 - **MemoryStore**：记忆检索（L2/L3/L4）
 - **SessionStore**：会话级持久化（SessionTree + CompactionEntry）
 - **WorkspaceStore**：引导文件加载
@@ -506,23 +492,53 @@ compact_tool_results_for_turn() / compact_tool_results_for_turn_async()
 
 ## 配置项
 
+以下为 `agent.context.compaction.*` 的**全部**真实键（与 `CompactionConfig` /
+`CompactionSafetyConfig` 逐字对齐；两者均为 `extra="forbid"`，写错键启动即失败）。
+
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
-| `threshold` | DEFAULT_THRESHOLD | 压缩触发阈值（占上下文窗口比例） |
-| `keep_recent_tokens` | DEFAULT_KEEP_RECENT_TOKENS | 保留最近 token 数 |
-| `compaction_timeout_s` | DEFAULT_COMPACTION_SAFETY_TIMEOUT_S | 压缩安全超时 |
-| `chunk_token_budget` | 8000 | 分块摘要 token 预算 |
-| `system_budget` | — | 静态池 token 预算 |
-| `dynamic_budget` | — | 动态池 token 预算 |
-| `result_budget` | — | 结果池 token 预算 |
-| `history_budget` | — | 历史池 token 预算 |
-| `circuit_breaker_threshold` | 3 | 连续失败阈值 |
-| `predictive_horizon` | 3 | 预测性触发前瞻轮次 |
-| `predictive_min_samples` | 4 | 预测最小样本数 |
-| `emergency_ratio` | 0.90 | 紧急触发比率 |
-| `min_interval_entries` | 0 | 压缩冷却间隔（条目数） |
-| `enable_autocompact_breaker` | True | 自动压缩断路器开关 |
-| `enable_soft_budget` | True | 软预算降级开关 |
-| `invoked_skill_attachment_max_chars` | 24000 | 技能附件字符上限 |
-| `bootstrap_file_warn_bytes` | 10240 | 引导文件大小警告阈值 |
-| `archive_cache_max_entries` | 200 | 归档缓存最大条目数 |
+| `model` | null | 摘要使用的模型；null 表示沿用主对话模型。只影响历史摘要那一次 LLM 调用，**不改变主回合的上下文几何** |
+| `timeout_seconds` | 900.0 | 单次压缩的安全超时（秒） |
+| `safety.enable_autocompact_breaker` | true | Kill switch：连续失败熔断 |
+| `safety.enable_soft_budget` | true | Kill switch：软预算告警/终止 |
+
+只有四个键，因为它们是**外部约束**（调哪个模型、等多久）与**应急开关**（不改代码就能关掉
+某条自动行为），剩下的东西全都不该进配置：
+
+- **几何量**（保留最近段、结果区上界）由 `ResolvedBudget` 按激活模型窗口派生——换一个小窗口
+  模型不应该需要同步改 yaml；
+- **算法形状**（预测轮数、冷却条目数、熔断次数、分块比例、PTL 保留量）是常量，见下表；
+- **提示词正文**随包发布，见 `engine/compression/prompts/`。
+
+上一版这里有 9 个顶层键 + 6 个子模型（`chunk_token_budget`、`ptl_min_keep_tokens`、
+`microcompact_*`、`history.*`、`safety.max_consecutive_failures`、`safety.soft_budget.*`
+共 19 行）。那些键几乎全部只被一处代码读取、没有一个部署改过，留成配置只会制造
+「代码默认值 vs 配置默认值」两个真值源。
+
+`agent.context` 在 `ContextConfig.extra="forbid"` 下**只接受 `compaction` 一个键**：窗口、预留、
+分区比例、档位阈值全部由激活模型的 `capabilities` 与 `zone_budget` 推导。因此不存在
+`threshold` / `system_budget` / `dynamic_budget` / `result_budget` / `history_budget` 这类
+"预算面"配置项——写进 yaml 会在启动时报 `extra_forbidden`。同理，压缩超时不是
+`compaction_timeout_s` 而是 `timeout_seconds`，断路器阈值不是一个配置键而是常量
+`MAX_CONSECUTIVE_FAILURES`。
+
+以下是**模块常量而非配置键**（要改得改代码，位置见右列，写进 yaml 无效）：
+
+| 常量 | 值 | 位置 |
+|------|----|------|
+| `DEFAULT_THRESHOLD` | 0.75 | `engine/context/context_constants.py` |
+| `EMERGENCY_RATIO` | 0.90 | 同上 |
+| `SOFT_BUDGET_WARNING_RATIO` | 0.90 | 同上 |
+| `SOFT_BUDGET_TERMINATE_RATIO` | 0.95 | 同上 |
+| `MIN_INTERVAL_ENTRIES` | 25 | 同上 |
+| `MAX_CONSECUTIVE_FAILURES` | 3 | 同上 |
+| `PREDICTIVE_HORIZON` | 3 | 同上 |
+| `PREDICTIVE_MIN_SAMPLES` | 4 | 同上 |
+| `MAX_PTL_RETRIES` | 3 | 同上 |
+| `MAX_COMPACTIONS_PER_SESSION` | 8 | 同上 |
+| `CHUNK_BUDGET_NUMERATOR` / `CHUNK_BUDGET_DENOMINATOR` | 2 / 3 | 同上 |
+| `PTL_MIN_KEEP_DIVISOR` | 2 | 同上 |
+| `BOOTSTRAP_FILE_WARN_BYTES` | 10240 | 同上 |
+| `DEFAULT_COMPACTION_SAFETY_TIMEOUT_S` | 900.0 | 同上 |
+| `TOOL_RESULT_KEEP_RECENT` | 按工具分档 | 同上 |
+| `ARCHIVE_CACHE_MAX_ENTRIES` | 200 | `engine/compression/memory_retriever.py` |

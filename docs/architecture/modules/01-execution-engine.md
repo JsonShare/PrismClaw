@@ -333,21 +333,24 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 每轮请求的 system prompt 由 `request/system_prompt.py` 的两个入口拼出：`build_frozen_prefix()` 产出**静态壳**，`build_per_turn_suffix()` 产出**每轮 suffix**，再由 `loop/_turn_helpers.build_turn_context_layout()` 与动态块合并。静态壳按 cache key 复用（workspace、生效模型、可见工具集、技能/子代理目录指纹），壳外的记忆、会话状态、运行时状态每轮重建。
 
-**静态壳：最多 11 段，顺序即拼接顺序**
+**静态壳：最多 12 段，顺序即拼接顺序，也是撤除序的倒序**
 
-| # | section | 构造者 | 可截断 | priority / stability | evict_rank |
-|---|---------|--------|--------|----------------------|-----------|
+| # | section | 构造者 | 可截断 | priority / stability | 撤除序 |
+|---|---------|--------|--------|----------------------|--------|
 | 1 | `role` | `build_identity_text()` + `build_preferences_text()` | 否 | critical / stable | — |
 | 2 | `expert` | `inputs.expert_persona`（无专家时整段缺失） | 否 | critical / stable | — |
 | 3 | `principles` | 常量 `_PRINCIPLES_BODY` | 否 | critical / stable | — |
-| 4 | `tools` | `tooling_section()`，按实际工具名裁剪路由条款 | 是 | high / stable | 3 |
+| 4 | `rich_output` | 常量 `_RICH_OUTPUT_BODY` | 否 | critical / stable | — |
 | 5 | `delegation` | `delegation_section()`，仅当存在 `sub_agent` | 否 | high / stable | — |
-| 6 | `workspace` | `workspace_section()`，仅当有 `workspace_path` | 是 | high / stable | 1 |
-| 7 | `data_safety` | 常量 `_SENSITIVE_DATA_SAFETY`，恒注入 | 否 | critical / stable | — |
-| 8 | `reference_sources` | 常量 `_REFERENCE_SOURCES_GUIDE` | 否 | critical / stable | — |
-| 9 | `expert_discovery` | 已部署的专家发现技能描述，可空 | 否 | critical / stable | — |
-| 10 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
-| 11 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 0 |
+| 6 | `data_safety` | 常量 `_SENSITIVE_DATA_SAFETY`，恒注入 | 否 | critical / stable | — |
+| 7 | `expert_discovery` | 已部署的专家发现技能描述，可空 | 否 | critical / stable | — |
+| 8 | `tools` | `tooling_section()`，按实际工具名裁剪路由条款 | 是 | high / stable | 5（最后） |
+| 9 | `workspace` | `workspace_section()`，仅当有 `workspace_path` | 是 | high / stable | 4 |
+| 10 | `reference_sources` | 常量 `_REFERENCE_SOURCES_GUIDE` | 是 | high / stable | 3 |
+| 11 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
+| 12 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 1（最先） |
+
+**两条位置约束**（`test_frozen_prompt_contract` 钉住）：stable 段在前、semi_stable 收尾（缓存断点依赖）；`truncatable=True` 的段构成列表的**尾部连续块**——壳段裁剪只从尾部整段丢（INV5 字节前缀），中间夹一个不可剔段，它后面所有可剔段就永久撤不动。撤除序不用单独的 `evict_rank` 元数据：名次与物理位置不一致时，预算编排只能靠"中间挖洞"兑现，而挖洞正是前缀缓存作废的根因。
 
 `role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。
 
