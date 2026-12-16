@@ -87,7 +87,9 @@ dev = [
     "testcontainers[redis,postgres]>=4.14.2",
     "respx>=0.23.1",
     "ruff>=0.15.14",
-    "mypy>=2.1.0",
+    # 必须精确 pin：mypy 每个 minor 都会改推断规则，浮动版本会让 CI 的
+    # 类型闸门在没有任何代码改动的情况下变红/变绿。
+    "mypy==2.1.0",
     "types-croniter>=6.0.0",
     "types-PyYAML>=6.0.12.20250915",
     "zstandard>=0.23.0",

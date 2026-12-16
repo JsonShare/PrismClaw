@@ -60,6 +60,30 @@ jobs:
           -q
           --ignore=tests/engine/compression/test_batch7_closure.py
 
+  # 类型闸门：mypy strict 全量必须干净（存量已于 refactor aaf3635 从 115 清到 0，
+  # 因此不再有 baseline 豁免）。两次已发生的实测事故都只有它能提前发现：
+  #   · DefaultContextEngine(compaction_config=...) → 后端启动即崩
+  #   · SummaryEngine(chunk_token_budget=...) → 构造抛 TypeError 被
+  #     except Exception 吞成 warning，LLM 归档摘要 100% 静默失效
+  # mypy 版本在 pyproject 的 dev extra 里精确 pin：小版本会改推断规则。
+  backend-types:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # 装 [postgres,dev]：asyncpg / pytest 的符号要能解析（缺依赖会产生假的
+      # import-untyped），mypy 与两个 stub 包都在 dev extra 里，单一来源。
+      - name: Install backend with type-check deps
+        run: pip install -e ".[postgres,dev]"
+      - name: Type check (strict, zero tolerance)
+        run: python -m mypy src/prismclaw
+
   backend-package:
     runs-on: ubuntu-latest
     defaults:

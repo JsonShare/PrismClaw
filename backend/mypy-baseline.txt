@@ -1,9 +1,0 @@
-# mypy 存量错误基线 —— 只降不升。
-#
-# 键 = <src 下相对路径>|<错误码>  值 = 条数。刻意不含行号：行号随编辑漂移，
-# 用它做键会让 baseline 一改就失效。清完一个目录后运行：
-#     python scripts/check-types.py --update
-#
-# 只允许通过 --update 收缩；不要手工往这里添加条目来「让 CI 变绿」。
-# 生成时：0 errors / 0 files
-
