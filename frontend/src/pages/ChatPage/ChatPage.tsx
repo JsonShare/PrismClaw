@@ -82,6 +82,7 @@ const RIGHT_LIST_DEFAULT_WIDTH = 320
 const RIGHT_PREVIEW_DEFAULT_WIDTH = 960
 const RIGHT_LIST_WIDTH_KEY = 'prismclaw.pref.right_panel_list_width'
 const RIGHT_PREVIEW_WIDTH_KEY = 'prismclaw.pref.right_panel_preview_width'
+const URL_WORKSPACE_ID_RE = /^[a-zA-Z0-9_\-\u4e00-\u9fa5]{1,64}$/
 
 function readStoredWidth(key: string, fallback: number): number {
   if (typeof window === 'undefined') return fallback
@@ -769,6 +770,24 @@ export default function ChatPage() {
     settleDoc: settleDocForSend,
   })
 
+  const openConversation = useCallback(
+    async (convId: string, workspaceId?: string) => {
+      const targetWorkspace = workspaceId?.trim()
+      if (targetWorkspace) {
+        conversationOpenTargetRef.current = { sessionId: convId, workspaceId: targetWorkspace }
+        useUiStore.getState().ensureWorkspace(targetWorkspace)
+        setActiveWorkspaceId(targetWorkspace)
+      }
+      try {
+        await controller.selectConversation(convId)
+      } finally {
+        const current = conversationOpenTargetRef.current
+        if (current?.sessionId === convId) conversationOpenTargetRef.current = null
+      }
+    },
+    [controller, setActiveWorkspaceId],
+  )
+
   // ── URL 跳转接线：工作台「发起咨询」→ ?section=chat&session={id} ────────────
   // 仅在挂载时读取一次 URL 参数，切换活跃分区和会话后立即 replaceState 清参
   // （防止 session id 泄漏到浏览器历史 / Referer / 网关日志）。
@@ -782,6 +801,9 @@ export default function ChatPage() {
     const params = new URLSearchParams(location.search)
     const section = params.get('section')
     const session = params.get('session')
+    const workspaceParam = params.get('workspace_id')?.trim()
+    const workspaceId =
+      workspaceParam && URL_WORKSPACE_ID_RE.test(workspaceParam) ? workspaceParam : undefined
     const domainParam = params.get('domain')
     const activeDomain =
       domainParam && DOMAIN_NAV_MAP[domainParam] ? domainParam : null
@@ -793,7 +815,7 @@ export default function ChatPage() {
       | PerformanceNavigationTiming
       | undefined
     if (navEntry?.type === 'reload') {
-      if (params.get('domain') || params.get('page') || section || session) {
+      if (params.get('domain') || params.get('page') || section || session || params.get('workspace_id')) {
         // 清掉域深链参数，避免之后再从侧栏进入域时被残留参数带回上次页面
         history.replaceState({}, '', location.pathname)
       }
@@ -823,8 +845,8 @@ export default function ChatPage() {
     }
     // selectConversation 需要 WS 就绪；若尚未 ready，activeConvId 已设置，
     // 后续 auto-load effect 会在 wsState 变 ready 后自动触发 ensureHistory。
-    void controller.selectConversation(session)
-  }, [controller, setActiveSection])
+    void openConversation(session, workspaceId)
+  }, [openConversation, setActiveSection])
 
   /**
    * 预填被 ChatArea 应用后清空本地副本。
@@ -841,20 +863,9 @@ export default function ChatPage() {
   const handleSelectSession = useCallback(
     async (convId: string, workspaceId?: string) => {
       setActiveSection('chat')
-      const targetWorkspace = workspaceId?.trim()
-      if (targetWorkspace) {
-        conversationOpenTargetRef.current = { sessionId: convId, workspaceId: targetWorkspace }
-        useUiStore.getState().ensureWorkspace(targetWorkspace)
-        setActiveWorkspaceId(targetWorkspace)
-      }
-      try {
-        await controller.selectConversation(convId)
-      } finally {
-        const current = conversationOpenTargetRef.current
-        if (current?.sessionId === convId) conversationOpenTargetRef.current = null
-      }
+      await openConversation(convId, workspaceId)
     },
-    [controller, setActiveSection, setActiveWorkspaceId],
+    [openConversation, setActiveSection],
   )
 
   useEffect(() => {

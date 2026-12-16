@@ -2,7 +2,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Copy, Download, FileText, Lightbulb, Maximize2, Minus, Plus, Search, X, XCircle } from 'lucide-react';
+import { AlertTriangle, BookOpen, Briefcase, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, CircleHelp, ClipboardList, Clock, Copy, Download, FileText, Flame, Folder, Globe, GraduationCap, Heart, Lightbulb, Link, Lock, Mail, Maximize2, MessageCircle, Minus, Paperclip, PartyPopper, PenLine, Pin, Plus, Scale, Search, Settings, Shield, Smile, Sparkles, Star, Target, ThumbsUp, Wallet, Wrench, X, XCircle, ChartColumn } from 'lucide-react';
 import { RefreshIcon } from '../icons/SystemIcons'
 import { createHighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
@@ -184,19 +184,50 @@ function IconButton({ label, onClick, children, disabled }: { label: string; onC
   return <button className="rich-icon-button" type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</button>;
 }
 
-const MARKDOWN_EMOJI_ICONS: Record<string, { Icon: React.ElementType; label: string }> = {
-  'check-circle': { Icon: CheckCircle2, label: '完成' },
-  'x-circle': { Icon: XCircle, label: '失败' },
-  'alert-triangle': { Icon: AlertTriangle, label: '注意' },
-  'lightbulb': { Icon: Lightbulb, label: '提示' },
-  'search': { Icon: Search, label: '搜索' },
-  'file-text': { Icon: FileText, label: '文件' },
+/** React 端图标组件表：图标名 → lucide 组件。与 markdown-utils 的 EMOJI_ICON_SVG 一一对应。 */
+const MARKDOWN_EMOJI_ICONS: Record<string, React.ElementType> = {
+  'check-circle': CheckCircle2,
+  'x-circle': XCircle,
+  'alert-triangle': AlertTriangle,
+  'lightbulb': Lightbulb,
+  'search': Search,
+  'file-text': FileText,
+  'chart-column': ChartColumn,
+  'scale': Scale,
+  'pen-line': PenLine,
+  'clipboard-list': ClipboardList,
+  'folder': Folder,
+  'paperclip': Paperclip,
+  'pin': Pin,
+  'link': Link,
+  'lock': Lock,
+  'shield': Shield,
+  'target': Target,
+  'clock': Clock,
+  'calendar-days': CalendarDays,
+  'message-circle': MessageCircle,
+  'mail': Mail,
+  'globe': Globe,
+  'book-open': BookOpen,
+  'graduation-cap': GraduationCap,
+  'briefcase': Briefcase,
+  'wallet': Wallet,
+  'wrench': Wrench,
+  'settings': Settings,
+  'circle-alert': CircleAlert,
+  'circle-help': CircleHelp,
+  'star': Star,
+  'flame': Flame,
+  'sparkles': Sparkles,
+  'heart': Heart,
+  'thumbs-up': ThumbsUp,
+  'party-popper': PartyPopper,
+  'smile': Smile,
 };
 
-function MarkdownEmojiIcon({ icon, tone }: { icon: string; tone: string }) {
-  const spec = MARKDOWN_EMOJI_ICONS[icon];
-  const Icon = spec?.Icon || Lightbulb;
-  return <span className="md-emoji" data-tone={tone} role="img" aria-label={spec?.label || '状态'}><Icon strokeWidth={2} aria-hidden="true" /></span>;
+function MarkdownEmojiIcon({ icon, tone, label }: { icon: string; tone: string; label?: string }) {
+  const Icon = MARKDOWN_EMOJI_ICONS[icon] ?? Sparkles;
+  return <span className="md-emoji" data-tone={tone} role="img" aria-label={label || '状态'}><Icon strokeWidth={2} aria-hidden="true" /></span>;
 }
 
 function RichFrame({ title, actions, children, className = '' }: { title: string; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -755,7 +786,7 @@ function MarkdownLink({ node: _node, href, children, ...props }: any) {
 function MarkdownSpan({ node: _node, children, ...props }: any) {
   const icon = String(props['data-md-icon'] || '');
   return icon
-    ? <MarkdownEmojiIcon icon={icon} tone={String(props['data-md-tone'] || 'neutral')} />
+    ? <MarkdownEmojiIcon icon={icon} tone={String(props['data-md-tone'] || 'neutral')} label={String(props['data-md-label'] || '')} />
     : <span {...props}>{children}</span>;
 }
 
