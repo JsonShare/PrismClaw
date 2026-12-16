@@ -126,15 +126,14 @@ filterwarnings = [
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
-# .prismclaw 技能扩展资产（启动时同步到 ~/.prismclaw/assets），
-exclude = [".prismclaw"]
-
-[tool.ruff.format]
-# 域 manifest 是构建产物：由 scripts/compile/domains-registry.mjs（Node）从
-# domains.yaml 生成，.gitignore 也排除了它——不在 review 里出现，没人手写。
-# 只排除**格式**、不排除 lint：语法与未定义名仍然要查；折行规则交给生成器，
-# 让 Node 复刻 ruff 的宽字符计宽只会引入第二个事实源。
 exclude = [
+    # .prismclaw 技能扩展资产（启动时同步到 ~/.prismclaw/assets），
+    ".prismclaw",
+    # 域 manifest 是构建产物：由 scripts/compile/domains-registry.mjs（Node）从
+    # domains.yaml 生成、且被 .gitignore 排除——不在 review 里出现，没人手写。
+    # 强制的 E501 是行宽规则，而生成器里的 `MenuEntry(key=..., label=<中文>)`
+    # 天然超宽；要在这一侧合规就得让 Node 复刻 ruff 的宽字符计宽与折行，那是
+    # 第二个事实源。所以生成物整体不进检查（check 与 format 都不看）。
     "src/subpackages/*/_manifest_generated.py",
     "src/prismclaw_*/_manifest_generated.py",
 ]

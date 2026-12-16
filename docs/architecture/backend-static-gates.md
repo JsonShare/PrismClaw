@@ -94,10 +94,12 @@ python -m ruff format src tests
 formatter 的形状；文档样式等生成物仍由各自的 `--check` 校验，不能通过排除格式化
 长期保留两种排版。
 
-唯一例外是 `[tool.ruff.format].exclude` 里的域 manifest（`src/subpackages/*/_manifest_generated.py`、
+唯一例外是 `[tool.ruff].exclude` 里的域 manifest（`src/subpackages/*/_manifest_generated.py`、
 `src/prismclaw_*/_manifest_generated.py`）：它由 Node 脚本 `scripts/compile/domains-registry.mjs`
-生成、且被 `.gitignore` 排除，既不在 review 里出现也没人手写。只排除**格式**、不排除 lint，
-语法与未定义名仍然检查——让 Node 复刻 Ruff 的宽字符折行规则只会引入第二个事实源。
+生成、且被 `.gitignore` 排除，既不在 review 里出现也没人手写。而且强制的 `E501` 是行宽规则，
+生成器里的 `MenuEntry(key=..., label=<中文>)` 天然超宽——要在这一侧合规，就得让 Node 复刻
+Ruff 的宽字符计宽与折行规则，那是第二个事实源。所以生成物整体不进检查（check 与 format
+都不看），模板侧则必须直接产出合规形状（见上一段）。
 
 ## 5. 工具版本精确固定
 
