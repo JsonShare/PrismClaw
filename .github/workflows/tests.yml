@@ -24,6 +24,42 @@ jobs:
       - name: Run expert package tests
         run: python -m pytest tests/engine/experts -q
 
+  # 上下文预算与压缩生命周期闸门。此前 CI 从未运行过这块测试：预算几何
+  # （zone_budget 两段式）、压缩状态机、摘要门禁、溢出三形态、配置契约全部
+  # 只有本地验证，回归没有任何拦截。
+  backend-context-budget:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install backend and test deps
+        run: pip install -e ".[test]"
+      # 幽灵配置门禁（INV12/D35）：预算面已零旋钮，ContextBudgetConfig 连同
+      # window_tokens 等推导键整体删除。这些键一旦被重新引用，说明有代码在
+      # 回读已不存在的配置——静默拿默认值，几何与钳制会脱钩且不报错。
+      - name: Ghost config gate
+        run: |
+          ! grep -rnE 'context\.budget\.|budget\.(window_tokens|system_zone_tokens|dynamic_zone_tokens|output_reserve_tokens|subcaps)' \
+              src/prismclaw --include='*.py'
+      # test_batch7_closure.py 依赖 pypdfium2（文档工具链），与上下文域无关，
+      # 在未装该可选依赖的环境里无法收集，故排除。
+      - name: Run context budget and compaction tests
+        run: >
+          python -m pytest
+          tests/engine/compression
+          tests/infra/config
+          tests/engine/execution/test_stream_overflow_forms.py
+          tests/engine/execution/test_static_shell_purity.py
+          tests/engine/execution/test_turn_token_telemetry.py
+          -q
+          --ignore=tests/engine/compression/test_batch7_closure.py
+
   backend-package:
     runs-on: ubuntu-latest
     defaults:

@@ -35,6 +35,10 @@ dependencies = [
     "Pillow>=12.2.0",
     "openpyxl>=3.1.5",
     "python-pptx>=1.0.2",
+    # FastAPI 的 UploadFile / File(...) 在**注册路由时**就要求它：缺失会让
+    # app/web/routers/files.py、skills.py 导入即抛 RuntimeError，整站起不来。
+    # 属生产依赖，不能只放进 test extra。
+    "python-multipart>=0.0.20",
     # 文档格式扩展：RTF / ODF(odt,ods,odp) / EPUB / 旧式 xls 表格
     "striprtf>=0.0.29",
     "odfpy>=1.4.1",
