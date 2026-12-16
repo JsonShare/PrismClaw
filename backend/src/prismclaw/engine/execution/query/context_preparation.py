@@ -13,7 +13,9 @@ if TYPE_CHECKING:
     from prismclaw.schema.agent.session import SessionHeader
     from prismclaw.schema.session import SessionTree
 
-from prismclaw.engine.compression.context_zones import zone_of
+from prismclaw.engine.compression.zone_budget import complete as zone_complete
+from prismclaw.engine.compression.zone_budget import resolve as zone_resolve
+from prismclaw.engine.context.context_constants import UNKNOWN_WINDOW_TOKENS
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 
@@ -231,8 +233,6 @@ class StaticContextBuilder:
             )
             return StaticContextResult(
                 prompt_inputs=prompt_inputs,
-                frozen_result=shell_snapshot.frozen_result,
-                history_budget=shell_snapshot.history_budget,
                 prior_replacement_state=_load_prior_replacement_state(tree),
                 shell_snapshot=shell_snapshot,
             )
@@ -288,8 +288,8 @@ class StaticContextBuilder:
         )
         # bootstrap 是项目约定（AGENTS.md 等），恒定加载，与 catalogs 同属
         # semi_stable 随壳缓存命中：首轮付费，后续由前缀缓存覆盖。不做字符
-        # 上限——超预算时 evict_rank=0 先撤，由 _apply_budget_blocks 持久化
-        # 到磁盘再 drop，不会撑爆 system zone。
+        # 上限——超预算时它在段序最末，壳段裁剪从尾部整段丢弃，先撤的就是它
+        # （_apply_static_shell_budget，不落盘、不挖洞，保字节前缀）。
         bootstrap_text = await StaticContextBuilder._load_bootstrap_text(
             bootstrap_provider=deps.context_bootstrap_provider,
             session_id=request.session_id,
@@ -340,34 +340,28 @@ class StaticContextBuilder:
                 tools_wire_tokens = int(tools_registry.wire_tokens_estimate())
             except Exception:
                 logger.exception("tools wire token estimate failed; budget ignores tool schemas")
-        history_budget = deps.config.context.budget.compute_history_budget(
-            model_max_output=resolve_model_max_output(effective_model),
-            tools_wire_tokens=tools_wire_tokens,
+        # INV4/D36：窗口来自预备期 effective_model 的毛 context_window，
+        # 几何唯一实现在 zone_budget。
+        # 模型未登记时按 INV4 保守兜底（32768），不崩、不退 131072。
+        try:
+            _model_window = get_model_spec(effective_model).context_window
+            _model_max_output = resolve_model_max_output(effective_model) or 0
+        except Exception:
+            _model_window = UNKNOWN_WINDOW_TOKENS
+            _model_max_output = 0
+        resolved = zone_resolve(
+            window=_model_window,
+            max_output=_model_max_output,
+            tools_wire=tools_wire_tokens,
         )
-        # 口径说明：此处是静态壳构建阶段，尚无本轮 messages，图片 token
-        # 无法计数，故 zone_of 未扣 image_tokens（orchestrator/pipeline 的
-        # 运行时求解会扣）。差异 ≤ max_images_inline×tokens_per_image 的
-        # ratio 缩放，由 clamp 的 floor/cap 吸收。
-        system_zone_budget = zone_of(
-            deps.config.context.budget,
-            "system",
+        # 壳长用冻结段实测值收口 h，并被 s_budget（档位比例的段级上限）封顶，
+        # 所以 h 是实测值而非按 s_budget 推的保守下界。图片 token 无法在本轮
+        # messages 之前计数，差异由后续运行时钳制吸收。
+        resolved = zone_complete(
+            resolved, shell=min(resolved.s_budget, int(fixed_prompt_tokens))
         )
-        # SDD R-A2: keep_recent imbalance must be visible, not silently
-        # tolerated — a budget below keep_recent×1.5 means post-compaction
-        # history immediately re-approaches the trigger line.
-        keep_recent_tokens = int(
-            getattr(deps.config.context.compaction.history, "keep_recent_tokens", 0)
-        )
-        if keep_recent_tokens > 0 and history_budget < keep_recent_tokens * 1.5:
-            logger.warning(
-                "context.budget: history_budget %d < keep_recent_tokens %d × 1.5 — "
-                "compaction will re-trigger within a few turns of each summary. "
-                "Rebalance: raise window_tokens, lower reserve, or lower "
-                "keep_recent_tokens (tools_wire_tokens=%d is already deducted).",
-                history_budget,
-                keep_recent_tokens,
-                tools_wire_tokens,
-            )
+        # 冻结区上限来自档位比例（INV12）。
+        system_zone_budget = resolved.s_budget
         return StaticTurnShellSnapshot(
             workspace_id=request.workspace_id,
             workspace_path=workspace_path,
@@ -383,8 +377,7 @@ class StaticContextBuilder:
                 bootstrap=bootstrap_text,
                 ports=getattr(deps, "ports", None),
             ),
-            history_budget=history_budget,
-            tools_wire_tokens=tools_wire_tokens,
+            resolved_budget=resolved,
             expert_persona=expert_persona,
             fixed_prompt_tokens=fixed_prompt_tokens,
         )

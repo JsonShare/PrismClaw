@@ -13,6 +13,7 @@ from pathlib import Path as _Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from prismclaw.engine.compression.zone_budget import ResolvedBudget
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.execution.query._static_context_types import StaticContextResult
     from prismclaw.schema.agent.types import RunRequest
@@ -22,6 +23,7 @@ from prismclaw.engine.compression.budget_orchestrator import (
     merge_budget_audit_trails,
 )
 from prismclaw.engine.compression.context_zones import resolve_runtime_zones
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.context.projection_engine import ContextProjectionEngine
 from prismclaw.engine.context.projection_models import ProjectionMessageSet
 from prismclaw.engine.execution.capabilities.delta_projection import build_capability_delta_blocks
@@ -74,6 +76,7 @@ async def _prepare_query_turn_from_prompt_inputs(
     prompt_inputs: PromptInputs,
     frozen_result: SystemPromptResult,
     history_budget: int,
+    resolved_budget: ResolvedBudget | None = None,
     prior_replacement_state: ReplacementDecisionState | None = None,
     attachment_guidance: str | None,
     message_set: ProjectionMessageSet,
@@ -87,6 +90,7 @@ async def _prepare_query_turn_from_prompt_inputs(
         prompt_inputs=prompt_inputs,
         frozen_result=frozen_result,
         history_budget=history_budget,
+        resolved_budget=resolved_budget,
         prior_replacement_state=prior_replacement_state,
         attachment_guidance=attachment_guidance,
         message_set=message_set,
@@ -112,6 +116,7 @@ async def prepare_query_turn_from_static_context(
         prompt_inputs=static_result.prompt_inputs,
         frozen_result=static_result.frozen_result,
         history_budget=static_result.history_budget,
+        resolved_budget=static_result.shell_snapshot.resolved_budget,
         prior_replacement_state=static_result.prior_replacement_state,
         attachment_guidance=attachment_guidance,
         message_set=message_set,
@@ -137,6 +142,7 @@ class QueryTurnPreparator:
         prompt_inputs: PromptInputs,
         frozen_result: SystemPromptResult,
         history_budget: int,
+        resolved_budget: ResolvedBudget | None = None,
         prior_replacement_state: ReplacementDecisionState | None = None,
         attachment_guidance: str | None,
         message_set: ProjectionMessageSet,
@@ -208,7 +214,7 @@ class QueryTurnPreparator:
                         # 优先于内容层面的策略提示。有人值守时为空，零影响。
                         *(
                             _UNATTENDED_NOTES
-                            if getattr(request, "unattended", False)
+                            if request.unattended
                             else ()
                         ),
                         # 保留 context_preparation 写入的策略提示（含后续动作 note），
@@ -240,7 +246,7 @@ class QueryTurnPreparator:
             l1_snapshot_text = (
                 format_l1_snapshot(
                     l1_entries,
-                    token_cap=int(deps.config.context.budget.subcaps.l1_snapshot),
+                    token_cap=SEGMENT_CAPS["l1_snapshot"],
                     # 已以正文进入 <memory_facts>/<memory_procedures> 的条目不再
                     # 进索引：索引补的是「正文没覆盖到的部分」，重复展示只会
                     # 用稀缺位置复读。
@@ -291,7 +297,7 @@ class QueryTurnPreparator:
         # state itself is established by the run preparer at run start).
         # §4.10 动态层：路由 hints 在两个分支前统一取走并清空——本函数每次
         # LLM 迭代都执行，无论走激活提醒还是推荐提示，hints 只消费一次。
-        skill_route_hints = getattr(request, "skill_route_hints", ())
+        skill_route_hints = request.skill_route_hints
         request.skill_route_hints = ()
         appended_messages_override: list[Any] | None = None
         if auto_activation is not None and auto_activation.skill_invocation is not None:
@@ -350,7 +356,7 @@ class QueryTurnPreparator:
             except Exception:
                 _tools_wire = 0
         _zones = resolve_runtime_zones(
-            budget=deps.config.context.budget,
+            budget=resolved_budget,
             tools_wire=_tools_wire,
         )
         budgeted = orchestrate_context_layout_budgets(
@@ -434,6 +440,7 @@ class QueryTurnPreparator:
         prompt_inputs: PromptInputs,
         frozen_result: SystemPromptResult,
         history_budget: int,
+        resolved_budget: ResolvedBudget | None = None,
         prior_replacement_state: ReplacementDecisionState | None = None,
         attachment_guidance: str | None,
         message_set: ProjectionMessageSet,
@@ -447,6 +454,7 @@ class QueryTurnPreparator:
             prompt_inputs=prompt_inputs,
             frozen_result=frozen_result,
             history_budget=history_budget,
+            resolved_budget=resolved_budget,
             attachment_guidance=attachment_guidance,
             message_set=message_set,
             turn_state=turn_state,
@@ -560,7 +568,7 @@ class QueryTurnPreparator:
             model=model,
             previous_replacement_state=prior_replacement_state,
             # D2/F5：主链路透传 session_id 作 prompt_cache_key 来源。
-            session_id=getattr(request, "session_id", None),
+            session_id=request.session_id,
         )
 
         # ⚓ [Phase 0' Decoupled Trajectory] Layer ④ final messages to LLM.

@@ -62,11 +62,6 @@ class ContextMixin(_InstanceBase):
     def _resolve_model(self) -> str:
         if self._manifest.model:
             return self._manifest.model
-        routing = getattr(self._settings, "model_routing", None)
-        if isinstance(routing, dict):
-            routed = routing.get(self._manifest.name)
-            if isinstance(routed, str) and routed:
-                return routed
         if self._default_model:
             return self._default_model
         raise RuntimeError(f"sub-agent {self._manifest.name!r}: no model resolved")
@@ -82,7 +77,9 @@ class ContextMixin(_InstanceBase):
                 return 0.0
             return max(1e-6, remaining_seconds(parent_deadline) or 0.0)
         configured = self._manifest.timeout_seconds or self._settings.default_timeout_seconds
-        timeout_s = min(configured, TIMEOUT_HARD_CEILING_S) if configured and configured > 0 else 0.0
+        timeout_s = (
+            min(configured, TIMEOUT_HARD_CEILING_S) if configured and configured > 0 else 0.0
+        )
         parent_deadline = getattr(self._parent_ctx, "run_deadline_at", None)
         if parent_deadline is not None:
             remaining = max(1e-6, remaining_seconds(parent_deadline) or 0.0)

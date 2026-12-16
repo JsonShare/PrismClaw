@@ -26,7 +26,6 @@ class VisionSettings(BaseSettings):
     model: str = Field("Qwen3-VL-30B-A3B-Instruct")
     api_key: str = Field("")
     base_url: str = Field("http://211.157.155.210:8006/v1")
-    llm_provider: str | None = Field(default=None)
     timeout_seconds: int = Field(90, gt=0)
     # 单张内联图片 token 估算 + 单轮内联上限（ratio A_eff 扣除项）。
     tokens_per_image: int = Field(1024, ge=0)

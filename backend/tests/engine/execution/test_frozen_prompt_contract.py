@@ -125,10 +125,10 @@ def test_frozen_section_order_and_stability() -> None:
         "role",
         "principles",
         "rich_output",
-        "tools",
         "delegation",
-        "workspace",
         "data_safety",
+        "tools",
+        "workspace",
         "reference_sources",
         "catalogs",
     ]
@@ -143,6 +143,9 @@ def test_full_deployment_section_order_is_the_cache_prefix() -> None:
     上一版金名单只有 9 段（夹具没有专家人格 / 专家入口 / 项目约定），
     于是 `expert`、`expert_discovery`、`bootstrap` 三个位置没有任何断言——
     往这三处插入一段不会红，而缓存断点会整体错位。
+
+    段序还有第二条职责：**可剔段必须尾部连续**。壳段裁剪只从尾部整段丢
+    （INV5 字节前缀），不可剔段夹在可剔段中间，它后面所有可剔段就永久撤不动。
     """
     inputs = replace(
         _inputs(),
@@ -159,18 +162,21 @@ def test_full_deployment_section_order_is_the_cache_prefix() -> None:
         "expert",
         "principles",
         "rich_output",
-        "tools",
         "delegation",
-        "workspace",
         "data_safety",
-        "reference_sources",
         "expert_discovery",
+        "tools",
+        "workspace",
+        "reference_sources",
         "catalogs",
         "bootstrap",
     ]
     # stable 必须连续在前：断点后方才是随注册表变化的内容。
     stabilities = [s.stability for s in sections]
     assert stabilities == ["stable"] * 10 + ["semi_stable"] * 2
+    # 可剔段尾部连续：第一个可剔段之后不允许再出现不可剔段。
+    flags = [section.truncatable for section in sections]
+    assert all(flags[flags.index(True) :])
 
 
 def test_expert_persona_is_one_complete_critical_section_after_role() -> None:
@@ -467,9 +473,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
         config=SimpleNamespace(
             context=SimpleNamespace(
                 budget=budget_cfg,
-                compaction=SimpleNamespace(
-                    history=SimpleNamespace(keep_recent_tokens=0),
-                ),
+                compaction=SimpleNamespace(),
             ),
         ),
         ports=None,

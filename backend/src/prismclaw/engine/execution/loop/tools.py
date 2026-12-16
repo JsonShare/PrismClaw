@@ -518,6 +518,9 @@ async def execute_tools(
         execution_artifacts = await postprocess_tool_results(
             deps=deps,
             tool_ctx=tool_ctx,
+            # 本轮预算对象就是窗口的唯一真值（本轮 prepare 已写入）；
+            # 骨架阈值由它派生，工具结果压缩不回查 registry 二次求窗口。
+            resolved_budget=state.prepared_turn.resolved_budget,
             execution_artifacts=execution_artifacts,
         )
 

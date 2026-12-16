@@ -14,11 +14,9 @@ from prismclaw.engine.compression.digest import build_tool_pool_id
 from prismclaw.engine.compression.file_reinjection import (
     build_file_reinjection_messages,
 )
+from prismclaw.engine.context.context_constants import RESULT_DYNAMIC_CHARS_FACTOR
 from prismclaw.engine.context.microcompact import (
-    batch_cleanup_threshold,
     batch_microcompact_tick,
-    microcompact_query_messages,
-    resolve_microcompact_mode,
 )
 from prismclaw.engine.execution.checkpoint import RequestAssemblySnapshot
 from prismclaw.engine.execution.query._turn_helpers import TurnPreflightResult
@@ -41,6 +39,7 @@ if TYPE_CHECKING:
         CompressionOrchestrator,
         CompressionPreparation,
     )
+    from prismclaw.engine.compression.zone_budget import ResolvedBudget
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.execution.query.turn_planner import TurnPlan
     from prismclaw.engine.execution.request.system_prompt import PromptInputs
@@ -147,12 +146,21 @@ class PreparedTurn:
     audit_trail: list[dict[str, Any]]
     query_loop_state: QueryLoopState
     prompt_inputs: PromptInputs
-    history_budget: int
+    # 预算对象整份传下来（INV2）：h / tools_wire / window 都从它派生，
+    # 拆成散值会让下游为了拿 window 回 registry 取，等于造第二真值。
+    resolved_budget: ResolvedBudget
     preflight: TurnPreflightResult | None = None
     compression_preparation: CompressionPreparation | None = None
-    # SDD R-A2: measured tool wire cost (already deducted from history_budget),
-    # forwarded to the drift sentinel in log_turn_token_usage.
-    tools_wire_tokens: int = 0
+
+    @property
+    def history_budget(self) -> int:
+        """h：与 ``resolved_budget.history`` 同源，不存第二份。"""
+        return self.resolved_budget.history
+
+    @property
+    def tools_wire_tokens(self) -> int:
+        """工具 schema 线上开销：与 ``resolved_budget.tools_wire`` 同源。"""
+        return self.resolved_budget.tools_wire
 
 
 class PreRequestPipeline:
@@ -226,9 +234,9 @@ class PreRequestPipeline:
             visible_tool_names,
             subagent_depth=subagent_depth,
         )
-        _tool_policy = (
-            getattr(getattr(deps, "config", None), "tool_mutation_policy", None) or "append_only"
-        )
+        # AgentRunnerDeps.config 是必填 dataclass 字段（AgentRunConfig），
+        # tool_mutation_policy 是 Literal 字段：直接读，不存在"缺失即默认"。
+        _tool_policy = deps.config.tool_mutation_policy
         if _tool_policy == "unbounded":
             tools_for_llm = [deps.tools._to_openai_function(tool) for tool in _sorted_tools]
         else:
@@ -292,48 +300,31 @@ class PreRequestPipeline:
         # working_dir 必须是 session 根（不是 workspace 根）—— 否则 microcompact
         # 会把 tool_results mkdir 到 workspace 根，与 session 级隔离冲突。
         _mc_ws = tool_workspace_path
-        _mc_sid = str(getattr(tool_ctx, "session_id", "") or "")
+        _mc_sid = tool_ctx.session_id
         mc_working_dir: str | None = (
             str(session_dir_in(Path(str(_mc_ws)), _mc_sid)) if _mc_ws and _mc_sid else None
         )
 
-        _mc_mode = resolve_microcompact_mode()
+        # batch 触发：不每轮滚动改写；只累加 R 区字符，超预算才批量清理一次。
+        # 阈值 = 动态区 token 预算 × 字符系数。dynamic 段由预算对象独家持有
+        # （档位比例 × 模型窗口已在 zone_budget 解析完毕），此处不再二次解析模型。
+        # 原 ``incremental`` 模式（每轮滚动改写）随 ``microcompact_mode`` 配置键
+        # 一并删除：唯一的下发值一直是 batch，那条分支从未在生产跑过。
         microcompact_result = None
-        if _mc_mode == "batch":
-            # batch：不每轮滚动改写；只累加 R 区字符，超预算才批量清理一次。
-            _mc_threshold = 0
-            try:
-                _mc_threshold = batch_cleanup_threshold(
-                    budget=deps.config.context.budget,
-                    tool_results=deps.config.context.compaction.tool_results,
-                    window=getattr(deps.config.context.budget, "window_tokens", None),
-                    model_max_output=resolve_model_max_output(effective_model),
-                    tools_wire=(
-                        int(deps.tools.wire_tokens_estimate())
-                        if getattr(deps, "tools", None)
-                        else 0
-                    ),
-                )
-            except Exception:
-                _mc_threshold = 0
-            try:
-                _new_counter, _new_total, microcompact_result = batch_microcompact_tick(
-                    messages=list(source_message_set.messages),
-                    counter=getattr(compression_runtime, "tool_result_chars_since_cleanup", 0),
-                    prev_total=getattr(compression_runtime, "tool_result_chars_probe", 0),
-                    threshold=_mc_threshold,
-                    working_dir=mc_working_dir,
-                )
-                compression_runtime.tool_result_chars_since_cleanup = _new_counter
-                compression_runtime.tool_result_chars_probe = _new_total
-            except Exception:
-                microcompact_result = None
-        else:
-            # incremental：每轮滚动改写（现状语义不变）。
-            microcompact_result = microcompact_query_messages(
-                list(source_message_set.messages),
+        try:
+            _new_counter, _new_total, microcompact_result = batch_microcompact_tick(
+                messages=list(source_message_set.messages),
+                counter=compression_runtime.tool_result_chars_since_cleanup,
+                prev_total=compression_runtime.tool_result_chars_probe,
+                threshold=(
+                    static_plan.shell_snapshot.resolved_budget.dynamic * RESULT_DYNAMIC_CHARS_FACTOR
+                ),
                 working_dir=mc_working_dir,
             )
+            compression_runtime.tool_result_chars_since_cleanup = _new_counter
+            compression_runtime.tool_result_chars_probe = _new_total
+        except Exception:
+            microcompact_result = None
 
         if microcompact_result is not None and microcompact_result.changed:
             effective_message_set = source_message_set.replace_messages(
@@ -390,22 +381,16 @@ class PreRequestPipeline:
         # 批 4b-2：为 client 填充 input_budget
         # （absolute=window−image_tokens，仅影响钳制与日志，不改 history 预算计算）。
         if packed_request is not None:
-            _budget_cfg = deps.config.context.budget
-            _image_tokens = 0
-            try:
-                _tpr = int(
-                    getattr(getattr(deps.config, "vision", None), "tokens_per_image", 0) or 0
-                )
-                _cap = int(
-                    getattr(getattr(deps.config, "vision", None), "max_images_inline", 0) or 0
-                )
-                _img_n = count_image_parts(packed_request.messages)
-                _image_tokens = min(_img_n, _cap) * _tpr
-            except Exception:
-                _image_tokens = 0
-            _input_budget = max(
-                0, int(getattr(_budget_cfg, "window_tokens", 0) or 0) - _image_tokens
-            )
+            # AgentRunConfig.vision 是必填子模型（VisionConfig），
+            # tokens_per_image / max_images_inline 均为 ge=0 的必填 int 字段：
+            # 直接读。原实现把读取包在 except Exception 里、失败即当 0 张图片，
+            # 配置错误会被静默降级成"无图预算"，预算面失真且无日志。
+            _tpr = int(deps.config.vision.tokens_per_image)
+            _cap = int(deps.config.vision.max_images_inline)
+            _image_tokens = min(count_image_parts(packed_request.messages), _cap) * _tpr
+            # 毛窗口取自静态壳快照的预算对象（几何唯一实现）。
+            _window = int(static_plan.shell_snapshot.resolved_budget.window)
+            _input_budget = max(0, _window - _image_tokens)
             packed_request.input_budget = _input_budget
         prepared_query_loop_state = rebuild_query_loop_state(
             query_loop_state,
@@ -421,11 +406,6 @@ class PreRequestPipeline:
                 tools_for_llm=tools_for_llm,
             )
 
-        _twt = (
-            static_plan.shell_snapshot.tools_wire_tokens
-            if static_plan.shell_snapshot is not None
-            else 0
-        )
         return PreparedTurn(
             tools_for_llm=tools_for_llm,
             callable_tools=tuple(sorted(_callable_tools)),
@@ -433,8 +413,7 @@ class PreRequestPipeline:
             audit_trail=audit_trail,
             query_loop_state=prepared_query_loop_state,
             prompt_inputs=static_plan.prompt_inputs,
-            history_budget=static_plan.history_budget,
+            resolved_budget=static_plan.shell_snapshot.resolved_budget,
             preflight=preflight,
             compression_preparation=compression_preparation,
-            tools_wire_tokens=_twt,
         )

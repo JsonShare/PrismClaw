@@ -40,7 +40,6 @@ if TYPE_CHECKING:
         ContextEngine,
         ContextIngestor,
         ContextTurnFinalizer,
-        HasCompactionSettings,
         MemoryContextProvider,
     )
     from prismclaw.schema.agent.data_types import ContentBlock
@@ -127,7 +126,6 @@ class ExecutionRuntimePorts:
         # 与专家包 hook_dispatcher 是两条独立 hook 通道。
         self._hook_registry = hook_registry
 
-    # ── execution.request.model_fallback ──
     def get_effective_context_window(
         self,
         model_id: str | None,
@@ -415,7 +413,6 @@ class AgentRunnerDeps:
     def __post_init__(self) -> None:
         if self.parallel_task_store is None and self.session_store is not None:
             self.parallel_task_store = SessionParallelTaskStore(self.session_store)
-        self.context_engine.set_result_compaction_config(self.config.context.compaction)
         self.context_engine.set_session_store(self.session_store)
         # 构造 compression 层依赖反转 ports。
         # hook_dispatcher/task_profile_service 在构造时已就位；其余
@@ -451,10 +448,6 @@ class AgentRunnerDeps:
 
     @property
     def context_turn_finalizer(self) -> ContextTurnFinalizer:
-        return self.context_engine
-
-    @property
-    def context_compaction_settings(self) -> HasCompactionSettings:
         return self.context_engine
 
     @property

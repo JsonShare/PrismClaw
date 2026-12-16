@@ -2,8 +2,8 @@
 
 锁定富输出契约的实施不变量：
 - 段紧跟 principles 之后（stable 区连续性依赖该顺序）；
-- critical + non-truncatable：静态池裁剪只按 evict_rank 排序，
-  仅 critical 经 required_state_anchor 免疫；non-truncatable 不进裁剪候选；
+- critical + non-truncatable：壳段裁剪只从尾部整段丢，可剔段都在它之后，
+  因此它天然免疫（不进裁剪候选）；
 - 文案体量受限：fixed_prompt_tokens 汇总所有 frozen 段，
   超 context_window*0.5 会整体清空专家人格；
 - 子代理（不经 build_frozen_prefix）由 delegation 段约束不产出富内容。

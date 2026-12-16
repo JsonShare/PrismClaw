@@ -47,13 +47,6 @@ def _image(path: str, ocr: str | None = None) -> ImageBlock:
     return block
 
 
-class _TinyBudget:
-    """history 预算为 0 → 附件字符预算落到下限 10_000。"""
-
-    def compute_history_budget(self, model_max_output: object = None) -> int:
-        return 0
-
-
 def _stub_ocr(monkeypatch: pytest.MonkeyPatch, results: dict[str, str]) -> None:
     monkeypatch.setattr(attachments_mod, "_batch_ocr_attachments", lambda **_: results)
 
@@ -62,7 +55,6 @@ def _route(
     workspace: Path,
     message: str,
     raw: list[object],
-    budget: object = None,
     session_id: str = "",
     referenced_files: list[str] | None = None,
 ) -> attachments_mod.AttachmentRoutingDecision:
@@ -70,7 +62,6 @@ def _route(
         user_message=message,
         raw_attachments=raw,
         workspace_path=workspace,
-        context_budget=budget,
         session_id=session_id,
         referenced_files=referenced_files or (),
     )
@@ -657,7 +648,11 @@ def test_mixed_input_over_budget_renders_reference_manifest(
         {"type": "file", "path": "uploads/spec.md", "name": "spec.md"},
         {"type": "file", "path": "uploads/blob.xyz", "name": "blob.xyz"},
     ]
-    decision = _route(tmp_path, "", raw, budget=_TinyBudget())
+    # 模拟小预算：直接改常量表（无生产兼容分支）
+    monkeypatch.setitem(
+        attachments_mod.SEGMENT_CAPS, "attachment_char_budget", 10_000
+    )
+    decision = _route(tmp_path, "", raw)
 
     llm = _flat(decision.llm_content)
     assert "超出内联预算" in llm

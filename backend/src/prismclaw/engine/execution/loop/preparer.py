@@ -528,7 +528,6 @@ class RunPreparer:
                 display_user_message=request.display_user_message,
                 raw_attachments=request.attachments,
                 workspace_path=resolved_ws_path,
-                context_budget=deps.config.context.budget,
                 referenced_files=request.referenced_files,
                 session_id=request.session_id,
             )

@@ -14,7 +14,6 @@ class MemorySettings(BaseSettings):
     search_l3_quota: int = 2
     archive_max_results: int = 5
     archive_min_similarity: float = 0.5
-    archive_min_results: int = 1
     archive_enabled: bool = True
     # 意图偏置（context_router 动态配额）：key 为意图×目标维度，value 为加项。
     # 仅覆盖 prefers_tooling / requires_grounding 两维。

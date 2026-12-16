@@ -61,7 +61,6 @@ class SmtpSettings(BaseModel):
 class WebSettings(BaseSettings):
     enabled: bool = False
     user_store: WebUserStoreSettings = Field(default_factory=lambda: WebUserStoreSettings())
-    auth_token: str = Field("")
     jwt_secret: str = Field("change-me-in-production")
     jwt_expires: int = Field(2592000, ge=60)
     """JWT 有效期（秒），默认 30 天。过期后需重新登录（当前无 refresh 机制）。"""
@@ -70,7 +69,6 @@ class WebSettings(BaseSettings):
     max_connections_per_user: int = Field(12)
     """Per-user WS 连接上限。3 过严：多标签页/多窗口是正常用法（实测单用户
     6 个标签即触发 4004 断连横幅反复闪烁），放宽以避免多标签场景的连接震荡。"""
-    trust_proxy_headers: bool = Field(False)
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     users: list[WebUserConfig] = Field(default_factory=list)

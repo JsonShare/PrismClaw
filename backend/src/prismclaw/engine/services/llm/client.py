@@ -683,8 +683,10 @@ class LiteLLMClient:
         # F5：请求级缓存路由键（OpenAI 兼容字段 prompt_cache_key；vLLM 忽略
         # 无害，对多副本/网关部署是路由粘性前提）。仅主链路 packing 透传
         # session_id；评审/摘要类辅助请求为 None——不与主缓存前缀粘连（P-7）。
+        # cache_retention="none"（压缩请求，SDD §5.4.3）一律不带路由键：
+        # 摘要是一次性产物，粘上主链路缓存前缀只会在下一轮制造 cache 未命中。
         _session_id = getattr(request, "session_id", None)
-        if _session_id:
+        if _session_id and getattr(request, "cache_retention", "default") != "none":
             extra["prompt_cache_key"] = str(_session_id)[:64]
         call_started: float | None = None
         stream = None

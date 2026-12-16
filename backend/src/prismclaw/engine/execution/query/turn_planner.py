@@ -59,8 +59,8 @@ class TurnPlanner:
         # CLI / 测试等无队列场景属无头执行，需交互用户的工具不下发给模型。
         # 定时任务复用 Web 主链路，持有队列，因此与普通会话同等待遇。
         # 事实已在 ToolContext 构造时判定一次（R3），此处只读取，不重算。
-        headless = bool(getattr(tool_ctx, "headless", False))
-        subagent_depth = getattr(tool_ctx, "subagent_depth", 0) or 0
+        headless = tool_ctx.headless
+        subagent_depth = tool_ctx.subagent_depth
 
         scope = tool_ctx.session_scope
         toolset = resolve_registry_tool_governance(

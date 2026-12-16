@@ -7,6 +7,7 @@ from pathlib import Path
 
 from prismclaw.engine.compression.budget_orchestrator import BudgetOrchestrator
 from prismclaw.engine.compression.ports import ContextRuntimePorts
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.request._prompt_budget import _block_from_text
 from prismclaw.engine.execution.request._prompt_types import (
     PromptInputs as PromptInputs,
@@ -31,7 +32,7 @@ def _truncate_by_tokens(text: str, token_budget: int) -> str:
     return truncate_by_tokens(text, token_budget)
 
 
-_PROFILE_MAX_CHARS = 4000
+_PROFILE_MAX_CHARS = SEGMENT_CAPS["profile_max_chars"]
 _PROFILE_CACHE: dict[str, tuple[float, str]] = {}
 _MISSING_PROFILE_WARNED: set[str] = set()
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
@@ -307,8 +308,8 @@ def tooling_section(inputs: PromptInputs) -> str | None:
     return _wrap_xml("tools", "\n".join(lines))
 
 
-_PACKAGE_LIST_LIMIT = 5
-_PACKAGE_DESC_TOKENS = 30
+_PACKAGE_LIST_LIMIT = SEGMENT_CAPS["package_list_limit"]
+_PACKAGE_DESC_TOKENS = SEGMENT_CAPS["package_desc_tokens"]
 
 
 def packages_section(inputs: PromptInputs) -> str | None:
@@ -391,7 +392,7 @@ def skills_section(inputs: PromptInputs) -> str | None:
     return _wrap_xml("skills", f"{content}\n{footer}")
 
 
-_SUBAGENT_DESC_TRUNCATE = 100  # 与方案对齐：description 100 字截断
+_SUBAGENT_DESC_TRUNCATE = SEGMENT_CAPS["subagent_desc_truncate"]
 
 
 def _subagent_compact_description(text: str | None, max_len: int = _SUBAGENT_DESC_TRUNCATE) -> str:
@@ -575,17 +576,16 @@ def _section(
     priority: str = "high",
     stability: str = "stable",
     truncatable: bool = True,
-    evict_rank: int | None = None,
 ) -> PromptSectionSpec | None:
     """统一构造 static section；内容为空返回 None，由调用方过滤。
 
-    ``evict_rank`` 随段自带（越小越先撤），经 metadata 传到 ``ContextBlock``，
-    预算编排按此排序。不新增 ``PromptSectionSpec`` / ``ContextBlock`` 字段：
-    metadata 已在承载同类语义，且只服务静态段的排序（SDD DD-7）。
+    这里**没有**"撤除名次"参数：壳段裁剪只从尾部连续整段丢弃（保字节前缀，INV5），
+    所以撤除序就是物理顺序的倒序，由 ``build_frozen_prompt_sections`` 里
+    ``ordered`` 的排列直接决定。曾经有过 ``evict_rank`` metadata：名次与物理位置
+    不一致时，预算编排只能靠"在中间挖洞"来兑现它，而挖洞正是缓存前缀作废的根因。
     """
     if not text:
         return None
-    metadata: dict[str, object] = {"evict_rank": evict_rank} if evict_rank is not None else {}
     return PromptSectionSpec(
         name=name,
         text=text,
@@ -594,7 +594,7 @@ def _section(
         cacheable=True,
         priority=priority,
         stability=stability,
-        metadata=metadata,
+        metadata={},
     )
 
 
@@ -603,15 +603,23 @@ def build_frozen_prompt_sections(
     *,
     bootstrap: str | None = None,
 ) -> list[PromptSectionSpec]:
-    """声明式组装 frozen prompt，顺序即语义层级。
+    """声明式组装 frozen prompt，顺序即语义层级，也是撤除序的倒序。
 
     role（身份+表达）→ expert（专家人格）→ principles（裁决+铁律+循环）→
-    rich_output（富输出契约）→ tools → delegation（子代理编排规则）→ workspace →
-    data_safety → reference_sources → catalogs（专家包/技能/子代理索引）→ bootstrap。
+    rich_output（富输出契约）→ delegation（子代理编排规则）→ data_safety →
+    expert_discovery → tools → workspace → reference_sources →
+    catalogs（专家包/技能/子代理索引）→ bootstrap。
+
+    **两条位置约束，改顺序前必须先满足**（``test_frozen_prompt_contract`` 钉住）：
+
+    1. stable 段在前、semi_stable 段收尾——缓存断点依赖该顺序；
+    2. ``truncatable=True`` 的段必须构成列表的**尾部连续块**——壳段裁剪只从尾部
+       整段丢（INV5 字节前缀），中间夹一个不可剔段就再也剔不动它后面的段。
+       所以不可剔的 critical/high 段一律排在前，可剔段按"越靠后越先撤"收尾：
+       bootstrap 最先撤、tools 最后撤。
 
     合并原则：描述性内容合成一段；精确契约（路径前缀、工具路由、
     安全条件、索引格式）保持条款式，不散文化。
-    stable 段在前、semi_stable 段收尾，缓存断点依赖该顺序。
     """
     role_body = "\n\n".join(
         part
@@ -653,24 +661,17 @@ def build_frozen_prompt_sections(
             priority="critical",
             truncatable=False,
         ),
-        # L1.1 富输出契约（chat 内联围栏）。critical + 不可截断：
-        # 静态池裁剪只按 evict_rank 排序（priority 不参与），仅 critical
-        # 经 required_state_anchor 免疫；non-truncatable 则不进裁剪候选。
+        # L1.1 富输出契约（chat 内联围栏）。critical + 不可截断：壳段裁剪只从尾部
+        # 整段丢，critical 段永远排在可剔段之前，天然免疫。
         _section(
             "rich_output",
             _wrap_xml("rich_output", _RICH_OUTPUT_BODY),
             priority="critical",
             truncatable=False,
         ),
-        # L2 能力路由。tools 是唯一工具入口，最后撤（rank 最大）。
-        _section("tools", tooling_section(inputs), evict_rank=4),
         # L2.1 委派规则：稳定策略，与 semi_stable 的子代理索引分离。
+        # 不可剔 → 必须排在 tools 之前（可剔段收尾）。
         _section("delegation", delegation_section(inputs), truncatable=False),
-        # L3 环境契约。rank 3 而非 1：本段除路径前缀外还承载 PrismDoc 的全部机制
-        # （版本语义、排版、document.patch 通道、导出）。路径可由 glob/read 试探重建，
-        # PrismDoc 契约不能——它一旦先撤，模型会用 write 整篇重写 .pdoc、或自行拼
-        # docx，两条都是不可恢复的破坏。可重建性更低的 catalogs 改到 rank 1。
-        _section("workspace", workspace_section(inputs), evict_rank=3),
         # L4 安全（不可截断）：外部文本不可信、OCR 数值、敏感数据外发。
         # 恒注入——这三条是通用底线，不依赖任何工作区标签。
         _section(
@@ -679,17 +680,8 @@ def build_frozen_prompt_sections(
             priority="critical",
             truncatable=False,
         ),
-        # L4.1 来源块：high + 可裁。critical 的准入门槛是「被裁会造成不可恢复损失」，
-        # 本段被裁的最坏后果是把来源写进正文，属可接受降级；而 role / principles /
-        # data_safety / expert_discovery 被裁分别是失去裁决表、安全底线与专家入口。
-        # 降级同时把约 360 tokens 移出 floor——floor 与专家人格共享 50% 窗口阈值。
-        _section(
-            "reference_sources",
-            _REFERENCE_SOURCES_GUIDE,
-            evict_rank=2,
-        ),
-        # L4.2 专家发现入口：recommend-experts 的 name + description 常驻。
-        # 不进 catalogs 段（后者 semi_stable + evict_rank=2 会被预算裁剪）；
+        # L4.1 专家发现入口：recommend-experts 的 name + description 常驻。
+        # 不进 catalogs 段（后者 semi_stable 且在可剔尾部会被预算裁剪）；
         # 内容为空（未部署该技能 / 流程 A 工具面无 search_plugins）时该段自动消失。
         _section(
             "expert_discovery",
@@ -699,16 +691,28 @@ def build_frozen_prompt_sections(
             priority="critical",
             truncatable=False,
         ),
+        # ── 以下为可剔段，必须保持尾部连续。位置自后向前即撤除序 ──
+        # L2 能力路由。tools 是唯一工具入口，撤掉等于"能说话不能干活"，
+        # 故排在可剔段最前（最后才撤）。
+        _section("tools", tooling_section(inputs)),
+        # L3 环境契约。比 catalogs 晚撤：本段除路径前缀外还承载 PrismDoc 的全部机制
+        # （版本语义、排版、document.patch 通道、导出）。路径可由 glob/read 试探重建，
+        # PrismDoc 契约不能——它一旦先撤，模型会用 write 整篇重写 .pdoc、或自行拼
+        # docx，两条都是不可恢复的破坏。
+        _section("workspace", workspace_section(inputs)),
+        # L4.2 来源块：high + 可裁。critical 的准入门槛是「被裁会造成不可恢复损失」，
+        # 本段被裁的最坏后果是把来源写进正文，属可接受降级；而 role / principles /
+        # data_safety / expert_discovery 被裁分别是失去裁决表、安全底线与专家入口。
+        _section("reference_sources", _REFERENCE_SOURCES_GUIDE),
         # L5 能力索引：注册表变化时失效，放在缓存断点之后。
-        # 撤除后 skill_search 仍可用，故 rank 1——全 12 段中最可重建的一段。
+        # 撤除后 skill_search 仍可用，故比 reference_sources 早撤——可重建性最高的一段。
         _section(
             "catalogs",
             _wrap_xml("catalogs", catalog_body) if catalog_body else None,
             stability="semi_stable",
-            evict_rank=1,
         ),
-        # bootstrap 是项目约定，可重读磁盘且无上限，先撤。
-        _section("bootstrap", bootstrap, stability="semi_stable", evict_rank=0),
+        # bootstrap 是项目约定，可重读磁盘且无上限，最先撤。
+        _section("bootstrap", bootstrap, stability="semi_stable"),
     ]
 
     # l1_snapshot（<memory_index>）已移至 per-turn 动态区（SDD D3 方案 A）：
@@ -752,12 +756,7 @@ def runtime_context_section(inputs: PromptInputs) -> str | None:
         if inputs.task_spec.preflight_probe is not None:
             lines.append(f"<preflight>{inputs.task_spec.preflight_probe.summary}</preflight>")
         if inputs.task_spec.constraints:
-            try:
-                from prismclaw.infra.settings import load_settings
-
-                max_constraints = load_settings().agent.context.budget.subcaps.max_constraints
-            except Exception:
-                max_constraints = 4
+            max_constraints = SEGMENT_CAPS["max_constraints"]
             lines.append(
                 "<constraints>"
                 + "; ".join(

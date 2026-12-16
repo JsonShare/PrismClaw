@@ -292,21 +292,20 @@ def setup_trajectory_early(
     # Derive turn_counter (user-message count + 1)
     _traj_turn_counter: int = 1
     try:
-        _tc_raw = getattr(tree, "turn_counter", None)
-        if isinstance(_tc_raw, int):
-            _traj_turn_counter = int(_tc_raw) & 0xFFFFFFFF
-        else:
-            _entries = getattr(tree, "entries", {}) or {}
-            _order = getattr(tree, "order", ()) or ()
-            _user_count = sum(
-                1
-                for _eid in _order
-                if (
-                    _entries.get(_eid) is not None
-                    and getattr(_entries.get(_eid), "role", None) == "user"
-                )
+        # 旧实现先试 ``getattr(tree, "turn_counter", None)``，但 ``SessionTree``
+        # 从来没有这个字段（只有 ``state.turn_counter`` / ``ns.turn_counter``），
+        # 那条"快路径"永远走不到，每轮都靠数 user 条目兜底——既然快路径是
+        # 幽灵分支，就直接只保留真正在跑的那条。
+        _entries = tree.entries
+        _user_count = sum(
+            1
+            for _eid in tree.order
+            if (
+                _entries.get(_eid) is not None
+                and getattr(_entries.get(_eid), "role", None) == "user"
             )
-            _traj_turn_counter = (_user_count + 1) & 0xFFFFFFFF
+        )
+        _traj_turn_counter = (_user_count + 1) & 0xFFFFFFFF
     except Exception:
         _traj_turn_counter = (abs(hash(request.request_id)) & 0xFFFFFFFF) or 1
 

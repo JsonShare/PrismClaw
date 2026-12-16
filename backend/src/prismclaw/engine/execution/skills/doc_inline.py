@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.experts.manifest.substitution import (
     build_expert_variables,
     substitute_variables,
@@ -18,17 +19,6 @@ _logger = logging.getLogger(__name__)
 _MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 _BACKTICK_REF_RE = re.compile(r"`((?:\.\./)*references/[^`\n]+?\.md)`")
 _PACKAGE_ROOT_MARKERS = frozenset({"agents", "skills"})
-
-
-def _inline_caps() -> tuple[int, int]:
-    """Lazily read inline budgets; retain the 2500/7500 fallback."""
-    try:
-        from prismclaw.infra.settings import load_settings
-
-        caps = load_settings().agent.context.budget.subcaps
-        return caps.doc_inline_min_chars, caps.doc_inline_max_chars
-    except Exception:
-        return 2500, 7500
 
 
 def _reference_targets(body: str) -> list[str]:
@@ -131,7 +121,8 @@ def _inline_referenced_docs(body: str | None, skill_file_path: str | Path) -> st
     total_tokens = 0
     loaded_count = 0
     skipped: list[tuple[str, str, Path | None]] = []
-    _max_single, max_total = _inline_caps()
+    max_total = SEGMENT_CAPS["doc_inline_total_tokens"]
+    max_single = SEGMENT_CAPS["doc_inline_per_doc_tokens"]
 
     for raw in targets:
         ref_file, error = _resolve_reference(skill_dir, raw)
@@ -151,7 +142,7 @@ def _inline_referenced_docs(body: str | None, skill_file_path: str | Path) -> st
             build_expert_variables(expert_root=root, skill_dir=skill_dir),
         )
         file_tokens = estimate_tokens(content)
-        if file_tokens > _max_single:
+        if file_tokens > max_single:
             skipped.append((str(ref_file), f"too large: ~{file_tokens} tokens", ref_file))
             continue
         if total_tokens + file_tokens > max_total:

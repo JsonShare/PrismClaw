@@ -18,6 +18,7 @@ from prismclaw.engine.compression.budget_orchestrator import (
     BudgetOrchestrator,
 )
 from prismclaw.engine.compression.compaction import estimate_messages_tokens
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
 from prismclaw.engine.execution.capabilities.view import SkillView
 from prismclaw.engine.execution.checkpoint import SystemPromptSectionState
@@ -182,12 +183,7 @@ def _build_runtime_status_blocks(
     """
     blocks: list[ContextBlock] = []
     total_tokens = 0
-    try:
-        from prismclaw.infra.settings import load_settings
-
-        budget_cap = load_settings().agent.context.budget.subcaps.runtime_status
-    except Exception:
-        budget_cap = 500
+    budget_cap = SEGMENT_CAPS["runtime_status"]
 
     # 1. Follow-up attention items (from session_tree)
     try:
@@ -335,6 +331,23 @@ class TurnTokenTelemetry:
     history_messages_tokens: int = 0
     context_payload_tokens: int = 0
     tools_tokens: int = 0
+
+
+def prompt_token_estimate(telemetry: TurnTokenTelemetry, *, tools_tokens: int) -> int:
+    """本轮请求输入 token 的估算合计（``count_text`` 口径的账本）。
+
+    唯一来源：drift 哨兵（日志）与 ``budget.estimate_drift``（指标）都调它，
+    避免"同一口径两处相加"各自漂移。分量互斥：
+    ``frozen`` 是整个静态区（含 bootstrap/L1 子块），``per_turn`` 已含动态区，
+    两者与 ``history``/``tools`` 相加即全部线上输入。
+    """
+    return (
+        telemetry.frozen_tokens
+        + telemetry.per_turn_tokens
+        + telemetry.memory_context_tokens
+        + telemetry.history_tokens
+        + tools_tokens
+    )
 
 
 @dataclass
@@ -522,13 +535,7 @@ def log_turn_token_usage(
     # over-accounts whenever bootstrap/L1 snapshots are injected, which erodes
     # the sentinel in the dangerous direction (hiding a genuinely un-accounted
     # component).
-    accounted = (
-        telemetry.frozen_tokens
-        + telemetry.per_turn_tokens
-        + telemetry.memory_context_tokens
-        + telemetry.history_tokens
-        + tools_tokens
-    )
+    accounted = prompt_token_estimate(telemetry, tools_tokens=tools_tokens)
     if input_tokens > 0:
         drift = input_tokens - accounted
         _USAGE_MISSING_STREAK = 0

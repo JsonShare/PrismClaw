@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.compression.result_compaction import (
     ResultCompactionTurn,
-    compact_tool_results_for_turn_async,
+    compact_tool_results_for_turn,
 )
 from prismclaw.engine.execution.dispatch.execution_entry import execute_tool_calls
 from prismclaw.engine.execution.output.tool_result_rendering import tool_result_to_llm_content
@@ -34,6 +34,7 @@ from prismclaw.schema.session.types import (
 )
 
 if TYPE_CHECKING:
+    from prismclaw.engine.compression.zone_budget import ResolvedBudget
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.schema.agent.types import RunRequest
 
@@ -144,6 +145,7 @@ async def postprocess_tool_results(
     *,
     deps: AgentRunnerDeps,
     tool_ctx: ToolContext,
+    resolved_budget: ResolvedBudget,
     execution_artifacts: ToolExecutionArtifacts,
 ) -> ToolExecutionArtifacts:
     _apply_error_fatigue(
@@ -160,10 +162,11 @@ async def postprocess_tool_results(
         tool_ctx.turn_state = turn_state
     if turn_state is not None:
         record_tool_discoveries(turn_state, execution_artifacts.results)
-    compaction_turn = await compact_tool_results_for_turn_async(
+    compaction_turn = compact_tool_results_for_turn(
         tool_calls=execution_artifacts.tool_calls,
         results=execution_artifacts.results,
         deps=deps,
+        resolved_budget=resolved_budget,
         frozen_replacement_state=(
             turn_state.replacement_state.replacements if turn_state else None
         ),

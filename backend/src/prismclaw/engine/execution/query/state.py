@@ -30,7 +30,6 @@ class QueryRuntimeContext:
     capability_snapshot: Any | None = None
     tool_context: Any | None = None
     app_context: Any | None = None
-    budget_policy: Any | None = None
     model_context: Any | None = None
     session_hooks: Any | None = None
 

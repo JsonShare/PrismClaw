@@ -167,7 +167,6 @@ def _build_query_runtime_context(
             "agent_id": request.agent_id,
             "request_id": request.request_id,
         },
-        budget_policy=deps.config.context.budget,
         model_context={
             "effective_model": effective_model,
             "attachment_guidance": attachment_guidance,

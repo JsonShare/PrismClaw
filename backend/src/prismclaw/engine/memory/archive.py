@@ -83,31 +83,48 @@ async def _llm_archive_summary(tree: SessionTree, llm_client: LLMClient) -> str 
     Returns None on any failure — the caller falls back to _simple_summary.
     """
     try:
-        from prismclaw.engine.compression.summary_engine import SummaryEngine
+        from prismclaw.engine.compression.summary_engine import SummaryEngine, SummaryResponse
         from prismclaw.schema.llm.request import PackedLLMRequest
 
         messages = _archive_messages(tree)
         if not messages:
             return None
 
-        async def _summarize(payload: list[dict[str, Any]], *, model: str | None = None) -> str:
+        async def _summarize(
+            payload: list[dict[str, Any]],
+            *,
+            model: str | None = None,
+            max_tokens: int | None = None,
+            cache_retention: str = "none",
+        ) -> SummaryResponse:
             response = await llm_client.complete(
                 request=PackedLLMRequest(
                     messages=payload,
                     system="",
                     context_payload=None,
                     cache_strategy={},
+                    max_output_tokens=max_tokens,
+                    cache_retention=cache_retention,
                 ),
                 model=model,
             )
-            return response.text
+            return SummaryResponse(
+                text=response.text,
+                stop_reason=response.finish_reason,
+                tool_calls=tuple(response.tool_calls),
+            )
 
         engine = SummaryEngine(
             summarize=_summarize,
             compaction_timeout_s=_ARCHIVE_SUMMARY_TIMEOUT_S,
             chunk_token_budget=_ARCHIVE_CHUNK_TOKEN_BUDGET,
         )
-        summary = await engine.summarize_messages(messages, abort_event=None, model=None)
+        summary = await engine.summarize_messages(
+            messages,
+            abort_event=None,
+            model=None,
+            will_retry=False,
+        )
         text = (summary or "").strip()
         return text or None
     except Exception:

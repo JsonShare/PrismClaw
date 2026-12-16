@@ -52,7 +52,8 @@ from prismclaw.schema.agent.task_types import AttachmentManifestEntry
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.office.document_reader import DocLike
-from prismclaw.schema.config.config import ContextBudgetConfig, WorkspaceConfig
+from prismclaw.engine.context.context_constants import SEGMENT_CAPS
+from prismclaw.schema.config.config import WorkspaceConfig
 
 logger = logging.getLogger(__name__)
 
@@ -83,34 +84,16 @@ def _resolve_mime(mime_type: object, source_path: str) -> str:
 # - _ATTACHMENT_CHAR_BUDGET_FALLBACK：内联预算兜底（仅配置/求解失败时用）
 # 两者均非运营旋钮，不外置。
 _MAX_EXTRACT_FILE_SIZE = 100_000_000
-_ATTACHMENT_CHAR_BUDGET_FALLBACK = 30_000
 
 
-def _compute_attachment_char_budget(context_budget: ContextBudgetConfig | None = None) -> int:
-    """根据上下文 token 预算动态计算附件内容的字符预算。
+def _compute_attachment_char_budget() -> int:
+    """附件内联字符预算（v5：固定策略常量，D33）。
 
-    absolute 模式：history_tokens×0.6（token），字符 = ×1.5。
+    附件路由发生在静态壳构建之前，此处拿不到精确 history；
+    原本的 window 推导链是兼容泥潭（hasattr + try/except + fallback），
+    收敛为单一常量，删除全部兼容分支。
     """
-    if context_budget is None:
-        return _ATTACHMENT_CHAR_BUDGET_FALLBACK
-    try:
-        if hasattr(context_budget, "compute_history_budget"):
-            history_tokens = context_budget.compute_history_budget(model_max_output=None)
-        else:
-            reserve_tokens = context_budget.output_reserve_tokens
-            if reserve_tokens is None:
-                raise ValueError("output_reserve_tokens unset")
-            history_tokens = (
-                context_budget.window_tokens
-                - context_budget.system_zone_tokens
-                - context_budget.dynamic_zone_tokens
-                - reserve_tokens
-            )
-        attachment_token_budget = max(0, int(history_tokens * 0.6))
-        char_budget = int(attachment_token_budget * 1.5)
-        return max(10_000, char_budget)
-    except Exception:
-        return _ATTACHMENT_CHAR_BUDGET_FALLBACK
+    return SEGMENT_CAPS["attachment_char_budget"]
 
 
 @dataclass
@@ -944,7 +927,6 @@ def route_attachments_for_turn(
     user_message: str,
     raw_attachments: list[Any],
     workspace_path: Path,
-    context_budget: ContextBudgetConfig | None = None,
     display_user_message: str | None = None,
     referenced_files: Sequence[str] = (),
     restored_references: Sequence[AttachmentRef] | None = None,
@@ -1010,7 +992,7 @@ def route_attachments_for_turn(
     )
 
     # 6. 预算：渲染前一次性决定 llm 通道模式（不做渲染后重建）
-    char_budget = _compute_attachment_char_budget(context_budget)
+    char_budget = _compute_attachment_char_budget()
     inlined = projection.inline_chars <= char_budget
 
     # 7. 渲染三通道

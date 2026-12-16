@@ -18,7 +18,6 @@ class SubAgentSettings(BaseSettings):
     # 静态发现链：repo 管控、sync 到 assets/，绝对 home 路径。
     asset_subagents_dir: str = Field("~/.prismclaw/assets/agents")
 
-    model_routing: dict[str, str] = Field(default_factory=dict)
     default_max_turns: int = Field(30)
     default_timeout_seconds: float = Field(300.0)
     max_depth: int = Field(1)
@@ -43,7 +42,6 @@ class SchedulerSettings(BaseSettings):
     max_concurrent_per_user: int = Field(2)
     max_tasks_per_user: int = Field(20)
     max_consecutive_failures: int = Field(3)
-    missed_policy_default: str = Field("skip")
     dispatch_key_prefix: str = Field("prismclaw:scheduler:dispatch:")
     leader_lock_key: str = Field("prismclaw:scheduler:leader")
     leader_lock_ttl_ms: int = Field(5000)

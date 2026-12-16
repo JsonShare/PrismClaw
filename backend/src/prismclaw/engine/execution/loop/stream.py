@@ -161,9 +161,12 @@ async def stream_llm(
     if isinstance(holder.outcome, LLMStreamError):
         _err_code = holder.outcome.error_event.error_code
         if _err_code == "context_overflow" and not rt.overflow_recovered:
-            _recovered = await _try_overflow_recovery(rt, state)
+            # 一次性许可先置位再尝试：失败也是终态，绝不第二次调用压缩。
+            # 是否真能续跑由 recover_from_context_overflow 的 retry_after 决定
+            # （静默形态会压缩但允许不续跑）。
+            rt.overflow_recovered = True
+            _recovered = await _try_overflow_recovery(rt, state, holder.outcome)
             if _recovered:
-                rt.overflow_recovered = True
                 state.llm_outcome = LLMStreamRetry(reason="compression_restart")
                 return
             await _persist_partial_text(rt, holder.outcome)
@@ -197,12 +200,17 @@ async def stream_llm(
                     )
             _pt = state.prepared_turn
             if _pt is not None and _pt.preflight is not None:
-                from prismclaw.engine.execution.query._turn_helpers import log_turn_token_usage
+                from prismclaw.engine.compression.budget_telemetry import record_drift
+                from prismclaw.engine.execution.query._turn_helpers import (
+                    log_turn_token_usage,
+                    prompt_token_estimate,
+                )
 
+                _telemetry = _pt.preflight.compute_turn_telemetry()
                 log_turn_token_usage(
                     logger_=logger,
                     iteration=state.perf.llm_calls,
-                    telemetry=_pt.preflight.compute_turn_telemetry(),
+                    telemetry=_telemetry,
                     usage=_usage,
                     history_budget=_pt.history_budget,
                     history_compaction_count=(
@@ -212,6 +220,24 @@ async def stream_llm(
                     ),
                     tools_tokens=_pt.tools_wire_tokens,
                 )
+                # 估算 vs 实测只发指标（SDD §5.5 / 验收 32）：不动 h、不动阈值、
+                # 不回写 ResolvedBudget，压缩判定完全看不到 usage。
+                record_drift(
+                    model=rt.effective_model or "",
+                    estimate=prompt_token_estimate(
+                        _telemetry, tools_tokens=_pt.tools_wire_tokens
+                    ),
+                    actual=_turn_input,
+                )
+            # ── 静默 / 填满溢出（SDD §5.4.2 / 验收 29）──
+            # 这两种形态的请求都是「正常结束」的：证据只在 usage + finish_reason
+            # 里，异常路径（context_overflow）拿不到，因此只能在这里判。
+            await _compact_silent_overflow(
+                rt,
+                state,
+                holder.outcome.response,
+                actual_tokens=_turn_input + _turn_cache_read,
+            )
 
 
 async def _persist_partial_text(rt: LoopRuntime, outcome: Any) -> None:
@@ -271,13 +297,18 @@ async def _persist_partial_text(rt: LoopRuntime, outcome: Any) -> None:
 async def _try_overflow_recovery(
     rt: LoopRuntime,
     state: RunLoopState,
+    error: Any,
 ) -> bool:
     """context_overflow 时尝试强制压缩。
 
-    返回 True 表示压缩成功（树已更新，下轮 prepare 从压缩后的树重建）；
-    返回 False 表示压缩失败或不可用，调用方应保留原 LLMStreamError 终态。
+    返回 True 表示压缩成功**且允许续跑**（树已更新，下轮 prepare 从压缩后的
+    树重建）；返回 False 表示压缩失败、许可用尽，或该形态压缩后不该续跑
+    （静默形态：输入已越过毛窗口，重发只会再超一次），调用方保留原
+    LLMStreamError 终态。
 
-    只调一次（由 rt.overflow_recovered 守卫）。
+    只调一次（由 rt.overflow_recovered 守卫）。续跑模型就是本次出错的模型
+    （``rt.effective_model``），不做模型切换——用别的模型的窗口判断本模型的
+    溢出只会误伤。
     """
     prepared = state.prepared_turn
     if prepared is None:
@@ -286,8 +317,10 @@ async def _try_overflow_recovery(
 
     try:
         from prismclaw.engine.compression.history_compaction import (
+            OverflowSignal,
             recover_from_context_overflow,
         )
+
     except Exception:
         logger.warning(
             "overflow recovery: recover_from_context_overflow unavailable",
@@ -304,6 +337,14 @@ async def _try_overflow_recovery(
         logger.warning("overflow recovery: run snapshot unavailable")
         return False
 
+    error_event = getattr(error, "error_event", None)
+    model = rt.effective_model or ""
+    signal = OverflowSignal(
+        model=model,
+        error_message=getattr(error_event, "message", "") or "",
+    )
+
+    preparation = prepared.compression_preparation
     try:
         outcome = await recover_from_context_overflow(
             deps=rt.deps,
@@ -311,66 +352,170 @@ async def _try_overflow_recovery(
             request=rt.request,
             query_loop_state=prepared.query_loop_state,
             compression_runtime=snapshot.compression_runtime,
-            history_budget=prepared.history_budget,
+            resolved_budget=prepared.resolved_budget,
             abort_event=rt.abort_event,
+            signal=signal,
+            model=model,
+            keep_recent_tokens=(
+                preparation.compaction_policy.keep_recent_tokens
+                if preparation is not None
+                else prepared.resolved_budget.keep_recent
+            ),
         )
     except Exception:
         logger.warning("overflow recovery: compaction raised", exc_info=True)
         return False
 
-    if outcome is None or not getattr(outcome, "ok", False):
+    if not outcome.retry_after:
         logger.warning(
-            "overflow recovery: compaction not ok outcome=%s",
-            getattr(outcome, "error_code", outcome),
+            "overflow recovery: no retry form=%s code=%s compacted=%s",
+            outcome.overflow_form,
+            outcome.error_code,
+            outcome.compacted,
         )
         return False
 
     logger.info(
-        "overflow recovery: compaction succeeded compacted=%s, restarting turn",
-        getattr(outcome, "compacted", False),
+        "overflow recovery: compaction succeeded form=%s, restarting turn",
+        outcome.overflow_form,
     )
     return True
+
+
+async def _compact_silent_overflow(
+    rt: LoopRuntime,
+    state: RunLoopState,
+    response: Any,
+    *,
+    actual_tokens: int,
+) -> None:
+    """成功响应暴露的静默 / 填满溢出：压缩，但**绝不重发**（验收 29）。
+
+    两形态的请求都是正常结束的，证据只在 usage + ``finish_reason`` 里，
+    异常路径（``context_overflow``）拿不到：
+
+    - ``silent``：正常 stop，但 input+cache_read 已越过毛窗口——下一个回合
+      必然撑爆。
+    - ``filled``：``length`` 且输出 0 token、输入贴近窗口——输出被输入挤没了。
+
+    两者都只压缩不重发：重发同一请求只会再撞一次同样的墙。因此走
+    ``try_compaction``（post_run 闸），而不是 ``recover_from_context_overflow``
+    ——后者会消耗溢出续跑许可并允许重发，那是 error 形态的语义。
+
+    不设一次性 flag：判据本身是 usage 证据，压完就不再成立；万一压不动，
+    会话级配额（MAX_COMPACTIONS_PER_SESSION）兜底，不会无限压。
+    """
+    prepared = state.prepared_turn
+    snapshot = state.snapshot
+    if prepared is None or state.tree is None or snapshot is None:
+        return
+    if actual_tokens <= 0:
+        # 没有真实 usage 就没有证据。不用 0 兜底造一个 "none"。
+        return
+
+    from prismclaw.engine.compression.history_compaction import (
+        OVERFLOW_FORM_FILLED,
+        OVERFLOW_FORM_SILENT,
+        OverflowSignal,
+        classify_overflow,
+        try_compaction,
+    )
+    from prismclaw.engine.compression.state_store import COMPACTION_GATE_POST_RUN
+
+    model = rt.effective_model or ""
+    # 窗口取本轮预算对象（INV2/INV4）：resolved_budget.window 就是 w 的唯一真值。
+    # 回 registry 再查一次模型能力会与预算脱钩——自定义/覆写场景下两者可以不同。
+    window = prepared.resolved_budget.window
+    form = classify_overflow(
+        OverflowSignal(
+            model=model,
+            stop_reason=response.finish_reason,
+            input_tokens=actual_tokens,
+            output_tokens=int(response.usage.output_tokens or 0),
+        ),
+        window=window,
+    )
+    if form not in (OVERFLOW_FORM_SILENT, OVERFLOW_FORM_FILLED):
+        return
+
+    preparation = prepared.compression_preparation
+    policy = preparation.compaction_policy if preparation is not None else None
+    outcome = await try_compaction(
+        deps=rt.deps,
+        tree=state.tree,
+        request=rt.request,
+        query_loop_state=prepared.query_loop_state,
+        compression_runtime=snapshot.compression_runtime,
+        resolved_budget=prepared.resolved_budget,
+        abort_event=rt.abort_event,
+        force=True,
+        gate=COMPACTION_GATE_POST_RUN,
+        reason="over_window",
+        will_retry=False,
+        keep_recent_tokens=(
+            policy.keep_recent_tokens
+            if policy is not None
+            else prepared.resolved_budget.keep_recent
+        ),
+    )
+    logger.warning(
+        "post-run overflow compaction: form=%s ok=%s compacted=%s code=%s (no resend)",
+        form,
+        outcome.ok,
+        outcome.compacted,
+        outcome.error_code,
+    )
 
 
 # ---------------------------------------------------------------------------
 # 运行时指令注入
 # ---------------------------------------------------------------------------
-
-
 def _context_advisory(rt: LoopRuntime, state: RunLoopState) -> str | None:
     """上下文窗口占用超过警告阈值时，产出 advisory 文本；否则返回 None。
 
+    占用率 = **整轮 prompt** token / ``effective_window``（毛窗口 − 输出预留），
+    与 ``history_compaction.try_compaction`` 的 soft-budget 判定是同一个量：
+    ``SOFT_BUDGET_WARNING_RATIO`` / ``SOFT_BUDGET_TERMINATE_RATIO`` 是一组比例，只有分子分母都对上才
+    可比。整轮 prompt = 历史段实测 + 实测壳长 + 工具 schema 线上开销；历史段
+    占用率（分母 h）是另一个量，用它套这组阈值会让百分比文案失真。
+
+    壳长取 ``resolved_budget.shell`` 而非 ``s_budget``：本函数由
+    ``stream_llm`` 调用，此时 ``state.prepared_turn`` 已由
+    ``PreRequestPipeline`` 构出，其预算对象来自
+    ``context_preparation`` 的 ``zone_complete(shell=min(s_budget, 实测冻结段))``
+    （静态壳构建后立刻收口），所以 ``shell`` 是实测值、不可能为 0。
+
     阈值判定复用 ``_soft_budget.evaluate_soft_budget``，渲染复用
-    ``render_budget_warning``（模板可被运维覆盖）。纯状态驱动：每轮按当前
+    ``render_budget_warning``（正文随包发布）。纯状态驱动：每轮按当前
     占用率重算，不设一次性 flag——上下文越满越应该提醒，而不是只提醒一次。
     """
     _pt = state.prepared_turn
     if _pt is None or _pt.preflight is None:
         return None
-    _tokens = int(_pt.preflight.history_tokens or 0)
-    _budget = int(_pt.history_budget or 0)
-    if _tokens <= 0 or _budget <= 0:
+    _history_tokens = int(_pt.preflight.history_tokens or 0)
+    if _history_tokens <= 0:
+        # 没有历史段实测值就没有占用证据。不用 0 兜底造一个 "none"。
+        return None
+    _safety = rt.deps.config.context.compaction.safety
+    if not _safety.enable_soft_budget:
+        return None
+    from prismclaw.engine.compression._soft_budget import (
+        evaluate_soft_budget,
+        render_budget_warning,
+    )
+
+    _budget = _pt.resolved_budget
+    _verdict = evaluate_soft_budget(
+        _history_tokens + _budget.shell + _budget.tools_wire,
+        _budget.effective_window,
+    )
+    if not _verdict.should_warn:
         return None
     try:
-        _safety = rt.deps.config.context.compaction.safety
-        _sb_cfg = _safety.soft_budget
-        if not _safety.enable_soft_budget or _sb_cfg is None:
-            return None
-        from prismclaw.engine.compression._soft_budget import (
-            evaluate_soft_budget,
-            render_budget_warning,
-        )
-
-        _verdict = evaluate_soft_budget(
-            token_usage=_tokens,
-            effective_window=_budget,
-            soft_budget=_sb_cfg,
-        )
-        if not _verdict.should_warn:
-            return None
-        return render_budget_warning(_verdict, soft_budget=_sb_cfg)
+        return render_budget_warning(_verdict)
     except Exception as exc:
-        logger.debug("context_advisory.skipped err=%s", exc)
+        # 只有渲染这一步可能因随包正文被改坏而失败；配置读取与判定不设兜底。
+        logger.warning("context_advisory.render_failed err=%s", exc)
         return None
 
 

@@ -90,9 +90,7 @@ def _deps(*, bootstrap: str | None) -> SimpleNamespace:
         config=SimpleNamespace(
             context=SimpleNamespace(
                 budget=budget,
-                compaction=SimpleNamespace(
-                    history=SimpleNamespace(keep_recent_tokens=0),
-                ),
+                compaction=SimpleNamespace(),
             )
         ),
         ports=None,

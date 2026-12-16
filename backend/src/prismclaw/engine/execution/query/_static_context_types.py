@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from prismclaw.schema.agent.types import RunRequest
     from prismclaw.schema.session import SessionTree
 
+from prismclaw.engine.compression.zone_budget import ResolvedBudget
+from prismclaw.engine.context.context_constants import MAX_STATIC_ENTRIES
 from prismclaw.engine.execution.capabilities.catalog import (
     RuntimeCatalog,
 )
@@ -47,10 +49,19 @@ ShellCacheKey = tuple[
 @dataclass
 class StaticContextResult:
     prompt_inputs: Any  # PromptInputs
-    frozen_result: SystemPromptResult
-    history_budget: int
     prior_replacement_state: ReplacementDecisionState | None
-    shell_snapshot: StaticTurnShellSnapshot | None = None
+    # 静态壳必存在：预算对象（resolved_budget）经它传给下游，缺失即断链。
+    shell_snapshot: StaticTurnShellSnapshot
+
+    @property
+    def frozen_result(self) -> SystemPromptResult:
+        """派生于壳快照，不另存副本——两份载体在替换/重建时会分叉。"""
+        return self.shell_snapshot.frozen_result
+
+    @property
+    def history_budget(self) -> int:
+        """派生于预算对象，不另存副本——避免 h 在多层级之间漂移。"""
+        return self.shell_snapshot.resolved_budget.history
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,15 +74,25 @@ class StaticTurnShellSnapshot:
     available_skills: tuple[str, ...]
     available_subagents: tuple[AvailableSubagentEntry, ...]
     frozen_result: SystemPromptResult
-    history_budget: int
+    # 配置期预算（INV2）：h / tools_wire 的唯一来源，下游只读不另存副本
+    resolved_budget: ResolvedBudget
     # 专家包索引：`<packages>` 的数据源
     marketplace_summaries: tuple[MarketplaceSummary, ...] = ()
-    # SDD R-A2: measured tool-schema wire cost already deducted from
-    # history_budget; carried on the snapshot so the drift sentinel
-    # (log_turn_token_usage) can account for it.
-    tools_wire_tokens: int = 0
     expert_persona: str = ""
     fixed_prompt_tokens: int = 0
+
+    @property
+    def history_budget(self) -> int:
+        """h：与 ``resolved_budget.history`` 同源，不存第二份。"""
+        return self.resolved_budget.history
+
+    @property
+    def tools_wire_tokens(self) -> int:
+        """工具 schema 线上开销：与 ``resolved_budget.tools_wire`` 同源。
+
+        drift sentinel（``log_turn_token_usage``）靠它把工具开销计入账本。
+        """
+        return self.resolved_budget.tools_wire
 
 
 class StaticTurnShellCache:
@@ -83,8 +104,8 @@ class StaticTurnShellCache:
     """
 
     # 覆盖单会话内的合法键变动次数（发现累积 × 专家包代际 × 技能激活 × 子代理层级），
-    # 超出即淘汰最久未用条目。
-    MAX_ENTRIES = 32
+    # 超出即淘汰最久未用条目。上限的唯一来源是上下文常量表。
+    MAX_ENTRIES = MAX_STATIC_ENTRIES
 
     def __init__(self, max_entries: int = MAX_ENTRIES) -> None:
         self._max_entries = max_entries
@@ -241,8 +262,8 @@ def format_l1_snapshot(
 ) -> str:
     """渲染 <memory_index>；行数、token 上限与省略计数都在此单点决定。
 
-    ``token_cap`` 由调用方从配置注入（``deps.config.context.budget.subcaps
-    .l1_snapshot``），计量走 ``token_counting`` 的权威口径——预算核算与截断
+    ``token_cap`` 由调用方从单一常量表注入（``SEGMENT_CAPS.l1_snapshot``），
+    计量走 ``token_counting`` 的权威口径——预算核算与截断
     用同一个计数器，调用点不再另立一套换算。
 
     ``exclude_ids`` 是本轮已经以正文形式进入上下文的条目（``<memory_facts>``

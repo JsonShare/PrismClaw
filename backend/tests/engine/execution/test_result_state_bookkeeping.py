@@ -6,11 +6,14 @@ from types import SimpleNamespace
 
 from pytest import MonkeyPatch
 
+from prismclaw.engine.compression.zone_budget import resolve
 from prismclaw.engine.execution.dispatch.execution import postprocess_tool_results
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.data_types import TextBlock
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
+
+_BUDGET = resolve(window=131_072, max_output=16_384)
 
 
 def test_discovery_is_recorded_before_compaction(monkeypatch: MonkeyPatch) -> None:
@@ -29,14 +32,14 @@ def test_discovery_is_recorded_before_compaction(monkeypatch: MonkeyPatch) -> No
         ),
     )
 
-    async def _compact(**kwargs: object) -> SimpleNamespace:
+    def _compact(**kwargs: object) -> SimpleNamespace:
         assert turn_state.discovered_tool_names() == {"bash"}
         result.content = [TextBlock(text="compacted")]
         return SimpleNamespace(artifacts=[SimpleNamespace(result=result)], replacement_state=None)
 
     import prismclaw.engine.execution.dispatch.execution as execution_module
 
-    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn_async", _compact)
+    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn", _compact)
     artifacts = SimpleNamespace(
         tool_calls=[{"id": "call-search"}],
         results=[result],
@@ -46,6 +49,7 @@ def test_discovery_is_recorded_before_compaction(monkeypatch: MonkeyPatch) -> No
         postprocess_tool_results(
             deps=SimpleNamespace(),
             tool_ctx=context,
+            resolved_budget=_BUDGET,
             execution_artifacts=artifacts,
         )
     )
@@ -124,17 +128,18 @@ def test_dict_turn_state_is_normalized_before_discovery_merge(
         ),
     )
 
-    async def _compact(**kwargs: object) -> SimpleNamespace:
+    def _compact(**kwargs: object) -> SimpleNamespace:
         return SimpleNamespace(artifacts=[], replacement_state=None)
 
     import prismclaw.engine.execution.dispatch.execution as execution_module
 
-    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn_async", _compact)
+    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn", _compact)
 
     asyncio.run(
         postprocess_tool_results(
             deps=SimpleNamespace(),
             tool_ctx=context,
+            resolved_budget=_BUDGET,
             execution_artifacts=SimpleNamespace(tool_calls=[], results=[result]),
         )
     )
@@ -232,7 +237,7 @@ def test_frozen_replacement_is_replayed_and_persisted_with_seen_id(
     )
     captured: dict[str, object] = {}
 
-    async def _compact(**kwargs: object) -> SimpleNamespace:
+    def _compact(**kwargs: object) -> SimpleNamespace:
         captured.update(kwargs)
         result.content = [TextBlock(text="frozen output")]
         decision = SimpleNamespace(
@@ -248,7 +253,7 @@ def test_frozen_replacement_is_replayed_and_persisted_with_seen_id(
 
     import prismclaw.engine.execution.dispatch.execution as execution_module
 
-    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn_async", _compact)
+    monkeypatch.setattr(execution_module, "compact_tool_results_for_turn", _compact)
     artifacts = SimpleNamespace(
         tool_calls=[{"id": "call-read"}],
         results=[result],
@@ -258,6 +263,7 @@ def test_frozen_replacement_is_replayed_and_persisted_with_seen_id(
         postprocess_tool_results(
             deps=SimpleNamespace(),
             tool_ctx=context,
+            resolved_budget=_BUDGET,
             execution_artifacts=artifacts,
         )
     )

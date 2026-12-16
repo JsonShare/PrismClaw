@@ -13,7 +13,10 @@ from prismclaw.assembly.experts.runtime_assembly import (
     build_expert_runtime,
 )
 from prismclaw.engine.compression.context_engine import DefaultContextEngine
-from prismclaw.engine.compression.summary_engine import SummarizerCallable
+from prismclaw.engine.compression.summary_engine import (
+    SummarizerCallable,
+    SummaryResponse,
+)
 from prismclaw.engine.execution.checkpoint import RunSnapshotStore
 from prismclaw.engine.execution.loop.deps import (
     AgentRunnerDeps,
@@ -253,8 +256,6 @@ def build_kernel_runtime(settings: Settings) -> KernelRuntimeBundle:
                 "max_sops_per_extraction": settings.evolution.max_sops_per_extraction,
                 "description_max_chars": settings.evolution.description_max_chars,
                 "procedure_max_chars": settings.evolution.procedure_max_chars,
-                "curator_enabled": settings.evolution.curator.enabled,
-                "dream_enabled": settings.evolution.dream.enabled,
                 "curator": {
                     "enabled": settings.evolution.curator.enabled,
                     "check_interval_seconds": settings.evolution.curator.check_interval_seconds,
@@ -578,9 +579,6 @@ def build_memory_runtime(
         bootstrap_files=list(_resolve_bootstrap_files(settings)),
         memory_store=memory_store,
         memory_settings=settings.memory,
-        keep_recent_tokens=settings.agent.context.compaction.history.keep_recent_tokens,
-        threshold=settings.agent.context.compaction.predictive_threshold,
-        chunk_token_budget=settings.agent.context.compaction.chunk_token_budget,
         compaction_timeout_s=settings.agent.context.compaction.timeout_seconds,
         compaction_config=settings.agent.context.compaction,
         summarize=_build_llm_summarizer(llm),
@@ -616,17 +614,27 @@ def _build_llm_summarizer(llm: LiteLLMClient) -> SummarizerCallable:
         payload: list[dict[str, Any]],
         *,
         model: str | None = None,
-    ) -> str:
+        max_tokens: int | None = None,
+        cache_retention: str = "none",
+    ) -> SummaryResponse:
         response = await llm.complete(
             request=PackedLLMRequest(
                 messages=payload,
                 system="",
                 context_payload=None,
                 cache_strategy={},
+                max_output_tokens=max_tokens,
+                cache_retention=cache_retention,
             ),
             model=model,
         )
-        return response.text
+        # INV11 验收 28：压缩层要看到 finish_reason 与工具调用才能判定摘要
+        # 是否被截断/跑偏，所以这里如实上抛，不做任何降级。
+        return SummaryResponse(
+            text=response.text,
+            stop_reason=response.finish_reason,
+            tool_calls=tuple(response.tool_calls),
+        )
 
     return _summarize
 
@@ -842,9 +850,6 @@ def assemble_runner_deps(
         ),
         runtime_client=_build_runtime_client(),
     )
-    prs = kernel_runtime.config.context.compaction.tool_results.per_result_summary
-    if prs.enabled:
-        deps.summarize_fn = _build_summarize_fn(kernel_runtime.llm)
     return deps
 
 
