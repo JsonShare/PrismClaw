@@ -129,11 +129,12 @@ src = ["src", "tests"]
 exclude = [
     # .prismclaw 技能扩展资产（启动时同步到 ~/.prismclaw/assets），
     ".prismclaw",
-    # 域 manifest 是构建产物：由 scripts/compile/domains-registry.mjs（Node）从
-    # domains.yaml 生成、且被 .gitignore 排除——不在 review 里出现，没人手写。
-    # 强制的 E501 是行宽规则，而生成器里的 `MenuEntry(key=..., label=<中文>)`
-    # 天然超宽；要在这一侧合规就得让 Node 复刻 ruff 的宽字符计宽与折行，那是
-    # 第二个事实源。所以生成物整体不进检查（check 与 format 都不看）。
+    # 域 manifest 是构建产物（domains.yaml 经 Node 生成、被 .gitignore 排除）。
+    # CI 的 backend-lint 跑在干净 checkout 上，这两个文件不存在——唯一生成点在前端
+    # job，所以排除只影响本地：本地红是「比 CI 多一个生成物」，不是仓库代码的问题。
+    # 而强制的 E501 正是行宽规则，`MenuEntry(key=..., label=<中文>)` 天然超宽，
+    # 让它合规就要 Node 复刻 Ruff 的宽字符折行，那是第二个事实源。
+    # 第二个 pattern 是域未声明 backend_path 时的兜底目录，今天是空的但分支还活着。
     "src/subpackages/*/_manifest_generated.py",
     "src/prismclaw_*/_manifest_generated.py",
 ]

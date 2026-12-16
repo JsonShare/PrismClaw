@@ -95,11 +95,17 @@ formatter 的形状；文档样式等生成物仍由各自的 `--check` 校验�
 长期保留两种排版。
 
 唯一例外是 `[tool.ruff].exclude` 里的域 manifest（`src/subpackages/*/_manifest_generated.py`、
-`src/prismclaw_*/_manifest_generated.py`）：它由 Node 脚本 `scripts/compile/domains-registry.mjs`
-生成、且被 `.gitignore` 排除，既不在 review 里出现也没人手写。而且强制的 `E501` 是行宽规则，
-生成器里的 `MenuEntry(key=..., label=<中文>)` 天然超宽——要在这一侧合规，就得让 Node 复刻
-Ruff 的宽字符计宽与折行规则，那是第二个事实源。所以生成物整体不进检查（check 与 format
-都不看），模板侧则必须直接产出合规形状（见上一段）。
+`src/prismclaw_*/_manifest_generated.py`）。两个理由：
+
+- **CI 里没有这两个文件**。唯一生成点是 `frontend` job 的 `pnpm run gen:domains`，
+  而 `backend-lint` 跑在干净 checkout 上，所以 CI 从来没检查过它们。排除的实质是让
+  本地闸门与 CI 一致——本地变红是「比 CI 多一个生成物」的偏差，不是仓库代码的问题。
+- **它不该被手工整形**。强制的 `E501` 恰好是行宽规则，而生成器里的
+  `MenuEntry(key=..., label=<中文>)` 天然超宽；要让它合规就得让 Node 复刻 Ruff 的
+  宽字符计宽与折行规则，那是第二个事实源。
+
+所以生成物整体不进检查（check 与 format 都不看）。这不会留下静默风险：这些文件是
+`get_manifest()` 里惰性 import 的，真坏了会在那一刻硬失败，不会像类型错误那样悄悄降级。
 
 ## 5. 工具版本精确固定
 
