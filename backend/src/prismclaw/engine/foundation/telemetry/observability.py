@@ -14,8 +14,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
-from prismclaw.schema.session.cache_types import PromptCacheRuntimeState
-
 logger = logging.getLogger(__name__)
 
 
@@ -28,7 +26,6 @@ class EventCategory(StrEnum):
     COMPACTION = "compaction"
     ERROR_RECOVERY = "error_recovery"
     SESSION_LIFECYCLE = "session_lifecycle"
-    CACHE_EVENT = "cache_event"
 
 
 @dataclass
@@ -299,94 +296,6 @@ def emit_error_recovery(
         attempt=attempt,
         session_id=session_id,
     )
-
-
-def emit_cache_event(
-    *,
-    event_type: str,
-    cache_hit_rate: float = 0,
-    frozen_replacements: int = 0,
-    session_id: str = "",
-) -> None:
-    """Emit a cache-related event."""
-    _emit(
-        "cache_event",
-        EventCategory.CACHE_EVENT,
-        event_type=event_type,
-        cache_hit_rate=round(cache_hit_rate, 4),
-        frozen_replacements=frozen_replacements,
-        session_id=session_id,
-    )
-
-
-# ─── Cache break detection ───────────────────────────────────────────
-
-
-class CacheBreakDetector:
-    """Stateless cache-break detector driven by PromptCacheRuntimeState.
-
-    The detector itself no longer owns cross-request memory. Previous
-    request facts live on ``PromptCacheRuntimeState`` and are updated
-    only through ``record_request``.
-    """
-
-    def __init__(
-        self,
-        *,
-        drop_threshold: float = 0.3,
-        min_input_tokens: int = 1000,
-    ) -> None:
-        self._drop_threshold = drop_threshold
-        self._min_input_tokens = min_input_tokens
-
-    def record_request(
-        self,
-        *,
-        runtime_state: PromptCacheRuntimeState,
-        cache_read_tokens: int = 0,
-        input_tokens: int = 0,
-        session_id: str = "",
-    ) -> bool:
-        """Record a request's cache metrics. Returns True if a cache break was detected."""
-        is_break = False
-        cache_hit_rate = (cache_read_tokens / input_tokens) if input_tokens > 0 else 0.0
-        last_hit_rate = self._hit_rate(
-            runtime_state.prev_cache_read_tokens,
-            runtime_state.prev_input_tokens,
-        )
-
-        if (
-            last_hit_rate is not None
-            and (runtime_state.prev_input_tokens or 0) >= self._min_input_tokens
-            and input_tokens >= self._min_input_tokens
-        ):
-            drop = last_hit_rate - cache_hit_rate
-            if drop >= self._drop_threshold:
-                is_break = True
-                logger.warning(
-                    "cache_break_detected: hit_rate dropped %.1f%% → %.1f%% (drop=%.1f%%)",
-                    last_hit_rate * 100,
-                    cache_hit_rate * 100,
-                    drop * 100,
-                )
-                emit_cache_event(
-                    event_type="cache_break_detected",
-                    cache_hit_rate=cache_hit_rate,
-                    session_id=session_id,
-                )
-
-        runtime_state.prev_cache_read_tokens = max(0, int(cache_read_tokens))
-        runtime_state.prev_input_tokens = max(0, int(input_tokens))
-        return is_break
-
-    @staticmethod
-    def _hit_rate(
-        cache_read_tokens: int | None,
-        input_tokens: int | None,
-    ) -> float | None:
-        if cache_read_tokens is None or input_tokens is None or input_tokens <= 0:
-            return None
-        return cache_read_tokens / input_tokens
 
 
 # ─── Logging sink (default) ──────────────────────────────────────────

@@ -1046,6 +1046,12 @@ async def get_messages(
             and int(m["turn_order"]) in page_turns
         ]
         return page + projection_items
+    except HTTPException:
+        # 404/403 是 _load_and_verify 的预期业务拒绝，FastAPI 自会转成响应。
+        # 落到下面的 except Exception 里会被记成 ERROR + 完整堆栈，让「打开一个
+        # 自己无权的会话」看起来像后端故障——前端一次打开会并发拉多条接口，
+        # 一条真实故障因此被淹没。
+        raise
     except Exception:
         logger.exception("get_messages failed for session=%s user=%s", session_id, user_id)
         raise

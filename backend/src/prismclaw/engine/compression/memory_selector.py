@@ -6,13 +6,16 @@ import logging
 import math
 import re
 import time
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.content.context import TaskProfile
 from prismclaw.schema.llm.request import PackedLLMRequest
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.memory.memory_types import ArchiveEntry, L4ArtifactEntry, MemoryEntry
+
+if TYPE_CHECKING:
+    from prismclaw.infra.settings._memory import MemorySettings
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +99,7 @@ async def select_relevant_memories(
     max_archives: int,
     task_profile: TaskProfile | None,
     selector_metrics: dict[str, Any] | None = None,
-    ranking_settings: object = None,
+    ranking_settings: MemorySettings | None = None,
 ) -> tuple[list[MemoryEntry], list[ArchiveEntry | L4ArtifactEntry]]:
     if selector_metrics is not None:
         selector_metrics["input_memory_count"] = len(memory_candidates)
@@ -106,12 +109,13 @@ async def select_relevant_memories(
     v2 = _ranking_v2_enabled(ranking_settings)
     composites: dict[str, float] = {}
     if v2 and memory_candidates:
-        composites = _composite_scores(memory_candidates, ranking_settings)
+        apply_decay = _decay_applied(ranking_settings)
+        composites = _composite_scores(memory_candidates, decay_applied=apply_decay)
         _record_ranking_shadow(
             selector_metrics,
             memory_candidates=memory_candidates,
             composites=composites,
-            ranking_settings=ranking_settings,
+            decay_applied=apply_decay,
             max_memory=max_memory,
         )
         # Hard abstention (gate-3 released only): nothing deserves injection.
@@ -145,7 +149,6 @@ async def select_relevant_memories(
             archive_candidates=archive_candidates,
             max_memory=max_memory,
             max_archives=max_archives,
-            ranking_settings=ranking_settings,
             composites=composites,
         )
         _update_selector_metrics(
@@ -184,7 +187,6 @@ async def select_relevant_memories(
             archive_candidates=archive_candidates,
             max_memory=max_memory,
             max_archives=max_archives,
-            ranking_settings=ranking_settings,
             composites=composites,
         )
         _update_selector_metrics(
@@ -390,12 +392,10 @@ def _heuristic_select(
     archive_candidates: list[ArchiveEntry | L4ArtifactEntry],
     max_memory: int,
     max_archives: int,
-    ranking_settings: object = None,
     composites: dict[str, float] | None = None,
 ) -> tuple[list[MemoryEntry], list[ArchiveEntry | L4ArtifactEntry]]:
     if composites:
-        # 复合分排序；decay 是否参与由 ranking_decay_apply 在 _composite_scores
-        # 内决定。
+        # 复合分排序（decay 是否参与已在 _composite_scores 里定死）。
         ranked_memories = sorted(
             memory_candidates,
             key=lambda entry: composites.get(entry.id, 0.0),
@@ -431,23 +431,22 @@ def _heuristic_select(
 # ranking v2
 
 
-def _ranking_v2_enabled(ranking_settings: object) -> bool:
-    return bool(getattr(ranking_settings, "ranking_v2_enabled", False))
+def _ranking_v2_enabled(ranking_settings: MemorySettings | None) -> bool:
+    return ranking_settings is not None and ranking_settings.ranking_v2_enabled
 
 
-def _decay_applied(ranking_settings: object) -> bool:
-    return bool(getattr(ranking_settings, "ranking_decay_apply", False))
+def _decay_applied(ranking_settings: MemorySettings | None) -> bool:
+    return ranking_settings is not None and ranking_settings.ranking_decay_apply
 
 
-def _abstention_hard(ranking_settings: object) -> bool:
-    return bool(getattr(ranking_settings, "abstention_hard_enabled", False))
+def _abstention_hard(ranking_settings: MemorySettings | None) -> bool:
+    return ranking_settings is not None and ranking_settings.abstention_hard_enabled
 
 
-def _abstention_threshold(ranking_settings: object) -> float:
-    value = getattr(ranking_settings, "abstention_score_threshold", None)
-    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
-        return float(value)
-    return 0.1
+def _abstention_threshold(ranking_settings: MemorySettings | None) -> float:
+    """弃权阈值；未配置或非正数按未启用处理（回落到 0.1 下限）。"""
+    value = ranking_settings.abstention_score_threshold if ranking_settings is not None else None
+    return float(value) if value is not None and value > 0 else 0.1
 
 
 def _decay_lambda(entry: MemoryEntry) -> float:
@@ -459,7 +458,9 @@ def _decay_lambda(entry: MemoryEntry) -> float:
     return _DECAY_LAMBDA_DEFAULT
 
 
-def _composite_scores(candidates: list[MemoryEntry], ranking_settings: object) -> dict[str, float]:
+def _composite_scores(
+    candidates: list[MemoryEntry], *, decay_applied: bool
+) -> dict[str, float]:
     """Multiplicative composite:
 
         relevance × decay × log-capped use × confidence × expansion_bias
@@ -476,7 +477,6 @@ def _composite_scores(candidates: list[MemoryEntry], ranking_settings: object) -
     - confidence: defaults to 0.5 when unset.
     - expansion_bias: 0.6 for edge_expansion entries, 1.0 otherwise.
     """
-    decay_applied = _decay_applied(ranking_settings)
     by_score = sorted(
         candidates,
         key=lambda e: (
@@ -516,7 +516,7 @@ def _record_ranking_shadow(
     *,
     memory_candidates: list[MemoryEntry],
     composites: dict[str, float],
-    ranking_settings: object,
+    decay_applied: bool,
     max_memory: int,
 ) -> None:
     """衰减反事实记账。
@@ -528,15 +528,11 @@ def _record_ranking_shadow(
         return
     selector_metrics["ranking_v2"] = True
     selector_metrics["top_composite"] = round(max(composites.values()), 4)
-    if _decay_applied(ranking_settings):
+    if decay_applied:
         return
 
-    # Counterfactual: recompute with decay forced on (shadow settings).
-    class _ShadowSettings:
-        ranking_v2_enabled = True
-        ranking_decay_apply = True
-
-    with_decay = _composite_scores(memory_candidates, _ShadowSettings())
+    # Counterfactual: recompute with decay forced on.
+    with_decay = _composite_scores(memory_candidates, decay_applied=True)
     top_ids_no_decay = sorted(composites, key=lambda key: composites[key], reverse=True)[
         :max_memory
     ]

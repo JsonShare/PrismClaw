@@ -17,7 +17,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from prismclaw.engine.compression._autocompact_breaker import AutocompactBreaker
 from prismclaw.engine.compression._compact_prompt import build_continuation_phrase
 from prismclaw.engine.compression.compaction import (
     build_compaction,
@@ -642,7 +641,6 @@ class _FakeSessionStore:
 def _deps(
     compactor: _FakeCompactor,
     *,
-    breaker: AutocompactBreaker | None = None,
     enable_soft_budget: bool = False,
 ):
     # 阈值（0.90 / 0.95）与熔断次数（3）是常量，不在配置面上。
@@ -662,7 +660,6 @@ def _deps(
         context_compactor=compactor,
         session_store=_FakeSessionStore(),
         config=config,
-        autocompact_breaker=breaker,
         ports=_FakePorts(),
     )
 
@@ -719,7 +716,7 @@ async def _run_try_compaction(
     compactor,
     tree,
     messages,
-    breaker=None,
+    runtime=None,
     gate=COMPACTION_GATE_POST_RUN,
     will_retry=False,
     history_budget=1000,
@@ -729,11 +726,11 @@ async def _run_try_compaction(
     deps=None,
 ):
     return await try_compaction(
-        deps=deps if deps is not None else _deps(compactor, breaker=breaker),
+        deps=deps if deps is not None else _deps(compactor),
         tree=tree,
         request=_request(),
         query_loop_state=_query_loop_state(messages),
-        compression_runtime=CompressionRuntimeState(),
+        compression_runtime=runtime if runtime is not None else CompressionRuntimeState(),
         resolved_budget=(
             budget
             if budget is not None
@@ -978,9 +975,9 @@ def test_overflow_error_silent_and_filled_forms_are_distinguished():
     assert classify_overflow(has_output, window=window) == "none"
 
 
-def _overflow_kwargs(compactor, tree, *, signal, breaker):
+def _overflow_kwargs(compactor, tree, *, signal):
     return {
-        "deps": _deps(compactor, breaker=breaker),
+        "deps": _deps(compactor),
         "tree": tree,
         "request": _request(),
         "query_loop_state": _query_loop_state(_messages(tree)),
@@ -998,14 +995,12 @@ async def test_overflow_continuation_happens_exactly_once():
     """error 形态：第一次压缩后续跑，第二次不再续跑，模型只被调一次。"""
     tree = _tree_with_messages(6)
     compactor = _FakeCompactor([_ok_result()])
-    breaker = AutocompactBreaker()
     kwargs = _overflow_kwargs(
         compactor,
         tree,
         signal=OverflowSignal(
             model="fake-model", error_message=CONTEXT_LENGTH_ERROR_MARKERS[0]
         ),
-        breaker=breaker,
     )
 
     first = await recover_from_context_overflow(**kwargs)
@@ -1029,7 +1024,6 @@ async def test_silent_overflow_compacts_but_does_not_retry():
         compactor,
         tree,
         signal=OverflowSignal(model="fake-model", stop_reason="stop", input_tokens=200_000),
-        breaker=AutocompactBreaker(),
     )
 
     outcome = await recover_from_context_overflow(**kwargs)
@@ -1049,7 +1043,6 @@ async def test_overflow_evidence_from_another_model_is_ignored():
         compactor,
         tree,
         signal=OverflowSignal(model="other-model", error_message="prompt is too long"),
-        breaker=AutocompactBreaker(),
     )
 
     outcome = await recover_from_context_overflow(**kwargs)
@@ -1380,7 +1373,7 @@ async def test_successful_truncation_does_not_trip_the_breaker() -> None:
     否则每被拒一次就欠一笔「失败」，三次拒绝后熔断器打开——恰好是长会话里
     压缩最需要工作的时刻，回退反而被自己触发的熔断挡在门外。
     """
-    breaker = AutocompactBreaker(consecutive_failures=2)
+    runtime = CompressionRuntimeState(consecutive_failures=2)
     tree = _tree_with_tool_rounds()
     compactor, _summarizer = _real_compactor(_ScriptedSummarizer(stop_reason="length"))
 
@@ -1388,12 +1381,14 @@ async def test_successful_truncation_does_not_trip_the_breaker() -> None:
         compactor=compactor,
         tree=tree,
         messages=_messages(tree),
-        breaker=breaker,
+        runtime=runtime,
         history_budget=_TRUNCATION_BUDGET,
     )
 
     assert outcome.ok is True
-    assert breaker.get_consecutive_failures() == 0
+    # 断言的是唯一真相源（随 snapshot 落盘的 compression_runtime），而不是
+    # 某个测试自己注入的对象——后者只能证明「注入的实例被改了」。
+    assert runtime.consecutive_failures == 0
 
 
 # 12. 续接语落盘与分派

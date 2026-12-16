@@ -71,32 +71,25 @@ class AutocompactBreaker:
 
 
 def _resolve_breaker(
-    deps: object,
     compression_runtime: CompressionRuntimeState,
 ) -> AutocompactBreaker:
-    """Return the per-session autocompact breaker, lazily defaulting
-    to a fresh in-memory instance for tests / non-runnner callers.
+    """从持久化运行时状态重建熔断器。
 
-    The breaker remains an in-memory helper, but its counter is
-    hydrated from ``CompressionRuntimeState`` so the persisted snapshot
-    stays the single owner across reloads / resume / replay.
+    ``CompressionRuntimeState`` 是熔断计数的唯一所有者（随 run snapshot 落盘，
+    跨 reload / resume / replay 保留）；``AutocompactBreaker`` 只是它在一次压缩
+    流程内的可变投影——每次变更后立刻 ``_persist_breaker_state`` 回写，所以这里
+    每次重建即可，不需要缓存。
+
+    曾经这里把新实例挂到 ``deps.autocompact_breaker`` 当缓存。``deps`` 是长期
+    容器（应用级 ``web_deps.runner_deps``，或按 user+workspace 缓存的那一份，
+    每个 run 都不复制），挂上去之后被**该作用域下所有会话共享**：A 会话连续
+    失败 3 次，B 会话的压缩就会被判熔断。缓存省下的只是两次 int 读取，代价是
+    跨会话串状态——已删除挂载。
     """
-    breaker = getattr(deps, "autocompact_breaker", None)
-    if isinstance(breaker, AutocompactBreaker):
-        return breaker
-    try:
-        initial = int(compression_runtime.consecutive_failures or 0)
-        initial_overflow = int(compression_runtime.overflow_retries or 0)
-    except Exception:
-        initial = 0
-        initial_overflow = 0
-    breaker = AutocompactBreaker(
-        consecutive_failures=initial,
-        overflow_retries=initial_overflow,
+    return AutocompactBreaker(
+        consecutive_failures=compression_runtime.consecutive_failures,
+        overflow_retries=compression_runtime.overflow_retries,
     )
-    with contextlib.suppress(Exception):
-        deps.autocompact_breaker = breaker  # type: ignore[attr-defined]
-    return breaker
 
 
 def _persist_breaker_state(

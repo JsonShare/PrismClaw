@@ -54,8 +54,14 @@ async def persist_snapshot_fn(rt: LoopRuntime) -> None:
         from prismclaw.engine.execution.checkpoint.persistence import CompletionSnapshot
 
         rt.snapshot.completion = CompletionSnapshot.from_state(rt.completion_state)
+    store = rt.deps.session_store
+    if store is None:
+        # 快照是会话树的 CustomEntry，必须经 store 提交。缺 store 时在此
+        # 明确失败：静默跳过会让 checkpoint 永久缺失，恢复时表现为「这次
+        # run 从未存在」，比直接报错更难查。
+        raise RuntimeError("session_store 未配置，无法持久化运行快照")
     await persist_run_snapshot(
-        rt.deps.session_store,
+        store,
         rt.tree,
         rt.snapshot,
         snapshot_store=rt.deps.persistence.run_snapshot_store,
@@ -306,10 +312,19 @@ async def wait_for_clarification(
     让后续所有 deadline 检查（stream_llm、pipeline、BudgetPolicy、内核预算）
     自动读到正确的剩余时间。
     """
-    rt.deps.session_queue.set_phase("awaiting_clarification")
+    # ``check_hitl`` 已保证：AskUserQuestion 对模型可见 ⇒ session_queue 必存在
+    # （否则在那里就 fail fast）。入口处收窄一次，把这条不变量固化成本函数的
+    # 前置条件，避免三处各自判断 None。
+    queue = rt.deps.session_queue
+    if queue is None:
+        raise RuntimeError(
+            "wait_for_clarification 需要 deps.session_queue："
+            "该路径必须经由 check_hitl 进入（它已保证澄清通道存在）。"
+        )
+    queue.set_phase("awaiting_clarification")
     _clarify_request = hitl.clarification_request
     if _clarify_request is None:
-        rt.deps.session_queue.set_phase(None)
+        queue.set_phase(None)
         raise RuntimeError(
             "HITLCheckResult.needs_clarification=True 但缺少 clarification_request："
             "无法确定等待哪一次澄清，拒绝以空 approval_id 无限等待。"
@@ -321,9 +336,9 @@ async def wait_for_clarification(
     )
     _wait_t0 = _time.monotonic()
     try:
-        answer: str | None = await rt.deps.session_queue.wait_for_clarification(_wait_id)
+        answer: str | None = await queue.wait_for_clarification(_wait_id)
     finally:
-        rt.deps.session_queue.set_phase(None)
+        queue.set_phase(None)
     _elapsed = _time.monotonic() - _wait_t0
 
     # ── 把等待时间从运行预算中扣除 ──
@@ -408,7 +423,7 @@ async def get_steering_messages(
 
     texts: list[str] = []
     for msg, _handler in items:
-        content = msg.content or ""
+        content = msg.content
         if not content:
             continue
         await _append(

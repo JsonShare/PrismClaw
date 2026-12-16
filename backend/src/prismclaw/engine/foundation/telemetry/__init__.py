@@ -1,6 +1,5 @@
 from .hotpath import HotPathTelemetry
 from .observability import (
-    CacheBreakDetector,
     EventBus,
     EventCategory,
     EventSink,
@@ -8,7 +7,6 @@ from .observability import (
     emit_api_error,
     emit_api_query,
     emit_api_success,
-    emit_cache_event,
     emit_compaction,
     emit_error_recovery,
     emit_tool_batch,
@@ -24,7 +22,6 @@ from .token_metrics import (
 )
 
 __all__ = [
-    "CacheBreakDetector",
     "CumulativeTokenMetrics",
     "EventBus",
     "EventCategory",
@@ -37,7 +34,6 @@ __all__ = [
     "emit_api_error",
     "emit_api_query",
     "emit_api_success",
-    "emit_cache_event",
     "emit_compaction",
     "emit_error_recovery",
     "emit_tool_batch",

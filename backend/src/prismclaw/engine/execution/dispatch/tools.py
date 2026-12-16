@@ -55,7 +55,8 @@ async def run_pre_tool_checks(
 
     # Pre-tool hooks
     pre_tool_denied: dict[str, str] = {}
-    if getattr(deps, "hook_dispatcher", None) is not None:
+    dispatcher = deps.hook_dispatcher
+    if dispatcher is not None:
         _active_skill_name: str | None = None
         _loop_state = getattr(rt, "loop_state", None)
         _skill_inv = getattr(_loop_state, "active_skill_invocation", None) if _loop_state else None
@@ -68,7 +69,7 @@ async def run_pre_tool_checks(
             else None
         )
         pre_tool_denied = await _dispatch_pre_tool_hooks(
-            dispatcher=deps.hook_dispatcher,
+            dispatcher=dispatcher,
             parsed_calls=parsed_calls,
             session_id=request.session_id,
             cwd=rt.tool_workspace_path,

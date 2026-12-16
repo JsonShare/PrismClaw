@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from prismclaw.engine.compression.memory_retriever import MemoryRetrievalSettings
+    from prismclaw.infra.settings._memory import MemorySettings
     from prismclaw.schema.content.context import TaskProfile
 
 
@@ -18,7 +18,7 @@ class DynamicContextRouter:
     def allocate_quotas(
         cls,
         task_profile: TaskProfile,
-        settings: MemoryRetrievalSettings,
+        settings: MemorySettings,
     ) -> tuple[int, int, int]:
         """
         Returns (l2_quota, l3_quota, archive_limit).
@@ -29,7 +29,10 @@ class DynamicContextRouter:
         l3_limit = max(0, settings.search_l3_quota)
         archive_max = max(0, settings.archive_max_results)
 
-        bias = getattr(settings, "intent_bias", None) or {}
+        # intent_bias 是 MemorySettings 的固定字段（带 default_factory），
+        # 一定存在；原写法 getattr(..., None) or {} 会让字段改名后静默
+        # 退化成「零偏置」而无人发现。
+        bias = settings.intent_bias
 
         def _bias(key: str) -> int:
             # 纯配置读取：缺失键取 0 增量（不再回退旧版硬编码配额表）。

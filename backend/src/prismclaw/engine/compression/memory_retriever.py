@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import time
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.compression.context_router import DynamicContextRouter
 from prismclaw.engine.compression.memory_query_planner import build_evidence_strategy
@@ -26,6 +26,7 @@ from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore
 if TYPE_CHECKING:
     from prismclaw.engine.memory.attribution import AttributionRecorder
     from prismclaw.engine.memory.validation_signals import ValidationSignalLedger
+    from prismclaw.infra.settings._memory import MemorySettings
 
 ARCHIVE_CACHE_MAX_ENTRIES = 200
 
@@ -64,15 +65,6 @@ _FALLBACK_MAX_RESULTS = 8
 logger = logging.getLogger(__name__)
 
 
-class MemoryRetrievalSettings(Protocol):
-    search_l2_quota: int
-    search_l3_quota: int
-    archive_max_results: int
-    archive_enabled: bool
-    archive_min_similarity: float
-    memory_graph_enabled: bool
-
-
 class _NullMemoryAftermathBoundary:
     async def after_turn(self, session_id: str) -> None:
         _ = session_id
@@ -90,7 +82,7 @@ class MemoryRetriever:
         self,
         *,
         memory_store: MemoryStore | None = None,
-        memory_settings: MemoryRetrievalSettings | None = None,
+        memory_settings: MemorySettings | None = None,
         session_store: SessionStore | None = None,
         llm_client: LLMClient | None = None,
         evolution_settings: object | None = None,
@@ -781,9 +773,11 @@ class MemoryRetriever:
         不抛异常：归因只是尽力而为的记账。
         """
         recorder = self._attribution_recorder
-        if recorder is None:
-            return
-        if not bool(getattr(self._memory_settings, "attribution_enabled", False)):
+        settings = self._memory_settings
+        # 归因记账是尽力而为：recorder 或配置缺失时静默跳过（原写法用
+        # getattr(配置, "attribution_enabled", False) 兜住 None，但那也让
+        # 字段名拼错永远不会被发现）。
+        if recorder is None or settings is None or not settings.attribution_enabled:
             return
         try:
             query_embedding = memory_search_meta.get("query_embedding")

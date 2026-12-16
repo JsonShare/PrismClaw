@@ -7,10 +7,7 @@ from prismclaw.engine.compression.assemble_coordinator import AssembleCoordinato
 from prismclaw.engine.compression.bootstrap import BootstrapProvider
 from prismclaw.engine.compression.history_compactor import HistoryCompactor
 from prismclaw.engine.compression.memory_formatter import MemoryFormatter
-from prismclaw.engine.compression.memory_retriever import (
-    MemoryRetrievalSettings,
-    MemoryRetriever,
-)
+from prismclaw.engine.compression.memory_retriever import MemoryRetriever
 from prismclaw.engine.compression.state_store import SessionStateStore
 from prismclaw.engine.compression.summary_engine import SummarizerCallable, SummaryEngine
 from prismclaw.engine.compression.task_profile_inference import TaskProfileInference
@@ -27,6 +24,7 @@ from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore, Wo
 if TYPE_CHECKING:
     from prismclaw.engine.memory.attribution import AttributionRecorder
     from prismclaw.engine.memory.validation_signals import ValidationSignalLedger
+    from prismclaw.infra.settings._memory import MemorySettings
 
 
 @dataclass(slots=True)
@@ -49,7 +47,7 @@ def build_context_service_bundle(
     workspace_store: WorkspaceStore | None = None,
     bootstrap_files: list[str] | None = None,
     memory_store: MemoryStore | None = None,
-    memory_settings: MemoryRetrievalSettings | None = None,
+    memory_settings: MemorySettings | None = None,
     session_store: SessionStore | None = None,
     llm_client: LLMClient | None = None,
     evolution_settings: object | None = None,

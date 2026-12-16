@@ -19,6 +19,8 @@ from prismclaw.schema.agent.task_runtime import BackgroundJobState
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.control.kernel import CompletionKernel
+    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.engine.execution.loop.runner import RunRequest
 
 
 @dataclass
@@ -33,8 +35,11 @@ class LoopRuntime:
     """
 
     # ── 入参 ──
-    deps: Any
-    request: Any
+    # 这两个曾经是 Any（装配容器的"省事"，代价是 rt.deps.config.* 全线失明：
+    # 配置字段改名/删除不会被发现）。类型只在 TYPE_CHECKING 下引入，运行时
+    # 仍是纯 dataclass，不产生 deps.py → runtime.py 的环。
+    deps: AgentRunnerDeps
+    request: RunRequest
 
     # ── prepare 填充的 run 级状态 ──
     recovery: Any = None

@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from prismclaw.engine.compression.memory_retriever import MemoryRetriever
+from prismclaw.infra.settings._memory import MemorySettings
 from prismclaw.schema.memory.memory_types import MemoryEntry
 
 _TURN_VEC = [0.25, 0.5, 0.75]
@@ -71,14 +72,6 @@ class _Store:
         return {entry_id: self._scores[entry_id] for entry_id in ids if entry_id in self._scores}
 
 
-class _FakeSettings:
-    search_l2_quota = 3
-    search_l3_quota = 2
-    archive_max_results = 0
-    archive_enabled = False
-    archive_min_similarity = 0.5
-
-
 class _FakeStrategy:
     query_text = "task_goal: 迁移 kafka\nuser_request: kafka 迁移怎么做"
     memory_layers = ["L2", "L3"]
@@ -103,7 +96,7 @@ async def _retrieve(retriever: MemoryRetriever) -> None:
 def _retriever(store: _Store) -> MemoryRetriever:
     return MemoryRetriever(
         memory_store=store,  # type: ignore[arg-type]
-        memory_settings=_FakeSettings(),  # type: ignore[arg-type]
+        memory_settings=MemorySettings(archive_max_results=0, archive_enabled=False),
     )
 
 

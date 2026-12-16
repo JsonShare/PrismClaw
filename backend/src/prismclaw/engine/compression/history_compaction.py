@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final, Protocol
 
@@ -27,7 +26,6 @@ from prismclaw.engine.compression._autocompact_breaker import (
     _METRIC_AUTOCOMPACT_OPEN,
     _METRIC_AUTOCOMPACT_SUCCESS,
     _METRIC_AUTOCOMPACT_TRIGGER,
-    AutocompactBreaker,
     _emit_breaker_metric,
     _persist_breaker_state,
     _persist_summary_text,
@@ -317,16 +315,28 @@ def render_file_list_block(inputs: CompactionPromptInputs) -> str | None:
 
 
 class _CompactionDeps(Protocol):
-    context_compactor: ContextCompactor
-    session_store: SessionStore
+    """compression 层对 runner 依赖的最小视图。
+
+    只声明本层**按名字实际访问**的成员，字段顺序即访问点顺序：
+
+    - ``context_compactor``：运行时的 compactor 由 deps 懒加载（只读属性），
+      本层只调用 ``.compact()``，不回写。
+    - ``session_store``：提交 CompactionEntry。deps 侧是可选字段（无头装配
+      可能没有），但压缩路径必须有——``_commit_tree_entry`` 里 fail fast。
+    - ``config`` / ``ports``：配置与依赖反转出口。
+
+    ``autocompact_breaker`` 与 ``on_compaction_node`` 曾在此声明，但两者都
+    不是 deps 的属性：前者由 ``_resolve_breaker`` 从
+    ``CompressionRuntimeState`` 重建（不再挂到 deps），后者从
+    ``deps.callbacks.on_compaction_node`` 读。声明成 Protocol 成员只会让
+    类型与运行时分叉，已删除。
+    """
+
+    @property
+    def context_compactor(self) -> ContextCompactor: ...
+
+    session_store: SessionStore | None
     config: AgentRunConfig
-    # Optional per-session autocompact breaker.  When absent, the
-    # coordinator creates a fresh in-memory breaker that lives for
-    # the duration of the run.
-    autocompact_breaker: AutocompactBreaker | None
-    # Callback to publish a compaction trajectory node (avoids a runtime
-    # import of the loop layer from compression).
-    on_compaction_node: Callable[..., None] | None
     # 依赖反转 ports——compression 通过此协议访问
     # execution/hooks/security 能力，避免反向 import。
     ports: ContextRuntimePorts
@@ -354,7 +364,7 @@ async def try_compaction(
     #
     # kill switch（``enable_autocompact_breaker``，默认开）：置 False 时整段跳过
     # 熔断检查，每次 ``try_compaction`` 都尝试压缩，不看历史失败次数。
-    breaker = _resolve_breaker(deps, compression_runtime)
+    breaker = _resolve_breaker(compression_runtime)
     # deps.config.context.compaction.safety 由 pydantic schema 保证字段
     # 齐全（默认值见 CompactionSafetyConfig），无需防御式 getattr 深链。
     safety_cfg = deps.config.context.compaction.safety
@@ -986,8 +996,14 @@ async def _commit_tree_entry(
     ENTRY_UPDATED projection does not append to order either, so the
     in-memory tree stays equivalent to a reloaded one.
     """
+    store = deps.session_store
+    if store is None:
+        # CompactionEntry 必须经 store 提交（与 tree_writer 同口径 fail fast）。
+        # 静默放行会让压缩在内存里「成功」而落盘为零：下一轮从旧树重建、再压
+        # 一次，摘要永远到不了 LLM，日志里却全是成功。
+        raise RuntimeError("session_store 未配置，无法提交压缩条目")
     event = _event_logger.entry_updated(tree.header.id, entry, leaf_id=entry.id)
-    await deps.session_store.commit_events([event])
+    await store.commit_events([event])
     if entry.id not in tree.entries:
         tree.entries[entry.id] = entry
     tree.leaf_id = entry.id
@@ -1125,7 +1141,7 @@ async def recover_from_context_overflow(
             error_message="不是上下文溢出（限流或普通错误），不触发压缩",
         )
 
-    breaker = _resolve_breaker(deps, compression_runtime)
+    breaker = _resolve_breaker(compression_runtime)
     retry_after = form != OVERFLOW_FORM_SILENT
     if retry_after and not breaker.try_acquire_overflow_retry(MAX_OVERFLOW_RETRY):
         _persist_breaker_state(compression_runtime, breaker)

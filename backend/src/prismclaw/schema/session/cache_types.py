@@ -1,9 +1,8 @@
 """Pure-data runtime cache / compression state containers.
 
-Zero prismclaw-internal dependencies — only pydantic. Hoisted from
-``engine.services.persistence.run_state.models`` so that
-``engine.foundation.telemetry.observability`` can reference them without
-creating a foundation → engine.services reverse dependency.
+Zero prismclaw-internal dependencies — only pydantic. 放在 schema 层是为了
+让 checkpoint 持久化模型与 ``engine.services.llm.client`` 共用同一形状，
+不必从 engine.services 反向依赖。
 """
 
 from __future__ import annotations
@@ -12,8 +11,6 @@ from pydantic import BaseModel
 
 
 class PromptCacheRuntimeState(BaseModel):
-    prev_cache_read_tokens: int | None = None
-    prev_input_tokens: int | None = None
     cache_deletions_pending: bool = False
     pending_post_compaction: bool = False
     cache_editing_header_latched: bool | None = None

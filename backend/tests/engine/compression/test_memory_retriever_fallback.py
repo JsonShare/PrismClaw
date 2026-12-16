@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from prismclaw.engine.compression.memory_retriever import MemoryRetriever
+from prismclaw.infra.settings._memory import MemorySettings
 from prismclaw.schema.memory.memory_types import MemoryEntry
 
 
@@ -65,14 +66,6 @@ class _FakeStore:
         return self.entries
 
 
-class _FakeSettings:
-    search_l2_quota = 3
-    search_l3_quota = 2
-    archive_max_results = 5
-    archive_enabled = True
-    archive_min_similarity = 0.5
-
-
 class _FakeStrategy:
     query_text = "kafka 部署步骤"
     memory_layers = ["L2", "L3"]
@@ -88,7 +81,7 @@ class _FakeTaskProfile:
 def _retriever(store: _FakeStore) -> MemoryRetriever:
     return MemoryRetriever(
         memory_store=store,  # type: ignore[arg-type]
-        memory_settings=_FakeSettings(),  # type: ignore[arg-type]
+        memory_settings=MemorySettings(search_l2_quota=3, search_l3_quota=2),
         retrieval_budget_s=0.05,  # 极小预算立即触发超时
     )
 

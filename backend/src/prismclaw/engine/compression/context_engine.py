@@ -7,7 +7,6 @@ from prismclaw.engine.compression.context_bundle import (
     ContextServiceBundle,
     build_context_service_bundle,
 )
-from prismclaw.engine.compression.memory_retriever import MemoryRetrievalSettings
 from prismclaw.engine.compression.ports import ContextRuntimePorts
 from prismclaw.engine.compression.summary_engine import SummarizerCallable
 from prismclaw.schema.agent.context import (
@@ -28,6 +27,7 @@ from prismclaw.schema.storage.storage_types import MemoryStore, SessionStore, Wo
 if TYPE_CHECKING:
     from prismclaw.engine.memory.attribution import AttributionRecorder
     from prismclaw.engine.memory.validation_signals import ValidationSignalLedger
+    from prismclaw.infra.settings._memory import MemorySettings
 
 __all__ = [
     "ContextEngine",
@@ -48,7 +48,7 @@ class DefaultContextEngine:
         workspace_store: WorkspaceStore | None = None,
         bootstrap_files: list[str] | None = None,
         memory_store: MemoryStore | None = None,
-        memory_settings: MemoryRetrievalSettings | None = None,
+        memory_settings: MemorySettings | None = None,
         session_store: SessionStore | None = None,
         llm_client: LLMClient | None = None,
         evolution_settings: object | None = None,
