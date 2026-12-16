@@ -58,6 +58,7 @@ class ExecutionEnv(Protocol):
         template_id: str = "__default__",
         workspace_id: str | None = None,
         workspace_root: str | None = None,
+        workspace_tag: object | None = None,
         session_id: str = "",
         run_id: str = "",
         tool_call_id: str = "",

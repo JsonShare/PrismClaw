@@ -113,13 +113,13 @@ async def _llm_archive_summary(tree: SessionTree, llm_client: LLMClient) -> str 
         engine = SummaryEngine(
             summarize=_summarize,
             compaction_timeout_s=_ARCHIVE_SUMMARY_TIMEOUT_S,
-            chunk_token_budget=_ARCHIVE_CHUNK_TOKEN_BUDGET,
         )
         summary = await engine.summarize_messages(
             messages,
             abort_event=None,
             model=None,
             will_retry=False,
+            chunk_token_budget=_ARCHIVE_CHUNK_TOKEN_BUDGET,
         )
         text = (summary or "").strip()
         return text or None

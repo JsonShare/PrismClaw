@@ -65,6 +65,9 @@ class _MCPBackendBase:
     async def _restart_server_impl(self, name: str) -> RestartResult:
         raise NotImplementedError
 
+    def _schedule_reconnect(self, name: str) -> None:
+        raise NotImplementedError
+
     # Defined in AdapterMixin — declared here for cross-mixin type resolution
     def _build_adapters_for_session(
         self, server_name: str, config: McpServerConfig, session: mcp.ClientSession

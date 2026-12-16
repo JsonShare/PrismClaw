@@ -30,12 +30,10 @@ def build_agent_manifest_from_skill(skill: SkillManifest) -> AgentManifest:
         if agent and agent.description.strip()
         else skill.description or f"为技能 '{skill.name}' 自动生成的子代理。"
     )
-    execution_mode = "parallel" if skill.execution_mode == "fork" else "sync"
     return AgentManifest(
         name=agent_name,
         description=description,
         model=agent.model if agent else None,
-        execution_mode=execution_mode,
         max_turns=agent.max_turns if agent else None,
         timeout_seconds=agent.timeout_seconds if agent else None,
         system_prompt=skill.body or "",
