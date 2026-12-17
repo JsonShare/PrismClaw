@@ -218,7 +218,7 @@ async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> Non
     package = next(expert for expert in loaded.enabled if expert.name == "contract-dispute-team")
     assert not [error for error in loaded.errors if error.expert == "contract-dispute-team"]
     entries = [_entry(skill, "contract-dispute-team") for skill in package.skills]
-    lead = next(agent for agent in package.agents if agent.name == "legal-team-lead")
+    lead = next(agent for agent in package.agents if agent.name == "contract-team-lead")
     member = next(agent for agent in package.agents if agent.name == "contract-counsel")
     lead_scope = Scope(
         kind="expert",

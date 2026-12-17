@@ -425,7 +425,7 @@ async def test_commercial_schema_accepts_real_submission_without_unknown_retry_c
 ) -> None:
     root = Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team"
     context = _context(tmp_path, root)
-    context.subagent_name = "commercial-dispute-team-procedure-counsel"
+    context.subagent_name = "contract-dispute-team-procedure-counsel"
     context.session_scope = SimpleNamespace(
         owner="contract-dispute-team",
         expert=SimpleNamespace(
@@ -434,8 +434,8 @@ async def test_commercial_schema_accepts_real_submission_without_unknown_retry_c
             # 且 AgentManifest.name 已带专家包前缀。
             manifest=SimpleNamespace(),
             agents=[
-                SimpleNamespace(name="commercial-dispute-team-case-counsel"),
-                SimpleNamespace(name="commercial-dispute-team-procedure-counsel"),
+                SimpleNamespace(name="contract-dispute-team-case-counsel"),
+                SimpleNamespace(name="contract-dispute-team-procedure-counsel"),
             ],
         ),
         lead_agent="dispute-lead",
@@ -453,7 +453,7 @@ async def test_commercial_schema_accepts_real_submission_without_unknown_retry_c
             "_call_id": "commercial-submit-1",
             "summary": "期限结论与缺口",
             "handoff": {
-                "from_agent": "commercial-dispute-team-procedure-counsel",
+                "from_agent": "contract-dispute-team-procedure-counsel",
                 "status": "partial",
                 "workflow": "procedure-deadline-control",
                 "stage": "response_deadline_review",
@@ -505,7 +505,7 @@ async def test_real_commercial_package_resolves_qualified_runtime_member_id() ->
         workspace_id="w1",
         workspace_path=root,
         session_id="parent#sub:child",
-        subagent_name="commercial-dispute-team-procedure-counsel",
+        subagent_name="contract-dispute-team-procedure-counsel",
         session_scope=SimpleNamespace(
             owner=package.name,
             lead_agent="dispute-lead",
@@ -741,7 +741,7 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     assert errors == []
     agents = {agent.name: agent for agent in package.agents}
     member = agents["contract-counsel"]
-    lead = agents["legal-team-lead"]
+    lead = agents["contract-team-lead"]
     assert isinstance(member, AgentManifest) and member.handoff_submission_enabled is True
     assert isinstance(lead, AgentManifest) and lead.handoff_submission_enabled is False
 

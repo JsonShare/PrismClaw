@@ -75,7 +75,7 @@ LEGAL_CATEGORY_IDS = {
     "litigation",
     "legal-service",
     "civil-family",
-    "civil-dispute",
+    "personal-injury",
 }
 MEDICAL_EXPERT_IDS = {
     "clinical-med",

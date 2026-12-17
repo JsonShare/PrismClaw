@@ -98,7 +98,7 @@ async def test_valid_queries_accept_call_id_and_render_qualified_ref(tmp_path: P
     )
 
     assert result.is_error is False
-    assert "`contract-law:review`" in result.content[0].text
+    assert "`contract-review:review`" in result.content[0].text
     assert "query_zh" not in result.content[0].text
 
 

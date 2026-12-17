@@ -88,7 +88,7 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
         name="contract-dispute-team",
         plugin={
             "name": "contract-dispute-team",
-            "agentName": "legal-team-lead",
+            "agentName": "contract-team-lead",
             "expertType": "team",
             "displayName": "法律专家团",
         },
@@ -104,7 +104,7 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
 
     entries = [
         _agent(single, "contract-review"),
-        _agent(team, "legal-team-lead"),
+        _agent(team, "contract-team-lead"),
         _agent(no_manifest, "broken-pkg"),
         _agent(no_agent, "no-agent"),
     ]
@@ -119,12 +119,12 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
     results = _expert_candidates(_Catalog(entries))  # type: ignore[arg-type]
 
     assert [item["id"] for item in results] == [
-        "contract-law:contract-law",
-        "legal-team:legal-team-lead",
+        "contract-review:contract-review",
+        "legal-team:contract-team-lead",
     ]
     by_id = {item["id"]: item for item in results}
 
-    single = by_id["contract-law:contract-law"]
+    single = by_id["contract-review:contract-review"]
     assert single["name"] == "合同审查专家"
     assert single["description"] == "审查合同风险条款"
     assert single["scenarios"] == ["合同审查", "英文标签"]
@@ -132,7 +132,7 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
     assert single["package"] == "contract-review"
 
     # expertType=team 走 team 分支；displayName 为纯字符串时直接透传。
-    team = by_id["legal-team:legal-team-lead"]
+    team = by_id["legal-team:contract-team-lead"]
     assert team["kind"] == "expert_team"
     assert team["name"] == "法律专家团"
     # displayDescription 缺失时退回 lead 的描述，不允许空串。
@@ -163,8 +163,8 @@ async def test_execute_returns_results_json_without_raising(
     payload = json.loads(result.content[0].text)
     assert set(payload) == {"results"}
     assert [item["id"] for item in payload["results"]] == [
-        "contract-law:contract-law",
-        "legal-team:legal-team-lead",
+        "contract-review:contract-review",
+        "legal-team:contract-team-lead",
     ]
 
 
