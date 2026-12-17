@@ -15,11 +15,10 @@ provides the bidirectional equality gate (``discovered == approved``).
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
-from helpers import approved_names, discover_packages, law_names, load_approved  # noqa: E402
+from helpers import discover_packages, law_names, load_approved  # noqa: E402
 
 EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
 
 from prismclaw.engine.experts.ingest.path_remap import (
     DEFAULT_REMAP_RULES,
