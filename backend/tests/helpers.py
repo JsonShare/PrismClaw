@@ -79,13 +79,6 @@ def load_approved() -> dict[str, list[str]]:
     return json.loads(APPROVED_PATH.read_text(encoding="utf-8"))
 
 
-def approved_names(approved: dict[str, list[str]] | None = None) -> set[str]:
-    """返回所有批准的包名集合。"""
-    a = approved or load_approved()
-    return set(a.get("law_agents", [])) | set(a.get("law_teams", [])) \
-        | set(a.get("medical_agents", [])) | set(a.get("medical_teams", []))
-
-
 def law_names(approved: dict[str, list[str]] | None = None) -> set[str]:
     """返回法律域批准包名集合。"""
     a = approved or load_approved()
