@@ -141,6 +141,10 @@ TEXT_SUFFIXES = {
     ".xml",
 }
 SKILL_PATH_RE = re.compile(r"`(skills/[a-z0-9-]+/[A-Za-z0-9_./-]+)(?:\s+[^`]*)?`")
+PLUGIN_ROOT_SCRIPT_RE = re.compile(
+    r"\$\{PRISMCLAW_PLUGIN_ROOT\}/"
+    r"(skills/[a-z0-9-]+/scripts/[A-Za-z0-9_.-]+\.(?:py|sh|js|ts|mjs|cjs))"
+)
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
 
 # These phrases describe handoff rather than merely naming a boundary.  The
@@ -174,12 +178,19 @@ PRODUCT_CONTEXT_RE = re.compile(
     r"独立专家包，与其他专家平级"
 )
 EXECUTION_CONTEXT_RE = re.compile(
-    r"调用|读取|写入|派发|转交|移交|等待|交给|交由|发送给|作为下一阶段|"
-    r"继续执行|继续处理|自动跳转|自动路由|跨\s*plugin\s*交接|跨插件交接|跨包交接"
+    r"调用|读取|写入|执行|运行|启动|加入|追加|导入|import|sys\.path|"
+    r"派发|转交|移交|等待|交给|交由|发送给|作为下一阶段|"
+    r"继续执行|继续处理|自动跳转|自动路由|跨\s*plugin\s*交接|跨插件交接|跨包交接",
+    re.I,
 )
 NEGATED_EXECUTION_RE = re.compile(
-    r"不得|不能|不可|不会|不应|禁止|严禁|无需|无须|不必|不是|而非|"
-    r"不读取|不调用|不引用|不转交|不派发|不依赖|不自动"
+    r"(?:不得|不能|不可|不会|不应|禁止|严禁|无需|无须|不必|不是|而非|不要|不)"
+    r"(?:\s*(?:再|也|还|将|会|要|需|应|得|允许|可以|直接|自动|继续|跨包|"
+    r"向|对|把|将|或|和|以及|、|"
+    r"调用|读取|写入|执行|运行|启动|加入|追加|导入|import|sys\.path|"
+    r"派发|转交|移交|等待|交给|交由|发送给))*"
+    r"\s*$",
+    re.I,
 )
 CONTRAST_RE = re.compile(r"(?:但|但是|然而|不过| instead | rather than )", re.I)
 
@@ -474,31 +485,54 @@ def _audit_manifest_and_paths(
 
 
 def _context_allows(line: str, position: int, *, domain: str) -> bool:
-    """Allow explicit prohibitions or product-only routing, not mere keywords.
+    """Allow a negated operation on this clause, not a whole-line disclaimer.
 
-    Only text before the referenced identifier can negate the instruction.
-    A later "不得跨包" cannot excuse "交给 other，但不得跨包读取".
+    Commas separate distinct instructions: “不 import，但执行外部脚本” has a
+    negation in the first clause and a positive execution in the second.
+    Later prohibitions still cannot excuse an earlier positive handoff.
     """
     prefix = line[:position]
     clause_start = max(
-        (match.end() for match in re.finditer(r"[。；;！？!?\n]", prefix)),
+        (match.end() for match in re.finditer(r"[。；;！？!?\n，,]", prefix)),
         default=0,
     )
-    clause = prefix[clause_start:]
-    contrast = list(CONTRAST_RE.finditer(clause))
-    if contrast:
-        clause = clause[contrast[-1].end() :]
-    if NEGATED_DEPENDENCY_RE.search(clause):
+    clause = line[clause_start:]
+    clause_end = re.search(r"[。；;！？!?\n，,]", clause)
+    if clause_end is not None:
+        clause = clause[: clause_end.start()]
+    local_position = position - clause_start
+    contrasts = [match for match in CONTRAST_RE.finditer(clause) if match.end() <= local_position]
+    if contrasts:
+        contrast_end = contrasts[-1].end()
+        clause = clause[contrast_end:]
+        local_position -= contrast_end
+
+    # Python test assertions are executable statements, not package handoffs.
+    if (
+        re.search(r"\bassertNotIn\s*\(", clause[:local_position])
+        or re.search(r"\bassert\b.*$", prefix)
+        and re.search(r"\bnot\s+in\b", line[position:])
+    ):
+        return True
+
+    operations = list(EXECUTION_CONTEXT_RE.finditer(clause))
+    before = [match for match in operations if match.end() <= local_position]
+    after = [match for match in operations if match.start() >= local_position]
+    if before:
+        operation = before[-1]
+        return bool(NEGATED_EXECUTION_RE.search(clause[: operation.start()]))
+    if after:
+        # “不得向 beta-law 派发” puts the target between negation and verb;
+        # “beta-law 不是本包的调用指令” negates the following verb phrase.
+        return bool(
+            NEGATED_EXECUTION_RE.search(clause[:local_position])
+            or re.match(r"\s*(?:不是|并非|不属于)", clause[local_position:])
+        )
+    if NEGATED_DEPENDENCY_RE.search(clause[:local_position]):
         return True
     if domain == "legal" and PRODUCT_CONTEXT_RE.search(clause):
-        # "用户主动选择/前端路由" only describes an allowed product boundary.
-        # It cannot excuse an instruction that the current package execute a
-        # handoff.  Negation is checked first so "不调用/不会自动转交" remains
-        # a legitimate boundary statement.
-        execution = EXECUTION_CONTEXT_RE.search(clause)
-        if execution is None:
-            return True
-        return bool(NEGATED_EXECUTION_RE.search(clause[: execution.start()]))
+        # “用户主动选择/前端路由” only describes an allowed product boundary.
+        return True
     return False
 
 
@@ -605,7 +639,9 @@ def _audit_text(
                     token in candidate for token in ("<", ">", "{", "}", "$", "*")
                 ):
                     target = (path.parent / candidate).resolve()
-                    if not target.is_relative_to(root.resolve()):
+                    if not target.is_relative_to(root.resolve()) and not _context_allows(
+                        line, match.start(), domain=domain
+                    ):
                         _add(
                             report,
                             "path-escape",
@@ -620,6 +656,8 @@ def _audit_text(
                 r"(?<![\w.-])/(?:Users|home|opt|srv|var)/[\w./-]*\.prismclaw/experts/[\w.-]+",
                 line,
             ):
+                if _context_allows(line, match.start(), domain=domain):
+                    continue
                 _add(
                     report,
                     "absolute-expert-path",
@@ -630,6 +668,33 @@ def _audit_text(
                     line=line_no,
                     evidence=line.strip(),
                 )
+            for match in PLUGIN_ROOT_SCRIPT_RE.finditer(line):
+                if _context_allows(line, match.start(), domain=domain):
+                    continue
+                rel = match.group(1)
+                target = (root / rel).resolve()
+                if not target.is_relative_to(root.resolve()):
+                    _add(
+                        report,
+                        "path-escape",
+                        "error",
+                        root,
+                        path,
+                        f"plugin-root script reference leaves package: {rel}",
+                        line=line_no,
+                        evidence=line.strip(),
+                    )
+                elif not target.is_file():
+                    _add(
+                        report,
+                        "missing-skill-reference",
+                        "error",
+                        root,
+                        path,
+                        f"referenced package script does not exist: {rel}",
+                        line=line_no,
+                        evidence=line.strip(),
+                    )
             for match in SKILL_PATH_RE.finditer(line):
                 # Command references often include arguments inside the same
                 # backtick span, e.g. `skills/.../review.md --send`.

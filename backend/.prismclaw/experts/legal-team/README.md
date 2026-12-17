@@ -24,7 +24,7 @@
 
 ## 本包自持的新增能力
 
-- **法律检索**：`legal-research-planning`、`legal-source-retrieval`、`legal-claim-verification`；本团保留技能说明，台账脚本唯一实现位于 `../legal-research/skills/legal-claim-verification/scripts/source_ledger.py`。脚本校验 claim 类型、支持状态、外部 run 收据映射、交付哈希和定位字段，不证明来源真实、法规有效、引用相关或结论成立。
+- **法律检索**：`legal-research-planning`、`legal-source-retrieval`、`legal-claim-verification`；本团自带 `skills/legal-claim-verification/scripts/source_ledger.py`，不依赖其他专家包的脚本。脚本校验 claim 类型、支持状态、外部 run 收据映射、交付哈希和定位字段，不证明来源真实、法规有效、引用相关或结论成立。
 - **产品数据**：`product-data-review`、`product-data-playbook` 及 `references/commands/` 下 PIA、DPA、DSAR、用例分级、差距和政策监控资料。
 - **产品 AI**：`product-ai-review`、`product-ai-playbook` 及 `references/commands/` 下盘点、分级、AIA/AICA、供应商审查、差距、政策启动和监控资料。
 - **劳动仲裁**：`employment-arbitration`，结合本团 `references/templates/劳动用工/` 的申请书、解除通知等模板，形成事实、请求、金额、证据、时效/管辖和文书草稿。

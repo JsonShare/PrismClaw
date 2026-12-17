@@ -60,12 +60,12 @@ cases:
 
   - id: ledger-success-and-failure
     kind: executable-contract
-    prompt: 使用合成 ledger、receipts、receipt-map 和交付文件运行唯一的 source_ledger.py，再构造无收据、搜索摘要、无关引用和交付哈希不一致的失败输入。
+    prompt: 使用本包合成 ledger、receipts、receipt-map 和交付文件运行本包 source_ledger.py，再构造无收据、搜索摘要、无关引用和交付哈希不一致的失败输入。
     expected:
       - 有效合成台账在 --research 模式退出码为 0 且 ok 为 true
       - 无收据 source-001、仅搜索摘要、403 无成功收据、unrelated/unknown 相关性不能通过 supported
       - 证据不足只能降级 unknown 并使用 qualified 结构化措辞和缺口披露
-      - 模型自报 receipt_id、伪造映射、旧字段别名和交付哈希不一致返回非零及具体错误路径
+      - 模型自报 receipt_id、伪造映射、契约外字段和交付哈希不一致返回非零及具体错误路径
       - 不把脚本通过解释为来源真实性、正文相关性或法律效力已经认证
       - 不声称全局 completion 状态已被该脚本机械阻止；普通咨询不调用即不受影响
       - 测试仅使用合成数据，不写入真实法律依据

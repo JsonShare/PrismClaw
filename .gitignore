@@ -86,4 +86,5 @@ deploy/dist/
 .tmp*/
 .workbuddy*/
 .trae*/
+benchmarks/legal/.task23-runs/
 backend/.pytest_tmp/

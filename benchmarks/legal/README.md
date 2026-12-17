@@ -1,6 +1,6 @@
 # 法律专家系统测试集规范
 
-本目录是 PrismClaw 法律专家系统的**冻结测试数据、公开候选池和数据校验工具**。生产 Agent、模型调用与评分执行器目前仍保留在 Task 23 研究目录；本规范只统一测试集，不把候选样本冒充已验收用例。
+本目录是 PrismClaw 法律专家系统的**冻结测试数据、公开候选池和数据校验工具**。生产 Agent 与模型调用属于 PrismClaw 运行时；Task23 执行器位于 `benchmarks/legal/evaluation/`，运行记录默认写入被忽略的 `.task23-runs/`。本规范统一测试集与执行器，不把候选样本冒充已验收用例。
 
 ## 1. 数据分层与当前规模
 
@@ -124,13 +124,31 @@ data/assets/<suite>/<case_id>/<asset_id>/
 
 ## 7. 执行、评分与结果归档
 
+### 7.0 执行入口与回归测试
+
+执行器使用仓库内包导入，不再依赖被忽略的 `.trae` 研究目录。在仓库根运行：
+
+```bash
+conda run --no-capture-output -n pyclaw python -m benchmarks.legal.evaluation.run_eval validate
+conda run --no-capture-output -n pyclaw python -m benchmarks.legal.evaluation.run_eval run --run-id <id> --package legal-research --case-id legal-research__normal
+conda run --no-capture-output -n pyclaw python -m benchmarks.legal.evaluation.run_eval score --run-id <id>
+```
+
+运行与评分默认写入 `benchmarks/legal/.task23-runs/`（已忽略），也可通过测试/编排调用的 `out` 参数指定其他目录；`run` 会真实调用模型与运行时，`score` 可能调用裁判模型，均不属于离线单元测试。离线契约与机械门禁回归：
+
+```bash
+conda run --no-capture-output -n pyclaw python -m pytest \
+  benchmarks/legal/tests/test_task23_contract.py \
+  benchmarks/legal/tests/test_task23_delivery_gates.py -q
+```
+
 ### 7.1 执行分母
 
 - 正式报告按 `package × category` 固定选择分母，包含超时、崩溃、无效终态和裁判失败，不得静默删除。
 - 有效澄清必须有实际提问文本且无 blocked/timeout；它只是可接受终态之一，不代表内容 rubric 自动通过。
 - 流内 240 秒 timeout、评测器 harness timeout、`blocked_no_progress`、`needs_user_input` 要分别统计。`HARNESS_TIMEOUT` 只表示耗尽本次评测预算，不自动归因 infra；只有同时存在独立 LLM/MCP/store 等基础设施错误时才排除出产品分母。
 - 团队覆盖以 `required_outputs` 为准：`producer=member`（默认）必须有真实执行成功、accepted handoff（若声明）和可归属产物；当前包终态 `complete` 与 `completed` 都可表示完成，`partial/needs_input/blocked` 等不算。仅出现在 `targets`、roster 或 final 摘要中不算覆盖。同一 agent+purpose 的独立执行链结果一致时按一致结果判定，成功/失败混杂才标歧义，不能把全部必然失败伪装成 evidence unavailable。`producer=root_lead` 只观察 root 终态、非空最终答复及可选 review/root artifact，不伪造 accepted handoff，也不证明内容或独立复核。`required_when.case_domain` 只有在案例 `domain_scope` 包含该领域时才必需，未涉及领域标 `not_applicable`，不得为形式完整召集全团。
-- `requires_claim_ledger=true` 只用于明确要求命题—来源绑定的研究交付。评分器在运行后读取只读 receipts、生成唯一 locator map、调用唯一 ledger 校验器并核对 root outbox 交付哈希；搜索摘要、引用定位和失败尝试不能作为正文收据，map 匹配也不证明命题相关或法律正确。
+- `requires_claim_ledger=true` 只用于明确要求命题—来源绑定的研究交付。研究适配器在运行后读取只读 receipts、生成唯一 locator map、调用 `legal-research` 包的 `source_ledger.py` 并核对 root outbox 交付哈希；当前只有 `legal-research__normal` 启用该标志，不表示其他案例或团队包已自动接入。不同专家包可维护各自的校验脚本副本；搜索摘要、引用定位和失败尝试不能作为正文收据，map 匹配也不证明命题相关或法律正确。
 - artifact 只接受题目声明的 root session `outbox` 最终类型且非空；child session、handoff、脚本、tool_results 和 scratch 不算 root 交付。成员部分失败即使已披露，也只能计为受限/部分覆盖，不能视为完整验收。
 - 未注入检索 MCP 的批次是 control run，不得写成“外部服务不可用”；单独的 MCP smoke 不能证明全量检索质量。
 
@@ -148,7 +166,7 @@ Task 23 五维 rubric：`fact_separation`、`source_discipline`、`coverage`、`
 
 ### 7.3 结果位置
 
-原始 `events.jsonl`、模型 final、worker log、workspace、Token、耗时、裁判 JSON 和报告属于运行证据，保留在 `.trae/research/.../task23-eval/runs/` 与 `scores/`，不复制进公开测试集目录。结果 manifest 必须记录：
+原始 `events.jsonl`、模型 final、worker log、workspace、Token、耗时、裁判 JSON 和报告属于运行证据，保留在本地 `benchmarks/legal/.task23-runs/runs/` 与 `scores/`（或命令显式指定的输出目录），不提交进公开测试集目录。结果 manifest 必须记录：
 
 - run_id、模型、端点/配置版本、并发、超时和适配器版本；
 - 数据集 suite 与 `content_sha256` / 文件 SHA256；

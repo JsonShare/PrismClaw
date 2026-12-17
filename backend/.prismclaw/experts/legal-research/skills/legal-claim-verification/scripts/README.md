@@ -1,10 +1,10 @@
-# 法律命题台账检查（唯一实现）
+# 法律命题台账检查（本包实现）
 
-`source_ledger.py` 只依赖 Python 标准库，是两个相关法律专家包共用的唯一实现。另一团队包不保存副本，也不通过 Python import 跨包加载；需要时由该团队 agent 按自己的文档以独立进程执行本文件。
+`source_ledger.py` 只依赖 Python 标准库，是本包自带的本地实现。其他专家包可以拥有独立副本；本包不读取、导入或执行其他专家包中的版本。
 
 ## 能检查什么
 
-- 封闭 JSON 字段集合，拒绝已删除的旧别名；
+- 封闭 JSON 字段集合，拒绝契约外字段；
 - run、source/claim ID、source 引用和必填文本/定位；
 - claim 类型、支持状态、引用相关性枚举和 unknown/assumption 的结构化措辞状态；
 - 通过独立 `--receipt-map` 把 `source_id` 映射到本 run 的成功收据；
@@ -21,12 +21,25 @@
 
 `report_text` 不会被扫描；脚本不做中文关键词判断，也不证明实际交付正文与 unknown/assumption 一致。`wording.status` 只是结构化声明，仍需人工或显式研究验收核对。
 
-脚本不能认证 `receipts` 与 `receipt-map` 是否由真实运行证据导出。若模型对这些文件也有写权限并整体伪造，离线校验无法识别。Task23 已从持久 `EvidenceRecord` 导出 receipts，并由评分器按唯一精确 locator 生成 map、在运行后调用本脚本；模型在运行中只生成 `outbox/ledger.json`，不应自行编造最终 map。
+脚本不能认证 `receipts` 与 `receipt-map` 是否由真实运行证据导出。若模型对这些文件也有写权限并整体伪造，离线校验无法识别。Task23 研究适配器可从持久 `EvidenceRecord` 导出 receipts，并按唯一精确 locator 生成 map 后调用本脚本；当前仅对显式设置 `requires_claim_ledger=true` 的 `legal-research__normal` 案例启用，不代表所有研究案例或通用生产运行都会自动验收。模型在运行中只生成 `outbox/ledger.json`，不应自行编造最终 map。
 
 ## 使用
 
+在 bash 中，`$PRISMCLAW_PYTHON` 是运行时解释器，`$PRISMCLAW_SKILL_DIR` 是本次 `skill_ref` 明确指定的技能目录；同时激活多个技能时，调用 bash 必须传 `skill_ref="legal-research:legal-claim-verification"`。若直接使用 SKILL 正文，其中的 `${PRISMCLAW_PLUGIN_ROOT}` 已在加载时展开为本包绝对路径，不依赖 `skill_ref`。
+
+运行中先执行不带 `--research` 的草稿检查：
+
 ```bash
-conda run -n pyclaw python source_ledger.py path/to/ledger.json \
+"$PRISMCLAW_PYTHON" "$PRISMCLAW_SKILL_DIR/scripts/source_ledger.py" \
+  "$PRISMCLAW_OUTBOX_DIR/ledger.json" \
+  --delivery path/to/actual-report.md \
+  --output "$PRISMCLAW_TMP_DIR/ledger-validation.json"
+```
+
+正式 `--research` 后验收由评测/编排侧提供只读证据：
+
+```bash
+"$PRISMCLAW_PYTHON" "$PRISMCLAW_SKILL_DIR/scripts/source_ledger.py" path/to/ledger.json \
   --receipts path/to/receipt-export.json \
   --receipt-map path/to/receipt-map.json \
   --delivery path/to/report.md \
@@ -60,7 +73,7 @@ conda run -n pyclaw python source_ledger.py path/to/ledger.json \
 从 `legal-research` 包根运行：
 
 ```bash
-conda run -n pyclaw python -m pytest tests/test_source_ledger.py -q
+conda run --no-capture-output -n pyclaw python -m pytest tests/test_source_ledger.py -q
 ```
 
 fixtures 中的法律材料、收据、响应哈希和映射全部为合成数据，不对应真实工具响应或法律依据。

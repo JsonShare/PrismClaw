@@ -4,16 +4,14 @@ import argparse
 import asyncio
 import copy
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
-EVAL_DIR = REPO / ".trae/research/legal-expert-independence/task23-eval"
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
+EVAL_DIR = REPO / "benchmarks/legal/evaluation"
 
+from benchmarks.legal.evaluation import run_eval, score_results  # noqa: E402
 from benchmarks.legal.framework.schema import SYNTHETIC_PATH, SYNTHETIC_V2_PATH  # noqa: E402
 from benchmarks.legal.framework.task23 import (  # noqa: E402
     ATTRIBUTIONS,
@@ -24,8 +22,6 @@ from benchmarks.legal.framework.task23 import (  # noqa: E402
     sha256_file,
     validate_set,
 )
-import run_eval  # noqa: E402
-import score_results  # noqa: E402
 
 
 @pytest.fixture(scope="module")

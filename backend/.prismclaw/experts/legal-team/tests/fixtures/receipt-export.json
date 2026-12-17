@@ -1,0 +1,14 @@
+{
+  "run_id": "run-synthetic-001",
+  "receipts": [
+    {
+      "receipt_id": "receipt-001",
+      "run_id": "run-synthetic-001",
+      "access_scope": "provision_excerpt",
+      "response_sha256": "sha256:synthetic-response-not-a-real-hash",
+      "locators": [
+        "synthetic-statute://A#article-1"
+      ]
+    }
+  ]
+}

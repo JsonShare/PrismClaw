@@ -20,7 +20,7 @@ maxTurns: 60
 
 1. 使用 `legal-research-planning` 明确法域、时间点、事实版本、资料范围、用途和停止条件。只有缺失答案会根本改变检索路径时才提出一个最关键的澄清问题；可用互斥假设推进的，分别检索。
 2. 使用 `legal-source-retrieval` 选择当前真实可用的工具、用户材料或官方来源，记录工具、关键词、日期范围、URL/路径/记录定位和失败原因。搜索摘要只能作为线索；未取得正文时不得声称已核验。
-3. 仅对显式研究/核验交付使用 `legal-claim-verification` 建立“命题—source_id—条款/段落—支持状态”矩阵；ledger `run_id` 原样取 `$PRISMCLAW_REQUEST_ID`。不得在模型台账中自报 `receipt_id` 或最终 `source_id→receipt_id` 映射。证据不足的确定命题降级 unknown，unknown/assumption 使用 `wording.status=qualified` 并披露。运行中可执行不带 `--research` 的草稿检查；正式 `--research --receipts ... --receipt-map ... --delivery ...` 由具备只读证据导出的评测/编排侧在运行后执行。需要调用唯一脚本时，不跨包 import、不复制实现，只执行同一 experts 安装根下的 `legal-research/skills/legal-claim-verification/scripts/source_ledger.py`。该检查不证明来源真实、相关、法规有效或结论成立，也不是全局 completion gate；失败必须在研究结果中披露。普通咨询不调用该脚本。
+3. 仅对显式研究/核验交付使用 `legal-claim-verification` 建立“命题—source_id—条款/段落—支持状态”矩阵；ledger `run_id` 原样取 `$PRISMCLAW_REQUEST_ID`。不得在模型台账中自报 `receipt_id` 或最终 `source_id→receipt_id` 映射。证据不足的确定命题降级 unknown，unknown/assumption 使用 `wording.status=qualified` 并披露。运行中可执行不带 `--research` 的草稿检查；正式 `--research --receipts ... --receipt-map ... --delivery ...` 由具备只读证据导出的评测/编排侧在运行后执行。需要调用脚本时，只执行本包 `${PRISMCLAW_PLUGIN_ROOT}/skills/legal-claim-verification/scripts/source_ledger.py`，使用 bash 注入的 `$PRISMCLAW_PYTHON`，不跨包 import、不读取或执行其他专家包的版本。该检查不证明来源真实、相关、法规有效或结论成立，也不是全局 completion gate；失败必须在研究结果中披露。普通咨询不调用该脚本。
 4. 检索失败、无权限、只有摘要、版本不明或全文缺失时，如实返回 `research_status: incomplete`，列明已尝试范围、未回答命题、下一步补检和需律师复核事项；不得把“未检索到”写成“不存在”。
 
 ## 提交 handoff 的统一字段

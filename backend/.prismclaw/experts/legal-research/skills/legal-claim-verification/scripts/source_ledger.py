@@ -118,7 +118,7 @@ def _reject_extra_fields(
             issues,
             "unexpected_field",
             f"{path}.{key}",
-            "未知字段或已删除的旧字段；当前契约不读取别名。",
+            "字段不在当前封闭契约中。",
         )
 
 

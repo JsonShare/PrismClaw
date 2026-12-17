@@ -11,14 +11,11 @@ from typing import Any
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
-EVAL_DIR = REPO / ".trae/research/legal-expert-independence/task23-eval"
-if str(EVAL_DIR) not in sys.path:
-    sys.path.insert(0, str(EVAL_DIR))
 
+from benchmarks.legal.evaluation import run_eval  # noqa: E402
+from benchmarks.legal.evaluation import score_results as scorer  # noqa: E402
 from benchmarks.legal.framework.schema import SYNTHETIC_V2_PATH  # noqa: E402
 from benchmarks.legal.framework.task23 import classify_outcome  # noqa: E402
-import score_results as scorer  # noqa: E402
-import run_eval  # noqa: E402
 
 
 ROOT_SESSION = "t23-root"

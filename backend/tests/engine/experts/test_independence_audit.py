@@ -123,6 +123,133 @@ def test_product_context_does_not_excuse_an_execution_instruction(tmp_path: Path
     )
 
 
+def test_mixed_negation_does_not_excuse_positive_external_script_path(tmp_path: Path) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    _make_package(root, "beta-law")
+    readme = package / "README.md"
+    readme.write_text(
+        "本包不跨包 import，仅启动独立进程执行 ../beta-law/scripts/check.py。\n",
+        encoding="utf-8",
+    )
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "path-escape" for item in findings)
+    assert any(item.code == "external-expert-id" for item in findings)
+
+
+def test_negative_external_path_instruction_is_allowed(tmp_path: Path) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    _make_package(root, "beta-law")
+    readme = package / "README.md"
+    readme.write_text(
+        "不得读取 ../beta-law/scripts/check.py，也不得把该目录加入 sys.path。\n"
+        "不得向 beta-law 派发任务。\n",
+        encoding="utf-8",
+    )
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert not any(item.code in {"path-escape", "external-expert-id"} for item in findings)
+
+
+def test_negation_in_a_condition_does_not_excuse_positive_execution(tmp_path: Path) -> None:
+    text = "不满足条件时执行 ../beta-law/scripts/check.py。"
+    assert not audit_module._context_allows(text, text.index("../beta-law"), domain="legal")
+
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    _make_package(root, "beta-law")
+    (package / "README.md").write_text(text + "\n", encoding="utf-8")
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "path-escape" for item in findings)
+
+
+def test_unqualified_external_path_is_not_silently_allowed(tmp_path: Path) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    _make_package(root, "beta-law")
+    readme = package / "README.md"
+    readme.write_text("参考 ../beta-law/scripts/check.py。\n", encoding="utf-8")
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "path-escape" for item in findings)
+
+
+def test_positive_absolute_experts_path_is_rejected_and_prohibition_is_allowed(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    absolute_path = "/Users/example/.prismclaw/experts/beta-law/scripts/check.py"
+    readme = package / "README.md"
+    readme.write_text(f"执行 {absolute_path}。\n", encoding="utf-8")
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "absolute-expert-path" for item in findings)
+
+    readme.write_text(f"不得执行 {absolute_path}。\n", encoding="utf-8")
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert not any(item.code == "absolute-expert-path" for item in findings)
+
+
+def test_plugin_root_script_references_must_exist_and_stay_in_package(tmp_path: Path) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    script_dir = package / "skills" / "alpha-law-playbook" / "scripts"
+    script_dir.mkdir()
+    script = script_dir / "check.py"
+    script.write_text("print('ok')\n", encoding="utf-8")
+    readme = package / "README.md"
+    plugin_path = "${PRISMCLAW_PLUGIN_ROOT}/skills/alpha-law-playbook/scripts/check.py"
+    readme.write_text(f"执行 {plugin_path}。\n", encoding="utf-8")
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert not any(item.code == "missing-skill-reference" for item in findings)
+
+    script.unlink()
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "missing-skill-reference" for item in findings)
+
+    readme.write_text(f"不得执行 {plugin_path}。\n", encoding="utf-8")
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert not any(item.code == "missing-skill-reference" for item in findings)
+
+    escaping_path = "${PRISMCLAW_PLUGIN_ROOT}/skills/../../outside/scripts/check.py"
+    readme.write_text(f"执行 {escaping_path}。\n", encoding="utf-8")
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert any(item.code == "path-escape" for item in findings)
+
+
+def test_python_negative_assertions_are_not_external_dependencies(tmp_path: Path) -> None:
+    root = tmp_path / "experts"
+    package = _make_package(root, "alpha-law")
+    _make_package(root, "beta-law")
+    tests_dir = package / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_contract.py").write_text(
+        "def test_boundary(skill_text):\n"
+        '    assertNotIn("beta-law", skill_text)\n'
+        '    assert "beta-law" not in skill_text\n',
+        encoding="utf-8",
+    )
+
+    reports = audit_module.audit(root, allowlist_path=None)
+    _, findings = _findings(reports, "alpha-law")
+    assert not any(item.code == "external-expert-id" for item in findings)
+
+
 def test_team_agents_list_must_match_team_info_and_members(tmp_path: Path) -> None:
     root = tmp_path / "experts"
     package = _make_package(root, "alpha-law")

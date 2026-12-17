@@ -1,0 +1,33 @@
+{
+  "run_id": "run-synthetic-001",
+  "delivery_path": "tests/fixtures/valid-delivery.md",
+  "delivery_sha256": "sha256:e7d51feab1e74450da193ee8a1968ad73e7c558552185f3e13f7ff4b81c201a9",
+  "sources": [
+    {
+      "id": "source-001",
+      "title": "合成条文摘录 A（非真实法律文件）",
+      "locator": "synthetic-statute://A#article-1"
+    }
+  ],
+  "claims": [
+    {
+      "id": "claim-001",
+      "text": "合成命题：该条目只用于验证收据、定位与交付绑定。",
+      "delivery_locator": "合成研究交付#一、合成结论",
+      "claim_type": "material",
+      "support_status": "supported",
+      "source_refs": [
+        {
+          "source_id": "source-001",
+          "locator": "第一条；合成段落第 1 段",
+          "relevance_status": "direct"
+        }
+      ],
+      "wording": {
+        "status": "categorical"
+      }
+    }
+  ],
+  "gaps": [],
+  "failed_attempts": []
+}

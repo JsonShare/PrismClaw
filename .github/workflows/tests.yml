@@ -47,8 +47,7 @@ jobs:
       - name: Run full backend suite
         run: python -m pytest tests -q -m "not render"
       # 技能资产自带测试在 .prismclaw/.../tests，不在 testpaths（= tests）里，
-      # 主套件静默收不到它们。当前 6 个 test_*.py、76 条用例（另 48 条 subtest）。
-      # 只传这些 tests 目录，不传整个 .prismclaw：后者会把
+      # 主套件静默收不到它们。只传这些 tests 目录，不传整个 .prismclaw：后者会把
       # skills/pdf/scripts/check_bounding_boxes_test.py 一起收进来（它匹配 *_test.py，
       # 但是别人技能包里的手工校验脚本），一收集就报错。
       - name: Run skill asset tests
@@ -56,6 +55,14 @@ jobs:
           dirs=$(find .prismclaw -type d -name tests)
           [ -n "$dirs" ] || { echo "no skill asset tests"; exit 0; }
           python -m pytest $dirs -q
+      # Task23 执行器已归入 benchmarks/legal/evaluation；这些测试曾依赖
+      # 被 .gitignore 忽略的 .trae 研究脚本，干净检出无法收集。
+      - name: Run Task23 benchmark contract tests
+        working-directory: ${{ github.workspace }}
+        run: >-
+          python -m pytest
+          benchmarks/legal/tests/test_task23_contract.py
+          benchmarks/legal/tests/test_task23_delivery_gates.py -q
       # 技能包自带的包级校验。三个叫 validate_package.py，personal-dispute-consultation-team
       # 那个叫 check_package.py——两个名字都得扫，只按 validate_package.py 找会正好漏掉它。
       # 只收「不给参数就能跑」的包级校验：validate_handoff.py / validate_report.py /
@@ -91,6 +98,12 @@ jobs:
       # v2 分类词表（14 类）、引用完整性。专家包契约改动全部由此兜底。
       - name: Run expert package tests
         run: python -m pytest tests/engine/experts -q
+      # 临时目录中的审计夹具不能替代真实专家资产；这里直接扫描仓库运行包。
+      - name: Audit real legal expert packages
+        run: >-
+          python tests/engine/experts/audit_expert_independence.py
+          --experts-root .prismclaw/experts
+          --domain legal
 
   # 上下文预算与压缩生命周期闸门：预算几何、压缩状态机、摘要门禁、溢出三形态、
   # 配置契约。此前只有本地验证，回归没有任何拦截。

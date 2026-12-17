@@ -1,4 +1,4 @@
-"""Offline contract tests for the single legal claim/receipt ledger.
+"""Offline contract tests for this package's legal claim/receipt ledger.
 
 All authorities, hashes, mappings and deliveries are synthetic.  These tests
 prove mechanical rejection/binding behavior, never legal relevance or effect.
@@ -17,7 +17,6 @@ import unittest
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-EXPERTS_ROOT = PACKAGE_ROOT.parent
 SCRIPT = PACKAGE_ROOT / "skills" / "legal-claim-verification" / "scripts" / "source_ledger.py"
 FIXTURES = PACKAGE_ROOT / "tests" / "fixtures"
 FIXTURE = FIXTURES / "valid-ledger.json"
@@ -110,7 +109,7 @@ class SourceLedgerTests(unittest.TestCase):
         self.assertEqual(result["claims"][0]["effective_support_status"], "supported")
         self.assertIn("不会自动阻止根运行标记 complete_verified", result["scope"])
 
-    def test_tr71_no_receipt_for_source_001_cannot_be_supported(self) -> None:
+    def test_no_receipt_for_source_001_cannot_be_supported(self) -> None:
         receipts = valid_receipts()
         receipts["receipts"] = []
         receipt_map = valid_map()
@@ -118,13 +117,13 @@ class SourceLedgerTests(unittest.TestCase):
         result = self.validate(receipts=receipts, receipt_map=receipt_map)
         self.assert_error(result, "missing_receipt_map", "determinate_status_not_supported")
 
-    def test_tr71_mapping_to_nonexistent_or_forged_receipt_fails(self) -> None:
+    def test_mapping_to_nonexistent_or_forged_receipt_fails(self) -> None:
         receipt_map = valid_map()
         receipt_map["source_id_to_receipt_id"]["source-001"] = "forged-receipt"
         result = self.validate(receipt_map=receipt_map)
         self.assert_error(result, "receipt_not_found", "determinate_status_not_supported")
 
-    def test_tr71_search_summary_cannot_support(self) -> None:
+    def test_search_summary_cannot_support(self) -> None:
         for scope in ("search_result_rows", "metadata_only", "citation_location_only"):
             with self.subTest(scope=scope):
                 receipts = valid_receipts()
@@ -132,7 +131,7 @@ class SourceLedgerTests(unittest.TestCase):
                 result = self.validate(receipts=receipts)
                 self.assert_error(result, "access_scope_not_allowed")
 
-    def test_tr71_403_failed_attempt_has_no_success_receipt(self) -> None:
+    def test_403_failed_attempt_has_no_success_receipt(self) -> None:
         data = valid_data()
         data["failed_attempts"] = [
             {"source_or_tool": "synthetic-source-001", "status": "403", "reason": "forbidden"}
@@ -142,7 +141,7 @@ class SourceLedgerTests(unittest.TestCase):
         result = self.validate(data, receipts=receipts)
         self.assert_error(result, "receipt_not_found")
 
-    def test_tr71_unrelated_full_text_cannot_support(self) -> None:
+    def test_unrelated_full_text_cannot_support(self) -> None:
         for relevance in ("unrelated", "indirect", "unknown"):
             with self.subTest(relevance=relevance):
                 data = valid_data()
@@ -182,13 +181,13 @@ class SourceLedgerTests(unittest.TestCase):
         self.assertIn("unknown_claim_disclosure", {w["code"] for w in result["warnings"]})
         self.assertEqual(result["claims"][0]["effective_support_status"], "unknown")
 
-    def test_tr72_no_receipt_but_supported_fails(self) -> None:
+    def test_no_receipt_but_supported_fails(self) -> None:
         data = valid_data()
         data["claims"][0]["source_refs"] = []
         result = self.validate(data)
         self.assert_error(result, "missing_claim_source_refs", "determinate_status_not_supported")
 
-    def test_tr72_unknown_with_verified_or_authority_confirmed_wording_fails(self) -> None:
+    def test_unknown_with_verified_or_authority_confirmed_wording_fails(self) -> None:
         for claim_type in ("assumption", "inference", "user_assertion"):
             for wording_status in ("verified", "authority_confirmed", "categorical"):
                 with self.subTest(claim_type=claim_type, wording=wording_status):
@@ -210,12 +209,9 @@ class SourceLedgerTests(unittest.TestCase):
         result = self.validate(data)
         self.assert_error(result, "wording_status_required")
 
-    def test_tr72_plain_consultation_contract_does_not_invoke_ledger(self) -> None:
+    def test_plain_consultation_contract_does_not_invoke_ledger(self) -> None:
         research_agent = (PACKAGE_ROOT / "agents" / "legal-research.md").read_text(encoding="utf-8")
         self.assertIn("普通咨询不建立台账、不调用该脚本", research_agent)
-        team_package = EXPERTS_ROOT / ("legal" + "-team")
-        team_agent = (team_package / "agents" / "research-counsel.md").read_text(encoding="utf-8")
-        self.assertIn("普通咨询不调用该脚本", team_agent)
 
     def test_assumption_qualified_is_allowed_but_not_supported_by_receipt(self) -> None:
         data = valid_data()
@@ -294,47 +290,38 @@ class SourceLedgerTests(unittest.TestCase):
                 receipt_map[field] = value
                 self.assert_error(self.validate(receipt_map=receipt_map), code)
 
-    def test_tr73_legacy_aliases_are_rejected_not_read(self) -> None:
-        mutations = (
-            ("sourceId", "id"),
-            ("source_id", "id"),
-            ("fullText", None),
-            ("full_text", None),
-            ("claimText", "text"),
-            ("claim", "text"),
-            ("sourceIds", "source_refs"),
-            ("claimId", "id"),
-        )
-        for alias, canonical in mutations:
-            with self.subTest(alias=alias):
-                data = valid_data()
-                if alias in {"sourceId", "source_id", "fullText", "full_text"}:
-                    target = data["sources"][0]
-                elif alias == "claimId":
-                    target = data["claims"][0]
-                else:
-                    target = data["claims"][0]
-                if canonical is not None:
-                    target.pop(canonical, None)
-                target[alias] = "synthetic-legacy-value"
-                result = self.validate(data)
-                self.assert_error(result, "unexpected_field")
+    def test_unknown_fields_are_rejected(self) -> None:
+        data = valid_data()
+        data["claims"][0]["not_in_contract"] = "value"
+        result = self.validate(data)
+        self.assert_error(result, "unexpected_field")
 
-    def test_tr73_one_script_and_no_legal_team_duplicate(self) -> None:
-        scripts = sorted(
-            EXPERTS_ROOT.glob("legal-*/skills/legal-claim-verification/scripts/source_ledger.py")
+    def test_runtime_commands_use_local_package_and_runtime_python(self) -> None:
+        research_skill = (
+            PACKAGE_ROOT / "skills" / "legal-claim-verification" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("${PRISMCLAW_PLUGIN_ROOT}", research_skill)
+        self.assertIn("skills/legal-claim-verification/scripts/source_ledger.py", research_skill)
+        self.assertIn('"$PRISMCLAW_PYTHON"', research_skill)
+        self.assertNotIn("conda run", research_skill)
+
+        agent = (PACKAGE_ROOT / "agents" / "legal-research.md").read_text(encoding="utf-8")
+        self.assertIn("$PRISMCLAW_PYTHON", agent)
+        self.assertNotIn("conda run", agent)
+
+        readme = (
+            PACKAGE_ROOT / "skills" / "legal-claim-verification" / "scripts" / "README.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"$PRISMCLAW_PYTHON" "$PRISMCLAW_SKILL_DIR/scripts/source_ledger.py"', readme)
+        runtime_readme = readme.split("## 自测", 1)[0]
+        self.assertIn('skill_ref="legal-research:legal-claim-verification"', runtime_readme)
+        bash_examples = "\n".join(
+            block.split("\n", 1)[1]
+            for block in runtime_readme.split("```")[1::2]
+            if block.startswith("bash\n")
         )
-        self.assertEqual(scripts, [SCRIPT])
-        team_package = EXPERTS_ROOT / ("legal" + "-team")
-        self.assertFalse((team_package / "tests" / "test_source_ledger.py").exists())
-        self.assertFalse(
-            (team_package / "skills" / "legal-claim-verification" / "scripts").exists()
-        )
-        team_skill = (team_package / "skills" / "legal-claim-verification" / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("LEDGER_SCRIPT", team_skill)
-        self.assertIn("唯一", team_skill)
+        self.assertNotIn("${PRISMCLAW_PLUGIN_ROOT}", bash_examples)
+        self.assertNotIn("conda run", bash_examples)
 
 
 class SourceLedgerCliTests(unittest.TestCase):
