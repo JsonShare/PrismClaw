@@ -369,58 +369,6 @@ export default function SkillsPanel() {
     return () => window.removeEventListener('prismclaw.skills.changed', onChanged)
   }, [activeWorkspaceId, token])
 
-  const deleteSkill = async (skillId: string): Promise<boolean> => {
-    if (!token) return false
-    const wsId = (activeWorkspaceId || '').trim() || 'default'
-    const snapshot = skills
-    setSkills((prev) => prev.filter((s) => s.id !== skillId))
-    try {
-      const res = await fetch(apiUrl(`/api/skills/${encodeURIComponent(skillId)}?workspace_id=${encodeURIComponent(wsId)}`), {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return true
-    } catch {
-      setSkills(snapshot)
-      return false
-    }
-  }
-
-  const editSkill = async (
-    skillId: string,
-    patch: { description?: string; body?: string },
-  ): Promise<boolean> => {
-    if (!token) return false
-    const wsId = (activeWorkspaceId || '').trim() || 'default'
-    try {
-      const res = await fetch(
-        apiUrl(`/api/skills/${encodeURIComponent(skillId)}?workspace_id=${encodeURIComponent(wsId)}`),
-        {
-          method: 'PATCH',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
-        },
-      )
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json().catch(() => null)) as any
-      const newDesc = typeof data?.description === 'string' ? data.description : undefined
-      setSkills((prev) =>
-        prev.map((s) => (s.id === skillId && newDesc !== undefined ? { ...s, desc: newDesc } : s)),
-      )
-      setSelectedSkill((prev) => {
-        if (!prev || prev.id !== skillId) return prev
-        const next = { ...prev }
-        if (newDesc !== undefined) next.desc = newDesc
-        if (patch.body !== undefined) next.content = patch.body
-        return next
-      })
-      return true
-    } catch {
-      return false
-    }
-  }
-
   // 一级 tab 切换时重置二级为「全部」，并清空专家详情选中态。
   useEffect(() => {
     setActiveCategory('all')
@@ -605,38 +553,9 @@ export default function SkillsPanel() {
     }))
   }
 
-  const openSkillDetail = async (skill: Skill) => {
-    if (!token) return
-    const wsId = (activeWorkspaceId || '').trim() || 'default'
-    setSelectedSkill({ ...skill, content: '加载中…' })
-    try {
-      const res = await fetch(
-        apiUrl(`/api/skills/${encodeURIComponent(skill.id)}?workspace_id=${encodeURIComponent(wsId)}`),
-        { headers: { Authorization: `Bearer ${token}` } },
-      )
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as any
-      const content = typeof data?.body === 'string' ? data.body : ''
-      const desc = typeof data?.description === 'string' ? data.description : ''
-      const source = typeof data?.source === 'string' ? data.source : ''
-      const origin =
-        data?.origin === 'workspace' ||
-        data?.origin === 'system' ||
-        data?.origin === 'expert'
-          ? data.origin
-          : undefined
-      const location = typeof data?.location === 'string' ? data.location : undefined
-      const tags = source ? [source] : skill.tags
-      const loadedAt = Date.now()
-      setSelectedSkill((prev) =>
-        prev && prev.id === skill.id
-          ? { ...prev, content, desc: desc || prev.desc, tags, origin: origin ?? prev.origin, location, loadedAt, editable: typeof data?.editable === 'boolean' ? data.editable : prev.editable }
-          : prev,
-      )
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '加载失败'
-      setSelectedSkill((prev) => (prev && prev.id === skill.id ? { ...prev, content: `加载失败：${msg}` } : prev))
-    }
+  /** 打开技能详情：直接用列表元数据，不请求正文（SKILL.md 属于系统资产，不下发前端） */
+  const openSkillDetail = (skill: Skill) => {
+    setSelectedSkill(skill)
   }
 
   /** 技能卡片：小色块图标 + 标题 + 描述，整卡支持点击预览。 */
@@ -648,11 +567,11 @@ export default function SkillsPanel() {
         key={card.id}
         role="button"
         tabIndex={0}
-        onClick={() => void openSkillDetail(card)}
+        onClick={() => openSkillDetail(card)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            void openSkillDetail(card)
+            openSkillDetail(card)
           }
         }}
         className="app-card relative px-[16px] pt-[16px] pb-[18px] flex flex-col gap-[12px] cursor-pointer transition-colors hover:border-[var(--c-border-strong)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
@@ -925,12 +844,6 @@ export default function SkillsPanel() {
         open={!!selectedSkill}
         skill={selectedSkill}
         onClose={() => setSelectedSkill(null)}
-        onDelete={async (id) => {
-          const ok = await deleteSkill(id)
-          if (ok) setSelectedSkill(null)
-          return ok
-        }}
-        onEdit={editSkill}
         onUse={handleUseSkill}
       />
 
