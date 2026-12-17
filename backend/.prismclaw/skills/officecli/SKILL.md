@@ -29,7 +29,7 @@ Verify with `officecli --version`. If still not found after install, open a new 
 
 **L1 (read) → L2 (DOM edit) → L3 (raw XML)**. Always prefer higher layers. Add `--json` for structured output.
 
-**Before doc work, activate the format scene skill** (bottom of this file). Word, decks, spreadsheets, academic papers, financial models, dashboards, and Morph animations each have their own rule set — run `activate_skill` for the matching `officecli-*` skill once, then proceed. Do not use `officecli load_skill` for this; it prints the binary's bundled revision, not the deployed one.
+**Before doc work, activate the format scene skill** (bottom of this file). Word, decks, spreadsheets, academic papers, and dashboards each have their own rule set — run `activate_skill` for the matching `officecli-*` skill once, then proceed. Do not use `officecli load_skill` for this; it prints the binary's bundled revision, not the deployed one.
 
 ---
 
@@ -406,20 +406,16 @@ The scene skills below are **separate skills in this deployment** — activate t
 
 | Name | When to use |
 |------|-------------|
-| `officecli-pptx` | Generic decks: board reviews, sales decks, all-hands, product launches |
-| `officecli-pitch-deck` | **Fundraising only** — seed / Series A-C / SAFE / convertible / strategic raise. NOT for sales / product / board decks |
-| `morph-ppt` | Cinematic Morph-animated presentations. NOT for static decks |
-| `morph-ppt-3d` | 3D Morph: GLB models, camera moves, depth. NOT for 2D-only Morph |
+| `officecli-pptx` | Any .pptx: board reviews, sales decks, all-hands, product launches, fundraising / investor decks, and cross-slide Morph-animated presentations |
 
 ### Excel (.xlsx)
 
 | Name | When to use |
 |------|-------------|
-| `officecli-xlsx` | Generic workbooks, formulas, pivots, trackers |
-| `officecli-financial-model` | Financial models, scenarios, projections. NOT for general data analysis |
+| `officecli-xlsx` | Generic workbooks, formulas, pivots, trackers, and financial models / scenarios / projections |
 | `officecli-data-dashboard` | CSV/tabular data → KPI / analytics / executive dashboards with charts and sparklines. NOT for raw data tracking |
 
-Example: a fundraising deck task → `activate_skill` on `officecli-pitch-deck` → follow its rules.
+Example: a board-review deck task → `activate_skill` on `officecli-pptx` → follow its rules.
 
 ---
 
