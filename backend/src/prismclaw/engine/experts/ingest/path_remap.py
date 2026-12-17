@@ -15,11 +15,10 @@ Two layers of defence:
        canonical PrismClaw user home without having ever declared a remap —
        which is every expert in the tree today.
 
-    2. **Expert-declared rules** (in ``plugin.json`` ``porting.remap``): these
-       run *after* the default and can override or augment it. A expert that
-       wants to remap ``~/.prismclaw/experts/config/foo/`` to its expert data
-       directory declares a rule with a more specific ``from`` prefix — order
-       matters, so more specific prefixes must come first.
+    2. **Engine default rules** (``DEFAULT_REMAP_RULES``): these run after the
+       declared rules. This catches 100% of experts that prose-write the
+       canonical PrismClaw user home without having ever declared a remap —
+       which is every expert in the tree today.
 
 The loader applies the combined rules immediately before variable substitution,
 so a rewritten ``${...}`` placeholder resolves to the expert's real persistent
@@ -27,8 +26,7 @@ locations in the same pass.
 
 Design constraints:
     * Generic: this module knows nothing about any specific expert. Rules come
-      from the expert's manifest; a expert with no ``porting.remap`` still
-      benefits from the engine default.
+      from engine defaults; all experts benefit equally.
     * Surgical: only a matched ``from`` prefix is replaced; the remainder of each
       path and all surrounding text are byte-for-byte preserved.
     * Deterministic: rules apply in declaration order, single pass — a rewritten
@@ -44,7 +42,6 @@ __all__ = [
     "PathRemapRule",
     "DEFAULT_REMAP_RULES",
     "apply_path_remap",
-    "parse_remap_rules",
 ]
 
 
@@ -98,27 +95,3 @@ def apply_path_remap(content: str, rules: Sequence[PathRemapRule]) -> str:
             result = result.replace(rule.source_prefix, rule.target_prefix)
     return result
 
-
-def parse_remap_rules(config: object) -> list[PathRemapRule]:
-    """Parse a ``porting.remap`` declaration into :class:`PathRemapRule` objects.
-
-    Accepts the raw value of a manifest's ``porting.remap`` key: a list of
-    ``{"from": <prefix>, "to": <prefix>}`` mappings. Invalid entries (non-dict,
-    missing/empty/non-string ``from`` or ``to``) are skipped rather than raising,
-    so a malformed declaration degrades to "fewer rules" instead of breaking
-    expert load. Declaration order is preserved (it is significant).
-    """
-    if not isinstance(config, list):
-        return []
-    rules: list[PathRemapRule] = []
-    for entry in config:
-        if not isinstance(entry, dict):
-            continue
-        source = entry.get("from")
-        target = entry.get("to")
-        if not isinstance(source, str) or not source:
-            continue
-        if not isinstance(target, str):
-            continue
-        rules.append(PathRemapRule(source_prefix=source, target_prefix=target))
-    return rules

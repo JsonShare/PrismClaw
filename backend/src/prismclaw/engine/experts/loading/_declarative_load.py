@@ -225,7 +225,7 @@ def _build_manifest_and_capability(
     )
 
     # 路径重映射使用引擎默认规则。
-    remap_rules = effective_remap_rules(None)
+    remap_rules = effective_remap_rules()
 
     from prismclaw.engine.experts.loading.data_dir import get_expert_data_dir
 

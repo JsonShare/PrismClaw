@@ -7,10 +7,9 @@ expert content into PrismClaw's canonical form while producing rewritten copies
 
 from __future__ import annotations
 
-from .path_remap import PathRemapRule, apply_path_remap, parse_remap_rules
+from .path_remap import PathRemapRule, apply_path_remap
 
 __all__ = [
     "PathRemapRule",
     "apply_path_remap",
-    "parse_remap_rules",
 ]

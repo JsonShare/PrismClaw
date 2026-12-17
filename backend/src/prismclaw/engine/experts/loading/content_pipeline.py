@@ -10,7 +10,6 @@ from prismclaw.engine.experts.ingest.path_remap import (
     DEFAULT_REMAP_RULES,
     PathRemapRule,
     apply_path_remap,
-    parse_remap_rules,
 )
 from prismclaw.engine.experts.manifest.substitution import (
     PRISMCLAW_PLUGIN_DATA,
@@ -21,10 +20,9 @@ from prismclaw.engine.experts.manifest.substitution import (
 __all__ = ["apply_content_pipeline", "effective_remap_rules"]
 
 
-def effective_remap_rules(porting: dict[str, Any] | None) -> list[PathRemapRule]:
-    """Combine engine defaults with package-specific, ordered remap rules."""
-    own = porting.get("remap") if isinstance(porting, dict) else None
-    return list(DEFAULT_REMAP_RULES) + parse_remap_rules(own)
+def effective_remap_rules() -> list[PathRemapRule]:
+    """Return engine default remap rules."""
+    return list(DEFAULT_REMAP_RULES)
 
 
 def apply_content_pipeline(
