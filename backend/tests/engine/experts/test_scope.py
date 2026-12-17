@@ -246,9 +246,9 @@ def _legal_header(selected: list[str]) -> SessionHeader:
 def test_legal_expert_rejects_foreign_selected_skill_owner(tmp_path: Path) -> None:
     catalog = _legal_strict_catalog(tmp_path).snapshot()
     scope = build_session_scope(
-        _legal_header(["contract-law:draft", "other:review"]),
+        _legal_header(["contract-review:draft", "other:review"]),
         catalog,
-        selected_skill_ids=["contract-law:draft", "other:review"],
+        selected_skill_ids=["contract-review:draft", "other:review"],
     )
     assert scope.kind == "rejected"
     assert scope.reject is not None
@@ -300,7 +300,7 @@ def test_preload_never_falls_back_to_another_owner_same_name() -> None:
         surface=SkillSurface(
             by_name=MappingProxyType({"review": foreign, "draft": own}),
             by_owner=MappingProxyType({"other": ("review",), "contract-review": ("draft",)}),
-            by_qualified_id=MappingProxyType({"other:review": foreign, "contract-law:draft": own}),
+            by_qualified_id=MappingProxyType({"other:review": foreign, "contract-review:draft": own}),
             entries_by_ref=MappingProxyType({}),
         )
     )

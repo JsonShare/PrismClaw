@@ -231,12 +231,12 @@ def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
     )
     search_text = search_result.content[0].text
     assert isinstance(search_text, str)
-    assert "`contract-law:review`" in search_text
-    assert "`corporate-law:review`" in search_text
+    assert "`contract-review:review`" in search_text
+    assert "`equity-dispute:review`" in search_text
 
     for expected_ref, expected_entry in (
-        ("contract-law:review", contract),
-        ("corporate-law:review", corporate),
+        ("contract-review:review", contract),
+        ("equity-dispute:review", corporate),
     ):
         runtime = _RecordingSkillRuntime()
         activate = ActivateSkillTool(skill_runtime=runtime)  # type: ignore[arg-type]

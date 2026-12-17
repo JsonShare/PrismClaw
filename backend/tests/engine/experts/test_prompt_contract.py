@@ -41,14 +41,14 @@ def test_team_leads_declare_the_real_dispatch_contract() -> None:
         assert "agent_name" in text and "task" in text, f"{md}: missing agents element fields"
 
     lead_paths = {path.stem: path for path in leads}
-    for lead in ("legal-team-lead", "consultation-lead", "diligence-lead", "dispute-lead"):
+    for lead in ("contract-team-lead", "family-team-lead", "due-diligence-team-lead", "contract-team-lead"):
         text = lead_paths[lead].read_text(encoding="utf-8")
         assert "{agent_name, purpose, task}" in text, f"{lead}: missing stable purpose contract"
 
 
 def test_contract_review_skill_is_not_activated_without_source_text() -> None:
-    agent = (EXPERTS_ROOT / "contract-law/agents/contract-law.md").read_text(encoding="utf-8")
-    skill = (EXPERTS_ROOT / "contract-law/skills/commercial-review-workflow/SKILL.md").read_text(
+    agent = (EXPERTS_ROOT / "contract-review/agents/contract-review.md").read_text(encoding="utf-8")
+    skill = (EXPERTS_ROOT / "contract-review/skills/nonlit-review-contract/SKILL.md").read_text(
         encoding="utf-8"
     )
     assert "没有可审查的合同正文/附件时，不激活" in agent

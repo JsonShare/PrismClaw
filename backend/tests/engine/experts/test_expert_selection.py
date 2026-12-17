@@ -133,7 +133,7 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     assert state["unavailable_reason"] is None
     assert scope.kind == "expert"
     assert scope.owner == "contract-dispute-team"
-    assert scope.lead_agent == "legal-team-lead"
+    assert scope.lead_agent == "contract-team-lead"
     manifest = load_team_manifest(legal_team.root_path or legal_team.path)
     assert manifest.team_info is not None
     assert len(manifest.team_info.member_agents) == 11
