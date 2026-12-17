@@ -20,7 +20,7 @@ sys.path.insert(0, str(BACKEND))
 
 from prismclaw.engine.experts.manifest.expert_schema import validate_expert_package  # noqa: E402
 
-NEW_ROOT = BACKEND / ".prismclaw" / "experts-new"
+NEW_ROOT = BACKEND / ".prismclaw" / "experts"
 
 # 规范硬约束（team-spec.md / SKILL.md）
 LEAD_TITLE_BANNED = ("团长", "主理人", "team lead")
