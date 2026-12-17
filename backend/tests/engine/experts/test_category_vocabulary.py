@@ -74,7 +74,6 @@ FIRST_PARTY_LAW_EXPERTS = {
     "privacy-law",
     "product-law",
     "regulatory-law",
-    "ai-law",
     "litigation-law",
     "family-law",
     "civil-dispute-law",

@@ -45,7 +45,6 @@ LEGAL_EXPERT_IDS = {
     "privacy-law",
     "product-law",
     "regulatory-law",
-    "ai-law",
     "litigation-law",
     "legal-clinic",
     "law-trainee",

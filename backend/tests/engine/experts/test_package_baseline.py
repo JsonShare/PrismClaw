@@ -131,10 +131,6 @@ async def test_shipped_expert_skills_have_stable_qualified_identities() -> None:
     assert len(descriptors) == len(identities)
     assert identities == expected_identities
     assert all(":" not in descriptor.manifest.name for descriptor in descriptors)
-    assert {
-        ("ai-law", "ai-law-playbook"),
-        ("legal-team", "ai-law-playbook"),
-    } <= identities
 
 
 @pytest.mark.asyncio

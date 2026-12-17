@@ -136,7 +136,7 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     assert scope.lead_agent == "legal-team-lead"
     manifest = load_team_manifest(legal_team.root_path or legal_team.path)
     assert manifest.team_info is not None
-    assert len(manifest.team_info.member_agents) == 12
+    assert len(manifest.team_info.member_agents) == 11
     assert (await _load_tree(store, header.id)).header.expert_id == "legal-team"
 
 

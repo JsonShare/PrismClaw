@@ -253,7 +253,6 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
 
     期望值在测试内独立重算（不调用被测的 ``_ability_categories``），
     这样实现若改动口径会被抓到；而内容增长导致的分类数变化不会误报。
-    末尾的 ai-law 断言是领域语义锚点（守分类映射不被污染），不是数量快照。
     """
     # 本测试验证法律包的分类映射；医疗包由医疗域测试独立验收，避免其
     # 并发开发中的清单缺失误阻塞法律回归。
@@ -285,10 +284,6 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
         assert len(summary.ability_categories) == len(set(summary.ability_categories))
         assert isinstance(summary.category_id, str)
         assert isinstance(summary.category_name, str)
-
-    ai_law = next(package for package in result.enabled if package.name == "ai-law")
-    ai_law_summary = experts_router._summary(ai_law, experts_router._expert_manifest(ai_law))
-    assert ai_law_summary.ability_categories == ["AI 治理"]
 
 
 @pytest.mark.asyncio

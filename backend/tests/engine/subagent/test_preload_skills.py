@@ -219,7 +219,7 @@ async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> Non
     assert not [error for error in loaded.errors if error.expert == "legal-team"]
     entries = [_entry(skill, "legal-team") for skill in package.skills]
     lead = next(agent for agent in package.agents if agent.name == "legal-team-lead")
-    member = next(agent for agent in package.agents if agent.name == "ai-counsel")
+    member = next(agent for agent in package.agents if agent.name == "contract-counsel")
     lead_scope = Scope(
         kind="expert",
         owner="legal-team",
@@ -237,8 +237,6 @@ async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> Non
         skill_runtime=_FakeSkillRuntime(),
     )
 
-    assert set(member.preload_skills) == {
-        "aig-ai-governance-workflow",
-        "ai-law-playbook",
-    }
+    assert member.preload_skills
+    assert set(member.preload_skills) != set(lead.preload_skills)
     assert [skill.name for skill in result.manifests] == member.preload_skills

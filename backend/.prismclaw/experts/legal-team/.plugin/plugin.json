@@ -1,7 +1,7 @@
 {
   "name": "legal-team",
   "version": "1.1.0",
-  "description": "Chinese enterprise legal team with one lead and twelve members for contracts, equity, M&A, employment, data, product, regulatory, AI, IP, research, reasoning and drafting.",
+  "description": "Chinese enterprise legal team with one lead and eleven members for contracts, equity, M&A, employment, data, product, regulatory, AI, IP, research, reasoning and drafting.",
   "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "legal-team-lead",
@@ -16,7 +16,6 @@
       "privacy-counsel",
       "product-counsel",
       "regulatory-counsel",
-      "ai-counsel",
       "ip-counsel",
       "research-counsel",
       "legal-reasoning-counsel",
@@ -32,16 +31,13 @@
     "./agents/privacy-counsel.md",
     "./agents/product-counsel.md",
     "./agents/regulatory-counsel.md",
-    "./agents/ai-counsel.md",
     "./agents/ip-counsel.md",
     "./agents/research-counsel.md",
     "./agents/legal-reasoning-counsel.md",
     "./agents/legal-drafting-counsel.md"
   ],
   "skills": [
-    "./skills/ai-law-playbook",
     "./skills/ai-tool-handoff",
-    "./skills/aig-ai-governance-workflow",
     "./skills/board-minutes",
     "./skills/cn-argument-strength",
     "./skills/cn-conflict-resolution",
@@ -128,8 +124,8 @@
       "en": "Review this material contract for signing risks, negotiation priorities, missing facts and pre-signing checks."
     },
     {
-      "zh": "审查这个 AI 供应商交易的数据、模型、知识产权、责任与退出条款，汇总阻断项和谈判要点。",
-      "en": "Review data, model, IP, liability and exit terms in this AI vendor deal and consolidate blockers and negotiation points."
+      "zh": "审查这份供应商交易的数据、知识产权、责任与退出条款，汇总阻断项和谈判要点。",
+      "en": "Review data, IP, liability and exit terms in this vendor deal and consolidate blockers and negotiation points."
     },
     {
       "zh": "评估这个产品发布的数据、AI、监管、营销和知识产权风险，给出整改条件与复核清单。",
@@ -239,19 +235,6 @@
       "displayName": {
         "en": "Regulatory Compliance Expert",
         "zh": "监管合规专家"
-      }
-    },
-    {
-      "id": "ai-counsel",
-      "profession": {
-        "en": "AI Compliance Expert",
-        "zh": "AI合规专家"
-      },
-      "avatar": "avatars/ai-counsel.png",
-      "role": "member",
-      "displayName": {
-        "en": "AI Compliance Expert",
-        "zh": "AI合规专家"
       }
     },
     {
