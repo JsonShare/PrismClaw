@@ -6,7 +6,7 @@
 | 项 | 内容 |
 |---|---|
 | 日期 | 2026-12-17（v5.3 拆分版；前身 `专家推荐机制_最终方案与实施清单.md`） |
-| 状态 | 设计已定（用户拍板 **A 方案：动态构建 + 子代理执行体**），待执行；**生产代码零改动**；工作区干净（HEAD `ca673171`） |
+| 状态 | 设计已定（用户拍板 **A 方案：动态构建 + 子代理执行体**），待执行；**生产代码零改动**；工作区干净（HEAD `e2139184`）。与 spec1 v5.5 同步：目录/推荐工具已与 subagent 开关解耦（spec1 决策⑥）——`sub_agent` 仍由 `register_subagent_tools` 注册，`search_experts`/`recommend_experts` 由独立 `register_expert_discovery_tools` 注册；发现段的委派条仅在 `sub_agent` 在工具面时渲染 |
 | 作用域 | spec2 = 通道③委派：`sub_agent` 解析/构造/作用域/边界/文案 + 可选可见性增强 |
 | 定位 | 流程 B = 「专家能力的临时调用」，不是「临时激活专家」；**主代理是唯一对用户交付负责的执行体** |
 | 实现形态 | 按专家包名当次解析包并构造一次性专家执行体，交现有 `SubAgentExecutor`；**不新增工具、不给 `sub_agent` 加 schema 字段、不缓存、不落盘** |
@@ -143,6 +143,8 @@ dispatch_scope = build_dispatch_scope(
 ### 3.4 委派文案改动
 
 **发现段二选一**（`_catalog_builder.py` `_EXPERT_DISCOVERY_RULES` 全文）归 spec1 §4.4；本文只负责「委派」的那半边措辞来源与 `subagents` 段。
+
+> 委派条在 spec1 v5.5 里是模板占位符 `{delegation}`（常量 `_EXPERT_DISCOVERY_DELEGATION`），仅当 `sub_agent` 在当前工具面时渲染——因为目录/推荐工具已与 `subagent.enabled` 解耦（spec1 决策⑥），关闭子代理时 `search_experts`/`recommend_experts` 仍在。本条文案改动只改 `_EXPERT_DISCOVERY_DELEGATION`，不要把它写回规则正文。
 
 | 位置 | 改为 |
 |---|---|

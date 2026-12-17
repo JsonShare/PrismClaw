@@ -5,13 +5,14 @@
 
 | 项 | 内容 |
 |---|---|
-| 日期 | 2026-12-17（v5.3 拆分版 → v5.4 决策⑤：删除 `recommend-experts` 技能、判据内联、推荐依托 `recommend_experts` 工具） |
-| 状态 | 方向与设计已定，待执行；**生产代码零改动**；工作区干净（HEAD `ca673171`） |
+| 日期 | 2026-12-17（v5.3 拆分版 → v5.4 决策⑤：删除 `recommend-experts` 技能、判据内联、推荐依托 `recommend_experts` 工具 → **v5.5 审核修订**：修复 §10 所列 14 处问题） |
+| 状态 | 方向与设计已定，待执行；**生产代码零改动**；工作区干净（HEAD `e2139184`） |
 | 作用域 | spec1 = 通道①目录查询 + 通道②推荐卡片 + Prompt 改动（委派见 spec2） |
 | 判定时机 | **不强制、不前置、不独立步骤**：主 Agent（默认模型）在主循环内**自主决定**是否调用 `search_experts` |
-| 推荐链路 | 模型挑 ≤3 个 → `recommend_experts` 提交 → 后端机械校验 → **WS 推荐卡片** → 用户点选 `selectExpert(package)` → 会话激活专家 |
-| 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（原文逐字平移）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
-| 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活 |
+| 推荐链路 | 模型挑 ≤3 个 → `recommend_experts` 提交 → 后端机械校验 → **WS 推荐卡片** → 用户点选（`isExpertAvailable` → `pruneSkillsForExpert` → `selectExpert(package)`）→ 会话激活专家 |
+| 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（判据主体逐字平移，仅改写动作句指向三通道）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
+| 注册 | **目录/推荐工具独立注册**（`register_expert_discovery_tools`，不随 `settings.subagent.enabled` 开关，仅受 `capability_catalog.count_agent_entries() > 0` 门控）；`sub_agent` 仍由 `register_subagent_tools` 门控（见 §2 决策⑥、§5.3） |
+| 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活；④ 卡片不进入 `runGate`/`clarifyRequest`，不阻塞输入、不挂起当前轮 |
 
 ---
 
@@ -56,6 +57,7 @@
 | ③ | 流程 B（模型委派专家包） | **保留，但重新设计**：三通道解耦（委派设计见 spec2） |
 | ④ | 流程 B 实现形态 | **动态构建 + 子代理执行体**（详见 spec2） |
 | ⑤ | `recommend-experts` 技能 | **删除**（整目录）。判据原文迁入 `_catalog_builder.py` 常量 `_EXPERT_DISCOVERY_CRITERIA`；`_build_expert_discovery` 改为只收 `tool_summaries`、零技能依赖；专家推荐只依托 `recommend_experts` 工具；系统 prompt（routes / packages / subagents / expert_discovery 注释）同步调整（§4） |
+| ⑥ | 注册门控（v5.5 审核补） | **目录/推荐工具与 subagent 开关解耦**：现状 `search_plugins` 注册在 `register_subagent_tools` 内，被 `settings.subagent.enabled` 与 `count_agent_entries() <= 0` 双重门控，且两条装配路径都只在 `subagent_registry is not None` 时调用 → 用户关掉 subagent 时整条推荐链路静默消失。改为独立 `register_expert_discovery_tools(registry, capability_catalog=...)`，只受 `count_agent_entries() > 0` 门控；`sub_agent` 仍由 `register_subagent_tools` 门控。随之：发现段的「委派」那一条规则在 `sub_agent` 不在工具面时不渲染（§4.4 模板化） |
 | — | 判定/推荐 Agent | v4（独立推荐 Agent）作废：无独立 LLM 调用、无 preparer gate 段、无 `EarlyExit`、无 30s 放行、无 `should_attempt` |
 
 **v4 作废资产（别实现）**：`engine/experts/recommender.py`、`recommend_prompt.py`、`assess_experts`、preparer gate 段、`should_attempt`、`EarlyExit(EXPERT_GATE)`、`gate_release.py`、5s 超时、`skip_count`/`opt_out`/`pending_expert_gate`。
@@ -75,7 +77,13 @@
 | 判据来源（现状） | `backend/.prismclaw/skills/recommend-experts/SKILL.md`（32 行） | frontmatter `description` = 原 L1 判据唯一真源（四类任务形态 + 领域锚点 + `包括但不限于`），被 `_build_expert_discovery` 逐字嵌入 `<expert_discovery>`；正文 = 工作流/规则（仅 `activate_skill` 后可见，含已作废的「跳过/超时/取消」门控条款 :31）；技能名 `recommend-experts` 还出现在 `<skills>` 项目技能索引（`skills_section`，来源 `view.surface.by_owner[None]`）；**本次删除整文件** |
 | 发现段调用点 | `context_preparation.py:308-312`；`_prompt_types.py:63-64` | `expert_discovery=_build_expert_discovery(capability_catalog=, view=skill_view, tool_summaries=)`；删技能后签名只收 `tool_summaries` |
 | 技能删除连带依赖 | `tests/fixtures/discovery_golden.json`、`test_discovery_golden.py`、`test_search_plugins.py:264-324`、2 个 benchmark `SKILL_MD` | golden：`authoring_catalog.base_skills` 9→8、`runtime_catalog_entries` 228→227、重算 `authoring_asset_sha256`、删 `base-recommend-expert` 用例（49→48 例、expected 45→44，仍满足 `>=30`）；`test_search_plugins.py` 删 `SKILL_PATH`/`_deployed_description` 两处技能文件断言；benchmark 不再读 `SKILL.md` |
-| 注册 | `runtime/capability_refresh.py:117/124/171` | import + 名称串 + `registry.register(...)` |
+| 注册（现状，被门控） | `runtime/capability_refresh.py:117/124/171`（`register_subagent_tools` 内） | `for name in ("sub_agent","search_plugins","subagent_control"): unregister` → `if not settings.subagent.enabled: return` → `if capability_catalog.count_agent_entries() <= 0: return` → 末尾才 `registry.register(SearchPluginsTool(...))`；**两条调用路径都带 `subagent_registry is not None` 前置**：启动 `assembly/workspace/runner_assembly.py:800`（registry 只在 `:701 if settings.subagent.enabled:` 构造）、刷新 `capability_refresh.py:316`（`subagent_registry` 只在 `:249` 且 `settings.subagent.enabled` 时构造）。→ 关 subagent 时目录/推荐工具不存在（v5.5 决策⑥要解耦） |
+| `sub_agent` 门控（不影响解耦） | `engine/subagent/tool.py:2165`、`capability_refresh.py:123` | `sub_agent` 自身的 count/enabled 判断保持不动；目录/推荐工具不依赖它 |
+| WS 帧约定 | `app/web/connection.py:159-200 send_event` + `frontend/src/hooks/chat/useChatSocket.ts:462-484` | 帧为 `{type, conversation_id, seq, ts, data}` —— **payload 嵌套在 `data` 下**；前端按 `msg.type` switch、读 `msg.data.*`；`tool.clarify_request` 的 payload 字段是 **snake_case**（`approval_id` / `tool_call_id` / `questions`），独立于 `document.committed` 的 camelCase（`conversationId` 等）。→ 新卡片事件照 `tool.clarify_request` 用 snake_case，且帧形状必须是 `send_event(...)` 的嵌套形式 |
+| 前端澄清卡片的状态耦合（**不能照搬**） | `frontend/src/stores/chat.ts` `setClarifyRequest`、`useChatSocket.ts:462-484`、`ChatArea.tsx:1492` | `setClarifyRequest` 会把 `runGate` 置为 `awaiting_clarification`（阻塞输入、令 `ChatInputBox` 进入 `isClarifying` 占满输入区）——推荐卡片**不得**复用该状态/该 gate，必须独立 state（§5.4） |
+| 点选先例（必须照抄的完整链路） | `ChatArea.tsx:700-728 handlePickSuggestion`、`useExpertSelection.ts:74` | 可用性检查 `isExpertAvailable(expertId)` → `await pruneSkillsForExpert(expertId, skills, skillsLoaded)` → 仅在返回 true 时 `await selectExpert(expertId)`；`selectExpert` 失败已内部 toast + `recoverExpertState` 并返回 `false`；技能目录未加载（`!skillsLoaded` 且有已选技能）时 `pruneSkillsForExpert` 会 toast 拒绝并返回 false |
+| 头像 | `/api/experts`（`routers/experts.py:179`）响应带 `avatarUrl`；`GET /api/experts/{expert_id}/avatar`（`:202`）；`ExpertRegistry.get()` 认 `expert.name` / `expert.expert_id`；`package` == `expert.name`（= 专家包目录名） | `<img>` 不能带 `Authorization`，前端头像 URL 走 `authedUrl(path, token)`（`lib/system-adapter.ts:23`），或从 `useExpertsCatalog` 按 `package` 取 `avatarUrl` 再 `authedUrl` |
+| 测试基线（**红，与本次无关但会挡住回归**） | `backend/tests/engine/toolkit/test_search_plugins.py`（11 个测试：9 passed / **2 failed**）；`backend/tests/engine/execution/capabilities/test_discovery_golden.py`（9 个测试 **全 ERROR**） | 2 failed 均因 `_expert_candidates` 按 `id` 排序，实际顺序 `contract-dispute-team:…` 在前而期望 `contract-review:…` 在前（`test_projections_use_canonical_ids_and_skip_unresolvable_packages`、`test_execute_returns_results_json_without_raising`）；9 ERROR 是仓库专家资产加载缺陷（`run_golden_evaluation` 遇 `result.errors` 即 `RuntimeError("Real expert asset loading failed: ...")`），**不是**本方案引入。基线红记录与处理见 §3.3 |
 | 工具结果推送先例 | `chat_runner.py:1400` `elif isinstance(event, ToolCallEnd)` | `tool_name=="document.patch"` → `send_event(state, SERVER_DOCUMENT_COMMITTED, …)` |
 | 卡片先例 | `ClarifyCard.tsx` + `useClarifyFlow.ts` + `ChatArea.tsx:1492` + `messages.py:111 SERVER_TOOL_CLARIFY_REQUEST` | 交互卡片全链路 |
 | 手动切专家 | `useExpertSelection.ts:74 selectExpert(expertId)` | POST `{expert_id}`；后端 `ExpertRegistry.get()` 只认 `expert.name`/`expert.expert_id`（`expert_registry.py:42-45`）→ **卡片必须传 `package`，不能传 `id`**；头像 `/api/experts/{package}/avatar`（`experts.py:204`） |
@@ -92,15 +100,30 @@
 **删除 1 目录**：`backend/.prismclaw/skills/recommend-experts/`（整目录，仅 `SKILL.md` 32 行）。
 > 其中 `system_prompt.py:453/467/469` 与 `subagent/tool.py:145/153/896` 的措辞归属 spec2（subagents 段/`sub_agent` 参数描述），但工具名统一按本文改。
 
-**测试 7 文件**：`test_search_plugins.py`（删 `SKILL_PATH`/`_deployed_description` 与依赖它们的两个测试；发现段测试改新签名 + 断言 `_EXPERT_DISCOVERY_CRITERIA`）、`test_frozen_prompt_contract.py`（:299-300 治理集合断言；:44/:362/:370/:425/:501；:154 占位 `<recommend-experts>…</recommend-experts>` 可顺手改）、`test_source_evidence.py:152`、`test_static_shell_purity.py:26`、`test_skill_progressive_disclosure.py`（:60/:274）、`test_governance_core_visible.py:157`、`test_budget_orchestrator.py:303`。
-**夹具 1 文件**：`tests/fixtures/discovery_golden.json`（删 `base-recommend-expert` 用例；`authoring_catalog.base_skills` 9→8、`runtime_catalog_entries` 228→227；重算 `authoring_asset_sha256`；`test_discovery_golden.py` 无需改逻辑）。
-**benchmark 2 脚本**：`benchmarks/expert_recommendation/measure_real_toolset.py`、`measure_trigger_rate.py`（删 `SKILL_MD` 与 `parse_skill_frontmatter`/`derive_skill_view`/`RuntimeCatalog` 构造，直接调 `_build_expert_discovery(tool_summaries=…)`；历史 json 不改）。
+**测试 7 文件（逐点，不是笼统「7 个」）**：
+| 文件 | 必须改的点 |
+|---|---|
+| `test_search_plugins.py`（建议改名 `test_search_experts.py`） | ① 删 `SKILL_PATH`/`_deployed_description` 及依赖它们的 2 个测试；② 删 `_view` 辅助；③ 发现段 5 个测试全部重写：`test_expert_discovery_requires_search_plugins_in_turn_toolset`（→ `requires_search_experts_in_turn_toolset`，断言工具名 `search_experts`）、`test_expert_discovery_requires_catalog`（**删除**——新实现不再收 `catalog`，改为断言「无 `search_experts` → 空串」/「有 `search_experts` 无 `sub_agent` → 渲染但无委派条」/「两者都有 → 完整渲染」）、`test_expert_discovery_requires_skill_in_scope`（**删除**，改为「不依赖技能/`view`」）、`test_expert_discovery_renders_name_and_description`（旧断言 `text.startswith("`recommend-experts`：")` → 断言 `text == f"{_EXPERT_DISCOVERY_CRITERIA}\n\n{...}"` 或 `startswith(_EXPERT_DISCOVERY_CRITERIA)`）、`test_expert_discovery_segment_carries_action_and_prohibition`（旧断言 `` 先调用 `search_plugins` `` → `` 先调用 `search_experts` ``，其余硬约束短语保留）；④ 投影测试：`package` 排序 + 去 `id` + 修正基线 2 failed 的期望顺序（见 §3.3）；⑤ 新增 `RecommendExpertsTool` 单测（§6 A8） |
+| `test_frozen_prompt_contract.py` | `:44` `_inputs()` 的 `("search_plugins","d")` → `("search_experts","d")`；`:154` 占位 **必须改**（`<expert_discovery>` 占位改用 `_EXPERT_DISCOVERY_CRITERIA`/新渲染形态，不能含 `recommend-experts`——否则 §7 grep 验收必红）；`:293-300` 治理断言加 `recommend_experts`（并改函数名/加断言两工具都在 `_UNIVERSAL_TOOLS` 与 `_CORE_VISIBLE_TOOLS`）；`:306-376` `_register` 与 `test_register_subagent_tools_installs_discovery` / `test_register_subagent_tools_clears_when_disabled` 随决策⑥改写（见 §5.3：新增 `register_expert_discovery_tools` 测试，`register_subagent_tools` 断言只留 `sub_agent`/`subagent_control`）；`:425`/`:501` 假目录/可见集含 `search_plugins`；`:511` 注释 |
+| `test_source_evidence.py:152` | 本地工具排除元组 `search_plugins` → `search_experts`（`recommend_experts` 加不加都行，但建议同加） |
+| `test_static_shell_purity.py:26` | `_VISIBLE` 集合 `search_plugins` → `search_experts`（可加 `recommend_experts`） |
+| `test_skill_progressive_disclosure.py:60/:274` | 工具摘要 `("search_plugins","search for a subagent")` → `search_experts`；断言 `` "`search_plugins`" in result `` → `` "`search_experts`" in result ``（:6 注释同步） |
+| `test_governance_core_visible.py:157` | `_CORE_VISIBLE_TOOLS` 精确集合断言：改名并加 `recommend_experts`（漏加即红） |
+| `test_budget_orchestrator.py:303` | tools 表 `("search_plugins","d")` → `("search_experts","d")` |
+
+**夹具 1 文件**：`tests/fixtures/discovery_golden.json`（删 `base-recommend-expert` 用例 → `cases` 49→48、`expected_refs` 合计 45→44，9 类 category 仍齐全；`authoring_catalog.base_skills` 9→8、`runtime_catalog_entries` 228→227、`expert_skills` 219 与 `cross_package_duplicate_bare_names` 53 不变；`authoring_asset_sha256` 按 `_asset_tree_hash` 口径重算——遍历 `BASE_SKILLS_ROOT.rglob("*")` 全部文件 + 各专家 `plugin.json`/`agents/*.md`/`skills/*/SKILL.md`；`asset_hash_contents` 说明串不改；`test_discovery_golden.py` 逻辑不改，但注意 `REPORT_PATH=/tmp/prismclaw-discovery-refactor/golden-report.json` 写盘副作用）。
+**benchmark 2 脚本（仓库根，不是 `benchmarks/*.py`）**：`benchmarks/expert_recommendation/measure_real_toolset.py`、`benchmarks/expert_recommendation/measure_trigger_rate.py`（删 `SKILL_MD` 常量、`parse_skill_frontmatter`/`derive_skill_view`/`RuntimeCatalog`/`SkillCatalogEntry` 构造与 `SearchPluginsTool` 引用，改调 `_build_expert_discovery(tool_summaries=…)` 并传 `("search_experts", …)`；历史 `*.json` 12 个不改；脚本内 docstring 说的 `search_plugins` 同步改名，避免 §7 grep 命中）。
 **流程 B 相关测试（归 spec2）**：`test_delivery_tool_surface.py`、`test_handoff_submission_tool.py`（引用 `build_dispatch_scope`）。
 **历史文档不改**：`方案B_逐文件改动方案.md`、`专家推荐机制升级方案.md`、`专家推荐触发机制_测试报告.md`、`.trae/designs/*`。
 
-### 3.3 工作区状态
+### 3.3 工作区状态与基线红
 
-工作区干净（`git status` 无改动，HEAD `ca673171`）；开工前直接建分支即可，无夹带未提交改动。
+工作区干净（`git status` 无改动，HEAD `e2139184`）；开工前直接建分支即可，无夹带未提交改动。
+
+**动手前必须先记录的两处基线红（与本次改动无关，但不记录会误判回归）**：
+
+1. `test_search_plugins.py` = 9 passed / **2 failed**（排序期望，见 §3.1 行「测试基线」）。去 `id` 后排序键定为 `package`（保跨文件系统确定性），结果仍是 `contract-dispute-team` 在前，与现有期望相反 → **改这两个测试的期望顺序**（不要为了凑绿恢复按 lead id 排序）；在 A2 同次修正。
+2. `test_discovery_golden.py` = **9 errors**（`RuntimeError: Real expert asset loading failed: ...`，仓库专家资产加载缺陷）。A8 只按 §3.2 改 fixture 数值，**不修资产加载缺陷**；完成后这两类红仍存在，验收结论里单列「基线既有失败」而不是记为本次引入。
 
 ---
 
@@ -110,13 +133,13 @@
 
 | 层 | 位置 | 管什么 |
 |---|---|---|
-| 判据真源（唯一） | `_catalog_builder.py` 新常量 `_EXPERT_DISCOVERY_CRITERIA` | 触发判据（四类任务形态 + 领域锚点 + `包括但不限于`），**原文逐字平移自被删的 `recommend-experts/SKILL.md` frontmatter `description`**，只把动作句挂到两个工具上（先用 `search_experts` 查找、再用 `recommend_experts` 推荐给用户点选）；渲染进 `<expert_discovery>`，全仓库只此一份 |
-| 动作规则 | 同文件 `_EXPERT_DISCOVERY_RULES` | 命中即先查 / 违反方式 / **查到之后二选一（推荐 or 委派）** |
+| 判据真源（唯一） | `_catalog_builder.py` 新常量 `_EXPERT_DISCOVERY_CRITERIA` | 触发判据（四类任务形态 + 领域锚点 + `包括但不限于`），**判据主体逐字平移自被删的 `recommend-experts/SKILL.md` frontmatter `description`**，只把动作句改成指向三通道（先 `search_experts`；要用户选用 → `recommend_experts`；要子任务 → `sub_agent`）；渲染进 `<expert_discovery>`，全仓库只此一份 |
+| 动作规则 | 同文件 `_EXPERT_DISCOVERY_RULES`（模板，占位符 `{delegation}`） | 命中即先查 / 违反方式 / **查到之后按意图选（推荐 or 委派）**；委派条文本在 `_EXPERT_DISCOVERY_DELEGATION`，由 `_build_expert_discovery` 按 `sub_agent` 是否在工具面决定填 / 不填 |
 | 工具描述 | `search_experts.description` + 新 `recommend_experts.description` | 每轮 `<tools>` 必读；不重复判据，只给骨架 + 动作 + 边界 |
 
 - 原 SKILL.md 正文（旧称 L4）随技能删除消失；其中仍成立的条款全部已落在工具描述或动作规则里（逐条对账见 §4.5），**不新建替代技能文件**。
 - 技能 description 原样进 `<skills>` 索引的用途一并消失（`recommend-experts` 不再作为可检索/可激活技能出现）。
-- **测试硬约束（改动必须保留）**：`_EXPERT_DISCOVERY_CRITERIA` 含四类形态词（`专业判断`/`深入调研`/`专业角色`/`多角色协同`）、`包括但不限于`、≥5 个领域锚点顿号、不含旧后果型判据（`后果`/`规范`/`核验`）；`_EXPERT_DISCOVERY_RULES` 含 `` 先调用 `search_experts` ``、`只查不派发`、`不算扩大范围`、`凭通用知识`、`未找到专家`，不含 `后果：`/`规范：`/`核验：`/`纯查询`；工具描述含四形态词 + `凭通用知识`，不含 `后果型`/`按规范`/`需核验`。
+- **测试硬约束（改动必须保留）**：`_EXPERT_DISCOVERY_CRITERIA` 含四类形态词（`专业判断`/`深入调研`/`专业角色`/`多角色协同`）、`包括但不限于`、≥5 个领域锚点顿号、不含旧后果型判据（`后果`/`规范`/`核验`）；`_EXPERT_DISCOVERY_RULES`（模板本体，不经 `.format`）含 `` 先调用 `search_experts` ``、`只查不派发`、`不算扩大范围`、`凭通用知识`、`未找到专家`，不含 `后果：`/`规范：`/`核验：`/`纯查询`；`_EXPERT_DISCOVERY_DELEGATION` 含 `sub_agent(agent_name=<专家包名>` 与「不代表用户已选用」；`_build_expert_discovery` 产物在 `sub_agent` 不在工具面时**不含** `sub_agent` 字样；工具描述含四形态词 + `凭通用知识`，不含 `后果型`/`按规范`/`需核验`。
 
 ### 4.2 工具描述 — `search_experts.description`（改后）
 
@@ -124,10 +147,13 @@
 description = (
     "列出当前部署的专家包与专家团队目录（当前会话可用）。只读目录：不激活专家、不向用户展示任何内容。"
     "它用于两件事：挑最多 3 个候选用 `recommend_experts` 提交给用户点选，"
-    "或挑一个包名交给 `sub_agent` 临时委派子任务（委派不改变当前会话的专家状态）。"
+    "或挑一个包名交给 `sub_agent` 临时委派子任务（仅在工具面提供 `sub_agent` 时；委派不改变当前会话的专家状态）。"
     "任务需要专业判断、深入调研、特定专业角色或多角色协同时先调用它，不要凭通用知识直接作答。"
+    "返回 {\"results\":[{package,name,description,scenarios,kind}]}，package 是唯一对外标识，name/description 仅供展示。"
 )
 ```
+
+> 约束核对：含四形态词 + `凭通用知识`；不含 `后果型`/`按规范`/`需核验`；`sub_agent` 的可用性用括号限定（决策⑥ 解耦后可能出现「有目录工具、无 `sub_agent`」的工具面）。
 
 ### 4.3 新增工具 — `recommend_experts.description` + schema
 
@@ -165,65 +191,82 @@ class RecommendExpertsTool:
     }
 ```
 
-`execute` 机械校验（不做任何内容判断）：
-1. 每个 `package` 必须命中目录白名单（`_expert_packages` 的 `package` 集合），不命中 → 丢弃该条；
-2. 按 `package` 去重、保序、截断 ≤3；
-3. `reason` 缺省 → `""`；
-4. 返回 `text_result(json.dumps({"recommended": [...]}, ensure_ascii=False))`，每项 `{package, name, description, scenarios, kind, reason}`（元数据一律由后端从目录回填，不采信模型给的 name/description）；
-5. 全部非法 → `{"recommended": []}`（不推卡）。
+`execute` 机械校验（不做任何内容判断；`__init__(self, *, capability_catalog: RuntimeCatalog)`，属性与 `SearchExpertsTool` 同形：`tool_class="read"`、`side_effect=False`、`effect_class="pure_read"`）：
+1. `candidates` 不是 list / 为空 / 元素不是 dict → 一律按空处理（**返回 `{"recommended": []}`，不抛异常**；schema `minItems: 1` 只是给模型的提示，运行时仍可能收到空数组）；
+2. 每个 `package` 必须命中目录白名单（`_expert_packages(catalog)` 的 `package` 集合），不命中 → 丢弃该条；
+3. 按 `package` 去重、保序、截断 ≤3（顺序 = 模型提交顺序，不做任何重排/打分）；
+4. `reason` 非字符串/缺省 → `""`；是字符串则 `strip()` 后按 30 字截断（`reason[:30]`），空串则省略该键（前端按可选渲染）；
+5. 返回 `text_result(call_id, json.dumps({"recommended": [...]}, ensure_ascii=False))`，每项 **`{package, name, description, scenarios, kind, reason}`**——`name/description/scenarios/kind` 一律由后端从目录回填（**不采信模型给的任何元数据**），`reason` 取模型输入；
+6. 全部非法 → `{"recommended": []}`（不推卡）。
+
+> 说明：**同一轮多次调用**时后端不做跨调用去重/次数限制（单次工具调用内已去重/截断）；当前轮行为由发现段规则「一次响应最多调用一次 `recommend_experts`」约束，WS/前端按 §5.4「后到覆盖」处理，不在后端加状态机。
 
 ### 4.4 发现段常量全文 + `_build_expert_discovery` 新实现
 
-**新增 `_EXPERT_DISCOVERY_CRITERIA`**（判据唯一真源；原文取自被删的 `SKILL.md` frontmatter `description`，仅动作句挂上两个工具）：
+**新增 `_EXPERT_DISCOVERY_CRITERIA`**（判据唯一真源；判据主体逐字取自被删的 `SKILL.md` frontmatter `description`，**只改写动作句**以覆盖三通道：查 → 推荐 / 委派）：
 
 ```python
 _EXPERT_DISCOVERY_CRITERIA = (
     "当任务需要专业判断、深入调研、特定专业角色或多角色协同，且当前会话未选定专家时，"
-    "先用 `search_experts` 查找能承担该任务的专家包或专家团队，"
-    "再用 `recommend_experts` 把选中的候选推荐给用户点选。"
+    "先用 `search_experts` 查找能承担该任务的专家包或专家团队；"
+    "需要用户选用时再用 `recommend_experts` 把选中的候选推荐给用户点选，"
+    "需要专家包做子任务时用 `sub_agent` 按包名临时委派。"
     "判断依据是任务的表面形态，不是对产出重要性的评估。这类任务包括但不限于："
     "投资与金融、法律与合规、医疗与诊断、财务与审计、市场与内容、数据分析、"
     "招聘与人事、教育、工程与架构。"
 )
 ```
 
-**`_EXPERT_DISCOVERY_RULES` 改后全文**：
+**`_EXPERT_DISCOVERY_RULES` 改后全文**（`{delegation}` 是唯一占位符，由 `_build_expert_discovery` 按 `sub_agent` 是否在工具面填入；模板本身始终含硬约束短语）：
 
+```python
+_EXPERT_DISCOVERY_DELEGATION = (
+    "- 这一步子任务本身需要专家包来做：调用 `sub_agent(agent_name=<专家包名>, task=…)` 临时委派该专家包执行——\n"
+    "  它不改变当前会话的专家状态，也不代表用户已选用该专家；委派给谁与是否再推荐给用户，由你按任务自行判断。\n"
+    "  临时委派适合让专家包做子任务分析、专业意见或草稿；最终交付提交（审阅/讨论稿）与给用户的呈现由你收口，\n"
+    "  委派子代理不能直接向用户提问或提交交付物——需要这些时优先请用户点选激活专家。\n"
+)
+
+_EXPERT_DISCOVERY_RULES = (
+    "命中上述任一类形态时，先调用 `search_experts` 比对专家包目录，再开始作答。\n"
+    "这是「理解」阶段的一部分——先判断这件事该由谁来做，再判断怎么做；"
+    "`search_experts` 本身只查不派发，不算扩大范围。\n"
+    "不得以「我已经知道怎么做」「先把材料读完再说」为由跳过检索：凭通用知识直接交付专业判断，"
+    "是本系统明确拒绝的做法。\n"
+    "\n"
+    "未命中（查一两个事实、改格式、调代码、按用户既有指令执行）时直接做，不检索。\n"
+    "\n"
+    "查到之后，按你的意图选择：\n"
+    "- 请用户选用专家：挑最多 3 个最匹配的专家包，调用 `recommend_experts` 提交（package 逐字取自目录）；\n"
+    "  系统会把候选以卡片呈现给用户点选切换，你不需要在回答里罗列候选名单，也不要复述每项描述；\n"
+    "  如要交代，一句话说明建议方向即可（可选）。\n"
+    "{delegation}"
+    "一次响应最多调用一次 `recommend_experts`；同一候选只说一次；都不合适就静默继续，不要提「未找到专家」。\n"
+    "未调用 `recommend_experts` 时不要在文字里推荐或列举专家：推荐候选只能经由卡片到达用户。"
+)
 ```
-命中上述任一类形态时，先调用 `search_experts` 比对专家包目录，再开始作答。
-这是「理解」阶段的一部分——先判断这件事该由谁来做，再判断怎么做；只查不派发，不算扩大范围。
-不得以「我已经知道怎么做」「先把材料读完再说」为由跳过检索：凭通用知识直接交付专业判断，
-是本系统明确拒绝的做法。
 
-未命中（查一两个事实、改格式、调代码、按用户既有指令执行）时直接做，不检索。
-
-查到之后，按你的意图二选一：
-- 请用户选用专家：挑最多 3 个最匹配的专家包，调用 `recommend_experts` 提交（package 逐字取自目录）；
-  系统会把候选以卡片呈现给用户点选切换，你不需要在回答里罗列候选名单，也不要复述每项描述；
-  如要交代，一句话说明建议方向即可（可选）。
-- 这一步子任务本身需要专家包来做：调用 `sub_agent(agent_name=<专家包名>, task=…)` 临时委派该专家包执行——
-  它不改变当前会话的专家状态，也不代表用户已选用该专家；委派给谁与是否再推荐给用户，由你按任务自行判断。
-  临时委派适合让专家包做子任务分析、专业意见或草稿；最终交付提交（审阅/讨论稿）与给用户的呈现由你收口，
-  委派子代理不能直接向用户提问或提交交付物——需要这些时优先请用户点选激活专家。
-同一候选只说一次；都不合适就静默继续，不要提「未找到专家」。
-未调用 `recommend_experts` 时不要在文字里推荐或列举专家：推荐候选只能经由卡片到达用户。
-```
-
-**`_build_expert_discovery`（重写，去掉技能/目录依赖）**：
+**`_build_expert_discovery`（重写，去掉技能/目录依赖；委派条按工具面条件渲染）**：
 
 ```python
 def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str:
     """专家发现入口的常驻文本：判据常量（唯一真源）+ 动作规则。
-    流程 A 工具面无 search_experts，返回空串，段不输出。"""
-    if "search_experts" not in {name for name, _desc in tool_summaries}:
+    流程 A 工具面无 search_experts，返回空串，段不输出；
+    sub_agent 不在工具面（subagent 关闭，或工具面被裁剪）时不渲染委派条，
+    避免规则让模型调用一个不存在的工具。"""
+    names = {name for name, _desc in tool_summaries}
+    if "search_experts" not in names:
         return ""
-    return f"{_EXPERT_DISCOVERY_CRITERIA}\n\n{_EXPERT_DISCOVERY_RULES}"
+    delegation = _EXPERT_DISCOVERY_DELEGATION if "sub_agent" in names else ""
+    rules = _EXPERT_DISCOVERY_RULES.format(delegation=delegation)
+    return f"{_EXPERT_DISCOVERY_CRITERIA}\n\n{rules}"
 ```
 
 - 不再读 `view.surface.by_name["recommend-experts"]`、不再要求 `capability_catalog is not None`、不再有「技能未落地 → 段消失」分支；`<expert_discovery>` 渲染为 `<expert_discovery>\n{判据}\n\n{规则}\n</expert_discovery>`。
-- `_catalog_builder.py:51-70` 顶部注释重写为两层分工（判据常量 + 动作规则），记录删除技能的原因：技能名 `recommend-experts` 与新工具 `recommend_experts` 撞名；正文含已作废的「跳过/超时/取消」门控条款；判据放在数据文件却只有代码一处消费。
-- 调用点 `context_preparation.py:308-312` 改为 `expert_discovery=_build_expert_discovery(tool_summaries=tool_summaries)`；`_prompt_types.py:63` 注释改「专家发现入口的常驻文本（判据常量 + 动作规则，依赖 `search_experts` 工具面）；只进 frozen 段」。
-- 守卫只判 `search_experts` 是否在工具面（`search_experts` 与 `recommend_experts` 同属治理集合同增同删，§5.3；流程 A 的 `EXPERT_MODE_TOOLS` 两者都不含 → 段不输出）。
+- `_catalog_builder.py:51-70` 顶部注释重写为两层分工（判据常量 + 动作规则），记录删除原因：**已删除的推荐技能与新工具 `recommend_experts` 撞名**；正文含已作废的「跳过/超时/取消」门控条款；判据放在数据文件却只有代码一处消费。**注释里不要出现旧技能名的字面串**（见 §7 验收 grep，写成「已删除的推荐技能」即可）。
+- 调用点 `context_preparation.py:308-312` 改为 `expert_discovery=_build_expert_discovery(tool_summaries=tool_summaries)`；`_prompt_types.py:63` 注释改「专家发现入口的常驻文本（判据常量 + 动作规则，依赖 `search_experts` 工具面；`sub_agent` 可见时附委派条）；只进 frozen 段」。
+- 守卫只判 `search_experts` 是否在工具面（`search_experts` 与 `recommend_experts` 同属治理集合同增同删，§5.3；流程 A 的 `EXPERT_MODE_TOOLS` 两者都不含 → 段不输出）。`{delegation}` 占位符**必须**在模板里（不能把委派条写死在常量和展示之间两处），否则「有 `search_experts` 无 `sub_agent`」时规则会指路到不存在的工具。
+- **不要**在常量文本里另加 `{`/`}`（`.format` 会误解析）；`recommend_experts` 的 JSON 示例只出现在工具描述与返回值，不进本段。
 
 ### 4.5 技能删除 — `recommend-experts/SKILL.md` 整目录删除
 
@@ -233,13 +276,13 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 
 | 原 SKILL.md 条款 | 删除后落点 |
 |---|---|
-| frontmatter `description` 判据 | §4.4 `_EXPERT_DISCOVERY_CRITERIA`（原文逐字平移，仅动作句挂两个工具） |
+| frontmatter `description` 判据 | §4.4 `_EXPERT_DISCOVERY_CRITERIA`（判据主体逐字平移，仅动作句改指三通道） |
 | 工作流 2「调用 `search_plugins` 得到目录」 | `search_experts.description`（§4.2）+ `_EXPERT_DISCOVERY_RULES` |
 | 工作流 3「难分高下时最多留三项」 | `recommend_experts` schema `maxItems: 3` + `_EXPERT_DISCOVERY_RULES` |
 | 工作流 4「名称与 `id` 逐字取自返回」 | `recommend_experts.description`「`package` 必须逐字取自 `search_experts` 的返回」+ 发现段规则 |
 | 工作流 5「向用户说明推荐哪个、为何匹配」 | 由卡片取代：`recommend_experts.description` + 发现段规则「不要罗列候选名单；如要交代一句话说明建议方向」 |
 | 规则「候选只来自 search；不得联网搜索/编造」 | 发现段规则「package 逐字取自目录」+ `recommend_experts.description`「不要编造」 |
-| 规则「一次响应最多推荐一次；同一候选只推荐一次」 | 发现段规则「同一候选只说一次」 |
+| 规则「一次响应最多推荐一次；同一候选只推荐一次」 | 发现段规则「一次响应最多调用一次 `recommend_experts`；同一候选只说一次」 |
 | 规则「不得静默启用 / 不得替用户替换当前专家」 | 结构性保证：`recommend_experts` 不激活，只有用户点选才 `selectExpert` |
 | 规则「检索为空/都不匹配静默继续，不提没找到专家」 | 发现段规则「都不合适就静默继续，不要提「未找到专家」」 |
 | 规则「未采用时按其原方式继续，不重复劝说」 | 结构性保证：不点选什么都不发生（无倒计时/无计数） |
@@ -249,22 +292,25 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 
 ### 4.6 `system_prompt.py` 改动（推荐/目录相关处）
 
-| 行 | 改为 |
-|---|---|
-| :254-255 | `` routes.append("专家包用 `search_experts`，推荐候选用 `recommend_experts`") ``（推荐依托工具的路由提示） |
-| :329-333 | docstring 改「专家包由 `search_experts` 列出」；`:333` 集合 `{"skill_search", "search_experts"}` |
-| :374-376 | `elif "search_experts" in tool_name_set:` + 注释保留 + `` …另有 {overflow} 个包，`search_experts` 可一次列全。 `` |
-| :693-696 | 注释改「L4.1 专家发现入口：判据常量 + 动作规则常驻（不依赖技能文件）；内容为空（流程 A 工具面无 `search_experts`）时该段自动消失」 |
-| :695 | 注释里的 `search_plugins` 改名 |
+> 行号基于 HEAD `e2139184`，改动后必然漂移：**以「函数名 + 原字符串」定位**（下方「定位锚点」列），不要机械按行号改。
 
-> `:453` 的 docstring、`:467` 的委派句、`:469` 的「名称逐字复制自 …」属 `subagents_section`，归 spec2 §3.4 维护；`_prompt_types.py:63` 注释见 §4.4。
+| 函数 / 锚点 | 改为 |
+|---|---|
+| `routes` 段（原 `:254-255`，锚点 `if "search_plugins" in tool_name_set:`） | 条件改 `"search_experts"`；追加一条推荐路由（两工具都在时）`` routes.append("专家包用 `search_experts`，推荐候选用 `recommend_experts`") ``；若只想保留一条，至少改成 `` 专家包用 `search_experts` ``——但推荐工具必须出现在 routes，否则模型只知查不知推 |
+| `packages_section` docstring（原 `:329`，锚点「可派发的包 lead 由 `search_plugins` 列出」） | 「可派发的专家包由 `search_experts` 列出；`sub_agent` 可按包名委派」 |
+| `packages_section` 早退条件（原 `:333`，锚点 `{"skill_search", "search_plugins"} & tool_name_set`） | 集合改 `{"skill_search", "search_experts"}`（漏改 → 只有目录工具时 `<packages>` 整段消失，模型看不到包索引；注意 `packages_section` 另依赖 `marketplace_summaries`，而它由 `skill_search` 门控——**这条不动**，只改集合成员名） |
+| `packages_section` overflow 分支（原 `:374-376`，锚点 `elif "search_plugins" in tool_name_set:`） | 条件改 `"search_experts"`；注释与文案同步为「…另有 {overflow} 个包，`search_experts` 可一次列全。」（f-string，注释保留「无参数、全量返回，不说检索」的理由） |
+| `build_frozen_prompt_sections` 的 L4.1 注释（原 `:693-696`） | 「L4.1 专家发现入口：判据常量 + 动作规则常驻（不依赖技能文件）；内容为空（流程 A 工具面无 `search_experts`）时该段自动消失」；原注释里的旧技能名与旧工具名**都删掉**（不得留字面量） |
+
+> `subagents_section` 的 docstring（原 `:453`）、委派句（原 `:467`）、「名称逐字复制自 …」（原 `:469`）归 spec2 §3.4 维护（统一改 `search_experts` + 包名口径）；`_prompt_types.py` 的 `MarketplaceSummary`/`AvailableSubagentEntry`/`expert_discovery` 三处注释（原 `:28/:45/:63`）随 §4.4 改名。
 
 ### 4.7 禁止
 
 - 不加关键词表、正则、领域词→工具名 if/else、阈值；不写「当用户说 X 时调用」。
 - 不新增 `recommend_prompt.py` / 独立推荐 Agent。
-- 不改判据内容（四类形态 / 领域锚点 / `包括但不限于`）——只迁移载体；不改 `_EXPERT_DISCOVERY_RULES` 前两段。
+- 不改判据内容（四类形态 / 领域锚点 / `包括但不限于`）——只迁移载体；不改 `_EXPERT_DISCOVERY_RULES` 前两段语义（仅按 P5 把「只查不派发」限定到 `search_experts` 本身，并把委派条拆为 `{delegation}` 占位符）。
 - 不新建替代技能文件；判据只在 `_EXPERT_DISCOVERY_CRITERIA` 一处。
+- **注释、docstring、benchmark 文案里不得出现旧技能名 `recommend-experts` 或旧工具名 `search_plugins` 的字面串**（记录历史原因时写「已删除的推荐技能」「原目录工具」），否则 §7 的 grep 验收必然红；改写历史只写在提交信息与本 spec 里。
 
 ---
 
@@ -274,72 +320,166 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 
 | 项 | 现状 | 改为 |
 |---|---|---|
-| 类名 | `SearchPluginsTool` | `SearchExpertsTool`（不留别名） |
+| 类名 | `SearchPluginsTool` | `SearchExpertsTool`（不留别名；全仓 import 同步：`capability_refresh.py`、benchmark 两脚本、测试） |
 | `name` | `search_plugins` | `search_experts` |
 | `description` | §4.2 现状 | §4.2 改后 |
 | `parameters` | 无参 | **保持无参** |
 | 返回 | `{results:[{id,name,description,scenarios,package,kind}]}` | `{results:[{package,name,description,scenarios,kind}]}`（**去 `id`**） |
-| 浅投影函数 | `_expert_candidates` | 改名 `_expert_packages`；不再输出 lead 名；内部复用 spec2 的 `resolve_package_lead_entry` 定位 lead |
-| 权限/分类 | `read`/`pure_read`/`side_effect=False` | **不动** |
+| 排序 | `results.sort(key=lambda item: item["id"])` | **`results.sort(key=lambda item: item["package"])`**（去 `id` 后必须有确定性排序键；不要靠 `by_owner` 插入顺序）。排序变更会连带修正基线 2 failed 的期望（§3.3） |
+| 浅投影函数 | `_expert_candidates` | 改名 `_expert_packages`；不再输出 lead 名；内部复用 spec2 的 `resolve_package_lead_entry` 定位 lead（**只读一次 `plugin.json`**：`_expert_packages` 读 raw 后传给 `resolve_package_lead_entry(catalog, package, raw=raw)`，kind 由同一 manifest 判定，避免现状「读盘两次」；若 spec2 的实现不接 raw，则允许保留两次读盘但要注明） |
+| 权限/分类 | `tool_class="read"` / `effect_class="pure_read"` / `side_effect=False` | **不动** |
 
-**去 `id` 的理由**：`id` 是 lead canonical 名（`pkg:lead`），本就是为派发生成；模型看到的、卡片显示的、`selectExpert` 收的、`sub_agent` 填的对外统一用包名 `package`，lead 名退回内部实现。
+**去 `id` 的理由**：`id` 是 lead canonical 名（`pkg:lead`），本就是为派发生成；模型看到的、卡片显示的、`selectExpert` 收的、`sub_agent` 填的对外统一用包名 `package`，lead 名退回内部实现。`_expert_packages(catalog)` 返回的 `package` 同时是 `recommend_experts` 的白名单真源（同一函数，禁止在两个工具里各算一份目录）。
 
 ### 5.2 `recommend_experts`（新增，放 `discovery.py` 或同包新文件）
 
-- 类与 schema 见 §4.3；`execute` 见 §4.3 校验规则。
-- 注册：`capability_refresh.py` import + `registry.register(RecommendExpertsTool(capability_catalog=…))`。
-- 治理：`governance.py` `_UNIVERSAL_TOOLS` 与 `_CORE_VISIBLE_TOOLS` 同时加 `"recommend_experts"`；`discovery_runtime.py` `_EXCLUDED_TOOL_NAMES` 加 `"recommend_experts"`。
-- **不加入** `EXPERT_MODE_TOOLS`。
+- 类与 schema 见 §4.3；`execute` 见 §4.3 校验规则；类属 `engine/toolkit/registry/discovery.py`（与 `SearchExpertsTool` 同文件，共享 `_expert_packages` 白名单）。
+- 注册：**不放进 `register_subagent_tools`**，新独立函数 `register_expert_discovery_tools(registry, *, capability_catalog)`（§5.3）；治理同步：`governance.py` `_UNIVERSAL_TOOLS` 与 `_CORE_VISIBLE_TOOLS` 加 `"recommend_experts"`；`discovery_runtime.py` `_EXCLUDED_TOOL_NAMES` 加 `"recommend_experts"`。
+- **不加入** `EXPERT_MODE_TOOLS`（也不加入 `TEAM_LEAD_TOOLS` → 已选专家/团队 lead 都不推荐）。
 
 ### 5.3 注册与治理联动总表（漏改后果）
 
+**最小新增函数**（`runtime/capability_refresh.py`，与 `register_subagent_tools` 并列；决策⑥）：
+
+```python
+def register_expert_discovery_tools(
+    registry: ToolRegistry,
+    *,
+    capability_catalog: RuntimeCatalog,
+) -> None:
+    """目录 / 推荐工具的唯一注册点。
+
+    不依赖 settings.subagent.enabled 与 subagent_registry：关闭子代理时
+    「查目录 + 推荐卡片」仍可用。门控只剩「目录里有可派发条目」——
+    没有专家包时工具不出现，发现段随工具面自然消失。
+    启动装配与运行时刷新共用；幂等（先 unregister 两个新名）。
+    """
+    from prismclaw.engine.toolkit.registry.discovery import (
+        RecommendExpertsTool,
+        SearchExpertsTool,
+    )
+
+    for name in ("search_experts", "recommend_experts"):
+        registry.unregister(name)
+    if capability_catalog.count_agent_entries() <= 0:
+        return
+    registry.register(SearchExpertsTool(capability_catalog=capability_catalog))
+    registry.register(RecommendExpertsTool(capability_catalog=capability_catalog))
+```
+
+> 幂等只需 unregister 新名：进程只加载一份代码，不存在新旧名共存；**不要把旧名 `search_plugins` 写进 unregister 元组**——源码里出现该字面量会命中 §7 的 grep 验收（同理 `register_subagent_tools` 直接删掉旧名那一项，而不是保留）。
+
+配套删除：`register_subagent_tools` 里不再 import/注册 `SearchPluginsTool`（unregister 元组去掉 `"search_plugins"`，末尾 `registry.register(SearchPluginsTool(...))` 删除），避免旧名残留与新注册点重复。
+
+**两处调用点（都在 `subagent_registry is not None` 之外）**：
+- 启动装配 `assembly/workspace/runner_assembly.py`：`capability_catalog` 构造之后（原 `:800 if subagent_registry is not None:` 块**之外**）调用 `register_expert_discovery_tools(tools, capability_catalog=capability_catalog)`。
+- 运行时刷新 `runtime/capability_refresh.py:refresh_runner_capabilities`：`deps.capability_catalog = capability_catalog` 之后、`if subagent_registry is not None:` 块**之外**调用同一函数。
+
 | 文件 | 改什么 | 漏改后果 |
 |---|---|---|
-| `capability_refresh.py:117/124/171` | import + 名称串 + `registry.register` | 工具不存在 |
-| `governance.py:45 _UNIVERSAL_TOOLS` | 把 `search_plugins` 改 `search_experts`，加 `recommend_experts` | 白名单隐藏工具 |
-| `governance.py:71 _CORE_VISIBLE_TOOLS` | 同上 | 主循环 core_visible 隐藏工具 |
-| `discovery_runtime.py:25 _EXCLUDED_TOOL_NAMES` | 改名 + 加 `recommend_experts` | `tool_search` 检索出目录工具自己 |
-| `expert_mode.py` | **不动**（两工具都不在 `EXPERT_MODE_TOOLS`） | 加了会破坏「已选专家不推荐」 |
-| `_catalog_builder.py` | 新增 `_EXPERT_DISCOVERY_CRITERIA`；`_build_expert_discovery` 重写为只收 `tool_summaries`；:51-70 注释重写 | 仍读 `view.by_name["recommend-experts"]` → 技能已删 → `<expert_discovery>` 恒为空，判据整段丢失 |
-| `context_preparation.py:308-312` | 调用改 `_build_expert_discovery(tool_summaries=tool_summaries)` | 签名不匹配 `TypeError` 或段为空 |
+| `capability_refresh.py`（新增 `register_expert_discovery_tools`；调用点 `refresh_runner_capabilities`） | 决策⑥ 注册函数 + 刷新路径无条件调用（`subagent_registry is not None` 之外） | 工具在刷新后消失；或刷新后仍是旧名 |
+| `runner_assembly.py`（`assemble_runner_deps`） | 启动路径无条件调用同一注册函数；import 同步 | 启动时工具不存在（**只改刷新路径不够**，两条路径都装配工具面） |
+| `capability_refresh.py` `register_subagent_tools` | 移除 `SearchPluginsTool` import/注册/旧名 unregister | subagent 开启时又把旧名 `search_plugins` 注册回来 → grep 验收红、工具面双份目录工具 |
+| `governance.py:45 _UNIVERSAL_TOOLS` | `search_plugins` → `search_experts`，加 `recommend_experts` | skill `allowed_tools` 白名单把工具隐藏 |
+| `governance.py:71 _CORE_VISIBLE_TOOLS` | 同上 | `core_visible_only` 下主循环看不到工具 |
+| `discovery_runtime.py:25 _EXCLUDED_TOOL_NAMES` | 改名 + 加 `recommend_experts` | `tool_search` 检索出目录/推荐工具自己（重复入口） |
+| `expert_mode.py` | **不动**（两工具都不在 `EXPERT_MODE_TOOLS`/`TEAM_LEAD_TOOLS`） | 加了会破坏「已选专家不推荐」；`ExpertToolSurfaceReducer` 会把不在本面集合的内置工具置 `visible_to_llm/callable/searchable=False`（`governance.py:433-500`），所以流程 A 里两工具彻底不可见、不可被 `tool_search` 搜出 |
+| `_catalog_builder.py` | 新增 `_EXPERT_DISCOVERY_CRITERIA` / `_EXPERT_DISCOVERY_DELEGATION`；`_EXPERT_DISCOVERY_RULES` 模板化（`{delegation}`）；`_build_expert_discovery` 重写为只收 `tool_summaries` 并条件渲染委派条；:51-70 注释重写（不含旧字面量） | 仍读 `view.by_name[已删技能]` → 段恒为空、判据整段丢失；或模板未填占位 → `KeyError`/输出 `{delegation}` 字面量 |
+| `context_preparation.py`（`_build_expert_discovery` 调用） | 改为 `_build_expert_discovery(tool_summaries=tool_summaries)` | 签名不匹配 `TypeError` 或段为空 |
+| `system_prompt.py`（§4.6 五处 + spec2 两处） | routes / `packages_section` docstring / 早退集合 / overflow / L4.1 注释 | 只改一处 → `packages_section` 整段消失（模型无包索引）或注释残留旧字面量 |
 | `backend/.prismclaw/skills/recommend-experts/` | **删除整目录** | `<skills>` 仍列失效技能；判据两份漂移 |
-| `tests/fixtures/discovery_golden.json` | 删 `base-recommend-expert` 用例；`base_skills` 9→8、`runtime_catalog_entries` 228→227；重算 `authoring_asset_sha256` | `test_frozen_asset_tree_has_not_drifted` / `test_every_expected_qid_exists…` 红 |
+| `tests/fixtures/discovery_golden.json` | 删 `base-recommend-expert` 用例；`base_skills` 9→8、`runtime_catalog_entries` 228→227；重算 `authoring_asset_sha256` | `test_frozen_asset_tree_has_not_drifted` / `test_every_expected_qid_exists…` 红（基线本已 ERROR，见 §3.3） |
+| `benchmarks/expert_recommendation/*.py` | 删 `SKILL_MD`/技能解析，改调新签名 | 脚本 `ImportError`/读不到已删文件 |
 
-### 5.4 卡片事件与前端
+### 5.4 卡片事件与前端（链路必须与 `send_event` 帧形状、`runGate` 解耦）
 
-| 项 | 做法 |
-|---|---|
-| schema | `schema/content/streaming.py` 新增 `ExpertRecommendEvent`（建议字段 `candidates: list[{package,name,description,kind,reason}]`），加入 `AgentEvent` union；`schema/content/__init__.py` 两处登记（`TYPE_CHECKING` + `_lazy`） |
-| WS 常量 | `app/web/protocol/messages.py` 新增 `SERVER_EXPERT_RECOMMEND = "expert.recommend"`（照 :111） |
-| 推送 | `chat_runner.py:1400` `ToolCallEnd` 分支：`tool_name == "recommend_experts"` 且非 error → 解析 `_extract_tool_result_text(event)` 的 `{"recommended":[...]}` → 非空才 `send_event(...)`；解析失败/try-except 静默 + warning |
-| 前端卡片 | `ExpertRecommendCard.tsx`（照 `ClarifyCard`）+ 状态 hook（照 `useClarifyFlow`）；每项：名/描述/reason（可选）/头像（按 `package` 调 `/api/experts/{package}/avatar`）；点选 `selectExpert(candidate.package)`；关闭仅隐藏卡片不写状态 |
-| 挂载 | `ChatArea.tsx`（照 `ClarifyCard` 挂载点 :1492） |
-| 时间线 | 不隐藏（`classifyOp` 照旧）；卡片独立渲染 |
+**① schema 模型（不加进 `AgentEvent` union）**
+- 新增 `ExpertRecommendEvent`（`schema/content/streaming.py`）：`type: Literal["expert_recommend"] = "expert_recommend"`、`tool_call_id: str`、`candidates: list[dict]`（每项 `{package,name,description,scenarios,kind,reason}`；`model_config = {"extra": "forbid"}`，照 `SubagentProgressItem`）。
+- **不加入 `AgentEvent` union**：该事件不是 agent loop 产出（loop 只产出 `ToolCallEnd`，卡片由 web 层 `chat_runner` 从工具结果派生推送）；塞进 union 会污染 loop 事件语义并要求 loop 侧认识一个永不 yield 的类型。它是「服务端 WS 事件模型」，只做独立 pydantic 模型 + 导出。
+- `schema/content/__init__.py` 两处登记：`TYPE_CHECKING` 段 `from prismclaw.schema.content.streaming import ExpertRecommendEvent as ExpertRecommendEvent`，以及 `_lazy` 字典 `"ExpertRecommendEvent": ("prismclaw.schema.content.streaming", "ExpertRecommendEvent")`（`_lazy` 在 `__getattr__` 里按名字解析，漏登记 → `from prismclaw.schema.content import ExpertRecommendEvent` 报 `AttributeError`）。
+
+**② WS 常量**：`app/web/protocol/messages.py` 新增 `SERVER_EXPERT_RECOMMEND = "expert.recommend"`（照 `SERVER_TOOL_CLARIFY_REQUEST`）。**只加服务端常量**：不进 `_CLIENT_MESSAGE_MAP`、不加客户端消息类（用户点选走既有 `POST /api/sessions/{id}/expert`，不新增 WS 上行消息）。
+
+**③ 后端推送（`app/web/chat/chat_runner.py`，`ToolCallEnd` 分支）**
+- 位置：在 `result_text = _extract_tool_result_text(event)` 与 `is_error = getattr(event.result, "is_error", False)` **求值之后**（现有 `document.patch` 分支在 `result_text` 之前，不能照它的位置插，否则要重复求值）；建议紧接 `is_error = ...` 之后。
+- 条件：`tool_name == "recommend_experts" and not is_error and result_text`；`json.loads` 取 `recommended` 列表，非空才推；任何 `ValueError/TypeError` → `logger.warning("web.expert_recommend.parse_failed", exc_info=True)` 并**静默跳过**（主链路不受影响）。
+- 载荷（**snake_case，嵌套在 `data` 下**；`send_event` 外层帧是 `{type, conversation_id, seq, ts, data}`，前端读 `msg.data.*`，与 `tool.clarify_request` 一致）：
+  ```python
+  await send_event(
+      state,
+      SERVER_EXPERT_RECOMMEND,
+      msg.conversation_id,
+      {"tool_call_id": event.tool_call_id, "candidates": candidates},
+  )
+  ```
+  `candidates` 直接使用 `recommended` 里的六字段（不再二次投影，避免字段漂移）；前端只读 `package/name/description/kind/reason`（`scenarios` 预留不展示）。
+- **不要**从 `web_runtime_proj.tool_calls[].result` 取（那里被截断到 2000 字）；用未截断的 `result_text`。
+- 顺序无关性：同一轮若模型两次调用 `recommend_experts`，会推两帧；前端按「后到覆盖」（④），后端不缓存。
+
+**④ 前端类型与 socket 分发**
+- `frontend/src/types/chat.ts`：新增
+  ```ts
+  export interface WSServerExpertRecommend {
+    type: 'expert.recommend'
+    conversation_id: string
+    data: {
+      tool_call_id: string
+      candidates: ExpertRecommendCandidate[]
+    }
+  }
+  ```
+  （`ExpertRecommendCandidate = { package: string; name: string; description?: string; kind?: string; reason?: string; scenarios?: string[] }`），并加入 `WSServerMessage` union（与既有 `WSExpertStateChanged`（`expert.state_changed`）不同事件，不要混用）。
+- `frontend/src/hooks/chat/useChatSocket.ts` `dispatchServerMessage` 新增 `case 'expert.recommend':` → `if (convId) chat.setExpertRecommend(convId, { toolCallId: msg.data.tool_call_id, candidates: Array.isArray(msg.data.candidates) ? msg.data.candidates : [] })`。
+
+**⑤ 前端状态（独立于 `clarifyRequest`/`runGate`，必须照此做）**
+- `stores/chat.ts` `ConvState` 新增 `expertRecommend?: { toolCallId: string; candidates: ExpertRecommendCandidate[] }` 与 `setExpertRecommend / dismissExpertRecommend / clearExpertRecommend`。
+- **不得复用 `clarifyRequest`/`clarifySession`**：`setClarifyRequest` 会把 `runGate` 置 `awaiting_clarification`（阻塞输入、令 `ChatInputBox` 进 `isClarifying` 占满输入区、驱动 `chat.done` 的 `markMsgClarified` 逻辑）。`setExpertRecommend` **不触碰 `runGate`、不置 `isClarifying`、不写 message metadata**。
+- 生命周期：**不持久化**（`expertRecommend` 不进消息、不落库、刷新不恢复）；新轮发送（`chat.start`/发送清 live 处）清空；切换/新建会话清空；`dismissExpertRecommend` 仅删除该 conv 的 `expertRecommend`（= 隐藏卡片，不写会话专家态）；同一轮收到第二帧时**整体覆盖** `candidates`（不叠加）。
+- 关闭按钮/忽略不做任何后端调用；卡片自然随下一轮失效。
+
+**⑥ 卡片组件 `frontend/src/components/chat/ExpertRecommendCard.tsx`**
+- 数据来源仅 `ConvState.expertRecommend`；每项展示：头像 + `name` + `description` + 可选 `reason`（`reason` 空串/缺失则不渲染该行）；按钮「选用」+ 卡片右上「关闭」。
+- 头像：按 `package` 取 `GET /api/experts/{encodeURIComponent(package)}/avatar`，`<img>` 不能带 `Authorization` → 用 `authedUrl(path, token)`（`lib/system-adapter.ts:23`）；也可先从 `useExpertsCatalog` 按 `package === expert.name` 匹配 `avatarUrl` 再 `authedUrl`；拿不到头像则回退到无 `<img>` 的首字母占位，不阻塞渲染。
+- 点选（**必须照 `ChatArea.tsx:700-728 handlePickSuggestion` 的顺序**）：
+  1. `if (!isExpertAvailable(package)) { toast(EXPERT_UNAVAILABLE_TEXT, 'error'); return }`；
+  2. `const cleaned = await pruneSkillsForExpert(package, skills, skillsLoaded); if (!cleaned) return`（技能目录未加载且有已选技能时它自己 toast 并拒绝；草稿态无 `activeConvId` 时不走这里——卡片只来自会话 WS）；
+  3. `const ok = await selectExpert(package); if (ok) dismiss`（`selectExpert` 失败已内部 toast + `recoverExpertState` 并返回 `false` → **保留卡片**让用户重试）；
+  4. 进行中置 `picking` 禁用本卡所有按钮（防连点重复 POST）。
+- 不自动选中任何项、不自动关闭、不倒计时。
+
+**⑦ 挂载**：`ChatArea.tsx` 在 `ClarifyCard` 挂载点（原 `:1492` 附近，作为 `ChatInputBox` children）渲染 `ExpertRecommendCard`，但条件为 `expertRecommend && !isClarifying`；不得复用 `ClarifyCard` 的 `isClarifying` 占位分支。
+**⑧ 时间线**：不隐藏（`classifyOp` 照旧命中 `search`）；卡片独立渲染，与时间线「搜索」行并存（已拍板②）。
 
 ---
 
 ## 6. 实施清单（可勾选）
 
-### 阶段 A · 目录工具 + 推荐工具 + Prompt
+### 阶段 A · 目录工具 + 推荐工具 + 注册解耦 + Prompt
 
-- [ ] A1 建分支；`grep -rln "search_plugins" backend/src backend/.prismclaw backend/tests benchmarks/*.py` 留基线
-- [ ] A2 `discovery.py`：`SearchExpertsTool`、`name="search_experts"`、`description`（§4.2）、`_expert_packages` 去 `id`（§5.1）；新增 `RecommendExpertsTool`（§4.3 文案与 schema/校验）
-- [ ] A3 `capability_refresh.py`：改名 + 注册 `RecommendExpertsTool`
-- [ ] A4 `governance.py:45/:71` 加 `search_experts`（改名）与 `recommend_experts`；`discovery_runtime.py:25` 同名同步
-- [ ] A5 `_catalog_builder.py`：新增 `_EXPERT_DISCOVERY_CRITERIA`；`_EXPERT_DISCOVERY_RULES` 换 §4.4 全文；`_build_expert_discovery` 重写为只收 `tool_summaries`；:97 守卫改 `search_experts`；:51-70 注释重写为两层分工；:93/:165 注释同步
-- [ ] A6 `system_prompt.py` 推荐/目录相关处（§4.6：:254-255、:329-333、:374-376、:693-696）；`context_preparation.py:308-312` 调用改新签名；`context_preparation.py`/`_prompt_types.py` 注释
-- [ ] A7 **删除** `backend/.prismclaw/skills/recommend-experts/` 整目录（§4.5 条款去向已对账）；确认 `<skills>` 不再列 `recommend-experts`
-- [ ] A8 测试与夹具同步：`test_search_plugins.py`（import/断言词/投影去 id/删 `SKILL_PATH`+`_deployed_description`+依赖它们的 2 个测试/发现段测试改新签名并断言 `_EXPERT_DISCOVERY_CRITERIA`）、`test_frozen_prompt_contract.py:299-300` 与 :44/:362/:370/:425/:501、`test_skill_progressive_disclosure.py:274` 等 7 文件；`tests/fixtures/discovery_golden.json`（删 `base-recommend-expert`；`base_skills` 9→8、`runtime_catalog_entries` 228→227；重算 `authoring_asset_sha256`）；补 `recommend_experts` 单测（白名单/去重/截断 3/全非法/元数据回填/`reason` 缺省）
-- [ ] A9 benchmarks 2 脚本同步（删 `SKILL_MD`/`parse_skill_frontmatter`，直接调 `_build_expert_discovery(tool_summaries=…)`）；历史 json 不动
+- [ ] A1 建分支；留基线：① `git rev-parse --short=8 HEAD`（应为 `e2139184`）；② 两条 grep 基线（命令见 §7，带 `--exclude-dir=__pycache__`）；③ 记录两处基线红（`test_search_plugins.py` 2 failed、`test_discovery_golden.py` 9 errors，§3.3）
+- [ ] A2 `discovery.py`：`SearchExpertsTool`（`name="search_experts"`、§4.2 `description`）、`_expert_packages`（去 `id`、按 `package` 排序、复用 `resolve_package_lead_entry`、只读一次 `plugin.json`）；新增 `RecommendExpertsTool`（§4.3 类属性 + schema + 6 条校验含空数组容错/reason 截断/scenarios 回填）
+- [ ] A3 **注册解耦**（决策⑥）：`capability_refresh.py` 新增 `register_expert_discovery_tools`（§5.3，unregister 只写两个新名）；`refresh_runner_capabilities` 与 `runner_assembly.assemble_runner_deps` 在 `subagent_registry is not None` **之外**调用；从 `register_subagent_tools` 删除 `SearchPluginsTool` import/unregister/register
+- [ ] A4 `governance.py` `_UNIVERSAL_TOOLS`（:45）与 `_CORE_VISIBLE_TOOLS`（:71）加 `search_experts`（替换旧名）与 `recommend_experts`；`discovery_runtime.py:25 _EXCLUDED_TOOL_NAMES` 同名同步
+- [ ] A5 `_catalog_builder.py`：新增 `_EXPERT_DISCOVERY_CRITERIA` + `_EXPERT_DISCOVERY_DELEGATION`；`_EXPERT_DISCOVERY_RULES` 改 §4.4 模板全文（`{delegation}`）；`_build_expert_discovery` 重写为只收 `tool_summaries` + 条件渲染委派条；:51-70 注释重写为两层分工（**不含旧技能名/旧工具名字面量**）；:93/:165 注释同步
+- [ ] A6 `system_prompt.py` 按 §4.6 五处（routes、`packages_section` docstring/早退集合/overflow、L4.1 注释）；`context_preparation.py` 调用改 `_build_expert_discovery(tool_summaries=tool_summaries)`；`context_preparation.py`/`_prompt_types.py` 注释改名
+- [ ] A7 **删除** `backend/.prismclaw/skills/recommend-experts/` 整目录（§4.5 条款去向已对账）；确认 `<skills>` 不再列旧技能名
+- [ ] A8 测试与夹具同步（清单见 §3.2 表，**逐文件逐点**）：
+  - `test_search_plugins.py`（建议改名 `test_search_experts.py`）：删 `SKILL_PATH`/`_deployed_description`/`_view` 及技能相关 2 测试；发现段 5 测试按 §3.2 重写（`requires_catalog`、`requires_skill_in_scope` 删除改为「无 `search_experts`→空 / 有 `search_experts` 无 `sub_agent`→无委派条 / 两者都有→完整」）；投影改 `package`/去 `id` 并修正基线 2 failed 期望；新增 `RecommendExpertsTool` 单测（白名单丢弃/去重保序/截断 3/全非法/空数组/`reason` 缺省与截断/元数据回填不采信模型）
+  - `test_frozen_prompt_contract.py`：`:44`、`:154`（**必须改**，不能含旧字面量）、`:293-300`（两工具都在 `_UNIVERSAL_TOOLS`/`_CORE_VISIBLE_TOOLS`）、`:306-376`（按决策⑥改：`register_subagent_tools` 只断言 `sub_agent`/`subagent_control`，新增 `register_expert_discovery_tools` 测试：enabled=False 与 count=0 分支）、`:425`/`:501`/`:511`
+  - 其余 5 文件（`test_source_evidence.py:152`、`test_static_shell_purity.py:26`、`test_skill_progressive_disclosure.py:60/:274`、`test_governance_core_visible.py:157`、`test_budget_orchestrator.py:303`）
+  - `tests/fixtures/discovery_golden.json`：删 `base-recommend-expert`（`cases` 49→48、expected_refs 45→44）；`base_skills` 9→8、`runtime_catalog_entries` 228→227；按 `_asset_tree_hash` 口径重算 `authoring_asset_sha256`；**不修** golden 基线 ERROR（§3.3）
+- [ ] A9 benchmarks 两脚本同步（仓库根 `benchmarks/expert_recommendation/`）：删 `SKILL_MD`/`parse_skill_frontmatter`/`derive_skill_view`/`RuntimeCatalog` 构造与 `SearchPluginsTool`，改调 `_build_expert_discovery(tool_summaries=(("search_experts", …), …))` 并把脚本文案/字段名里的旧名改掉；历史 `*.json` 不动
+- [ ] A10 自检：§7 两条 grep 在排除 `__pycache__` 后为空；`grep -rn "search_experts\|recommend_experts" backend/src | wc -l` 覆盖表里所有文件
 
 ### 阶段 B · 卡片唤醒
 
-- [ ] B1 `schema/content/streaming.py` 新事件 + union + `schema/content/__init__.py` 两处登记（§5.4）
-- [ ] B2 `messages.py` 新常量 `SERVER_EXPERT_RECOMMEND`
-- [ ] B3 `chat_runner.py:1400` 分支：`recommend_experts` → 解析 `recommended` → 非空推送；失败静默
-- [ ] B4 前端 `ExpertRecommendCard.tsx` + hook + 挂载 `ChatArea.tsx`；点选 `selectExpert(package)`
-- [ ] B5 后端测试：`ToolCallEnd(recommend_experts)` 推事件、`search_experts` 不推、error 不推、空 `recommended` 不推、非法 JSON 不推；前端 `tsc --noEmit`
-- [ ] B6 全量回归：`cd backend && /Users/json/miniconda3/envs/pyclaw/bin/python -m pytest --basetemp=.pytest_tmp/phaseB` 全绿 + `tsc --noEmit` 绿
+- [ ] B1 `schema/content/streaming.py` 新增 `ExpertRecommendEvent`（**不进 `AgentEvent` union**）；`schema/content/__init__.py` `TYPE_CHECKING` + `_lazy` 两处登记（§5.4①）
+- [ ] B2 `messages.py` 新增 `SERVER_EXPERT_RECOMMEND = "expert.recommend"`（只加服务端常量，不进 `_CLIENT_MESSAGE_MAP`）
+- [ ] B3 `chat_runner.py` `ToolCallEnd` 分支：在 `result_text`/`is_error` 求值**之后**插入 `recommend_experts` 分支 → `json.loads` → `recommended` 非空才 `send_event(..., {"tool_call_id":…, "candidates":…})`；解析异常 warning + 静默；不读截断后的 `tool_calls[].result`
+- [ ] B4 前端 types + socket + store：`WSServerExpertRecommend` + `WSServerMessage` union；`useChatSocket.ts` `case 'expert.recommend'`；`stores/chat.ts` 独立 `expertRecommend` 状态（不碰 `runGate`/`clarifyRequest`/`isClarifying`），生命周期：新轮清、切会话清、不持久化、关闭仅隐藏、后到覆盖
+- [ ] B5 `ExpertRecommendCard.tsx` + 挂载 `ChatArea.tsx`（`expertRecommend && !isClarifying`）：头像走 `authedUrl`；点选照 `isExpertAvailable → pruneSkillsForExpert → selectExpert`，失败保留卡片、防连点、`toast` 走既有函数
+- [ ] B6 后端测试：`ToolCallEnd(recommend_experts)` 推事件、`search_experts` 不推、error 不推、空 `recommended` 不推、非法 JSON 不推、非 `recommend_experts` 不推；payload 断言 `msg.data.tool_call_id`/`candidates` 字段（不含 camelCase）；前端 `tsc --noEmit`
+- [ ] B7 全量回归：`cd backend && /Users/json/miniconda3/envs/pyclaw/bin/python -m pytest --basetemp=.pytest_tmp/phaseB`；**只剩 §3.3 两处基线红**即通过 + `tsc --noEmit` 绿
 
 ### 阶段 C · 真链路验收（见 §7）
 
@@ -356,16 +496,33 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 |---|---|
 | 三通道各司其职 | `search_experts` 被调用**不出现卡片**；`recommend_experts` 被调用**出现卡片** |
 | 卡片 | 最多 3 项、按模型提交顺序、含名/描述/可选 reason；非折叠 JSON、非文字列表 |
-| 点选 | `POST /api/sessions/{id}/expert` 成功，`header.expert_id` 变更，`source=user`；下一轮 expert scope |
+| 卡片状态 | `runGate` 不因卡片改变（无 `awaiting_clarification`）、输入不被阻塞、`ChatInputBox` 不进 `isClarifying` 占位；新轮/切会话后卡片消失；刷新不恢复；关闭仅隐藏、不调用后端 |
+| 点选 | 点击 → `isExpertAvailable` 通过 → `pruneSkillsForExpert` 返回 true → `POST /api/sessions/{id}/expert` 成功、`header.expert_id` 变更、`source=user`；下一轮 expert scope；失败（不可用/技能未加载/请求失败）保留卡片且不残留半应用状态；连点只发一次请求 |
 | 忽略 | 当前轮正常完成，无阻塞/倒计时/跳转 |
 | 不调用不弹 | 模型没调 `recommend_experts` → 无卡片 |
-| 已选专家 | `EXPERT_MODE_TOOLS` 不含两工具 → 不推荐、不委派别的专家包 |
-| 白名单 | 模型提交不存在的 `package` → 该条被丢弃；全非法 → `recommended: []` 不推卡 |
-| 失败隔离 | 卡事件解析/WS 异常 → 主链路照常完成 |
-| Prompt | `<expert_discovery>` 含判据（四形态词/`包括但不限于`/领域锚点）+ `先调用`/`只查不派发`/`不算扩大范围`/`凭通用知识`/`未找到专家`；工具描述四形态词 + `凭通用知识` 仍在；无词表/正则判据 |
-| 技能删除 | `backend/.prismclaw/skills/recommend-experts/` 不存在；`<skills>` 段不含 `recommend-experts`；`<expert_discovery>` 不再依赖技能部署即输出；`grep -rln "recommend-experts" backend/src backend/.prismclaw backend/tests benchmarks` 为空（历史 `.trae/` 设计稿不改） |
-| 推荐依托工具 | 推荐候选只经 `recommend_experts` 工具 → 卡片到达用户；未调用时文字里不列举专家（发现段规则）；`_EXPERT_DISCOVERY_CRITERIA` 动作句指向 `search_experts` + `recommend_experts` |
-| 结构 | `grep -rln "search_plugins" backend/src backend/.prismclaw backend/tests benchmarks/*.py` 为空 |
+| 已选专家 | 两工具不在 `EXPERT_MODE_TOOLS`/`TEAM_LEAD_TOOLS`，且被 `ExpertToolSurfaceReducer` 置不可见/不可调/不可搜 → 不推荐、不委派别的专家包 |
+| 白名单 | 模型提交不存在的 `package` → 该条被丢弃；全非法/空数组 → `recommended: []` 不推卡；返回的 `name/description/scenarios/kind` 由后端回填（模型伪造无效）；`reason` 截断 30 字 |
+| 失败隔离 | 卡事件解析/WS 异常 → 主链路照常完成（仅 warning 日志） |
+| 注册解耦（决策⑥） | `settings.subagent.enabled=False` 时 `search_experts`/`recommend_experts` **仍注册**（目录有条目时），`sub_agent` 不注册；`count_agent_entries()==0` 时两工具都不注册；启动与刷新两条路径都调用 `register_expert_discovery_tools`；`grep "search_plugins" backend/src` 为空（含 `register_subagent_tools`） |
+| 委派条条件 | `tool_summaries` 有 `search_experts` 无 `sub_agent` → `<expert_discovery>` 有判据+规则但**不含** `sub_agent`；两者都有 → 含委派条（`sub_agent(agent_name=<专家包名>`）；流程 A（无 `search_experts`）→ 段不输出 |
+| Prompt | `<expert_discovery>` 含判据（四形态词/`包括但不限于`/领域锚点）+ `先调用`/`只查不派发`/`不算扩大范围`/`凭通用知识`/`未找到专家`；工具描述四形态词 + `凭通用知识` 仍在；无词表/正则判据；输出中不出现字面量 `{delegation}` |
+| 技能删除 | `backend/.prismclaw/skills/recommend-experts/` 不存在；`<skills>` 段不含旧技能名；`<expert_discovery>` 不再依赖技能部署即输出 |
+| 推荐依托工具 | 推荐候选只经 `recommend_experts` 工具 → 卡片到达用户；未调用时文字里不列举专家（发现段规则）；`_EXPERT_DISCOVERY_CRITERIA` 动作句同时指向 `search_experts`、`recommend_experts`、`sub_agent` |
+| 回归基线 | `test_search_plugins.py` 原 2 failed 已随 A2 修正为绿；`test_discovery_golden.py` 仍 9 errors（§3.3 基线资产缺陷，不算本次引入，验收记录单列） |
+
+**两条结构 grep（必须有 `--exclude-dir=__pycache__`，否则 `.pyc` 恒命中；benchmark 只扫 `.py`，历史 `*.json` 明确不改）**：
+
+```bash
+# ① 旧技能名：src / .prismclaw / tests / benchmarks 全部清空（含 json 夹具与 golden）
+grep -rln --exclude-dir=__pycache__ --exclude-dir=.git "recommend-experts" \
+  backend/src backend/.prismclaw backend/tests benchmarks --include=*.py --include=*.md --include=*.json
+# 期望：空输出
+
+# ② 旧工具名：只扫源码/技能/测试/benchmark 脚本（历史 benchmark *.json 是既有测量结果，明确不改）
+grep -rln --exclude-dir=__pycache__ --exclude-dir=.git "search_plugins" \
+  backend/src backend/.prismclaw backend/tests benchmarks --include=*.py --include=*.md
+# 期望：空输出
+```
 
 > 委派（流程 B）验收项、能力边界见 spec2 §8。
 
@@ -378,12 +535,19 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 | 风险 | 缓解 |
 |---|---|
 | 两工具 + 治理集合漏配（漏 → 白名单/core_visible 隐藏） | A4 + §7 结构 grep + 全量测试 |
-| 模型调 `search_experts` 后不调 `recommend_experts`（查了不提交） | 发现段规则二选一明确写「查到之后」；验收实测；不在后端加兜底推测 |
-| 模型把「委派」当「推荐」或用错工具 | 两个工具描述各自写清边界 + 发现段规则二选一（§4.4） |
+| **注册解耦引入的漏调**：只改刷新路径没改启动路径（或反之）→ 工具在启动后存在、刷新后消失 | A3 明确两处调用点；§7 验收「注册解耦」行 + `test_frozen_prompt_contract.py` 新增 `register_expert_discovery_tools` 测试；启动/刷新各跑一次 |
+| 发现段模板未填占位 / 模板内含其它 `{}` → 输出 `{delegation}` 字面量或 `KeyError` | `_EXPERT_DISCOVERY_RULES` 只允许一个占位符；A8 断言产物不含 `{delegation}`；`_build_expert_discovery` 单测覆盖三种工具面 |
+| 模型调 `search_experts` 后不调 `recommend_experts`（查了不提交） | 发现段规则按意图选择（推荐 or 委派）明确写「查到之后」；验收实测；不在后端加兜底推测 |
+| 模型把「委派」当「推荐」或用错工具 | 两个工具描述各自写清边界 + 发现段规则按意图选择（§4.4）；`recommend_experts` 不激活、`sub_agent` 不推卡的结构性边界 |
 | 判据从技能文件迁入代码常量：改判据需改代码发版（不再改 SKILL.md 即可生效） | 判据唯一真源 = `_EXPERT_DISCOVERY_CRITERIA`，测试锁四形态/领域锚点；接受此代价 |
 | 模型提交编造的 `package` | 白名单丢弃 + 元数据后端回填 |
 | `selectExpert` 传错 id | 统一只传 `package`（§3.1） |
 | 卡片与时间线「搜索」行并存 | 已拍板②：不隐藏，独立步骤 |
+| **卡片被误接进 `clarifyRequest`/`runGate`**（会把会话卡进 `awaiting_clarification`、阻塞输入） | §5.4⑤ 独立 state 与生命周期 + B4 验收项「`runGate` 不因卡片改变」 |
+| 点选时旧技能清理/会话专家写入失败留下半状态 | 复用既有 `pruneSkillsForExpert` + `selectExpert`（内部 `recoverExpertState`）；失败保留卡片；点选期间禁用按钮 |
+| WS payload 形状错配（camelCase / 未嵌套 `data`）→ 前端收不到卡片 | 照 `tool.clarify_request` 先例：snake_case 且经 `send_event` 嵌套；B6 断言 `msg.data.*` |
+| 注释/docstring/benchmark 文案残留旧字面量 → §7 grep 永远红 | §4.7 禁止条款 + A10 自检；历史说明只写进提交信息与本 spec |
+| **基线既有红被误判为本次引入**（2 failed + 9 errors） | §3.3 开工前记录、验收单列；A2 修 2 failed，golden 资产缺陷不在本次范围 |
 
 回滚：阶段 A/B 在独立分支，验不过整分支回退。
 
@@ -397,3 +561,30 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 - 不保留/不新建 `recommend-experts` 类技能文件；判据只存 `_EXPERT_DISCOVERY_CRITERIA` 一处，不再进 `<skills>` 索引。
 - 不隐藏时间线「搜索」行。
 - 不新增 `dispatch_expert` 工具（委派见 spec2）。
+- 不把 `ExpertRecommendEvent` 加进 `AgentEvent` union，不让 agent loop 认识/产出卡片事件（web 层派生推送）。
+- 不复用 `clarifyRequest`/`clarifySession`/`runGate`/`isClarifying` 承载推荐卡片；卡片不持久化、不写入消息 metadata、不落库。
+- 不在后端对候选排序/打分/补推荐（白名单 + 去重 + 截断 + 元数据回填之外不做任何决策）。
+- 不修 `test_discovery_golden.py` 的资产加载缺陷（基线问题，另行处理）。
+
+---
+
+## 10. 审核修订记录（v5.5，2026-12-17）
+
+对 v5.4 逐行对照源码/测试/前端后的修订；每条都已在上文落位。
+
+| # | 问题（v5.4 的缺口） | 修订落点 |
+|---|---|---|
+| P1 | 状态行 HEAD 写 `ca673171`，实际 `e2139184`；§3.3 同 | 头部表、§3.3 |
+| P2 | 未写注册门控：两工具在 `register_subagent_tools` 内，被 `subagent.enabled` + `count_agent_entries()` 门控，且两条装配路径只在 `subagent_registry is not None` 时调用 → 关 subagent 推荐整体消失 | 决策⑥、§3.1「注册」行、§5.3（新增 `register_expert_discovery_tools` + 两处调用点） |
+| P3 | 发现段规则/工具描述硬写 `sub_agent`，但解耦后可能出现「有目录工具、无 `sub_agent`」 | §4.2 描述括号限定；§4.4 `{delegation}` 模板 + 条件渲染 |
+| P4 | 判据动作句只写「`search_experts` → `recommend_experts`」，与三通道（含委派）不一致 | §4.4 CRITERIA 动作句改为三通道；§9 验收 |
+| P5 | 规则「只查不派发」与下文允许 `sub_agent` 委派字面冲突 | §4.4 改为「`search_experts` 本身只查不派发」 |
+| P6 | 注释要求记录旧技能名，与 §7「grep 为空」自相矛盾；且 grep 未排除 `__pycache__`、benchmark 路径写错 | §4.7 禁止条款；§3.2 benchmark 路径改正；§7 两条 grep 重写 |
+| P7 | 去 `id` 后未定排序键；基线已有 2 个排序期望失败未说明 | §5.1 排序行；§3.1 测试基线行；§3.3 |
+| P8 | 测试改动只笼统写「7 文件 / 2 个测试」，漏 4 个发现段测试、`_view`、`:306-376` 注册测试、`:154` 必须改 | §3.2 逐文件表；§6 A8 |
+| P9 | golden 基线 9 errors、写盘副作用、哈希重算口径未写 | §3.1 测试基线行；§3.2 夹具段；§3.3 |
+| P10 | `recommend_experts` 校验漏空数组容错、`reason` 截断、`scenarios` 是否进载荷、字段不一致 | §3.1；§4.3 六条校验；§5.4③ 载荷 |
+| P11 | 卡片事件塞进 `AgentEvent` union；推送位置写成 `:1400`（在 `result_text`/`is_error` 求值前）；未写 `send_event` 嵌套 `data` 与 snake_case | §5.4①③；§6 B1/B3/B6 |
+| P12 | 前端卡片状态未定义；照 `ClarifyCard` 会落进 `runGate`；点选链路漏 `isExpertAvailable`/`pruneSkillsForExpert`/防连点；头像未写 `authedUrl` | §3.1 前端两行；§5.4④⑤⑥⑦；§6 B4/B5 |
+| P13 | 缺 `search_experts` 返回结构约定与 `recommend_experts` 描述硬约束 | §4.2 description 末句；§4.1 硬约束段 |
+| P14 | `system_prompt.py` 改动表漏 `packages_section` 早退集合（漏改整段消失），且依赖易漂移行号 | §4.6 改「函数 + 定位锚点」表（5 处） |
