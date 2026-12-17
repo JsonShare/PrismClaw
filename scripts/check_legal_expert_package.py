@@ -2,7 +2,7 @@
 
 用法：
   python scripts/check_legal_expert_package.py <单包目录>    # 校验一个包
-  python scripts/check_legal_expert_package.py --all         # 校验 experts-new 下全部包
+  python scripts/check_legal_expert_package.py --all         # 校验 experts 下全部包
 
 退出码：0=全过，1=有失败项。
 注意：闭环的"独立跑通完整 case/输出完备"由 P1 批验收人工+case 验证，本脚本只做静态可判定项。

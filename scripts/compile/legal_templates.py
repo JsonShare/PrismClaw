@@ -284,9 +284,8 @@ def scan_central(
 
 
 def scan_legacy(pkg_root: Path, managed_rels: set[str] | None = None) -> list[LegacyAsset]:
-    """扫描未被中心库 files 清单接管的包内 Markdown 模板。
+    """扫描未被中心库 files 清单接管的包内 Markdown 模板（references/templates/ 下的自编模板）。
 
-    兼容旧的 skills/**/references/templates 与包级 references/templates 两种位置；
     已编译的中心库副本通过 managed_rels 排除，不重复登记。
     """
     managed_rels = managed_rels or set()
@@ -295,15 +294,7 @@ def scan_legacy(pkg_root: Path, managed_rels: set[str] | None = None) -> list[Le
         if not f.is_file() or f.name == "index.md":
             continue
         rel = f.relative_to(pkg_root).as_posix()
-        if rel.startswith("references/templates/"):
-            pass
-        elif rel.startswith("skills/") and "/references/templates/" in f"/{rel}":
-            # 技能内既有模板保留原位；references 根下的 central-index 等派生文件不算模板。
-            after_skills = rel.split("skills/", 1)[1]
-            parts = Path(after_skills).parts
-            if len(parts) < 4 or parts[1:3] != ("references", "templates"):
-                continue
-        else:
+        if not rel.startswith("references/templates/"):
             continue
         template_rel = rel.split("references/templates/", 1)[-1]
         if template_rel in managed_rels:
