@@ -34,10 +34,6 @@ from prismclaw.engine.execution.checkpoint import (
     recovery_probe_required,
 )
 from prismclaw.engine.execution.control.kernel import RecoveryPolicy, TerminalReason
-from prismclaw.engine.execution.delivery.contracts import (
-    UnknownDeliveryContractError,
-    collect_contracts,
-)
 from prismclaw.engine.execution.dispatch.response_handling import (
     complete_no_tool_turn,
 )
@@ -83,9 +79,13 @@ from prismclaw.engine.execution.request.attachments import (
 from prismclaw.engine.execution.skills.audit import record_skill_activation
 from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
-    contracts_for_auto_activation,
+    active_manifests,
     entry_for_manifest,
     resolve_designated_in_scope,
+    resolved_skill_qid,
+    review_activation_error_code,
+    review_contract_for_auto_activation,
+    review_contract_for_manifests,
 )
 from prismclaw.engine.execution.state.streaming import (
     _apply_fresh_governance_fields,
@@ -112,6 +112,10 @@ from prismclaw.engine.security.gate.probes import run_recovery_probe
 from prismclaw.engine.security.gate.types import ParallelTaskExtras
 from prismclaw.engine.subagent.team_registry import get_team_registry, load_team_manifest
 from prismclaw.engine.subagent.team_tools import TeamCreateTool
+from prismclaw.engine.toolkit.document_review.profile import (
+    ReviewBindingError,
+    ReviewProfileError,
+)
 from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceBoundaryError,
     resolve_attachment_path,
@@ -125,6 +129,7 @@ from prismclaw.infra.workspace_paths import ensure_session_layout, session_dir_i
 from prismclaw.schema.agent.run_control_types import RunControl
 from prismclaw.schema.agent.session import MessageEntry, SystemReminderProjection
 from prismclaw.schema.agent.task_runtime import ConfirmationDecision
+from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.streaming import (
     AgentEvent,
@@ -296,6 +301,7 @@ class RunPreparer:
         # 早期退出（hook 阻断等）可能发生在这些对象构造之前：统一预置为
         # None，EarlyExit 直接携带，不再用 `in dir()` 探测变量是否已绑定。
         initial_task_spec: Any = None
+        persisted_designated_skills: list[str] | None = None
         run_state: Any = None
         tool_ctx: ToolContext | None = None
         ownership_lease: _RunOwnershipLease | None = None
@@ -356,7 +362,10 @@ class RunPreparer:
 
         if recovery_mode:
             if recovered_task_spec is not None:
-                request.designated_skills = list(recovered_task_spec.designated_skills)
+                # 恢复沿用快照中的 active invocation 与 review_contract；
+                # 历史 designated_skills 只保留在 TaskSpec 输入记录中，不重新激活或改绑。
+                persisted_designated_skills = list(recovered_task_spec.designated_skills)
+                request.designated_skills = []
             if snapshot.run_state.run_id != request.recovery_run_id:
                 raise RuntimeError(
                     f"recovery snapshot mismatch for session_id={request.session_id}: "
@@ -474,19 +483,7 @@ class RunPreparer:
                 terminal_reason=TerminalReason.ERROR,
             )
         if restoring_task and restore_task_spec is not None and not denying_confirmation:
-            try:
-                request.delivery_contracts = collect_contracts(restore_task_spec.delivery_contracts)
-            except UnknownDeliveryContractError as exc:
-                return EarlyExit(
-                    events=_single_event_iter(
-                        ErrorEvent(
-                            error_code=f"unknown_delivery_contract:{exc}",
-                            message=f"任务引用了未注册的交付合同：{exc}",
-                        )
-                    ),
-                    runtime=rt,
-                    terminal_reason=TerminalReason.ERROR,
-                )
+            request.review_contract = restore_task_spec.review_contract
         if restoring_task and restore_task_spec is not None and not denying_confirmation:
             try:
                 restored_refs = await asyncio.to_thread(
@@ -653,7 +650,9 @@ class RunPreparer:
                 request.task_id = initial_task_spec.task_id
                 request.task_spec = initial_task_spec
                 request.source_user_entry_id = initial_task_spec.source_user_entry_id
-                request.designated_skills = list(initial_task_spec.designated_skills)
+                # 确认续跑同样沿用快照身份，不按当前目录重新激活历史技能。
+                persisted_designated_skills = list(initial_task_spec.designated_skills)
+                request.designated_skills = []
             else:
                 if request.confirmation_decision is not None:
                     logger.warning(
@@ -1311,8 +1310,8 @@ class RunPreparer:
                     tool_ctx,
                     active_skill_invocation,
                     hook_context_injections,
-                    persisted_contracts=(
-                        tuple(restore_task_spec.delivery_contracts)
+                    persisted_contract=(
+                        restore_task_spec.review_contract
                         if restore_task_spec is not None
                         else None
                     ),
@@ -1383,16 +1382,19 @@ class RunPreparer:
                 # 时本轮没有技能在跑，挂上契约只会让终态门禁等一个没人产出的
                 # 交付物。
                 try:
-                    _auto_contracts = contracts_for_auto_activation(
-                        _auto_skill_view, _auto_activation
+                    _auto_contract = review_contract_for_auto_activation(
+                        _auto_skill_view,
+                        _auto_activation,
+                        existing=request.review_contract,
+                        current_invocation=active_skill_invocation,
                     )
-                except UnknownDeliveryContractError as exc:
+                except (ReviewProfileError, ReviewBindingError) as exc:
                     rt.active_skill_invocation = active_skill_invocation
                     rt.initial_task_spec = initial_task_spec
                     return EarlyExit(
                         events=_single_event_iter(
                             ErrorEvent(
-                                error_code=f"unknown_delivery_contract:{exc}",
+                                error_code=review_activation_error_code(exc),
                                 message=str(exc),
                             )
                         ),
@@ -1418,7 +1420,7 @@ class RunPreparer:
                             )
                             active_skill_invocation = _auto_strategy.invocation_state
                             # 契约与激活状态同点挂载：两者要么一起成立，要么都没有。
-                            request.delivery_contracts = _auto_contracts
+                            request.review_contract = _auto_contract
                         if _auto_strategy.append_messages:
                             for _am in _auto_strategy.append_messages:
                                 _am_content = _am.get("content", "")
@@ -1450,16 +1452,20 @@ class RunPreparer:
                     )
 
         if restoring_task:
-            # 自动技能可能只留下 contracts、没有 designated_skills；所有激活
-            # 分支结束后统一以持久 TaskSpec 为准，避免空列表覆盖原验收条件。
-            request.delivery_contracts = tuple(initial_task_spec.delivery_contracts)
+            # 所有激活分支结束后统一以持久 TaskSpec 为准，避免重复激活改写快照。
+            request.review_contract = initial_task_spec.review_contract
         initial_task_spec = initial_task_spec.model_copy(
             update={
-                "designated_skills": list(request.designated_skills),
-                "delivery_contracts": list(request.delivery_contracts),
+                "designated_skills": (
+                    persisted_designated_skills
+                    if persisted_designated_skills is not None
+                    else list(request.designated_skills)
+                ),
+                "review_contract": request.review_contract,
             }
         )
         request.task_spec = initial_task_spec
+        tool_ctx.task_spec = initial_task_spec
         await _persist_task_spec_snapshot(deps, tree, task_spec=initial_task_spec)
 
         # ── Missing referenced files ──
@@ -1665,7 +1671,7 @@ class RunPreparer:
         active_skill_invocation: SkillInvocationState | None,
         hook_context_injections: list[str],
         *,
-        persisted_contracts: tuple[str, ...] | None = None,
+        persisted_contract: DeliveryContract | None = None,
     ) -> SkillInvocationState | None:
         """逐个激活 designated_skills，返回合并后的 active_skill_invocation。"""
         view = tool_ctx.skill_view()
@@ -1694,22 +1700,31 @@ class RunPreparer:
                 raise SkillActivationError(error_code)
             resolved_by_name[manifest.name] = manifest
 
-        # 新任务从当前技能 manifest 建立契约；恢复只校验并沿用 TaskSpec，
-        # 不能因技能包更新或当前解析结果不同而改写原任务的验收条件。
+        # 先整批检查多绑定；新契约只绑定成功生成激活状态的技能。
+        existing = persisted_contract if persisted_contract is not None else request.review_contract
+        current_active_manifests = active_manifests(view, active_skill_invocation)
+        designated_entries = [
+            entry_for_manifest(tool_ctx.capability_catalog, item)
+            for item in resolved_by_name.values()
+        ]
+        designated_manifests = [
+            (resolved_skill_qid(entry), entry.manifest) for entry in designated_entries
+        ]
+        designated_qids = frozenset(qid for qid, _ in designated_manifests)
         try:
-            request.delivery_contracts = (
-                collect_contracts(
-                    manifest.delivery_contract for manifest in resolved_by_name.values()
-                )
-                if persisted_contracts is None
-                else collect_contracts(persisted_contracts)
+            review_contract_for_manifests(
+                [*current_active_manifests, *designated_manifests],
+                existing=existing,
+                incoming_qids=designated_qids,
             )
-        except UnknownDeliveryContractError as exc:
-            raise SkillActivationError(f"unknown_delivery_contract:{exc}") from exc
+        except (ReviewProfileError, ReviewBindingError) as exc:
+            raise SkillActivationError(review_activation_error_code(exc)) from exc
 
         # 先完成整批解析，避免后续冲突时已注入前一个技能的提示或状态。
-        for skill_name, manifest in resolved_by_name.items():
-            resolved_entry = entry_for_manifest(tool_ctx.capability_catalog, manifest)
+        activated_qids: set[str] = set()
+        for resolved_entry in designated_entries:
+            manifest = resolved_entry.manifest
+            skill_name = manifest.name
             _desig_invocation = SkillInvocation(
                 skill_name=skill_name,
                 task_context=request.user_message,
@@ -1726,6 +1741,7 @@ class RunPreparer:
                     )
                     if _desig_strategy.invocation_state is not None:
                         states.append(_desig_strategy.invocation_state)
+                        activated_qids.add(resolved_skill_qid(resolved_entry))
                         activated.append(
                             (
                                 _desig_strategy.invocation_state,
@@ -1752,6 +1768,7 @@ class RunPreparer:
                         invocation_context="skill",
                     )
                     states.append(fallback_state)
+                    activated_qids.add(resolved_skill_qid(resolved_entry))
                     activated.append((fallback_state, resolved_entry, []))
             except LookupError:
                 logger.warning(
@@ -1766,6 +1783,20 @@ class RunPreparer:
                     request.session_id,
                     exc_info=True,
                 )
+
+        active_review_manifests = [
+            (qid, manifest)
+            for qid, manifest in (
+                *current_active_manifests,
+                *((resolved_skill_qid(entry), entry.manifest) for entry in designated_entries),
+            )
+            if qid in activated_qids or qid in {q for q, _ in current_active_manifests}
+        ]
+        request.review_contract = review_contract_for_manifests(
+            active_review_manifests,
+            existing=existing,
+            incoming_qids=frozenset(activated_qids),
+        )
 
         # 审计属于已成功解析的激活事实，不与上面的 best-effort 正文加载共用
         # 异常兜底，避免记录失败被吞成“技能未激活”。

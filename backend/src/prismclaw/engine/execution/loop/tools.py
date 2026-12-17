@@ -5,8 +5,8 @@
 - ``execute_tools``：工具执行主流程（执行 → 证据 → 投影 → 落树）
 
 所有运行期依赖通过 ``rt: LoopRuntime`` 显式访问。完成裁决全权由
-``CompletionKernel`` 负责——契约 satisfied 直接终止循环，不再通过
-收敛提示间接驱动模型自愿停手。
+``CompletionKernel`` 负责——契约 satisfied 后等待模型给出最终答复；
+收敛提示只提示收尾，不替代内核裁决。
 """
 
 from __future__ import annotations
@@ -149,21 +149,14 @@ def _resolved_write_target(
 def _outbox_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) -> str | None:
     """交付型运行中，结构化 write/edit 写 outbox 时给出可执行的纠正理由。
 
-    写策略由契约声明（``DeliveryContract.tool_exclusive_outbox``），本函数只做
-    判定，不认识任何业务 id；提交入口名同样来自契约（``submit_tool``），
-    不在拦截层硬编码。自由 shell 不做不可靠的硬拦，由工作区提示词纠正——
-    与 _registered_pdoc_write_reason 同一哲学。
+    审阅任务的 outbox 只允许结构化提交工具写入；本函数不认识专家业务字段。
+    自由 shell 不做不可靠的硬拦，由工作区提示词纠正。
     """
     if tool_name not in _FILE_WRITE_TOOLS:
         return None
-    from prismclaw.engine.execution.delivery.contracts import (
-        has_tool_exclusive_outbox,
-        submit_tool_for,
-    )
 
     state = getattr(rt, "completion_state", None)
-    contracts = tuple(getattr(state, "delivery_contracts", ()) or ())
-    if not has_tool_exclusive_outbox(contracts):
+    if getattr(state, "review_contract", None) is None:
         return None
     workspace_path = rt.tool_workspace_path
     session_id = getattr(rt.request, "session_id", None)
@@ -178,10 +171,7 @@ def _outbox_write_reason(rt: LoopRuntime, tool_name: str, args: dict[str, Any]) 
     if target != outbox_root and outbox_root not in target.parents:
         return None
 
-    submit_tool = submit_tool_for(contracts)
-    submit_hint = (
-        f"结论请调用 {submit_tool} 提交" if submit_tool else "本轮交付物由系统生成，不要自行写入"
-    )
+    submit_hint = "结论请调用 submit_document_review 提交"
     return (
         f"交付型运行中 outbox/ 由提交工具独占写入：{submit_hint}；"
         "工作稿、中间 JSON、校对稿一律写 tool_results/<rel>（不会进入交付面板）。"
@@ -347,7 +337,7 @@ async def after_tool_call(
 # ---------------------------------------------------------------------------
 
 
-def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> None:
+async def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> None:
     """把工具结果中的技能/文件声明追加到唯一完成契约。
 
     只接受运行时控制对象中的显式字段；模型正文、关键词和工具成功状态
@@ -355,14 +345,23 @@ def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> N
     仍由任务 declared targets 或显式契约要求。重复声明按 Criterion 去重。
     """
     from prismclaw.engine.execution.control.completion import Criterion
-    from prismclaw.engine.execution.delivery.contracts import (
-        completion_criteria,
-        get_contract,
-    )
+    from prismclaw.engine.execution.delivery.contracts import completion_criteria
+    from prismclaw.engine.execution.loop.tree_writer import _persist_task_spec_snapshot
 
     state = rt.completion_state
     if state is None:
         return
+    tool_ctx = getattr(rt, "tool_ctx", None)
+    persisted_spec = tool_ctx.task_spec if tool_ctx is not None else None
+    if state.review_contract is None and persisted_spec is not None:
+        state.review_contract = persisted_spec.review_contract
+    if (
+        state.review_contract is not None
+        and persisted_spec is not None
+        and persisted_spec.review_contract is not None
+        and persisted_spec.review_contract != state.review_contract
+    ):
+        raise RuntimeError("review_engine_binding_immutable")
     kernel = rt.completion_kernel
     if kernel is None:
         raise RuntimeError("completion_kernel 未装配，无法规范化动态交付义务")
@@ -373,11 +372,28 @@ def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> N
         control = getattr(result, "runtime_control", None)
         if control is None:
             continue
-        for name in getattr(control, "delivery_contracts", ()) or ():
-            if name not in state.delivery_contracts:
-                state.delivery_contracts = (*state.delivery_contracts, name)
-            extra.extend(completion_criteria(get_contract(name)))
-            sources.append(f"skill:{name}")
+        contract = getattr(control, "review_contract", None)
+        if contract is not None:
+            if state.review_contract is not None and state.review_contract != contract:
+                raise RuntimeError("review_engine_binding_immutable")
+            if state.review_contract is None:
+                state.review_contract = contract
+            extra.extend(completion_criteria(state.review_contract))
+            sources.append(f"skill:{state.review_contract.name}")
+        receipt = getattr(result, "metadata", None)
+        verification = receipt.get("delivery_verification") if isinstance(receipt, dict) else None
+        if isinstance(verification, dict) and verification.get("status") == "passed":
+            report_path = verification.get("report_path")
+            verifier = verification.get("verifier")
+            if isinstance(report_path, str) and report_path and isinstance(verifier, str):
+                extra.extend(
+                    (
+                        Criterion("file_exists", report_path),
+                        Criterion("file_nonempty", report_path),
+                        Criterion("template_verified", report_path, verifier=verifier),
+                    )
+                )
+                sources.append(f"receipt:{verifier}")
         for path in getattr(control, "declared_files", ()) or ():
             # present_files 只追加存在/非空；格式可解析由任务 declared targets
             # 或显式契约要求，避免 SVG/TIFF/ZIP 等辅助产物被额外格式门禁阻塞。
@@ -388,6 +404,20 @@ def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]) -> N
                 )
             )
             sources.append(f"present_files:{path}")
+    if (
+        state.review_contract is not None
+        and persisted_spec is not None
+        and persisted_spec.review_contract != state.review_contract
+    ):
+        updated_spec = persisted_spec.model_copy(
+            update={"review_contract": state.review_contract}
+        )
+        await _persist_task_spec_snapshot(rt.deps, rt.tree, task_spec=updated_spec)
+        tool_ctx.task_spec = updated_spec
+        rt.request.task_spec = updated_spec
+        rt.initial_task_spec = updated_spec
+        kernel.ensure_base_contract(updated_spec)
+
     extra = list(reviewer.unique_criteria(extra))
     if not extra:
         return
@@ -564,7 +594,7 @@ async def execute_tools(
                 )
 
         # ── 8b. 显式交付声明：与技能契约共用同一 CompletionState ──
-        _append_declared_delivery_criteria(rt, execution_artifacts.results)
+        await _append_declared_delivery_criteria(rt, execution_artifacts.results)
 
         # ── 9. Evidence ledger: one record per tool result ──
         _artifacts_after = _artifact_scanner.stat_paths(_resolved_paths.values())

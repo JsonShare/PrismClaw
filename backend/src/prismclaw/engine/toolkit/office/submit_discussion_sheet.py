@@ -16,6 +16,7 @@ from prismclaw.engine.document.export.office import OfficeCLI, officecli, run_ba
 from prismclaw.engine.document.export.theme import get_theme
 from prismclaw.engine.execution.control.completion import Criterion
 from prismclaw.engine.toolkit.file.workspace import hash_file_sha256
+from prismclaw.engine.toolkit.office.delivery_dirs import prepare_delivery_dirs
 from prismclaw.engine.toolkit.office.discussion_delivery import (
     VERIFIER,
     verify_discussion_delivery,
@@ -26,7 +27,6 @@ from prismclaw.engine.toolkit.office.discussion_sheet import (
     build_export_document,
     parse_discussion_sheet,
 )
-from prismclaw.engine.toolkit.office.submit_review_findings import prepare_delivery_dirs
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,

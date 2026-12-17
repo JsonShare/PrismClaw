@@ -14,10 +14,12 @@ from prismclaw.engine.execution.control.completion import CompletionContract, Cr
 from prismclaw.engine.execution.control.kernel import CompletionState
 from prismclaw.engine.execution.loop.runtime import _restore_completion_state
 from prismclaw.schema.agent.task_runtime import BackgroundJobState
+from prismclaw.schema.agent.task_types import DeliveryContract
+from tests.support import review_contract_json
 
-SESSION = "s-v15"
-TASK = "task-v15"
-RUN = "run-v15"
+SESSION = "s-v16"
+TASK = "task-v16"
+RUN = "run-v16"
 
 
 def _snapshot() -> dict[str, object]:
@@ -36,7 +38,10 @@ def _snapshot() -> dict[str, object]:
         repair_used=True,
         contract_resolved=True,
         revision=4,
-        delivery_contracts=("contract-review",),
+        review_contract=DeliveryContract(
+            name="expert:review",
+            profile_json=review_contract_json(),
+        ),
         jobs={
             "job-1": BackgroundJobState(
                 job_id="job-1",
@@ -53,7 +58,7 @@ def _snapshot() -> dict[str, object]:
     return snapshot.model_dump(mode="json")
 
 
-def test_v15_round_trip_restores_all_completion_fields() -> None:
+def test_v16_round_trip_restores_all_completion_fields() -> None:
     payload = json.dumps(_snapshot(), ensure_ascii=False)
     snapshot = parse_run_snapshot_json(payload)
     assert snapshot is not None
@@ -72,7 +77,10 @@ def test_v15_round_trip_restores_all_completion_fields() -> None:
     )
     assert restored.contract_resolved is True
     assert restored.revision == 4
-    assert restored.delivery_contracts == ("contract-review",)
+    assert restored.review_contract is not None
+    assert restored.review_contract.name == "expert:review"
+    assert restored.review_contract.profile["version"] == "1.0.0"
+    assert restored.review_contract.profile["report"]["title"] == "审阅报告"
     assert restored.jobs["job-1"].status == "unknown"
     assert restored.jobs["job-1"].run_id == RUN
     assert restored.jobs["job-1"].session_id == SESSION
@@ -94,13 +102,17 @@ def test_snapshot_task_and_run_isolation() -> None:
     assert other_run.jobs == {}
 
 
-@pytest.mark.parametrize("mutation", ["bad_kind", "bad_version", "broken_json", "session"])
+@pytest.mark.parametrize(
+    "mutation", ["bad_kind", "bad_version", "old_v15", "broken_json", "session"]
+)
 def test_invalid_or_mismatched_snapshot_fails_closed(mutation: str) -> None:
     data = _snapshot()
     if mutation == "bad_kind":
         data["completion"]["criteria"][0]["kind"] = "accept_anything"  # type: ignore[index]
     elif mutation == "bad_version":
         data["version"] = 13
+    elif mutation == "old_v15":
+        data["version"] = 15
     elif mutation == "session":
         data["run_state"]["session_id"] = "other-session"
 

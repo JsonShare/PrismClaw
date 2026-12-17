@@ -180,7 +180,7 @@ async def test_interactive_mode_tightens_retrieval_and_disables_llm_selector():
                 goal="今天天气怎么样？",
                 attachment_refs=[],
                 designated_skills=[],
-                delivery_contracts=[],
+                review_contract=None,
             ),
         )
     assert retriever.retrieve_calls == 1
@@ -216,7 +216,7 @@ async def test_create_mode_keeps_default_budget_and_llm_selector():
                 goal="产出季度报告文件",
                 attachment_refs=[],
                 designated_skills=[],
-                delivery_contracts=[],
+                review_contract=None,
             ),
         )
     assert retriever.retrieve_calls == 1

@@ -30,7 +30,7 @@ maxTurns: 80
 | 并购尽调 | `corporate-ma-workflow` | 资料清单、问题提取、风险分级、披露清单和交割事项。 |
 | 表格审查 | `tabular-review` | 多文件逐行审查，保留来源和数据列。 |
 | 交易团队摘要 | `deal-team-summary` | 按受众整理红旗问题、交易影响和下一步。 |
-| 合同审查页提交的收购、并购或投资入股协议审查 | `commercial-review-workflow` | 通过 `submit_review_findings` 提交定位、风险与修改建议，由引擎生成审查交付物；不另写长篇审查分析。 |
+| 合同审查页提交的收购、并购或投资入股协议审查 | `commercial-review-workflow` | 通过 `submit_document_review` 提交定位、风险与修改建议，由引擎生成审查交付物；不另写长篇审查分析。 |
 | 执业资料 | `corporate-law-playbook` | 公司、股权、决议和交易参考资料。 |
 | 批量材料处理 | `ai-tool-handoff` | 仅处理本包已配置工具的材料提取；不向其他专家包转移结论。 |
 

@@ -244,7 +244,7 @@ def test_steering_user_does_not_steal_task_delivery_review() -> None:
             "source_user_entry_id": "u-source",
             "attachment_refs": [],
             "designated_skills": [],
-            "delivery_contracts": [],
+            "review_contract": None,
         },
     )
     review = _review("review-final", "u-source", 20)

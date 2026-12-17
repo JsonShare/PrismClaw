@@ -529,13 +529,13 @@ POST /files/upload
 
 ### 交付契约与产物门禁
 
-交付型技能在 SKILL.md frontmatter 声明 `delivery_contract`；引擎在 run 启动时解析契约名，写入唯一持久输入 `TaskSpec.delivery_contracts`，再展开到 `RunRequest.delivery_contracts`，终态由完成门禁做结果导向校验。恢复与确认续跑只按持久 `TaskSpec` 校验并重建合同，不因当前技能 manifest 或会话 header 变化而改写原验收条件。契约定义通用的必需产物匹配规则、outbox 写策略和提交工具名，不包含具体业务 id、业务字段或文件生成逻辑。
+文档审阅技能以自身目录中的 `review_profile.json` 声明业务协议，并在 `allowed_tools` 中显式授权 `submit_document_review`。引擎把唯一 `DeliveryContract`（qualified skill id + 规范化 profile 快照）写入 `TaskSpec.review_contract`，终态由完成门禁做结果导向校验。恢复与确认续跑只使用持久快照，不因当前技能 manifest、profile 或会话 header 变化而改写原验收条件；旧裸 `contract-review` 与 `delivery_contracts` 不做兼容转换。病例讨论单仍使用独立的显式工具验收，不形成全局审阅契约。
 
 ```text
-技能声明 delivery_contract
-  → RunPreparer 收集契约名 → TaskSpec / RunRequest.delivery_contracts
-  → Agent 按技能契约调用提交工具
-  → 工具校验业务输入并生成 outbox/<job_id>/ 产物
+技能 review_profile.json + allowed_tools
+  → RunPreparer/动态激活建立唯一 review_contract → TaskSpec / CompletionSnapshot
+  → Agent 调用 submit_document_review（动态 Schema 来自同一 profile）
+  → 工具生成并发布 outbox/<job_id>/ 产物与回执
   → ArtifactScanner 增量扫描 → event:outbox → 交付物面板
   → CompletionKernel 统一验收并写 review_decision_record
   → TERMINATE/blocked_no_progress → SERVER_ERROR(code=delivery_missing, review_decision_id?)
@@ -546,11 +546,11 @@ POST /files/upload
 
 1. **智能任务页与核心分工**：走 Agent 交付的页面只收集输入、组装参数并走 handoff；文件上传、会话、流式消息、产物扫描和交付面板由核心承载。纯业务功能或域内检索是否自建 API，由 `biz_domain/` 的跨域规范决定。
 2. **判断与执行分离**：Agent 负责需要语义理解的判断和结构化结论；确定性工具负责校验、定位、文件生成和审计记录。具体结论 schema、锚点规则和格式策略属于对应工具及业务域文档。
-3. **结果导向门禁**：门禁只认同 task 的有效产物证据是否满足 `DeliveryContract.required_artifacts`，不认“是否调用过某工具”或模型自己的交付声明。新 task 不得继承其他 task 的产物；恢复/确认续跑可合并同一 task 历史 evidence 中由真实 `wrote_paths` 记录的 outbox 文件与本次增量，避免重启后把本任务此前已生成的交付物误判为缺失。
-4. **outbox 写策略按契约声明**：`tool_exclusive_outbox=true` 时，结构化 `write` / `edit` 写 outbox 会被 dispatch 层拒绝，工作稿应写入 `tool_results/`；`submit_tool` 只提供拒绝提示中的工具名。该策略不全局强制，模型自产产物型契约可保持 outbox 可写。bash 重定向无法可靠拦截，仍由工作区规则约束。
+3. **结果导向门禁**：门禁认同 task 的报告 glob、精确报告、非空、内容 SHA 与 `document-review-receipt-v1` 证据，不认“是否调用过某工具”或模型自己的交付声明。新 task 不得继承其他 task 的产物；恢复/确认续跑可合并同一 task 历史 evidence 中由真实 `wrote_paths` 记录的 outbox 文件与本次增量，避免重启后把本任务此前已生成的交付物误判为缺失。
+4. **审阅 outbox 独占**：存在 `review_contract` 时，结构化 `write` / `edit` 写 outbox 会被 dispatch 层拒绝，工作稿应写入 `tool_results/`，结论只能由 `submit_document_review` 发布；普通任务和讨论单不受该全局规则影响。bash 重定向无法可靠拦截，仍由工作区规则约束。
 5. **失败显式化**：未声明交付契约、也未调用 `present_files` 的普通 run 不触发文件完成门禁；系统不再从自然语言路径猜测必须生成或修改哪些文件。完成内核判定 `TERMINATE/blocked_no_progress` 后，Web 将其映射为 `SERVER_ERROR(code=delivery_missing)`；仅在审查记录已持久化时携带 `review_decision_id`。失败不再通过 `chat.done.aborted` 表达，也不依赖 Web 二次扫描 outbox。
 6. **终态投影边界**：已流式输出的 assistant entry 不撤回。`/messages`、`/sync` 按 `(task_id, source_user_entry_id)` 读取最新审查记录，仅在 `TERMINATE + blocked_no_progress + verdict=blocked + 存在未满足准则` 时返回 `delivery_error`；`turn_order` 只负责显示排序，seq 继续负责增量同步。完全没有可挂靠 assistant 组时返回 `projection_only=true` 的 system 兜底项，该项不持久化、不占历史 offset、不计入 `message_count`。
-7. **动态激活的持久化边界**：启动时显式选择及自动激活得到的合同会持久化到 `TaskSpec`；运行中 `activate_skill` 产生的 `RuntimeControlArtifact.delivery_contracts` 只追加到 `CompletionState`，不会回写原 `TaskSpec`。同一 task/run 的持久化快照保存已展开的 criteria、`delivery_contracts` 名称与 revision，恢复/确认续跑据此恢复动态义务；新 task 仍只从自己的 `TaskSpec` 构建。搜索命中与命令身份不自动扩大验收范围。
+7. **动态激活的持久化边界**：启动时显式选择、自动激活及运行中 `activate_skill` 得到的 `RuntimeControlArtifact.review_contract` 都会绑定到当前 task；主 loop 在追加完成准则时把新增或变更的唯一契约回写 `TaskSpec`，随后由 completion checkpoint 保存 criteria、`review_contract` 与 revision。恢复时 `ensure_base_contract` 会把 TaskSpec 的基础准则与快照对账，即使旧快照已标记 resolved 也不会漏掉持久绑定；已有 exact 证据准则不会被覆盖。新 task 仍只从自己的 `TaskSpec` 构建。搜索命中与命令身份不自动扩大验收范围，切换另一审阅 qid 会被拒绝。
 8. **PrismDoc 不是必经链路**：交付工具生成的文件是否进一步物化或进入 PrismDoc，由文件类型和通用物化规则决定；交付契约本身不要求写 `.pdoc`。
 
 各业务的具体输入、产物形态、结论 schema 与已知限制，放在对应业务域自己的 `docs/`，不在本节展开。

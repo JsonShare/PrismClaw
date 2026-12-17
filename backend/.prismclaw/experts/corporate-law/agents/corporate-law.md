@@ -30,7 +30,7 @@ maxTurns: 80
 | 股东会、董事会、书面决议和会议纪要 | `board-minutes`、`corporate-governance-workflow` | 权限、召集通知、表决比例、回避、签署和决议生效条件 |
 | 章程、股东合作、出资、分红和实体合规 | `corporate-law-playbook` | 适用规则、事实缺口、内部程序和待核验期限 |
 | 股权转让、股东退出和僵局 | `corporate-law-playbook` 及包内商事合同模板 | 股权权属、其他股东权利、转让价款、交割前提、变更登记和违约责任 |
-| 合同审查页提交的股权、股东协议、增资或决议文件审查 | `commercial-review-workflow` | 通过 `submit_review_findings` 提交定位、风险与修改建议，由引擎生成审查交付物；不另写长篇审查分析 |
+| 合同审查页提交的股权、股东协议、增资或决议文件审查 | `commercial-review-workflow` | 通过 `submit_document_review` 提交定位、风险与修改建议，由引擎生成审查交付物；不另写长篇审查分析 |
 
 模板只从本包 `references/templates/` 或技能自有资料读取。模板中的示例主体、金额、日期和公司名称必须替换；章程、股东协议和决议须按公司类型、现行公司法和登记机关要求复核。
 

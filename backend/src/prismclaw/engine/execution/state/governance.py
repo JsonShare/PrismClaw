@@ -202,6 +202,7 @@ def _build_goal_drive_prompt(
     contract: CompletionContract | None,
     headline: str,
     gaps: tuple[str, ...] = (),
+    review_contract: object | None = None,
 ) -> str:
     """驱动文案：携带完成要求与缺口，取代静态 repair/retry 文案。
 
@@ -219,6 +220,11 @@ def _build_goal_drive_prompt(
     if gaps:
         lines.append("未满足项：")
         lines.extend(f"- {gap}" for gap in gaps)
+    if review_contract is not None:
+        lines.append(
+            "当前文档审阅任务必须调用 submit_document_review 生成报告和有效回执；"
+            "不要用正文声称完成，也不要自行写 outbox。"
+        )
     lines.append("请继续执行并补齐上述项，真正达成后再给出最终答复。")
     return "\n".join(lines)
 
@@ -322,6 +328,7 @@ async def evaluate_no_tool_governance(
                 decision_no_tool.classification,
                 "任务尚未完成。",
             ),
+            review_contract=kernel.state.review_contract,
         )
         return NoToolGovernanceResult(
             decision=Decision("PROCEED", "retry"),
@@ -541,6 +548,7 @@ async def evaluate_no_tool_governance(
                         contract=kernel.state.contract,
                         headline=headline,
                         gaps=gaps,
+                        review_contract=kernel.state.review_contract,
                     )
                 ),
             ),

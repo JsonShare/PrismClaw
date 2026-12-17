@@ -66,19 +66,29 @@
 - docx 审查**不修改**原文件，而是生成带 tracked-changes 的审查产物
 - 策略按格式分派：text/code → `TextChange`，xlsx/pptx → `SpreadsheetChange`，docx → `DocxChange`
 
-## 提交定位与交付契约（`findings_contract.py` + `toolkit/office/review_delivery.py`）
+## 文档审阅提交与交付契约（`toolkit/document_review/` + `toolkit/office/review_delivery.py`）
 
-### findings 输入与归档
+### profile、findings 与归档
 
-`submit_review_findings` 只接受本轮 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退；findings envelope 当前仅接受 `schema_version="2"`。模型输入与归档结构分离：公共必填只有 `id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`，其中 `basis` 必须为非空字符串；没有外部依据时可明确填写“仅依据合同原文，未做外部法条核验”，不得编造法条或案号。缺失或空白 `basis` 的错误精确到 `findings[i](id=...).basis`，并提示只补齐清单字段、保持其他 quote/id 不变。`replace`/`insert` 必须提供非空 `recommended_text`，`insert` 还必须提供 `original_text`，`comment` 必须提供非空 `comment`，`delete`/`comment` 不适用的编辑字段可省略。`verified:false` 必须提供 `verification_note`。
+`submit_document_review` 是唯一文档审阅提交入口，只接受本轮附件清单中的 `source_ref`，不接受 `source_name`、裸文件名或 inbox 回退，并复核任务级附件 SHA。核心公共字段为 `id`、`anchor.quote`、`issue`、`action`、`verified`；`severity`、`clause`、`basis` 等业务字段由当前技能目录的 `review_profile.json` 声明。profile 同时提供业务提示、报告字段与免责声明、PDF 批注标签/颜色/上下文以及报告文件名后缀，不加载专家 Python 插件。
 
-`findings_contract.py` 是字段集合、action 规则、工具 JSON Schema、聚合校验问题和 canonical 编译的唯一来源。编译器为省略字段补齐空字符串，并为 `replace`/`delete` 派生默认 `original_text`，但不修改模型输入；归档 v2 findings 仍是完整字段，供下游定位、渲染和审计消费。空 `replace` 不会被自动猜测成 `delete` 或 `comment`。非法 findings 在创建 audit/outbox job 目录前拒绝，错误带稳定 code、字段路径与修复方向；成功路径的索引表和归档共用 canonical findings。
+`document_review/contract.py` 负责公共 action/anchor 规则、完整业务 JSON Schema 合并、错误聚合和 canonical 派生；模型投影与执行期共用同一 Schema，profile 中的 `allOf/if/then` 等组合约束不会被丢弃，`$ref` 因自包含要求被拒绝。`replace`/`insert` 的 `recommended_text`、`insert` 的 `original_text`、`comment` 的 `comment` 按 action 必填；`verified:false` 必须提供 `verification_note`。非法 findings 在创建 job 前整批返回字段路径与修复提示。新归档使用 `schema_version="document-review-v1"`，source、SHA、engine qid、profile 版本/指纹、review 归档参数和统计由核心写入 findings 与 apply report；其中 `review.stance/strictness/document_type` 只随原始 findings 留档，不改变校验或渲染规则，`review.reviewer` 同时作为 Office/PDF 作者名。回执校验 apply report 中的 qid、profile 版本与指纹。历史 v2 归档只读，不参与新提交校验。
 
-### 交付与 handoff 边界
+### 单绑定、动态 Schema 与恢复
 
-交付验收由 completion criteria 读取本轮真实产物与证据，`contract-review` 要求本轮增量存在 `outbox/*/*_审查意见书.md`；技能激活可动态追加契约，`delivery_contracts` 随 completion checkpoint 恢复。web 层产物扫描/兜底不再是唯一门禁。
+技能存在 `review_profile.json`、`allowed_tools` 显式包含 `submit_document_review` 且 `execution_mode=inline` 时才形成审阅绑定；fork/subagent 模式与 root-only 提交不相容，会在激活期被拒绝。`DeliveryContract.name` 是 qualified skill id，`profile_json` 保存规范化后的完整 profile 快照，指纹由其内容派生；激活与持久化反序列化共用完整校验，包括安全后缀、核心字段不可覆盖、自包含 Schema 和 `jsonschema.check_schema`，因此损坏的 TaskSpec/快照不会被当作可渲染契约。身份解析与 `SkillRuntime` 使用同一 owner 回退：目录条目缺少 `expert_name` 时从专家 manifest 的 `loaded_from` 补齐，提交授权也按该 canonical qid 核对，不能借同名裸技能跨包放行。一个 task 至多一个 `review_contract`：同批激活多个审阅技能、改绑另一 qid，或本轮重新激活同一 qid 但磁盘 profile 已变化，都显式失败。启动批处理中正文加载/策略构建失败的技能不建立新绑定，已有持久契约保持不变。TaskSpec 与 completion checkpoint 持久化同一快照；恢复只把持久契约作为权威，既有 active 身份不重读专家目录，也不因其他技能后来新增 profile 而失败。旧裸 `contract-review` resolver 与 `delivery_contracts` 字段转换均不存在。
 
-legal-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述合同 DTO，不做自动字段或等级映射。包清单的 `memberDisabledTools` 可收窄成员工具面；legal-team 据此禁用成员的 `submit_review_findings`，但 Lead 与单专家不受影响。Lead 的 root 汇编报告不等同合同审阅修订版、PDF 批注版或合同审查意见书；团队统一 Word/PDF 需要独立的合并、多来源与 root 提交设计。
+每轮模型请求只对 `submit_document_review` 的函数 Schema 做深拷贝投影，不修改全局工具参数。模型看到的业务字段、执行期 `compile_findings` 和归档均来自当前持久 profile；完整工具 Schema（含动态 findings items）进入 `tool_schemas_fingerprint`。
+
+### 权限、发布与完成证据
+
+工具 `skill_gated=true`、`main_only`，不在 `_UNIVERSAL_TOOLS` 或 `_CORE_VISIBLE_TOOLS`。未由技能白名单解锁时不可见、不可调、不可搜索；执行期再次要求当前 root 会话和 canonical active qid，子代理、独立 child session 与团队成员不能提交。`EXPERT_MODE_TOOLS` 只是专家作用域上限，不替代技能白名单。
+
+提交先在 `tool_results/<job_id>/` 生成 canonical findings、apply report 和回执，再以同文件系统硬链接 no-replace 发布到 `outbox/<job_id>/`；落痕产物先发布，报告最后发布。生成失败只清理本 job 的暂存文件和空目录；一旦已有文件发布，后续异常返回 `published_without_receipt`，不允许模型重复覆盖。
+
+审阅任务的基础完成准则同时要求报告 glob 存在和 `document-review-receipt-v1` 验收；成功提交再追加 exact report 的存在、非空和模板验收。完成内核把物理报告路径与当前 TaskSpec 传给 verifier；回执核对 job、workspace 相对报告路径、报告 SHA、当前 profile 指纹及任务附件 source path/SHA，并读取同 job 的 `apply_report.json`，先核对核心签发并随 EvidenceRecord 持久化的 `apply_report_sha256`，再检查 source/report SHA、items/计数守恒，以及 apply report 精确声明的 `artifact_name` 对应文件哈希；无 artifact 时不得残留 DOCX/PDF 冒充成功产物。事后修改 apply report 的任何状态、计数或 artifact 声明都会因原始字节哈希不符而失败；`apply_report_status/readback_status/source_status` 等自报状态不是完成证据，回执也不重复保存计数。证据台账将报告内容 SHA、实际写入路径和回执关联到同 task；恢复时允许复用该 task 的历史成功证据和写入路径，不依赖本轮 outbox 增量。`ensure_base_contract` 即使在 `contract_resolved` 后也会将 TaskSpec 的基础准则与恢复快照合并，保留已有 exact 证据；运行中动态绑定先持久化 TaskSpec，再对账完成状态。
+
+legal-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述审阅 DTO，不做自动字段或等级映射。`memberDisabledTools` 禁用成员的 `submit_document_review`；团队 handoff 不自动转换为 root 文档审阅交付。
 
 ### PDF 定位与回读
 
@@ -97,9 +107,9 @@ PDF 定位分为候选搜索、字符/版式验证和几何生成三个阶段。
 - DOCX 统计可定位正文段落与表格单元格段落的全部重叠命中；页眉页脚/文本框等返回 `unsupported_story`，跨段 quote 返回 `unsupported_cross_paragraph`。
 - PDF 与文本复用 `TextMap` 的 NFKC/空白/字素映射，按全部可提取文本页统计重叠命中。PDF 命中区间经归一化 source span 映射到阅读路径的 raw 字符索引，回读校验一致后生成 QuadPoints。PDF 定位以 raw line 为边界：行内异常间隙、未获内容流证明的不同文本对象或文本矩阵原点形成独立 run。只有同一 `BT` 内相邻 `Tj/TJ`、中间仅有 `Tf/TL`，且当前 `TJ` 数组无非零位移、显示操作与 PDFium 文本对象的数量和顺序一致、相连两个对象的 ToUnicode 解码文本均核对通过时，才作为字体续接允许跨越对象变化；`Tm/Td/TD/T*`、`TJ` 非零调整、换行显示操作、XObject 调用或任何映射/解析不确定都会中断，可选内容流解析失败只关闭该白名单，不影响普通文本搜索。其余同一 raw line 的多个 run 不自动拼接。跨行只连接相邻 raw line 中唯一、左基线对齐且行距合理的 run，并要求连续步方向一致，路径内保留 PDFium 原始字符索引。长行侵入另一栏横坐标、窄沟双栏、交错 y 坐标或中间夹行均不能借“水平交集”或全局 y 排序拼接；无法证明连续时返回 `not_found`/`geometry_unavailable`，不写猜测高亮。该保守模型不支持任意多栏、未经字体续接证明的同行独立片段整句、逐字形独立绘制对象、普通两行稀疏页或悬挂缩进的跨行引用、跳过中间行、Form XObject、竖排或任意内容矩阵变换；仅前述具备单栏正文上下文的首行缩进例外允许跨行；这些情况可能未定位，需真实样本评估，不能宣称所有 PDF 阅读顺序均已恢复。每条视觉行优先由字符文本矩阵 `atan2(b,a)` 确定基线，矩阵不可用时才使用首末字符原点；字符框投影到基线/法向后生成有向四边形，避免倾斜文本被轴对齐外接框过度覆盖，也不靠字形中心猜测短词方向。映射失败为 `geometry_unavailable`，扫描/图像-only PDF 为 `no_text_layer`。
 - 0/1/多命中分别为 `not_found` / `located` / `ambiguous`。只有唯一 quote 且实际编辑区间可完整映射时才生成 operation；insert 固定 before，不做整段替换或重叠合并。
-- 每条 finding 独立 skipped/applied，报告、意见书和审计保留 source SHA-256、实际状态与候选；单条失败不阻断其他合法意见。
+- 每条 finding 独立 skipped/applied，报告正文、工具提示和审计保留 source SHA-256、实际状态与候选；单条失败不阻断其他合法意见。
 
-**交付边界**：当前几何与对象保护回归主要使用合成样本，真实授权合同、填充表单和签名文档仍为 `no-sample`。PDF clone 保留文档级对象不等于审后签名仍然有效，也不代表已实现验签、签名/表单阻断或安全隔离；这些策略需 G0-4/G0-5 与安全批准。DOCX 修订桥不生成原生 Word comment。定向倾斜文本、短词及页旋转已有回归，但 Form XObject、竖排、任意复杂文本矩阵/多栏顺序、复杂 DOCX story/关系及桌面查看器行为不在已证明的完整覆盖范围内；未定位项必须进入 skipped/意见书，不能伪造落痕成功。
+**交付边界**：当前几何与对象保护回归主要使用合成样本，真实授权合同、填充表单和签名文档仍为 `no-sample`。PDF clone 保留文档级对象不等于审后签名仍然有效，也不代表已实现验签、签名/表单阻断或安全隔离；这些策略需 G0-4/G0-5 与安全批准。DOCX 修订桥不生成原生 Word comment。定向倾斜文本、短词及页旋转已有回归，但 Form XObject、竖排、任意复杂文本矩阵/多栏顺序、复杂 DOCX story/关系及桌面查看器行为不在已证明的完整覆盖范围内；未定位项必须进入 skipped/审阅报告，不能伪造落痕成功。
 
 ## 核心组件
 

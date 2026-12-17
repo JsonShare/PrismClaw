@@ -159,9 +159,37 @@ class ActivateSkillTool:
             args={"activated_via": "activate_skill"},
             identity=identity,
         )
-        from prismclaw.engine.execution.delivery.contracts import collect_contracts
+        from prismclaw.engine.execution.skills.scope_activation import (
+            active_manifests,
+            resolved_skill_qid,
+            review_activation_error_code,
+            review_contract_for_manifests,
+        )
+        from prismclaw.engine.toolkit.document_review.profile import (
+            ReviewBindingError,
+            ReviewProfileError,
+        )
 
-        delivery_contracts = collect_contracts([resolved_entry.manifest.delivery_contract])
+        manifest = resolved_entry.manifest
+        existing = context.task_spec.review_contract if context.task_spec is not None else None
+        current_active_manifests = active_manifests(view, active_state)
+        incoming_qid = resolved_skill_qid(resolved_entry)
+        try:
+            review_contract = review_contract_for_manifests(
+                [
+                    *current_active_manifests,
+                    (incoming_qid, manifest),
+                ],
+                existing=existing,
+                incoming_qids=frozenset({incoming_qid}),
+            )
+        except (ReviewProfileError, ReviewBindingError) as exc:
+            error_code = review_activation_error_code(exc)
+            return error_result(
+                call_id,
+                f"技能“{skill_name}”的审阅绑定无效，未激活：{error_code}",
+                metadata={"error_code": error_code},
+            )
 
         if plan.execution_mode == "inline":
             runtime_control = RuntimeControlArtifact(
@@ -175,7 +203,7 @@ class ActivateSkillTool:
                     else None,
                     append_messages=[dict(m) for m in plan.append_messages],
                 ),
-                delivery_contracts=delivery_contracts,
+                review_contract=review_contract,
             )
             message = (
                 f"技能“{plan.skill_name}”已激活。\n\n"
@@ -196,7 +224,7 @@ class ActivateSkillTool:
                     subagent_manifest=plan.subagent_manifest,
                     append_messages=[dict(m) for m in plan.append_messages],
                 ),
-                delivery_contracts=delivery_contracts,
+                review_contract=review_contract,
             )
             message = f"技能“{plan.skill_name}”正以“{plan.execution_mode}”执行模式分发。"
 

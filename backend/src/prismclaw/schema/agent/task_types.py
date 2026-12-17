@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from prismclaw.schema.agent.data_types import AttachmentRef
+from prismclaw.schema.agent.review_profile import validate_persisted_profile
 from prismclaw.schema.agent.task_runtime import PreflightProbeResult
 
 """Task specification types shared across layers.
@@ -31,6 +34,41 @@ class AttachmentManifestEntry(BaseModel):
         return cls(path=ref.path, sha256=sha256)
 
 
+class DeliveryContract(BaseModel):
+    """一个审阅技能的不可变 profile 快照；也是该任务唯一的审阅引擎绑定。"""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(min_length=1)
+    profile_json: str = Field(min_length=2)
+
+    @field_validator("profile_json")
+    @classmethod
+    def _valid_profile_json(cls, value: str) -> str:
+        try:
+            profile = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ValueError("profile_json 必须是合法 JSON") from exc
+        validate_persisted_profile(profile)
+        return canonical_profile_json(profile)
+
+    @property
+    def profile(self) -> dict[str, Any]:
+        return json.loads(self.profile_json)
+
+    @property
+    def profile_fingerprint(self) -> str:
+        return hashlib.sha256(self.profile_json.encode("utf-8")).hexdigest()[:16]
+
+    @property
+    def report_suffix(self) -> str:
+        return self.profile["report"]["filename_suffix"]
+
+
+def canonical_profile_json(profile: dict[str, Any]) -> str:
+    return json.dumps(profile, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
 class TaskSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -44,7 +82,7 @@ class TaskSpec(BaseModel):
     preflight_probe: PreflightProbeResult | None = None
     attachment_refs: list[AttachmentManifestEntry]
     designated_skills: list[str]
-    delivery_contracts: list[str]
+    review_contract: DeliveryContract | None = None
 
 
 TaskCategory = Literal[
@@ -77,4 +115,11 @@ class TaskInfo:
     result_payload: object | None = None
 
 
-__all__ = ["TaskSpec", "TaskCategory", "TaskState", "TaskInfo"]
+__all__ = [
+    "DeliveryContract",
+    "TaskSpec",
+    "TaskCategory",
+    "TaskState",
+    "TaskInfo",
+    "canonical_profile_json",
+]

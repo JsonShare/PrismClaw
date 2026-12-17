@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +22,6 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
 )
 from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
 from prismclaw.engine.execution.checkpoint import RunSnapshot, build_empty_run_snapshot
-from prismclaw.engine.execution.delivery.contracts import UnknownDeliveryContractError
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
 from prismclaw.engine.execution.loop.preparer import RunPreparer
 from prismclaw.engine.execution.query import turn_preparation as turn_preparation_module
@@ -34,12 +34,15 @@ from prismclaw.engine.execution.request._prompt_types import PromptInputs, Syste
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
-    contracts_for_auto_activation,
+    review_activation_error_code,
+    review_contract_for_auto_activation,
 )
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
+from prismclaw.engine.toolkit.document_review.profile import ReviewProfileError
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.domains import SkillSource
+from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolSkillInvocation
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
@@ -50,6 +53,7 @@ from prismclaw.schema.services.skills import (
     SkillInvocationState,
     SkillManifest,
 )
+from tests.support import review_contract_json
 
 
 def _entry(
@@ -57,7 +61,7 @@ def _entry(
     owner: str | None = None,
     *,
     source: SkillSource = SkillSource.BUNDLED,
-    delivery_contract: str | None = None,
+    file_path: str = "",
 ) -> SkillCatalogEntry:
     return SkillCatalogEntry(
         name=name,
@@ -68,7 +72,8 @@ def _entry(
             name=name,
             body="SKILL BODY",
             source=source,
-            delivery_contract=delivery_contract,
+            allowed_tools=["submit_document_review"] if file_path else None,
+            file_path=file_path,
         ),
         expert_name=owner,
     )
@@ -116,8 +121,9 @@ def _activate_designated(
     runtime: _RecordingSkillRuntime,
     skill_name: str | list[str],
     *,
-    persisted_contracts: tuple[str, ...] | None = None,
+    persisted_contract: DeliveryContract | None = None,
     snapshot: RunSnapshot | None = None,
+    request_out: list[RunRequest] | None = None,
 ) -> SkillInvocationState | None:
     request = RunRequest(
         session_id="s",
@@ -131,6 +137,8 @@ def _activate_designated(
         skill_runtime=runtime,
         tools=SimpleNamespace(names=lambda: [], get=lambda _name: None),
     )
+    if request_out is not None:
+        request_out.append(request)
     preparer = RunPreparer(
         request,
         cast(AgentRunnerDeps, deps),
@@ -149,7 +157,7 @@ def _activate_designated(
                 context,
                 None,
                 [],
-                persisted_contracts=persisted_contracts,
+                persisted_contract=persisted_contract,
             )
         )
 
@@ -545,14 +553,47 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
     assert search_calls == 0
 
 
-# ── 交付契约随激活路径收集（v2 §3.3）────────────────────────────────
-# 手势 = 用户显式指定技能，契约必须与 designated_skills 同等收集；搜索命中
-# 是模糊匹配，不把交付承诺强加给一次关键词命中。曾经两条 auto 路径都不收集，
-# 导致 `/review` 这类入口技能激活了却拿不到契约，终态门禁与 outbox 独占写失效。
+# ── 交付契约随激活路径收集 ────────────────────────────────────────
 
 
-def test_gesture_activation_collects_delivery_contract() -> None:
-    entry = _entry("commercial-review-workflow", delivery_contract="contract-review")
+def _profile_skill(tmp_path, name: str = "review") -> str:
+    path = tmp_path / name / "SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "---\nname: review\ndescription: review\n"
+        "allowed_tools: [submit_document_review]\n---\n",
+        encoding="utf-8",
+    )
+    (path.parent / "review_profile.json").write_text(
+        json.dumps({
+            "schema": "document-review-profile-v1",
+            "version": "1.0.0",
+            "finding_schema": {"properties": {"severity": {"type": "string", "enum": ["high"]}}},
+            "report": {
+                "title": "审阅报告",
+                "filename_suffix": "_审阅报告.md",
+                "source_note": "来源说明",
+                "disclaimer": "免责声明",
+                "fields": [],
+            },
+            "annotation": {
+                "badge_field": "severity",
+                "labels": {"high": "高"},
+                "colors": {"high": "ff0000"},
+                "context_fields": [],
+                "footer": "AI 辅助审阅",
+            },
+        }),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_gesture_activation_collects_delivery_contract(tmp_path) -> None:
+    entry = _entry(
+        "commercial-review-workflow",
+        file_path=_profile_skill(tmp_path),
+    )
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _context(catalog)
 
@@ -563,12 +604,18 @@ def test_gesture_activation_collects_delivery_contract() -> None:
         workspace_path=None,
     )
     assert gesture is not None
-    assert contracts_for_auto_activation(context.skill_view(), gesture) == ("contract-review",)
+    contract = review_contract_for_auto_activation(context.skill_view(), gesture)
+    assert contract is not None
+    assert contract.name == "commercial-review-workflow"
 
 
-def test_gesture_contract_uses_exact_owner_when_bare_name_ambiguous() -> None:
-    alpha = _entry("review", "alpha", delivery_contract=None)
-    beta = _entry("review", "beta", delivery_contract="contract-review")
+def test_gesture_contract_uses_exact_owner_when_bare_name_ambiguous(tmp_path) -> None:
+    alpha = _entry("review", "alpha")
+    beta = _entry(
+        "review",
+        "beta",
+        file_path=_profile_skill(tmp_path, "beta"),
+    )
     catalog = RuntimeCatalog(skill_entries=(alpha, beta))
     context = _context(catalog, owners=frozenset({"alpha", "beta"}))
 
@@ -581,7 +628,9 @@ def test_gesture_contract_uses_exact_owner_when_bare_name_ambiguous() -> None:
 
     assert gesture is not None
     assert gesture.resolved_entry is beta
-    assert contracts_for_auto_activation(context.skill_view(), gesture) == ("contract-review",)
+    contract = review_contract_for_auto_activation(context.skill_view(), gesture)
+    assert contract is not None
+    assert contract.name == "beta:review"
 
 
 def test_gesture_activation_without_contract_collects_nothing() -> None:
@@ -596,11 +645,11 @@ def test_gesture_activation_without_contract_collects_nothing() -> None:
         workspace_path=None,
     )
     assert gesture is not None
-    assert contracts_for_auto_activation(context.skill_view(), gesture) == ()
+    assert review_contract_for_auto_activation(context.skill_view(), gesture) is None
 
 
 def test_search_matched_activation_does_not_impose_contract() -> None:
-    entry = _entry("commercial-review-workflow", delivery_contract="contract-review")
+    entry = _entry("commercial-review-workflow")
     catalog = RuntimeCatalog(skill_entries=(entry,))
     view = _context(catalog).skill_view()
 
@@ -615,11 +664,15 @@ def test_search_matched_activation_does_not_impose_contract() -> None:
             )
         )
     )
-    assert contracts_for_auto_activation(view, activation) == ()
+    assert review_contract_for_auto_activation(view, activation) is None
 
 
-def test_unknown_contract_from_activation_fails_loudly() -> None:
-    entry = _entry("broken", delivery_contract="not-registered")
+def test_broken_profile_from_activation_fails_loudly(tmp_path) -> None:
+    skill_path = tmp_path / "broken" / "SKILL.md"
+    skill_path.parent.mkdir()
+    skill_path.write_text("---\nname: broken\ndescription: broken\n---\n", encoding="utf-8")
+    (skill_path.parent / "review_profile.json").write_text("{}", encoding="utf-8")
+    entry = _entry("broken", file_path=str(skill_path))
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _context(catalog)
 
@@ -630,59 +683,148 @@ def test_unknown_contract_from_activation_fails_loudly() -> None:
         workspace_path=None,
     )
     assert gesture is not None
-    with pytest.raises(UnknownDeliveryContractError):
-        contracts_for_auto_activation(context.skill_view(), gesture)
+    with pytest.raises(ReviewProfileError) as exc_info:
+        review_contract_for_auto_activation(context.skill_view(), gesture)
+    assert review_activation_error_code(exc_info.value).startswith(
+        "invalid_review_profile:"
+    )
 
 
-def test_recovery_keeps_persisted_contract_when_current_manifest_has_none() -> None:
-    entry = _entry("commercial-review-workflow")
+def test_recovery_without_current_manifest_keeps_persisted_contract() -> None:
+    from prismclaw.engine.execution.skills.scope_activation import (
+        review_contract_for_manifests,
+    )
+
+    persisted = DeliveryContract(
+        name="expert:review",
+        profile_json=review_contract_json(),
+    )
+    assert review_contract_for_manifests([], existing=persisted) is persisted
+
+
+def test_second_review_engine_in_same_batch_is_rejected(tmp_path) -> None:
+    from prismclaw.engine.execution.skills.scope_activation import (
+        review_contract_for_manifests,
+    )
+    from prismclaw.engine.toolkit.document_review.profile import ReviewBindingError
+
+    alpha = _entry("review", "alpha", file_path=_profile_skill(tmp_path / "alpha"))
+    beta = _entry("review", "beta", file_path=_profile_skill(tmp_path / "beta"))
+    with pytest.raises(ReviewBindingError, match="同时激活") as exc_info:
+        review_contract_for_manifests([
+            ("alpha:review", alpha.manifest),
+            ("beta:review", beta.manifest),
+        ])
+    assert review_activation_error_code(exc_info.value) == (
+        "review_engine_identity_ambiguous"
+    )
+
+
+class _FailingSkillRuntime:
+    def build_skill_execution(self, *_args, **_kwargs):
+        raise RuntimeError("skill body unavailable")
+
+
+def test_failed_review_activation_does_not_create_contract(tmp_path) -> None:
+    entry = _entry("review", "alpha", file_path=_profile_skill(tmp_path / "alpha"))
     catalog = RuntimeCatalog(skill_entries=(entry,))
-    context = _context(catalog)
-    request = RunRequest(
-        session_id="s",
-        workspace_id="w",
-        agent_id="a",
-        user_message="continue",
-        designated_skills=["commercial-review-workflow"],
-        sandbox_policy=None,
-    )
-    deps = SimpleNamespace(
-        skill_runtime=_RecordingSkillRuntime(),
-        tools=SimpleNamespace(names=lambda: [], get=lambda _name: None),
-    )
-    preparer = RunPreparer(request, cast(AgentRunnerDeps, deps), tool_workspace_path=Path("/tmp"))
+    context = _context(catalog, owners=frozenset({"alpha"}))
+    requests: list[RunRequest] = []
 
-    with patch(
-        "prismclaw.engine.execution.loop.preparer.project_active_skill_invocation",
-        lambda **kwargs: None,
-    ):
-        asyncio.run(
-            preparer._activate_designated_skills(
-                request,
-                cast(AgentRunnerDeps, deps),
-                Path("/tmp"),
-                build_empty_run_snapshot("s"),
-                context,
-                None,
-                [],
-                persisted_contracts=("contract-review",),
-            )
+    state = _activate_designated(
+        context,
+        cast(_RecordingSkillRuntime, _FailingSkillRuntime()),
+        "alpha:review",
+        request_out=requests,
+    )
+
+    assert state is None
+    assert requests[0].review_contract is None
+
+
+def test_failed_review_activation_keeps_persisted_contract(tmp_path) -> None:
+    from prismclaw.engine.toolkit.document_review.profile import contract_for_skill
+
+    entry = _entry("review", "alpha", file_path=_profile_skill(tmp_path / "alpha"))
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog, owners=frozenset({"alpha"}))
+    persisted = contract_for_skill(entry.manifest, skill_ref="alpha:review")
+    requests: list[RunRequest] = []
+
+    _activate_designated(
+        context,
+        cast(_RecordingSkillRuntime, _FailingSkillRuntime()),
+        "alpha:review",
+        persisted_contract=persisted,
+        request_out=requests,
+    )
+
+    assert requests[0].review_contract == persisted
+
+
+def test_rebinding_to_another_qualified_skill_is_rejected(tmp_path) -> None:
+    from prismclaw.engine.execution.skills.scope_activation import (
+        review_contract_for_manifests,
+    )
+    from prismclaw.engine.toolkit.document_review.profile import ReviewBindingError
+
+    alpha = _entry("review", "alpha", file_path=_profile_skill(tmp_path / "alpha"))
+    beta = _entry("review", "beta", file_path=_profile_skill(tmp_path / "beta"))
+    existing = review_contract_for_manifests([("alpha:review", alpha.manifest)])
+    assert existing is not None
+    with pytest.raises(ReviewBindingError, match="不能同时激活或改绑") as exc_info:
+        review_contract_for_manifests(
+            [("beta:review", beta.manifest)], existing=existing
+        )
+    assert review_activation_error_code(exc_info.value) == (
+        "review_engine_binding_immutable"
+    )
+
+
+def test_reactivating_same_qid_with_changed_profile_is_rejected(tmp_path) -> None:
+    from prismclaw.engine.execution.skills.scope_activation import (
+        review_contract_for_manifests,
+    )
+    from prismclaw.engine.toolkit.document_review.profile import ReviewBindingError
+
+    skill_path = Path(_profile_skill(tmp_path / "alpha"))
+    entry = _entry("review", "alpha", file_path=str(skill_path))
+    existing = review_contract_for_manifests([("alpha:review", entry.manifest)])
+    assert existing is not None
+    profile_path = skill_path.parent / "review_profile.json"
+    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    profile["report"]["title"] = "新标题"
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+
+    with pytest.raises(ReviewBindingError, match="profile 已变化"):
+        review_contract_for_manifests(
+            [("alpha:review", entry.manifest)],
+            existing=existing,
+            incoming_qids=frozenset({"alpha:review"}),
         )
 
-    assert request.delivery_contracts == ("contract-review",)
-
-
-def test_recovery_rejects_contract_removed_from_registry() -> None:
-    entry = _entry("commercial-review-workflow")
-    catalog = RuntimeCatalog(skill_entries=(entry,))
-    context = _context(catalog)
-    runtime = _RecordingSkillRuntime()
-
-    with pytest.raises(SkillActivationError, match="unknown_delivery_contract"):
-        _activate_designated(
-            context,
-            runtime,
-            "commercial-review-workflow",
-            persisted_contracts=("removed-contract",),
+    # 恢复时既有 active 身份不属于本批新增激活，不重读已变化的专家文件。
+    assert (
+        review_contract_for_manifests(
+            [("alpha:review", entry.manifest)],
+            existing=existing,
+            incoming_qids=frozenset(),
         )
-    assert runtime.resolved_entries == []
+        is existing
+    )
+
+    beta = _entry("review", "beta", file_path=_profile_skill(tmp_path / "beta"))
+    assert (
+        review_contract_for_manifests(
+            [("alpha:review", entry.manifest), ("beta:review", beta.manifest)],
+            existing=existing,
+            incoming_qids=frozenset(),
+        )
+        is existing
+    )
+    with pytest.raises(ReviewBindingError, match="不能同时激活或改绑"):
+        review_contract_for_manifests(
+            [("alpha:review", entry.manifest), ("beta:review", beta.manifest)],
+            existing=existing,
+            incoming_qids=frozenset({"beta:review"}),
+        )

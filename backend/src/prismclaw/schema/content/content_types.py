@@ -8,6 +8,7 @@ from prismclaw.schema.agent.data_types import ContentBlock as ContentBlock  # no
 from prismclaw.schema.agent.data_types import FileBlock as FileBlock  # noqa: F401
 from prismclaw.schema.agent.data_types import ImageBlock as ImageBlock  # noqa: F401
 from prismclaw.schema.agent.data_types import TextBlock as TextBlock  # noqa: F401
+from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.content.subagent import (
     SubagentResultEnvelope as SubagentResultEnvelope,  # noqa: F401
 )
@@ -83,8 +84,8 @@ class RuntimeControlArtifact(BaseModel):
     skill_invocation: ToolSkillInvocation | None = None
     skill_execution_strategy: ToolSkillExecutionStrategy | None = None
     context_modifier: ToolContextModifier | None = None
-    # 激活技能显式声明的交付契约；由 loop 合并进 CompletionState。
-    delivery_contracts: tuple[str, ...] = ()
+    # 激活技能的审阅 profile；由 loop 原子绑定到当前 task。
+    review_contract: DeliveryContract | None = None
     # present_files 声明的 workspace 根相对精确路径。
     declared_files: tuple[str, ...] = ()
     # 工具实际生成、仅供证据/恢复使用的产物路径；不追加 present_files 完成准则。

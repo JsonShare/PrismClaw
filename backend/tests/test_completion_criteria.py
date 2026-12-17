@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from prismclaw.schema.agent.task_runtime import (
     TaskRuntimeState,
 )
 from prismclaw.schema.agent.task_types import TaskSpec
+from tests.support import review_contract_json
 
 RUN_ID = "run-1"
 SESSION_ID = "s1"
@@ -52,12 +54,18 @@ def _spec(*, goal: str) -> TaskSpec:
         goal=goal,
         attachment_refs=[],
         designated_skills=[],
-        delivery_contracts=[],
+        review_contract=None,
     )
 
 
-def test_delivery_contract_names_become_artifact_criteria() -> None:
-    spec = _spec(goal="审查合同").model_copy(update={"delivery_contracts": ["contract-review"]})
+def test_review_profile_suffix_becomes_artifact_criterion() -> None:
+    from prismclaw.schema.agent.task_types import DeliveryContract
+
+    review_contract = DeliveryContract(
+        name="expert:review",
+        profile_json=review_contract_json(suffix="_审查意见书.md"),
+    )
+    spec = _spec(goal="审查合同").model_copy(update={"review_contract": review_contract})
     contract = build_completion_contract(spec)
     assert contract is not None
     assert any(
@@ -206,7 +214,7 @@ def test_evidence_files_do_not_add_present_files_format_criteria(tmp_path: Path)
             )
         )
     )
-    _append_declared_delivery_criteria(rt, [result])
+    asyncio.run(_append_declared_delivery_criteria(rt, [result]))
     assert state.contract is None
 
 
@@ -229,7 +237,7 @@ def test_present_files_declaration_initializes_completion_contract(tmp_path: Pat
         runtime_control=RuntimeControlArtifact(declared_files=("sessions/s1/outbox/report.md",))
     )
 
-    _append_declared_delivery_criteria(rt, [result])
+    asyncio.run(_append_declared_delivery_criteria(rt, [result]))
 
     assert state.contract is not None
     assert [criterion.kind for criterion in state.contract.criteria] == [
@@ -257,14 +265,14 @@ def test_recovery_artifact_candidates_include_same_task_prior_writes(tmp_path: P
         EvidenceRecord(
             evidence_id="e1",
             task_id="t1",
-            tool_name="submit_review_findings",
+            tool_name="submit_document_review",
             status="ok",
             wrote_paths=[f"sessions/{SESSION_ID}/outbox/audit_1/合同_审查意见书.md"],
         ),
         EvidenceRecord(
             evidence_id="e2",
             task_id="t2",
-            tool_name="submit_review_findings",
+            tool_name="submit_document_review",
             status="ok",
             wrote_paths=[f"sessions/{SESSION_ID}/outbox/audit_2/其他.md"],
         ),
@@ -639,13 +647,15 @@ def test_artifact_set_receipt_cannot_transfer_between_identical_files(tmp_path: 
 
 def test_unknown_template_verifier_has_no_implicit_acceptance() -> None:
     from prismclaw.engine.execution.delivery.verifiers import (
+        ReceiptContext,
         receipt_valid,
         renderer_available,
     )
 
-    assert not receipt_valid("unknown-template-v1", {"status": "passed"})
+    context = ReceiptContext(report_path=Path("report.md"), task_spec=None)
+    assert not receipt_valid("unknown-template-v1", {"status": "passed"}, context)
     assert not renderer_available("unknown-template-v1")
-    assert not receipt_valid(None, {"status": "passed"})
+    assert not receipt_valid(None, {"status": "passed"}, context)
 
 
 def test_symlinked_workspace_root_does_not_reject_absolute_evidence(tmp_path: Path):

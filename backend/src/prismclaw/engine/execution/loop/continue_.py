@@ -182,7 +182,14 @@ async def should_continue(
             state.pending_messages.append(
                 {
                     "role": "user",
-                    "content": _build_all_blocked_guidance(state.blocked_tool_results),
+                    "content": _build_all_blocked_guidance(
+                        state.blocked_tool_results,
+                        review_contract=(
+                            rt.completion_state.review_contract
+                            if rt.completion_state is not None
+                            else None
+                        ),
+                    ),
                 }
             )
         return decision

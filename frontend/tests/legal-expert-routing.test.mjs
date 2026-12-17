@@ -93,9 +93,13 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
     )
     assert.match(
       skillText,
-      /^delivery_contract:\s*contract-review\s*$/m,
-      `${label}: ${skillId} must activate the review delivery contract`,
+      /^\s*-\s*submit_document_review\s*$/m,
+      `${label}: ${skillId} must explicitly allow submit_document_review`,
     )
+    const profileUrl = new URL(`${owner}/${skillPath}/review_profile.json`, expertsRoot)
+    const profile = JSON.parse(await readFile(profileUrl, 'utf8'))
+    assert.equal(profile.schema, 'document-review-profile-v1', label)
+    assert.ok(profile.report?.filename_suffix?.endsWith('.md'), label)
   }
 }
 

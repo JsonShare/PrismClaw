@@ -320,7 +320,7 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
     assert len(agent_view.tool_surface.member) == 15
     assert len(team_view.tool_surface.active) == 17
     assert len(team_view.tool_surface.deferred) == 19
-    assert "submit_review_findings" in agent_view.tool_surface.member
+    assert "submit_document_review" in agent_view.tool_surface.member
     assert {"sub_agent", "subagent_control"} <= team_view.tool_surface.active
     assert not {"team_create", "team_delete"} & team_view.tool_surface.active
     assert {"team_create", "team_delete"} <= team_view.tool_surface.deferred

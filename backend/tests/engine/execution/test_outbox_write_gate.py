@@ -1,7 +1,7 @@
-"""交付型运行中结构化写入 outbox 必须被工具门拒绝，工作稿引导到 tool_results/。
+"""文档审阅运行中结构化写入 outbox 必须被工具门拒绝，工作稿引导到 tool_results/。
 
-写策略归属契约声明（tool_exclusive_outbox），不做全局一刀切：
-未声明独占的契约仍允许模型写 outbox。
+存在唯一 ``review_contract`` 即启用 outbox 独占，固定由 ``submit_document_review``
+发布；普通任务和病例讨论单不受这条全局规则限制。
 
 门的路径判定与文件工具共用 ``WorkspaceResolver``（``_resolved_write_target``），
 本文件把三类「复制路径语义」导致的真实绕过钉成回归用例：
@@ -14,25 +14,33 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
-
-from prismclaw.engine.execution.delivery import contracts as delivery_contracts
-from prismclaw.engine.execution.delivery.contracts import DeliveryContract
 from prismclaw.engine.execution.loop.tools import _outbox_write_reason
 from prismclaw.infra.workspace_paths import session_dir_name
+from prismclaw.schema.agent.task_types import DeliveryContract
+from tests.support import review_contract_json
 
 # web 会话的 session_id 含 ``:``，磁盘目录名会被折叠成 ``-``：两类名字都必须识别。
 _SESSION_ID = "web:admin:default:s:abc123"
 _SESSION_DIR = session_dir_name(_SESSION_ID)
 
 
-def _runtime(tmp_path, contract_names: tuple[str, ...] = ("contract-review",)):
+def _contract() -> DeliveryContract:
+    return DeliveryContract(
+        name="expert:review",
+        profile_json=review_contract_json(),
+    )
+
+
+def _runtime(
+    tmp_path,
+    contracts: DeliveryContract | None = _contract(),
+):
     workspace = tmp_path / "ws"
     if not workspace.exists():
         workspace.mkdir()
     return SimpleNamespace(
         request=SimpleNamespace(session_id=_SESSION_ID),
-        completion_state=SimpleNamespace(delivery_contracts=contract_names),
+        completion_state=SimpleNamespace(review_contract=contracts),
         tool_workspace_path=workspace,
     )
 
@@ -41,7 +49,7 @@ def test_contract_run_blocks_outbox_write_with_guidance(tmp_path):
     rt = _runtime(tmp_path)
     reason = _outbox_write_reason(rt, "write", {"file_path": "outbox/_findings.json"})
     assert reason is not None
-    assert "submit_review_findings" in reason
+    assert "submit_document_review" in reason
     assert "tool_results/" in reason
 
 
@@ -54,7 +62,7 @@ def test_edit_also_blocked_and_non_outbox_allowed(tmp_path):
 
 
 def test_no_contract_or_shell_tools_not_blocked(tmp_path):
-    no_contract = _runtime(tmp_path, contract_names=())
+    no_contract = _runtime(tmp_path, contracts=None)
     assert _outbox_write_reason(no_contract, "write", {"file_path": "outbox/a.md"}) is None
     # 只拦结构化写；bash 由工作区提示词纠正（与 pdoc 门同哲学）
     rt = _runtime(tmp_path)
@@ -62,32 +70,9 @@ def test_no_contract_or_shell_tools_not_blocked(tmp_path):
     assert _outbox_write_reason(rt, "read", {"file_path": "outbox/a.md"}) is None
 
 
-def test_declared_non_exclusive_contract_keeps_outbox_writable(tmp_path, monkeypatch):
-    monkeypatch.setitem(
-        delivery_contracts._CONTRACTS,
-        "demo-artifacts",
-        DeliveryContract(name="demo-artifacts", required_artifacts=()),
-    )
-    rt = _runtime(tmp_path, contract_names=("demo-artifacts",))
-    assert _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"}) is None
-
-
-def test_submit_tool_name_comes_from_contract_not_hardcoded(tmp_path, monkeypatch):
-    monkeypatch.setitem(
-        delivery_contracts._CONTRACTS,
-        "demo-exclusive",
-        DeliveryContract(
-            name="demo-exclusive",
-            required_artifacts=(),
-            tool_exclusive_outbox=True,
-            submit_tool="demo_submit_tool",
-        ),
-    )
-    rt = _runtime(tmp_path, contract_names=("demo-exclusive",))
-    reason = _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"})
-    assert reason is not None
-    assert "demo_submit_tool" in reason
-    assert "submit_review_findings" not in reason
+def test_any_review_binding_protects_outbox(tmp_path):
+    rt = _runtime(tmp_path, contracts=_contract())
+    assert _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"}) is not None
 
 
 def test_path_normalization_delegates_to_file_tools(tmp_path):
@@ -134,7 +119,12 @@ def test_missing_session_context_degrades_to_allow(tmp_path):
     assert _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"}) is None
 
 
-def test_unknown_contract_still_raises(tmp_path):
-    rt = _runtime(tmp_path, contract_names=("not-registered",))
-    with pytest.raises(delivery_contracts.UnknownDeliveryContractError):
-        _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"})
+def test_contract_object_needs_no_global_registry_lookup(tmp_path):
+    contract = DeliveryContract(
+        name="persisted:contract",
+        profile_json=review_contract_json(),
+    )
+    rt = _runtime(tmp_path, contracts=contract)
+    reason = _outbox_write_reason(rt, "write", {"file_path": "outbox/a.md"})
+    assert reason is not None
+    assert "submit_document_review" in reason

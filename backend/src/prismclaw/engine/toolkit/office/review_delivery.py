@@ -1,4 +1,4 @@
-"""合同审查最终交付物：结构化 findings → 原件副本上的可落痕产物。
+"""文档审阅最终交付物：结构化 findings → 原件副本上的可落痕产物。
 
 判断与执行分离：本模块只做确定性的锚点解析与产物生成。LLM 只提供
 ``findings.json``，不产出成品文件、不手写 OOXML；原件全程只读。
@@ -7,7 +7,7 @@
 
   docx    → Word 原生审阅修订版（w:ins / w:del）
   pdf     → 高亮 + 批注卡片版（非原生修订）
-  md / txt → 粘贴文本物化件，没有原件副本，只产出审查意见书
+  md / txt → 粘贴文本物化件，没有原件副本，只产出审阅报告
 
 一次审查 = 一个 audit job。调用方用 ``DeliveryRequest`` 显式给出原件、
 findings、outbox 与 report 路径；audit_id 由提交工具生成，本模块不生成、
@@ -29,16 +29,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 import regex
 
+from prismclaw.engine.toolkit.document_review.errors import FindingsError
 from prismclaw.engine.toolkit.office.docx_review_native import (
     build_docx_review_artifact,
     read_docx_agent_text,
-)
-from prismclaw.engine.toolkit.office.findings_contract import (
-    FindingsError,
-    validate_findings_envelope,
-)
-from prismclaw.engine.toolkit.office.findings_contract import (
-    FindingsValidationError as FindingsValidationError,
 )
 from prismclaw.schema.agent.review_errors import ReviewError
 
@@ -49,9 +43,7 @@ if TYPE_CHECKING:
 
 _PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
 _PARA_DISPLAY_PREFIX_RE = re.compile(r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?")
-_HIGHLIGHT_COLORS = {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"}
-_SEVERITY_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险"}
-# 半透明：实色块在中文合同里会被读作「删除／否决」，且吃掉客户手写空间。
+# 半透明：实色块容易被读作「删除／否决」，也会遮住正文与手写空间。
 _HIGHLIGHT_OPACITY = 0.4
 # 编辑类动作 = 需要 original_text 的动作；replace/delete 可由 anchor.quote 派生。
 _EDIT_ACTIONS = frozenset({"replace", "insert", "delete"})
@@ -64,7 +56,7 @@ _STATUS_LABELS = {
     "bridge_failed": "修订桥执行失败，该条未生成落痕",
     "unsupported_story": "原文位于当前不支持自动修订的页眉页脚、文本框或其他 story",
     "unsupported_cross_paragraph": "quote 跨段落，当前不支持跨段修订",
-    "unsupported": "当前格式或引用边界不支持该落痕动作；具体建议见意见书",
+    "unsupported": "当前格式或引用边界不支持该落痕动作；具体建议见审阅报告",
 }
 
 
@@ -164,13 +156,10 @@ class DeliveryRequest:
     outbox: Path
     report: Path
     source_path: str
+    presentation: dict[str, Any]
+    report_suffix: str
     source_ref: str = ""
     author: str = "PrismClaw"
-
-
-def validate_findings(payload: object) -> dict[str, Any]:
-    """校验 v2 envelope，并返回不修改输入的 canonical 副本。"""
-    return validate_findings_envelope(payload)
 
 
 def _read_paragraphs(base_bytes: bytes) -> DocumentText:
@@ -471,7 +460,10 @@ def _horizontal_page_lines(
     This is intentionally limited to direct page-content paths. XObjects,
     curves and fills remain unsupported, so their gaps fail closed.
     """
-    if source_page is None:
+    if source_page is None or int(source_page.get("/Rotate", 0)) % 360 != 0:
+        # Content-stream coordinates are not visual coordinates on rotated
+        # pages. Disable this optional evidence instead of matching the wrong
+        # gap; ordinary text search remains available.
         return ()
     from pypdf import Transformation
     from pypdf.errors import PdfReadError
@@ -533,7 +525,7 @@ def _underlines_gap(
     if gap_width <= 0:
         return True
     height = max(8.0, height)
-    covered = 0.0
+    intervals: list[tuple[float, float]] = []
     for line_left, line_right, line_y in page_lines:
         if not -0.5 * height <= baseline - line_y <= 1.5 * height:
             continue
@@ -541,8 +533,28 @@ def _underlines_gap(
         # not a license to concatenate distant columns.
         if line_left < left - 0.75 * height or line_right > right + 0.75 * height:
             continue
-        overlap = max(0.0, min(right, line_right) - max(left, line_left))
-        covered += overlap
+        overlap_left = max(left, line_left)
+        overlap_right = min(right, line_right)
+        if overlap_right > overlap_left:
+            intervals.append((overlap_left, overlap_right))
+    intervals.sort()
+    covered = 0.0
+    # 用一个可空元组承载"当前合并区间"，两端一起窄化。拆成两个变量时
+    # ``current_right is None`` 只能窄化一端，另一端在 if/elif 分支里仍是
+    # ``float | None``，减号两侧类型就不成立。
+    merged: tuple[float, float] | None = None
+    for interval_left, interval_right in intervals:
+        if merged is None:
+            merged = (interval_left, interval_right)
+            continue
+        merged_left, merged_right = merged
+        if interval_left <= merged_right:
+            merged = (merged_left, max(merged_right, interval_right))
+        else:
+            covered += merged_right - merged_left
+            merged = (interval_left, interval_right)
+    if merged is not None:
+        covered += merged[1] - merged[0]
     # Require a real printed fill line across most of the gap. A short rule or
     # a line on another baseline cannot turn a column jump into legal text.
     return covered >= 0.8 * gap_width
@@ -646,11 +658,10 @@ def _native_geometry_is_continuous(
     if any(right != left + 1 for left, right in zip(line_ids, line_ids[1:], strict=False)):
         return False
     _, first_left, first_height, first_box = lefts[0]
-    later_left = lefts[1][1]
+    _, later_left, later_height, _ = lefts[1]
     aligned_later_lines = all(
         abs(left - later_left) <= max(3.0, 0.45 * max(height, later_height, 1.0))
         for _, left, height, _ in lefts[2:]
-        for later_height in (lefts[1][2],)
     )
     if not aligned_later_lines:
         return False
@@ -671,8 +682,6 @@ def _native_geometry_is_continuous(
         ).strip()
         if not any(mark in first_text for mark in (":", "：")):
             return False
-    # 不能叫 page_lines：同名参数在上面已被 _underlines_gap 用过，
-    # 在这里赋值等于把参数覆盖成另一种含义（(box, height) 列表）。
     page_line_rows: list[tuple[tuple[float, float, float, float], float]] = []
     for page_line_index in range(len(lines)):
         box = line_geometry(page_line_index)
@@ -889,7 +898,7 @@ def _text_matrix_origin(textpage: PdfTextPage, index: int) -> tuple[float, float
     return float(matrix.e), float(matrix.f)
 
 
-def _pdf_operand_bytes(value: Any) -> bytes | None:
+def _pdf_operand_bytes(value: object) -> bytes | None:
     """Return the original PDF string bytes, before PDFDocEncoding coercion."""
     if isinstance(value, bytes):
         original = getattr(value, "original_bytes", None)
@@ -907,7 +916,7 @@ def _pdf_operand_bytes(value: Any) -> bytes | None:
     return None
 
 
-def _display_operand_text(operands: list[Any], font: Any = None) -> str | None:
+def _display_operand_text(operands: list[Any], font: object = None) -> str | None:
     """Decode a Tj/TJ operand with its actual content-stream font.
 
     pypdf represents some strings as ``TextStringObject`` already decoded via
@@ -1245,7 +1254,9 @@ def _direct_text_order(
             if not char or char in ("\r", "\n"):
                 continue
             text_parts.append(char)
-            char_map.append(char_index)
+            # source_span uses Python string offsets. One PDFium raw index may
+            # yield multiple code points, so expand the map to the same length.
+            char_map.extend([char_index] * len(char))
     text = "".join(text_parts)
     if len(text) != len(char_map):
         raise FindingsError("PDF character mapping is inconsistent")
@@ -1275,7 +1286,9 @@ def _pdf_match_char_span(
     if source_span is None or order.chars is None:
         return None
     first, last = source_span
-    selected = tuple(raw_index for raw_index in order.chars[first:last] if raw_index >= 0)
+    selected = tuple(
+        dict.fromkeys(raw_index for raw_index in order.chars[first:last] if raw_index >= 0)
+    )
     if not selected:
         return None
     # Multiple extracted code points may share one PDFium raw index. Compare
@@ -1332,7 +1345,11 @@ def _pdf_normalized_page_matches(
     fail-closed step.
     """
     raw_chars = [textpage.get_text_range(index, 1) for index in range(textpage.count_chars())]
-    mapper = TextMap.build("".join(raw_chars))
+    source_text = "".join(raw_chars)
+    source_to_raw = tuple(index for index, char in enumerate(raw_chars) for _ in char)
+    if len(source_to_raw) != len(source_text):
+        raise FindingsError("PDF raw character mapping is inconsistent")
+    mapper = TextMap.build(source_text)
     all_matches: list[list[dict[str, Any]]] = [[] for _ in quotes]
     for finding_index, quote in enumerate(quotes):
         if not quote:
@@ -1351,9 +1368,11 @@ def _pdf_normalized_page_matches(
                 continue
             first, last = source_span
             selected = tuple(
-                index
-                for index in range(first, last)
-                if raw_chars[index] and raw_chars[index] not in ("\r", "\n")
+                dict.fromkeys(
+                    source_to_raw[offset]
+                    for offset in range(first, last)
+                    if raw_chars[source_to_raw[offset]] not in ("\r", "\n")
+                )
             )
             if not selected:
                 continue
@@ -1516,15 +1535,10 @@ def _resolve_pdf(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dict
                             }
                         )
 
-            if legacy_candidates:
-                # Preserve all established normalized, overlapping and
-                # cross-line semantics unchanged.
-                matches = legacy_candidates
-            else:
-                # Keep native hits even when geometry validation rejects them:
-                # “found text” and “safe to draw a highlight” are different
-                # facts. They must not collapse into a false not_found.
-                matches = native_candidates
+            # Preserve normalized hits when present. Native hits remain even
+            # when geometry validation rejects them: “found text” and “safe to
+            # draw a highlight” are different facts.
+            matches = legacy_candidates or native_candidates
             item["hit_count"] = len(matches)
             if len(matches) == 1:
                 match = matches[0]
@@ -1559,7 +1573,7 @@ def _resolve_text(base_bytes: bytes, findings: list[dict[str, Any]]) -> list[dic
 
     文本没有可打修订或批注的原件副本，因此唯一命中一律记为
     ``unsupported`` 并计入 skipped；未命中 / 多处命中保留定位语义，
-    让意见书能逐条披露引用是否成立。
+    让审阅报告能逐条披露引用是否成立。
     """
     try:
         text = base_bytes.decode("utf-8")
@@ -1726,7 +1740,7 @@ def _annotation_rect(quad: list[float]) -> tuple[float, float, float, float]:
 
 
 def _suggestion_text(finding: dict[str, Any]) -> str:
-    """不带「建议：」前缀的建议内容，供 PDF 卡片与意见书共用。"""
+    """不带「建议：」前缀的建议内容，供 PDF 卡片与审阅报告共用。"""
     action = finding["action"]
     if action == "delete":
         return "删除指定原文"
@@ -1737,14 +1751,19 @@ def _suggestion_text(finding: dict[str, Any]) -> str:
     return str(finding["comment"])
 
 
-def _annotation_note(finding: dict[str, Any]) -> str:
-    """一条意见的附注正文。首行必须能独立成立：阅读器侧栏只预览第一行。"""
+def _annotation_note(finding: dict[str, Any], presentation: dict[str, Any]) -> str:
+    """一条意见的附注正文；业务标签与上下文来自当前 profile。"""
+    annotation = presentation["annotation"]
+    badge = annotation["labels"].get(finding.get(annotation["badge_field"]), "")
+    context = " · ".join(
+        str(finding[field]) for field in annotation["context_fields"] if finding.get(field)
+    )
+    heading = " · ".join(part for part in (context, finding["id"]) if part)
     return (
-        f"【{_SEVERITY_LABELS[finding['severity']]}】"
-        f"{finding['clause']} · {finding['id']}\n"
+        f"【{badge}】{heading}\n"
         f"问题：{finding['issue']}\n"
         f"建议：{_suggestion_text(finding)}\n"
-        "AI 辅助生成，仅供执业参考"
+        f"{annotation['footer']}"
     )
 
 
@@ -1811,6 +1830,8 @@ def build_pdf_deliverable(
     base_bytes: bytes,
     items: list[dict[str, Any]],
     author: str = "",
+    *,
+    presentation: dict[str, Any],
 ) -> bytes | None:
     """在原件副本上生成高亮批注；无可落痕项时返回 None。
 
@@ -1839,7 +1860,7 @@ def build_pdf_deliverable(
     writer = PdfWriter()
     # 文档级克隆。逐页 add_page 只搬页树，会丢掉 /Outlines(书签)、
     # /AcroForm(表单与电子签章域)、/Metadata(XMP)、/Lang、/StructTreeRoot
-    # ——带签章的合同交付后将无法验签。
+    # ——否则带既有数字签名的文档可能在交付后无法验签。
     writer.clone_document_from_reader(reader)
 
     # 页内顺序与正文一致：阅读器按写入顺序排列同页卡片。
@@ -1854,11 +1875,12 @@ def build_pdf_deliverable(
     for item in located:
         finding = item["finding"]
         rect = _annotation_rect(item["quad_points"])
-        note = _annotation_note(finding)
+        note = _annotation_note(finding, presentation)
+        badge_value = finding[presentation["annotation"]["badge_field"]]
         annot = Highlight(
             rect=rect,
             quad_points=ArrayObject([FloatObject(value) for value in item["quad_points"]]),
-            highlight_color=_HIGHLIGHT_COLORS[finding["severity"]],
+            highlight_color=presentation["annotation"]["colors"][badge_value],
             printing=True,
         )
         # 必须 FloatObject：NumberObject 会把 0.4 截断成 0，高亮整片消失。
@@ -1866,7 +1888,7 @@ def build_pdf_deliverable(
         annot[NameObject("/Contents")] = TextStringObject(note)
         # pypdf 的 markup 注释不写 /Type；ISO 32000-1 表 164 把 /Annot 标为必需。
         annot[NameObject("/Type")] = NameObject("/Annot")
-        subject = f"AI 辅助审查 · {_SEVERITY_LABELS[finding['severity']]} · {finding['clause']}"
+        subject = note.splitlines()[0]
         annot[NameObject("/Subj")] = TextStringObject(subject)
         # /NM 是审计对账键：apply_report 的 items[].id 靠它与 PDF 注释对应。
         annot[NameObject("/NM")] = TextStringObject(str(finding["id"]))
@@ -1899,7 +1921,8 @@ def build_pdf_deliverable(
         page = writer.pages[0]
         summary = Text(
             rect=_corner_icon_rect(_page_box(page), rotation=int(page.rotation or 0)),
-            text="未能精确定位的意见（详见《审查意见书》）：\n" + "\n".join(skipped),
+            text=f"未能精确定位的意见（详见《{presentation['report']['title']}》）：\n"
+            + "\n".join(skipped),
             open=False,
             flags=4,
         )
@@ -1960,7 +1983,7 @@ def _no_deliverable(base_bytes: bytes, items: list[dict[str, Any]], author: str)
 @dataclass(frozen=True)
 class _Format:
     resolve: Callable[[bytes, list[dict[str, Any]]], list[dict[str, Any]]]
-    build: Callable[[bytes, list[dict[str, Any]], str], bytes | None]
+    build: Callable[..., bytes | None]
     suffix: str
     delivery_note: str
     artifact_kind: str
@@ -1972,7 +1995,7 @@ _FORMATS: dict[str, _Format] = {
         _build_docx,
         "_审阅修订版.docx",
         "原件为 Word：可落痕产物是原生审阅修订版，可接受/拒绝。"
-        "修订桥不生成 Word 批注，批注类意见见意见书。",
+        "修订桥不生成 Word 批注，批注类意见见审阅报告。",
         "revision",
     ),
     "pdf": _Format(
@@ -1986,14 +2009,14 @@ _FORMATS: dict[str, _Format] = {
         _resolve_text,
         _no_deliverable,
         "",
-        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
+        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审阅报告。",
         "none",
     ),
     "txt": _Format(
         _resolve_text,
         _no_deliverable,
         "",
-        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审查意见书。",
+        "输入为粘贴文本：没有原件副本，不生成修订版或批注版，仅提供审阅报告。",
         "none",
     ),
 }
@@ -2007,7 +2030,8 @@ def _delivery_failure_note(report: dict[str, Any]) -> list[str]:
     if report["artifact_kind"] == "none":
         return [
             "",
-            f"**本次{noun}全部失败，未生成落痕产物；请勿把本意见书当作已完成修改的文件。**",
+            f"**本次{noun}全部失败，未生成落痕产物；"
+            "请勿把本审阅报告当作已完成修改的文件。**",
         ]
     return ["", f"**{len(failed)} 项落痕失败；产物只包含已确认成功的{noun}，失败项未写入。**"]
 
@@ -2018,7 +2042,7 @@ def _stage_failure_detail(stages: dict[str, Any]) -> str:
         ("target", "定位或目标不可安全写入"),
         ("render", "写入或回读失败"),
     )
-    return "，".join(f"{label} {stages[key]} 项" for key, label in labels if stages.get(key))
+    return "，".join(f"{label} {stages.get(key, 0)} 项" for key, label in labels if stages.get(key))
 
 
 def delivery_notice(report: dict[str, Any]) -> str:
@@ -2030,14 +2054,11 @@ def delivery_notice(report: dict[str, Any]) -> str:
     if fmt in {"md", "txt"}:
         return capability
 
-    artifact_kind = report.get("artifact_kind")
-    stages = report.get("skipped_by_stage", {})
+    artifact_kind = report["artifact_kind"]
+    stages = report["skipped_by_stage"]
     if fmt == "pdf":
         if artifact_kind == "highlight":
-            highlighted = report.get(
-                "highlighted",
-                report["applied_inline"] + report["applied_comment"],
-            )
+            highlighted = report["highlighted"]
             detail = _stage_failure_detail(stages)
             suffix = f"；{detail}" if detail else ""
             return (
@@ -2045,10 +2066,12 @@ def delivery_notice(report: dict[str, Any]) -> str:
             )
         if stages.get("render"):
             return (
-                capability + " 本次批注写入失败，未生成批注版；请勿将意见书当作已写入的 PDF 批注。"
+                capability
+                + " 本次批注写入失败，未生成批注版；"
+                "请勿将审阅报告当作已写入的 PDF 批注。"
             )
         if stages.get("search") == total and any(
-            item.get("search_status") == "no_text_layer" for item in report.get("items", [])
+            item.get("search_status") == "no_text_layer" for item in report["items"]
         ):
             return (
                 capability + " 当前 PDF 没有可用文本层，无法自动定位；需要可搜索 PDF 或另行 OCR。"
@@ -2059,31 +2082,36 @@ def delivery_notice(report: dict[str, Any]) -> str:
         )
 
     if artifact_kind == "revision":
-        applied = report.get("revisions_applied", report["applied_inline"])
+        applied = report["revisions_applied"]
         detail = _stage_failure_detail(stages)
         suffix = f"；{detail}" if detail else ""
         return capability + f" 本次确认写入 {applied} 项修订，{skipped} 项未交付{suffix}。"
     if stages.get("render"):
         return capability + " 本次修订写入失败，未生成修订版。"
-    if report.get("items") and all(item.get("status") == "unsupported" for item in report["items"]):
-        return capability + " comment 类意见不进入 Word 原生修订，已统一列入意见书。"
+    if report["items"] and all(item.get("status") == "unsupported" for item in report["items"]):
+        return capability + " comment 类意见不进入 Word 原生修订，已统一列入审阅报告。"
     return capability + " 本次没有生成修订版：没有 finding 通过原文定位与修订目标解析。"
 
 
 def delivery_count_summary(report: dict[str, Any]) -> str:
     if report["format"] == "pdf":
-        highlighted = report.get(
-            "highlighted", report["applied_inline"] + report["applied_comment"]
-        )
+        highlighted = report["highlighted"]
         return f"已写入高亮/批注 {highlighted} 项"
     if report["format"] == "docx":
-        return f"已确认写入修订 {report.get('revisions_applied', report['applied_inline'])} 项"
+        return f"已确认写入修订 {report['revisions_applied']} 项"
     return f"行内修订 {report['applied_inline']} 项，批注 {report['applied_comment']} 项"
 
 
-def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> str:
+def render_opinion(
+    findings: list[dict[str, Any]],
+    report: dict[str, Any],
+    *,
+    presentation: dict[str, Any],
+) -> str:
+    """通用报告结构；业务字段标签、来源说明与免责声明由 profile 提供。"""
+    profile = presentation["report"]
     lines = [
-        "# 合同审查意见书",
+        f"# {profile['title']}",
         "",
         "## 结论",
         "",
@@ -2096,13 +2124,14 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
         "## 逐条意见",
     ]
     for finding in findings:
+        badge_value = finding.get(presentation["annotation"]["badge_field"], "")
+        badge = presentation["annotation"]["labels"].get(badge_value, badge_value)
+        lines.extend(["", f"### {finding['id']}（{badge}）"])
+        for field in profile["fields"]:
+            lines.append(f"- {field['label']}：{finding.get(field['key'], '')}")
         lines.extend(
             [
-                "",
-                f"### {finding['id']}（{finding['severity']}）",
-                f"- 条款：{finding['clause']}",
                 f"- 问题：{finding['issue']}",
-                f"- 依据：{finding['basis']}",
                 f"- 建议：{_suggestion_text(finding)}",
                 f"- 动作：{finding['action']}",
                 f"- 核验：{'已核验' if finding['verified'] else finding['verification_note']}",
@@ -2115,23 +2144,19 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
             f"- 原件 SHA-256：`{report['source']['sha256']}`",
         ]
     )
-    if report.get("artifact_sha256"):
+    if "artifact_sha256" in report:
         lines.append(f"- 产物 SHA-256：`{report['artifact_sha256']}`")
     lines.extend(
         [
-            "- 条款、原文与核验说明均来自 findings；未对未提供的外部依据作独立确认。",
+            f"- {profile['source_note']}",
             "",
             "## 落痕摘要",
             f"- {delivery_count_summary(report)}",
-            *(
-                []
-                if report["format"] == "pdf"
-                else [f"- 原生批注动作（不计入 Word 修订）：{report['applied_comment']}"]
-            ),
-            "",
-            "## 跳过清单",
         ]
     )
+    if report["format"] != "pdf":
+        lines.append(f"- 原生批注动作（不计入 Word 修订）：{report['applied_comment']}")
+    lines.extend(["", "## 跳过清单"])
     skipped_items = [item for item in report["items"] if item["status"] != "located"]
     for item in skipped_items:
         label = _STATUS_LABELS.get(item["status"], item["status"])
@@ -2139,15 +2164,7 @@ def render_opinion(findings: list[dict[str, Any]], report: dict[str, Any]) -> st
         lines.append(f"- {item['id']}：{label}{error}")
     if not skipped_items:
         lines.append("- 无")
-    lines.extend(
-        [
-            "",
-            "## 免责声明",
-            "本意见书由 AI 辅助生成，仅供一般性参考，不构成法律意见；"
-            "采用前请结合完整上下文与最新有效规范由执业人员复核。",
-            "",
-        ]
-    )
+    lines.extend(["", "## 免责声明", profile["disclaimer"], ""])
     return "\n".join(lines)
 
 
@@ -2176,8 +2193,18 @@ def _report_item(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def review_artifact_names(source_stem: str) -> tuple[str, ...]:
+    """当前格式分派可能生成的落痕文件名；供失败清理精确匹配。"""
+    return tuple(
+        f"{source_stem}{handler.suffix}"
+        for handler in _FORMATS.values()
+        if handler.suffix
+    )
+
+
 def deliver(request: DeliveryRequest) -> dict[str, Any]:
-    payload = validate_findings(request.findings)
+    payload = request.findings
+    findings = payload["findings"]
     source_path = Path(request.source)
     source = source_path.read_bytes()
     before_sha = hashlib.sha256(source).hexdigest()
@@ -2192,9 +2219,17 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
     # source 身份只接受服务端解析结果，丢弃模型/旧生产者塞入的重复或陈旧字段。
     payload["source"] = source_identity
 
-    items = handler.resolve(source, payload["findings"])
+    items = handler.resolve(source, findings)
     try:
-        deliverable = handler.build(source, items, request.author)
+        if fmt == "pdf":
+            deliverable = handler.build(
+                source,
+                items,
+                request.author,
+                presentation=request.presentation,
+            )
+        else:
+            deliverable = handler.build(source, items, request.author)
     except ReviewError as exc:
         for item in items:
             if item["status"] == "located":
@@ -2240,7 +2275,8 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
     if fmt == "pdf" and deliverable is not None and applied_inline + applied_comment == 0:
         deliverable = None
     report: dict[str, Any] = {
-        "schema_version": "2",
+        "schema_version": "document-review-v1",
+        "engine": payload.get("engine"),
         "source": source_identity,
         "format": fmt,
         "format_capability": {
@@ -2255,7 +2291,6 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
         "resolved_count": sum(item.get("target_status") == "ready" for item in items),
         "highlighted": applied_inline + applied_comment if fmt == "pdf" else 0,
         "revisions_applied": applied_inline if fmt == "docx" else 0,
-        "annotation_comments": applied_inline + applied_comment if fmt == "pdf" else 0,
         "skipped_by_stage": {
             "search": sum(
                 item.get("search_status") in {"not_found", "no_text_layer", "ambiguous"}
@@ -2282,11 +2317,16 @@ def deliver(request: DeliveryRequest) -> dict[str, Any]:
     outbox.mkdir(parents=True, exist_ok=True)
     stem = source_path.stem
     if deliverable is not None:
-        (outbox / (stem + handler.suffix)).write_bytes(deliverable)
+        artifact_name = stem + handler.suffix
+        (outbox / artifact_name).write_bytes(deliverable)
+        report["artifact_name"] = artifact_name
         report["artifact_sha256"] = hashlib.sha256(deliverable).hexdigest()
-    (outbox / (stem + "_审查意见书.md")).write_text(
-        render_opinion(payload["findings"], report), encoding="utf-8"
+    report_path = outbox / (stem + request.report_suffix)
+    report_path.write_text(
+        render_opinion(findings, report, presentation=request.presentation),
+        encoding="utf-8",
     )
+    report["report_sha256"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
     write_apply_report(request.report, report)
     # findings 是实际归档输入；服务端派生的 original_text/source SHA 也必须落盘。
     Path(request.report).parent.joinpath("findings.json").write_text(

@@ -259,6 +259,26 @@ class PreRequestPipeline:
                     len(_tail_appended),
                 )
         tools_for_llm = tools_for_llm or []
+        state_contract = (
+            tool_ctx.completion_state.review_contract
+            if tool_ctx.completion_state is not None
+            else None
+        )
+        task_contract = (
+            tool_ctx.task_spec.review_contract if tool_ctx.task_spec is not None else None
+        )
+        if (
+            state_contract is not None
+            and task_contract is not None
+            and state_contract != task_contract
+        ):
+            raise RuntimeError("review_engine_binding_immutable")
+        review_contract = state_contract or task_contract
+        from prismclaw.engine.toolkit.document_review.schema_projection import (
+            project_review_tool_schema,
+        )
+
+        tools_for_llm = project_review_tool_schema(tools_for_llm, review_contract)
         declared_tool_names = set(deps.tools.names())
         # 必须使用过滤后的可见集，否则 governance 审计里仍声称写工具可见，
         # 与实发 tools_for_llm 不一致。

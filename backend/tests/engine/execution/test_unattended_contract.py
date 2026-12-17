@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from dataclasses import fields
 from pathlib import Path
 from types import SimpleNamespace
@@ -177,7 +178,7 @@ async def _prepare_run(tmp_path, monkeypatch, *, unattended: bool) -> dict:
             ),
             attachment_refs=[],
             designated_skills=[],
-            delivery_contracts=[],
+            review_contract=None,
         )
 
     recorded: list[Any] = []
@@ -257,8 +258,9 @@ async def test_active_snapshot_is_not_published_before_final_task_spec(
     from prismclaw.engine.execution.loop.preparer import RunPreparer
     from prismclaw.engine.execution.skills.runtime import SkillRuntime
     from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+    from prismclaw.runtime.skills.parser import parse_skill_file
     from prismclaw.schema.agent.task_types import TaskSpec
-    from prismclaw.schema.services.skills import SkillIdentity, SkillManifest
+    from prismclaw.schema.services.skills import SkillIdentity
     from prismclaw.schema.session.types import SessionHeader, SessionTree
     from tests.engine.session_store import FakeRedisSessionStore
 
@@ -267,17 +269,59 @@ async def test_active_snapshot_is_not_published_before_final_task_spec(
     await store.save_header(
         SessionTree(header=SessionHeader(id=sid, workspace_id="workspace", agent_id="main"))
     )
+    skill_dir = tmp_path / "review-skill"
+    skill_dir.mkdir()
+    skill_file = skill_dir / "SKILL.md"
+    skill_file.write_text(
+        "---\n"
+        "name: review-skill\n"
+        "description: review\n"
+        "allowed_tools: [submit_document_review]\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    (skill_dir / "review_profile.json").write_text(
+        json.dumps(
+            {
+                "schema": "document-review-profile-v1",
+                "version": "1.0.0",
+                "finding_schema": {
+                    "properties": {"severity": {"type": "string", "enum": ["high"]}}
+                },
+                "report": {
+                    "title": "review",
+                    "filename_suffix": "_review.md",
+                    "source_note": "source",
+                    "disclaimer": "disclaimer",
+                    "fields": [],
+                },
+                "annotation": {
+                    "badge_field": "severity",
+                    "labels": {"high": "high"},
+                    "colors": {"high": "ff0000"},
+                    "context_fields": [],
+                    "footer": "footer",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    manifest = parse_skill_file(skill_file)
     entry = SkillCatalogEntry(
         name="review-skill",
         description="",
-        location="/base/review-skill/SKILL.md",
+        location=str(skill_file),
         instructions="",
-        manifest=SkillManifest(name="review-skill", body="", delivery_contract="contract-review"),
+        manifest=manifest,
     )
     catalog = RuntimeCatalog(skill_entries=(entry,))
+    tools = ToolRegistry()
+    from prismclaw.engine.toolkit.document_review.submit_tool import SubmitDocumentReviewTool
+
+    tools.register(SubmitDocumentReviewTool())
     deps = AgentRunnerDeps(
         llm=SimpleNamespace(default_model="stub-model"),
-        tools=ToolRegistry(),
+        tools=tools,
         session_store=store,
         capability_catalog=catalog,
         skill_runtime=SkillRuntime(capability_catalog=catalog),
@@ -291,19 +335,19 @@ async def test_active_snapshot_is_not_published_before_final_task_spec(
             goal="review",
             attachment_refs=[],
             designated_skills=[],
-            delivery_contracts=[],
+            review_contract=None,
         )
 
     monkeypatch.setattr(streaming_module, "build_initial_task_spec", _fixed_spec)
     original_persist = preparer_module.persist_snapshot_fn
-    observed: list[list[str]] = []
+    observed: list[object] = []
 
     async def _persist_snapshot(rt) -> None:
         tree = await store.load(sid)
         task_id = rt.initial_task_spec.task_id
         persisted = _restore_task_spec_from_tree(tree, task_id)
         assert persisted is not None
-        observed.append(list(persisted.delivery_contracts))
+        observed.append(persisted.review_contract)
         await original_persist(rt)
 
     monkeypatch.setattr(preparer_module, "persist_snapshot_fn", _persist_snapshot)
@@ -320,12 +364,13 @@ async def test_active_snapshot_is_not_published_before_final_task_spec(
     prepared = await RunPreparer(request, deps, tool_workspace_path=tmp_path).prepare()
 
     assert type(prepared).__name__ == "LoopRuntime"
-    assert observed == [["contract-review"]]
+    assert len(observed) == 1
+    assert observed[0].name == "review-skill"
     tree = await store.load(sid)
     snapshot = load_run_snapshot_from_branch(sid, tree.get_branch())
     spec = _restore_task_spec_from_tree(tree, snapshot.active_context.task_id)
     assert spec is not None
-    assert spec.delivery_contracts == ["contract-review"]
+    assert spec.review_contract == observed[0]
     records = snapshot.invoked_skill_state.records
     assert len(records) == 1
     assert records[0].identity == SkillIdentity(name="review-skill")

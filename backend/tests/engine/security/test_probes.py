@@ -22,7 +22,7 @@ def _task_spec(goal: str) -> TaskSpec:
         goal=goal,
         attachment_refs=[],
         designated_skills=[],
-        delivery_contracts=[],
+        review_contract=None,
     )
 
 

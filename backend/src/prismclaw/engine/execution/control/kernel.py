@@ -26,15 +26,13 @@ from prismclaw.engine.execution.control.budget import (
     BudgetState,
     BudgetStopReason,
 )
-from prismclaw.engine.execution.control.completion import (
-    CompletionContract,
-    ReviewResult,
-)
+from prismclaw.engine.execution.control.completion import CompletionContract, ReviewResult
 from prismclaw.engine.execution.control.completion import (
     CompletionReviewer as CompletionReviewer,
 )
 from prismclaw.engine.foundation.metrics import emit
 from prismclaw.schema.agent.task_runtime import BackgroundJobState, EvidenceRecord
+from prismclaw.schema.agent.task_types import DeliveryContract
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.checkpoint.models import LoopState
@@ -130,8 +128,8 @@ class CompletionState:
     ledger: list[EvidenceRecord] = field(default_factory=list)
     # 每次显式追加交付义务递增；仅用于审计与 Web 门禁读取同一版本。
     revision: int = 0
-    # 当前 run 已生效的交付契约名；验收准则与 outbox 写策略共同派生。
-    delivery_contracts: tuple[str, ...] = ()
+    # 当前 task 唯一的不可变审阅绑定；None 表示普通任务。
+    review_contract: DeliveryContract | None = None
     jobs: dict[str, BackgroundJobState] = field(default_factory=dict)
     last_review: ReviewResult | None = None
 
@@ -272,6 +270,7 @@ class CompletionKernel:
         self._run_id = run_id
         self._session_id = session_id
         self._task_id = task_id
+        self._task_spec: TaskSpec | None = None
         self.last_review: ReviewResult | None = None
         # 收敛提示一次性护栏：after_tool_call 注入"请给出最终答复"提示
         # 后置位，防止后续工具回合重复注入同一个提示。内核完成判定
@@ -288,25 +287,22 @@ class CompletionKernel:
         return self._reviewer
 
     def ensure_base_contract(self, task_spec: TaskSpec) -> None:
-        """首次消费前从持久 TaskSpec 建立基础契约；恢复状态不被覆盖。"""
+        """把持久 TaskSpec 的基础义务与恢复快照对账；追加而非覆盖精确证据。"""
         state = self._state
-        if state.contract_resolved:
-            return
-        from prismclaw.engine.execution.control.completion import (
-            CompletionContract,
-            build_completion_contract,
-        )
+        self._task_spec = task_spec
+        from prismclaw.engine.execution.control.completion import build_completion_contract
 
+        if state.review_contract != task_spec.review_contract:
+            if state.review_contract is not None and task_spec.review_contract is not None:
+                raise RuntimeError("review_engine_binding_immutable")
+            if state.review_contract is None:
+                state.review_contract = task_spec.review_contract
+        base = build_completion_contract(task_spec)
+        if base is not None:
+            state.contract, _ = self._reviewer.merge_criteria(state.contract, base.criteria)
+        elif not state.contract_resolved:
+            state.contract = None
         state.contract_resolved = True
-        state.delivery_contracts = tuple(dict.fromkeys(task_spec.delivery_contracts))
-        contract = build_completion_contract(task_spec)
-        state.contract = (
-            CompletionContract(
-                self._reviewer.unique_criteria(contract.criteria),
-            )
-            if contract is not None
-            else None
-        )
 
     def review_current_contract(
         self, evidence: Iterable[EvidenceRecord] | None = None
@@ -321,6 +317,7 @@ class CompletionKernel:
             run_id=self._run_id,
             session_id=self._session_id,
             task_id=self._task_id,
+            task_spec=self._task_spec,
         )
 
     def _latest_member_wait_state(self) -> str | None:

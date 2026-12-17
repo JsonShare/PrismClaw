@@ -42,7 +42,7 @@ category: 商事合同
 
 4. **运行 skill。** 完全遵循每个 skill 的工作流。如果适用多个 skills，按顺序运行它们，把结论合并成**一份** findings 数组，不要生成多份结论。
 
-5. **提交结论并生成交付物。** 结论只能经 `submit_review_findings` 工具提交；
+5. **提交结论并生成交付物。** 结论只能经 `submit_document_review` 工具提交；
    不要执行 bash、不要拼路径、不要手写 `findings.json`、不要调用 `present_files`。
    起草过程中的工作稿与中间 JSON 一律写 `tool_results/`，不写 `outbox/`
    （交付型运行中 outbox 由本工具独占，write/edit 直写会被拒）。

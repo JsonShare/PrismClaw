@@ -138,14 +138,11 @@ class ReviewResult:
 
 def build_completion_contract(task_spec: TaskSpec) -> CompletionContract | None:
     """合并 TaskSpec 中已持久化的交付契约。"""
-    from prismclaw.engine.execution.delivery.contracts import (
-        completion_criteria,
-        get_contract,
-    )
+    from prismclaw.engine.execution.delivery.contracts import completion_criteria
 
     criteria: list[Criterion] = []
-    for name in dict.fromkeys(task_spec.delivery_contracts):
-        criteria.extend(completion_criteria(get_contract(name)))
+    if task_spec.review_contract is not None:
+        criteria.extend(completion_criteria(task_spec.review_contract))
     if not criteria:
         return None
     return CompletionContract(tuple(criteria))
@@ -217,6 +214,7 @@ class CompletionReviewer:
         run_id: str,
         session_id: str,
         task_id: str,
+        task_spec: TaskSpec | None = None,
     ) -> ReviewResult:
         if contract is None:
             return ReviewResult(())
@@ -228,11 +226,19 @@ class CompletionReviewer:
             and record.task_id == task_id
             and (self._allow_prior_task_writes or record.run_id == run_id)
         )
-        current_run_records = tuple(record for record in records if record.run_id == run_id)
         run_artifacts = tuple(self._artifact_candidates()) if self._artifact_candidates else ()
+        if self._allow_prior_task_writes:
+            run_artifacts = tuple(
+                dict.fromkeys(
+                    (
+                        *run_artifacts,
+                        *(path for record in records for path in record.wrote_paths),
+                    )
+                )
+            )
         criteria = self.unique_criteria(contract.criteria)
         outcomes = tuple(
-            self._evaluate(criterion, records, current_run_records, run_artifacts)
+            self._evaluate(criterion, records, run_artifacts, task_spec)
             for criterion in criteria
         )
         for outcome in outcomes:
@@ -326,8 +332,8 @@ class CompletionReviewer:
         self,
         criterion: Criterion,
         records: tuple[EvidenceRecord, ...],
-        current_run_records: tuple[EvidenceRecord, ...],
         run_artifacts: tuple[str, ...],
+        task_spec: TaskSpec | None,
     ) -> CriterionOutcome:
         target = criterion.target if criterion.scope == "exact_file" else None
         if criterion.scope == "artifact_set":
@@ -363,7 +369,9 @@ class CompletionReviewer:
             )
 
         if criterion.kind == "template_verified":
-            return self._template_verification(criterion, physical_candidates, current_run_records)
+            return self._template_verification(
+                criterion, physical_candidates, records, task_spec
+            )
 
         verdicts = [self._parsable(path) for path in physical_candidates]
         evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
@@ -403,6 +411,7 @@ class CompletionReviewer:
         criterion: Criterion,
         candidates: tuple[str, ...],
         records: tuple[EvidenceRecord, ...],
+        task_spec: TaskSpec | None,
     ) -> CriterionOutcome:
         import hashlib
 
@@ -416,7 +425,9 @@ class CompletionReviewer:
                     record
                     for record in reversed(records)
                     if record.content_sha256 == digest
-                    and self._valid_verification(record, criterion.verifier)
+                    and self._valid_verification(
+                        record, criterion.verifier, resolved, task_spec
+                    )
                     and any(
                         self._physical_path(wrote_path) == physical_path
                         for wrote_path in record.wrote_paths
@@ -437,10 +448,22 @@ class CompletionReviewer:
         return renderer_available(verifier)
 
     @staticmethod
-    def _valid_verification(record: EvidenceRecord, verifier: str | None) -> bool:
-        from prismclaw.engine.execution.delivery.verifiers import receipt_valid
+    def _valid_verification(
+        record: EvidenceRecord,
+        verifier: str | None,
+        report_path: Path,
+        task_spec: TaskSpec | None,
+    ) -> bool:
+        from prismclaw.engine.execution.delivery.verifiers import (
+            ReceiptContext,
+            receipt_valid,
+        )
 
-        return receipt_valid(verifier, record.verification)
+        return receipt_valid(
+            verifier,
+            record.verification,
+            ReceiptContext(report_path=report_path, task_spec=task_spec),
+        )
 
     def _parsable(self, path: str) -> bool | None:
         """True/False 是机械判定；None 表示该扩展名无结构探针（不可核）。"""

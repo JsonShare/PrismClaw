@@ -10,7 +10,7 @@ from prismclaw.schema.agent.bundles import (
     MCPManagerProtocol,
 )
 from prismclaw.schema.agent.task_runtime import ConfirmationDecision
-from prismclaw.schema.agent.task_types import TaskSpec
+from prismclaw.schema.agent.task_types import DeliveryContract, TaskSpec
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.services.env_types import ExecutionEnv
 from prismclaw.schema.storage.storage_types import SessionStore
@@ -52,9 +52,8 @@ class RunRequest:
     recovery_reason: str | None = None
     # 用户指定技能（可多个，首轮前逐个激活）
     designated_skills: list[str] = field(default_factory=list)
-    # 仅用于 RunPreparer 构建/校验持久 TaskSpec 的启动期暂存值。
-    # 运行时准则与 outbox 写门控只读 CompletionState.delivery_contracts。
-    delivery_contracts: tuple[str, ...] = ()
+    # 启动期解析的唯一审阅绑定；随 TaskSpec 持久化，恢复时不重读专家包。
+    review_contract: DeliveryContract | None = None
     # run 内唯一完成状态（CompletionState）；由 loop 装配，Web 只读最终 review。
     completion_state: Any = None
     # §4.10 动态层：任务级技能路由结果（top-3 候选，仅提示不激活）。

@@ -1,18 +1,22 @@
 ---
 name: commercial-review-workflow
-name_zh: 合同审查工作流
+name_zh: 并购交易文件审查工作流
 description: >
-  合同审查工作流入口。覆盖通用合同审查、NDA、SaaS/MSA、供应商协议、修订历史、对方条款回函、升级红灯条款七块。触发条件：'合同审查'、'审合同'、'review contract'、'NDA'、'MSA'、'SaaS 协议'、'供应商合同'。
+  收购、并购、投资入股及相关交易文件审查入口。覆盖股权/资产购买协议、投资协议、交割安排、陈述保证、赔偿与控制权等条款的风险定位、依据核验和结构化交付。触发条件：'并购协议审查'、'收购协议审查'、'投资入股协议审查'、'交易文件审查'、'SPA 审查'。
 category: 商事合同
-delivery_contract: contract-review
+allowed_tools:
+  - read
+  - glob
+  - grep
+  - submit_document_review
 ---
 
 # commercial-review-workflow
 
 ## 执行契约
 
-本技能声明 `delivery_contract: contract-review`。审查结论**必须且只能**通过
-`submit_review_findings` 工具提交；引擎负责生成交付物并校验终态。
+本技能的 `review_profile.json` 声明并购交易审查字段与报告文案。审查结论**必须且只能**通过
+`submit_document_review` 工具提交；引擎负责生成交付物并校验终态。
 
 - 不要执行 bash、不要拼路径、不要手写 `findings.json`、不要调用 `present_files`。
 - 不调用工具就没有交付物，本次审查会被判为失败，长篇文字不能替代交付物。
@@ -20,8 +24,8 @@ delivery_contract: contract-review
 
 ### 1. 读取任务参数
 
-从任务文本读取 `输入方式`、`来源名称`、`我方立场`、`审查口径`、`合同类型`、`审阅人`。
-按合同标题与结构判断协议类型；任务文本已给出类型时直接采用，无需再次确认路由。
+从任务文本读取 `输入方式`、`来源名称`、`我方立场`、`审查口径`、`交易文件类型`、`审阅人`。
+按交易文件标题、交易结构与正文判断文件类型；任务文本已给出类型时直接采用，无需再次确认路由。
 
 `来源名称` 只用于审查展示与意见引用，不是提交定位符。文件和粘贴文本都会作为本轮附件出现在策略清单中；提交时必须逐字使用所选文件对应的 `source_ref`（`att_...`）。禁止传 `source_name`、裸文件名或自行拼接路径，也不要为确认 `.refs` 是否存在而执行 `ls`。没有可用 `source_ref` 时停止提交并报告附件未恢复，不得猜测同名 inbox 文件。
 
@@ -29,7 +33,7 @@ delivery_contract: contract-review
 
 > **类型红线**：`findings` 是**对象数组**，直接作为工具参数传入；**不要先 `json.dumps` / `JSON.stringify` 成字符串**，也不要把每条 finding 包成字符串。正文里的双引号必须正常转义。若工具提示 JSON 语法错误，重新生成完整参数，不要只反复修改 `original_text`。
 
-每条 finding 的公共必填字段只有：`id`、`severity`、`clause`、`anchor.quote`、`issue`、`basis`、`action`、`verified`。`basis` 必须是非空字符串；没有外部法条、案号或其他已核验来源时，明确写 `仅依据合同原文，未做外部法条核验`，**不得编造依据，也不要省略该字段或传空字符串**。其余字段按 action 填写；**不适用的字段直接省略，不必传空字符串占位**。
+每条 finding 的核心公共必填字段为 `id`、`anchor.quote`、`issue`、`action`、`verified`；当前 profile 还要求 `severity`、`clause`、`basis`。`basis` 必须是非空字符串；没有外部规则、案例、财务数据或其他已核验来源时，明确写 `仅依据所提供交易文件，未做外部规则、财务或估值核验`，**不得编造依据，也不要省略该字段或传空字符串**。其余字段按 action 填写；**不适用的字段直接省略，不必传空字符串占位**。
 
 | 字段 | 说明 |
 |---|---|
@@ -64,13 +68,13 @@ delivery_contract: contract-review
 ### 3. 一次调用提交
 
 ```
-submit_review_findings({
+submit_document_review({
   "source_ref": "<本轮附件清单中实际审查文件的 att_...>",
   "findings": [ ... ],
   "review": {
     "stance": "<我方立场>",
     "strictness": "<审查口径>",
-    "contract_type": "<合同类型>",
+    "document_type": "<交易文件类型>",
     "reviewer": "<审阅人>"
   }
 })

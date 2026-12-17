@@ -93,12 +93,16 @@ def _create_blocked_tool_result(call: ParsedToolCall, reason: str) -> ToolCallEn
     )
 
 
-def _build_all_blocked_guidance(blocked_results: list[ToolCallEnd] | None) -> str:
+def _build_all_blocked_guidance(
+    blocked_results: list[ToolCallEnd] | None,
+    *,
+    review_contract: object | None = None,
+) -> str:
     """把「全拒」结果翻译成一次可执行的重规划指令。
 
     模型在 all_blocked 回合只看到自己被拒（落树的 tool 结果），但不知道
     下一步该换什么。RESTART 若不携带原因与动作约束，下一次生成就是完全相同
-    的调用（空转直到熔断）。这里聚合拒绝原因并给出两条明确出路。
+    的调用（空转直到熔断）。这里聚合拒绝原因并给出明确出路。
     """
     reasons: list[str] = []
     for event in blocked_results or ():
@@ -112,10 +116,18 @@ def _build_all_blocked_guidance(blocked_results: list[ToolCallEnd] | None) -> st
     unique = list(dict.fromkeys(reason for reason in reasons if reason))
     detail = "；".join(unique)[:500]
     suffix = f"（原因：{detail}）" if detail else ""
+    if review_contract is not None:
+        next_step = (
+            "当前任务有文档审阅交付义务，不能用正文或 write/edit 写 outbox 代替交付："
+            "请按拒绝原因修正 source_ref、findings 或工具授权，"
+            "然后调用 submit_document_review；若原件确实不可用，明确报告缺失或变更，"
+            "不要声称已经生成审阅报告。"
+        )
+    else:
+        next_step = "请改用未被策略禁用的工具，或直接给出已有结论并说明受阻原因。"
     return (
         "[系统提示：上一回合的全部工具调用都被拒绝"
-        f"{suffix}。重复同一批调用不会改变结果：请改用未被策略禁用的工具，"
-        "或直接给出已有结论并说明受阻原因。]"
+        f"{suffix}。重复同一批调用不会改变结果：{next_step}]"
     )
 
 

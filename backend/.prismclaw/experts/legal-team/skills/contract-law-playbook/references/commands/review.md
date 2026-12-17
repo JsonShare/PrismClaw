@@ -43,7 +43,7 @@ category: 商事合同
 
 5. **不等待二次路由确认。** 团队成员按主理人给定的任务直接执行；在 handoff 中记录实际协议类型、已审文件和路由依据。只有核心材料缺失或交易结构无法靠明确假设推进时，才通过 handoff 返回阻断缺口。
 
-6. **运行审查要点并提交 handoff。** 可以使用 nda-review、vendor-agreement-review、saas-msa-review 等 checklist，但不继承单专家的 `submit_review_findings` 交付步骤。按 `legal-workflows` 的 `issue_id/domain/severity/conclusion/basis/source_ids/recommendation` 模型整理发现，调用 `submit_handoff` 交给主理人；不要在成员 session 生成或声明 root 的 Word 修订版、PDF 批注版、合同审查意见书。
+6. **运行审查要点并提交 handoff。** 可以使用 nda-review、vendor-agreement-review、saas-msa-review 等 checklist，但不继承单专家的 `submit_document_review` 交付步骤。按 `legal-workflows` 的 `issue_id/domain/severity/conclusion/basis/source_ids/recommendation` 模型整理发现，调用 `submit_handoff` 交给主理人；不要在成员 session 生成或声明 root 的 Word 修订版、PDF 批注版、合同审查意见书。
 
 7. **后续动作由主理人决定。** 利益相关者摘要、合同系统记录、续约登记和 root 汇编由 Lead 统一安排；成员提交 accepted handoff 后立即停止。
 

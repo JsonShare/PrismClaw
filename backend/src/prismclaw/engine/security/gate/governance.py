@@ -139,7 +139,7 @@ async def build_initial_task_spec(
         preflight_probe=preflight_probe,
         attachment_refs=[],
         designated_skills=[],
-        delivery_contracts=[],
+        review_contract=None,
     )
 
 

@@ -55,8 +55,8 @@ class DiscussionVerification:
         }
 
 
-def valid_receipt(verification: object) -> bool:
-    """完成内核使用的回执判定；规则与生成时的必需检查同源。"""
+def valid_receipt(verification: object, context: object) -> bool:
+    """完成内核使用的回执判定；讨论单不需要任务 profile 上下文。"""
     if not isinstance(verification, dict) or verification.get("verifier") != VERIFIER:
         return False
     page_count = verification.get("page_count")

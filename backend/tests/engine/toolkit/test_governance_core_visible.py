@@ -158,7 +158,6 @@ def test_core_set_matches_expected_baseline():
                 "activate_skill",
                 "present_files",
                 "sub_agent",
-                "submit_review_findings",
             }
         )
         == _CORE_VISIBLE_TOOLS

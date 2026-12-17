@@ -53,14 +53,35 @@ def finding(**changes):
 
 
 def payload(findings=None):
-    """顶层 5 键必须存在；生成器只消费 findings[]，其余为留档元信息。"""
+    """留档 envelope；生成器只消费 findings[]，source 由 deliver 重新填写。"""
     return {
-        "schema_version": "2",
+        "schema_version": "document-review-v1",
         "source": {"name": "contract"},
         "review": {"title": "审查"},
         "findings": [finding()] if findings is None else findings,
         "summary": {},
     }
+
+
+PRESENTATION = {
+    "report": {
+        "title": "合同审查意见书",
+        "filename_suffix": "_审查意见书.md",
+        "source_note": "测试来源说明",
+        "disclaimer": "测试免责声明",
+        "fields": [
+            {"key": "clause", "label": "条款"},
+            {"key": "basis", "label": "依据"},
+        ],
+    },
+    "annotation": {
+        "badge_field": "severity",
+        "labels": {"high": "高风险", "medium": "中风险", "low": "低风险"},
+        "colors": {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"},
+        "context_fields": ["clause"],
+        "footer": "AI 辅助生成，仅供执业参考",
+    },
+}
 
 
 def docx_bytes(paragraphs):
@@ -238,6 +259,8 @@ def make_request(tmp_path, source_name, data, findings, audit_id="audit_test"):
         report=job / "apply_report.json",
         source_path=f"sessions/{tmp_path.name}/inbox/{source_name}",
         author="Reviewer",
+        presentation=PRESENTATION,
+        report_suffix=PRESENTATION["report"]["filename_suffix"],
     )
 
 
@@ -252,75 +275,6 @@ def report_path(req):
 def resolve(base_bytes, findings, fmt):
     """按格式策略表分派；生产 deliver() 直接走 handler.resolve，测试复用同一入口。"""
     return delivery._require_format(fmt).resolve(base_bytes, findings)
-
-
-@pytest.mark.parametrize("version", ["1", "3", None, 2])
-def test_validate_findings_rejects_non_v2_envelope(version):
-    value = payload()
-    if version is None:
-        value.pop("schema_version")
-    else:
-        value["schema_version"] = version
-    with pytest.raises(delivery.FindingsError, match="schema_version"):
-        delivery.validate_findings(value)
-
-
-def test_validate_findings_rejects_unknown_top_level_legacy_sha():
-    value = payload()
-    value["source_sha256"] = "stale"
-    with pytest.raises(delivery.FindingsError, match="未知顶层字段"):
-        delivery.validate_findings(value)
-
-
-def test_validate_findings_valid():
-    assert delivery.validate_findings(payload())["findings"][0]["id"] == "F1"
-
-
-@pytest.mark.parametrize("action", ["replace", "delete"])
-def test_validate_findings_derives_original_text_from_quote(action):
-    item = finding(action=action, recommended_text="" if action == "delete" else "new")
-    item.pop("original_text")
-    loaded = delivery.validate_findings(payload([item]))
-    assert loaded["findings"][0]["original_text"] == TEXT
-
-
-def test_validate_findings_reports_all_errors_in_one_batch():
-    """同一条 finding 的多个错误必须一次返回，不能逼模型逐字段重试。"""
-    item = finding(
-        action="comment",
-        severity="critical",
-        original_text="30 days",
-        recommended_text="14 days",
-    )
-    with pytest.raises(delivery.FindingsValidationError) as caught:
-        delivery.validate_findings(payload([item]))
-
-    message = str(caught.value)
-    assert "共 3 处问题" in message
-    assert "severity 必须是 high|medium|low" in message
-    assert "comment 动作的 original_text 必须留空" in message
-    assert "comment 动作的 recommended_text 必须留空" in message
-
-
-def test_submit_tool_schema_exposes_action_contract_and_enums():
-    """函数调用层必须直接约束枚举和 comment 语义，不能只靠散文或事后报错。"""
-    from prismclaw.engine.toolkit.office.submit_review_findings import (
-        SubmitReviewFindingsTool,
-    )
-
-    items = SubmitReviewFindingsTool.parameters["properties"]["findings"]["items"]
-    assert items["properties"]["severity"]["enum"] == ["high", "medium", "low"]
-    assert items["properties"]["action"]["enum"] == [
-        "replace",
-        "delete",
-        "insert",
-        "comment",
-    ]
-    assert "original_text" not in items["required"]
-    assert (
-        "original_text 和 recommended_text 都必须为空"
-        in (SubmitReviewFindingsTool.parameters["properties"]["findings"]["description"])
-    )
 
 
 def test_invalid_original_text_is_item_skip_not_batch_error():
@@ -339,45 +293,6 @@ def test_one_bad_anchor_does_not_block_other_findings(tmp_path):
     assert report["skipped"] == 1
     assert report["items"][1]["status"] == "not_found"
     assert (req.outbox / "contract_审阅修订版.docx").is_file()
-
-
-@pytest.mark.parametrize(
-    "mutate,message",
-    [
-        (lambda f: f.pop("id"), "缺少字段"),
-        (lambda f: (f.pop("verification_note"), f.update(verified=False)), "verification_note"),
-        (lambda f: f.update(severity="critical"), "severity"),
-        (lambda f: f.update(action="format"), "action"),
-        (lambda f: f.update(action="insert", original_text=""), "original_text"),
-        (lambda f: f.update(verified=False), "verification_note"),
-        (lambda f: f.update(anchor="not json"), "anchor"),
-        (lambda f: f.update(recommended_text=""), "recommended_text"),
-        (lambda f: f.update(action="insert", recommended_text=""), "recommended_text"),
-        (lambda f: f.update(action="delete", recommended_text="14 days"), "必须留空"),
-        (lambda f: f.update(action="comment", comment=""), "comment"),
-        (lambda f: f.update(action="comment", original_text="30 days"), "必须留空"),
-    ],
-)
-def test_validate_findings_invalid(mutate, message):
-    item = finding()
-    mutate(item)
-    with pytest.raises(ValueError, match=message):
-        delivery.validate_findings(payload([item]))
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"action": "comment", "original_text": "", "recommended_text": ""},
-        {"action": "delete", "recommended_text": ""},
-        {"action": "replace", "recommended_text": "14 days"},
-        {"action": "insert", "recommended_text": "但书："},
-    ],
-)
-def test_action_field_contract_valid(changes):
-    item = finding(**changes)
-    loaded = delivery.validate_findings(payload([item]))
-    assert loaded["findings"][0]["action"] == changes["action"]
 
 
 def test_format_table_covers_four_inputs():
@@ -764,20 +679,18 @@ def test_real_docx_insert_before_has_no_deletion():
         ),
     ],
 )
-def test_minimal_compiled_findings_drive_real_docx_revisions(
+def test_minimal_findings_drive_real_docx_revisions(
     action, recommended_text, accepted, deleted
 ):
-    """模型可省略的字段经编译后，必须仍驱动正确的真实 OOXML 修订。"""
+    """可选展示字段缺省时，定位结果仍须驱动正确的真实 OOXML 修订。"""
     raw = finding(action=action, recommended_text=recommended_text)
     for optional in ("comment", "verification_note"):
         raw.pop(optional)
     if action == "delete":
         raw.pop("recommended_text")
-    envelope = delivery.validate_findings(payload([raw]))
-    compiled = envelope["findings"][0]
 
     source = docx_bytes([TEXT])
-    items = resolved_docx_items(TEXT, [compiled])
+    items = resolved_docx_items(TEXT, [raw])
     assert items[0]["status"] == "located"
     artifact = delivery.build_docx_deliverable(
         source, delivery.build_docx_operations(items), "Reviewer"
@@ -798,11 +711,10 @@ def test_comment_only_minimal_finding_stays_out_of_edit_operations():
         recommended_text="",
     )
     raw.pop("verification_note")
-    envelope = delivery.validate_findings(payload([raw]))
-    items = resolved_docx_items(TEXT, envelope["findings"])
+    items = resolved_docx_items(TEXT, [raw])
     assert items[0]["status"] == "located"
     assert delivery.build_docx_operations(items) == []
-    assert delivery._suggestion_text(envelope["findings"][0]) == "建议明确付款节点"
+    assert delivery._suggestion_text(raw) == "建议明确付款节点"
 
 
 def test_real_docx_accept_and_reject_preserve_unmodified_text():
@@ -1629,6 +1541,50 @@ def test_pdf_content_stream_decoder_uses_original_bytes_with_tounicode():
     )
 
 
+def test_underline_gap_coverage_ignores_duplicate_and_disjoint_segments():
+    assert delivery._underlines_gap(((10.0, 80.0, 90.0),) * 3, 0.0, 100.0, 100.0, 10.0) is False
+    assert (
+        delivery._underlines_gap(
+            ((0.0, 50.0, 90.0), (50.0, 100.0, 90.0)),
+            0.0,
+            100.0,
+            100.0,
+            10.0,
+        )
+        is True
+    )
+
+
+def test_pdf_normalized_search_maps_python_offsets_to_raw_indices():
+    class MultiCodePointTextPage:
+        chars = ("A", "e\u0301", "B")
+
+        def count_chars(self):
+            return len(self.chars)
+
+        def get_text_range(self, index, count):
+            assert count == 1
+            return self.chars[index]
+
+    matches = delivery._pdf_normalized_page_matches(
+        MultiCodePointTextPage(), [delivery._normalize("é")]
+    )[0]
+
+    assert len(matches) == 1
+    assert matches[0]["char_indices"] == (1,)
+
+
+def test_pdf_direct_order_expands_multicodepoint_raw_character_map():
+    class MultiCodePointTextPage:
+        def get_text_range(self, index, count):
+            return "e\u0301" if index == 7 else "B"
+
+    order = delivery._direct_text_order(MultiCodePointTextPage(), [[7, 8]])
+
+    assert order.text == "e\u0301B"
+    assert order.chars == (7, 7, 8)
+
+
 def test_pdf_normalized_page_search_returns_raw_indices():
     source = pdf_bytes(TEXT)
     import pypdfium2
@@ -1798,7 +1754,9 @@ def test_pdf_annotation_identity_bijection():
         finding(id="F1"),
     ]
     items = resolve(source, findings, "pdf")
-    artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, items, author="Reviewer", presentation=PRESENTATION
+    )
     assert artifact is not None
     named = pdf_annots(artifact)
     on_page = [
@@ -1840,7 +1798,9 @@ def test_new_review_annotations_preserve_existing_annotations_and_page_tree():
     before_contents = [page.get_contents().get_data() for page in before_reader.pages]
 
     item = resolve(source, [finding()], "pdf")[0]
-    artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, [item], author="Reviewer", presentation=PRESENTATION
+    )
     assert artifact is not None
 
     diff = _pdf_probe.diff_annotations(source, artifact)
@@ -1880,7 +1840,9 @@ def test_rotated_nonzero_crop_delivery_keeps_boxes_and_popup_inside_crop():
         "pdf",
     )[0]
     assert item["status"] == "located"
-    artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, [item], author="Reviewer", presentation=PRESENTATION
+    )
     assert artifact is not None
     reread = PdfReader(io.BytesIO(artifact))
     assert int(reread.pages[0].rotation) == 90
@@ -1896,7 +1858,10 @@ def test_pdf_highlights_are_printable_and_translucent():
     """所有卡片都要能打印（/F 含 4），高亮要半透明（/CA=0.4）。"""
     source = pdf_bytes()
     artifact = delivery.build_pdf_deliverable(
-        source, resolve(source, [finding()], "pdf"), author="Reviewer"
+        source,
+        resolve(source, [finding()], "pdf"),
+        author="Reviewer",
+        presentation=PRESENTATION,
     )
     highlight = pdf_annots(artifact)["F1"]
     # 必须是浮点：NumberObject 会把 0.4 截断成 0，高亮整片消失。
@@ -1919,7 +1884,9 @@ def test_pdf_geometry_follows_resolve_output():
     )[0]
     assert item["status"] == "located"
     assert len(item["quad_points"]) == 16, "跨行引用必须按行拆成两个 quad"
-    artifact = delivery.build_pdf_deliverable(source, [item], author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, [item], author="Reviewer", presentation=PRESENTATION
+    )
     annot = pdf_annots(artifact)["F1"]
     assert [float(value) for value in annot["/QuadPoints"]] == pytest.approx(item["quad_points"])
     rect = [float(value) for value in annot["/Rect"]]
@@ -1942,7 +1909,10 @@ def test_pdf_pages_and_document_structure_preserved():
         ),
     ]
     artifact = delivery.build_pdf_deliverable(
-        source, resolve(source, findings, "pdf"), author="Reviewer"
+        source,
+        resolve(source, findings, "pdf"),
+        author="Reviewer",
+        presentation=PRESENTATION,
     )
     reread = PdfReader(io.BytesIO(artifact))
     assert str(reread.trailer["/Root"]["/Lang"]) == "zh-CN"
@@ -1974,7 +1944,9 @@ def test_pdf_skipped_summary_anchor_inside_cropbox():
         ],
         "pdf",
     )
-    artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, items, author="Reviewer", presentation=PRESENTATION
+    )
     summaries = [annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text"]
     assert len(summaries) == 1, "未定位项必须有且仅有一个汇总便签"
     summary = summaries[0]
@@ -2000,7 +1972,12 @@ def test_pdf_skipped_summary_anchor_inside_cropbox():
 )
 def test_pdf_deliverable_none_without_geometry(items):
     """没有可落痕几何时返回 None，不能交付一个空白批注版。"""
-    assert delivery.build_pdf_deliverable(pdf_bytes(), items, author="Reviewer") is None
+    assert (
+        delivery.build_pdf_deliverable(
+            pdf_bytes(), items, author="Reviewer", presentation=PRESENTATION
+        )
+        is None
+    )
 
 
 def test_pdf_located_without_geometry_is_disclosed_not_silently_dropped():
@@ -2014,6 +1991,7 @@ def test_pdf_located_without_geometry_is_disclosed_not_silently_dropped():
         pdf_bytes(),
         [located_item(quad_points=[]), located_item(id="F2", finding=finding(id="F2"))],
         author="Reviewer",
+        presentation=PRESENTATION,
     )
     highlights = [
         str(annot.get("/NM"))
@@ -2031,7 +2009,9 @@ def test_pdf_original_text_is_not_an_edit_contract():
     source = pdf_bytes()
     items = resolve(source, [finding(original_text="thirty (30) days")], "pdf")
     assert [item["status"] for item in items] == ["located"]
-    artifact = delivery.build_pdf_deliverable(source, items, author="Reviewer")
+    artifact = delivery.build_pdf_deliverable(
+        source, items, author="Reviewer", presentation=PRESENTATION
+    )
     highlights = [
         str(annot.get("/NM"))
         for annot in annots_on_page(artifact)
@@ -2073,10 +2053,14 @@ def test_opinion_conclusion_uses_the_format_table(fmt):
         "applied_comment": 0,
         "skipped": 1,
         "source": {"sha256": "0" * 64},
+        "artifact_kind": "none",
+        "highlighted": 0,
+        "revisions_applied": 0,
+        "skipped_by_stage": {"search": 0, "target": 0, "render": 0},
         "items": [],
     }
     assert delivery._require_format(fmt).delivery_note in delivery.render_opinion(
-        [finding()], report
+        [finding()], report, presentation=PRESENTATION
     )
 
 
@@ -2100,12 +2084,6 @@ def test_popup_rect_stays_inside_page(box, highlight):
     x0, y0, x1, y1 = delivery._popup_rect(highlight, box)
     assert box[0] <= x0 < x1 <= box[2], "弹窗横向越出页面"
     assert box[1] <= y0 < y1 <= box[3], "弹窗纵向越出页面"
-
-
-def test_findings_id_cannot_use_reserved_prefix():
-    """双下划线前缀留给内部哨兵，否则会与汇总便签的 /NM 撞名、对账时丢一条。"""
-    with pytest.raises(ValueError, match="保留前缀"):
-        delivery.validate_findings(payload([finding(id="__skipped_summary__")]))
 
 
 class _CharBoxes:
@@ -2230,7 +2208,10 @@ def test_corner_icon_follows_page_rotation(rotation, quadrant):
     """页旋转后视觉右上角变了；算错角会把汇总便签放到页外，跳过披露就没人看见。"""
     source = with_rotation(pdf_bytes(), rotation)
     artifact = delivery.build_pdf_deliverable(
-        source, [located_item(), {"id": "F2", "status": "not_found"}], author="Reviewer"
+        source,
+        [located_item(), {"id": "F2", "status": "not_found"}],
+        author="Reviewer",
+        presentation=PRESENTATION,
     )
     summary = next(annot for annot in annots_on_page(artifact) if annot.get("/Subtype") == "/Text")
     x0, y0, x1, y1 = (float(value) for value in summary["/Rect"])
@@ -2262,21 +2243,19 @@ def test_suggestion_text_never_empty(action, extra, expected):
     assert delivery._suggestion_text(finding(action=action, **extra)) == expected
 
 
-def test_deliver_archives_v2_source_sha_and_item_locations(tmp_path):
+def test_deliver_archives_source_sha_and_item_locations(tmp_path):
     item = finding(anchor={"quote": "30 days"})
-    item.pop("original_text")
     req = make_request(tmp_path, "contract.docx", docx_bytes([TEXT]), [item])
-    req = delivery.DeliveryRequest(
-        source=req.source,
-        findings=req.findings,
-        outbox=req.outbox,
-        report=req.report,
+    req = replace(
+        req,
         source_ref="att_1",
         source_path="sessions/s1/inbox/contract.docx",
+        presentation=req.presentation,
+        report_suffix=req.report_suffix,
     )
     report = delivery.deliver(req)
     source_sha = hashlib.sha256(req.source.read_bytes()).hexdigest()
-    assert report["schema_version"] == "2"
+    assert report["schema_version"] == "document-review-v1"
     assert report["source"] == {
         "ref": "att_1",
         "path": "sessions/s1/inbox/contract.docx",
@@ -2288,7 +2267,7 @@ def test_deliver_archives_v2_source_sha_and_item_locations(tmp_path):
     assert report["items"][0]["quote_span"] == [23, 30]
     assert report["items"][0]["edit_span"] == [23, 30]
     archived = json.loads(req.report.parent.joinpath("findings.json").read_text())
-    assert archived["schema_version"] == "2"
+    assert archived["schema_version"] == "document-review-v1"
     assert archived["source"]["sha256"] == source_sha
     assert archived["findings"][0]["original_text"] == "30 days"
 
@@ -2490,7 +2469,7 @@ def test_pdf_native_geometry_failure_is_counted_as_target_not_search(tmp_path):
 
 def test_pdf_builder_none_does_not_count_resolved_item_as_applied(tmp_path):
     req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
-    handler = replace(delivery._FORMATS["pdf"], build=lambda *_args: None)
+    handler = replace(delivery._FORMATS["pdf"], build=lambda *_args, **_kwargs: None)
     with patch.dict(delivery._FORMATS, {"pdf": handler}):
         report = delivery.deliver(req)
 
@@ -2534,9 +2513,10 @@ def test_pdf_user_summary_counts_annotation_content_not_comment_actions(tmp_path
     req = make_request(tmp_path, "contract.pdf", pdf_bytes(), [finding()])
     report = delivery.deliver(req)
 
-    assert report["annotation_comments"] == 1
+    assert report["highlighted"] == 1
+    assert "annotation_comments" not in report
     summary = delivery.delivery_count_summary(report)
-    opinion = delivery.render_opinion([finding()], report)
+    opinion = delivery.render_opinion([finding()], report, presentation=PRESENTATION)
     assert "已写入高亮/批注 1 项" in summary
     assert "批注 0 项" not in opinion
 
@@ -2554,6 +2534,22 @@ def test_docx_stage_counts_distinguish_search_target_and_comment(tmp_path):
     assert by_id["F2"]["search_status"] == "not_found"
     assert by_id["F3"]["search_status"] == "candidate_found"
     assert by_id["F3"]["target_status"] == "unsupported"
+
+
+def test_delivery_notice_reads_current_report_stage_fields():
+    report = {
+        "format": "pdf",
+        "total": 1,
+        "skipped": 1,
+        "artifact_kind": "none",
+        "highlighted": 0,
+        "applied_inline": 0,
+        "applied_comment": 0,
+        "skipped_by_stage": {"search": 1, "target": 0, "render": 0},
+        "items": [],
+    }
+    notice = delivery.delivery_notice(report)
+    assert "本次没有生成批注版" in notice
 
 
 def test_run_text_only_opinion(tmp_path):

@@ -197,11 +197,13 @@ jobs:
         run: >-
           python -m pytest
           tests/persistence/test_sql_runner.py
-          tests/engine/toolkit/test_findings_contract.py
-          tests/engine/toolkit/test_submit_review_findings.py
+          tests/engine/toolkit/test_document_review_contract.py
+          tests/engine/toolkit/test_submit_document_review.py
+          tests/engine/toolkit/test_review_schema_projection.py
           tests/engine/toolkit/test_review_delivery.py
           tests/engine/toolkit/test_delivery_tool_surface.py
           tests/engine/execution/test_delivery_contracts.py
+          tests/engine/execution/test_completion_snapshot_v16.py
           tests/engine/execution/test_declared_delivery_criteria.py
           tests/engine/subagent/test_handoff_validation.py
           tests/engine/subagent/test_handoff_submission_tool.py

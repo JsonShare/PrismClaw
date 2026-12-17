@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,8 +27,10 @@ from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.task_runtime import EvidenceRecord
+from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.content.content_types import RuntimeControlArtifact
 from prismclaw.schema.services.skills import SkillManifest
+from tests.support import review_contract_json, review_contract_profile
 
 RUN_ID = "run-1"
 SESSION_ID = "s1"
@@ -52,7 +56,7 @@ def _append(
         completion_state=state,
         completion_kernel=SimpleNamespace(reviewer=reviewer),
     )
-    _append_declared_delivery_criteria(rt, list(results))
+    asyncio.run(_append_declared_delivery_criteria(rt, list(results)))
 
 
 def _write(root: Path, rel_path: str, content: bytes = b"nonempty") -> None:
@@ -155,35 +159,89 @@ def test_explicit_format_criterion_remains_required_and_unverifiable(tmp_path: P
     assert not result.accepted
 
 
+def _review_contract() -> DeliveryContract:
+    return DeliveryContract(
+        name="expert:review",
+        profile_json=review_contract_json(suffix="_report.md"),
+    )
+
+
+def test_same_qid_with_changed_profile_cannot_rebind(tmp_path: Path) -> None:
+    state = CompletionState(task_id=TASK_ID, review_contract=_review_contract())
+    changed_profile = review_contract_profile(suffix="_changed.md")
+    changed = _review_contract().model_copy(
+        update={"profile_json": json.dumps(changed_profile)}
+    )
+    result = SimpleNamespace(
+        runtime_control=RuntimeControlArtifact(review_contract=changed)
+    )
+
+    with pytest.raises(RuntimeError, match="review_engine_binding_immutable"):
+        _append(state, result, root=tmp_path)
+
+
 def test_skill_contract_is_shared_with_outbox_write_gate(tmp_path: Path) -> None:
     state = CompletionState(task_id=TASK_ID)
     result = SimpleNamespace(
-        runtime_control=RuntimeControlArtifact(delivery_contracts=("contract-review",))
+        runtime_control=RuntimeControlArtifact(review_contract=_review_contract())
     )
 
     _append(state, result, root=tmp_path)
     _append(state, result, root=tmp_path)
 
-    assert state.delivery_contracts == ("contract-review",)
+    assert state.review_contract is not None
+    assert state.review_contract.name == "expert:review"
     assert state.revision == 1
     assert state.contract is not None
-    assert len(state.contract.criteria) == 1
+    assert [criterion.kind for criterion in state.contract.criteria] == [
+        "file_exists",
+        "template_verified",
+    ]
 
 
 @pytest.mark.asyncio
 async def test_real_activate_skill_result_updates_criteria_and_write_gate(
     tmp_path: Path,
 ) -> None:
+    skill_file = tmp_path / "review-delivery" / "SKILL.md"
+    skill_file.parent.mkdir()
+    skill_file.write_text(
+        "---\nname: review-delivery\nallowed_tools: [submit_document_review]\n---\n",
+        encoding="utf-8",
+    )
+    (skill_file.parent / "review_profile.json").write_text(
+        json.dumps({
+            "schema": "document-review-profile-v1",
+            "version": "1.0.0",
+            "finding_schema": {"properties": {"severity": {"type": "string", "enum": ["high"]}}},
+            "report": {
+                "title": "审阅报告",
+                "filename_suffix": "_审阅报告.md",
+                "source_note": "来源说明",
+                "disclaimer": "说明",
+                "fields": [],
+            },
+            "annotation": {
+                "badge_field": "severity",
+                "labels": {"high": "高"},
+                "colors": {"high": "ff0000"},
+                "context_fields": [],
+                "footer": "AI 辅助审阅",
+            },
+        }),
+        encoding="utf-8",
+    )
     entry = SkillCatalogEntry(
         name="review-delivery",
         description="review delivery",
-        location="/skills/review-delivery/SKILL.md",
+        location=str(skill_file),
         instructions="",
         manifest=SkillManifest(
             name="review-delivery",
             body="body",
             source=SkillSource.BUNDLED,
-            delivery_contract="contract-review",
+            allowed_tools=["submit_document_review"],
+            file_path=str(skill_file),
         ),
     )
     catalog = RuntimeCatalog(skill_entries=(entry,))
@@ -206,18 +264,62 @@ async def test_real_activate_skill_result_updates_criteria_and_write_gate(
         completion_kernel=SimpleNamespace(reviewer=reviewer),
         request=SimpleNamespace(session_id=SESSION_ID),
         tool_workspace_path=tmp_path,
+        tool_ctx=None,
     )
 
-    _append_declared_delivery_criteria(rt, [activated])
-    assert state.delivery_contracts == ("contract-review",)
-    assert state.contract is not None and len(state.contract.criteria) == 1
+    await _append_declared_delivery_criteria(rt, [activated])
+    assert state.review_contract is not None
+    assert state.review_contract.name == "review-delivery"
+    assert state.contract is not None
+    assert len(state.contract.criteria) == 2
     assert state.revision == 1
     reason = _outbox_write_reason(rt, "write", {"file_path": "outbox/report.md"})
-    assert reason is not None and "submit_review_findings" in reason
+    assert reason is not None and "submit_document_review" in reason
 
-    _append_declared_delivery_criteria(rt, [activated])
+    await _append_declared_delivery_criteria(rt, [activated])
     assert state.revision == 1
-    assert state.contract is not None and len(state.contract.criteria) == 1
+    assert state.contract is not None and len(state.contract.criteria) == 2
+
+
+@pytest.mark.asyncio
+async def test_runtime_activate_returns_error_for_broken_review_profile(
+    tmp_path: Path,
+) -> None:
+    skill_file = tmp_path / "broken-review" / "SKILL.md"
+    skill_file.parent.mkdir()
+    skill_file.write_text(
+        "---\nname: broken-review\nallowed_tools: [submit_document_review]\n---\nbody\n",
+        encoding="utf-8",
+    )
+    (skill_file.parent / "review_profile.json").write_text("{}", encoding="utf-8")
+    manifest = SkillManifest(
+        name="broken-review",
+        body="body",
+        source=SkillSource.BUNDLED,
+        allowed_tools=["submit_document_review"],
+        file_path=str(skill_file),
+    )
+    entry = SkillCatalogEntry(
+        name=manifest.name,
+        description="broken review",
+        location=str(skill_file),
+        instructions="",
+        manifest=manifest,
+    )
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    tool = ActivateSkillTool(skill_runtime=SkillRuntime(capability_catalog=catalog))
+    context = ToolContext(
+        workspace_id="w",
+        workspace_path=tmp_path,
+        session_id=SESSION_ID,
+        capability_catalog=catalog,
+    )
+
+    result = await tool.execute({"skill_name": "broken-review"}, context)
+
+    assert result.is_error
+    assert result.metadata["error_code"].startswith("invalid_review_profile:")
+    assert result.runtime_control is None
 
 
 def test_exact_path_aliases_form_one_physical_obligation(tmp_path: Path) -> None:

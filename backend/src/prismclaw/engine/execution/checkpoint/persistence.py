@@ -21,6 +21,7 @@ from prismclaw.engine.execution.control.completion import Criterion
 from prismclaw.engine.state.turn_state import TurnState
 from prismclaw.schema.agent.capability import EffectClass
 from prismclaw.schema.agent.task_runtime import BackgroundJobState, TaskRuntimeState
+from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.session.cache_types import (
     CompressionRuntimeState,
     PromptCacheRuntimeState,
@@ -29,7 +30,7 @@ from prismclaw.schema.session.cache_types import (
 if TYPE_CHECKING:
     from prismclaw.engine.execution.control.kernel import CompletionState
 
-CURRENT_RUN_SNAPSHOT_VERSION = 15
+CURRENT_RUN_SNAPSHOT_VERSION = 16
 
 
 class CompletionSnapshot(BaseModel):
@@ -40,7 +41,7 @@ class CompletionSnapshot(BaseModel):
     repair_used: bool = False
     contract_resolved: bool = False
     revision: int = 0
-    delivery_contracts: list[str] = Field(default_factory=list)
+    review_contract: DeliveryContract | None = None
     jobs: list[BackgroundJobState] = Field(default_factory=list)
 
     @classmethod
@@ -52,7 +53,7 @@ class CompletionSnapshot(BaseModel):
             repair_used=state.repair_used,
             contract_resolved=state.contract_resolved,
             revision=state.revision,
-            delivery_contracts=list(state.delivery_contracts),
+            review_contract=state.review_contract,
             jobs=list(state.jobs.values()),
         )
 

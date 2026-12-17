@@ -32,7 +32,12 @@ from prismclaw.schema.agent.task_runtime import TaskRuntimeState
 from prismclaw.schema.agent.task_types import AttachmentManifestEntry, TaskSpec
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.session.projection import SessionProjectionEngine
-from prismclaw.schema.session.types import SessionHeader, SessionTree
+from prismclaw.schema.session.types import (
+    TASK_SPEC_CUSTOM_TYPE,
+    CustomEntry,
+    SessionHeader,
+    SessionTree,
+)
 from tests.engine.session_store import FakeRedisSessionStore
 
 
@@ -151,7 +156,7 @@ async def test_deny_confirmation_closes_task_without_restoring_attachment(
             )
         ],
         designated_skills=[],
-        delivery_contracts=[],
+        review_contract=None,
     )
     runtime = _runtime()
     await _persist_task_spec_snapshot(deps, tree, task_spec=spec)
@@ -190,7 +195,7 @@ async def test_deny_confirmation_closes_task_without_restoring_attachment(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("decision", ["approve", "recovery"])
-async def test_restore_rejects_unknown_contract_without_designated_skills(
+async def test_restore_without_review_binding_still_works(
     tmp_path: Path, decision: str
 ) -> None:
     sid = "s1"
@@ -209,8 +214,7 @@ async def test_restore_rejects_unknown_contract_without_designated_skills(
         goal="review",
         source_message="review",
         attachment_refs=[],
-        designated_skills=[],
-        delivery_contracts=["removed-contract"],
+        designated_skills=["history-skill"],
     )
     runtime = _runtime()
     await _persist_task_spec_snapshot(deps, tree, task_spec=spec)
@@ -233,10 +237,64 @@ async def test_restore_rejects_unknown_contract_without_designated_skills(
 
     result = await RunPreparer(request, deps, tool_workspace_path=tmp_path).prepare()
 
+    assert not isinstance(result, EarlyExit)
+    assert result.initial_task_spec.designated_skills == ["history-skill"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["approve", "recovery"])
+async def test_restore_rejects_legacy_delivery_contracts_field(
+    tmp_path: Path, decision: str
+) -> None:
+    sid = "s1"
+    ensure_session_layout(tmp_path, sid)
+    store = FakeRedisSessionStore()
+    tree = SessionTree(header=SessionHeader(id=sid, workspace_id="w", agent_id="a"))
+    await store.save_header(tree)
+    deps = AgentRunnerDeps(
+        llm=SimpleNamespace(default_model="m"),
+        tools=ToolRegistry(),
+        session_store=store,
+    )
+    valid = TaskSpec(
+        task_id="t1",
+        session_id=sid,
+        goal="review",
+        source_message="review",
+        attachment_refs=[],
+        designated_skills=[],
+    )
+    entry = CustomEntry(
+        id="legacy-spec",
+        parent_id=tree.leaf_id,
+        timestamp="2026-01-01T00:00:00Z",
+        custom_type=TASK_SPEC_CUSTOM_TYPE,
+        data={
+            **valid.model_dump(mode="json"),
+            "delivery_contracts": ["contract-review"],
+        },
+    )
+    tree.entries[entry.id] = entry
+    tree.order.append(entry.id)
+    tree.leaf_id = entry.id
+    runtime = _runtime()
+    await _persist_task_runtime_snapshot(deps, tree, task_runtime=runtime)
+    snapshot = build_empty_run_snapshot(sid, run_id="run-recover")
+    snapshot.active_context.task_id = "t1"
+    snapshot.active_context.task_runtime = runtime
+    rt = LoopRuntime(deps=deps, request=None, tree=tree, snapshot=snapshot)
+    await persist_snapshot_fn(rt)
+    request = RunRequest(
+        session_id=sid,
+        workspace_id="w",
+        agent_id="a",
+        user_message="continue",
+        request_id="run-continue",
+        confirmation_decision="approve" if decision == "approve" else None,
+        recovery_run_id="run-recover" if decision == "recovery" else None,
+        sandbox_policy=SimpleNamespace(tier="standard"),
+    )
+
+    result = await RunPreparer(request, deps, tool_workspace_path=tmp_path).prepare()
+
     assert isinstance(result, EarlyExit)
-    errors = [
-        event
-        async for event in result.events
-        if getattr(event, "error_code", "").startswith("unknown_delivery_contract")
-    ]
-    assert len(errors) == 1

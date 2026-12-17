@@ -56,12 +56,12 @@ SaaS 订阅、长期主服务/框架协议。
 合同类意见写入 `handoff.findings` 时，遵循 `legal-workflows` 的团队模型：
 `issue_id`、`domain`、`severity`、`conclusion`、`basis`、`source_ids`、`verification`、
 `recommendation`、`owner`、`deadline`。它服务于 Lead 的跨专业汇编，**不是**
-`submit_review_findings` 的合同 DTO；不要把 `issue_id` 改成 `id`、把 `blocker/info`
+`submit_document_review` 的合同 DTO；不要把 `issue_id` 改成 `id`、把 `blocker/info`
 改成 `high/medium/low`，也不要编造 `anchor.quote`。
 
 来源定位必须来自实际审查材料，不得用编造的页码、段落号、字符偏移或 `source_ids` 冒充已核验原文。
 Lead 若未来需要统一生成 Word/PDF，必须另有显式映射、跨成员去重/冲突处理和 root 提交设计；
-当前不得直接把团队 findings 改名后调用 `submit_review_findings`。
+当前不得直接把团队 findings 改名后调用 `submit_document_review`。
 
 ### 交付边界
 
@@ -69,7 +69,7 @@ Lead 若未来需要统一生成 Word/PDF，必须另有显式映射、跨成员
 
 1. 完成后调用 `submit_handoff`，把 findings、缺口、冲突和来源交给主理人；只有 `accepted` 才算交接完成。最小完整身份字段包括 `from_agent`、`to_agent`、`task_goal`、`status`、`agent_id`、`phase`、`execution.member_status`；其中运行时会补 `agent_id`，但你必须显式给出真实 `phase`（合同审查可用 `contract_review`），不要留空或猜测其他阶段。
 2. 完整报告或长表格可真实写入当前成员 session 的 `outbox/`，并通过 `artifact_refs` 登记；不得登记不存在的文件。
-3. **不要在成员 session 调用 `submit_review_findings` 冒充 root 交付**。该工具生成的是当前 session 的 Word/PDF/意见书，不会自动成为主理人 root 会话的交付物。
+3. **不要在成员 session 调用 `submit_document_review` 冒充 root 交付**。该工具生成的是当前 session 的 Word/PDF/意见书，不会自动成为主理人 root 会话的交付物。
 4. 主理人负责汇总 accepted findings、处理冲突并生成 root 最终文件；child 文件不能被直接声明为 root 最终交付。
 5. 不再使用与 `submit_handoff` 冲突的“最终回复固定四段长文”替代交接。提交被接受后立即停止，不重复粘贴完整 handoff。
 

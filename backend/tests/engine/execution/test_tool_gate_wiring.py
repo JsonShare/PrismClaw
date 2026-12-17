@@ -21,11 +21,12 @@ from prismclaw.engine.execution.dispatch.call_handling import ParsedToolCall
 from prismclaw.engine.execution.loop.tools import gate_tool_call
 from prismclaw.engine.execution.loop.types import BeforeToolCallContext
 from prismclaw.infra.workspace_paths import session_dir_name
+from tests.support import review_contract_json
 
 _SESSION_ID = "web:admin:default:s:abc123"
 
 
-def _runtime(monkeypatch, tmp_path, contracts=("contract-review",)):
+def _runtime(monkeypatch, tmp_path, review_contract=None):
     """构造 gate 所需最小运行时；前置门（归属/冻结/hook）全部放行。"""
 
     async def _no_hooks(rt, calls, **kwargs):
@@ -44,7 +45,7 @@ def _runtime(monkeypatch, tmp_path, contracts=("contract-review",)):
             session_id=_SESSION_ID,
             workspace_tag=None,
         ),
-        completion_state=CompletionState(delivery_contracts=contracts),
+        completion_state=CompletionState(review_contract=review_contract),
         tool_workspace_path=workspace,
         run_state=SimpleNamespace(loop_state=SimpleNamespace(tool_calls_spent=0)),
         tool_loop_state=SimpleNamespace(),
@@ -64,12 +65,17 @@ def _before_ctx(name: str, args: dict) -> BeforeToolCallContext:
 
 
 def test_outbox_write_is_blocked_through_gate(monkeypatch, tmp_path):
-    rt = _runtime(monkeypatch, tmp_path)
+    from prismclaw.schema.agent.task_types import DeliveryContract
+
+    contract = DeliveryContract(
+            name="e:r", profile_json=review_contract_json()
+        )
+    rt = _runtime(monkeypatch, tmp_path, review_contract=contract)
     result = asyncio.run(
         gate_tool_call(rt, _before_ctx("write", {"file_path": "outbox/_findings.json"}))
     )
     assert result is not None and result.block is True
-    assert "submit_review_findings" in (result.reason or "")
+    assert "submit_document_review" in (result.reason or "")
 
 
 def test_tool_results_write_passes_gate(monkeypatch, tmp_path):
@@ -99,14 +105,22 @@ def test_pdoc_branch_is_reachable_through_gate(monkeypatch, tmp_path):
 
 
 def test_non_contract_run_passes_outbox_write(monkeypatch, tmp_path):
-    rt = _runtime(monkeypatch, tmp_path, contracts=())
+    rt = _runtime(monkeypatch, tmp_path)
     result = asyncio.run(gate_tool_call(rt, _before_ctx("write", {"file_path": "outbox/a.md"})))
     assert result is None
 
 
 def test_physical_session_dir_name_still_blocked_through_gate(monkeypatch, tmp_path):
     """接线层再核一次物理目录名形态（`: `→`-`）——防止在门内被短路。"""
-    rt = _runtime(monkeypatch, tmp_path)
+    from prismclaw.schema.agent.task_types import DeliveryContract
+
+    rt = _runtime(
+        monkeypatch,
+        tmp_path,
+        review_contract=DeliveryContract(
+            name="e:r", profile_json=review_contract_json()
+        ),
+    )
     physical = session_dir_name(_SESSION_ID)
     assert physical != _SESSION_ID
     result = asyncio.run(

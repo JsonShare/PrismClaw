@@ -35,6 +35,8 @@ from prismclaw.engine.execution.control.kernel import (
     RecoveryPolicy,
 )
 from prismclaw.schema.agent.task_runtime import EvidenceRecord
+from prismclaw.schema.agent.task_types import DeliveryContract, TaskSpec
+from tests.support import review_contract_json
 
 RUN_ID = "run-1"
 SESSION_ID = "s1"
@@ -506,6 +508,71 @@ def test_after_tool_review_uses_current_contract_and_run_identity(tmp_path: Path
     assert result.inject_messages is not None
     assert kernel.finalize_injected is True
     assert kernel.review_current_contract(evidence).accepted
+
+
+def _review_task_spec(contract: DeliveryContract) -> TaskSpec:
+    return TaskSpec(
+        task_id=TASK_ID,
+        session_id=SESSION_ID,
+        goal="审查",
+        attachment_refs=[],
+        designated_skills=[],
+        review_contract=contract,
+    )
+
+
+def _delivery_contract(name: str = "expert:review") -> DeliveryContract:
+    return DeliveryContract(name=name, profile_json=review_contract_json())
+
+
+def test_ensure_base_contract_repairs_missing_recovered_obligations(tmp_path: Path) -> None:
+    kernel = _kernel(
+        tmp_path,
+        contract=CompletionContract(
+            (Criterion("file_exists", "sessions/s1/outbox/job/exact_review.md"),)
+        ),
+    )
+    kernel.state.contract_resolved = True
+    kernel.state.revision = 4
+    kernel.state.review_contract = None
+    contract = _delivery_contract()
+
+    kernel.ensure_base_contract(_review_task_spec(contract))
+
+    assert kernel.state.review_contract == contract
+    assert kernel.state.contract is not None
+    assert len(kernel.state.contract.criteria) == 3
+    assert kernel.state.revision == 4
+    kernel.ensure_base_contract(_review_task_spec(contract))
+    assert kernel.state.revision == 4
+
+    other = _review_task_spec(_delivery_contract("expert:other"))
+    with pytest.raises(RuntimeError, match="review_engine_binding_immutable"):
+        kernel.ensure_base_contract(other)
+
+
+def test_all_blocked_guidance_points_review_task_to_submit_tool() -> None:
+    from prismclaw.engine.execution.loop._loop_helpers import _build_all_blocked_guidance
+
+    plain = _build_all_blocked_guidance(None)
+    review = _build_all_blocked_guidance(None, review_contract=_delivery_contract())
+
+    assert "直接给出已有结论" in plain
+    assert "submit_document_review" in review
+    assert "不能用正文或 write/edit 写 outbox 代替交付" in review
+
+
+def test_goal_drive_prompt_names_review_submission_requirement() -> None:
+    from prismclaw.engine.execution.state.governance import _build_goal_drive_prompt
+
+    prompt = _build_goal_drive_prompt(
+        contract=None,
+        headline="继续",
+        review_contract=_delivery_contract(),
+    )
+
+    assert "submit_document_review" in prompt
+    assert "不要用正文声称完成" in prompt
 
 
 def test_empty_file_is_unmet_not_accepted(tmp_path: Path) -> None:

@@ -25,6 +25,7 @@ from prismclaw.engine.toolkit.builtin.task_tools import (
     DeclareBlockedTool,
 )
 from prismclaw.engine.toolkit.document.document_patch import DocumentPatchTool
+from prismclaw.engine.toolkit.document_review.submit_tool import SubmitDocumentReviewTool
 from prismclaw.engine.toolkit.file.present_files import PresentFilesTool
 from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.handoff_submission import SubmitHandoffTool
@@ -32,9 +33,6 @@ from prismclaw.engine.toolkit.memory.goal_tools import GoalTool
 from prismclaw.engine.toolkit.misc.todo_write import TodoWriteTool
 from prismclaw.engine.toolkit.office.submit_discussion_sheet import (
     SubmitDiscussionSheetTool,
-)
-from prismclaw.engine.toolkit.office.submit_review_findings import (
-    SubmitReviewFindingsTool,
 )
 from prismclaw.engine.toolkit.registry.discovery import SkillSearchTool, ToolSearchTool
 
@@ -60,7 +58,7 @@ def register_builtin_tools(
     registry.register(DocumentPatchTool())
     registry.register(TodoWriteTool())
     registry.register(GoalTool())
-    registry.register(SubmitReviewFindingsTool())
+    registry.register(SubmitDocumentReviewTool())
     registry.register(SubmitDiscussionSheetTool())
     registry.register(SubmitHandoffTool())
     if expert_registry is not None and capability_catalog is not None:

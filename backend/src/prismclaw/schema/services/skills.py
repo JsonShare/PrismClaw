@@ -131,8 +131,6 @@ class SkillManifest(BaseModel):
     body: str | None = None
     file_path: str = ""
     allowed_tools: list[str] | None = None
-    # 交付型技能声明的交付契约名；None 表示普通技能，终态门禁不触发。
-    delivery_contract: str | None = None
     execution_mode: SkillExecutionMode = SkillExecutionMode.INLINE
     agent_config: SkillAgentConfig | None = None
     requirements: SkillRequirements = Field(default_factory=SkillRequirements)

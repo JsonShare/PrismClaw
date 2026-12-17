@@ -510,7 +510,7 @@ def test_restore_selects_spec_by_task_not_global_latest() -> None:
             source_message=message,
             attachment_refs=[],
             designated_skills=[],
-            delivery_contracts=[],
+            review_contract=None,
         )
         entry = CustomEntry(
             id=f"e-{task_id}",
@@ -541,7 +541,7 @@ def test_restore_rejects_corrupt_task_spec_instead_of_falling_back() -> None:
         goal="review",
         attachment_refs=[],
         designated_skills=[],
-        delivery_contracts=["contract-review"],
+        review_contract=None,
     )
     old_entry = CustomEntry(
         id="e-old",
@@ -558,7 +558,7 @@ def test_restore_rejects_corrupt_task_spec_instead_of_falling_back() -> None:
         parent_id=tree.leaf_id,
         timestamp="2026-01-02T00:00:00Z",
         custom_type="task_spec_snapshot",
-        data={**valid.model_dump(mode="json"), "delivery_contracts": None},
+        data={**valid.model_dump(mode="json"), "review_contract": "invalid"},
     )
     tree.entries[corrupt_entry.id] = corrupt_entry
     tree.order.append(corrupt_entry.id)
@@ -579,7 +579,7 @@ def test_task_spec_display_projection_skips_corrupt_event() -> None:
         parent_id=None,
         timestamp="2026-01-02T00:00:00Z",
         custom_type="task_spec_snapshot",
-        data={"task_id": "t1", "delivery_contracts": None},
+        data={"task_id": "t1", "review_contract": "invalid"},
     )
     tree.entries[corrupt.id] = corrupt
     tree.leaf_id = corrupt.id

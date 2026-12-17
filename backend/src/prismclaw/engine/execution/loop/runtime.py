@@ -184,7 +184,7 @@ def _restore_completion_state(
             repair_used=saved.repair_used,
             contract_resolved=saved.contract_resolved,
             revision=saved.revision,
-            delivery_contracts=tuple(saved.delivery_contracts),
+            review_contract=saved.review_contract,
             jobs=jobs,
         )
     return CompletionState(
@@ -193,7 +193,7 @@ def _restore_completion_state(
         repair_used=saved.repair_used,
         contract_resolved=saved.contract_resolved,
         revision=saved.revision,
-        delivery_contracts=tuple(saved.delivery_contracts),
+        review_contract=saved.review_contract,
         jobs=jobs,
     )
 
