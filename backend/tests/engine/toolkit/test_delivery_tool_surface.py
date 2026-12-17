@@ -36,7 +36,7 @@ def _invocation(allowed: list[str]) -> SkillInvocationState:
         skill_name="commercial-review-workflow",
         allowed_tools_override=allowed,
         is_active=True,
-        identities=[SkillIdentity(name="commercial-review-workflow", expert_name="contract-law")],
+        identities=[SkillIdentity(name="commercial-review-workflow", expert_name="contract-review")],
     )
 
 
@@ -80,9 +80,9 @@ def test_legal_team_member_policy_hides_review_submit() -> None:
         tool_surface_for_expert,
     )
 
-    root = Path(__file__).parents[3] / ".prismclaw/experts/legal-team"
+    root = Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team"
     package = ExpertPackage(
-        name="legal-team",
+        name="contract-dispute-team",
         source="test",
         path=str(root),
         root_path=root,
@@ -102,7 +102,7 @@ def test_legal_team_member_policy_hides_review_submit() -> None:
     assert "submit_document_review" not in resolved_member.callable_tools
 
     dispatch_scope = build_dispatch_scope(
-        owner="legal-team",
+        owner="contract-dispute-team",
         expert_type="team",
         disabled_member_tools=package.manifest.member_disabled_tools,
     )

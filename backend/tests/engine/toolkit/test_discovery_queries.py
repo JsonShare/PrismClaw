@@ -21,10 +21,10 @@ def _catalog() -> RuntimeCatalog:
     entry = SkillCatalogEntry(
         name="review",
         description=manifest.description,
-        location="/contract-law/review/SKILL.md",
+        location="/contract-review/review/SKILL.md",
         instructions="",
         manifest=manifest,
-        expert_name="contract-law",
+        expert_name="contract-review",
     )
     return RuntimeCatalog(skill_entries=(entry,))
 
@@ -94,7 +94,7 @@ async def test_valid_queries_accept_call_id_and_render_qualified_ref(tmp_path: P
             "query_zh": "合同审查",
             "query_en": "contract review",
         },
-        _context(tmp_path, catalog, frozenset({"contract-law"})),
+        _context(tmp_path, catalog, frozenset({"contract-review"})),
     )
 
     assert result.is_error is False

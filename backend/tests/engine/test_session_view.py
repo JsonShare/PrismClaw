@@ -304,14 +304,14 @@ def test_rejected_expert_yields_empty_surface(tmp_path: Path) -> None:
 
 def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) -> None:
     agent = _expert(tmp_path, "writer", expert_type="agent")
-    team = _expert(tmp_path, "legal-team", expert_type="team")
+    team = _expert(tmp_path, "contract-dispute-team", expert_type="team")
     builtin = _registry([agent, team])
 
     agent_view = build_session_scope(
         _header("agent", expert_id="writer", expert_activation_source="user"), _catalog(builtin)
     )
     team_view = build_session_scope(
-        _header("team", expert_id="legal-team", expert_activation_source="user"), _catalog(builtin)
+        _header("team", expert_id="contract-dispute-team", expert_activation_source="user"), _catalog(builtin)
     )
     no_expert_view = build_session_scope(_header("plain"), _catalog(builtin))
 

@@ -71,8 +71,8 @@ def _view(entries: list[SkillCatalogEntry], scope: Scope) -> SkillView:
 
 def test_qualified_id_identity_rules() -> None:
     assert qualified_id(None, "shared") == "shared"
-    assert qualified_id("ai-law", "shared") == "ai-law:shared"
-    assert qualified_id("ai-law", "ai-law:shared") == "ai-law:ai-law:shared"
+    assert qualified_id("legal-document", "shared") == "ai-law:shared"
+    assert qualified_id("legal-document", "ai-law:shared") == "ai-law:ai-law:shared"
 
 
 def test_exact_name_and_scope_reject_suffix_activation() -> None:

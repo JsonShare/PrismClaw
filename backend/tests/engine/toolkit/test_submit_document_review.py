@@ -35,7 +35,7 @@ TASK = "task-1"
 RUN = "run-1"
 
 
-def _real_contract(expert: str = "contract-law") -> DeliveryContract:
+def _real_contract(expert: str = "contract-review") -> DeliveryContract:
     root = Path(__file__).resolve().parents[3] / ".prismclaw/experts"
     path = root / expert / "skills/commercial-review-workflow/SKILL.md"
     return contract_for_skill(
@@ -50,7 +50,7 @@ def _context(
     contract: DeliveryContract,
     active: bool = True,
     depth: int = 0,
-    expert: str = "contract-law",
+    expert: str = "contract-review",
 ) -> tuple[ToolContext, Path, str]:
     layout = ensure_session_layout(tmp_path, SESSION)
     source = layout / "inbox" / "contract.txt"
@@ -188,9 +188,9 @@ async def test_txt_submission_publishes_report_and_valid_receipt(tmp_path: Path)
 @pytest.mark.parametrize(
     ("expert", "title"),
     [
-        ("contract-law", "合同审查意见书"),
-        ("corporate-law", "公司治理文件审查意见书"),
-        ("ma-transaction-law", "并购交易文件审查意见书"),
+        ("contract-review", "合同审查意见书"),
+        ("equity-dispute", "公司治理文件审查意见书"),
+        ("ipo-legal", "并购交易文件审查意见书"),
     ],
 )
 async def test_each_expert_profile_drives_real_txt_delivery(
@@ -221,7 +221,7 @@ async def test_each_expert_profile_drives_real_txt_delivery(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("expert", ["contract-law", "corporate-law", "ma-transaction-law"])
+@pytest.mark.parametrize("expert", ["contract-review", "equity-dispute", "ipo-legal"])
 @pytest.mark.parametrize("fmt", ["docx", "pdf"])
 async def test_office_submission_binds_real_artifact_and_apply_report(
     tmp_path: Path, expert: str, fmt: str
@@ -314,7 +314,7 @@ async def test_receipt_rejects_wrong_contract_source_and_apply_report(
         )
 
     assert valid()
-    other_contract = _real_contract("corporate-law")
+    other_contract = _real_contract("equity-dispute")
     changed_spec = context.task_spec.model_copy(
         update={"review_contract": other_contract}
     )
@@ -480,8 +480,8 @@ async def test_merged_tool_union_cannot_borrow_another_skill_identity(
     contract = _real_contract()
     context, _, _ = _context(tmp_path, contract=contract)
     context.invoked_skill_state["active_invocation"]["identities"] = [
-        {"name": "commercial-review-workflow", "expert_name": "corporate-law"},
-        {"name": "other-skill", "expert_name": "contract-law"},
+        {"name": "commercial-review-workflow", "expert_name": "equity-dispute"},
+        {"name": "other-skill", "expert_name": "contract-review"},
     ]
 
     result = await SubmitDocumentReviewTool().execute(
@@ -609,10 +609,10 @@ def test_identity_qid_uses_catalog_owner_fallback() -> None:
     manifest = SkillManifest(
         name="commercial-review-workflow",
         source="expert",
-        loaded_from="contract-law",
+        loaded_from="contract-review",
         file_path=str(
             Path(__file__).resolve().parents[3]
-            / ".prismclaw/experts/contract-law/skills/commercial-review-workflow/SKILL.md"
+            / ".prismclaw/experts/contract-review/skills/commercial-review-workflow/SKILL.md"
         ),
     )
     entry = SkillCatalogEntry(
@@ -639,12 +639,12 @@ async def test_submit_accepts_bare_identity_with_catalog_owner_fallback(
     context, _, _ = _context(tmp_path, contract=contract)
     skill_path = (
         Path(__file__).resolve().parents[3]
-        / ".prismclaw/experts/contract-law/skills/commercial-review-workflow/SKILL.md"
+        / ".prismclaw/experts/contract-review/skills/commercial-review-workflow/SKILL.md"
     )
     from prismclaw.schema.agent.domains import SkillSource
 
     manifest = parse_skill_file(skill_path).model_copy(
-        update={"source": SkillSource.EXPERT, "loaded_from": "contract-law"}
+        update={"source": SkillSource.EXPERT, "loaded_from": "contract-review"}
     )
     entry = SkillCatalogEntry(
         name=manifest.name,
@@ -658,8 +658,8 @@ async def test_submit_accepts_bare_identity_with_catalog_owner_fallback(
     context.capability_catalog = RuntimeCatalog(skill_entries=(entry,))
     context.session_scope = Scope(
         kind="expert",
-        owner="contract-law",
-        tool_owners=frozenset({"contract-law"}),
+        owner="contract-review",
+        tool_owners=frozenset({"contract-review"}),
     )
     context.invoked_skill_state["active_invocation"]["identities"] = [
         {"name": manifest.name}

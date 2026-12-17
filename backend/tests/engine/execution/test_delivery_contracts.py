@@ -108,7 +108,7 @@ def test_profile_builds_qualified_contract(tmp_path: Path) -> None:
     assert contract.profile_fingerprint
 
 
-@pytest.mark.parametrize("expert", ["contract-law", "corporate-law", "ma-transaction-law"])
+@pytest.mark.parametrize("expert", ["contract-review", "equity-dispute", "ipo-legal"])
 def test_expert_profile_builds_without_other_package_files(
     tmp_path: Path, expert: str
 ) -> None:

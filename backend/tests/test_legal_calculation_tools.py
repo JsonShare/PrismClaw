@@ -12,8 +12,8 @@ import pytest
 
 BACKEND = Path(__file__).resolve().parents[1]
 EXPERTS = BACKEND / ".prismclaw" / "experts"
-PERSONAL_ROOT = EXPERTS / "personal-dispute-consultation-team"
-CORPORATE_ROOT = EXPERTS / "corporate-law"
+PERSONAL_ROOT = EXPERTS / "family-team"
+CORPORATE_ROOT = EXPERTS / "equity-dispute"
 
 
 def _load_script(name: str, path: Path) -> Any:
@@ -596,7 +596,7 @@ def test_skill_docs_require_tools_and_preserve_legal_boundaries() -> None:
         encoding="utf-8"
     )
     employment_skill = (
-        EXPERTS / "employment-law" / "skills" / "employment-arbitration" / "SKILL.md"
+        EXPERTS / "labor-dispute-team" / "skills" / "employment-arbitration" / "SKILL.md"
     ).read_text(encoding="utf-8")
 
     assert "不得自行心算" in personal_skill

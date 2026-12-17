@@ -106,13 +106,13 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     tmp_path: Path,
 ) -> None:
     loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
-    legal_team = next(expert for expert in loaded.enabled if expert.name == "legal-team")
+    legal_team = next(expert for expert in loaded.enabled if expert.name == "contract-dispute-team")
     registry = ExpertRegistry(loaded.enabled)
     header = SessionHeader(
         id="historical-team-session",
         workspace_id="workspace-1",
         agent_id="agent-1",
-        expert_id="legal-team",
+        expert_id="contract-dispute-team",
         expert_activation_source="user",
     )
     store = await _store(header, with_history=True)
@@ -129,15 +129,15 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
         ).snapshot(),
     )
 
-    assert state["expert_id"] == "legal-team"
+    assert state["expert_id"] == "contract-dispute-team"
     assert state["unavailable_reason"] is None
     assert scope.kind == "expert"
-    assert scope.owner == "legal-team"
+    assert scope.owner == "contract-dispute-team"
     assert scope.lead_agent == "legal-team-lead"
     manifest = load_team_manifest(legal_team.root_path or legal_team.path)
     assert manifest.team_info is not None
     assert len(manifest.team_info.member_agents) == 11
-    assert (await _load_tree(store, header.id)).header.expert_id == "legal-team"
+    assert (await _load_tree(store, header.id)).header.expert_id == "contract-dispute-team"
 
 
 async def test_legacy_clinical_session_reselect_clears_old_package_skills(
@@ -353,7 +353,7 @@ async def test_user_expert_lifecycle_preserves_session(
     experts = [
         _expert(tmp_path, "writer"),
         _expert(tmp_path, "researcher"),
-        _expert(tmp_path, "legal-team", expert_type="team"),
+        _expert(tmp_path, "contract-dispute-team", expert_type="team"),
     ]
     builtin = _registry(tmp_path, experts)
     header = SessionHeader(
@@ -396,11 +396,11 @@ async def test_user_expert_lifecycle_preserves_session(
 
         switched = await select_session_expert(
             header.id,
-            "legal-team",
+            "contract-dispute-team",
             session_store=store,
             expert_registry=builtin,
         )
-        assert switched == _state("legal-team")
+        assert switched == _state("contract-dispute-team")
 
         cancelled = await select_session_expert(
             header.id,
@@ -413,7 +413,7 @@ async def test_user_expert_lifecycle_preserves_session(
         assert cleared is not None
         assert cleared.header.expert_id is None
         assert cleared.header.expert_runtime_identity is None
-        assert cleared.header.last_user_prompt_expert_selection == "legal-team"
+        assert cleared.header.last_user_prompt_expert_selection == "contract-dispute-team"
 
         reselected = await select_session_expert(
             header.id,
@@ -447,7 +447,7 @@ async def test_user_expert_lifecycle_preserves_session(
     } == {key: value for key, value in base_header.items() if key not in expert_fields}
     assert [event.expert_id for event in state_events] == [
         "writer",
-        "legal-team",
+        "contract-dispute-team",
         None,
         "researcher",
     ]
@@ -465,7 +465,7 @@ async def test_user_expert_lifecycle_preserves_session(
     assert len(cancelled_events) == 1
     assert cancelled_events[0].model_dump() == {
         "session_id": "session-1",
-        "expert_id": "legal-team",
+        "expert_id": "contract-dispute-team",
         "source": "user",
         "reason": "expert_cancellation",
         "turn": 1,
@@ -488,16 +488,16 @@ async def test_user_expert_lifecycle_preserves_session(
         },
         {
             "session_id": "session-1",
-            "expert_id": "legal-team",
+            "expert_id": "contract-dispute-team",
             "source": "user",
             "reason": "expert_selection",
             "turn": 1,
             "from": "writer",
-            "to": "legal-team",
+            "to": "contract-dispute-team",
         },
         {
             "session_id": "session-1",
-            "expert_id": "legal-team",
+            "expert_id": "contract-dispute-team",
             "source": "user",
             "reason": "expert_cancellation",
             "turn": 1,

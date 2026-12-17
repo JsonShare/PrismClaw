@@ -6,7 +6,7 @@ from prismclaw.engine.execution.skills.doc_inline import _inline_referenced_docs
 
 
 def _skill(tmp_path: Path, body: str) -> tuple[Path, Path]:
-    skill_dir = tmp_path / "experts" / "legal-team" / "skills" / "drafting"
+    skill_dir = tmp_path / "experts" / "contract-dispute-team" / "skills" / "drafting"
     skill_dir.mkdir(parents=True)
     skill_file = skill_dir / "SKILL.md"
     skill_file.write_text(body, encoding="utf-8")

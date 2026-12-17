@@ -73,10 +73,10 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
 
     single = _write_package(
         root,
-        name="contract-law",
+        name="contract-review",
         plugin={
-            "name": "contract-law",
-            "agentName": "contract-law",
+            "name": "contract-review",
+            "agentName": "contract-review",
             "expertType": "agent",
             "displayName": {"zh": "合同审查专家", "en": "Contract Law"},
             "displayDescription": {"zh": "审查合同风险条款", "en": "Review contracts"},
@@ -85,9 +85,9 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
     )
     team = _write_package(
         root,
-        name="legal-team",
+        name="contract-dispute-team",
         plugin={
-            "name": "legal-team",
+            "name": "contract-dispute-team",
             "agentName": "legal-team-lead",
             "expertType": "team",
             "displayName": "法律专家团",
@@ -103,7 +103,7 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
     ghost = _write_package(root, name="ghost", plugin={"name": "ghost", "agentName": "ghost-lead"})
 
     entries = [
-        _agent(single, "contract-law"),
+        _agent(single, "contract-review"),
         _agent(team, "legal-team-lead"),
         _agent(no_manifest, "broken-pkg"),
         _agent(no_agent, "no-agent"),
@@ -129,7 +129,7 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
     assert single["description"] == "审查合同风险条款"
     assert single["scenarios"] == ["合同审查", "英文标签"]
     assert single["kind"] == "expert"
-    assert single["package"] == "contract-law"
+    assert single["package"] == "contract-review"
 
     # expertType=team 走 team 分支；displayName 为纯字符串时直接透传。
     team = by_id["legal-team:legal-team-lead"]

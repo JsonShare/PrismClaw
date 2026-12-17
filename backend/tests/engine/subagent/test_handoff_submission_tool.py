@@ -423,11 +423,11 @@ def test_legacy_text_handoff_is_not_promoted_to_accepted(tmp_path: Path) -> None
 async def test_commercial_schema_accepts_real_submission_without_unknown_retry_count(
     tmp_path: Path,
 ) -> None:
-    root = Path(__file__).parents[3] / ".prismclaw/experts/commercial-dispute-team"
+    root = Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team"
     context = _context(tmp_path, root)
     context.subagent_name = "commercial-dispute-team-procedure-counsel"
     context.session_scope = SimpleNamespace(
-        owner="commercial-dispute-team",
+        owner="contract-dispute-team",
         expert=SimpleNamespace(
             root_path=root,
             # 与生产 ExpertManifest 一致：没有 team_info；成员在 agents 中，
@@ -490,7 +490,7 @@ async def test_real_commercial_package_resolves_qualified_runtime_member_id() ->
     from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
     from prismclaw.engine.toolkit.handoff_submission import _resolve_member_id
 
-    root = (Path(__file__).parents[3] / ".prismclaw/experts/commercial-dispute-team").resolve()
+    root = (Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team").resolve()
     package, errors = await _load_declarative_expert(
         ExpertID(name=root.name, source=EXPERT_SOURCE),
         root,
@@ -729,7 +729,7 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
     from prismclaw.engine.subagent.definition.manifest import AgentManifest
 
-    package_root = (Path(__file__).parents[3] / ".prismclaw/experts/legal-team").resolve()
+    package_root = (Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team").resolve()
     package, errors = await _load_declarative_expert(
         ExpertID(name=package_root.name, source=EXPERT_SOURCE),
         package_root,

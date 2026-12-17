@@ -52,12 +52,12 @@ def test_scope_single_dataclass() -> None:
 async def test_expert_scope_preserves_persona_and_team_manifest_loading(
     tmp_path: Path,
 ) -> None:
-    root = tmp_path / "legal-team"
+    root = tmp_path / "contract-dispute-team"
     (root / ".plugin").mkdir(parents=True)
     (root / "agents").mkdir()
     display_name = {"en": "Legal Team", "zh": "法律团队"}
     raw = {
-        "name": "legal-team",
+        "name": "contract-dispute-team",
         "version": "1.0.0",
         "description": "A team used to verify scope fact assembly.",
         "expertType": "team",
@@ -76,7 +76,7 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
             {"en": "Second prompt", "zh": "第二个提示"},
             {"en": "Third prompt", "zh": "第三个提示"},
         ],
-        "plugin": "legal-team",
+        "plugin": "contract-dispute-team",
         "teamInfo": {"leadAgent": "legal-lead", "memberAgents": []},
         "members": [
             {
@@ -97,7 +97,7 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
         encoding="utf-8",
     )
     expert = ExpertPackage(
-        name="legal-team",
+        name="contract-dispute-team",
         source="experts",
         path=str(root),
         root_path=root,
@@ -121,14 +121,14 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
             id="session",
             workspace_id="workspace",
             agent_id="agent",
-            expert_id="legal-team",
+            expert_id="contract-dispute-team",
             expert_activation_source="user",
         ),
         catalog,
     )
 
     assert scope.kind == "expert"
-    assert scope.owner == "legal-team"
+    assert scope.owner == "contract-dispute-team"
     assert scope.expert_type == "team"
     assert scope.lead_agent == "legal-lead"
     assert scope.allowlist == frozenset({"contract-review"})
@@ -136,7 +136,7 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
     assert scope.persona_source == persona_source
     assert await StaticContextBuilder._read_expert_agent_markdown(scope) == "Lead persona"
     assert scope.expert is not None
-    assert load_team_manifest(scope.expert.root_path or scope.expert.path).name == "legal-team"
+    assert load_team_manifest(scope.expert.root_path or scope.expert.path).name == "contract-dispute-team"
 
     member = replace(scope, member=True)
     assert scope.member is False
@@ -198,16 +198,16 @@ def test_new_run_skill_snapshot_replaces_persisted_header(tmp_path: Path) -> Non
 
 def _legal_strict_catalog(tmp_path: Path) -> EnvironmentCatalog:
     legal = ExpertPackage(
-        name="contract-law",
+        name="contract-review",
         source="experts",
-        path="contract-law",
+        path="contract-review",
         manifest=ExpertManifest.model_validate(
             {
-                "name": "contract-law",
+                "name": "contract-review",
                 "version": "1.0.0",
                 "description": "contract expert",
                 "expertType": "agent",
-                "agentName": "contract-law",
+                "agentName": "contract-review",
                 "displayName": {"en": "Contracts", "zh": "商事合同专家"},
                 "profession": {"en": "Contracts", "zh": "商事合同专家"},
                 "displayDescription": "合同审查" * 20,
@@ -237,7 +237,7 @@ def _legal_header(selected: list[str]) -> SessionHeader:
         id="session",
         workspace_id="workspace",
         agent_id="agent",
-        expert_id="contract-law",
+        expert_id="contract-review",
         expert_activation_source="user",
         selected_skill_ids=selected,
     )
@@ -299,11 +299,11 @@ def test_preload_never_falls_back_to_another_owner_same_name() -> None:
     view = SkillView(
         surface=SkillSurface(
             by_name=MappingProxyType({"review": foreign, "draft": own}),
-            by_owner=MappingProxyType({"other": ("review",), "contract-law": ("draft",)}),
+            by_owner=MappingProxyType({"other": ("review",), "contract-review": ("draft",)}),
             by_qualified_id=MappingProxyType({"other:review": foreign, "contract-law:draft": own}),
             entries_by_ref=MappingProxyType({}),
         )
     )
-    assert resolve_preload_in_scope(view, "review", owner="contract-law") is None
-    assert resolve_preload_in_scope(view, "draft", owner="contract-law") is own
+    assert resolve_preload_in_scope(view, "review", owner="contract-review") is None
+    assert resolve_preload_in_scope(view, "draft", owner="contract-review") is own
     assert resolve_preload_in_scope(view, "review", owner=None) is foreign

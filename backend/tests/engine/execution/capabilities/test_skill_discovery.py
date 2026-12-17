@@ -36,12 +36,12 @@ def _multi_owner_view(catalog: RuntimeCatalog, *owners: str) -> SkillView:
 def test_search_and_fallback_use_only_supplied_surface() -> None:
     entries = [
         _entry("base"),
-        _entry("review", "ai-law"),
-        _entry("review", "contract-law"),
-        _entry("manual", "ai-law"),
+        _entry("review", "legal-document"),
+        _entry("review", "contract-review"),
+        _entry("manual", "legal-document"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
-    scope = Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"}))
+    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
     view = derive_skill_view(
         scope,
         catalog.list_skill_entries(),
@@ -55,7 +55,7 @@ def test_search_and_fallback_use_only_supplied_surface() -> None:
     fallback = runtime.list_all(surface=view.surface)
 
     assert [match.name for match in matches] == ["review"]
-    assert matches[0].expert_name == "ai-law"
+    assert matches[0].expert_name == "legal-document"
     assert matches[0].skill_ref == "ai-law:review"
     assert {entry.name for entry in fallback} == {"base", "review", "manual"}
 
@@ -64,12 +64,12 @@ def test_search_equals_activatable() -> None:
     entries = [
         _entry(
             f"skill-{index:02d}",
-            (None, "ai-law", "contract-law", "ai-law")[index % 4],
+            (None, "legal-document", "contract-review", "legal-document")[index % 4],
         )
         for index in range(20)
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
-    scope = Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"}))
+    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
     view = derive_skill_view(
         scope,
         catalog.list_skill_entries(),
@@ -90,11 +90,11 @@ def test_search_equals_activatable() -> None:
 
 def test_cross_package_duplicate_names_are_searchable_by_qualified_id() -> None:
     entries = [
-        _entry("review", "contract-law", "合同审查 contract review"),
-        _entry("review", "corporate-law", "公司治理 corporate governance"),
+        _entry("review", "contract-review", "合同审查 contract review"),
+        _entry("review", "equity-dispute", "公司治理 corporate governance"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
-    view = _multi_owner_view(catalog, "contract-law", "corporate-law")
+    view = _multi_owner_view(catalog, "contract-review", "equity-dispute")
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 
     matches = runtime.search(
@@ -109,11 +109,11 @@ def test_cross_package_duplicate_names_are_searchable_by_qualified_id() -> None:
 
 def test_exact_qualified_id_ranks_only_its_owner_first() -> None:
     entries = [
-        _entry("review", "contract-law", "合同审查 contract review"),
-        _entry("review", "corporate-law", "公司治理 corporate governance"),
+        _entry("review", "contract-review", "合同审查 contract review"),
+        _entry("review", "equity-dispute", "公司治理 corporate governance"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
-    view = _multi_owner_view(catalog, "contract-law", "corporate-law")
+    view = _multi_owner_view(catalog, "contract-review", "equity-dispute")
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 
     matches = runtime.search(

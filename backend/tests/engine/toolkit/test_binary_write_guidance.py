@@ -70,7 +70,7 @@ def test_expert_package_skills_excluded() -> None:
     catalog = _Catalog(
         [
             _entry("officecli-docx", "docx"),
-            _entry("legal-docx", "docx", expert="legal-team"),
+            _entry("legal-docx", "docx", expert="contract-dispute-team"),
         ]
     )
     names = office_skill_names_for_ext(catalog, ".docx")

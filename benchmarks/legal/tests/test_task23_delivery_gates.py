@@ -42,7 +42,7 @@ def _output(**overrides: Any) -> dict[str, Any]:
 def _case(outputs: list[dict[str, Any]] | None = None, **overrides: Any) -> dict[str, Any]:
     case = {
         "id": "fixture-case",
-        "package": "commercial-dispute-team",
+        "package": "contract-dispute-team",
         "category": "normal",
         "title": "fixture",
         "input": "fixture",
@@ -604,7 +604,7 @@ def test_delivery_export_reads_latest_review_and_compacts_evidence(tmp_path: Pat
         store = FakeRedisSessionStore()
         session_id = "t23-export"
         tree = SessionTree(header=SessionHeader(
-            id=session_id, workspace_id="ws", agent_id="legal-team",
+            id=session_id, workspace_id="ws", agent_id="contract-dispute-team",
         ))
         await store.save_header(tree)
         from prismclaw.schema.agent.task_runtime import SourceAttempt, SourceEvidence
@@ -877,7 +877,7 @@ def test_latest_root_assistant_text_skips_interim_tool_calls() -> None:
     from prismclaw.schema.agent.session import MessageEntry
     from prismclaw.schema.session.types import SessionHeader, SessionTree
 
-    tree = SessionTree(header=SessionHeader(id="s", workspace_id="w", agent_id="legal-research"))
+    tree = SessionTree(header=SessionHeader(id="s", workspace_id="w", agent_id="legal-document"))
     first = MessageEntry(id="m1", parent_id=None, role="assistant", content="中间叙述", tool_calls=[{"id": "t"}])
     second = MessageEntry(id="m2", parent_id="m1", role="assistant", content=[], tool_calls=[{"id": "t2"}])
     final = MessageEntry(id="m3", parent_id="m2", role="assistant", content="最终答复")

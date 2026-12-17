@@ -397,16 +397,16 @@ def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -
     assert "contract-law:contract-review" in evidence
 
     script.write_text(
-        "const teams = ['personal-dispute-consultation-team', "
-        "'commercial-dispute-team', 'ma-diligence-team'];",
+        "const teams = ['family-team', "
+        "'contract-dispute-team', 'due-diligence-team'];",
         encoding="utf-8",
     )
     reports = audit_module.audit(root, domain="medical", allowlist_path=None)
     _, findings = _findings(reports, "record-med")
     evidence = "\n".join(item.evidence for item in findings)
-    assert "personal-dispute-consultation-team" in evidence
-    assert "commercial-dispute-team" in evidence
-    assert "ma-diligence-team" in evidence
+    assert "family-team" in evidence
+    assert "contract-dispute-team" in evidence
+    assert "due-diligence-team" in evidence
 
 
 def test_allowlist_is_specific_and_requires_reason(tmp_path: Path) -> None:

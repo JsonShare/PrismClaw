@@ -487,14 +487,14 @@ def test_packages_section_excludes_out_of_scope_expert_skill() -> None:
             expert_description=f"{owner} description",
         )
         for name, owner in (
-            ("review", "ai-law"),
-            ("draft", "ai-law"),
-            ("secret", "contract-law"),
+            ("review", "legal-document"),
+            ("draft", "legal-document"),
+            ("secret", "contract-review"),
         )
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
     view = derive_skill_view(
-        Scope(kind="expert", owner="ai-law", tool_owners=frozenset({"ai-law"})),
+        Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"})),
         entries,
     )
     _, summaries = _build_available_skills_catalog(
@@ -515,14 +515,14 @@ def test_packages_section_excludes_out_of_scope_expert_skill() -> None:
                 AvailableSubagentEntry(
                     name="hidden-agent",
                     description="hidden",
-                    expert_name="contract-law",
+                    expert_name="contract-review",
                 ),
             ),
         )
     )
 
     assert section is not None
-    assert "ai-law" in section
+    assert "legal-document" in section
     assert "2 skills" in section
-    assert "contract-law" not in section
+    assert "contract-review" not in section
     assert "hidden-agent" not in section

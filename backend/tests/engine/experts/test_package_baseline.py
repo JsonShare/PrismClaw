@@ -66,7 +66,7 @@ def test_all_shipped_packages_validate() -> None:
 
 
 def test_personal_team_offline_package_check_has_no_errors() -> None:
-    script = EXPERTS_ROOT / "personal-dispute-consultation-team" / "scripts" / "check_package.py"
+    script = EXPERTS_ROOT / "family-team" / "scripts" / "check_package.py"
     completed = subprocess.run(
         [sys.executable, str(script), "--json"],
         check=False,
@@ -83,7 +83,7 @@ def test_personal_team_offline_package_check_has_no_errors() -> None:
 def test_personal_team_check_rejects_legacy_member_name(tmp_path: Path) -> None:
     package = tmp_path / "personal-team"
     shutil.copytree(
-        EXPERTS_ROOT / "personal-dispute-consultation-team",
+        EXPERTS_ROOT / "family-team",
         package,
         ignore=shutil.ignore_patterns("__pycache__"),
     )

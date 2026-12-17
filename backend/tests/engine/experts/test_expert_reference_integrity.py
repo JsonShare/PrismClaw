@@ -394,7 +394,7 @@ def test_server_context_single_and_conjoined_names_are_checked(
 def test_contract_scan_rejects_every_yuandian_tool_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    package = tmp_path / "contract-law" / "skills" / "nda-review"
+    package = tmp_path / "contract-review" / "skills" / "nda-review"
     package.mkdir(parents=True)
     (package / "probe.md").write_text("调用 yuandian_rh_ft_search 检索。\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="yuandian_rh_ft_search"):
@@ -481,14 +481,14 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
         "contract-law-playbook",
         "corporate-law-playbook",
     }
-    for pkg in ("contract-law", "legal-team", "ma-transaction-law"):
+    for pkg in ("contract-review", "contract-dispute-team", "ipo-legal"):
         for skill_md in _markdown_files(root / pkg):
-            if pkg != "contract-law" and not any(name in skill_md.parts for name in skill_names):
+            if pkg != "contract-review" and not any(name in skill_md.parts for name in skill_names):
                 continue
             for line_number, line in enumerate(
                 skill_md.read_text(encoding="utf-8").splitlines(), 1
             ):
-                is_contract_core = pkg == "contract-law" or any(
+                is_contract_core = pkg == "contract-review" or any(
                     name in skill_md.parts for name in skill_names - {"corporate-law-playbook"}
                 )
                 for reference in _MCP_REF_RE.findall(line):

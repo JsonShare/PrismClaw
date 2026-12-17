@@ -213,22 +213,22 @@ def test_preload_owner_skill_filtered_by_scope_still_raises(tmp_path: Path) -> N
 
 @pytest.mark.asyncio
 async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> None:
-    package_root = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts" / "legal-team"
+    package_root = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts" / "contract-dispute-team"
     loaded = await assemble_expert_load_result(directories=[package_root.parent])
-    package = next(expert for expert in loaded.enabled if expert.name == "legal-team")
-    assert not [error for error in loaded.errors if error.expert == "legal-team"]
-    entries = [_entry(skill, "legal-team") for skill in package.skills]
+    package = next(expert for expert in loaded.enabled if expert.name == "contract-dispute-team")
+    assert not [error for error in loaded.errors if error.expert == "contract-dispute-team"]
+    entries = [_entry(skill, "contract-dispute-team") for skill in package.skills]
     lead = next(agent for agent in package.agents if agent.name == "legal-team-lead")
     member = next(agent for agent in package.agents if agent.name == "contract-counsel")
     lead_scope = Scope(
         kind="expert",
-        owner="legal-team",
+        owner="contract-dispute-team",
         allowlist=frozenset(lead.preload_skills),
-        tool_owners=frozenset({"legal-team"}),
+        tool_owners=frozenset({"contract-dispute-team"}),
     )
 
     lead_view = _view(entries, lead_scope)
-    assert set(lead_view.surface.by_owner["legal-team"]) == {"legal-workflows"}
+    assert set(lead_view.surface.by_owner["contract-dispute-team"]) == {"legal-workflows"}
 
     member_view = _view(entries, replace(lead_scope, member=True))
     result = resolve_preloaded_skill_context(
