@@ -19,8 +19,6 @@ import sys
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(BACKEND_ROOT / "tests"))
-
 from helpers import approved_names, discover_packages, law_names, load_approved  # noqa: E402
 
 EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"

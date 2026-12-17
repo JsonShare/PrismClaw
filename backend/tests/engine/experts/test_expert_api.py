@@ -256,9 +256,6 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
     """
     # 本测试验证法律包的分类映射；医疗包由医疗域测试独立验收，避免其
     # 并发开发中的清单缺失误阻塞法律回归。
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests"))
     from helpers import load_approved
 
     approved = load_approved()
