@@ -644,14 +644,14 @@ def _profile_skill(tmp_path, name: str = "review") -> str:
 
 def test_gesture_activation_collects_delivery_contract(tmp_path) -> None:
     entry = _entry(
-        "commercial-review-workflow",
+        "nonlit-review-contract",
         file_path=_profile_skill(tmp_path),
     )
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _context(catalog)
 
     gesture = _try_auto_activate_skill(
-        user_message="/commercial-review-workflow 审查这份合同",
+        user_message="/nonlit-review-contract 审查这份合同",
         capability_catalog=catalog,
         view=context.skill_view(),
         workspace_path=None,
@@ -659,7 +659,7 @@ def test_gesture_activation_collects_delivery_contract(tmp_path) -> None:
     assert gesture is not None
     contract = review_contract_for_auto_activation(context.skill_view(), gesture)
     assert contract is not None
-    assert contract.name == "commercial-review-workflow"
+    assert contract.name == "nonlit-review-contract"
 
 
 def test_gesture_contract_uses_exact_owner_when_bare_name_ambiguous(tmp_path) -> None:
@@ -702,7 +702,7 @@ def test_gesture_activation_without_contract_collects_nothing() -> None:
 
 
 def test_search_matched_activation_does_not_impose_contract() -> None:
-    entry = _entry("commercial-review-workflow")
+    entry = _entry("nonlit-review-contract")
     catalog = RuntimeCatalog(skill_entries=(entry,))
     view = _context(catalog).skill_view()
 
@@ -710,10 +710,10 @@ def test_search_matched_activation_does_not_impose_contract() -> None:
     activation = SimpleNamespace(
         artifact=SimpleNamespace(
             skill_invocation=ToolSkillInvocation(
-                skill_name="commercial-review-workflow",
+                skill_name="nonlit-review-contract",
                 task_context="帮我看看合同",
                 source="system",
-                identity=SkillIdentity(name="commercial-review-workflow"),
+                identity=SkillIdentity(name="nonlit-review-contract"),
             )
         )
     )

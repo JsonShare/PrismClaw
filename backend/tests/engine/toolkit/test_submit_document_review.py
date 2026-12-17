@@ -37,10 +37,10 @@ RUN = "run-1"
 
 def _real_contract(expert: str = "contract-review") -> DeliveryContract:
     root = Path(__file__).resolve().parents[3] / ".prismclaw/experts"
-    path = root / expert / "skills/commercial-review-workflow/SKILL.md"
+    path = root / expert / "skills/nonlit-review-contract/SKILL.md"
     return contract_for_skill(
         parse_skill_file(path),
-        skill_ref=f"{expert}:commercial-review-workflow",
+        skill_ref=f"{expert}:nonlit-review-contract",
     )
 
 
@@ -68,7 +68,7 @@ def _context(
     invocation = (
         {
             "is_active": True,
-            "identities": [{"name": "commercial-review-workflow", "expert_name": expert}],
+            "identities": [{"name": "nonlit-review-contract", "expert_name": expert}],
         }
         if active
         else None
@@ -480,7 +480,7 @@ async def test_merged_tool_union_cannot_borrow_another_skill_identity(
     contract = _real_contract()
     context, _, _ = _context(tmp_path, contract=contract)
     context.invoked_skill_state["active_invocation"]["identities"] = [
-        {"name": "commercial-review-workflow", "expert_name": "equity-dispute"},
+        {"name": "nonlit-review-contract", "expert_name": "equity-dispute"},
         {"name": "other-skill", "expert_name": "contract-review"},
     ]
 
@@ -607,12 +607,12 @@ def test_identity_qid_uses_catalog_owner_fallback() -> None:
     from prismclaw.engine.execution.skills.scope_activation import resolved_skill_qid
 
     manifest = SkillManifest(
-        name="commercial-review-workflow",
+        name="nonlit-review-contract",
         source="expert",
         loaded_from="contract-review",
         file_path=str(
             Path(__file__).resolve().parents[3]
-            / ".prismclaw/experts/contract-review/skills/commercial-review-workflow/SKILL.md"
+            / ".prismclaw/experts/contract-review/skills/nonlit-review-contract/SKILL.md"
         ),
     )
     entry = SkillCatalogEntry(
@@ -622,7 +622,7 @@ def test_identity_qid_uses_catalog_owner_fallback() -> None:
         instructions="",
         manifest=manifest,
     )
-    assert resolved_skill_qid(entry) == "contract-review:commercial-review-workflow"
+    assert resolved_skill_qid(entry) == "contract-review:nonlit-review-contract"
     assert RuntimeCatalog(skill_entries=(entry,)).list_skill_entries() == [entry]
 
 
@@ -639,7 +639,7 @@ async def test_submit_accepts_bare_identity_with_catalog_owner_fallback(
     context, _, _ = _context(tmp_path, contract=contract)
     skill_path = (
         Path(__file__).resolve().parents[3]
-        / ".prismclaw/experts/contract-review/skills/commercial-review-workflow/SKILL.md"
+        / ".prismclaw/experts/contract-review/skills/nonlit-review-contract/SKILL.md"
     )
     from prismclaw.schema.agent.domains import SkillSource
 

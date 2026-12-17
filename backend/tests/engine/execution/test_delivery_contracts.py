@@ -113,16 +113,16 @@ def test_expert_profile_builds_without_other_package_files(
     tmp_path: Path, expert: str
 ) -> None:
     root = Path(__file__).resolve().parents[3] / ".prismclaw/experts"
-    source = root / expert / "skills/commercial-review-workflow"
+    source = root / expert / "skills/nonlit-review-contract"
     isolated = tmp_path / expert
     isolated.mkdir()
     for name in ("SKILL.md", "review_profile.json"):
         shutil.copyfile(source / name, isolated / name)
 
     manifest = parse_skill_file(isolated / "SKILL.md")
-    contract = contract_for_skill(manifest, skill_ref=f"{expert}:commercial-review-workflow")
+    contract = contract_for_skill(manifest, skill_ref=f"{expert}:nonlit-review-contract")
 
-    assert contract.name == f"{expert}:commercial-review-workflow"
+    assert contract.name == f"{expert}:nonlit-review-contract"
     assert contract.profile["report"]["title"]
 
 

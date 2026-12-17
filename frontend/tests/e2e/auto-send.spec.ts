@@ -60,7 +60,7 @@ async function stubApis(
     if (path === '/api/skills') {
       return json([
         {
-          expert_name: 'litigation-law',
+          expert_name: 'contract-dispute-team',
           skills: (options.availableSkills ?? []).map((id) => ({ id, name: id, description: '' })),
         },
       ])
@@ -124,9 +124,9 @@ test.describe('autoSend 跨页交接', () => {
     // 默认提供家事要素式与通用文书路由所需技能；缺失技能用例会覆盖此默认值。
     await stubApis(page, {
       availableSkills: [
-        'family-law:family-dispute-procedure',
-        'legal-drafting:legal-document-drafting',
-        'contract-law:commercial-review-workflow',
+        'family-team:lit-analyze-claim-basis',
+        'legal-document:lit-draft-complaint',
+        'contract-review:nonlit-review-contract',
         'translation-med:medical-translation',
         'record-med:panoramic-record-html',
       ],
@@ -193,7 +193,7 @@ test.describe('autoSend 跨页交接', () => {
     // 技能以 qualified id 编码成卡片标记随正文发送；encodeChip 对 ':' 做 percent-encode。
     expectSkillPrefillFirst(
       chatContents[0],
-      'family-law:family-dispute-procedure',
+      'family-team:lit-analyze-claim-basis',
       '起草一份起诉状',
     )
   })
@@ -212,7 +212,7 @@ test.describe('autoSend 跨页交接', () => {
     await expect.poll(() => chatContents.length).toBe(1)
     expectSkillPrefillFirst(
       chatContents[0],
-      'contract-law:commercial-review-workflow',
+      'contract-review:nonlit-review-contract',
       '请审查以下合同。',
     )
     expect(chatContents[0]).toContain('来源名称：粘贴合同.md')

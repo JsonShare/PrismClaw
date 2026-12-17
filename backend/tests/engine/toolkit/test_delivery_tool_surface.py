@@ -33,10 +33,10 @@ def _surface() -> ToolSurface:
 
 def _invocation(allowed: list[str]) -> SkillInvocationState:
     return SkillInvocationState(
-        skill_name="commercial-review-workflow",
+        skill_name="nonlit-review-contract",
         allowed_tools_override=allowed,
         is_active=True,
-        identities=[SkillIdentity(name="commercial-review-workflow", expert_name="contract-review")],
+        identities=[SkillIdentity(name="nonlit-review-contract", expert_name="contract-review")],
     )
 
 

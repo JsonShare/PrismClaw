@@ -112,25 +112,25 @@ def test_expert_package_name_returns_visible_skill_candidates() -> None:
     res = _activate(
         "contract-review",
         frozenset({"contract-review"}),
-        name="commercial-review-workflow",
+        name="nonlit-review-contract",
         request_name="contract-review",
     )
     text = res.content[0].text
     assert res.is_error
     assert "skill_not_in_scope:contract-review" in text
     assert "contract-review 是专家包，不是技能名" in text
-    assert "contract-review:commercial-review-workflow" in text
+    assert "contract-review:nonlit-review-contract" in text
 
 
 def test_model_can_activate_with_qualified_id() -> None:
     res = _activate(
         "contract-review",
         frozenset({"contract-review"}),
-        name="commercial-review-workflow",
-        request_name="contract-review:commercial-review-workflow",
+        name="nonlit-review-contract",
+        request_name="contract-review:nonlit-review-contract",
     )
     assert not res.is_error, res.content[0].text
-    assert "commercial-review-workflow" in res.content[0].text
+    assert "nonlit-review-contract" in res.content[0].text
 
 
 # ══════════════════════════════════════════════════════════════════════

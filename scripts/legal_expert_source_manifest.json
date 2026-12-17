@@ -249,7 +249,7 @@
   },
   "12-legal-document": {
     "reference_experts": [
-      "litigation-drafting",
+      "lit-draft-complaint",
       "citation-audit",
       "litigation-response"
     ],

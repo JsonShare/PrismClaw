@@ -1331,7 +1331,7 @@ test.describe('专家与技能输入区', () => {
         expertRequests.push(route.request().url())
         return json([
           {
-            id: 'ai-law', expertType: 'agent',
+            id: 'legal-document', expertType: 'agent',
             displayName: { en: 'AI Law', zh: 'AI 法律专家' },
             description: '提供人工智能治理与合规能力', avatarUrl: '',
             ability_categories: ['AI 治理'],
@@ -1345,7 +1345,7 @@ test.describe('专家与技能输入区', () => {
             category_id: 'wellness', category_name: '健康与心理',
           },
           {
-            id: 'legal-team', expertType: 'team',
+            id: 'contract-dispute-team', expertType: 'team',
             displayName: { en: 'Legal Team', zh: '法务专家团队' },
             description: '协同处理综合法律事务', avatarUrl: '',
             ability_categories: legalCategories,
@@ -1400,7 +1400,7 @@ test.describe('专家与技能输入区', () => {
     for (const category of legalCategories) {
       await expect(teamDialog.getByText(category, { exact: true })).toBeVisible()
     }
-    await expect(page.getByText('ai-law-playbook', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('legal-document-playbook', { exact: true })).toHaveCount(0)
   })
 
   test('详情弹窗「召唤」与快捷示例图标都跳新建对话并选中专家', async ({ page }) => {
@@ -1433,7 +1433,7 @@ test.describe('专家与技能输入区', () => {
       if (path === '/api/experts') {
         return json([
           {
-            id: 'ai-law', expertType: 'agent',
+            id: 'legal-document', expertType: 'agent',
             displayName: { en: 'AI Law', zh: 'AI 法律专家' },
             profession: { en: 'Counsel', zh: '资深律师' },
             description: '提供人工智能治理与合规能力',
@@ -1447,7 +1447,7 @@ test.describe('专家与技能输入区', () => {
       }
       if (path === `/api/sessions/${SESSION_ID}/expert` && request.method() === 'POST') {
         expertPosts.push(request.postData() ?? '')
-        return json({ ...emptyExpertState, expert_id: 'ai-law', source: 'user' })
+        return json({ ...emptyExpertState, expert_id: 'legal-document', source: 'user' })
       }
       if (path === `/api/sessions/${SESSION_ID}`) {
         return json({ id: SESSION_ID, message_count: 0, expert_state: emptyExpertState })

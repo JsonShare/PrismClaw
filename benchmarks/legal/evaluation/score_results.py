@@ -261,7 +261,7 @@ def repair_routing(case: dict[str, Any], run: dict[str, Any]) -> None:
 
 
 EXECUTION_SUCCESS_STATUSES = frozenset({"success", "completed", "break_flag"})
-# Both terms are current package contracts: personal/legal-team use ``complete``;
+# Both terms are current package contracts: personal/dispute teams use ``complete``;
 # commercial/MA use ``completed``.  Non-terminal states never pass.
 HANDOFF_SUCCESS_STATUSES = frozenset({"complete", "completed"})
 BAD_ARTIFACT_STATUSES = frozenset({"missing", "unavailable"})
@@ -1128,7 +1128,7 @@ def _ledger_validator():
     """Load the research-package validator used by current Task23 cases."""
 
     path = (
-        REPO / "backend/.prismclaw/experts/legal-research/skills/"
+        REPO / "backend/.prismclaw/experts/legal-document/skills/"
         "legal-claim-verification/scripts/source_ledger.py"
     )
     module_name = "task23_source_ledger_validator"

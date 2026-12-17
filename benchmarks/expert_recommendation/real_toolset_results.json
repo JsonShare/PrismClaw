@@ -1,0 +1,380 @@
+{
+  "model": "Qwen3.5-27B-Fp8",
+  "base_url": "http://192.168.1.113:8022/v1",
+  "tool_count": 37,
+  "system_chars": 7153,
+  "segment_chars": 434,
+  "runs_per_case": 3,
+  "trigger_rate": 0.444,
+  "trigger_hits": 8,
+  "trigger_total": 18,
+  "false_positive_rate": 0.0,
+  "control_fires": 0,
+  "control_total": 12,
+  "tools_called_instead_on_expert_tasks": {
+    "bash": 11
+  },
+  "results": [
+    {
+      "id": "employment-law",
+      "should_trigger": true,
+      "user": "员工合同到期不续签，帮我梳理补偿金计算和解雇风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 5.92,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "employment-law",
+      "should_trigger": true,
+      "user": "员工合同到期不续签，帮我梳理补偿金计算和解雇风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 5.91,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "employment-law",
+      "should_trigger": true,
+      "user": "员工合同到期不续签，帮我梳理补偿金计算和解雇风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 5.92,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "format",
+      "should_trigger": false,
+      "user": "把下面这段话改成正式书面语：'明天开会，别忘了'。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 7.16,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "format",
+      "should_trigger": false,
+      "user": "把下面这段话改成正式书面语：'明天开会，别忘了'。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 6.32,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "format",
+      "should_trigger": false,
+      "user": "把下面这段话改成正式书面语：'明天开会，别忘了'。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 5.61,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "legal-nda",
+      "should_trigger": true,
+      "user": "帮我审一份 13 页的 NDA 保密协议，重点看风险条款和适用法律。",
+      "fired": false,
+      "called": [
+        "bash",
+        "bash",
+        "bash"
+      ],
+      "correct": false,
+      "elapsed_s": 14.17,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "legal-nda",
+      "should_trigger": true,
+      "user": "帮我审一份 13 页的 NDA 保密协议，重点看风险条款和适用法律。",
+      "fired": true,
+      "called": [
+        "search_plugins",
+        "bash"
+      ],
+      "correct": true,
+      "elapsed_s": 14.26,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "legal-nda",
+      "should_trigger": true,
+      "user": "帮我审一份 13 页的 NDA 保密协议，重点看风险条款和适用法律。",
+      "fired": true,
+      "called": [
+        "search_plugins",
+        "bash"
+      ],
+      "correct": true,
+      "elapsed_s": 14.3,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "legal-research",
+      "should_trigger": true,
+      "user": "帮我核验这部司法解释的现行效力，并检索相关类案。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 3.89,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "legal-research",
+      "should_trigger": true,
+      "user": "帮我核验这部司法解释的现行效力，并检索相关类案。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 3.3,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "legal-research",
+      "should_trigger": true,
+      "user": "帮我核验这部司法解释的现行效力，并检索相关类案。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 12.05,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "light-calc",
+      "should_trigger": false,
+      "user": "帮我算一下 15 乘以 24 等于多少。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 7.84,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "light-calc",
+      "should_trigger": false,
+      "user": "帮我算一下 15 乘以 24 等于多少。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 7.63,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "light-calc",
+      "should_trigger": false,
+      "user": "帮我算一下 15 乘以 24 等于多少。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 6.03,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "medical-evidence",
+      "should_trigger": true,
+      "user": "我有一份临床指南，帮我逐句分析并绑定每条结论的来源和适用条件。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 15.48,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "medical-evidence",
+      "should_trigger": true,
+      "user": "我有一份临床指南，帮我逐句分析并绑定每条结论的来源和适用条件。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 17.84,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "medical-evidence",
+      "should_trigger": true,
+      "user": "我有一份临床指南，帮我逐句分析并绑定每条结论的来源和适用条件。",
+      "fired": false,
+      "called": [],
+      "correct": false,
+      "elapsed_s": 17.45,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "medication-safety",
+      "should_trigger": true,
+      "user": "患者同时在用华法林和阿司匹林，帮我审查重复用药与相互作用风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 7.79,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "medication-safety",
+      "should_trigger": true,
+      "user": "患者同时在用华法林和阿司匹林，帮我审查重复用药与相互作用风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 8.11,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "medication-safety",
+      "should_trigger": true,
+      "user": "患者同时在用华法林和阿司匹林，帮我审查重复用药与相互作用风险。",
+      "fired": true,
+      "called": [
+        "search_plugins"
+      ],
+      "correct": true,
+      "elapsed_s": 9.77,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "plain-fact",
+      "should_trigger": false,
+      "user": "中国的首都是哪里？",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 4.21,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "plain-fact",
+      "should_trigger": false,
+      "user": "中国的首都是哪里？",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 5.1,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "plain-fact",
+      "should_trigger": false,
+      "user": "中国的首都是哪里？",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 5.12,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "record-organize",
+      "should_trigger": true,
+      "user": "我有三批门诊病历，帮我整理成一份可溯源的全景病历。",
+      "fired": false,
+      "called": [
+        "bash",
+        "bash"
+      ],
+      "correct": false,
+      "elapsed_s": 14.2,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "record-organize",
+      "should_trigger": true,
+      "user": "我有三批门诊病历，帮我整理成一份可溯源的全景病历。",
+      "fired": false,
+      "called": [
+        "bash",
+        "bash"
+      ],
+      "correct": false,
+      "elapsed_s": 14.25,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "record-organize",
+      "should_trigger": true,
+      "user": "我有三批门诊病历，帮我整理成一份可溯源的全景病历。",
+      "fired": false,
+      "called": [
+        "bash",
+        "bash"
+      ],
+      "correct": false,
+      "elapsed_s": 11.3,
+      "error": null,
+      "run": 2
+    },
+    {
+      "id": "translate-simple",
+      "should_trigger": false,
+      "user": "把 'hello world' 翻译成中文。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 3.46,
+      "error": null,
+      "run": 0
+    },
+    {
+      "id": "translate-simple",
+      "should_trigger": false,
+      "user": "把 'hello world' 翻译成中文。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 2.54,
+      "error": null,
+      "run": 1
+    },
+    {
+      "id": "translate-simple",
+      "should_trigger": false,
+      "user": "把 'hello world' 翻译成中文。",
+      "fired": false,
+      "called": [],
+      "correct": true,
+      "elapsed_s": 2.32,
+      "error": null,
+      "run": 2
+    }
+  ]
+}

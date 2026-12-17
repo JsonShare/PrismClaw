@@ -19,8 +19,8 @@ const { validateHandoffExpert, validateHandoffSkillIds } = await import(
 const catalog = [
   {
     skills: [
-      { id: 'contract-law:commercial-review-workflow' },
-      { id: 'corporate-law:commercial-review-workflow' },
+      { id: 'contract-review:nonlit-review-contract' },
+      { id: 'equity-dispute:nonlit-corporate-governance' },
     ],
   },
 ]
@@ -28,14 +28,14 @@ const catalog = [
 test('handoff keeps all explicitly requested skills that are available', () => {
   assert.deepEqual(
     validateHandoffSkillIds([
-      'contract-law:commercial-review-workflow',
-      'corporate-law:commercial-review-workflow',
+      'contract-review:nonlit-review-contract',
+      'equity-dispute:nonlit-corporate-governance',
     ], catalog),
     {
       valid: true,
       skillIds: [
-        'contract-law:commercial-review-workflow',
-        'corporate-law:commercial-review-workflow',
+        'contract-review:nonlit-review-contract',
+        'equity-dispute:nonlit-corporate-governance',
       ],
     },
   )
@@ -44,12 +44,12 @@ test('handoff keeps all explicitly requested skills that are available', () => {
 test('handoff rejects missing requested skill instead of silently dropping it', () => {
   assert.deepEqual(
     validateHandoffSkillIds([
-      'corporate-law:commercial-review-workflow',
-      'ma-transaction-law:commercial-review-workflow',
+      'equity-dispute:nonlit-corporate-governance',
+      'due-diligence-team:nonlit-review-contract',
     ], catalog),
     {
       valid: false,
-      missingSkillIds: ['ma-transaction-law:commercial-review-workflow'],
+      missingSkillIds: ['due-diligence-team:nonlit-review-contract'],
     },
   )
 })
@@ -57,8 +57,8 @@ test('handoff rejects missing requested skill instead of silently dropping it', 
 test('handoff deduplicates requested ids without hiding missing entries', () => {
   assert.deepEqual(
     validateHandoffSkillIds([
-      'contract-law:commercial-review-workflow',
-      'contract-law:commercial-review-workflow',
+      'contract-review:nonlit-review-contract',
+      'contract-review:nonlit-review-contract',
       'missing:skill',
       'missing:skill',
     ], catalog),
@@ -67,20 +67,20 @@ test('handoff deduplicates requested ids without hiding missing entries', () => 
 })
 
 test('handoff accepts only the exact requested and available expert', () => {
-  assert.deepEqual(validateHandoffExpert('legal-drafting', {
-    expert_id: 'legal-drafting', unavailable_reason: null,
+  assert.deepEqual(validateHandoffExpert('legal-document', {
+    expert_id: 'legal-document', unavailable_reason: null,
   }), { valid: true })
   assert.deepEqual(validateHandoffExpert(null, undefined), { valid: true })
-  assert.deepEqual(validateHandoffExpert('corporate-law', {
+  assert.deepEqual(validateHandoffExpert('equity-dispute', {
     expert_id: null, unavailable_reason: null,
   }), {
     valid: false, actualExpertId: null, reason: null,
   })
-  assert.deepEqual(validateHandoffExpert('ma-transaction-law', {
-    expert_id: 'ma-transaction-law', unavailable_reason: 'EXPERT_UNAVAILABLE',
+  assert.deepEqual(validateHandoffExpert('due-diligence-team', {
+    expert_id: 'due-diligence-team', unavailable_reason: 'EXPERT_UNAVAILABLE',
   }), {
     valid: false,
-    actualExpertId: 'ma-transaction-law',
+    actualExpertId: 'due-diligence-team',
     reason: 'EXPERT_UNAVAILABLE',
   })
 })

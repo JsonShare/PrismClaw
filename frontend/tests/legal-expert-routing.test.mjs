@@ -78,7 +78,7 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
   assert.equal(route.expertId, expectedExpert, label)
   assert.deepEqual(
     route.skillIds,
-    [`${expectedExpert}:commercial-review-workflow`],
+    [`${expectedExpert}:nonlit-review-contract`],
     label,
   )
   for (const skillId of route.skillIds) {
@@ -104,18 +104,18 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
 }
 
 const formCases = [
-  ['婚前财产协议', 'family-law', 'family-law:family-agreements'],
-  ['自书遗嘱', 'family-law', 'family-law:family-agreements'],
-  ['劳动仲裁申请书', 'employment-law', 'employment-law:employment-arbitration'],
-  ['解除劳动关系通知书', 'employment-law', 'employment-law:employment-arbitration'],
-  ['借据（借条）', 'contract-law', 'contract-law:contract-drafting'],
-  ['借款合同', 'contract-law', 'contract-law:contract-drafting'],
-  ['买卖合同', 'contract-law', 'contract-law:contract-drafting'],
-  ['律师函', 'litigation-law', 'litigation-law:litigation-demand-workflow'],
-  ['征信异议申请书', 'legal-drafting', 'legal-drafting:legal-document-drafting'],
-  ['行政起诉状', 'legal-drafting', 'legal-drafting:legal-document-drafting'],
-  ['刑事自诉状', 'legal-drafting', 'legal-drafting:legal-document-drafting'],
-  ['民事起诉状', 'legal-drafting', 'legal-drafting:legal-document-drafting'],
+  ['婚前财产协议', 'family-team', 'family-team:lit-case-intake'],
+  ['自书遗嘱', 'family-team', 'family-team:lit-case-intake'],
+  ['劳动仲裁申请书', 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+  ['解除劳动关系通知书', 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+  ['借据（借条）', 'contract-review', 'contract-review:nonlit-review-contract'],
+  ['借款合同', 'contract-review', 'contract-review:nonlit-review-contract'],
+  ['买卖合同', 'contract-review', 'contract-review:nonlit-review-contract'],
+  ['律师函', 'contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  ['征信异议申请书', 'legal-document', 'legal-document:lit-draft-complaint'],
+  ['行政起诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
+  ['刑事自诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
+  ['民事起诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
 ]
 
 test('traditional document routes match the owning delivery capability', () => {
@@ -127,13 +127,13 @@ test('traditional document routes match the owning delivery capability', () => {
 
 test('element routing uses case type instead of treating every complaint as commercial litigation', () => {
   const cases = [
-    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-law', 'family-law:family-dispute-procedure'],
-    [{ caseType: '劳动争议纠纷', subType: '答辩状' }, 'employment-law', 'employment-law:employment-arbitration'],
-    [{ caseType: '民间借贷纠纷', subType: '起诉状' }, 'civil-dispute-law', 'civil-dispute-law:civil-litigation-procedure'],
-    [{ caseType: '买卖合同纠纷', subType: '起诉状' }, 'legal-drafting', 'legal-drafting:legal-document-drafting'],
-    [{ caseType: '证券虚假陈述责任纠纷', subType: '起诉状' }, 'litigation-law', 'litigation-law:litigation-drafting'],
-    [{ caseType: '侵害商标权纠纷', subType: '起诉状' }, 'legal-drafting', 'legal-drafting:legal-document-drafting'],
-    [{ caseType: '侮辱案', subType: '自诉状' }, 'legal-drafting', 'legal-drafting:legal-document-drafting'],
+    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-team', 'family-team:lit-analyze-claim-basis'],
+    [{ caseType: '劳动争议纠纷', subType: '答辩状' }, 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+    [{ caseType: '民间借贷纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
+    [{ caseType: '买卖合同纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
+    [{ caseType: '证券虚假陈述责任纠纷', subType: '起诉状' }, 'contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+    [{ caseType: '侵害商标权纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
+    [{ caseType: '侮辱案', subType: '自诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
   ]
   for (const [pick, expertId, skillId] of cases) {
     assert.equal(routing.expertIdFor(null, 'element', pick), expertId, pick.caseType)
@@ -144,31 +144,31 @@ test('element routing uses case type instead of treating every complaint as comm
 test('free drafting and unclassified opinions do not force a skill', () => {
   assert.deepEqual(routing.skillIdsFor('traditional', null), [])
   for (const docType of ['自由起草', '法律意见书（民事）', '法律意见书（非诉）']) {
-    assert.equal(routing.expertIdFor(docType), 'legal-drafting')
+    assert.equal(routing.expertIdFor(docType), 'legal-document')
     assert.deepEqual(routing.skillIdsFor('traditional', docType), [])
   }
 })
 
 test('contract review routes every selectable type to an executable delivery skill', async () => {
   const expected = new Map([
-    ['股权转让协议', 'corporate-law'],
-    ['股东协议', 'corporate-law'],
-    ['增资协议', 'corporate-law'],
-    ['收购协议', 'ma-transaction-law'],
-    ['投资入股协议', 'ma-transaction-law'],
+    ['股权转让协议', 'equity-dispute'],
+    ['股东协议', 'equity-dispute'],
+    ['增资协议', 'equity-dispute'],
+    ['收购协议', 'due-diligence-team'],
+    ['投资入股协议', 'due-diligence-team'],
   ])
   const options = contractReview.CONTRACT_TYPE_GROUPS.flatMap((group) => group.options)
   assert.equal(options.length, 15)
   for (const contractType of ['', ...options]) {
     await assertContractReviewRoute(
       contractType,
-      expected.get(contractType) ?? 'contract-law',
+      expected.get(contractType) ?? 'contract-review',
     )
   }
   for (const contractType of ['公司章程', '股东会决议', '董事会决议', '出资协议', '并购协议']) {
     await assertContractReviewRoute(
       contractType,
-      /并购|收购|投资入股/.test(contractType) ? 'ma-transaction-law' : 'corporate-law',
+      /并购|收购|投资入股/.test(contractType) ? 'due-diligence-team' : 'equity-dispute',
     )
   }
 })
@@ -198,66 +198,66 @@ test('recommended query ownership matches the reviewed task boundaries', async (
       .map((item) => [item.title, item]),
   )
 
-  assert.equal(byTitle.get('生成咨询提纲')?.expertId, 'legal-reasoning')
-  assert.equal(byTitle.get('生成风险提示')?.expertId, 'legal-reasoning')
-  assert.equal(byTitle.get('起草股东合作协议')?.expertId, 'corporate-law')
+  assert.equal(byTitle.get('生成咨询提纲')?.expertId, 'legal-document')
+  assert.equal(byTitle.get('生成风险提示')?.expertId, 'legal-document')
+  assert.equal(byTitle.get('起草股东合作协议')?.expertId, 'equity-dispute')
   assert.match(byTitle.get('起草股东合作协议')?.prompt ?? '', /股权安排|股东会/)
   assert.equal(byTitle.has('起草合作协议'), false)
 
   for (const title of ['生成争议沟通函件', '生成争议答复草案']) {
     const item = byTitle.get(title)
-    assert.equal(item?.expertId, 'litigation-law')
+    assert.equal(item?.expertId, 'contract-dispute-team')
     assert.match(item?.prompt ?? '', /律师函|催告|答辩|争议/)
     assert.match(item?.prompt ?? '', /不属于本推荐项/)
   }
 })
 
 const NON_DEFAULT_TRADITIONAL_ROUTES = {
-  律师函: ['litigation-law', 'litigation-law:litigation-demand-workflow'],
-  婚前财产协议: ['family-law', 'family-law:family-agreements'],
-  婚内财产协议: ['family-law', 'family-law:family-agreements'],
-  抚养权变更协议: ['family-law', 'family-law:family-agreements'],
-  自书遗嘱: ['family-law', 'family-law:family-agreements'],
-  劳动仲裁申请书: ['employment-law', 'employment-law:employment-arbitration'],
-  解除劳动关系通知书: ['employment-law', 'employment-law:employment-arbitration'],
-  买卖合同: ['contract-law', 'contract-law:contract-drafting'],
-  借款合同: ['contract-law', 'contract-law:contract-drafting'],
-  '借据（借条）': ['contract-law', 'contract-law:contract-drafting'],
+  律师函: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  婚前财产协议: ['family-team', 'family-team:lit-case-intake'],
+  婚内财产协议: ['family-team', 'family-team:lit-case-intake'],
+  抚养权变更协议: ['family-team', 'family-team:lit-case-intake'],
+  自书遗嘱: ['family-team', 'family-team:lit-case-intake'],
+  劳动仲裁申请书: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+  解除劳动关系通知书: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+  买卖合同: ['contract-review', 'contract-review:nonlit-review-contract'],
+  借款合同: ['contract-review', 'contract-review:nonlit-review-contract'],
+  '借据（借条）': ['contract-review', 'contract-review:nonlit-review-contract'],
 }
 
 // 每个案由在每个 subType 下的路由都必须稳定；未列出的案由显式使用
-// legal-drafting + legal-document-drafting，不允许“测试只覆盖代表样例”。
+// legal-document + lit-draft-complaint，不允许“测试只覆盖代表样例”。
 const FAMILY_PROCEDURE_ROUTES = Object.fromEntries([
   '离婚纠纷', '抚养纠纷', '探望权纠纷', '监护权纠纷', '分家析产纠纷', '继承纠纷', '遗嘱继承纠纷',
-].map((caseType) => [caseType, ['family-law', 'family-law:family-dispute-procedure']]))
+].map((caseType) => [caseType, ['family-team', 'family-team:lit-analyze-claim-basis']]))
 
 const NON_DEFAULT_ELEMENT_ROUTES = {
   ...FAMILY_PROCEDURE_ROUTES,
-  民间借贷纠纷: ['civil-dispute-law', 'civil-dispute-law:civil-litigation-procedure'],
-  劳动争议纠纷: ['employment-law', 'employment-law:employment-arbitration'],
-  融资租赁合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  建设工程施工合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  证券虚假陈述责任纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  财产损失保险合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  责任保险合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  保证保险合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  人身保险合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  侵害商业秘密纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  技术合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  船舶碰撞损害责任纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  海上通海水域人身损害责任纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  海上通海水域货运代理合同纠纷: ['litigation-law', 'litigation-law:litigation-drafting'],
-  环境污染民事公益诉讼: ['litigation-law', 'litigation-law:litigation-drafting'],
-  生态破坏民事公益诉讼: ['litigation-law', 'litigation-law:litigation-drafting'],
-  生态环境损害赔偿诉讼: ['litigation-law', 'litigation-law:litigation-drafting'],
+  民间借贷纠纷: ['legal-document', 'legal-document:lit-draft-complaint'],
+  劳动争议纠纷: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
+  融资租赁合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  建设工程施工合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  证券虚假陈述责任纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  财产损失保险合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  责任保险合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  保证保险合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  人身保险合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  侵害商业秘密纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  技术合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  船舶碰撞损害责任纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  海上通海水域人身损害责任纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  海上通海水域货运代理合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  环境污染民事公益诉讼: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  生态破坏民事公益诉讼: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
+  生态环境损害赔偿诉讼: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
 }
 
 test('every traditional card has a stable approved route', () => {
   for (const { name } of traditional.TRADITIONAL_DOC_TYPES) {
     const expected = NON_DEFAULT_TRADITIONAL_ROUTES[name]
       ?? (NO_SKILL_DOC_TYPES.has(name)
-        ? ['legal-drafting', null]
-        : ['legal-drafting', 'legal-drafting:legal-document-drafting'])
+        ? ['legal-document', null]
+        : ['legal-document', 'legal-document:lit-draft-complaint'])
     assert.equal(routing.expertIdFor(name), expected[0], name)
     assert.deepEqual(
       routing.skillIdsFor('traditional', name),
@@ -272,7 +272,7 @@ test('every element case/subtype has a stable approved route', () => {
   for (const { caseType, subTypes } of element.ELEMENT_CASE_TYPES) {
     for (const subType of subTypes) {
       const expected = NON_DEFAULT_ELEMENT_ROUTES[caseType]
-        ?? ['legal-drafting', 'legal-drafting:legal-document-drafting']
+        ?? ['legal-document', 'legal-document:lit-draft-complaint']
       assert.equal(routing.expertIdFor(null, 'element', { caseType, subType }), expected[0], `${caseType}/${subType}`)
       assert.deepEqual(
         routing.skillIdsFor('element', null, { caseType, subType }),

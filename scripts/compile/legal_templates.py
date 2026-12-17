@@ -898,11 +898,7 @@ def verify(
 
 
 # ---- v3: R5 断言与技能级精简索引 -----------------------------------------
-
-DRAFTING_SKILLS = {
-    "legal-team": "legal-document-drafting",
-    "litigation-law": "litigation-drafting",
-}
+# drafting_skills 配置从 catalog.yaml 读取（原 DRAFTING_SKILLS 硬编码已移除）。
 
 SUB_TYPES = {
     "CIVIL_SUB": ["起诉状", "答辩状"],
@@ -1146,7 +1142,7 @@ def build_central_index(
 ) -> None:
     """为起草技能编译 ≤2500 tok 的精简索引，供 doc_inline 确定性内联。"""
     target_root = ROOT / cfg["target"]["root"]
-    for pkg, skill in DRAFTING_SKILLS.items():
+    for pkg, skill in cfg.get("drafting_skills", {}).items():
         cats = pkg_cats.get(pkg, [])
         skill_dir = target_root / pkg / "skills" / skill
         if not skill_dir.is_dir():
@@ -1169,7 +1165,7 @@ def verify_central_index(
 ) -> None:
     """门禁：精简索引必须存在、与当前编译结果逐字一致、且不超单文件预算。"""
     target_root = ROOT / cfg["target"]["root"]
-    for pkg, skill in DRAFTING_SKILLS.items():
+    for pkg, skill in cfg.get("drafting_skills", {}).items():
         path = target_root / pkg / "skills" / skill / "references" / "central-index.md"
         if not path.is_file():
             errors.append(f"{pkg}/{skill}: 缺 central-index.md")

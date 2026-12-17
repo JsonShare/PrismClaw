@@ -477,7 +477,7 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
         "vendor-agreement-review",
         "nda-review",
         "saas-msa-review",
-        "commercial-review-workflow",
+        "nonlit-review-contract",
         "contract-review-playbook",
         "equity-dispute-playbook",
     }

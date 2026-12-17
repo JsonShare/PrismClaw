@@ -24,7 +24,7 @@ try {
 }
 
 test('自动预填发送后，技能卡片被选择状态移除仍应清空正文', () => {
-  const original = '<|skill|contract-law%3Acommercial-review-workflow|> 请审查合同。'
+  const original = '<|skill|contract-review%3Anonlit-review-contract|> 请审查合同。'
   const afterSkillChipRemoved = '请审查合同。'
   assert.equal(clearDecision({
     fromPrefill: true,
@@ -44,7 +44,7 @@ test('用户在发送等待期间改写正文时，不能清空新草稿', () =>
 })
 
 test('等待期间新增文件或文稿引用时，不能清空新内容', () => {
-  const submitted = '原任务<|skill|contract-law%3Areview|>'
+  const submitted = '原任务<|skill|contract-review%3Areview|>'
   assert.equal(clearDecision({
     fromPrefill: true,
     currentInput: '原任务<|file|report.pdf|>',

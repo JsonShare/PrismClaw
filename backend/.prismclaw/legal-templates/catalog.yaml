@@ -28,24 +28,27 @@ target:
 # 14 个分类 → 目标单专家包
 category_packages:
   # 空列表表示该分类只进入 full_copy_packages；覆盖门禁仍要求至少一个归宿。
-  # 家事与民事纠纷使用各自按案由整理的 references/*-templates 精选库。
-  民事诉讼:       [litigation-law]
-  执行与保全:     [litigation-law]
-  程序申请:       [litigation-law]
-  特殊程序:       [litigation-law]
-  行政诉讼:       [litigation-law, regulatory-law]
-  刑事:           [litigation-law]
-  商事合同:       [contract-law, corporate-law, ip-law, product-law]
-  企业函件:       [corporate-law, contract-law]
-  委托授权:       [contract-law, corporate-law]
-  婚姻家庭:       []
-  劳动用工:       [employment-law]
-  个人债务:       []
-  法律报告:       [law-trainee, ai-law, privacy-law, regulatory-law]
-  律所与咨询管理: [legal-clinic, law-trainee, ai-law]
+  民事诉讼:       [contract-dispute-team, equity-dispute, personal-injury, traffic-accident, construction, family-team, bankruptcy, enforcement, labor-dispute-team, ip-dispute]
+  执行与保全:     [enforcement, bankruptcy, personal-injury, traffic-accident, construction, equity-dispute, labor-dispute-team, ip-dispute, family-team]
+  程序申请:       [legal-document, contract-dispute-team, criminal-defense, administrative-dispute, personal-injury, traffic-accident, construction, equity-dispute, labor-dispute-team, family-team, ip-dispute]
+  特殊程序:       [bankruptcy, legal-document, family-team, enforcement, labor-dispute-team]
+  行政诉讼:       [administrative-dispute, regulatory-response, data-compliance]
+  刑事:           [criminal-defense, personal-injury, traffic-accident]
+  商事合同:       [contract-review, contract-dispute-team, equity-dispute, due-diligence-team, ip-dispute, china-business-legal, bankruptcy, enforcement, ipo-legal]
+  企业函件:       [legal-document, equity-dispute, due-diligence-team, ipo-legal, china-business-legal, regulatory-response]
+  委托授权:       [legal-document, contract-dispute-team, equity-dispute, personal-injury, traffic-accident, construction, criminal-defense, administrative-dispute, family-team, labor-dispute-team, enforcement, ip-dispute, regulatory-response]
+  婚姻家庭:       [family-team]
+  劳动用工:       [labor-dispute-team, compliance-audit]
+  个人债务:       [enforcement, bankruptcy]
+  法律报告:       [legal-document, due-diligence-team, compliance-audit, data-compliance, legal-training, equity-dispute, personal-injury, traffic-accident, construction, labor-dispute-team, family-team, ip-dispute, contract-dispute-team, contract-review, ipo-legal, china-business-legal, regulatory-response]
+  律所与咨询管理: [legal-training, compliance-audit, enforcement]
 
-# 专家团：全量 14 个分类副本，按分组目录组织 + 包级分组索引
-full_copy_packages: [legal-team, legal-drafting]
+# 文书起草专家：全量 14 个分类副本，按分组目录组织 + 包级分组索引
+full_copy_packages: [legal-document]
+
+# 起草技能 → central-index.md 生成目标（原 DRAFTING_SKILLS 硬编码下沉至此）
+drafting_skills:
+  legal-document: lit-draft-complaint
 
 # ---- v3: 暗示语 → 模板 显式映射（R5 编译期断言的唯一事实源）----
 # key = 前端 DOC_TEMPLATES 的 docType；hint = 收尾句中文书名；template = 中心库相对路径。

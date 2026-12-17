@@ -1,0 +1,323 @@
+{
+  "generator": "scripts/compile/legal_templates.py",
+  "package": "administrative-dispute",
+  "groups": [
+    "委托授权",
+    "程序申请",
+    "行政诉讼"
+  ],
+  "template_count": 17,
+  "docx_count": 17,
+  "legacy_count": 0,
+  "files": [
+    {
+      "path": "委托授权/委托代理协议.md",
+      "source": "委托授权/委托代理协议.md",
+      "sha256": "1ce90676e5776832f5d9d935a6947f7a1ec1b9aff958b93434a2137b1177102c",
+      "source_sha256": "1ce90676e5776832f5d9d935a6947f7a1ec1b9aff958b93434a2137b1177102c",
+      "category": "委托授权",
+      "title": "委托代理协议",
+      "doc_type": "协议",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/委托风险告知书.md",
+      "source": "委托授权/委托风险告知书.md",
+      "sha256": "fc009aef61b41eb4191e4f50ba14d9da5e9395dfc92382ff521f104ceeb25352",
+      "source_sha256": "fc009aef61b41eb4191e4f50ba14d9da5e9395dfc92382ff521f104ceeb25352",
+      "category": "委托授权",
+      "title": "委托风险告知书",
+      "doc_type": "委托授权",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/授权委托书（一般事务）.md",
+      "source": "委托授权/授权委托书（一般事务）.md",
+      "sha256": "f993b8ca2dec68b96279cec931f680d8f1b95f7bce50503a200fb75b2674ca84",
+      "source_sha256": "f993b8ca2dec68b96279cec931f680d8f1b95f7bce50503a200fb75b2674ca84",
+      "category": "委托授权",
+      "title": "授权委托书（一般事务）",
+      "doc_type": "授权委托书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "委托授权/授权委托书（诉讼）.md",
+      "source": "委托授权/授权委托书（诉讼）.md",
+      "sha256": "e34966ab1a1caae38ea3fc0cf689671428392b3c56e6b620aaa6dca6f7fed736",
+      "source_sha256": "e34966ab1a1caae38ea3fc0cf689671428392b3c56e6b620aaa6dca6f7fed736",
+      "category": "委托授权",
+      "title": "授权委托书（诉讼）",
+      "doc_type": "授权委托书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/司法鉴定申请书.md",
+      "source": "程序申请/司法鉴定申请书.md",
+      "sha256": "f30eb1ddfc2d8c87bbd3a4f631bb976f7c8b41363f5d027f429866e79dd2ab95",
+      "source_sha256": "f30eb1ddfc2d8c87bbd3a4f631bb976f7c8b41363f5d027f429866e79dd2ab95",
+      "category": "程序申请",
+      "title": "司法鉴定申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/回避申请书.md",
+      "source": "程序申请/回避申请书.md",
+      "sha256": "e642600d483b9e155ceeadbf899a59807e67c830c3f1381cc9f0817ce25b22ba",
+      "source_sha256": "e642600d483b9e155ceeadbf899a59807e67c830c3f1381cc9f0817ce25b22ba",
+      "category": "程序申请",
+      "title": "回避申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/延期举证申请书.md",
+      "source": "程序申请/延期举证申请书.md",
+      "sha256": "65c80371bcb6a65d8c6b84a17f9d525be712304c8c0d65e71bbb1d799748531d",
+      "source_sha256": "65c80371bcb6a65d8c6b84a17f9d525be712304c8c0d65e71bbb1d799748531d",
+      "category": "程序申请",
+      "title": "延期举证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "程序申请/查阅（复制）卷宗申请书.md",
+      "source": "程序申请/查阅（复制）卷宗申请书.md",
+      "sha256": "a34e7150347c694d4df55c73a2ada56f5eb0d69423ee1520675efb2bb42f1a13",
+      "source_sha256": "a34e7150347c694d4df55c73a2ada56f5eb0d69423ee1520675efb2bb42f1a13",
+      "category": "程序申请",
+      "title": "查阅（复制）卷宗申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/检察监督申请书.md",
+      "source": "程序申请/检察监督申请书.md",
+      "sha256": "a24645f2517881478b459c57acec0737d72f65d5519d266f1a7be67702d7c8ed",
+      "source_sha256": "a24645f2517881478b459c57acec0737d72f65d5519d266f1a7be67702d7c8ed",
+      "category": "程序申请",
+      "title": "检察监督申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/管辖权异议申请书.md",
+      "source": "程序申请/管辖权异议申请书.md",
+      "sha256": "5ca531846b50f166a729206ee1b75f0fd65f5854cf9df3a3a4c8b280dcf4d509",
+      "source_sha256": "5ca531846b50f166a729206ee1b75f0fd65f5854cf9df3a3a4c8b280dcf4d509",
+      "category": "程序申请",
+      "title": "管辖权异议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "自编补全"
+    },
+    {
+      "path": "程序申请/缓交（减交、免交）诉讼费申请书.md",
+      "source": "程序申请/缓交（减交、免交）诉讼费申请书.md",
+      "sha256": "5441fbc97a059f8dc3cbea8cf5be1646bddc7b68c46297ba2a549f3d50add366",
+      "source_sha256": "5441fbc97a059f8dc3cbea8cf5be1646bddc7b68c46297ba2a549f3d50add366",
+      "category": "程序申请",
+      "title": "缓交（减交、免交）诉讼费申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "程序申请/证人出庭作证申请书.md",
+      "source": "程序申请/证人出庭作证申请书.md",
+      "sha256": "5e96f6f563a9e87c5b281ec90eeec68627e5e34adb3a7ed83ac4c9f98791cabb",
+      "source_sha256": "5e96f6f563a9e87c5b281ec90eeec68627e5e34adb3a7ed83ac4c9f98791cabb",
+      "category": "程序申请",
+      "title": "证人出庭作证申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政上诉状.md",
+      "source": "行政诉讼/行政上诉状.md",
+      "sha256": "4f7197df1171be29f6273da8bf4fde22235402567375f381f3e113c2906554b3",
+      "source_sha256": "4f7197df1171be29f6273da8bf4fde22235402567375f381f3e113c2906554b3",
+      "category": "行政诉讼",
+      "title": "行政上诉状",
+      "doc_type": "上诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政复议申请书.md",
+      "source": "行政诉讼/行政复议申请书.md",
+      "sha256": "0645c24e2f692628417b7345f15f83b0d7b003fb43664aceeb6d4d15fe9e0b80",
+      "source_sha256": "0645c24e2f692628417b7345f15f83b0d7b003fb43664aceeb6d4d15fe9e0b80",
+      "category": "行政诉讼",
+      "title": "行政复议申请书",
+      "doc_type": "申请书",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政答辩状.md",
+      "source": "行政诉讼/行政答辩状.md",
+      "sha256": "130f5d337f8a33da318c14daab8d4bd374969a4fcb6933dd471aea2a0f713990",
+      "source_sha256": "130f5d337f8a33da318c14daab8d4bd374969a4fcb6933dd471aea2a0f713990",
+      "category": "行政诉讼",
+      "title": "行政答辩状",
+      "doc_type": "答辩状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政起诉状.md",
+      "source": "行政诉讼/行政起诉状.md",
+      "sha256": "32af619c131d4e83433c0802b01051f6163dce2b66e452a2d03e0e85f4175c54",
+      "source_sha256": "32af619c131d4e83433c0802b01051f6163dce2b66e452a2d03e0e85f4175c54",
+      "category": "行政诉讼",
+      "title": "行政起诉状",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    },
+    {
+      "path": "行政诉讼/行政起诉状（要素式）.md",
+      "source": "行政诉讼/行政起诉状（要素式）.md",
+      "sha256": "ab3c5821d6a786234c8112156618cf4b445826d052589d86962e1e0a6be38d20",
+      "source_sha256": "ab3c5821d6a786234c8112156618cf4b445826d052589d86962e1e0a6be38d20",
+      "category": "行政诉讼",
+      "title": "行政起诉状（要素式）",
+      "doc_type": "起诉状",
+      "source_corpus": "法律文书模板"
+    }
+  ],
+  "docx_files": [
+    {
+      "path": "委托授权/委托代理协议.docx",
+      "source": "委托授权/委托代理协议.docx",
+      "sha256": "10297cd8e07c3bacad8f256cbc69208820ce7091938b0ea7be05ffaf6e5d6b4c",
+      "source_sha256": "10297cd8e07c3bacad8f256cbc69208820ce7091938b0ea7be05ffaf6e5d6b4c",
+      "category": "委托授权",
+      "markdown": "委托授权/委托代理协议.md"
+    },
+    {
+      "path": "委托授权/委托风险告知书.docx",
+      "source": "委托授权/委托风险告知书.docx",
+      "sha256": "32e59e6988e1b2cf8f4d73d88aa9e7114ceb1861c8e57bfd407f769e9d90cf8e",
+      "source_sha256": "32e59e6988e1b2cf8f4d73d88aa9e7114ceb1861c8e57bfd407f769e9d90cf8e",
+      "category": "委托授权",
+      "markdown": "委托授权/委托风险告知书.md"
+    },
+    {
+      "path": "委托授权/授权委托书（一般事务）.docx",
+      "source": "委托授权/授权委托书（一般事务）.docx",
+      "sha256": "1addb9e890e8e5851997ad35b4a10a38c152febf0776f2129a01ac1a5e28e64a",
+      "source_sha256": "1addb9e890e8e5851997ad35b4a10a38c152febf0776f2129a01ac1a5e28e64a",
+      "category": "委托授权",
+      "markdown": "委托授权/授权委托书（一般事务）.md"
+    },
+    {
+      "path": "委托授权/授权委托书（诉讼）.docx",
+      "source": "委托授权/授权委托书（诉讼）.docx",
+      "sha256": "4374b01b45a13ad12d6fd1aa0b5bb6c12ee2f1a446079428220ce1567d5b7b1c",
+      "source_sha256": "4374b01b45a13ad12d6fd1aa0b5bb6c12ee2f1a446079428220ce1567d5b7b1c",
+      "category": "委托授权",
+      "markdown": "委托授权/授权委托书（诉讼）.md"
+    },
+    {
+      "path": "程序申请/司法鉴定申请书.docx",
+      "source": "程序申请/司法鉴定申请书.docx",
+      "sha256": "6c49a92ed4c31fafdfbe90aa0f33231d121b5abab8a248563f0956668aade120",
+      "source_sha256": "6c49a92ed4c31fafdfbe90aa0f33231d121b5abab8a248563f0956668aade120",
+      "category": "程序申请",
+      "markdown": "程序申请/司法鉴定申请书.md"
+    },
+    {
+      "path": "程序申请/回避申请书.docx",
+      "source": "程序申请/回避申请书.docx",
+      "sha256": "31a644e7b3495c9dd7eb6b29e000cbf2fe7d76040064be47443f95e6d6657bd7",
+      "source_sha256": "31a644e7b3495c9dd7eb6b29e000cbf2fe7d76040064be47443f95e6d6657bd7",
+      "category": "程序申请",
+      "markdown": "程序申请/回避申请书.md"
+    },
+    {
+      "path": "程序申请/延期举证申请书.docx",
+      "source": "程序申请/延期举证申请书.docx",
+      "sha256": "fb57a4bfedd0a013ec95f2c54c16f41a4969aabaebe3e2943554955e34311cb5",
+      "source_sha256": "fb57a4bfedd0a013ec95f2c54c16f41a4969aabaebe3e2943554955e34311cb5",
+      "category": "程序申请",
+      "markdown": "程序申请/延期举证申请书.md"
+    },
+    {
+      "path": "程序申请/查阅（复制）卷宗申请书.docx",
+      "source": "程序申请/查阅（复制）卷宗申请书.docx",
+      "sha256": "a128fe5d4ea4a6c89eb36c956e11a2c4579b2b4246c8302dde4b8aeed081a1c2",
+      "source_sha256": "a128fe5d4ea4a6c89eb36c956e11a2c4579b2b4246c8302dde4b8aeed081a1c2",
+      "category": "程序申请",
+      "markdown": "程序申请/查阅（复制）卷宗申请书.md"
+    },
+    {
+      "path": "程序申请/检察监督申请书.docx",
+      "source": "程序申请/检察监督申请书.docx",
+      "sha256": "53a93f6577036c9bc14c53b0296dcf39b6396459d5d51a925cb57e068b9a9ce2",
+      "source_sha256": "53a93f6577036c9bc14c53b0296dcf39b6396459d5d51a925cb57e068b9a9ce2",
+      "category": "程序申请",
+      "markdown": "程序申请/检察监督申请书.md"
+    },
+    {
+      "path": "程序申请/管辖权异议申请书.docx",
+      "source": "程序申请/管辖权异议申请书.docx",
+      "sha256": "7b3f1c2d1e16f3e99f4e6a1c4f4e2544eb887acc65af9e8a55330ba998c73d7f",
+      "source_sha256": "7b3f1c2d1e16f3e99f4e6a1c4f4e2544eb887acc65af9e8a55330ba998c73d7f",
+      "category": "程序申请",
+      "markdown": "程序申请/管辖权异议申请书.md"
+    },
+    {
+      "path": "程序申请/缓交（减交、免交）诉讼费申请书.docx",
+      "source": "程序申请/缓交（减交、免交）诉讼费申请书.docx",
+      "sha256": "f311bf171c2f1599154880c944e3df2d0d4f8923a031cf23c5991afc01da4a46",
+      "source_sha256": "f311bf171c2f1599154880c944e3df2d0d4f8923a031cf23c5991afc01da4a46",
+      "category": "程序申请",
+      "markdown": "程序申请/缓交（减交、免交）诉讼费申请书.md"
+    },
+    {
+      "path": "程序申请/证人出庭作证申请书.docx",
+      "source": "程序申请/证人出庭作证申请书.docx",
+      "sha256": "9fcc76d1f2b9cfced3d8258d6c64b0454ee54c318c10b90be0ee59f645ec5463",
+      "source_sha256": "9fcc76d1f2b9cfced3d8258d6c64b0454ee54c318c10b90be0ee59f645ec5463",
+      "category": "程序申请",
+      "markdown": "程序申请/证人出庭作证申请书.md"
+    },
+    {
+      "path": "行政诉讼/行政上诉状.docx",
+      "source": "行政诉讼/行政上诉状.docx",
+      "sha256": "b004125c575c5f7f2b3013a2024ceb49b2331eb386fd665c4165a420252dc52e",
+      "source_sha256": "b004125c575c5f7f2b3013a2024ceb49b2331eb386fd665c4165a420252dc52e",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政上诉状.md"
+    },
+    {
+      "path": "行政诉讼/行政复议申请书.docx",
+      "source": "行政诉讼/行政复议申请书.docx",
+      "sha256": "521d482300f59bae2282085e20e3ccb33550233b242186eb9e58f526e62779d0",
+      "source_sha256": "521d482300f59bae2282085e20e3ccb33550233b242186eb9e58f526e62779d0",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政复议申请书.md"
+    },
+    {
+      "path": "行政诉讼/行政答辩状.docx",
+      "source": "行政诉讼/行政答辩状.docx",
+      "sha256": "caa1361ef5099eb99491d2500a442db6dedfa7db69d572be04eb736b0cc72136",
+      "source_sha256": "caa1361ef5099eb99491d2500a442db6dedfa7db69d572be04eb736b0cc72136",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政答辩状.md"
+    },
+    {
+      "path": "行政诉讼/行政起诉状.docx",
+      "source": "行政诉讼/行政起诉状.docx",
+      "sha256": "8bd7a39a232407d6f99c2eeb2bcf38bd62509ac830c5a81692a4fd9687d90af9",
+      "source_sha256": "8bd7a39a232407d6f99c2eeb2bcf38bd62509ac830c5a81692a4fd9687d90af9",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政起诉状.md"
+    },
+    {
+      "path": "行政诉讼/行政起诉状（要素式）.docx",
+      "source": "行政诉讼/行政起诉状（要素式）.docx",
+      "sha256": "7a02b6b4e88c4112b2e65c9c8d34d5522cd48a955ddb0823e9cdeb539a1ad548",
+      "source_sha256": "7a02b6b4e88c4112b2e65c9c8d34d5522cd48a955ddb0823e9cdeb539a1ad548",
+      "category": "行政诉讼",
+      "markdown": "行政诉讼/行政起诉状（要素式）.md"
+    }
+  ],
+  "legacy_templates": []
+}

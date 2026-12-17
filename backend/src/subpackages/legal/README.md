@@ -7,7 +7,7 @@
 文书起草与合同审查属于「前端收集 + 核心会话」的组合：页面把用户输入组装成文本，
 经 `frontend/src/domains/handoff.ts` 交给核心新建会话，并按
 `frontend/subpackages/legal/src/data/expert.ts` 或 `contractReviewExpert.ts`
-选择专家及可选的 `owner:skill`。当前默认文书专家是 `legal-drafting`；家事、劳动、
+选择专家及可选的 `owner:skill`。当前默认文书专家是 `legal-document`；家事、劳动、
 合同交易、常见民事和批准的商事案由使用各自的领域专家，合同审查另按公司股权／
 并购事项分流。完整路由以这两个数据文件和 `frontend/tests/legal-expert-routing.test.mjs`
 为准，不在本 README 复制易过期的逐类映射。
