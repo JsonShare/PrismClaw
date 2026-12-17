@@ -16,6 +16,15 @@ from .schema import CATEGORIES, PACKAGES
 
 SCHEMA_VERSION = "2.0"
 V1_SHA256 = "7bac2821fa6505b5994c785fef2afd39c44e16d5616f1448f4109627f090f0c9"
+# v2 冻结数据集的包清单（旧包名，冻结不可改）
+V2_FROZEN_PACKAGES = frozenset({
+    "ai-law", "civil-dispute-law", "commercial-dispute-team", "contract-law",
+    "corporate-law", "employment-law", "family-law", "ip-law", "law-trainee",
+    "legal-clinic", "legal-drafting", "legal-reasoning", "legal-research",
+    "legal-team", "litigation-law", "ma-diligence-team", "ma-transaction-law",
+    "personal-dispute-consultation-team", "privacy-law", "product-law",
+    "regulatory-law",
+})
 ATTRIBUTIONS = ("product_defect", "spec_defect", "infra_failure", "unexecuted")
 NOT_ASSESSABLE = "not_assessable"
 ARTIFACT_LOCATION = "root_outbox"
@@ -256,7 +265,8 @@ def classify_outcome(
     }
 
 
-def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str, Any]:
+def validate_set(data: Any, *, require_complete: bool | None = None, packages: frozenset[str] | None = None) -> dict[str, Any]:
+    """Validate a Task23 dataset. ``packages`` overrides PACKAGES for frozen datasets."""
     """Validate a v2 payload without consulting or migrating v1."""
 
     errors: list[str] = []
@@ -301,7 +311,8 @@ def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str
             errors.append(f"duplicate id {cid}")
         ids.add(cid)
         package, category = case.get("package"), case.get("category")
-        if package not in PACKAGES:
+        effective_packages = packages if packages is not None else PACKAGES
+        if package not in effective_packages:
             errors.append(f"{cid}: unexpected package {package}")
         if category not in CATEGORIES:
             errors.append(f"{cid}: invalid category {category}")
@@ -478,7 +489,7 @@ def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str
         elif expected_count is not None and len(cases) != expected_count:
             errors.append(f"case count {len(cases)} != expected_case_count {expected_count}")
         if require_complete is True:
-            for package in PACKAGES:
+            for package in effective_packages:
                 for category in CATEGORIES:
                     if counts[(package, category)] != 1:
                         errors.append(f"{package}/{category}: count={counts[(package, category)]}, expected 1")
@@ -504,7 +515,7 @@ def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str
 
 __all__ = [
     "ATTRIBUTIONS", "NOT_ASSESSABLE", "PACKAGES",
-    "SCHEMA_VERSION", "UNEXECUTED_STATUSES", "V1_SHA256",
+    "SCHEMA_VERSION", "UNEXECUTED_STATUSES", "V1_SHA256", "V2_FROZEN_PACKAGES",
     "active_expected_points", "classify_outcome", "not_assessable_points",
     "sha256_file", "validate_set",
 ]

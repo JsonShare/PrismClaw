@@ -15,7 +15,7 @@
     ]
   },
   "agents": [
-    "./agents/dd-team-lead.md",
+    "./agents/due-diligence-team-lead.md",
     "./agents/equity-counsel.md",
     "./agents/contract-counsel.md",
     "./agents/labor-counsel.md",

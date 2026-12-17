@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "ipo-legal",
   "agents": [
-    "./agents/ipo.md"
+    "./agents/ipo-legal.md"
   ],
   "skills": [
     "./skills/nonlit-ipo-review",

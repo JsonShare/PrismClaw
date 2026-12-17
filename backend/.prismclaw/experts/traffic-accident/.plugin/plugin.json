@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "traffic-accident",
   "agents": [
-    "./agents/traffic.md"
+    "./agents/traffic-accident.md"
   ],
   "skills": [
     "./skills/lit-build-timeline",

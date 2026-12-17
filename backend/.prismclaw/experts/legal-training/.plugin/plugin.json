@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "legal-training",
   "agents": [
-    "./agents/training.md"
+    "./agents/legal-training.md"
   ],
   "skills": [
     "./skills/util-legal-training",

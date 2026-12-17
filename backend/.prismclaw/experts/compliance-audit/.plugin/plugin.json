@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "compliance-audit",
   "agents": [
-    "./agents/compliance.md"
+    "./agents/compliance-audit.md"
   ],
   "skills": [
     "./skills/nonlit-compliance-obligation-matrix",

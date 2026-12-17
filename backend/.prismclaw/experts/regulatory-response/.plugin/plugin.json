@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "regulatory-response",
   "agents": [
-    "./agents/regulatory.md"
+    "./agents/regulatory-response.md"
   ],
   "skills": [
     "./skills/nonlit-regulatory-inspection",

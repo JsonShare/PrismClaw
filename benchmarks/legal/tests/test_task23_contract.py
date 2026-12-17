@@ -16,6 +16,7 @@ from benchmarks.legal.framework.schema import SYNTHETIC_PATH, SYNTHETIC_V2_PATH 
 from benchmarks.legal.framework.task23 import (  # noqa: E402
     ATTRIBUTIONS,
     V1_SHA256,
+    V2_FROZEN_PACKAGES,
     active_expected_points,
     classify_outcome,
     not_assessable_points,
@@ -49,7 +50,7 @@ def args_for(cases: list[dict], run_id: str = "fixture-run") -> argparse.Namespa
 
 def test_v1_frozen_and_v2_full_contract(v2: dict) -> None:
     assert sha256_file(SYNTHETIC_PATH) == V1_SHA256
-    report = validate_set(v2, require_complete=True)
+    report = validate_set(v2, require_complete=True, packages=V2_FROZEN_PACKAGES)
     assert report["ok"], report["errors"]
     assert len(v2["cases"]) == 105
     assert v2["change_log"]

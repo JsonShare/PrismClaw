@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "administrative-dispute",
   "agents": [
-    "./agents/administrative.md"
+    "./agents/administrative-dispute.md"
   ],
   "skills": [
     "./skills/lit-administrative-remedy",

@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "china-business-legal",
   "agents": [
-    "./agents/china-business.md"
+    "./agents/china-business-legal.md"
   ],
   "skills": [
     "./skills/nonlit-orchestrate-china-business",

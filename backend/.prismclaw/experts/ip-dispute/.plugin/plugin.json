@@ -5,7 +5,7 @@
   "expertType": "agent",
   "agentName": "ip-dispute",
   "agents": [
-    "./agents/ip.md"
+    "./agents/ip-dispute.md"
   ],
   "skills": [
     "./skills/nonlit-orchestrate-china-business",
