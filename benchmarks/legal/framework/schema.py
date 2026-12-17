@@ -27,9 +27,7 @@ def _discover_packages() -> tuple[str, ...]:
 
 PACKAGES = _discover_packages()
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
-SPLITS = ("development", "candidate", "held_out")
 STATUSES = ("executable", "candidate", "unmapped", "disabled")
-VISIBILITY = ("visible", "evaluator_only")
 
 # Fields that must never be copied into a model-visible input record.
 ORACLE_KEYS = frozenset({

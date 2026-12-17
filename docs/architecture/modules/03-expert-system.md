@@ -131,7 +131,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/prompt_slot.py` | 生成专家人格槽位文本 | `ExpertPromptSlotCollector`、`ROLE_OVERRIDE`、`build_expert_agent_prompt`、`strip_expert_agent_frontmatter` |
 | `engine/execution/query/context_preparation.py` | 人格与固定段落超过上下文 50% 时整段置空并上报 | `EXPERT_PROMPT_TOO_LONG` |
 
-注入内容 = Role Override 头 + 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文。Agent 与技能、命令共用路径重映射和 `${PRISMCLAW_PLUGIN_ROOT}` / `${PRISMCLAW_PLUGIN_DATA}` 变量替换。加载期处理已注册 Agent；主专家人格槽每轮仍从 `Scope.persona_source` 指向的磁盘文件重读，使本地人格修订无需重启即可生效，并重跑默认规则与当前包 `porting.remap`、变量替换。人格源路径由 `Scope.persona_source` 指向；专家不可用时 `Scope.kind="rejected"`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
+注入内容 = Role Override 头 + 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文。Agent 与技能、命令共用路径重映射和 `${PRISMCLAW_PLUGIN_ROOT}` / `${PRISMCLAW_PLUGIN_DATA}` 变量替换。加载期处理已注册 Agent；主专家人格槽每轮仍从 `Scope.persona_source` 指向的磁盘文件重读，使本地人格修订无需重启即可生效，并重跑默认规则与变量替换。人格源路径由 `Scope.persona_source` 指向；专家不可用时 `Scope.kind="rejected"`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
 
 ### 6. 技能
 
