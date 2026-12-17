@@ -92,7 +92,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/registry/descriptors.py` | 四类描述符数据模型 | `ExpertDescriptor`、`SkillDescriptor`、`CommandDescriptor`、`AgentDescriptor` |
 | `engine/experts/registry/registry.py` | 专家包能力注册表 | `DescriptorRegistry` |
 | `engine/experts/lifecycle/state.py` | 生命周期状态机 | `ExpertLifecycleState`、`assert_transition` |
-| `engine/experts/ingest/path_remap.py` | 移植包的路径重映射规则 | `DEFAULT_REMAP_RULES`、`parse_remap_rules` |
+| `engine/experts/ingest/path_remap.py` | 路径重映射规则 | `DEFAULT_REMAP_RULES` |
 
 `ExpertRegistry.get()` 支持 `expert.name` 与 `expert_id` 双键命中；跨来源命中同一 ID 视为歧义并抛 `EXPERT_ID_AMBIGUOUS`。`known_skill_ids()` 只从当前已加载的基础技能与专家包技能生成 qualified ID，供会话技能选择校验，不再为能力策略配置提供白名单。加载失败的包可通过 `issue_for()` 查询。
 
