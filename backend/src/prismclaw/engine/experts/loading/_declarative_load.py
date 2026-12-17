@@ -224,7 +224,6 @@ def _build_manifest_and_capability(
         install_path, field="agents", declaration=manifest.agents
     )
 
-    # Step 1-11: dependencies 声明格式验证 (依赖是否已加载由 ExpertLoader 批量检查)
     # 路径重映射使用引擎默认规则。
     remap_rules = effective_remap_rules(None)
 
