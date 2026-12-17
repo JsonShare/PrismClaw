@@ -15,7 +15,6 @@ from typing import Any
 from .schema import CATEGORIES, PACKAGES
 
 SCHEMA_VERSION = "2.0"
-DEFAULT_DATASET_NAME = "task23-v2.json"
 V1_SHA256 = "7bac2821fa6505b5994c785fef2afd39c44e16d5616f1448f4109627f090f0c9"
 ATTRIBUTIONS = ("product_defect", "spec_defect", "infra_failure", "unexecuted")
 NOT_ASSESSABLE = "not_assessable"

@@ -10,6 +10,7 @@
 | 作用域 | spec1 = 通道①目录查询 + 通道②推荐卡片 + Prompt 改动（委派见 spec2） |
 | 判定时机 | **不强制、不前置、不独立步骤**：主 Agent（默认模型）在主循环内**自主决定**是否调用 `search_experts` |
 | 推荐链路 | 模型挑 ≤3 个 → `recommend_experts` 提交 → 后端机械校验 → **WS 推荐卡片** → 用户点选 `selectExpert(package)` → 会话激活专家 |
+| 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（原文逐字平移）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
 | 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活 |
 
 ---
@@ -54,6 +55,7 @@
 | ② | 是否隐藏时间线原有「搜索」行 | **不隐藏**。时间线那行是独立步骤；`classifyOp` 自动命中 `search` 照旧，两者并存 |
 | ③ | 流程 B（模型委派专家包） | **保留，但重新设计**：三通道解耦（委派设计见 spec2） |
 | ④ | 流程 B 实现形态 | **动态构建 + 子代理执行体**（详见 spec2） |
+| ⑤ | `recommend-experts` 技能 | **删除**（整目录）。判据原文迁入 `_catalog_builder.py` 常量 `_EXPERT_DISCOVERY_CRITERIA`；`_build_expert_discovery` 改为只收 `tool_summaries`、零技能依赖；专家推荐只依托 `recommend_experts` 工具；系统 prompt（routes / packages / subagents / expert_discovery 注释）同步调整（§4） |
 | — | 判定/推荐 Agent | v4（独立推荐 Agent）作废：无独立 LLM 调用、无 preparer gate 段、无 `EarlyExit`、无 30s 放行、无 `should_attempt` |
 
 **v4 作废资产（别实现）**：`engine/experts/recommender.py`、`recommend_prompt.py`、`assess_experts`、preparer gate 段、`should_attempt`、`EarlyExit(EXPERT_GATE)`、`gate_release.py`、5s 超时、`skip_count`/`opt_out`/`pending_expert_gate`。
