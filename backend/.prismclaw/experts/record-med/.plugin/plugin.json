@@ -54,6 +54,5 @@
       "en": "Draft a discharge summary from these records, using only source facts and marking gaps for confirmation."
     }
   ],
-  "license": "Apache-2.0",
   "categoryName": "临床诊疗"
 }

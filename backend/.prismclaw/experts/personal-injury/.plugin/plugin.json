@@ -2,7 +2,6 @@
   "name": "personal-injury",
   "version": "1.0.0",
   "description": "Independent personal-injury expert for non-vehicle injury matters (assault, workplace injury, medical harm): builds timelines and evidence lists, cross-examines evidence, researches similar cases and calculates compensation, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "personal-injury",
   "agents": [

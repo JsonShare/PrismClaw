@@ -2,7 +2,6 @@
   "name": "bankruptcy",
   "version": "1.0.0",
   "description": "Independent bankruptcy and restructuring expert that guides path selection, creditor claim filing, plan enforcement and asset tracing with legal calculation and similar-case research, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "bankruptcy",
   "agents": [

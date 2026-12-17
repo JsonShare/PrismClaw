@@ -6,12 +6,11 @@
 #         同目录 index.md（分组索引）与 templates.manifest.json（hash 门禁）
 #         起草技能目录下 references/central-index.md（精简索引，供 doc_inline 内联）
 #
-# 设计口径（2026-12-02 用户要求「所有模板全部引入专家团、专家内，且分组便于索引」）：
+# 设计口径：
 #   - 标准中心副本落点统一为包级 references/templates/；技能目录只放编译生成的精简索引，不复制模板正文。
 #   - 包内按「分类」二级目录分组，index.md 按分组列全量条目，一处可查全包。
 #   - 同一份模板可复制到多个包：每包独立完整、运行时不跨包引用，重复副本是设计而非耦合。
 #   - 中心库只配置分发路径并覆盖包内 references/templates/；专家包不记录中心库路径，也不反向依赖中心库。
-#   - 既有 skills/*/references/templates/ 下的自编模板保留原位，仅在 index.md 单列，不覆盖、不消歧。
 version: 1
 
 source:

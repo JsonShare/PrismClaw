@@ -2,7 +2,6 @@
   "name": "contract-dispute-team",
   "version": "1.0.0",
   "description": "A self-contained five-role contract dispute team covering validity review, performance check, breach determination, remedy planning and lead compilation.",
-  "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "contract-team-lead",
   "teamInfo": {

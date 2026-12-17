@@ -2,7 +2,6 @@
   "name": "criminal-defense",
   "version": "1.0.0",
   "description": "Independent criminal-defense expert that assesses case stage and deadlines, bail and detention options, defense strategy and sentencing estimation from in-package skills, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "criminal-defense",
   "agents": [

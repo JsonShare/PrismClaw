@@ -2,7 +2,6 @@
   "name": "ip-dispute",
   "version": "1.0.0",
   "description": "Independent IP dispute expert handling procedure organization, evidence and similar-case research for trademark/patent infringement, ownership and licensing disputes, plus FTO and IP planning for foreign investment into China, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "ip-dispute",
   "agents": [

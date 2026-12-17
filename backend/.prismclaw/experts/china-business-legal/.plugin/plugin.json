@@ -2,7 +2,6 @@
   "name": "china-business-legal",
   "version": "1.0.0",
   "description": "Independent cross-border business expert that guides foreign investment into China and Chinese companies going overseas, covering market access, entity setup, contracts, IP, employment, tax/customs/FX and data compliance planning with statute and case verification, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "china-business-legal",
   "agents": [

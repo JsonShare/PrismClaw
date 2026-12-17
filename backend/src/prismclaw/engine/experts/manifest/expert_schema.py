@@ -70,7 +70,6 @@ class ExpertPackageManifest(BaseModel):
     name: str
     version: str
     description: str = Field(min_length=1)
-    license: str | None = None
     expert_type: Literal["agent", "team"] = Field(alias="expertType")
     agent_name: str = Field(alias="agentName", min_length=1)
     agents: list[str] | None = None

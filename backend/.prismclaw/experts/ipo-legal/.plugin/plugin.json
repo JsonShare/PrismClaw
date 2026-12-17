@@ -2,7 +2,6 @@
   "name": "ipo-legal",
   "version": "1.0.0",
   "description": "Independent IPO and listing expert that guides listing review inquiry response, equity clarity, business competition and filing remediation with due diligence, governance review and statute verification, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "ipo-legal",
   "agents": [

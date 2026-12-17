@@ -2,7 +2,6 @@
   "name": "regulatory-response",
   "version": "1.0.0",
   "description": "Independent regulatory-response expert for the on-site stage before any penalty decision: guides inspection and interview response, statement and defense, hearing preparation and compliance obligations, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "regulatory-response",
   "agents": [

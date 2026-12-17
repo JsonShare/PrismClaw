@@ -2,7 +2,6 @@
   "name": "due-diligence-team",
   "version": "1.0.0",
   "description": "A self-contained six-role due diligence team for M&A and investment deals: five parallel domain reviewers (equity, contract, labor, IP, data) plus a delivery director compiling the verified DD report.",
-  "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "due-diligence-team-lead",
   "teamInfo": {

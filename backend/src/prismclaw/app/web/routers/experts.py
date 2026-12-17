@@ -66,7 +66,6 @@ class ExpertSummaryResponse(BaseModel):
     display_name: ExpertLocalizedText = Field(alias="displayName")
     profession: ExpertLocalizedText
     description: str | ExpertLocalizedText
-    license: str | None = None
     ability_categories: list[str]
     category_id: str
     category_name: str
@@ -167,7 +166,6 @@ def _summary(expert: ExpertPackage, manifest: ExpertPackageManifest) -> ExpertSu
         display_name=manifest.display_name,
         profession=manifest.profession,
         description=manifest.display_description,
-        license=manifest.license,
         ability_categories=_ability_categories(expert),
         category_id=manifest.category_id,
         category_name=manifest.category_name,

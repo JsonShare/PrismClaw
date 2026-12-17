@@ -2,7 +2,6 @@
   "name": "equity-dispute",
   "version": "1.0.0",
   "description": "Independent equity-dispute expert that maps shareholder claims to remedy paths, checks preconditions and claim bases, builds evidence lists and drafts complaints from in-package skills, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "equity-dispute",
   "agents": [

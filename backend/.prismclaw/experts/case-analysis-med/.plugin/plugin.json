@@ -55,6 +55,5 @@
       "en": "Analyze this case with the available information, identify each missing item and its effect on reasoning, and do not invent test results."
     }
   ],
-  "license": "Apache-2.0",
   "categoryName": "临床诊疗"
 }

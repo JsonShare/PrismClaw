@@ -2,7 +2,6 @@
   "name": "contract-review",
   "version": "1.0.0",
   "description": "Independent pre-dispute contract review expert that audits clauses, benchmarks market terms, diffs contract versions and produces replacement clause wording as lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "contract-review",
   "agents": [

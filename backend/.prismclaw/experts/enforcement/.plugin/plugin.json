@@ -2,7 +2,6 @@
   "name": "enforcement",
   "version": "1.0.0",
   "description": "Plans enforcement of effective judgments: asset tracing, enforcement-measure sequencing, double interest on delayed performance, handling objections and adding judgment debtors, and the bankruptcy interface.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "enforcement",
   "agents": [

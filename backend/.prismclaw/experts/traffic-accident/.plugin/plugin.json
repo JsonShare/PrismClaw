@@ -2,7 +2,6 @@
   "name": "traffic-accident",
   "version": "1.0.0",
   "description": "Independent traffic-accident expert for motor-vehicle collisions: builds accident timelines and evidence lists, challenges evidence, researches similar cases and calculates losses for liability and insurance claims, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "traffic-accident",
   "agents": [

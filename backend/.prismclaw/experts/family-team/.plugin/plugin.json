@@ -2,7 +2,6 @@
   "name": "family-team",
   "version": "1.0.0",
   "description": "A self-contained family service team covering asset investigation, division schemes and custody/inheritance facts with lead compilation.",
-  "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "family-team-lead",
   "teamInfo": {

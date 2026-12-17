@@ -2,7 +2,6 @@
   "name": "legal-training",
   "version": "1.0.0",
   "description": "Independent legal training expert that turns compliance obligations, labor rules and regulatory penalties into plain-language training content, courseware and anonymized case materials for corporate legal education, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "legal-training",
   "agents": [

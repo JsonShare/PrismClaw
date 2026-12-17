@@ -2,7 +2,9 @@
   "name": "study-design-med",
   "version": "1.0.0",
   "description": "Drafts clinical study protocols with research question, design, eligibility, endpoints, visits, bias controls and operations; sample-size and statistical details remain explicit review items.",
-  "agents": ["./agents/study-design-med.md"],
+  "agents": [
+    "./agents/study-design-med.md"
+  ],
   "skills": [
     "./skills/clinical-trial-protocol",
     "./skills/clinical-trial-workflow"
@@ -25,14 +27,31 @@
   "categoryId": "research",
   "categoryName": "医学科研",
   "tags": [
-    {"zh": "研究方案", "en": "Study Protocol"},
-    {"zh": "随机对照试验", "en": "Randomized Trials"},
-    {"zh": "偏倚控制", "en": "Bias Control"}
+    {
+      "zh": "研究方案",
+      "en": "Study Protocol"
+    },
+    {
+      "zh": "随机对照试验",
+      "en": "Randomized Trials"
+    },
+    {
+      "zh": "偏倚控制",
+      "en": "Bias Control"
+    }
   ],
   "quickPrompts": [
-    {"zh": "为【干预与人群】设计 RCT 方案框架，列出终点、纳排、随机化和访视。", "en": "Draft an RCT framework for [intervention and population], including endpoints, eligibility, randomization and visits."},
-    {"zh": "把这份真实世界研究想法整理成方案草稿，并列出混杂与偏倚控制。", "en": "Turn my real-world study idea into a protocol draft with confounding and bias controls."},
-    {"zh": "审查现有方案的终点、访视和执行缺口；未确定的样本量不要替我填写。", "en": "Review endpoints, visits and operational gaps in my protocol without inventing an undecided sample size."}
-  ],
-  "license": "Apache-2.0"
+    {
+      "zh": "为【干预与人群】设计 RCT 方案框架，列出终点、纳排、随机化和访视。",
+      "en": "Draft an RCT framework for [intervention and population], including endpoints, eligibility, randomization and visits."
+    },
+    {
+      "zh": "把这份真实世界研究想法整理成方案草稿，并列出混杂与偏倚控制。",
+      "en": "Turn my real-world study idea into a protocol draft with confounding and bias controls."
+    },
+    {
+      "zh": "审查现有方案的终点、访视和执行缺口；未确定的样本量不要替我填写。",
+      "en": "Review endpoints, visits and operational gaps in my protocol without inventing an undecided sample size."
+    }
+  ]
 }

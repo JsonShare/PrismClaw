@@ -2,7 +2,6 @@
   "name": "record-quality-team",
   "version": "1.0.0",
   "description": "A four-role medical record quality team for traceable clinical-document, structured-data and necessary privacy findings with recheck records.",
-  "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "record-quality-lead",
   "teamInfo": {

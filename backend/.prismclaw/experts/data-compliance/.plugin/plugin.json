@@ -2,7 +2,6 @@
   "name": "data-compliance",
   "version": "1.0.0",
   "description": "Independent data compliance expert that audits personal information processing, PIPL compliance, cross-border data transfer paths and privacy policies, producing gap lists and remediation drafts for lawyer review.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "data-compliance",
   "agents": [

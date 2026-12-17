@@ -52,6 +52,5 @@
       "en": "Translate this paper abstract into Chinese, keeping statistics and original units."
     }
   ],
-  "license": "Apache-2.0",
   "categoryName": "医学翻译"
 }

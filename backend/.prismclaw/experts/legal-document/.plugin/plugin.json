@@ -2,7 +2,6 @@
   "name": "legal-document",
   "version": "1.0.0",
   "description": "Independent legal document expert that drafts complaints, defenses, arguments, appeals and lawyer-letter responses, then verifies citations, deadlines, amounts and evidence as lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "legal-document",
   "agents": [

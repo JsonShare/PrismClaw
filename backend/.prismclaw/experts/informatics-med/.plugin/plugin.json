@@ -55,6 +55,5 @@
       "en": "Troubleshoot validation errors in this FHIR Bundle, locate resource fields and show corrected examples."
     }
   ],
-  "license": "Apache-2.0",
   "categoryName": "医疗信息化"
 }

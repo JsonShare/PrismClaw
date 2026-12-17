@@ -2,7 +2,6 @@
   "name": "compliance-audit",
   "version": "1.0.0",
   "description": "Independent corporate compliance expert that runs compliance checkups, licensing and policy reviews, new-business assessments, rule tracking and daily legal judgment as lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "compliance-audit",
   "agents": [

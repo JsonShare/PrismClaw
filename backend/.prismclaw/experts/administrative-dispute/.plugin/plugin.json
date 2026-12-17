@@ -2,7 +2,6 @@
   "name": "administrative-dispute",
   "version": "1.0.0",
   "description": "Independent administrative-dispute expert that determines remedy paths and deadlines after a penalty decision, benchmarks discretion, scans enforcement risk and finds similar cases, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "administrative-dispute",
   "agents": [

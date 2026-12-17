@@ -2,7 +2,6 @@
   "name": "clinical-research-team",
   "version": "1.0.0",
   "description": "Clinical research protocol team producing reviewable protocol, statistical analysis plan, evidence and data feasibility opinions, and ethics material gap drafts.",
-  "license": "Apache-2.0",
   "expertType": "team",
   "agentName": "clinical-research-lead",
   "teamInfo": {

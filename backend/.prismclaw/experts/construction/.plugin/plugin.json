@@ -2,7 +2,6 @@
   "name": "construction",
   "version": "1.0.0",
   "description": "Independent construction-dispute expert for project payment, contract settlement and quality disputes: analyzes claim basis, jurisdiction and limitation, evidence and judgment divergence, drafts complaints and calculates amounts, producing lawyer-review draft work product.",
-  "license": "Apache-2.0",
   "expertType": "agent",
   "agentName": "construction",
   "agents": [
