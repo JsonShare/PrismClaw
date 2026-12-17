@@ -276,7 +276,7 @@ conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independenc
 
 专家自有资产遵循**包内完整**边界：Agent、技能、脚本、模板、schema 和测试夹具由本包携带，不得把其他专家包目录作为运行时依赖；Python、PrismClaw 核心、MCP、沙箱与系统命令属于平台依赖。不同包允许重复脚本和独立演进，不要求哈希一致或自动同步；修复安全、证据绑定或字段协议缺陷时，应排查 `source_ledger.py` 等全部副本并记录移植结论。运行指令使用本包 `${PRISMCLAW_PLUGIN_ROOT}`，不得通过 `../other-expert` 或 experts 根拼接外包路径。技能正文加载时展开该变量；bash 执行统一使用运行时注入的 `$PRISMCLAW_PYTHON`，不要依赖部署镜像中不存在的 conda。不会经过内容管线展开的 README 示例使用 `$PRISMCLAW_SKILL_DIR`，多技能同时激活时必须传 `skill_ref` 消歧；conda/pytest 只属于开发环境自测。
 
-审计按操作子句判断语境：正向执行外部脚本、读取外部资产或跨包转交必须失败；“不得读取/调用外部路径”等针对具体操作的否定说明允许；无法判定的真实外部路径按 error finding 输出，不静默放行。`${PRISMCLAW_PLUGIN_ROOT}` 下的 `scripts/` 运行引用还会检查目标文件存在且解析后仍在本包内。测试中的 `assertNotIn` / `not in` 边界断言不作为执行依赖。真实 legal 资产由 CI 直接执行上述审计；`0 error` 只代表静态规则未发现问题，不替代单包 CLI、实际加载文本和真实运行验收。台账 CLI 是按需离线校验，不是通用生产 completion gate；Task23 执行器位于 `benchmarks/legal/evaluation/`，其自动收据导出与后验收只覆盖显式设置 `requires_claim_ledger` 的案例，当前评分器固定加载 `legal-research` 副本，不能据此声称其他案例或 `legal-team` 已自动接入。
+审计按操作子句判断语境：正向执行外部脚本、读取外部资产或跨包转交必须失败；“不得读取/调用外部路径”等针对具体操作的否定说明允许；无法判定的真实外部路径按 error finding 输出，不静默放行。`${PRISMCLAW_PLUGIN_ROOT}` 下的 `scripts/` 运行引用还会检查目标文件存在且解析后仍在本包内。测试中的 `assertNotIn` / `not in` 边界断言不作为执行依赖。真实 legal 资产由 CI 直接执行上述审计；`0 error` 只代表静态规则未发现问题，不替代单包 CLI、实际加载文本和真实运行验收。台账 CLI 是按需离线校验，不是通用生产 completion gate；Task23 执行器位于 `benchmarks/legal/evaluation/`，其自动收据导出与后验收只覆盖显式设置 `requires_claim_ledger` 的案例，当前评分器固定加载 `legal-document` 副本，不能据此声称其他案例或 `contract-dispute-team` 已自动接入。
 
 医疗审计不允许通过 allowlist 豁免已知包 ID、跨包 `owner:skill`、越界路径或执行性转交；已退出运行目录的旧包 ID 也不能作为外部引用重新进入运行包。
 

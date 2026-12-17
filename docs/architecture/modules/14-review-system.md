@@ -88,7 +88,7 @@
 
 审阅任务的基础完成准则同时要求报告 glob 存在和 `document-review-receipt-v1` 验收；成功提交再追加 exact report 的存在、非空和模板验收。完成内核把物理报告路径与当前 TaskSpec 传给 verifier；回执核对 job、workspace 相对报告路径、报告 SHA、当前 profile 指纹及任务附件 source path/SHA，并读取同 job 的 `apply_report.json`，先核对核心签发并随 EvidenceRecord 持久化的 `apply_report_sha256`，再检查 source/report SHA、items/计数守恒，以及 apply report 精确声明的 `artifact_name` 对应文件哈希；无 artifact 时不得残留 DOCX/PDF 冒充成功产物。事后修改 apply report 的任何状态、计数或 artifact 声明都会因原始字节哈希不符而失败；`apply_report_status/readback_status/source_status` 等自报状态不是完成证据，回执也不重复保存计数。证据台账将报告内容 SHA、实际写入路径和回执关联到同 task；恢复时允许复用该 task 的历史成功证据和写入路径，不依赖本轮 outbox 增量。`ensure_base_contract` 即使在 `contract_resolved` 后也会将 TaskSpec 的基础准则与恢复快照合并，保留已有 exact 证据；运行中动态绑定先持久化 TaskSpec，再对账完成状态。
 
-legal-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述审阅 DTO，不做自动字段或等级映射。`memberDisabledTools` 禁用成员的 `submit_document_review`；团队 handoff 不自动转换为 root 文档审阅交付。
+contract-dispute-team 的 `handoff.findings` 使用独立的跨专业工作流模型（`issue_id/conclusion/recommendation/source_ids` 与 `blocker|info` 等），不是上述审阅 DTO，不做自动字段或等级映射。`memberDisabledTools` 禁用成员的 `submit_document_review`；团队 handoff 不自动转换为 root 文档审阅交付。
 
 ### PDF 定位与回读
 
