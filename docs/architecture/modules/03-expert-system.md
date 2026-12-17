@@ -170,7 +170,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/subagent/team_registry.py` | run 级团队注册（Redis）与团队清单读取 | `TeamRegistry`、`TeamRegistration`、`get_team_registry`、`load_team_manifest` |
 | `engine/subagent/team_guard.py` | 派发前的团队边界校验 | `guard_dispatch`、`TeamGuardError` |
 | `engine/subagent/team_tools.py` | 团队注册/删除工具（声明为延迟工具；lead 不手动调用，注册由 preparer 自动完成） | `TeamCreateTool`、`TeamDeleteTool` |
-| `engine/subagent/tool_surface.py` | 子代理唯一工具面（只含 `EXPERT_MODE_TOOLS`） | `SUBAGENT_TOOL_SURFACE` |
+| `engine/subagent/tool_surface.py` | 子代理工具面裁决（无作用域取 `EXPERT_MODE_TOOLS`，成员取 `member` 面，lead 取 `active` + `deferred` 面） | `SUBAGENT_TOOL_SURFACE`、`resolve_subagent_surface` |
 | `engine/subagent/definition/manifest.py` | 子代理定义；预加载技能与按成员灰度的受控交接开关 | `AgentManifest.preload_skills`（alias `skills`）、`handoff_submission_enabled`（alias `handoffSubmission`） |
 | `engine/subagent/prompting.py` | 成员预加载技能解析与系统提示拼装 | `resolve_preloaded_skill_context`、`compose_subagent_system_prompt` |
 | `engine/execution/loop/preparer.py` | 团队专家 run 准备期自动注册团队（lead 不手动创建） | `RunPreparer._prepare` |
@@ -191,7 +191,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `infra/environment_catalog.py` | 只组合当前已加载专家注册表的读侧快照入口 | `EnvironmentCatalog`、`EnvironmentCatalogSnapshot` |
 | `engine/execution/loop/deps.py` | 运行依赖上的作用域构建门面 | `ExpertBundle.build_session_scope` |
 | `engine/execution/loop/tools.py` | 工具归属越权拦截 | `allowed_tool_owners_denied` |
-| `engine/toolkit/registry/governance.py` | 工具治理与归属过滤 | `allowed_tool_owners` 过滤 |
+| `engine/toolkit/registry/governance.py` | 工具治理与归属过滤 | `ToolOwnerReducer`、`owner_allowed()`、`allowed_tool_owners` 过滤 |
 
 治理语义：`Scope.tool_owners` 在专家会话中只含当前专家包，在无专家会话中含显式勾选且仍存在的专家技能所属包；被拒态为空。未注册的工具名在治理规范化阶段被丢弃，不进入可见工具集；工具实际归属不在允许集合内时，调用以 `allowed_tool_owners_denied:<owner>` 阻断（fail-closed）。`select_session_expert()`（含幂等返回与切换成功返回）和 `get_session_expert_state()` 都经同一 Scope 构造 `unavailable_reason`，因此历史外部技能选择、本包失效或已删除技能会立即显示明确原因，不会静默清空专家或直到运行时才暴露。
 
@@ -357,8 +357,9 @@ SessionHeader.expert_id
 ```
 skills_section      → 项目技能逐个列名
 packages_section    → view.surface.by_owner（无可见技能的包不输出）
-skill_search        → view.surface.by_name
-activate_skill      → resolve_in_scope(view, ref)
+skill_search        → view.surface.by_qualified_id → owner:name / 裸名
+activate_skill      → resolve_designated_in_scope(view, 完整引用)
+auto activation     → resolve_in_scope(view, 唯一裸名)（仅首轮内部单查路径）
 designated chips    → resolve_designated_in_scope(view, qualified id / 裸名)
                     → SkillRuntime.build_skill_execution() → RuntimeControlArtifact
 ```

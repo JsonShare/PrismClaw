@@ -541,7 +541,7 @@ execution/
 | AgentCallbacks | `schema/agent/callbacks.py` |
 | AgentHook Protocol + HookRegistry + HookDispatcher | `engine/hooks/__init__.py` |
 | AllowedToolsPolicy | `schema/agent/security.py` |
-| 7-Reducer Governance 链 | `engine/toolkit/registry/governance.py` |
+| Governance 链（9 Reducer） | `engine/toolkit/registry/governance.py` |
 | sub_agent 工具 | `engine/subagent/tool.py` |
 | Agent Loop 核心（仅 run_loop） | `engine/execution/loop/agent_loop.py` |
 | 端口绑定 | `engine/execution/loop/wiring.py` |

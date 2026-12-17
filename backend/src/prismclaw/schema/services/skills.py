@@ -232,9 +232,9 @@ def normalize_skill_ref(name: str) -> str:
     if not stripped:
         return ""
     token = stripped.split(None, 1)[0]
-    # Fold dot → colon so ``expert.skill`` resolves against the catalog's
-    # canonical ``<namespace>:<skill>`` naming. Idempotent (no double-colon risk).
-    return token.replace(".", ":")
+    # 无冒号时，``expert.skill`` 是 ``expert:skill`` 的输入别名。
+    # 已有冒号的是 canonical 引用；MCP prompt 名称本身可能含点，不能改写。
+    return token if ":" in token else token.replace(".", ":")
 
 
 def resolve_skill_name(

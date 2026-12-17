@@ -196,8 +196,6 @@ def test_subagent_reads_current_active_invocation_and_records() -> None:
         _active_skill_name,
         _invoked_skill_names,
     )
-    from prismclaw.engine.toolkit.registry.discovery import _coerce_skill_invocation as discover
-
     identity = SkillIdentity(name="shared", expert_name="alpha", origin="expert")
     active = SkillInvocationState(skill_name="shared", identities=[identity], is_active=True)
     record = InvokedSkillRecord(identity=identity)
@@ -205,7 +203,6 @@ def test_subagent_reads_current_active_invocation_and_records() -> None:
     ctx = SimpleNamespace(invoked_skill_state=state)
 
     assert _coerce_skill_invocation(state) == active
-    assert discover(cast(ToolContext, ctx)) == active
     assert _active_skill_name(cast(ToolContext, ctx)) == "shared"
     assert _invoked_skill_names(cast(ToolContext, ctx)) == ["shared"]
 

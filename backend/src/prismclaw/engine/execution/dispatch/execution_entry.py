@@ -261,6 +261,7 @@ async def execute_preflighted_tool_calls(
             tool_surface=scope.tool_surface if scope is not None else None,
         )
         context.callable_tools = frozenset(toolset.callable_tools)
+        context.resolved_toolset = toolset
     callable_tools = context.callable_tools
     denied_by_index: dict[int, str] = {}
     for idx, call in enumerate(tool_calls):

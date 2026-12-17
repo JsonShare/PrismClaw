@@ -936,17 +936,26 @@ async def test_tool_discovery_uses_the_same_team_surface(tmp_path: Path) -> None
     search = ToolSearchTool(capability_catalog=catalog)
     registry.register(search)
     context = _context(tmp_path)
+    instance = object.__new__(LoopMixin)
+    instance._tools = registry  # type: ignore[attr-defined]
+    instance._settle_tool_surface(sub_ctx=context)
 
-    lead_result = await search.execute({"query": "team_create"}, context)
+    lead_result = await search.execute(
+        {"query_zh": "创建团队", "query_en": "team_create"}, context
+    )
     assert "#### 工具：`team_create`" in _text(lead_result)
-    visible = ToolDiscoveryRuntime(capability_catalog=catalog).visible_surface(
-        tool_surface=context.session_scope.tool_surface if context.session_scope else None
+    assert context.resolved_toolset is not None
+    visible, _ = ToolDiscoveryRuntime(capability_catalog=catalog).search_surface(
+        resolved_toolset=context.resolved_toolset
     )
     assert {entry.canonical_name for entry in visible} >= DEFERRED_TEAM_TOOLS
 
     context.subagent_depth = 1
     _as_member(context)
-    member_result = await search.execute({"query": "team_create"}, context)
+    instance._settle_tool_surface(sub_ctx=context)
+    member_result = await search.execute(
+        {"query_zh": "创建团队", "query_en": "team_create"}, context
+    )
     assert "#### 工具：`team_create`" not in _text(member_result)
     assert "`team_create`" not in _text(member_result)
 

@@ -21,6 +21,7 @@ from prismclaw.engine.toolkit.registry.specs import (
     ToolSpec,
     VisibilityScope,
 )
+from prismclaw.engine.toolkit.registry.tool_classification import owner_allowed
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool
 from prismclaw.schema.services.skills import SkillInvocationState
 
@@ -112,6 +113,7 @@ class GovernanceInput:
     mcp_available_servers: frozenset[str] = frozenset()
     skill_allowed_tools: frozenset[str] = frozenset()
     tool_surface: ToolSurface | None = None
+    allowed_tool_owners: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -163,6 +165,39 @@ class AllowedToolsPolicyReducer:
                     reducer=self.name,
                     action="deny",
                     reason="tool_not_allowed_by_policy",
+                )
+            )
+        return next_draft
+
+
+class ToolOwnerReducer:
+    """按会话启用的专家包/连接器收窄工具面；与执行期归属门控同一口径。"""
+
+    name = "ToolOwnerReducer"
+
+    def apply(
+        self,
+        input_data: GovernanceInput,
+        draft: ResolvedToolSetDraft,
+    ) -> ResolvedToolSetDraft:
+        allowed_owners = input_data.allowed_tool_owners
+        if allowed_owners is None:
+            return draft
+        next_draft = draft
+        for tool_name, record in draft.tools.items():
+            owner = record.spec.permission_traits.owner
+            if owner_allowed(owner, allowed_owners):
+                continue
+            updated = record.model_copy(
+                update={"visible_to_llm": False, "callable": False, "searchable": False}
+            )
+            next_draft = next_draft.with_tool(tool_name, updated).append_trace(
+                DecisionTraceEntry(
+                    tool_name=tool_name,
+                    reducer=self.name,
+                    action="deny",
+                    reason="tool_owner_not_in_session_scope",
+                    details={"owner": owner},
                 )
             )
         return next_draft
@@ -478,6 +513,7 @@ class ToolGovernance:
             reducers
             or (
                 AllowedToolsPolicyReducer(),
+                ToolOwnerReducer(),
                 ActorIdentityReducer(),
                 ServerReadOnlyReducer(),
                 HeadlessModeReducer(),
@@ -571,6 +607,9 @@ def resolve_registry_tool_governance(
             discovered_tools=frozenset(normalized_discovered),
             skill_allowed_tools=frozenset(normalized_skill_tools or ()),
             tool_surface=tool_surface,
+            allowed_tool_owners=(
+                frozenset(allowed_tool_owners) if allowed_tool_owners is not None else None
+            ),
         )
     )
 
@@ -617,6 +656,7 @@ def tool_to_spec(tool: Tool) -> ToolSpec:
                 else False
             ),
             skill_gated=bool(getattr(tool, "skill_gated", False)),
+            owner=getattr(tool, "expert_name", None),
         ),
         executor_kind=executor_kind,
     )
@@ -636,10 +676,7 @@ def normalize_registry_tool_names(
     out_of_scope: list[str] = []
 
     def _in_scope(tool: Tool) -> bool:
-        if allowed_tool_owners is None:
-            return True
-        owner = getattr(tool, "expert_name", None)
-        return owner is None or owner in allowed_tool_owners
+        return owner_allowed(getattr(tool, "expert_name", None), allowed_tool_owners)
 
     for raw_name in raw_names:
         tool = registry.get(raw_name)

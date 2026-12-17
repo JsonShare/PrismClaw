@@ -142,6 +142,7 @@ def format_turn_plan_log(plan: TurnPlan) -> str:
 class PreparedTurn:
     tools_for_llm: list[Any]
     callable_tools: tuple[str, ...]
+    resolved_toolset: Any
     turn_state_delta: TurnState
     audit_trail: list[dict[str, Any]]
     query_loop_state: QueryLoopState
@@ -377,6 +378,7 @@ class PreRequestPipeline:
             abort_event=abort_event,
             turn_state=turn_state,
             model_max_output=resolve_model_max_output(effective_model),
+            visible_tool_names=visible_tool_names,
         )
 
         preflight: TurnPreflightResult | None = None
@@ -427,6 +429,7 @@ class PreRequestPipeline:
         return PreparedTurn(
             tools_for_llm=tools_for_llm,
             callable_tools=tuple(sorted(_callable_tools)),
+            resolved_toolset=plan.toolset,
             turn_state_delta=new_turn_state,
             audit_trail=audit_trail,
             query_loop_state=prepared_query_loop_state,

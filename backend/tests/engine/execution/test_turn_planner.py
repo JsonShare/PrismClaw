@@ -193,10 +193,45 @@ def test_tool_discovery_records_are_idempotent() -> None:
     }
 
     turn_state.discovered_tool_ledger.add_records([record])
-    turn_state.discovered_tool_ledger.add_records([record])
+    turn_state.discovered_tool_ledger.add_records(
+        [{**record, "query": "zh: shell | en: terminal"}]
+    )
 
     assert turn_state.discovered_tool_names() == {"bash"}
     assert len(turn_state.discovered_tool_ledger.records) == 1
+    assert turn_state.discovered_tool_ledger.records[0].query == "shell"
+
+
+def test_deferred_tool_is_searchable_then_visible_after_ledger_record() -> None:
+    registry = _registry("read", "tool_search", "deferred_lookup")
+    deferred = registry.get("deferred_lookup")
+    assert deferred is not None
+    deferred.deferred = True  # type: ignore[attr-defined]
+    planner = TurnPlanner()
+    deps = _deps(registry)
+    context = _tool_ctx()
+
+    before = planner.plan(
+        deps=deps,
+        turn_state=TurnState(),
+        tool_ctx=context,
+        skill_invocation=None,
+    )
+    assert "deferred_lookup" in before.toolset.searchable_tools
+    assert "deferred_lookup" not in before.toolset.visible_tools_for_llm
+
+    turn_state = TurnState()
+    turn_state.discovered_tool_ledger.add_records(
+        [{"canonical_name": "deferred_lookup", "query": "zh: 查找 | en: lookup"}]
+    )
+    after = planner.plan(
+        deps=deps,
+        turn_state=turn_state,
+        tool_ctx=context,
+        skill_invocation=None,
+    )
+    assert "deferred_lookup" in after.toolset.visible_tools_for_llm
+    assert "deferred_lookup" in after.toolset.callable_tools
 
 
 def test_discovery_merge_ignores_failed_results_and_is_idempotent() -> None:

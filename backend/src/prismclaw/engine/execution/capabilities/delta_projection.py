@@ -16,14 +16,15 @@ def build_capability_delta_blocks(
     *,
     capability_catalog: RuntimeCatalog | None,
     discovered_tool_ledger: ToolDiscoveryLedger | None,
+    visible_tool_names: set[str],
 ) -> list[ContextBlock]:
     """Build the per-turn capability delta blocks.
 
-    The only genuinely per-turn capability delta is the tool listing: deferred
-    tools become visible once unlocked by discovery. Skill and sub-agent
-    discovery are handled in the frozen prompt by ``skills_section``
-    (project names) / ``packages_section`` (package index) and
-    ``subagents_section`` (core agents), so they are not re-projected here.
+    The only genuinely per-turn capability delta is the tool listing: tools
+    unlocked by discovery are re-projected with their discovery evidence.
+    Skill and sub-agent discovery are handled in the frozen prompt by
+    ``skills_section`` (project names) / ``packages_section`` (package index)
+    and ``subagents_section`` (core agents), so they are not re-projected here.
     """
     if capability_catalog is None:
         return []
@@ -33,6 +34,7 @@ def build_capability_delta_blocks(
     tool_block = _build_tool_listing_delta_block(
         capability_catalog=capability_catalog,
         discovered_tool_ledger=discovered_tool_ledger,
+        visible_tool_names=visible_tool_names,
     )
     if tool_block is not None:
         blocks.append(tool_block)
@@ -44,6 +46,7 @@ def _build_tool_listing_delta_block(
     *,
     capability_catalog: RuntimeCatalog,
     discovered_tool_ledger: ToolDiscoveryLedger | None,
+    visible_tool_names: set[str],
 ) -> ContextBlock | None:
     if discovered_tool_ledger is None or not discovered_tool_ledger.records:
         return None
@@ -54,7 +57,8 @@ def _build_tool_listing_delta_block(
     unlocked_entries = [
         entry
         for entry in capability_catalog.list_tool_entries()
-        if entry.deferred and entry.canonical_name in discovered_by_name
+        if entry.canonical_name in discovered_by_name
+        and entry.canonical_name in visible_tool_names
     ]
     if not unlocked_entries:
         return None

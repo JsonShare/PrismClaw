@@ -87,7 +87,6 @@ class SubagentControlTool:
     effect_class = "local_mutation"
     read_only_allowed = True
     skill_gated = False
-    visibility_scope = "main_only"
 
     def __init__(
         self,
@@ -574,6 +573,7 @@ def _control_child_context(context: ToolContext) -> ToolContext:
     child.abort = context.abort
     child.task_manager = context.task_manager
     child.subagent_terminal_sink = context.subagent_terminal_sink
+    child.capability_catalog = context.capability_catalog
     return child
 
 

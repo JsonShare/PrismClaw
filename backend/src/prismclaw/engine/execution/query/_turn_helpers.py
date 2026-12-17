@@ -25,7 +25,6 @@ from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
     entry_for_manifest,
     resolve_designated_in_scope,
-    resolve_in_scope,
 )
 from prismclaw.schema.agent.session import AgentMessageDict, TurnRuntimeMetricsSnapshot
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolSkillInvocation
@@ -44,7 +43,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # T14: Skill auto-activation pattern
 # ---------------------------------------------------------------------------
-_SKILL_GESTURE_RE = re.compile(r"^/([a-zA-Z0-9_:-]+)(?:\s+(.*))?$")
+_SKILL_GESTURE_RE = re.compile(r"^/([a-zA-Z0-9_:.-]+)(?:\s+(.*))?$")
 
 # ---------------------------------------------------------------------------
 # T15: Runtime status injection
@@ -128,12 +127,11 @@ def _try_auto_activate_skill(
         matches = discovery.search(
             user_message.strip(),
             surface=view.surface,
-            workspace_path=Path(workspace_path),
             limit=2,  # fetch 2 to detect ambiguity
         )
         if len(matches) == 1:
-            skill_ref = matches[0].name
-            manifest, error_code = resolve_in_scope(view, skill_ref)
+            skill_ref = matches[0].skill_ref
+            manifest, error_code = resolve_designated_in_scope(view, skill_ref)
             if manifest is None:
                 if error_code.startswith("skill_name_conflict:"):
                     raise SkillActivationError(error_code)

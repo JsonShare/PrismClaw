@@ -20,6 +20,7 @@ from prismclaw.engine.execution.capabilities.catalog import (
     RuntimeCatalog,
     SkillCatalogEntry,
 )
+from prismclaw.engine.execution.capabilities.discovery_runtime import SkillDiscoveryEntry
 from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
 from prismclaw.engine.execution.request._prompt_types import (
     AvailableSubagentEntry,
@@ -598,17 +599,11 @@ class TestWorkspaceSectionSessionOutbox:
 # ==========================================================================
 # 9. 任务级技能路由（§4.10 动态层：_route_skill_hints 三分支）
 # ==========================================================================
-class _FakeMatch:
-    def __init__(self, name: str, description: str = "") -> None:
-        self.name = name
-        self.description = description
-
-
 class _FakeDiscovery:
     """SkillDiscoveryRuntime 替身：search 返回预置结果或抛错。"""
 
     def __init__(
-        self, matches: list[_FakeMatch] | None = None, error: Exception | None = None
+        self, matches: list[SkillDiscoveryEntry] | None = None, error: Exception | None = None
     ) -> None:
         self._matches = matches or []
         self._error = error
@@ -618,16 +613,15 @@ class _FakeDiscovery:
         query: str,
         *,
         surface: SkillSurface,
-        workspace_path: Path,
         limit: int,
-    ) -> list[_FakeMatch]:
+    ) -> list[SkillDiscoveryEntry]:
         if self._error is not None:
             raise self._error
         return self._matches[:limit]
 
 
 def _empty_view() -> SkillView:
-    empty = SkillSurface(by_name={}, by_owner={}, by_qualified_id={})
+    empty = SkillSurface(by_name={}, by_owner={}, by_qualified_id={}, entries_by_ref={})
     return SkillView(surface=empty)
 
 
@@ -648,8 +642,8 @@ class TestRouteSkillHints:
             monkeypatch,
             _FakeDiscovery(
                 matches=[
-                    _FakeMatch("tech-mining", "跨领域技术创新挖掘"),
-                    _FakeMatch("feature-risk-assessment", "功能风险评估"),
+                    SkillDiscoveryEntry(name="tech-mining", description="跨领域技术创新挖掘"),
+                    SkillDiscoveryEntry(name="feature-risk-assessment", description="功能风险评估"),
                 ]
             ),
         )
@@ -671,7 +665,10 @@ class TestRouteSkillHints:
         """唯一命中交给 _try_auto_activate_skill 自动激活，路由不重复提示。"""
         from prismclaw.engine.execution.state.streaming import _route_skill_hints
 
-        _patch_discovery(monkeypatch, _FakeDiscovery(matches=[_FakeMatch("tech-mining")]))
+        _patch_discovery(
+            monkeypatch,
+            _FakeDiscovery(matches=[SkillDiscoveryEntry(name="tech-mining")]),
+        )
         hints = _route_skill_hints(
             user_message="瓷绝缘子 配方改进",
             capability_catalog=cast(RuntimeCatalog, object()),
@@ -744,7 +741,10 @@ class TestRouteSkillHints:
         from prismclaw.engine.execution.state.streaming import _route_skill_hints
 
         _patch_discovery(
-            monkeypatch, _FakeDiscovery(matches=[_FakeMatch(f"skill_{i}") for i in range(5)])
+            monkeypatch,
+            _FakeDiscovery(
+                matches=[SkillDiscoveryEntry(name=f"skill_{i}") for i in range(5)]
+            ),
         )
         hints = _route_skill_hints(
             user_message="x",

@@ -71,6 +71,7 @@ class ToolContext:
     # 当前轮治理后的 canonical 可执行工具集；None 仅用于尚未装配的测试上下文。
     # 不持久化、不接受模型参数，子代理不得继承父级快照。
     callable_tools: frozenset[str] | None = None
+    resolved_toolset: Any = None
     should_break_after_results: bool = False
     # 团队成员显式 handoff 提交状态；仅本次 child execution 有效，不持久化到父上下文。
     handoff_submission_required: bool = False
@@ -135,11 +136,10 @@ class ToolContext:
     channel: str = "web"
 
     # ── deepcopy 门控 ──
-    # 被 sub_agent 工具 deepcopy 时，必须排除不可复制的运行时引用：
-    #   (1) 显式标为 runtime 的字段（下面 _DEEPCOPY_EXCLUDE）
-    #   (2) 类型注解为 Any 且默认值为 None 的字段——这些是运行时注入的
-    #       TaskManager/MCP stdio 客户端/分布式锁等对象，含 Future/Lock/Task。
-    # 父子循环共享的 runtime/hook 等引用由 SubAgentTool 显式回填。
+    # 被 sub_agent 工具 deepcopy 时，必须排除不可复制的运行时引用与工具面快照
+    # （下面 _DEEPCOPY_EXCLUDE）。父子循环共享的 runtime/hook 等引用由 child
+    # context 构造点显式回填；turn_state / callable_tools / resolved_toolset
+    # 由 AgentInstance._build_sub_context 一次性重置，子代理不继承父级已解锁工具。
     _DEEPCOPY_EXCLUDE = frozenset(
         {
             # 显式 asyncio / 线程对象
@@ -165,37 +165,25 @@ class ToolContext:
             "goal_block_intent",
             "team_registry",
             "completion_state",
+            "capability_catalog",
+            "turn_state",
+            "callable_tools",
+            "resolved_toolset",
         }
     )
 
     def __deepcopy__(self, memo: dict[int, Any]) -> ToolContext:
         import copy as _copy
-        from typing import get_type_hints
+        import dataclasses as _dc
 
         # 先把 dataclass 自身排除（避免递归）
         if id(self) in memo:
             return cast(ToolContext, memo[id(self)])
 
-        # 收集所有要排除的字段名
-        exclude = set(self._DEEPCOPY_EXCLUDE)
-        try:
-            hints = get_type_hints(self)
-        except Exception:
-            hints = {}
-        import dataclasses as _dc
-
-        for f in _dc.fields(self):
-            if f.name in exclude:
-                continue
-            hint = hints.get(f.name)
-            if hint is Any:
-                # 类型注解为 Any 的字段——跳过（不 copy，保留默认 None）
-                exclude.add(f.name)
-
         # 构造新实例：只 copy 非排除字段
         kwargs = {}
         for f in _dc.fields(self):
-            if f.name in exclude:
+            if f.name in self._DEEPCOPY_EXCLUDE:
                 continue
             val = getattr(self, f.name)
             try:

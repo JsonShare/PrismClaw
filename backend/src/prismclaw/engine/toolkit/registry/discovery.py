@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass
 from typing import Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
@@ -8,43 +10,91 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SkillDiscoveryRuntime,
     ToolDiscoveryRuntime,
 )
-from prismclaw.engine.execution.skills.runtime_state import coerce_active_invocation
 from prismclaw.engine.experts.manifest.manifest import expert_kind, read_package_manifest
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
-from prismclaw.schema.services.skills import SkillInvocationState
+
+_DISCOVERY_FIELDS = frozenset({"query_zh", "query_en", "_call_id"})
+_QUERY_MAX_CHARS = 512
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_BILINGUAL_QUERY_GUIDE = (
+    "一次调用同时填写 query_zh 和 query_en，表达同一任务的核心能力、领域、对象与交付物；"
+    "不要把两种语言拼进同一字段，不要复制整段对话。精确名称、错误码和代码标识符原样保留，"
+    "没有合适英文表达时允许两字段相同。同一意图成功检索一次即可；参数错误可修正一次，"
+    "系统异常可重试，有效零结果先读完整索引，不得用近似查询反复重搜；"
+    "从索引选定具体引用后查询其描述属于允许的精确再查。"
+)
 
 
-def _coerce_skill_invocation(context: ToolContext) -> SkillInvocationState | None:
-    return coerce_active_invocation(context.invoked_skill_state)
+@dataclass(frozen=True, slots=True)
+class DiscoveryQueries:
+    zh: str
+    en: str
+
+    @property
+    def audit_text(self) -> str:
+        return f"zh: {self.zh} | en: {self.en}"
 
 
-def _coerce_discovered_tools(context: ToolContext) -> set[str] | None:
-    raw_turn_state = context.turn_state
-    if raw_turn_state is None:
-        return None
-    from prismclaw.engine.state.turn_state import TurnState
-
-    if isinstance(raw_turn_state, TurnState):
-        discovered = raw_turn_state.discovered_tool_names()
-        return discovered or None
-    if not isinstance(raw_turn_state, dict):
-        return None
-    try:
-        restored = TurnState.model_validate(raw_turn_state)
-    except Exception:
-        return None
-    discovered = restored.discovered_tool_names()
-    return discovered or None
-
-
-def _coerce_headless(context: ToolContext) -> bool:
-    """是否为无头执行（无法暂停等用户回答）。由 runner 写入 ToolContext。"""
-    return bool(context.headless)
+def _parse_discovery_queries(args: dict[str, Any]) -> DiscoveryQueries | str:
+    unknown = set(args) - _DISCOVERY_FIELDS
+    if unknown:
+        return f"不支持的参数：{', '.join(sorted(unknown))}；只接受 query_zh 和 query_en。"
+    values: dict[str, str] = {}
+    for field in ("query_zh", "query_en"):
+        raw = args.get(field)
+        if not isinstance(raw, str) or not raw.strip():
+            return f"缺少必填参数 {field}（非空字符串）。"
+        value = _CONTROL_CHARS_RE.sub("", raw).strip()
+        if not value:
+            return f"缺少必填参数 {field}（非空字符串）。"
+        if len(value) > _QUERY_MAX_CHARS:
+            return f"{field} 超过 {_QUERY_MAX_CHARS} 字符上限。"
+        values[field] = value
+    return DiscoveryQueries(zh=values["query_zh"], en=values["query_en"])
 
 
-def _render_tool_fallback(query: str, all_surface: list[Any], *, skill_search_visible: bool) -> str:
-    """0 结果兜底：列出全部可见工具，避免模型因"没找到"而盲目重试同一 query。"""
+def _query_text(queries: DiscoveryQueries) -> str:
+    return f"中文检索式“{queries.zh}” / English query “{queries.en}”"
+
+
+def _discovery_delta(
+    matches: list[Any],
+    visible_names: set[str],
+    call_id: str,
+    query: str,
+) -> StateDeltaArtifact | None:
+    discoveries = [
+        {
+            "canonical_name": match.canonical_name,
+            "query": query,
+            "discovered_via": "tool_search",
+            "source_tool_name": "tool_search",
+            "tool_call_id": call_id or None,
+        }
+        for match in matches
+        if match.canonical_name not in visible_names
+    ]
+    return (
+        StateDeltaArtifact(delta_type="tool_discoveries", tool_discoveries=discoveries)
+        if discoveries
+        else None
+    )
+
+
+def _tool_availability(canonical_name: str, visible_names: set[str]) -> str:
+    return "当前可直接调用" if canonical_name in visible_names else "精确检索命中后下一轮解锁"
+
+
+def _render_tool_fallback(
+    queries: DiscoveryQueries,
+    all_surface: list[Any],
+    *,
+    visible_names: set[str],
+    skill_search_visible: bool,
+) -> str:
+    """0 结果兜底：只列索引，不借兜底批量发现/解锁工具。"""
+    query = _query_text(queries)
     reroute = ""
     if skill_search_visible:
         reroute = (
@@ -53,97 +103,93 @@ def _render_tool_fallback(query: str, all_surface: list[Any], *, skill_search_vi
     lines = [
         f"按关键词评分未匹配到工具“{query}”。",
         "",
-        "### 全部可见工具（请按名称/描述选择最接近的一项）：",
+        "### 当前作用域的完整工具索引（不是已解锁清单）：",
         "",
     ]
     for entry in all_surface:
         desc = (getattr(entry, "description", "") or "")[:120]
-        lines.append(f"- `{entry.canonical_name}`: {desc}")
+        availability = _tool_availability(entry.canonical_name, visible_names)
+        lines.append(f"- `{entry.llm_name}`（{availability}）: {desc}")
+        if entry.canonical_name != entry.llm_name:
+            lines.append(f"  规范名称：`{entry.canonical_name}`")
     lines.append(
         "\n---\n"
-        "若其中某项工具符合需求，请直接使用；否则改用通用工具。"
-        f"{reroute} "
-        "不要用相同或近似查询重复运行 tool_search。"
+        "标注“当前可直接调用”的工具按本轮 schema 调用；标注“精确检索命中后下一轮解锁”的工具"
+        "本轮不能直接调用。从索引选定候选后，用其完整名称作为两路查询做一次精确检索；"
+        "只有命中候选才会写入发现记录并在下一轮进入工具面。"
+        f"若没有匹配项，改用通用工具。{reroute} 不要用相同或近似查询反复搜索。"
     )
     return "\n".join(lines)
 
 
-def _render_tool_matches(query: str, matches: list[Any], *, skill_search_visible: bool) -> str:
-    if not matches:
-        reroute = ""
-        if skill_search_visible:
-            reroute = (
-                " 如果你要找的是可复用工作流或领域技能，而不是具体工具，请用 `skill_search` 检索。"
-            )
-        return f"未找到匹配“{query}”的工具。若上下文中的现有工具已足够，请直接使用。{reroute}"
+def _render_tool_matches(
+    queries: DiscoveryQueries,
+    matches: list[Any],
+    *,
+    visible_names: set[str],
+) -> str:
+    query = _query_text(queries)
     lines = [
         f"基于“{query}”找到 {len(matches)} 个相关工具。",
         "",
-        "### 可用工具：",
+        "### 检索结果：",
     ]
     for match in matches:
-        lines.append(f"#### 工具：`{match.name}`")
+        availability = _tool_availability(match.canonical_name, visible_names)
+        lines.append(f"#### 工具：`{match.name}`（{availability}）")
         if match.canonical_name != match.name:
-            lines.append(
-                f"**规范名称**：`{match.canonical_name}`（可调用的运行时名称为 `{match.name}`）"
-            )
+            lines.append(f"**规范名称**：`{match.canonical_name}`")
         lines.append(f"**描述**：{match.description or '未提供描述。'}")
         lines.append(f"**类别**：`{match.tool_class}`")
         lines.append(f"**副作用**：`{match.effect_class}`")
         lines.append("")
-    lines.append("---\n请使用运行时已提供的工具 schema 直接调用上述工具之一。")
+    lines.append(
+        "---\n“当前可直接调用”的工具可按本轮 schema 使用；"
+        "“下一轮解锁”的工具在本次发现记录写入后的下一轮才进入可用工具面，"
+        "不要在本轮伪造其工具调用。"
+    )
     return "\n".join(lines)
 
 
-def _render_skill_fallback(query: str, all_skills: list[Any]) -> str:
-    """0 结果兜底：列出全部技能，避免模型因"没找到"而盲目重试同一 query。"""
+def _render_skill_fallback(queries: DiscoveryQueries, all_skills: list[Any]) -> str:
+    """0 结果兜底：列出当前作用域全部技能。"""
+    query = _query_text(queries)
     lines = [
         f"按关键词评分未匹配到技能“{query}”。",
         "",
-        "### 全部可用技能（请按名称/描述选择最接近的一项）：",
+        "### 全部可用技能引用（完整清单，不含描述）：",
         "**关键：调用 `activate_skill` 工具时必须使用下方完全一致的名称字符串——"
         "不要重新输入、缩写或改变大小写。**",
         "",
     ]
     for match in all_skills:
-        lines.append(f"- `{match.name}`：{match.description or '未提供描述。'}")
-        if match.expert_name:
-            desc = f" — {match.expert_description}" if match.expert_description else ""
-            lines.append(f"  专家包：{match.expert_name}{desc}")
+        lines.append(f"- `{match.skill_ref}`")
     lines.append(
         "\n---\n"
-        "若上方有技能符合你的任务，请立即用其精确名称调用 `activate_skill`。"
-        "若都不符合，请改用通用工具（Read、Write、Edit、Bash）——"
-        "不要用相同或近似查询重复运行 skill_search。"
+        "若需要核对某项技能的描述，可用其完整引用作为两路查询检索一次；"
+        "这是从索引选定具体候选后的精确查询，不属于近似重搜。"
+        "选定后用完整引用调用 `activate_skill`；若都不符合，改用通用工具。"
     )
     return "\n".join(lines)
 
 
-def _render_skill_matches(query: str, matches: list[Any]) -> str:
-    """渲染技能搜索结果：name + description（无 instructions）。"""
-    if not matches:
-        return (
-            f"未找到匹配“{query}”的技能。"
-            "该任务没有对应技能。"
-            "请直接使用通用工具（Read、Write、Edit、Bash）继续。"
-        )
+def _render_skill_matches(queries: DiscoveryQueries, matches: list[Any]) -> str:
+    """渲染技能搜索结果：完整引用 + description（无 instructions）。"""
+    query = _query_text(queries)
     lines = [
         f"根据“{query}”找到 {len(matches)} 个相关技能。",
         "",
         "### 可用技能：",
-        "**下一步：用下方完全一致的名称字符串调用 `activate_skill`"
+        "**下一步：用下方完全一致的技能引用调用 `activate_skill`"
         "（逐字符复制；不要缩写或改变大小写）。在你调用 `activate_skill` 之前，"
         "该技能尚未激活。**",
         "",
     ]
     for match in matches:
-        lines.append(f"- `{match.name}`：{match.description or '未提供描述。'}")
-        if match.expert_name:
-            desc = f" — {match.expert_description}" if match.expert_description else ""
-            lines.append(f"  专家包：{match.expert_name}{desc}")
+        lines.append(f"- `{match.skill_ref}`：{match.description or '未提供描述。'}")
     lines.append(
         "\n---\n"
-        "请立即用最匹配技能的精确名称调用 `activate_skill`，然后遵循注入的指令。"
+        "请立即用最匹配技能的完整引用调用 `activate_skill`，然后遵循注入的指令。"
         "若这些技能都不匹配任务，请改用通用工具——不要猜测其他技能名。"
         "同样不要用近似查询重复运行 skill_search。"
     )
@@ -155,17 +201,22 @@ class ToolSearchTool:
     description = (
         "在当前可用工具中检索，找到适合某项能力或任务的工具。"
         "仅用于发现工具；如需发现技能，请使用 `skill_search`。"
+        + _BILINGUAL_QUERY_GUIDE
     )
     tool_class = "read"
     parameters = {
         "type": "object",
         "properties": {
-            "query": {
+            "query_zh": {
                 "type": "string",
-                "description": "用自然语言描述你需要的能力，或直接给出精确的工具名。",
-            }
+                "description": "中文任务检索式；没有中文表达时填核心标识符。",
+            },
+            "query_en": {
+                "type": "string",
+                "description": "与 query_zh 同意图的英文检索式；保留精确工具名和代码标识符。",
+            },
         },
-        "required": ["query"],
+        "required": ["query_zh", "query_en"],
         "additionalProperties": False,
     }
     side_effect = False
@@ -180,62 +231,44 @@ class ToolSearchTool:
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
-        query = args.get("query", "")
-        if not isinstance(query, str) or not query.strip():
-            return error_result(call_id, "缺少必填参数 'query'")
+        parsed = _parse_discovery_queries(args)
+        if isinstance(parsed, str):
+            return error_result(call_id, parsed)
+        queries = parsed
 
-        skill_invocation = _coerce_skill_invocation(context)
-        discovered_tools = _coerce_discovered_tools(context)
-        scope = context.session_scope
-        all_surface = self._runtime.visible_surface(
-            skill_invocation=skill_invocation,
-            discovered_tools=discovered_tools,
+        resolved_toolset = context.resolved_toolset
+        if resolved_toolset is None:
+            return error_result(call_id, "本轮工具治理快照缺失，暂时无法检索工具。")
+        all_surface, visible_names = self._runtime.search_surface(
+            resolved_toolset=resolved_toolset,
             subagent_depth=context.subagent_depth,
-            headless=_coerce_headless(context),
-            tool_surface=scope.tool_surface if scope is not None else None,
         )
-        matches = self._runtime.search_visible_surface(
-            query,
+        matches = self._runtime.search_bilingual(
+            queries.zh,
+            queries.en,
             all_surface,
             limit=5,
         )
-        discovered: list[dict[str, Any]] = []
-        if matches:
-            for match in matches:
-                discovered.append(
-                    {
-                        "canonical_name": match.canonical_name,
-                        "query": query.strip(),
-                        "discovered_via": "tool_search",
-                        "source_tool_name": self.name,
-                        "tool_call_id": call_id or None,
-                    }
-                )
-
+        audit_query = queries.audit_text[:1024]
         skill_search_visible = any(entry.canonical_name == "skill_search" for entry in all_surface)
         if not matches:
-            # 0 结果兜底：列出全部可见工具名，避免模型盲目重试同一 query 触发 doom-loop
             return text_result(
                 call_id,
                 _render_tool_fallback(
-                    query, all_surface, skill_search_visible=skill_search_visible
+                    queries,
+                    all_surface,
+                    visible_names=visible_names,
+                    skill_search_visible=skill_search_visible,
                 ),
             )
         return text_result(
             call_id,
             _render_tool_matches(
-                query,
+                queries,
                 matches,
-                skill_search_visible=skill_search_visible,
+                visible_names=visible_names,
             ),
-            state_delta=(
-                StateDeltaArtifact(
-                    delta_type="tool_discoveries",
-                    tool_discoveries=discovered,
-                )
-                if discovered
-                else None
-            ),
+            state_delta=_discovery_delta(matches, visible_names, call_id, audit_query),
         )
 
 
@@ -243,17 +276,22 @@ class SkillSearchTool:
     name = "skill_search"
     description = (
         "按主题、工作流或领域检索可用技能。仅用于发现技能；如需检索工具，请使用 `tool_search`。"
+        + _BILINGUAL_QUERY_GUIDE
     )
     tool_class = "read"
     parameters = {
         "type": "object",
         "properties": {
-            "query": {
+            "query_zh": {
                 "type": "string",
-                "description": "用自然语言描述你需要的技能、工作流或领域。",
-            }
+                "description": "中文任务检索式；没有中文表达时填核心标识符。",
+            },
+            "query_en": {
+                "type": "string",
+                "description": "与 query_zh 同意图的英文检索式；保留精确技能名和代码标识符。",
+            },
         },
-        "required": ["query"],
+        "required": ["query_zh", "query_en"],
         "additionalProperties": False,
     }
     side_effect = False
@@ -266,23 +304,21 @@ class SkillSearchTool:
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
-        query = args.get("query", "")
-        if not isinstance(query, str) or not query.strip():
-            return error_result(call_id, "缺少必填参数 'query'")
+        parsed = _parse_discovery_queries(args)
+        if isinstance(parsed, str):
+            return error_result(call_id, parsed)
+        queries = parsed
         view = context.skill_view()
-        matches = self._runtime.search(
-            query,
+        matches = self._runtime.search_bilingual(
+            queries.zh,
+            queries.en,
             surface=view.surface,
-            workspace_path=context.workspace_path,
             limit=5,
         )
         if not matches:
-            # 0 结果兜底：列出全部技能，避免模型盲目重试同一 query 触发 doom-loop
-            all_skills = self._runtime.list_all(
-                surface=view.surface, workspace_path=context.workspace_path
-            )
-            return text_result(call_id, _render_skill_fallback(query, all_skills))
-        return text_result(call_id, _render_skill_matches(query, matches))
+            all_skills = self._runtime.list_all(surface=view.surface)
+            return text_result(call_id, _render_skill_fallback(queries, all_skills))
+        return text_result(call_id, _render_skill_matches(queries, matches))
 
 
 def _localized_text(value: object) -> str:

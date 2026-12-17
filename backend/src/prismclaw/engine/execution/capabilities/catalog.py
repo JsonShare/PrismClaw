@@ -4,12 +4,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from prismclaw.engine.toolkit.registry.governance import resolve_registry_tool_governance
+from prismclaw.engine.toolkit.registry.governance import ResolvedToolSet
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
-from prismclaw.schema.services.skills import SkillInvocationState, resolve_skill_name
+from prismclaw.schema.services.skills import resolve_skill_name
 
 if TYPE_CHECKING:
-    from prismclaw.engine.experts.scope import ToolSurface
     from prismclaw.engine.toolkit.registry.tool_runtime import Tool
     from prismclaw.schema.services.skills import SkillManifest
 
@@ -134,9 +133,8 @@ class RuntimeCatalog:
         """按本轮可见集列举工具条目。
 
         ``visible_names`` 来自 ``TurnPlan.toolset.visible_tools_for_llm``——
-        唯一治理点算出的结果。此处不再重跑 governance：那会是一次重复计算，
-        且历史实现漏传 ``allowed_tool_owners``，导致 ``<tools>`` 段列出模型实际
-        调不到的工具（SDD D14）。
+        唯一治理点算出的结果。此处不重跑 governance，保证 ``<tools>`` 段与
+        实发工具面同源。
         """
         if self.tool_registry is None:
             return []
@@ -149,22 +147,11 @@ class RuntimeCatalog:
     def list_searchable_tool_entries(
         self,
         *,
-        skill_invocation: SkillInvocationState | None = None,
-        discovered_tools: set[str] | None = None,
+        resolved_toolset: ResolvedToolSet,
         subagent_depth: int = 0,
-        headless: bool = False,
-        tool_surface: ToolSurface | None = None,
     ) -> list[ToolCatalogEntry]:
         if self.tool_registry is None:
             return []
-        resolved_toolset = resolve_registry_tool_governance(
-            self.tool_registry,
-            skill_invocation=skill_invocation,
-            discovered_tools=discovered_tools,
-            subagent_depth=subagent_depth,
-            headless=headless,
-            tool_surface=tool_surface,
-        )
         searchable_names = set(resolved_toolset.searchable_tools)
         tools = self.tool_registry.list_tools(
             allowed_names=searchable_names,

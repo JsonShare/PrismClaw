@@ -165,11 +165,17 @@ def test_prepared_turn_state_replaces_snapshot_and_tool_context(
 
     old_state = TurnState()
     prepared_state = TurnState()
-    tool_ctx = SimpleNamespace(turn_state=old_state, callable_tools=frozenset({"old"}))
+    prepared_toolset = object()
+    tool_ctx = SimpleNamespace(
+        turn_state=old_state,
+        callable_tools=frozenset({"old"}),
+        resolved_toolset=None,
+    )
 
     async def _pipeline_run(**kwargs: object) -> SimpleNamespace:
         return SimpleNamespace(
             callable_tools=("read",),
+            resolved_toolset=prepared_toolset,
             turn_state_delta=prepared_state,
             compression_preparation=None,
             preflight=None,
@@ -219,6 +225,7 @@ def test_prepared_turn_state_replaces_snapshot_and_tool_context(
     assert snapshot.turn_state is prepared_state
     assert tool_ctx.turn_state is prepared_state
     assert tool_ctx.callable_tools == frozenset({"read"})
+    assert tool_ctx.resolved_toolset is prepared_toolset
 
 
 def test_frozen_replacement_is_replayed_and_persisted_with_seen_id(

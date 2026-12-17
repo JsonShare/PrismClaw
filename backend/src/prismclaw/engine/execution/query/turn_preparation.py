@@ -83,6 +83,7 @@ async def _prepare_query_turn_from_prompt_inputs(
     message_set: ProjectionMessageSet,
     model: str,
     turn_state: TurnState | None = None,
+    visible_tool_names: set[str],
 ) -> TurnPreflightResult:
     preparator = QueryTurnPreparator()
     return await preparator.prepare_turn(
@@ -98,6 +99,7 @@ async def _prepare_query_turn_from_prompt_inputs(
         model=model,
         request_packager=RequestPackager(),
         turn_state=turn_state,
+        visible_tool_names=visible_tool_names,
     )
 
 
@@ -110,6 +112,7 @@ async def prepare_query_turn_from_static_context(
     message_set: ProjectionMessageSet,
     model: str,
     turn_state: TurnState | None = None,
+    visible_tool_names: set[str],
 ) -> TurnPreflightResult:
     return await _prepare_query_turn_from_prompt_inputs(
         request=request,
@@ -123,6 +126,7 @@ async def prepare_query_turn_from_static_context(
         message_set=message_set,
         model=model,
         turn_state=turn_state,
+        visible_tool_names=visible_tool_names,
     )
 
 
@@ -148,6 +152,7 @@ class QueryTurnPreparator:
         attachment_guidance: str | None,
         message_set: ProjectionMessageSet,
         turn_state: TurnState | None = None,
+        visible_tool_names: set[str],
     ) -> DynamicContextResult:
         assembler = deps.context_assembler
         assembled = await assembler.assemble(
@@ -264,6 +269,7 @@ class QueryTurnPreparator:
             discovered_tool_ledger=(
                 turn_state.discovered_tool_ledger if turn_state is not None else None
             ),
+            visible_tool_names=visible_tool_names,
         )
         # --- Fact Sheet: load from tree (if available) ---
         fact_sheet_text: str | None = None
@@ -444,6 +450,7 @@ class QueryTurnPreparator:
         model: str,
         request_packager: RequestPackager,
         turn_state: TurnState | None = None,
+        visible_tool_names: set[str],
     ) -> TurnPreflightResult:
         dynamic_result = await self.build(
             request=request,
@@ -455,6 +462,7 @@ class QueryTurnPreparator:
             attachment_guidance=attachment_guidance,
             message_set=message_set,
             turn_state=turn_state,
+            visible_tool_names=visible_tool_names,
         )
 
         # ⚓ [Phase 0' Decoupled Trajectory] Layer ③ pipeline output.

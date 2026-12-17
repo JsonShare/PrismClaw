@@ -101,6 +101,7 @@ class LoopMixin(_InstanceBase):
             callable_names.discard("submit_handoff")
         sub_ctx.handoff_submission_required = submission_enabled
         sub_ctx.callable_tools = frozenset(callable_names)
+        sub_ctx.resolved_toolset = resolved_toolset
         return SettledSubagentToolSurface(
             visible_tool_names=tuple(sorted(visible_names)),
             callable_tool_names=tuple(sorted(callable_names)),

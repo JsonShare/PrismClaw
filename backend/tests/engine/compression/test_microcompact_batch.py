@@ -185,6 +185,7 @@ async def test_prepare_turn_compaction_branch_calls_boundary_hook(monkeypatch):
         abort_event=None,
         turn_state=None,
         model_max_output=None,
+        visible_tool_names=set(),
     )
 
     assert spy == [True]

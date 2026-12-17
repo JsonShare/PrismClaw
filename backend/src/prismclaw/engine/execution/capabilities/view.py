@@ -14,6 +14,7 @@ class SkillSurface:
     by_name: Mapping[str, SkillManifest]
     by_owner: Mapping[str | None, tuple[str, ...]]
     by_qualified_id: Mapping[str, SkillManifest]
+    entries_by_ref: Mapping[str, SkillCatalogEntry]
     ambiguous_qualified_ids: frozenset[str] = frozenset()
 
 
@@ -78,6 +79,7 @@ def _build_surface(
 ) -> SkillSurface:
     by_name: dict[str, SkillManifest] = {}
     by_qualified_id: dict[str, SkillManifest] = {}
+    entries_by_ref: dict[str, SkillCatalogEntry] = {}
     ambiguous_qualified_ids: set[str] = set()
     for entry in entries:
         qid = qualified_id(entry.expert_name, entry.name)
@@ -89,16 +91,19 @@ def _build_surface(
             # manifest，避免 preload 等直接查表消费者绕过显式拒绝。
             ambiguous_qualified_ids.add(qid)
             by_qualified_id.pop(qid, None)
+            entries_by_ref.pop(qid, None)
             by_name.pop(qid, None)
             continue
         by_qualified_id[qid] = entry.manifest
+        entries_by_ref[qid] = entry
         # 跨包同名没有无歧义的裸名；只能走 qualified id，不能按 owner 排序串包。
         if entry.name in ambiguous_names or entry.name in by_name:
             continue
         by_name[entry.name] = entry.manifest
     names_by_owner: dict[str | None, list[str]] = {}
     for entry in entries:
-        if entry.name in by_name and by_name[entry.name] is entry.manifest:
+        qid = qualified_id(entry.expert_name, entry.name)
+        if qid in entries_by_ref:
             names_by_owner.setdefault(entry.expert_name, []).append(entry.name)
     return SkillSurface(
         by_name=MappingProxyType(by_name),
@@ -106,5 +111,6 @@ def _build_surface(
             {owner: tuple(dict.fromkeys(names)) for owner, names in names_by_owner.items()}
         ),
         by_qualified_id=MappingProxyType(by_qualified_id),
+        entries_by_ref=MappingProxyType(entries_by_ref),
         ambiguous_qualified_ids=frozenset(ambiguous_qualified_ids),
     )

@@ -112,6 +112,7 @@ async def prepare_next_turn(
     snapshot.turn_state = result.turn_state_delta
     rt.tool_ctx.turn_state = result.turn_state_delta
     rt.tool_ctx.callable_tools = frozenset(result.callable_tools)
+    rt.tool_ctx.resolved_toolset = result.resolved_toolset
     state.prepared_turn = result
     logger.debug(
         "prepare_next_turn: wrote state.prepared_turn (preflight=%s)",

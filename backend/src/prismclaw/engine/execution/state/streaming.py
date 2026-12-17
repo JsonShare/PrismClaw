@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from os import PathLike
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
@@ -98,7 +97,6 @@ def _route_skill_hints(
         matches = discovery.search(
             text,
             surface=view.surface,
-            workspace_path=Path(workspace_path),
             limit=3,
         )
     except Exception:
@@ -109,5 +107,5 @@ def _route_skill_hints(
     hints: list[str] = []
     for m in matches[:3]:
         desc = (getattr(m, "description", "") or "").strip()
-        hints.append(f"{m.name} — {desc}" if desc else m.name)
+        hints.append(f"{m.skill_ref} — {desc}" if desc else m.skill_ref)
     return tuple(hints)

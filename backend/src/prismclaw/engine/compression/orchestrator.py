@@ -121,6 +121,7 @@ class CompressionOrchestrator:
         abort_event: asyncio.Event,
         turn_state: TurnState | None = None,
         model_max_output: int | None = None,
+        visible_tool_names: set[str],
     ) -> CompressionPreparation:
         started_at = time.monotonic()
         outcome_label = "proceed"
@@ -143,6 +144,7 @@ class CompressionOrchestrator:
                 message_set=message_set,
                 model=model,
                 turn_state=turn_state,
+                visible_tool_names=visible_tool_names,
             )
             compaction_policy = _build_compaction_policy(
                 deps=deps,

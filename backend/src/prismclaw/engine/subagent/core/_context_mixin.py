@@ -42,6 +42,8 @@ class ContextMixin(_InstanceBase):
     def _build_sub_context(self) -> ToolContext:
         from dataclasses import replace as _replace
 
+        from prismclaw.engine.state.turn_state import TurnState
+
         run_context = getattr(self, "_run_context", None)
         sub_session_id = (
             run_context.child_session_id
@@ -57,6 +59,10 @@ class ContextMixin(_InstanceBase):
             subagent_manifest=self._manifest,
             parent_session_id=self._parent_ctx.session_id,
             completion_state=self._parent_ctx.completion_state,
+            # 每次 child run 从空发现账本与空治理快照开始，不继承父级已解锁工具。
+            turn_state=TurnState(),
+            callable_tools=None,
+            resolved_toolset=None,
         )
 
     def _resolve_model(self) -> str:

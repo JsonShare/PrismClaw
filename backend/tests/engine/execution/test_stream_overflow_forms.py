@@ -128,6 +128,7 @@ def _runtime_and_state(compactor: _Compactor) -> tuple[SimpleNamespace, SimpleNa
     prepared = PreparedTurn(
         tools_for_llm=None,
         callable_tools=(),
+        resolved_toolset=None,
         turn_state_delta=None,
         audit_trail=[],
         query_loop_state=_query_loop_state(messages),

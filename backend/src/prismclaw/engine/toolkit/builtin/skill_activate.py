@@ -56,11 +56,9 @@ class ActivateSkillTool:
 
     name = "activate_skill"
     description = (
-        "用精确名称激活一个可用技能（名称可通过 skill_search 或可用技能列表获取），"
-        "例如 'docx' 对应 Word 文档、'xlsx' 对应电子表格、'pptx' 对应幻灯片、"
-        "'pdf' 对应 PDF。激活会加载该技能的分步指令，并为当前任务解锁其专用工具。"
-        "确定合适技能后应立即调用本工具，然后遵循返回的指令。"
-        "不要猜测技能名——只能使用展示给你的名称。"
+        "用 skill_search 结果中的完整技能引用激活技能；基础技能为裸名，"
+        "专家技能为 owner:name。激活会加载该技能的分步指令，并解锁其专用工具。"
+        "确定合适技能后立即调用，然后遵循返回的指令；不要猜测或改写技能引用。"
     )
     tool_class = "read"
     parameters = {
@@ -68,7 +66,9 @@ class ActivateSkillTool:
         "properties": {
             "skill_name": {
                 "type": "string",
-                "description": ("由 skill_search 或可用技能列表展示的精确技能名，例如 'docx'。"),
+                "description": (
+                    "skill_search 展示的完整引用：基础技能为裸名，专家技能为 owner:name。"
+                ),
             },
             "task_context": {
                 "type": "string",

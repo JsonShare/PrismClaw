@@ -301,6 +301,7 @@ def test_preload_never_falls_back_to_another_owner_same_name() -> None:
             by_name=MappingProxyType({"review": foreign, "draft": own}),
             by_owner=MappingProxyType({"other": ("review",), "contract-law": ("draft",)}),
             by_qualified_id=MappingProxyType({"other:review": foreign, "contract-law:draft": own}),
+            entries_by_ref=MappingProxyType({}),
         )
     )
     assert resolve_preload_in_scope(view, "review", owner="contract-law") is None

@@ -19,7 +19,10 @@ from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, Scope
 from prismclaw.engine.hooks import HookDispatcher, HookEvent
 from prismclaw.engine.hooks.handlers import HookHandler
 from prismclaw.engine.hooks.schema import HookContext, HookResult
-from prismclaw.engine.toolkit.registry.governance import normalize_registry_tool_names
+from prismclaw.engine.toolkit.registry.governance import (
+    normalize_registry_tool_names,
+    resolve_registry_tool_governance,
+)
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.capability import JsonValue
@@ -138,6 +141,23 @@ def test_allowed_tools_keeps_in_scope(registry: ToolRegistry) -> None:
 def test_allowed_tools_unfiltered_without_scope(registry: ToolRegistry) -> None:
     kept = normalize_registry_tool_names(registry, ["legal:search"], allowed_tool_owners=None)
     assert kept == {"legal:search"}
+
+
+def test_governance_denies_out_of_scope_owner_tools(registry: ToolRegistry) -> None:
+    resolved = resolve_registry_tool_governance(
+        registry,
+        skill_invocation=None,
+        allowed_tool_owners=frozenset({"fin"}),
+    )
+
+    assert "fin:report" in resolved.visible_tools_for_llm
+    assert "legal:search" not in resolved.visible_tools_for_llm
+    assert "legal:search" not in resolved.callable_tools
+    assert "legal:search" not in resolved.searchable_tools
+    assert "core_read" in resolved.visible_tools_for_llm
+    trace = [e for e in resolved.decision_trace if e.tool_name == "legal:search"]
+    assert trace and trace[0].reducer == "ToolOwnerReducer"
+    assert trace[0].reason == "tool_owner_not_in_session_scope"
 
 
 # ── 闸门 ③ Hook ────────────────────────────────────────────────────────

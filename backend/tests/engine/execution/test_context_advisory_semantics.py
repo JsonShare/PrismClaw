@@ -78,6 +78,7 @@ def _state(budget: ResolvedBudget, history_tokens: int) -> SimpleNamespace:
     prepared = PreparedTurn(
         tools_for_llm=None,
         callable_tools=(),
+        resolved_toolset=None,
         turn_state_delta=None,
         audit_trail=[],
         query_loop_state=None,

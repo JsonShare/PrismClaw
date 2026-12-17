@@ -34,12 +34,14 @@ from prismclaw.engine.execution.request._prompt_types import PromptInputs, Syste
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.execution.skills.scope_activation import (
     SkillActivationError,
+    resolve_designated_in_scope,
     review_activation_error_code,
     review_contract_for_auto_activation,
 )
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.document_review.profile import ReviewProfileError
+from prismclaw.engine.toolkit.registry.discovery import SkillSearchTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.task_types import DeliveryContract
@@ -210,6 +212,41 @@ def test_qualified_designated_id_activates_selected_owner_with_bare_invocation()
     assert runtime.resolved_entries == [entry]
 
 
+def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
+    contract = _entry("review", "contract-law")
+    corporate = _entry("review", "corporate-law")
+    catalog = RuntimeCatalog(skill_entries=(contract, corporate))
+    context = _context(
+        catalog, owners=frozenset({"contract-law", "corporate-law"})
+    )
+    search = SkillSearchTool(capability_catalog=catalog)
+    search_result = asyncio.run(
+        search.execute(
+            {
+                "query_zh": "审查",
+                "query_en": "review",
+            },
+            context,
+        )
+    )
+    search_text = search_result.content[0].text
+    assert isinstance(search_text, str)
+    assert "`contract-law:review`" in search_text
+    assert "`corporate-law:review`" in search_text
+
+    for expected_ref, expected_entry in (
+        ("contract-law:review", contract),
+        ("corporate-law:review", corporate),
+    ):
+        runtime = _RecordingSkillRuntime()
+        activate = ActivateSkillTool(skill_runtime=runtime)  # type: ignore[arg-type]
+        result = asyncio.run(
+            activate.execute({"skill_name": expected_ref}, context)
+        )
+        assert not result.is_error, result.content
+        assert runtime.resolved_entries == [expected_entry]
+
+
 def test_qualified_designated_id_selects_owner_when_base_has_same_name() -> None:
     base = _entry("draft")
     package = _entry("draft", "writer")
@@ -223,6 +260,24 @@ def test_qualified_designated_id_selects_owner_when_base_has_same_name() -> None
     assert [identity.expert_name for identity in state.identities] == ["writer"]
     assert runtime.resolved_entries == [package]
     assert context.skill_view().surface.by_name["draft"] is base.manifest
+
+
+def test_normalize_skill_ref_preserves_dots_in_canonical_mcp_name() -> None:
+    from prismclaw.schema.services.skills import normalize_skill_ref
+
+    assert normalize_skill_ref("server:prompt.name") == "server:prompt.name"
+    assert normalize_skill_ref("writer.draft") == "writer:draft"
+
+
+def test_mcp_prompt_name_with_dot_is_resolved_before_dot_alias_normalization() -> None:
+    entry = _entry("server:prompt.name", source=SkillSource.MCP)
+    catalog = RuntimeCatalog(skill_entries=(entry,))
+    context = _context(catalog)
+
+    manifest, error = resolve_designated_in_scope(context.skill_view(), "server:prompt.name")
+
+    assert error == ""
+    assert manifest is entry.manifest
 
 
 def test_mcp_canonical_name_is_not_parsed_as_expert_qualified_id() -> None:
@@ -424,7 +479,6 @@ def test_single_search_uses_view_surface_and_selected_entry(
         query: str,
         *,
         surface: SkillSurface,
-        workspace_path: Path,
         limit: int = 5,
     ) -> list[SkillDiscoveryEntry]:
         seen_surfaces.append(surface)
@@ -432,7 +486,6 @@ def test_single_search_uses_view_surface_and_selected_entry(
             self,
             query,
             surface=surface,
-            workspace_path=workspace_path,
             limit=limit,
         )
 
@@ -478,7 +531,6 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
         query: str,
         *,
         surface: SkillSurface,
-        workspace_path: Path,
         limit: int = 5,
     ) -> list[SkillDiscoveryEntry]:
         nonlocal search_calls
@@ -541,6 +593,7 @@ async def test_turn_preparation_reuses_auto_activation_without_repeat_search(
             history_budget=4096,
             attachment_guidance=None,
             message_set=message_set,
+            visible_tool_names=set(),
         )
 
     first = await _build()

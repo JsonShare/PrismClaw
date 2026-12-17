@@ -83,7 +83,9 @@ def test_base_wins_on_name_conflict() -> None:
 
     assert view.surface.by_name["shared"] is base.manifest
     assert view.surface.by_owner[None] == ("shared",)
-    assert "ai-law" not in view.surface.by_owner
+    # 被基础技能遮蔽的专家技能仍可按 qualified id 激活，因此仍计入 owner 清单。
+    assert view.surface.by_owner["ai-law"] == ("shared",)
+    assert view.surface.by_qualified_id["ai-law:shared"] is package.manifest
 
 
 def test_cross_package_name_conflict_requires_qualified_identity() -> None:
@@ -95,8 +97,8 @@ def test_cross_package_name_conflict_requires_qualified_identity() -> None:
     view = derive_skill_view(scope, [beta, unique, alpha])
 
     assert "shared" not in view.surface.by_name
-    assert "shared" not in view.surface.by_owner.get("alpha", ())
-    assert "shared" not in view.surface.by_owner.get("beta", ())
+    assert view.surface.by_owner["alpha"] == ("alpha-only", "shared")
+    assert view.surface.by_owner["beta"] == ("shared",)
     assert view.surface.by_qualified_id["alpha:shared"] is alpha.manifest
     assert view.surface.by_qualified_id["beta:shared"] is beta.manifest
     assert view.surface.by_name["alpha-only"] is unique.manifest

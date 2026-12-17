@@ -460,9 +460,11 @@ MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 协作拓扑：不设固定的角色瀑布流或必经审查节点。主 Agent 负责规划、任务拆解、
 写入范围分工、冲突裁决、架构取舍与最终综合；子代理只承担边界清晰的能力单元。
 三个动作单元共用同一套生命周期和结果契约，子代理上下文一律为零上下文（只接收任务封套）。
-工具面不来自 manifest 声明——所有子代理统一拿 `SUBAGENT_TOOL_SURFACE`
-（即 `EXPERT_MODE_TOOLS`，`restricted=True` 永不回退全放行，见
-`engine/subagent/tool_surface.py`）。
+工具面不来自 manifest 声明——无专家作用域的子代理统一拿 `SUBAGENT_TOOL_SURFACE`
+（即 `EXPERT_MODE_TOOLS`，`restricted=True` 永不回退全放行）；有专家作用域时由
+`resolve_subagent_surface()` 裁决：团队成员取 `member` 面，团队 lead 取 `active`
+面并保留 `deferred` 槽位（含 `DEFERRED_TEAM_TOOLS`），见
+`engine/subagent/tool_surface.py`。
 
 垂直领域能力由独立维护的专家包提供（经 `subagent_search` 发现），系统不内置具体领域
 专家。专家包可以携带领域指令、技能和专用数据源配置；内置 Agent 只提供与领域无关的
@@ -516,29 +518,31 @@ class AllowedToolsPolicy(BaseModel):
 
 决策逻辑：黑名单优先 → `allow_all=True` 允许所有不在黑名单中的 → `allow_all=False` 仅允许白名单。
 
-**7-Reducer Governance 链**（`engine/toolkit/registry/governance.py`）：
-
-`AllowedToolsPolicy` 是 7-Reducer 工具治理链的第一环：
+**Governance 链**（`engine/toolkit/registry/governance.py`）：
 
 ```
-AllowedToolsPolicy → ActorIdentity → ReadOnlyPermission → HeadlessMode
-→ DeferredTool → SkillGated → Discovery
+AllowedToolsPolicy → ToolOwner → ActorIdentity → ServerReadOnly → HeadlessMode
+→ DeferredTool → SkillGated → ExpertToolSurface → Discovery
 → ResolvedToolSet { visible, callable, searchable, denied, decision_trace }
 ```
 
 | Reducer | 作用 |
 |---------|------|
 | `AllowedToolsPolicyReducer` | 基于白名单/黑名单过滤工具可见性和可调用性 |
+| `ToolOwnerReducer` | 按 `allowed_tool_owners` 收窄工具面，与执行期归属门控同一谓词 `owner_allowed()` |
 | `ActorIdentityReducer` | 根据调用者身份（main/subagent）限制工具 |
 | `ServerReadOnlyReducer` | 只读服务器（`server_read_only`）仅允许只读工具 |
 | `HeadlessModeReducer` | 无界面模式下移除交互式工具 |
 | `DeferredToolReducer` | 隐藏需要发现但尚未发现的工具 |
 | `SkillGatedReducer` | 技能门控——仅激活技能声明的工具 |
+| `ExpertToolSurfaceReducer` | 按专家工具面收窄内置工具；子代理读 `member` 槽位，lead 的 `deferred` 工具需发现后解锁 |
 | `DiscoveryReducer` | 发现机制相关限制 |
 
-**运行时权限解析**：子代理不读 manifest 的工具声明，统一由 `SUBAGENT_TOOL_SURFACE`
-给出 `EXPERT_MODE_TOOLS` 白名单；激活 Skill 时再按 `allowed_tools_override` 取交集
-（`effective = surface ∩ skill.allowed_tools`）。
+**运行时权限解析**：子代理不读 manifest 的工具声明，由 `resolve_subagent_surface()`
+给出工具面（无专家作用域为 `EXPERT_MODE_TOOLS`，团队成员为 `member` 面，团队 lead 为
+`active` + `deferred` 面）；激活 Skill 时再按 `allowed_tools_override` 取交集
+（`effective = surface ∩ skill.allowed_tools`）。每次 child run 从空 `turn_state`、
+空 `callable_tools` 与空 `resolved_toolset` 开始，不继承父级已解锁工具。
 
 ## 关键数据流
 

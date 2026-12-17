@@ -121,9 +121,11 @@ resolve skill（当前 SkillView 内按裸调用名或 qualified id 精确解析
 |----|------|------|
 | 1 | 项目技能逐个列名（`skills_section`），专家包技能不进此段 | 项目技能数量本身有界 |
 | 2 | 专家包索引（`packages_section`）：只给包名 + 描述 + 能力计数，不列技能名 | `_PACKAGE_LIST_LIMIT = 5`，描述截断 30 token |
-| 3 | `skill_search` 按关键词检索具体技能，再用 `activate_skill` 激活正文 | 按需 |
+| 3 | `skill_search` 使用 `query_zh` / `query_en` 双检索式发现技能，再用完整引用 `activate_skill` 激活正文 | 每路全量评分、RRF 融合后 Top 5；零结果列出当前作用域完整 qid 索引（不含长描述） |
 
-`ToolContext.skill_view()` 以当前 `Scope` 和当前已加载目录条目（`entries`）派生**单一** `surface`，`derive_skill_view(scope, entries)` 不接收策略参数。派生过程为 `tool_owners` / 专家 allowlist 过滤，再进行 base 与跨包同名冲突裁决。只有一份 surface 是有意为之：用户侧（选择器、斜杠命令、chips）与模型侧（`skill_search`、自主激活）读同一份候选集，两侧不可能出现「一个能看见、一个看不见」的分叉。`skill_search` 与模型激活都只做 `resolve_in_scope()` 精确查找；不再存在后缀、包别名或 `_pick_entry` 旁路。跨包同名裸名不进入 surface，用户可用 qualified id 精确选择；MCP canonical 名与专家 qualified id 碰撞时拒绝歧义。
+`ToolContext.skill_view()` 以当前 `Scope` 和当前已加载目录条目（`entries`）派生**单一** `surface`，`derive_skill_view(scope, entries)` 不接收策略参数。派生过程为 `tool_owners` / 专家 allowlist 过滤，再进行 base 与跨包同名冲突裁决。只有一份 surface 是有意为之：用户侧（选择器、斜杠命令、chips）与模型侧（`skill_search`、自主激活）读同一份候选集，两侧不可能出现「一个能看见、一个看不见」的分叉。
+
+Agent 的 `skill_search` 从 `surface.by_qualified_id` 构建完整候选，以 `owner:name`（基础技能为裸名）作为融合、展示和激活引用；跨包同名技能不会因裸名歧义从搜索中消失。`activate_skill` 通过 `resolve_designated_in_scope()` 解析完整引用，解析成功后仍使用 manifest 裸名与 `SkillIdentity` 执行。首轮自动 hints 与唯一候选自动激活是独立的内部单查询路径，继续使用 `by_name` 与 `resolve_in_scope()`，不生成英文查询，也不把裸名自动激活扩大为跨包选择。MCP canonical 名按原始字符串优先精确解析，避免点号 prompt 名称被点号别名规则改写；MCP 与专家 qualified id 的真实冲突仍由 `ambiguous_qualified_ids` 拒绝。
 
 会话内勾选走 `replace_session_skill_selection()`，上限 `MAX_SELECTED_SKILLS = 20`，结果写入 `SessionHeader.selected_skill_ids`，该字段只负责编辑器持久化与跨端同步。新用户 run 的唯一技能选择来源是正文 chips：`chat_runner` 提取为 `RunRequest.designated_skills`，`RunPreparer` 显式交给 `build_session_scope()`，空列表也覆盖 header 旧选择；随后与交付合同一起写入 `TaskSpec`。确认与恢复续跑从持久 `TaskSpec.designated_skills` 重建，而不是读取 header 的当前值。授权仍是**包级**——本轮技能所属包进入 `tool_owners`，不引入逐技能白名单，也不在 run 启动前二次 PUT。
 
@@ -176,7 +178,7 @@ SkillRuntime.invoke()
 | 非内联执行 | `_execute_skill_execution_strategys_from_results()` | fork/subagent 模式执行 |
 | Agent 适配 | `build_agent_manifest_from_skill()` | Skill → Agent manifest 转换 |
 | 文档内嵌 | `_inline_referenced_docs()` | 引用文件内嵌到 body |
-| 技能检索 | `SkillDiscoveryRuntime.search()` | 在 `view.surface.by_name` 内按关键词检索 |
+| 技能检索 | `SkillDiscoveryRuntime.search_bilingual()` / `search()` | Agent 双路检索 `by_qualified_id`；内部单查供首轮自动路由使用 |
 | 视图派生 | `derive_skill_view(scope, entries)` / `ToolContext.skill_view()` | 由当前 Scope 与已加载目录条目派生唯一 `surface`，无 policy 参数 |
 | 作用域激活 | `resolve_in_scope()` / `resolve_designated_in_scope()` | 模型与用户显式入口的精确解析 |
 | 会话勾选 | `replace_session_skill_selection()` | 持久化编辑器选择，上限 20；不作为新 run 的第二事实源 |

@@ -871,7 +871,6 @@ class SubAgentTool:
     side_effect = True
     tool_class = "write"
     effect_class = "local_mutation"
-    visibility_scope = "main_only"
     read_only_allowed = True
 
     def __init__(
@@ -1242,8 +1241,8 @@ class SubAgentTool:
         task = agent_cfg["task"]
         execution_mode = str(cfg.get("execution_mode", "sync"))
 
-        # ToolContext.__deepcopy__ 已自动排除所有 Any 类型的 runtime 字段
-        # （含 Future/Lock/Task 等不可 pickle 对象），无需在此手动 whack-a-mole。
+        # ToolContext.__deepcopy__ 按 _DEEPCOPY_EXCLUDE 排除运行时引用与工具面
+        # 快照；此处只回填父子共享的运行时引用。
         # parallel_task_store 是运行时回调通道，deepcopy 前先换成干净容器，
         # 避免把父级运行时引用复制给子 agent（子 agent 自己的记录由 run() 写入）。
         parent_extras = context.task_runtime
@@ -1258,18 +1257,15 @@ class SubAgentTool:
         child_context.runtime = context.runtime
         child_context.completion_state = context.completion_state
         child_context.hook_dispatcher = context.hook_dispatcher
-        from prismclaw.engine.state.turn_state import TurnState
-
-        child_context.callable_tools = None
-        # dataclass 深拷贝会复制父级状态；每次 child execution 必须从空的
-        # 提交账本开始。该 dict 在 AgentInstance._build_sub_context 的浅拷贝
-        # 中保持共享，执行结束后本对象可直接读取 accepted/rejected 事实。
+        child_context.capability_catalog = context.capability_catalog
+        # 每次 child execution 必须从空的提交账本开始。该 dict 在
+        # AgentInstance._build_sub_context 的浅拷贝中保持共享，执行结束后
+        # 本对象可直接读取 accepted/rejected 事实。
         from prismclaw.engine.toolkit.handoff_submission import new_submission_state
 
         child_context.handoff_submission_state = new_submission_state()
         child_context.handoff_submission_required = False
         child_context.should_break_after_results = False
-        child_context.turn_state = TurnState()
         if skill_invocation is not None:
             child_context.invoked_skill_state = {
                 "active_invocation": skill_invocation,

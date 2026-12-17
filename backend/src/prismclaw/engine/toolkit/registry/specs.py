@@ -31,6 +31,8 @@ class ToolPermissionTraits(BaseModel):
     requires_interactive_user: bool = False
     # 工具仅在对应 Skill 激活时可见（由 SkillGatedReducer 按激活 Skill 的 allowed_tools 放行）。
     skill_gated: bool = False
+    # 归属专家包/连接器；None 为核心工具，不受会话 owner 白名单限制。
+    owner: str | None = None
 
 
 class ToolSpec(BaseModel):
