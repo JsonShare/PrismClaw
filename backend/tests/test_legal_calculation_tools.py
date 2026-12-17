@@ -32,7 +32,7 @@ corporate = _load_script(
     "task8_calculate_corporate_facts",
     CORPORATE_ROOT
     / "skills"
-    / "corporate-law-playbook"
+    / "equity-dispute-playbook"
     / "scripts"
     / "calculate_corporate_facts.py",
 )
@@ -379,7 +379,7 @@ def test_r6_contribution_example_file_uses_material_date_as_historical_as_of() -
     path = (
         CORPORATE_ROOT
         / "skills"
-        / "corporate-law-playbook"
+        / "equity-dispute-playbook"
         / "scripts"
         / "examples"
         / "contribution-r6.json"
@@ -592,7 +592,7 @@ def test_skill_docs_require_tools_and_preserve_legal_boundaries() -> None:
     personal_skill = (PERSONAL_ROOT / "skills" / "private-lending-analysis" / "SKILL.md").read_text(
         encoding="utf-8"
     )
-    corporate_skill = (CORPORATE_ROOT / "skills" / "corporate-law-playbook" / "SKILL.md").read_text(
+    corporate_skill = (CORPORATE_ROOT / "skills" / "equity-dispute-playbook" / "SKILL.md").read_text(
         encoding="utf-8"
     )
     employment_skill = (

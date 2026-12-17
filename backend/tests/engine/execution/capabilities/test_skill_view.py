@@ -85,7 +85,7 @@ def test_base_wins_on_name_conflict() -> None:
     assert view.surface.by_owner[None] == ("shared",)
     # 被基础技能遮蔽的专家技能仍可按 qualified id 激活，因此仍计入 owner 清单。
     assert view.surface.by_owner["legal-document"] == ("shared",)
-    assert view.surface.by_qualified_id["ai-law:shared"] is package.manifest
+    assert view.surface.by_qualified_id["legal-document:shared"] is package.manifest
 
 
 def test_cross_package_name_conflict_requires_qualified_identity() -> None:
