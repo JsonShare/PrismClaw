@@ -1,8 +1,8 @@
 # Agent 执行循环与上下文策略（唯一归属文件：agent）。
 # 归属顶层键：agent（含 agent.context / agent.compaction / agent.run_loop）
 #
-# 上下文预算的完整设计见 docs/context-layout-design.md；
-# 本文件的取值是“绝对模式”的当前生效值，比例模式尚待 schema 支持。
+# 上下文窗口、预算派生与配置边界见
+# docs/architecture/modules/07-context-compression.md（仓库根目录下）。
 #
 # 使用方式：复制为同目录下的 agent.yaml 后按需调整。
 #   cp backend/configs/agent.example.yaml backend/configs/agent.yaml
@@ -20,9 +20,6 @@ agent:
   tool_mutation_policy: "append_only"
 
   context:
-    # 预算面零配置（v5.2/INV12）：窗口/预留/分区/档位全部由激活模型的
-    # capabilities 与 zone_budget 推导；agent.context 下只允许 compaction，
-    # 写入任何其他键都会在启动时失败（ContextConfig.extra="forbid"）。
     compaction:
       # 摘要使用的模型；null 表示沿用当前会话模型
       model: null

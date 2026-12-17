@@ -65,7 +65,7 @@ models:
           modalities:
             input: ["text"]
             output: ["text"]
-          # 上下文窗口决定全部 prompt 区域的预算（见 docs/context-layout-design.md）
+          # 上下文窗口决定全部 prompt 区域的预算（见 docs/architecture/modules/07-context-compression.md）
           context_window: 131072
           # 单次生成上限；同时参与输出预留计算，不要设为窗口值
           max_output_tokens: 32768
