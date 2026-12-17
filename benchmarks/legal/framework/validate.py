@@ -60,7 +60,7 @@ def validate() -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
     if not INDEX_PATH.exists():
-        return {"ok": False, "errors": ["index missing; run build first"], "warnings": [], "summary": {}}
+        return {"ok": False, "errors": ["normalized index missing (data/normalized/cases.jsonl)"], "warnings": [], "summary": {}}
     rows = read_jsonl(INDEX_PATH)
     ids = [row.get("case_id") for row in rows]
     if any(not isinstance(x, str) or not x for x in ids):
@@ -202,7 +202,7 @@ def validate() -> dict[str, Any]:
             elif digest(path.read_bytes()) != expected_hash:
                 errors.append(f"manifest file hash mismatch: {rel}")
     else:
-        warnings.append("dataset manifest missing; run build")
+        warnings.append("dataset manifest missing (data/manifests/dataset-manifest.json)")
 
     summary = {
         "total": len(rows),
