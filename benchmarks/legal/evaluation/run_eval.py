@@ -28,6 +28,7 @@ OUT = BENCHMARK_LEGAL / ".task23-runs"
 sys.path.insert(0, str(REPO))
 from benchmarks.legal.framework.schema import PACKAGES as _DISCOVERED_PACKAGES, SYNTHETIC_V2_PATH  # noqa: E402
 from benchmarks.legal.framework.task23 import (  # noqa: E402
+    V2_FROZEN_PACKAGES,
     validate_set as validate_task23_v2,
 )
 
@@ -36,6 +37,30 @@ MODEL = "Qwen3.5-27B"
 AUX_MODEL = "deepseek_v41_flash"
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
 EXPECTED_PACKAGES = _DISCOVERED_PACKAGES
+
+# v2 冻结数据集的旧包名 -> 当前系统包名映射
+V2_TO_CURRENT = {
+    "contract-law": "contract-review",
+    "legal-drafting": "legal-document",
+    "litigation-law": "contract-dispute-team",
+    "employment-law": "labor-dispute-team",
+    "family-law": "family-team",
+    "civil-dispute-law": "personal-injury",
+    "corporate-law": "equity-dispute",
+    "ma-transaction-law": "due-diligence-team",
+    "ma-diligence-team": "due-diligence-team",
+    "commercial-dispute-team": "contract-dispute-team",
+    "personal-dispute-consultation-team": "family-team",
+    "ai-law": "legal-document",
+    "legal-research": "legal-document",
+    "legal-reasoning": "legal-document",
+    "legal-clinic": "compliance-audit",
+    "law-trainee": "legal-training",
+    "ip-law": "ip-dispute",
+    "privacy-law": "data-compliance",
+    "product-law": "compliance-audit",
+    "regulatory-law": "regulatory-response",
+}
 
 
 def utc_now() -> str:
@@ -386,7 +411,7 @@ def resolve_data_path(args: argparse.Namespace | None = None) -> Path:
 
 def load_dataset(set_path: Path) -> dict[str, Any]:
     data = read_json(set_path)
-    report = validate_task23_v2(data)
+    report = validate_task23_v2(data, packages=V2_FROZEN_PACKAGES)
     if not report["ok"]:
         raise ValueError(f"invalid v2 dataset {set_path}: {report['errors'][:12]}")
     return data
@@ -436,7 +461,7 @@ def load_cases(args: argparse.Namespace, set_path: Path | None = None) -> list[d
 
 def command_validate(args: argparse.Namespace) -> int:
     try:
-        report = validate_task23_v2(read_json(resolve_data_path(args)))
+        report = validate_task23_v2(read_json(resolve_data_path(args)), packages=V2_FROZEN_PACKAGES)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         report = {"ok": False, "errors": [str(exc)], "summary": {}}
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -695,12 +720,12 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
             project_root=BACKEND,
             task_manager=None,
             base_mcp_manager=mcp_manager,
-            capability_policy_path=BACKEND / "configs/capability_policy.yaml",
         )
         registry = expert_runtime.expert_registry
-        package = registry.get(case["package"]) if hasattr(registry, "get") else None
+        current_pkg = V2_TO_CURRENT.get(case["package"], case["package"])
+        package = registry.get(current_pkg) if hasattr(registry, "get") else None
         if package is None:
-            package = next((x for x in registry.list_experts() if x.name == case["package"]), None)
+            package = next((x for x in registry.list_experts() if x.name == current_pkg), None)
         if package is None:
             summary.update({"status": "blocked_expert_not_loaded", "done": False})
             save()
@@ -709,8 +734,8 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
         header = SessionHeader(
             id=session_id,
             workspace_id=f"ws-{short}",
-            agent_id=case["package"],
-            expert_id=case["package"],
+            agent_id=current_pkg,
+            expert_id=current_pkg,
             expert_activation_source="user",
             selected_skill_ids=[],
             title=f"Task23 {case['id']}",
@@ -745,7 +770,7 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
         request = RunRequest(
             session_id=session_id,
             workspace_id=f"ws-{short}",
-            agent_id=case["package"],
+            agent_id=current_pkg,
             user_id="task23-eval",
             user_message=case["input"],
             request_id=request_id,
@@ -832,7 +857,7 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
         final_text = latest_assistant_text(text_segments)
         (run_dir / "final.md").write_text(final_text, encoding="utf-8")
         all_agents = _known_agents()
-        own_agents = {Path(a).stem for a in read_json(EXPERTS / case["package"] / ".plugin/plugin.json").get("agents", [])}
+        own_agents = {Path(a).stem for a in read_json(EXPERTS / current_pkg / ".plugin/plugin.json").get("agents", [])}
         targets: list[str] = []
         skills: list[str] = []
         foreign_assets: set[str] = set()
@@ -853,13 +878,13 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
                     skills.append(value)
                     if ":" in value:
                         owner = value.split(":", 1)[0]
-                        if owner != case["package"]:
+                        if owner != current_pkg:
                             foreign_assets.add(owner)
             for key in ("path", "file_path"):
                 value = args_safe.get(key)
                 if isinstance(value, str):
                     match = re.search(r"/experts/([^/\s]+)/", value)
-                    if match and match.group(1) != case["package"]:
+                    if match and match.group(1) != current_pkg:
                         foreign_assets.add(match.group(1))
             if name in ("sub_agent", "task", "send_message") and call.get("is_error") is False:
                 successful_dispatch.extend(str(x) for x in targets[-4:])
@@ -875,11 +900,11 @@ async def execute_case(case: dict[str, Any], args: argparse.Namespace, run_dir: 
         for target in dict.fromkeys(targets):
             bare = target.split(":")[-1]
             explicit_owner = target.split(":", 1)[0] if ":" in target else None
-            if explicit_owner and explicit_owner != case["package"]:
+            if explicit_owner and explicit_owner != current_pkg:
                 foreign_agents.append(target)
-            elif bare in own_agents or target == case["package"]:
+            elif bare in own_agents or target == current_pkg:
                 continue
-            elif all_agents.get(bare) and all_agents[bare] != case["package"]:
+            elif all_agents.get(bare) and all_agents[bare] != current_pkg:
                 # A bare duplicate member name is not proof of cross-package routing;
                 # current-package membership was checked first above.
                 unknown_agents.append(target)
