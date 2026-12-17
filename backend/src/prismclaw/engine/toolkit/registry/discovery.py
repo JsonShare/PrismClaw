@@ -12,7 +12,7 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
     SkillDiscoveryRuntime,
     ToolDiscoveryRuntime,
 )
-from prismclaw.engine.experts.manifest.manifest import expert_kind, read_package_manifest
+from prismclaw.engine.experts.manifest.manifest import expert_kind, parse_manifest
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
 
@@ -205,8 +205,7 @@ class ToolSearchTool:
     name = "tool_search"
     description = (
         "在当前可用工具中检索，找到适合某项能力或任务的工具。"
-        "仅用于发现工具；如需发现技能，请使用 `skill_search`。"
-        + _BILINGUAL_QUERY_GUIDE
+        "仅用于发现工具；如需发现技能，请使用 `skill_search`。" + _BILINGUAL_QUERY_GUIDE
     )
     tool_class = "read"
     parameters = {
@@ -361,9 +360,11 @@ def resolve_package_lead_entry(
     catalog: RuntimeCatalog,
     package_name: str,
 ) -> AgentCatalogEntry | None:
-    """按专家包名定位该包的 lead 条目（`sub_agent` 委派与目录投影共用）。
+    """按专家包名定位该包的 lead 条目（`sub_agent` 委派用）。
 
-    解析口径：`expert_name == package_name` 且带 `expert_root` 的条目 → 读
+    lead 定位与目录投影（`_expert_packages`）共用 `_lead_entry_from_raw` 这一份
+    实现；本函数自己读一次 plugin.json（调用方只有包名，没有 raw）。解析口径：
+    `expert_name == package_name` 且带 `expert_root` 的条目 → 读
     `<root>/.plugin/plugin.json` 的 `agentName` → 名字后缀精确匹配。不可解析
     （缺 plugin.json / 缺 agentName / 无匹配 lead）一律返回 None，不臆造、不降级。
     """
@@ -384,6 +385,7 @@ def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
     """按专家包做确定性浅投影：唯一对外主键是 `package`，lead 名不外露。
 
     不打分、不重排，排序键 = package；无法定位 lead 的包跳过，不臆造条目。
+    每包只读一次 plugin.json（raw 同时供 lead 定位、展示字段与 kind 判定）。
     """
     by_package: dict[str, list[Any]] = {}
     for entry in catalog.list_agent_entries():
@@ -402,7 +404,11 @@ def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
         lead = _lead_entry_from_raw(entries, raw)
         if lead is None:
             continue
-        kind = expert_kind(read_package_manifest(root))
+        try:
+            manifest = parse_manifest(raw)
+        except ValueError:  # plugin.json 不合 schema：kind 按缺省「单体专家」
+            manifest = None
+        kind = expert_kind(manifest)
         results.append(
             {
                 "package": package,
@@ -423,11 +429,14 @@ def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
 class SearchExpertsTool:
     name = "search_experts"
     description = (
-        "列出当前部署的专家包与专家团队目录（当前会话可用）。只读目录：不激活专家、不向用户展示任何内容。"
+        "列出当前部署的专家包与专家团队目录（当前会话可用）。"
+        "只读目录：不激活专家、不向用户展示任何内容。"
         "它用于两件事：挑最多 3 个候选用 `recommend_experts` 提交给用户点选，"
-        "或挑一个包名交给 `sub_agent` 临时委派子任务（仅在工具面提供 `sub_agent` 时；委派不改变当前会话的专家状态）。"
+        "或挑一个包名交给 `sub_agent` 临时委派子任务"
+        "（仅在工具面提供 `sub_agent` 时；委派不改变当前会话的专家状态）。"
         "任务需要专业判断、深入调研、特定专业角色或多角色协同时先调用它，不要凭通用知识直接作答。"
-        '返回 {"results":[{package,name,description,scenarios,kind}]}，package 是唯一对外标识，name/description 仅供展示。'
+        '返回 {"results":[{package,name,description,scenarios,kind}]}，'
+        "package 是唯一对外标识，name/description 仅供展示。"
     )
     tool_class = "read"
     parameters = {

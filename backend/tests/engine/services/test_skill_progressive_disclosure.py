@@ -3,7 +3,7 @@
 覆盖对象:
 * ``skills_section()``：只列项目技能名（专家包技能走 skill_search）
 * ``packages_section()``：包名 + 外层描述 + skills/subagents 计数，不列具体能力
-* ``subagents_section()``：只列核心子代理 + 编排规则（专家包由 search_experts 列出、sub_agent 按包名委派）
+* ``subagents_section()``：只列核心子代理 + 编排规则（专家包走 search_experts / sub_agent）
 * ``resolve_skill_reference()`` 单次名称解析契约（无后缀 / 包别名 / 偏好回退）
 * ``build_skill_execution()`` 错误消息路由（无自反文案）
 """

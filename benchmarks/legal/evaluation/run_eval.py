@@ -38,30 +38,19 @@ AUX_MODEL = "deepseek_v41_flash"
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
 EXPECTED_PACKAGES = _DISCOVERED_PACKAGES
 
-# v2 冻结数据集的旧包名 -> 当前系统包名映射
-V2_TO_CURRENT = {
-    "contract-law": "contract-review",
-    "legal-drafting": "legal-document",
-    "litigation-law": "contract-dispute-team",
-    "employment-law": "labor-dispute-team",
-    "family-law": "family-team",
-    "civil-dispute-law": "personal-injury",
-    "corporate-law": "equity-dispute",
-    "ma-transaction-law": "due-diligence-team",
-    "ma-diligence-team": "due-diligence-team",
-    "commercial-dispute-team": "contract-dispute-team",
-    "personal-dispute-consultation-team": "family-team",
-    "ai-law": "legal-document",
-    "legal-research": "legal-document",
-    "legal-reasoning": "legal-document",
-    "legal-clinic": "compliance-audit",
-    "law-trainee": "legal-training",
-    "ip-law": "ip-dispute",
-    "privacy-law": "data-compliance",
-    "product-law": "compliance-audit",
-    "regulatory-law": "regulatory-response",
-    "legal-team": "contract-dispute-team",
-}
+# v2 冻结数据集的旧包名 -> 当前包名映射（从配置读取，不硬编码）
+_APPROVED_PACKAGES_PATH = BACKEND / "approved_packages.json"
+
+
+def _load_v2_mapping() -> dict[str, str]:
+    try:
+        raw = json.loads(_APPROVED_PACKAGES_PATH.read_text())
+        return dict(raw.get("v2_to_current", {}))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+V2_TO_CURRENT = _load_v2_mapping()
 
 
 def utc_now() -> str:

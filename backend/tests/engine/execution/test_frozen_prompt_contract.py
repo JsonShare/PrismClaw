@@ -4,7 +4,7 @@
 - 冻结段顺序与 stability（stable 连续位于 semi_stable 前）；
 - 冻结段不含请求级状态（时间戳 / refreshed_at / active skill / session id）；
 - 专家包子代理名与 repo_map 不出现在固定 prompt；
-- ``search_plugins`` 位于治理通用工具面；
+- ``search_experts`` / ``recommend_experts`` 位于治理通用工具面；
 - ``register_subagent_tools`` 按启用状态注册或清理子代理工具。
 """
 
@@ -359,8 +359,8 @@ def test_register_subagent_tools_installs_only_subagent_tools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     names = _register(monkeypatch, enabled=True)
-    assert {"sub_agent", "subagent_control"} <= names
-    # 目录/推荐工具不在 subagent 注册点（决策⑥：与 subagent 开关解耦）
+    assert "sub_agent" in names
+    # subagent_control 依赖 collaboration 服务（未注入时不注册），不属于发现链路
     assert not names & {"search_experts", "recommend_experts"}
 
 
@@ -383,7 +383,10 @@ def _register_discovery(*, count: int) -> set[str]:
     from prismclaw.runtime.capability_refresh import register_expert_discovery_tools
 
     registry = ToolRegistry()
-    register_expert_discovery_tools(registry, capability_catalog=cast(RuntimeCatalog, _DiscoveryCatalog(count)))
+    register_expert_discovery_tools(
+        registry,
+        capability_catalog=cast(RuntimeCatalog, _DiscoveryCatalog(count)),
+    )
     return set(registry.names())
 
 
@@ -414,7 +417,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
 
     ``<skills>`` / ``<subagents>`` 的存在取决于可见集：项目技能逐个列名，
     专家包技能与专家包子代理只保留在目录中供 ``skill_search`` /
-    ``search_plugins`` 检索，不写入冻结 prompt。
+    ``search_experts`` 检索，不写入冻结 prompt。
     """
     import asyncio
     from types import SimpleNamespace

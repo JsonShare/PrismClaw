@@ -272,6 +272,61 @@ async def test_recommend_truncates_to_three(
 
 
 @pytest.mark.asyncio()
+async def test_recommend_truncates_at_the_fourth_unique_candidate(
+    packages: tuple[Path, list[SimpleNamespace]],
+    tmp_path: Path,
+) -> None:
+    _root, entries = packages
+    root = Path(entries[0].expert_root).parent
+    extra = _write_package(
+        root, name="zz-extra", plugin={"name": "zz-extra", "agentName": "zz-lead"}
+    )
+    fourth = _write_package(
+        root, name="zz-fourth", plugin={"name": "zz-fourth", "agentName": "zz4-lead"}
+    )
+    catalog = _Catalog([*entries, _agent(extra, "zz-lead"), _agent(fourth, "zz4-lead")])
+    tool = RecommendExpertsTool(capability_catalog=catalog)
+
+    result = await tool.execute(
+        {
+            "_call_id": "c1",
+            "candidates": [
+                {"package": "contract-review"},
+                {"package": "contract-dispute-team"},
+                {"package": "zz-extra"},
+                {"package": "zz-fourth"},
+            ],
+        },
+        _context(tmp_path),
+    )
+    # 第 4 个唯一候选触发截断：不进结果，也不报错
+    assert [item["package"] for item in _recommended(result)] == [
+        "contract-review",
+        "contract-dispute-team",
+        "zz-extra",
+    ]
+
+
+@pytest.mark.asyncio()
+async def test_recommend_skips_malformed_items_without_killing_valid_ones(
+    packages: tuple[Path, list[SimpleNamespace]],
+    tmp_path: Path,
+) -> None:
+    _root, entries = packages
+    tool = RecommendExpertsTool(capability_catalog=_Catalog(entries))  # type: ignore[arg-type]
+
+    result = await tool.execute(
+        {
+            "_call_id": "c1",
+            "candidates": ["junk", 1, None, {"package": "contract-review"}],
+        },
+        _context(tmp_path),
+    )
+    # 语义：坏条目逐条跳过，合法条目照常保留（不是整批作废）
+    assert [item["package"] for item in _recommended(result)] == ["contract-review"]
+
+
+@pytest.mark.asyncio()
 async def test_recommend_empty_or_invalid_candidates_do_not_raise(
     packages: tuple[Path, list[SimpleNamespace]],
     tmp_path: Path,

@@ -149,7 +149,14 @@ def test_double_underscore_name_and_local_search_exclusion() -> None:
     assert len(items) == 2
     assert items[0].tool_name == "china-law-mcp__read_law"
 
-    for local_tool in ("skill_search", "tool_search", "search_experts", "recommend_experts", "read", "bash"):
+    for local_tool in (
+        "skill_search",
+        "tool_search",
+        "search_experts",
+        "recommend_experts",
+        "read",
+        "bash",
+    ):
         assert (
             extract_source_items(
                 tool_name=local_tool,

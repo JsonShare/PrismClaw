@@ -45,5 +45,28 @@
   "medical_teams": [
     "clinical-research-team",
     "record-quality-team"
-  ]
+  ],
+  "v2_to_current": {
+    "contract-law": "contract-review",
+    "legal-drafting": "legal-document",
+    "litigation-law": "contract-dispute-team",
+    "employment-law": "labor-dispute-team",
+    "family-law": "family-team",
+    "civil-dispute-law": "personal-injury",
+    "corporate-law": "equity-dispute",
+    "ma-transaction-law": "due-diligence-team",
+    "ma-diligence-team": "due-diligence-team",
+    "commercial-dispute-team": "contract-dispute-team",
+    "personal-dispute-consultation-team": "family-team",
+    "ai-law": "legal-document",
+    "legal-research": "legal-document",
+    "legal-reasoning": "legal-document",
+    "legal-clinic": "compliance-audit",
+    "law-trainee": "legal-training",
+    "ip-law": "ip-dispute",
+    "privacy-law": "data-compliance",
+    "product-law": "compliance-audit",
+    "regulatory-law": "regulatory-response",
+    "legal-team": "contract-dispute-team"
+  }
 }

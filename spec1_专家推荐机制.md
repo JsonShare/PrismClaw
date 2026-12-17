@@ -192,7 +192,7 @@ class RecommendExpertsTool:
 ```
 
 `execute` 机械校验（不做任何内容判断；`__init__(self, *, capability_catalog: RuntimeCatalog)`，属性与 `SearchExpertsTool` 同形：`tool_class="read"`、`side_effect=False`、`effect_class="pure_read"`）：
-1. `candidates` 不是 list / 为空 / 元素不是 dict → 一律按空处理（**返回 `{"recommended": []}`，不抛异常**；schema `minItems: 1` 只是给模型的提示，运行时仍可能收到空数组）；
+1. `candidates` 不是 list / 为空 → **返回 `{"recommended": []}`，不抛异常**（schema `minItems: 1` 只是给模型的提示，运行时仍可能收到空数组）；元素不是 dict → **逐条跳过**（坏条目不连坐合法条目，混合入参不整批作废）；
 2. 每个 `package` 必须命中目录白名单（`_expert_packages(catalog)` 的 `package` 集合），不命中 → 丢弃该条；
 3. 按 `package` 去重、保序、截断 ≤3（顺序 = 模型提交顺序，不做任何重排/打分）；
 4. `reason` 非字符串/缺省 → `""`；是字符串则 `strip()` 后按 30 字截断（`reason[:30]`），空串则省略该键（前端按可选渲染）；
