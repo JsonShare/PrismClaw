@@ -85,7 +85,7 @@ TOOL_BASELINE: dict[str, ToolBaselineEntry] = {
     ),
     **{
         name: ToolBaselineEntry(
-            owner="employment-law; optional Yuandian connector, deployment verification required",
+            owner="labor-dispute-team; optional Yuandian connector, deployment verification required",
             status=OPTIONAL_UNVERIFIED,
         )
         for name in (
@@ -478,8 +478,8 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
         "nda-review",
         "saas-msa-review",
         "commercial-review-workflow",
-        "contract-law-playbook",
-        "corporate-law-playbook",
+        "contract-review-playbook",
+        "equity-dispute-playbook",
     }
     for pkg in ("contract-review", "contract-dispute-team", "ipo-legal"):
         for skill_md in _markdown_files(root / pkg):
@@ -489,7 +489,7 @@ def test_contract_review_has_no_legacy_yuandian_tool_contracts(
                 skill_md.read_text(encoding="utf-8").splitlines(), 1
             ):
                 is_contract_core = pkg == "contract-review" or any(
-                    name in skill_md.parts for name in skill_names - {"corporate-law-playbook"}
+                    name in skill_md.parts for name in skill_names - {"equity-dispute-playbook"}
                 )
                 for reference in _MCP_REF_RE.findall(line):
                     audit_only = any(

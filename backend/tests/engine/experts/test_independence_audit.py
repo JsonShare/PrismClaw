@@ -383,7 +383,7 @@ def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -
     package = _medical_package(root, "record-med")
     script = package / "skills" / f"{package.name}-playbook" / "audit.ts"
     script.write_text(
-        "const route = 'clinical-med';\nconst legal = 'contract-law:contract-review';\n",
+        "const route = 'clinical-med';\nconst legal = 'contract-review:contract-review';\n",
         encoding="utf-8",
     )
 
@@ -394,7 +394,7 @@ def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -
     assert "external-expert-id" in codes
     assert "external-qualified-skill" in codes
     assert "clinical-med" in evidence
-    assert "contract-law:contract-review" in evidence
+    assert "contract-review:contract-review" in evidence
 
     script.write_text(
         "const teams = ['family-team', "

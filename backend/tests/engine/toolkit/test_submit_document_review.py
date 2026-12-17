@@ -622,7 +622,7 @@ def test_identity_qid_uses_catalog_owner_fallback() -> None:
         instructions="",
         manifest=manifest,
     )
-    assert resolved_skill_qid(entry) == "contract-law:commercial-review-workflow"
+    assert resolved_skill_qid(entry) == "contract-review:commercial-review-workflow"
     assert RuntimeCatalog(skill_entries=(entry,)).list_skill_entries() == [entry]
 
 
