@@ -8,7 +8,6 @@
   ],
   "template_count": 22,
   "docx_count": 22,
-  "legacy_count": 0,
   "files": [
     {
       "path": "劳动用工/劳动争议起诉状（要素式）.md",
@@ -408,6 +407,5 @@
       "category": "法律报告",
       "markdown": "法律报告/非诉法律意见书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

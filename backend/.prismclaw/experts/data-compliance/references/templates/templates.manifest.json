@@ -7,7 +7,6 @@
   ],
   "template_count": 13,
   "docx_count": 13,
-  "legacy_count": 0,
   "files": [
     {
       "path": "法律报告/合规审查意见.md",
@@ -245,6 +244,5 @@
       "category": "行政诉讼",
       "markdown": "行政诉讼/行政起诉状（要素式）.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

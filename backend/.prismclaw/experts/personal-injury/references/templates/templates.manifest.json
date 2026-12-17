@@ -11,7 +11,6 @@
   ],
   "template_count": 57,
   "docx_count": 57,
-  "legacy_count": 0,
   "files": [
     {
       "path": "刑事/刑事控告书.md",
@@ -1041,6 +1040,5 @@
       "category": "程序申请",
       "markdown": "程序申请/证人出庭作证申请书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

@@ -8,7 +8,6 @@
   ],
   "template_count": 28,
   "docx_count": 28,
-  "legacy_count": 0,
   "files": [
     {
       "path": "企业函件/企业询证函.md",
@@ -516,6 +515,5 @@
       "category": "法律报告",
       "markdown": "法律报告/非诉法律意见书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

@@ -83,19 +83,6 @@ TOOL_BASELINE: dict[str, ToolBaselineEntry] = {
         owner="wellness-med (historical HEAD references)",
         status=OPTIONAL_UNVERIFIED,
     ),
-    **{
-        name: ToolBaselineEntry(
-            owner="labor-dispute-team; optional Yuandian connector, deployment verification required",
-            status=OPTIONAL_UNVERIFIED,
-        )
-        for name in (
-            "yuandian_rh_ft_search",
-            "yuandian_law_vector_search",
-            "yuandian_rh_qwal_search",
-            "yuandian_rh_ptal_search",
-            "yuandian_rh_ft_detail",
-        )
-    },
     **_tool_group(
         "chineselaw",
         (
@@ -389,16 +376,6 @@ def test_server_context_single_and_conjoined_names_are_checked(
     (tmp_path / "tools.md").write_text(sentence, encoding="utf-8")
     with pytest.raises(AssertionError, match="definitely_not_a_tool"):
         _validate_tool_references(tmp_path, registered_tools={"china-law-mcp:search_law"})
-
-
-def test_contract_scan_rejects_every_yuandian_tool_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    package = tmp_path / "contract-review" / "skills" / "nda-review"
-    package.mkdir(parents=True)
-    (package / "probe.md").write_text("调用 yuandian_rh_ft_search 检索。\n", encoding="utf-8")
-    with pytest.raises(AssertionError, match="yuandian_rh_ft_search"):
-        test_contract_review_has_no_legacy_yuandian_tool_contracts(tmp_path)
 
 
 def test_scanner_rejects_repeated_positive_invocation(tmp_path: Path) -> None:

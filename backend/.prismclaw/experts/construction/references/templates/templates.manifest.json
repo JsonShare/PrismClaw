@@ -10,7 +10,6 @@
   ],
   "template_count": 52,
   "docx_count": 52,
-  "legacy_count": 0,
   "files": [
     {
       "path": "委托授权/委托代理协议.md",
@@ -950,6 +949,5 @@
       "category": "程序申请",
       "markdown": "程序申请/证人出庭作证申请书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

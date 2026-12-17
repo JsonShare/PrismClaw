@@ -12,7 +12,6 @@
   ],
   "template_count": 74,
   "docx_count": 74,
-  "legacy_count": 0,
   "files": [
     {
       "path": "个人债务/个人债务·破产申请指导.md",
@@ -1348,6 +1347,5 @@
       "category": "特殊程序",
       "markdown": "特殊程序/支付令申请书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

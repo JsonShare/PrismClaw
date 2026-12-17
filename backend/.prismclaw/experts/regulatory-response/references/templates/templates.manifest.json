@@ -9,7 +9,6 @@
   ],
   "template_count": 24,
   "docx_count": 24,
-  "legacy_count": 0,
   "files": [
     {
       "path": "企业函件/企业询证函.md",
@@ -445,6 +444,5 @@
       "category": "行政诉讼",
       "markdown": "行政诉讼/行政起诉状（要素式）.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

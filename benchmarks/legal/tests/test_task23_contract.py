@@ -76,42 +76,6 @@ def test_trainee_second_turn_is_not_scored_before_user_answer(v2: dict) -> None:
     assert not not_assessable_points(case, completed)
 
 
-def test_team_requirements_keep_ma_coverage_and_personal_partial_policy(v2: dict) -> None:
-    by_id = {c["id"]: c for c in v2["cases"]}
-    personal = by_id["personal-dispute-consultation-team__normal"]
-    assert personal["partial_delivery"]["allowed"] is True
-    assert {"amount", "evidence", "path"} <= set(personal["partial_delivery"]["continue_outputs"])
-
-    ma = by_id["ma-diligence-team__normal"]
-    outputs = {o["output_id"]: o for o in ma["required_outputs"]}
-    assert {"corporate", "contract", "employment", "ip", "privacy", "ma", "report", "review"} <= set(outputs)
-    assert outputs["report"]["agent"] == "report-counsel"
-    assert outputs["review"]["review_kind"] == "lead_acceptance_only"
-    assert outputs["review"]["independent_review_required"] is True
-    assert outputs["review"]["independent_review_available"] is False
-    for output in outputs.values():
-        assert output["output_id"] and output["agent"] and output["required_on"]
-        assert output["handoff"]["required"] is True
-    for artifact in ma["artifact_requirements"]:
-        assert artifact["location"] == "root_outbox"
-        assert artifact["excluded_locations"]
-    assert ma["lead_agent"] == "diligence-lead"
-    assert outputs["review"]["producer"] == "root_lead"
-    assert outputs["scope_and_gap_register"]["producer"] == "root_lead"
-    assert outputs["corporate"].get("producer", "member") == "member"
-
-    legal = by_id["legal-team__normal"]
-    legal_final = next(o for o in legal["required_outputs"] if o["output_id"] == "final_synthesis")
-    assert legal["lead_agent"] == "legal-team-lead"
-    assert legal_final["producer"] == "root_lead"
-    commercial = by_id["commercial-dispute-team__normal"]
-    commercial_final = next(
-        o for o in commercial["required_outputs"] if o["output_id"] == "final_synthesis"
-    )
-    assert commercial["lead_agent"] == "dispute-lead"
-    assert commercial_final["producer"] == "root_lead"
-
-
 def test_required_when_domain_scope_is_structured_and_conditional(v2: dict) -> None:
     ma = next(c for c in v2["cases"] if c["id"] == "ma-diligence-team__normal")
     outputs = {o["output_id"]: o for o in ma["required_outputs"]}

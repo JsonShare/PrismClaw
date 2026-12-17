@@ -19,7 +19,6 @@
   ],
   "template_count": 117,
   "docx_count": 117,
-  "legacy_count": 0,
   "files": [
     {
       "path": "个人债务/个人债务·破产申请指导.md",
@@ -2129,6 +2128,5 @@
       "category": "行政诉讼",
       "markdown": "行政诉讼/行政起诉状（要素式）.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

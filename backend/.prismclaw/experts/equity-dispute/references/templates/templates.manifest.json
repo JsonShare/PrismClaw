@@ -12,7 +12,6 @@
   ],
   "template_count": 72,
   "docx_count": 72,
-  "legacy_count": 0,
   "files": [
     {
       "path": "企业函件/企业询证函.md",
@@ -1312,6 +1311,5 @@
       "category": "程序申请",
       "markdown": "程序申请/证人出庭作证申请书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

@@ -118,44 +118,10 @@ def _reject_legacy_data_placeholder(install_path: Path) -> None:
 def _load_declared_commands(
     path: Path, expert_namespace: str, manifest: ExpertManifest
 ) -> list[dict[str, Any]]:
-    """加载命令定义。
-
-    v4：合并两个来源（manifest.commands + commands/ 目录）：
-    1. manifest.commands 字典声明
-    2. commands/ 目录下的 markdown 文件
-    """
+    """加载命令定义（commands/ 目录下的 markdown 文件）。"""
     commands: list[dict[str, Any]] = []
     seen_names: set[str] = set()
 
-    # 1. manifest 中的 commands 字典
-    manifest_commands = manifest.commands
-    if isinstance(manifest_commands, dict):
-        for cmd_name, cmd_spec in manifest_commands.items():
-            if not isinstance(cmd_name, str) or not cmd_name:
-                continue
-            namespaced_name = (
-                cmd_name
-                if cmd_name.startswith("/") or ":" in cmd_name
-                else f"/{expert_namespace}:{cmd_name}"
-            )
-            if namespaced_name in seen_names:
-                continue
-            seen_names.add(namespaced_name)
-            commands.append(
-                {
-                    "type": "expert_command",
-                    "name": namespaced_name,
-                    "description": str(cmd_spec.description or ""),
-                    "body": str(cmd_spec.content or ""),
-                    "source": f"expert:{expert_namespace}",
-                    "path": str(path),
-                    "argument_hint": cmd_spec.argument_hint,
-                    "allowed_tools": cmd_spec.allowed_tools,
-                    "model": cmd_spec.model,
-                }
-            )
-
-    # 2. commands/ 目录下的 markdown 文件
     commands_dir = path / "commands"
     if not commands_dir.is_dir():
         return commands
@@ -246,7 +212,7 @@ def _build_manifest_and_capability(
     返回 (manifest, skills, agents, commands, output_styles)。
 
     全程操作 pydantic ``ExpertManifest`` model 对象，不经过 raw dict。
-    路径重映射仅使用当前包 ``plugin.json.porting.remap`` 声明。
+    路径重映射使用引擎默认规则。
     """
     manifest = _resolve_canonical_manifest(install_path, source=expert_id.source)
 
@@ -259,23 +225,8 @@ def _build_manifest_and_capability(
     )
 
     # Step 1-11: dependencies 声明格式验证 (依赖是否已加载由 ExpertLoader 批量检查)
-    if manifest.dependencies:
-        for dep in manifest.dependencies:
-            if not isinstance(dep, str) or not dep.strip():
-                raise ValueError(
-                    f"专家包 {expert_namespace!r} 的依赖声明无效：{dep!r} "
-                    "（应为非空字符串，如 'name'）"
-                )
-        logger.info(
-            "expert %r declares dependencies: %s (resolution deferred to ExpertLoader)",
-            expert_namespace,
-            manifest.dependencies,
-        )
-
-    # 路径重映射两层：引擎默认 + 专家包声明。默认只覆盖最常见的裸写路径
-    # ~/.prismclaw/ → ${PRISMCLAW_USER_HOME}/；专家包声明可以加更具体的
-    # from 前缀覆盖或扩展它（专家包声明顺序决定优先级，更具体的 from 先跑）。
-    remap_rules = effective_remap_rules(manifest.porting)
+    # 路径重映射使用引擎默认规则。
+    remap_rules = effective_remap_rules(None)
 
     from prismclaw.engine.experts.loading.data_dir import get_expert_data_dir
 

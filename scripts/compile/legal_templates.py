@@ -19,10 +19,8 @@
   索引单列标注；不移动语料、不改 hash、不新增配置段。
 
 统一资产契约（spec §18）：
-- 中心库资产由 CentralTemplate 表达；既有自编由 LegacyAsset（path + sha256）表达，
   数量以扫描结果为准。
   两类资产物理落点不同，编译链路只认这两个 dataclass，不再有 dict 隐式契约。
-- 既有自编模板的 frontmatter 由运行时技能提示词消费，编译链路不解析、不改一个字节。
 - 未核验状态门禁在 scan_central() 读取边界执行：main 的 build / --verify / --verify-hints
   三条路径都必经，不存在「改值重编译可绕过」的缺口。
 
@@ -54,7 +52,7 @@ sys.path.insert(0, str(ROOT / "backend/src"))
 
 LINK_RE = re.compile(r"\[(?:打开|Markdown|Word 母版)\]\(<\./([^>]+)>\)")
 H2_RE = re.compile(r"^## (.+)$", re.M)
-FIXED_H2 = {"分组一览", "既有自编模板（包内原有）"}
+FIXED_H2 = {"分组一览", }
 SLOT_RE = re.compile(r"\{\{[^}]+\}\}")
 # 全呈现面共用的单一口径（spec §18.2.3）。用 `>` 引用行，不新增 `## ` 段：
 # verify() 的 H2 集合断言只允许 FIXED_H2 + 分组标题。
@@ -104,22 +102,6 @@ class CentralTemplate:
     def docx_rel(self) -> str:
         """中心库相对路径（分类/文件名.docx）；无 Word 母版时为空。"""
         return Path(self.rel).with_suffix(".docx").as_posix() if self.source_docx else ""
-
-
-@dataclass(frozen=True)
-class LegacyAsset:
-    """包内自有模板：可位于 skills 或 references/templates，独立于中心库 manifest。"""
-
-    path: str
-    sha256: str
-    docx_sha256: str | None = None
-
-    @property
-    def template_rel(self) -> str:
-        """校验磁盘时使用的路径：包级模板相对 templates/，技能模板相对包根。"""
-        if self.path.startswith("references/templates/"):
-            return self.path.split("references/templates/", 1)[1]
-        return self.path
 
 
 def ensure_dir(path: Path) -> None:
@@ -283,33 +265,6 @@ def scan_central(
     return assets, dict(by_cat)
 
 
-def scan_legacy(pkg_root: Path, managed_rels: set[str] | None = None) -> list[LegacyAsset]:
-    """扫描未被中心库 files 清单接管的包内 Markdown 模板（references/templates/ 下的自编模板）。
-
-    已编译的中心库副本通过 managed_rels 排除，不重复登记。
-    """
-    managed_rels = managed_rels or set()
-    out: list[LegacyAsset] = []
-    for f in sorted(pkg_root.rglob("*.md")):
-        if not f.is_file() or f.name == "index.md":
-            continue
-        rel = f.relative_to(pkg_root).as_posix()
-        if not rel.startswith("references/templates/"):
-            continue
-        template_rel = rel.split("references/templates/", 1)[-1]
-        if template_rel in managed_rels:
-            continue
-        docx = f.with_suffix(".docx")
-        out.append(
-            LegacyAsset(
-                path=rel,
-                sha256=sha256(f),
-                docx_sha256=sha256(docx) if docx.is_file() else None,
-            )
-        )
-    return out
-
-
 def load_config() -> dict:
     cfg = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
     if not isinstance(cfg, dict):
@@ -359,7 +314,7 @@ def resolve_packages(
 
 
 def render_index(
-    pkg: str, cats: list[str], by_cat: dict[str, list[CentralTemplate]], legacy: list[LegacyAsset]
+    pkg: str, cats: list[str], by_cat: dict[str, list[CentralTemplate]]
 ) -> str:
     total = sum(len(by_cat[c]) for c in cats)
     lines = [
@@ -372,7 +327,6 @@ def render_index(
         UNREVIEWED_NOTICE,
         REFERENCE_NOTICE,
         "> 下表「相对路径」相对本 `references/templates/` 目录；",
-        "> 「既有自编模板」分组的相对路径相对**包根目录**。",
         "",
         "## 分组一览",
         "",
@@ -403,19 +357,6 @@ def render_index(
                 f"| {_title_cell(title, a.is_reference)} | {a.doc_type} | {a.source_corpus} | "
                 f"[Markdown](<./{cat}/{a.path.name}>){word_link} |"
             )
-        lines.append("")
-    if legacy:
-        lines.append("## 既有自编模板（包内原有）")
-        lines.append("")
-        lines.append(
-            "以下为专家包原有自编模板，保留原位，不覆盖、不消歧；"
-            "与本包其他模板适用同一未核验声明（见本页顶部）。"
-        )
-        lines.append("")
-        lines.append("| 模板 | 相对路径（相对包根） |")
-        lines.append("|---|---|")
-        for a in legacy:
-            lines.append(f"| {Path(a.path).stem} | `{a.path}` |")
         lines.append("")
     return "\n".join(lines)
 
@@ -553,9 +494,8 @@ def build(
                         }
                     )
 
-        legacy = scan_legacy(pkg_root, {item.rel for cat in cats for item in by_cat[cat]})
         (tdir / index_name).write_text(
-            render_index(pkg, cats, by_cat, legacy),
+            render_index(pkg, cats, by_cat),
             encoding="utf-8",
         )
         manifest = {
@@ -564,17 +504,8 @@ def build(
             "groups": cats,
             "template_count": len(files),
             "docx_count": len(docx_files),
-            "legacy_count": len(legacy),
             "files": files,
             "docx_files": docx_files,
-            "legacy_templates": [
-                {
-                    "path": a.path,
-                    "sha256": a.sha256,
-                    **({"docx_sha256": a.docx_sha256} if a.docx_sha256 else {}),
-                }
-                for a in legacy
-            ],
         }
         manifest_path.write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -582,7 +513,6 @@ def build(
         )
         print(
             f"  {pkg:<20} 分组 {len(cats):>2}  模板 {len(files):>3}  "
-            f"Word 母版 {len(docx_files):>3}  既有自编 {len(legacy):>2}"
         )
 
     source_all = {a.rel for a in assets}
@@ -622,49 +552,6 @@ def verify_source_index(
             "INDEX.md 链接与磁盘不一致"
             f"（多 {sorted(links - disk)[:3]} / 少 {sorted(disk - links)[:3]}）"
         )
-
-
-def verify_legacy_records(
-    pkg: str,
-    recorded_legacy: object,
-    legacy_assets: list[LegacyAsset],
-    package_root: Path,
-) -> list[str]:
-    """Compare every legacy MD/DOCX hash, including optional DOCX presence."""
-    errors: list[str] = []
-    if not isinstance(recorded_legacy, list):
-        return [f"{pkg}: legacy_templates 不是列表（须重跑编译）"]
-    legacy_by_path = {asset.path: asset for asset in legacy_assets}
-    recorded_by_path = {
-        item["path"]: item
-        for item in recorded_legacy
-        if isinstance(item, dict) and isinstance(item.get("path"), str)
-    }
-    same_paths = set(recorded_by_path) == set(legacy_by_path)
-    if len(recorded_by_path) != len(recorded_legacy) or not same_paths:
-        errors.append(f"{pkg}: 既有自编模板清单与磁盘不一致（须重跑编译）")
-    for rel, current in legacy_by_path.items():
-        legacy = recorded_by_path.get(rel)
-        if legacy is None:
-            continue
-        expected_record = {"path": current.path, "sha256": current.sha256}
-        if current.docx_sha256:
-            expected_record["docx_sha256"] = current.docx_sha256
-        if set(legacy) != set(expected_record) or any(
-            legacy.get(key) != value for key, value in expected_record.items()
-        ):
-            errors.append(f"{pkg}: 既有自编模板 hash/Word 记录与磁盘不一致 {rel}（须重跑编译）")
-        md_path = package_root / rel
-        if not md_path.is_file():
-            errors.append(f"{pkg}: 既有自编模板丢失 {rel}")
-        elif sha256(md_path) != current.sha256:
-            errors.append(f"{pkg}: 既有自编模板被改动 {rel}")
-        docx_path = md_path.with_suffix(".docx")
-        if current.docx_sha256 is not None and (
-            not docx_path.is_file() or sha256(docx_path) != current.docx_sha256
-        ):
-            errors.append(f"{pkg}: 既有自编 Word 模板丢失或被改动 {rel}")
-    return errors
 
 
 def verify(
@@ -712,13 +599,7 @@ def verify(
         if mf.get("docx_count") != len(docx_entries):
             errors.append(f"{pkg}: docx_count 与 docx_files 数量不一致")
 
-        legacy_assets = scan_legacy(
-            target_root / pkg,
-            {a.rel for cat in cats for a in by_cat[cat]},
-        )
-        package_legacy = [a for a in legacy_assets if a.path.startswith("references/templates/")]
         expected_md = {a.rel for cat in cats for a in by_cat[cat]}
-        expected_disk_md = expected_md | {a.template_rel for a in package_legacy}
         md_paths = [f.get("path") for f in file_entries if isinstance(f, dict)]
         if len(md_paths) != len(set(md_paths)):
             errors.append(f"{pkg}: Markdown manifest 含重复 path")
@@ -763,6 +644,7 @@ def verify(
                     errors.append(f"{pkg}: 源 hash 变化 {source_rel}")
             covered.add(source_rel)
 
+        expected_disk_md = {f["path"] for f in mf["files"] if isinstance(f, dict)}
         disk_md = {
             p.relative_to(tdir).as_posix()
             for p in tdir.rglob("*.md")
@@ -776,7 +658,7 @@ def verify(
             )
 
         text = index_path.read_text(encoding="utf-8")
-        expected = render_index(pkg, cats, by_cat, list(legacy_assets))
+        expected = render_index(pkg, cats, by_cat)
         if text != expected:
             errors.append(f"{pkg}: index.md 与编译结果不一致（须重跑编译）")
         if "source_root" in mf:
@@ -796,11 +678,7 @@ def verify(
             errors.append(f"{pkg}: index 分组标题与 manifest 不一致（{sorted(h2)} vs {cats}）")
 
         expected_docx = {a.docx_rel for cat in cats for a in by_cat[cat] if a.source_docx}
-        expected_disk_docx = expected_docx | {
-            Path(a.template_rel).with_suffix(".docx").as_posix()
-            for a in package_legacy
-            if a.docx_sha256
-        }
+        expected_disk_docx = expected_docx
         docx_paths = [f.get("path") for f in docx_entries if isinstance(f, dict)]
         if len(docx_paths) != len(set(docx_paths)):
             errors.append(f"{pkg}: DOCX manifest 含重复 path")
@@ -858,15 +736,6 @@ def verify(
                 f"（孤儿 {sorted(disk_docx - expected_disk_docx)[:3]} / "
                 f"缺失 {sorted(expected_disk_docx - disk_docx)[:3]}）"
             )
-
-        errors.extend(
-            verify_legacy_records(
-                pkg,
-                mf.get("legacy_templates", []),
-                legacy_assets,
-                target_root / pkg,
-            )
-        )
 
     source_all = {a.rel for a in assets}
     uncovered = source_all - covered
@@ -1101,17 +970,6 @@ def render_central_index(
     else:
         lines.append("（本包分类下无参考资料）")
     managed_rels = {a.rel for cat in cats for a in by_cat[cat]}
-    legacy = [
-        item
-        for item in scan_legacy(ROOT / cfg["target"]["root"] / pkg, managed_rels)
-        if item.path.startswith("skills/")
-    ]
-    lines += ["", "## 既有自编模板（包内原有）", ""]
-    if legacy:
-        for a in legacy:
-            lines.append(f"- `{a.path}`")
-    else:
-        lines.append("（无）")
     lines += [
         "",
         "## 使用约定",
@@ -1121,7 +979,7 @@ def render_central_index(
         "未知则追问，不得编造事实。",
         "3. `[VERIFY:...]` / `[CITE:...]` 原样保留；所有模板均未经执业律师按现行法条核验，"
         "成稿须附法律安全声明，不得作为定稿依据。",
-        "4. 既有自编模板的 `fields` 声明与正文 `{{key}}` 占位符一一对应，按声明收集要素。",
+        "4. `fields` 声明与正文 `{{key}}` 占位符一一对应，按声明收集要素。",
         "5. 若同目录存在同名 `.docx`，它是原始 Word 版式母版；Markdown 用于阅读与结构核对，"
         "不要声称 Markdown 已保存右对齐、字号、分页或精确表格列宽。",
     ]

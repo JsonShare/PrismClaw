@@ -7,7 +7,6 @@
   ],
   "template_count": 17,
   "docx_count": 17,
-  "legacy_count": 0,
   "files": [
     {
       "path": "律所与咨询管理/个人购买银行不良债权注意事项清单.md",
@@ -317,6 +316,5 @@
       "category": "法律报告",
       "markdown": "法律报告/非诉法律意见书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

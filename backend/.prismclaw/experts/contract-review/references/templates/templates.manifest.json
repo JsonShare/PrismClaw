@@ -7,7 +7,6 @@
   ],
   "template_count": 21,
   "docx_count": 21,
-  "legacy_count": 0,
   "files": [
     {
       "path": "商事合同/买卖合同.md",
@@ -389,6 +388,5 @@
       "category": "法律报告",
       "markdown": "法律报告/非诉法律意见书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

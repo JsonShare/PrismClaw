@@ -12,7 +12,6 @@
   ],
   "template_count": 62,
   "docx_count": 62,
-  "legacy_count": 0,
   "files": [
     {
       "path": "劳动用工/劳动争议起诉状（要素式）.md",
@@ -1132,6 +1131,5 @@
       "category": "程序申请",
       "markdown": "程序申请/证人出庭作证申请书.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

@@ -8,7 +8,6 @@
   ],
   "template_count": 17,
   "docx_count": 17,
-  "legacy_count": 0,
   "files": [
     {
       "path": "委托授权/委托代理协议.md",
@@ -318,6 +317,5 @@
       "category": "行政诉讼",
       "markdown": "行政诉讼/行政起诉状（要素式）.md"
     }
-  ],
-  "legacy_templates": []
+  ]
 }

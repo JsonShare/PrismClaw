@@ -1,7 +1,6 @@
 """专家包清单与变量替换子包。"""
 
 from prismclaw.engine.experts.manifest.manifest import (
-    CommandMetadata,
     ExpertManifest,
     parse_manifest,
 )
@@ -19,7 +18,6 @@ __all__ = [
     "PRISMCLAW_PLUGIN_ROOT",
     "PRISMCLAW_USER_HOME",
     "SKILL_DIR",
-    "CommandMetadata",
     "ExpertManifest",
     "build_expert_variables",
     "parse_manifest",
