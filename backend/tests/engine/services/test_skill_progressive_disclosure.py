@@ -3,7 +3,7 @@
 覆盖对象:
 * ``skills_section()``：只列项目技能名（专家包技能走 skill_search）
 * ``packages_section()``：包名 + 外层描述 + skills/subagents 计数，不列具体能力
-* ``subagents_section()``：只列核心子代理 + 编排规则（专家包子代理走 search_plugins）
+* ``subagents_section()``：只列核心子代理 + 编排规则（专家包由 search_experts 列出、sub_agent 按包名委派）
 * ``resolve_skill_reference()`` 单次名称解析契约（无后缀 / 包别名 / 偏好回退）
 * ``build_skill_execution()`` 错误消息路由（无自反文案）
 """
@@ -57,7 +57,7 @@ def _make_prompt_inputs(
         tools=tools
         or [
             ("skill_search", "search for a skill"),
-            ("search_plugins", "search for a subagent"),
+            ("search_experts", "list expert packages"),
             ("sub_agent", "delegate"),
         ],
         available_subagents=subagents or [],
@@ -271,7 +271,7 @@ class TestSubagentsSection:
         assert result.startswith("<subagents>")
         assert "`architect`" in result
         assert "docket-watcher" not in result
-        assert "`search_plugins`" in result
+        assert "`search_experts`" in result
 
     def test_rules_live_in_delegation_section(self) -> None:
         from prismclaw.engine.execution.request.system_prompt import (

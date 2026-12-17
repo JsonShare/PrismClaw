@@ -1,4 +1,4 @@
-"""Measure `search_plugins` trigger rate under the REAL production tool surface.
+"""Measure `search_experts` trigger rate under the REAL production tool surface.
 
 This is the faithful successor to ``measure_trigger_rate.py``. That earlier
 probe used only 2 tools and reported 100% -- which the real UI screenshot
@@ -8,11 +8,11 @@ discrepancy: the earlier probe did NOT reproduce the 54-tool competition.
 This probe loads:
   * 19 real china-law MCP tool schemas (captured via MCP list_tools),
   * 14 real builtin tool schemas (captured via the production ToolRegistry),
-  * the real search_plugins / skill_search / tool_search / activate_skill tools,
+  * the real search_experts / recommend_experts / skill_search / tool_search tools,
   * the real frozen production prompt (build_frozen_prompt_sections),
 
 then asks the model the same medical/legal cases and records whether it fires
-`search_plugins` -- and which tool it actually chose instead.
+`search_experts` -- and which tool it actually chose instead.
 
 Usage:
     python benchmarks/expert_recommendation/measure_real_toolset.py --runs 3
@@ -32,7 +32,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = HERE.parents[1]
 BACKEND_SRC = PROJECT_ROOT / "backend" / "src"
-SKILL_MD = PROJECT_ROOT / "backend" / ".prismclaw" / "skills" / "recommend-experts" / "SKILL.md"
 FIXTURES = HERE / "fixtures"
 
 if str(BACKEND_SRC) not in sys.path:
@@ -81,6 +80,7 @@ def build_tools() -> list[dict]:
     # The real capability-discovery tools, from production classes.
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
     from prismclaw.engine.toolkit.registry.discovery import (
+        RecommendExpertsTool,
         SearchExpertsTool,
         SkillSearchTool,
         ToolSearchTool,
@@ -90,6 +90,7 @@ def build_tools() -> list[dict]:
     cat = RuntimeCatalog(tool_registry=ToolRegistry())
     for tool in (
         SearchExpertsTool(capability_catalog=cat),
+        RecommendExpertsTool(capability_catalog=cat),
         SkillSearchTool(capability_catalog=cat),
         ToolSearchTool(capability_catalog=cat),
     ):
@@ -105,25 +106,13 @@ def build_tools() -> list[dict]:
 
 def build_system_prompt() -> str:
     """Real frozen production prompt with the real discovery segment."""
-    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
-    from prismclaw.engine.execution.capabilities.view import derive_skill_view
     from prismclaw.engine.execution.query._catalog_builder import _build_expert_discovery
     from prismclaw.engine.execution.request._prompt_types import PromptInputs
     from prismclaw.engine.execution.request.system_prompt import build_frozen_prompt_sections
-    from prismclaw.engine.experts.scope import Scope
-    from prismclaw.runtime.skills.parser import parse_skill_frontmatter
 
-    manifest = parse_skill_frontmatter(SKILL_MD)
-    entry = SkillCatalogEntry(
-        name=manifest.name, description=manifest.description or "",
-        location=str(SKILL_MD), instructions="", manifest=manifest,
-    )
-    view = derive_skill_view(Scope(kind="none"), (entry,))
-    catalog = RuntimeCatalog(skill_entries=(entry,), agent_entries=())
     tool_names = {t["function"]["name"] for t in build_tools()}
     segment = _build_expert_discovery(
-        capability_catalog=catalog, view=view,
-        tool_summaries=tuple((n, "desc") for n in tool_names),
+        tool_summaries=tuple((n, "desc") for n in sorted(tool_names)),
     )
     if not segment:
         raise RuntimeError("expert_discovery segment empty")
@@ -161,7 +150,7 @@ def call_model(base_url: str, model: str, system: str, user: str,
     calls = [tc.get("function", {}).get("name") for tc in (msg.get("tool_calls") or [])]
     return {
         "called": calls,
-        "fired": "search_plugins" in calls,
+        "fired": "search_experts" in calls,
         "content": (msg.get("content") or "")[:200],
     }
 
@@ -221,9 +210,9 @@ def main() -> None:
     ct = [r for r in results if not r["should_trigger"]]
     hit = sum(1 for r in tr if r["fired"])
     fp = sum(1 for r in ct if r["fired"])
-    # what did the model call instead of search_plugins, on expert tasks?
+    # what did the model call instead of search_experts, on expert tasks?
     from collections import Counter
-    alt = Counter(name for r in tr for name in r["called"] if name != "search_plugins")
+    alt = Counter(name for r in tr for name in r["called"] if name != "search_experts")
     summary = {
         "model": args.model, "base_url": args.base_url,
         "tool_count": len(tools), "system_chars": len(system), "segment_chars": len(segment),

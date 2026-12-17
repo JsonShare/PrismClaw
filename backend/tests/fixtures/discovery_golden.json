@@ -3,14 +3,14 @@
   "frozen_at": "2026-12-17",
   "surface_kind": "skill",
   "asset_root": "backend/.prismclaw",
-  "authoring_asset_sha256": "3feb1c2ae03b1801753f31274ab42dd0a6a1f2289aaef75246cb692ee18a9a87",
+  "authoring_asset_sha256": "4b3b79f0a73c58118d82fd15121652d637c9cb3bf3b283753d14ce55119cf348",
   "asset_hash_contents": "all files under backend/.prismclaw/skills, plus expert .plugin/plugin.json, agents/*.md and skills/*/SKILL.md",
   "authoring_catalog": {
     "enabled_experts": 39,
-    "base_skills": 9,
-    "expert_skills": 219,
-    "runtime_catalog_entries": 228,
-    "cross_package_duplicate_bare_names": 53
+    "base_skills": 8,
+    "expert_skills": 243,
+    "runtime_catalog_entries": 251,
+    "cross_package_duplicate_bare_names": 43
   },
   "identity_contract": {
     "base_ref": "bare manifest name",
@@ -31,7 +31,7 @@
     "smoke-pivot-spreadsheet": "officecli-xlsx",
     "smoke-pdf-merge-split": "pdf",
     "smoke-record-fact-extract": "record-med:record-fact-extract",
-    "smoke-contract-review": "contract-review:nonlit-review-contract"
+    "smoke-contract-review": "contract-review:合同审查"
   },
   "cases": [
     {
@@ -41,7 +41,9 @@
       "owners": [],
       "query_zh": "做一份季度业务汇报幻灯片，需要排版、图表和演讲者备注",
       "query_en": "create a quarterly business report slide deck with layouts, charts and speaker notes",
-      "expected_refs": ["officecli-pptx"],
+      "expected_refs": [
+        "officecli-pptx"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -52,7 +54,9 @@
       "owners": [],
       "query_zh": "把这份销售明细做成数据透视表，并汇总各地区销售额",
       "query_en": "create a pivot table in an Excel spreadsheet and summarize sales by region",
-      "expected_refs": ["officecli-xlsx"],
+      "expected_refs": [
+        "officecli-xlsx"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -63,7 +67,9 @@
       "owners": [],
       "query_zh": "把多个 PDF 合并成一个文件，再按章节拆分",
       "query_en": "merge multiple PDF files and split the combined document by chapter",
-      "expected_refs": ["pdf"],
+      "expected_refs": [
+        "pdf"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -74,7 +80,9 @@
       "owners": [],
       "query_zh": "修改这份 Word 报告的样式、自动目录、页码和页眉",
       "query_en": "edit styles, automatic table of contents, page numbers and headers in a Word docx report",
-      "expected_refs": ["officecli-docx"],
+      "expected_refs": [
+        "officecli-docx"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -85,7 +93,9 @@
       "owners": [],
       "query_zh": "根据运营数据做一个带 KPI 卡片、图表和条件格式的 Excel 看板",
       "query_en": "build an Excel dashboard with KPI cards, charts and conditional formatting",
-      "expected_refs": ["officecli-data-dashboard"],
+      "expected_refs": [
+        "officecli-data-dashboard"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -96,7 +106,9 @@
       "owners": [],
       "query_zh": "按 APA 格式排版学术论文的公式、引文和参考文献",
       "query_en": "format an academic paper with equations, APA citations and references in Word",
-      "expected_refs": ["officecli-academic-paper"],
+      "expected_refs": [
+        "officecli-academic-paper"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -107,7 +119,9 @@
       "owners": [],
       "query_zh": "制作可填写和勾选的 Word 表单，需要内容控件与邮件合并",
       "query_en": "create a fillable Word form with content controls, checkboxes and mail merge fields",
-      "expected_refs": ["officecli-word-form"],
+      "expected_refs": [
+        "officecli-word-form"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -118,18 +132,9 @@
       "owners": [],
       "query_zh": "用 officecli 检查并修复 Office 文档格式问题",
       "query_en": "use officecli to inspect and fix formatting issues in Office documents",
-      "expected_refs": ["officecli"],
-      "top_k": 5,
-      "category": "explicit_task"
-    },
-    {
-      "id": "base-recommend-expert",
-      "scope": "base",
-      "owner": null,
-      "owners": [],
-      "query_zh": "我需要专业法律判断，当前没有选专家，帮我推荐合适的专家包",
-      "query_en": "recommend a suitable expert package for a legal judgment task when no expert is selected",
-      "expected_refs": ["recommend-experts"],
+      "expected_refs": [
+        "officecli"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -140,7 +145,9 @@
       "owners": [],
       "query_zh": "officecli-pptx",
       "query_en": "officecli-pptx",
-      "expected_refs": ["officecli-pptx"],
+      "expected_refs": [
+        "officecli-pptx"
+      ],
       "top_k": 5,
       "category": "exact_id"
     },
@@ -151,7 +158,9 @@
       "owners": [],
       "query_zh": "帮我 merge 这份 contract PDF，然后 split 成几个文件",
       "query_en": "merge this contract PDF and split it into several files",
-      "expected_refs": ["pdf"],
+      "expected_refs": [
+        "pdf"
+      ],
       "top_k": 5,
       "category": "mixed_language"
     },
@@ -162,7 +171,11 @@
       "owners": [],
       "query_zh": "文档处理",
       "query_en": "document processing",
-      "expected_refs": ["officecli", "officecli-docx", "pdf"],
+      "expected_refs": [
+        "officecli",
+        "officecli-docx",
+        "pdf"
+      ],
       "top_k": 5,
       "category": "broad_query"
     },
@@ -170,14 +183,13 @@
       "id": "contract-broad-single-word-review",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "审查",
       "query_en": "review",
       "expected_refs": [
-        "contract-review:nonlit-review-contract",
-        "contract-review:nda-review",
-        "contract-review:saas-msa-review",
-        "contract-review:vendor-agreement-review"
+        "contract-review:合同审查"
       ],
       "top_k": 5,
       "category": "broad_single_word"
@@ -186,10 +198,14 @@
       "id": "smoke-record-fact-extract",
       "scope": "expert",
       "owner": "record-med",
-      "owners": ["record-med"],
+      "owners": [
+        "record-med"
+      ],
       "query_zh": "按我给出的字段清单，从出院小结和检验单中抽取用药、诊断和糖化血红蛋白，并保留原文出处",
       "query_en": "extract medications, diagnoses and HbA1c fields from discharge summaries and lab reports with source spans",
-      "expected_refs": ["record-med:record-fact-extract"],
+      "expected_refs": [
+        "record-med:record-fact-extract"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -197,10 +213,14 @@
       "id": "record-panoramic-html",
       "scope": "expert",
       "owner": "record-med",
-      "owners": ["record-med"],
+      "owners": [
+        "record-med"
+      ],
       "query_zh": "把病例资料整理成包含健康概览、病程时间轴和指标趋势的全景病历 HTML 页面",
       "query_en": "build a panoramic medical record HTML page with health overview, timeline and metric trends",
-      "expected_refs": ["record-med:panoramic-record-html"],
+      "expected_refs": [
+        "record-med:panoramic-record-html"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -208,10 +228,14 @@
       "id": "record-document-draft",
       "scope": "expert",
       "owner": "record-med",
-      "owners": ["record-med"],
+      "owners": [
+        "record-med"
+      ],
       "query_zh": "根据选定的病历和扫描报告，按 SOAP 栏目起草忠实于原文的病历文书草稿",
       "query_en": "draft a source-bound medical record in SOAP format from selected clinical notes and scanned reports",
-      "expected_refs": ["record-med:record-document-draft"],
+      "expected_refs": [
+        "record-med:record-document-draft"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -219,10 +243,14 @@
       "id": "smoke-contract-review",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "审查这份商事合同的违约、赔偿、保密和解除条款，给出风险与修改建议",
       "query_en": "review breach, indemnity, confidentiality and termination clauses in this commercial contract and suggest redlines",
-      "expected_refs": ["contract-review:nonlit-review-contract"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -230,10 +258,14 @@
       "id": "contract-drafting-sale",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "根据这些交易要素起草一份买卖合同，并使用包内合同模板",
       "query_en": "draft a sales agreement from these deal terms using the contract drafting templates",
-      "expected_refs": ["contract-review:nonlit-review-contract"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -241,10 +273,14 @@
       "id": "contract-nda-triage",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "快速审查这份 incoming 保密协议，按绿黄红分类并标出主要风险",
       "query_en": "triage this inbound NDA into green, yellow and red risk categories",
-      "expected_refs": ["contract-review:nda-review"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -252,10 +288,14 @@
       "id": "contract-saas-msa-review",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "审查 SaaS 订阅 MSA 的自动续期、价格调整、SLA、数据可携和分包条款",
       "query_en": "review auto-renewal, pricing, SLA, data portability and subcontracting clauses in a SaaS MSA",
-      "expected_refs": ["contract-review:saas-msa-review"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -263,32 +303,14 @@
       "id": "contract-vendor-review",
       "scope": "expert",
       "owner": "contract-review",
-      "owners": ["contract-review"],
+      "owners": [
+        "contract-review"
+      ],
       "query_zh": "用三观四步法审查供应商主服务协议，生成具体红线语言",
       "query_en": "review a vendor master services agreement and produce specific redline wording",
-      "expected_refs": ["contract-review:vendor-agreement-review"],
-      "top_k": 5,
-      "category": "explicit_task"
-    },
-    {
-      "id": "contract-renewal-tracking",
-      "scope": "expert",
-      "owner": "contract-review",
-      "owners": ["contract-review"],
-      "query_zh": "追踪合同到期和自动续约日期，支持续约或终止决策与谈判",
-      "query_en": "track contract expiration and auto-renewal dates and support renewal or termination decisions",
-      "expected_refs": ["contract-review:commercial-renewal-workflow"],
-      "top_k": 5,
-      "category": "explicit_task"
-    },
-    {
-      "id": "contract-business-summary",
-      "scope": "expert",
-      "owner": "contract-review",
-      "owners": ["contract-review"],
-      "query_zh": "把合同审查结果写成采购和业务负责人能读懂的两分钟签署风险摘要",
-      "query_en": "turn contract review findings into a two-minute signing risk summary for procurement and business stakeholders",
-      "expected_refs": ["contract-review:stakeholder-summary"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -296,10 +318,14 @@
       "id": "corporate-board-minutes",
       "scope": "expert",
       "owner": "equity-dispute",
-      "owners": ["equity-dispute"],
+      "owners": [
+        "equity-dispute"
+      ],
       "query_zh": "根据董事会议程、预读材料和既往纪要格式起草董事会会议纪要",
       "query_en": "draft board minutes from the agenda, pre-read materials and prior minute format",
-      "expected_refs": ["equity-dispute:board-minutes"],
+      "expected_refs": [
+        "equity-dispute:公司治理与股权架构"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -307,10 +333,14 @@
       "id": "corporate-governance-workflow",
       "scope": "expert",
       "owner": "equity-dispute",
-      "owners": ["equity-dispute"],
+      "owners": [
+        "equity-dispute"
+      ],
       "query_zh": "处理董事会召集、表决比例、书面决议和子公司实体合规事项",
       "query_en": "handle board meetings, voting thresholds, written resolutions and subsidiary entity compliance",
-      "expected_refs": ["equity-dispute:corporate-governance-workflow"],
+      "expected_refs": [
+        "equity-dispute:公司治理与股权架构"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -318,21 +348,14 @@
       "id": "corporate-shareholder-review",
       "scope": "expert",
       "owner": "equity-dispute",
-      "owners": ["equity-dispute"],
+      "owners": [
+        "equity-dispute"
+      ],
       "query_zh": "审查股东协议中的出资、股权转让、增资和公司治理条款",
       "query_en": "review capital contributions, share transfers, capital increases and governance clauses in a shareholders agreement",
-      "expected_refs": ["equity-dispute:nonlit-corporate-governance"],
-      "top_k": 5,
-      "category": "explicit_task"
-    },
-    {
-      "id": "legal-document-planning",
-      "scope": "expert",
-      "owner": "legal-document",
-      "owners": ["legal-document"],
-      "query_zh": "为法规、司法解释和类案检索制定任务单，明确法域、时间效力和事实缺口",
-      "query_en": "plan a legal research strategy for statutes, judicial interpretations and case law with jurisdiction and effective dates",
-      "expected_refs": ["legal-document:legal-document-planning"],
+      "expected_refs": [
+        "equity-dispute:公司治理与股权架构"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -340,10 +363,15 @@
       "id": "legal-source-retrieval",
       "scope": "expert",
       "owner": "legal-document",
-      "owners": ["legal-document"],
+      "owners": [
+        "legal-document"
+      ],
       "query_zh": "实际查找并核验法规全文、裁判文书和处罚决定，保存来源定位与效力信息",
       "query_en": "retrieve and verify full-text statutes, judgments and regulatory penalties with source citations and validity",
-      "expected_refs": ["legal-document:legal-source-retrieval"],
+      "expected_refs": [
+        "legal-document:智合AI搜法",
+        "legal-document:智合AI搜案"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -351,10 +379,14 @@
       "id": "legal-claim-verification",
       "scope": "expert",
       "owner": "legal-document",
-      "owners": ["legal-document"],
+      "owners": [
+        "legal-document"
+      ],
       "query_zh": "核对研究报告中的命题是否有材料、来源条款和交付哈希支撑，标出未知与弱相关依据",
       "query_en": "verify research report claims against source material, clause locators and delivery hashes and flag weak evidence",
-      "expected_refs": ["legal-document:legal-claim-verification"],
+      "expected_refs": [
+        "legal-document:论证依据审查"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -362,21 +394,14 @@
       "id": "employment-arbitration",
       "scope": "expert",
       "owner": "labor-dispute-team",
-      "owners": ["labor-dispute-team"],
+      "owners": [
+        "labor-dispute-team"
+      ],
       "query_zh": "梳理违法解除劳动合同争议的证据和请求金额，起草劳动仲裁申请书",
       "query_en": "organize evidence and claim amounts for a wrongful termination labor arbitration and draft the application",
-      "expected_refs": ["labor-dispute-team:lit-labor-dispute"],
-      "top_k": 5,
-      "category": "explicit_task"
-    },
-    {
-      "id": "employment-investigation",
-      "scope": "expert",
-      "owner": "labor-dispute-team",
-      "owners": ["labor-dispute-team"],
-      "query_zh": "对骚扰举报开展内部调查，记录问询、证据补充并形成调查备忘录",
-      "query_en": "run an internal investigation into a harassment complaint, interview witnesses and produce an investigation memo",
-      "expected_refs": ["labor-dispute-team:employment-investigation-workflow"],
+      "expected_refs": [
+        "labor-dispute-team:劳动争议处理"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -384,10 +409,14 @@
       "id": "employment-policy-handbook",
       "scope": "expert",
       "owner": "labor-dispute-team",
-      "owners": ["labor-dispute-team"],
+      "owners": [
+        "labor-dispute-team"
+      ],
       "query_zh": "起草和更新员工手册、考勤制度与规章制度，并检查落地流程",
       "query_en": "draft and update an employee handbook, attendance policy and workplace rules",
-      "expected_refs": ["labor-dispute-team:employment-policy-workflow"],
+      "expected_refs": [
+        "labor-dispute-team:劳动人事合规"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -395,10 +424,14 @@
       "id": "informatics-fhir-connect",
       "scope": "expert",
       "owner": "informatics-med",
-      "owners": ["informatics-med"],
+      "owners": [
+        "informatics-med"
+      ],
       "query_zh": "连接医院的 Epic EHR 和 FHIR R4 服务器，拉取某患者的 Observation、MedicationRequest 和病历记录",
       "query_en": "connect to a hospital Epic EHR FHIR R4 server and fetch Patient, Observation and MedicationRequest records",
-      "expected_refs": ["informatics-med:fhir"],
+      "expected_refs": [
+        "informatics-med:fhir"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -406,10 +439,14 @@
       "id": "informatics-fhir-developer",
       "scope": "expert",
       "owner": "informatics-med",
-      "owners": ["informatics-med"],
+      "owners": [
+        "informatics-med"
+      ],
       "query_zh": "开发并校验 FHIR REST 接口，处理 Patient、Encounter、Condition 资源和 HTTP 状态码",
       "query_en": "develop and validate FHIR REST endpoints for Patient, Encounter and Condition resources",
-      "expected_refs": ["informatics-med:fhir-developer"],
+      "expected_refs": [
+        "informatics-med:fhir-developer"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -417,10 +454,14 @@
       "id": "informatics-document-extract",
       "scope": "expert",
       "owner": "informatics-med",
-      "owners": ["informatics-med"],
+      "owners": [
+        "informatics-med"
+      ],
       "query_zh": "把 PDF、DOCX 和 EHR DocumentReference 附件批量抽取成纯文本",
       "query_en": "extract plain text from PDF, DOCX and EHR DocumentReference attachments",
-      "expected_refs": ["informatics-med:doc-extract"],
+      "expected_refs": [
+        "informatics-med:doc-extract"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -428,10 +469,14 @@
       "id": "translation-medical-bilingual",
       "scope": "expert",
       "owner": "translation-med",
-      "owners": ["translation-med"],
+      "owners": [
+        "translation-med"
+      ],
       "query_zh": "把医学说明书翻译成中英对照，并统一术语、数字和不确定性表达",
       "query_en": "translate a medical leaflet into bilingual Chinese and English with consistent terminology and numbers",
-      "expected_refs": ["translation-med:medical-translation"],
+      "expected_refs": [
+        "translation-med:medical-translation"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -439,10 +484,14 @@
       "id": "wellness-nutrition-analysis",
       "scope": "expert",
       "owner": "wellness-med",
-      "owners": ["wellness-med"],
+      "owners": [
+        "wellness-med"
+      ],
       "query_zh": "分析最近的饮食和蛋白质摄入记录，找出膳食结构问题与记录缺口",
       "query_en": "analyze recent diet and protein intake records for dietary patterns and missing data",
-      "expected_refs": ["wellness-med:nutrition-analyzer"],
+      "expected_refs": [
+        "wellness-med:nutrition-analyzer"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -450,10 +499,14 @@
       "id": "wellness-sleep-analysis",
       "scope": "expert",
       "owner": "wellness-med",
-      "owners": ["wellness-med"],
+      "owners": [
+        "wellness-med"
+      ],
       "query_zh": "根据手环睡眠数据分析入睡时间、深睡时长、夜间觉醒和睡眠效率",
       "query_en": "analyze sleep onset, deep sleep, awakenings and sleep efficiency from wearable sleep records",
-      "expected_refs": ["wellness-med:sleep-analyzer"],
+      "expected_refs": [
+        "wellness-med:sleep-analyzer"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -461,10 +514,14 @@
       "id": "literature-review-strategy",
       "scope": "expert",
       "owner": "literature-review-med",
-      "owners": ["literature-review-med"],
+      "owners": [
+        "literature-review-med"
+      ],
       "query_zh": "制定系统综述的检索策略、文献筛选流程、数据提取表和质量评估方案",
       "query_en": "design a systematic review search strategy, screening process, data extraction and quality assessment",
-      "expected_refs": ["literature-review-med:literature-review-workflow"],
+      "expected_refs": [
+        "literature-review-med:literature-review-workflow"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -472,10 +529,14 @@
       "id": "clinical-trial-protocol-writing",
       "scope": "expert",
       "owner": "study-design-med",
-      "owners": ["study-design-med"],
+      "owners": [
+        "study-design-med"
+      ],
       "query_zh": "为一款医疗器械撰写临床试验方案，明确研究设计、入排标准、终点和访视计划",
       "query_en": "write a clinical trial protocol for a medical device with design, eligibility, endpoints and visits",
-      "expected_refs": ["study-design-med:clinical-trial-protocol"],
+      "expected_refs": [
+        "study-design-med:clinical-trial-protocol"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -483,11 +544,15 @@
       "id": "dispute-evidence-matrix-member",
       "scope": "expert",
       "owner": "contract-dispute-team",
-      "owners": ["contract-dispute-team"],
+      "owners": [
+        "contract-dispute-team"
+      ],
       "member": true,
       "query_zh": "建立商事诉讼证据目录和证据矩阵，分析三性、证明目的、证据链与矛盾清单",
       "query_en": "build a commercial litigation evidence matrix with authenticity, relevance, purpose and contradictions",
-      "expected_refs": ["contract-dispute-team:evidence-matrix"],
+      "expected_refs": [
+        "contract-dispute-team:证据清单与举证责任"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -495,10 +560,14 @@
       "id": "privacy-pia-workflow",
       "scope": "expert",
       "owner": "data-compliance",
-      "owners": ["data-compliance"],
+      "owners": [
+        "data-compliance"
+      ],
       "query_zh": "为新的个人信息处理活动做 PIA 个人信息保护影响评估，并响应 DSAR 请求",
       "query_en": "conduct a PIA for a new personal data processing activity and handle DSAR requests",
-      "expected_refs": ["data-compliance:privacy-compliance-workflow"],
+      "expected_refs": [
+        "data-compliance:数据合规评估"
+      ],
       "top_k": 5,
       "category": "explicit_task"
     },
@@ -506,10 +575,15 @@
       "id": "cross-package-exact-contract-qid",
       "scope": "selected_experts",
       "owner": "contract-review",
-      "owners": ["contract-review", "equity-dispute"],
+      "owners": [
+        "contract-review",
+        "equity-dispute"
+      ],
       "query_zh": "contract-review:nonlit-review-contract",
       "query_en": "contract-review:nonlit-review-contract",
-      "expected_refs": ["contract-review:nonlit-review-contract"],
+      "expected_refs": [
+        "contract-review:合同审查"
+      ],
       "top_k": 5,
       "category": "exact_qualified_id"
     },
@@ -517,10 +591,15 @@
       "id": "cross-package-exact-corporate-qid",
       "scope": "selected_experts",
       "owner": "equity-dispute",
-      "owners": ["contract-review", "equity-dispute"],
+      "owners": [
+        "contract-review",
+        "equity-dispute"
+      ],
       "query_zh": "equity-dispute:nonlit-corporate-governance",
       "query_en": "equity-dispute:nonlit-corporate-governance",
-      "expected_refs": ["equity-dispute:nonlit-corporate-governance"],
+      "expected_refs": [
+        "equity-dispute:公司治理与股权架构"
+      ],
       "top_k": 5,
       "category": "exact_qualified_id"
     },
@@ -528,12 +607,15 @@
       "id": "cross-package-duplicate-bare-name",
       "scope": "selected_experts",
       "owner": "contract-review",
-      "owners": ["contract-review", "equity-dispute"],
+      "owners": [
+        "contract-review",
+        "equity-dispute"
+      ],
       "query_zh": "nonlit-review-contract",
       "query_en": "nonlit-review-contract",
       "expected_refs": [
-        "contract-review:nonlit-review-contract",
-        "equity-dispute:nonlit-corporate-governance"
+        "contract-review:合同审查",
+        "equity-dispute:公司治理与股权架构"
       ],
       "top_k": 5,
       "category": "cross_package_same_name"
@@ -542,11 +624,15 @@
       "id": "negative-out-of-scope-expert-qid",
       "scope": "expert",
       "owner": "record-med",
-      "owners": ["record-med"],
+      "owners": [
+        "record-med"
+      ],
       "query_zh": "legal-document:legal-source-retrieval",
       "query_en": "legal-document:legal-source-retrieval",
       "expected_refs": [],
-      "must_not_match": ["legal-document:legal-source-retrieval"],
+      "must_not_match": [
+        "legal-document:legal-source-retrieval"
+      ],
       "top_k": 5,
       "category": "out_of_scope"
     },

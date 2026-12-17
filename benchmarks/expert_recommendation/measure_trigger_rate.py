@@ -1,10 +1,10 @@
-"""Measure whether the model fires `search_plugins` on expert-worthy tasks.
+"""Measure whether the model fires `search_experts` on expert-worthy tasks.
 
 The expert-recommendation chain is verified to be wired (see
-``tests/engine/toolkit/test_search_plugins.py``): the discovery segment is
+``tests/engine/toolkit/test_search_experts.py``): the discovery segment is
 injected, 39 expert packages are discoverable, and the tool is registered.
 What that cannot prove is the *behavioural* question -- after the model reads
-the discovery segment, does it actually call `search_plugins` on a task that
+the discovery segment, does it actually call `search_experts` on a task that
 matches the criteria? This probe answers that with a real LLM.
 
 The discovery segment and tool schema are loaded from the real source files,
@@ -30,7 +30,6 @@ from pathlib import Path
 BENCHMARK_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BENCHMARK_DIR.parents[1]
 BACKEND_SRC = PROJECT_ROOT / "backend" / "src"
-SKILL_MD = PROJECT_ROOT / "backend" / ".prismclaw" / "skills" / "recommend-experts" / "SKILL.md"
 
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
@@ -39,7 +38,7 @@ DEFAULT_BASE_URL = "http://192.168.1.113:8022/v1"
 DEFAULT_MODEL = "Qwen3.5-27B-Fp8"
 
 # Each case: (id, should_trigger, user_message).
-# should_trigger=True  -> task shape matches the discovery criteria; model should call search_plugins.
+# should_trigger=True  -> task shape matches the discovery criteria; model should call search_experts.
 # should_trigger=False -> plain fact / format / light task; model should NOT call it.
 #
 # IMPORTANT (2026-12-17 revised): every "should_trigger" case is grounded in a
@@ -66,26 +65,15 @@ CASES: list[tuple[str, bool, str]] = [
 
 def load_discovery_segment() -> str:
     """Load the real <expert_discovery> segment via production code path."""
-    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, SkillCatalogEntry
-    from prismclaw.engine.execution.capabilities.view import derive_skill_view
     from prismclaw.engine.execution.query._catalog_builder import _build_expert_discovery
-    from prismclaw.engine.experts.scope import Scope
-    from prismclaw.runtime.skills.parser import parse_skill_frontmatter
 
-    manifest = parse_skill_frontmatter(SKILL_MD)
-    entry = SkillCatalogEntry(
-        name=manifest.name,
-        description=manifest.description or "",
-        location=str(SKILL_MD),
-        instructions="",
-        manifest=manifest,
-    )
-    view = derive_skill_view(Scope(kind="none"), (entry,))
-    catalog = RuntimeCatalog(skill_entries=(entry,), agent_entries=())
     segment = _build_expert_discovery(
-        capability_catalog=catalog,
-        view=view,
-        tool_summaries=(("search_plugins", "检索专家"), ("read", "读文件")),
+        tool_summaries=(
+            ("search_experts", "列出专家包"),
+            ("recommend_experts", "推荐候选"),
+            ("sub_agent", "委派子任务"),
+            ("read", "读文件"),
+        ),
     )
     if not segment:
         raise RuntimeError("expert_discovery segment is empty; probe cannot be meaningful")
@@ -127,7 +115,7 @@ def system_prompt(segment: str, *, full: bool = False) -> str:
 
     inputs = PromptInputs(
         session_id="probe", workspace_id="probe", agent_id="probe",
-        tools=(("search_plugins", "检索专家"), ("read", "读文件"),
+        tools=(("search_experts", "列出专家包"), ("read", "读文件"),
                ("skill_search", "检索技能"), ("activate_skill", "激活技能")),
         expert_discovery=segment,
         identity="You are a helpful assistant.",
@@ -173,7 +161,7 @@ def call_model(base_url: str, model: str, messages: list[dict], tools: list[dict
     called = [tc.get("function", {}).get("name") for tc in tool_calls]
     return {
         "called": called,
-        "fired_search_plugins": "search_plugins" in called,
+        "fired_search_experts": "search_experts" in called,
         "content": (msg.get("content") or "")[:300],
     }
 
@@ -193,10 +181,10 @@ def run_case(case: tuple[str, bool, str], *, base_url: str, model: str,
             "id": case_id,
             "should_trigger": should_trigger,
             "user": user,
-            "fired": result["fired_search_plugins"],
+            "fired": result["fired_search_experts"],
             "called": result["called"],
             "content": result["content"],
-            "correct": result["fired_search_plugins"] == should_trigger,
+            "correct": result["fired_search_experts"] == should_trigger,
             "elapsed_s": round(time.monotonic() - started, 2),
             "error": None,
         }

@@ -300,7 +300,7 @@ def test_truncatable_sections_form_contiguous_tail():
             ("read", "d"),
             ("tool_search", "d"),
             ("skill_search", "d"),
-            ("search_plugins", "d"),
+            ("search_experts", "d"),
             ("sub_agent", "d"),
         ],
         project_skill_names=("demo",),

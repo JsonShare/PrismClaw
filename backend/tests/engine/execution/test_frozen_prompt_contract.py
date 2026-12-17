@@ -41,7 +41,7 @@ def _inputs() -> PromptInputs:
         tools=[
             ("tool_search", "d"),
             ("skill_search", "d"),
-            ("search_plugins", "d"),
+            ("search_experts", "d"),
             ("sub_agent", "d"),
             ("read", "d"),
             ("todo_write", "d"),
@@ -151,7 +151,7 @@ def test_full_deployment_section_order_is_the_cache_prefix() -> None:
         _inputs(),
         expert_persona="<expert_persona>\n\n专家人格\n\n</expert_persona>",
         expert_discovery=(
-            "<expert_discovery>\n<recommend-experts>检索专家</recommend-experts>\n"
+            "<expert_discovery>\n当任务需要专业判断、深入调研、特定专业角色或多角色协同…\n"
             "</expert_discovery>"
         ),
         tools=[*_inputs().tools, ("document.patch", "d"), ("bash", "d")],
@@ -290,14 +290,14 @@ def test_workflow_section_requires_todo_write() -> None:
     assert "workflow" not in names
 
 
-def test_search_plugins_is_governed_universal_and_core_visible() -> None:
+def test_expert_discovery_tools_are_governed_universal_and_core_visible() -> None:
     from prismclaw.engine.toolkit.registry.governance import (
         _CORE_VISIBLE_TOOLS,
         _UNIVERSAL_TOOLS,
     )
 
-    assert "search_plugins" in _UNIVERSAL_TOOLS
-    assert "search_plugins" in _CORE_VISIBLE_TOOLS
+    assert {"search_experts", "recommend_experts"} <= _UNIVERSAL_TOOLS
+    assert {"search_experts", "recommend_experts"} <= _CORE_VISIBLE_TOOLS
     assert "todo_write" in _UNIVERSAL_TOOLS
     assert "todo_write" in _CORE_VISIBLE_TOOLS
 
@@ -355,20 +355,55 @@ def _register(monkeypatch: pytest.MonkeyPatch, *, enabled: bool) -> set[str]:
     return set(registry.names())
 
 
-def test_register_subagent_tools_installs_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_register_subagent_tools_installs_only_subagent_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     names = _register(monkeypatch, enabled=True)
-    assert {
-        "sub_agent",
-        "search_plugins",
-    } <= names
+    assert {"sub_agent", "subagent_control"} <= names
+    # 目录/推荐工具不在 subagent 注册点（决策⑥：与 subagent 开关解耦）
+    assert not names & {"search_experts", "recommend_experts"}
 
 
 def test_register_subagent_tools_clears_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     names = _register(monkeypatch, enabled=False)
-    assert not names & {
-        "sub_agent",
-        "search_plugins",
-    }
+    assert not names & {"sub_agent", "subagent_control"}
+
+
+class _DiscoveryCatalog:
+    def __init__(self, count: int) -> None:
+        self._count = count
+
+    def count_agent_entries(self) -> int:
+        return self._count
+
+
+def _register_discovery(*, count: int) -> set[str]:
+    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+    from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+    from prismclaw.runtime.capability_refresh import register_expert_discovery_tools
+
+    registry = ToolRegistry()
+    register_expert_discovery_tools(registry, capability_catalog=cast(RuntimeCatalog, _DiscoveryCatalog(count)))
+    return set(registry.names())
+
+
+def test_register_expert_discovery_tools_needs_no_subagent_switch() -> None:
+    # 与 subagent.enabled 无关：目录/推荐工具只受「有无可派发条目」门控
+    assert _register_discovery(count=1) == {"search_experts", "recommend_experts"}
+    assert _register_discovery(count=0) == set()
+
+
+def test_register_expert_discovery_tools_is_idempotent() -> None:
+    from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
+    from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+    from prismclaw.runtime.capability_refresh import register_expert_discovery_tools
+
+    registry = ToolRegistry()
+    for _ in range(2):
+        register_expert_discovery_tools(
+            registry, capability_catalog=cast(RuntimeCatalog, _DiscoveryCatalog(1))
+        )
+    assert set(registry.names()) == {"search_experts", "recommend_experts"}
 
 
 # ---------------------------------------------------------------------------
@@ -422,7 +457,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
                 _ToolEntry("read", "读文件"),
                 _ToolEntry("skill_search", "检索技能"),
                 _ToolEntry("sub_agent", "派生子代理"),
-                _ToolEntry("search_plugins", "检索子代理"),
+                _ToolEntry("search_experts", "列出专家包"),
             ]
 
         def list_agent_entries(self) -> list[_AgentEntry]:
@@ -498,7 +533,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
                 "read",
                 "skill_search",
                 "sub_agent",
-                "search_plugins",
+                "search_experts",
             },
         )
     )
@@ -508,7 +543,7 @@ def test_build_shell_snapshot_partitions_skill_and_subagent_disclosure() -> None
     # 项目技能名进入 available_skills；专家包技能不进
     assert "project-skill" in snapshot.available_skills
     assert "expert-skill" not in snapshot.available_skills
-    # 核心子代理 + 专家包子代理都在目录里（专家包子代理供 search_plugins 检索）
+    # 核心子代理 + 专家包子代理都在目录里（专家包子代理供 search_experts 目录聚合）
     agent_names = {a.name for a in snapshot.available_subagents}
     assert "architect" in agent_names
     assert "expert-agent" in agent_names
