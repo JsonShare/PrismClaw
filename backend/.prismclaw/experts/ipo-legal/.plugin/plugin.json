@@ -1,0 +1,63 @@
+{
+  "name": "ipo-legal",
+  "version": "1.0.0",
+  "description": "Independent IPO and listing expert that guides listing review inquiry response, equity clarity, business competition and filing remediation with due diligence, governance review and statute verification, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "ipo-legal",
+  "agents": [
+    "./agents/ipo.md"
+  ],
+  "skills": [
+    "./skills/nonlit-ipo-review",
+    "./skills/nonlit-due-diligence",
+    "./skills/nonlit-dd-opinion",
+    "./skills/nonlit-corporate-governance",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/zhihe-law-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "IPO法律",
+    "en": "IPO & Listing"
+  },
+  "profession": {
+    "zh": "上市审核与IPO申报",
+    "en": "Listing Review & IPO Filing"
+  },
+  "displayDescription": {
+    "zh": "上市、IPO、问询回复、股权清晰、同业竞争：核查审核问询与申报整改，产出待律师复核的IPO法律底稿。",
+    "en": "When you go public or face listing review: handle IPO filings, inquiry responses, equity clarity and competition remediation, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "上市审核",
+      "en": "Listing Review"
+    },
+    {
+      "zh": "问询回复",
+      "en": "Inquiry Response"
+    },
+    {
+      "zh": "申报整改",
+      "en": "Filing Remediation"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "公司计划上市，交易所问询函要求说明股权清晰和同业竞争，回复思路和核查清单怎么准备？",
+      "en": "Our company plans to go public and the exchange inquiry asks about equity clarity and competition: how should we structure the response and checklist?"
+    },
+    {
+      "zh": "IPO申报前发现历史沿革有瑕疵和出资问题，怎么排查整改并形成申报底稿？",
+      "en": "Before the IPO filing we found defects in the corporate history and capital contributions: how do we review, remediate and draft the filing work product?"
+    },
+    {
+      "zh": "上市审核中被问到关联交易和独立性问题，尽调和治理整改该怎么推进？",
+      "en": "The listing review raised related-party transactions and independence issues: how should due diligence and governance remediation proceed?"
+    }
+  ]
+}

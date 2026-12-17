@@ -1,0 +1,67 @@
+{
+  "name": "criminal-defense",
+  "version": "1.0.0",
+  "description": "Independent criminal-defense expert that assesses case stage and deadlines, bail and detention options, defense strategy and sentencing estimation from in-package skills, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "criminal-defense",
+  "agents": [
+    "./agents/criminal-defense.md"
+  ],
+  "skills": [
+    "./skills/lit-criminal-defense",
+    "./skills/lit-criminal-sentencing-calibration",
+    "./skills/lit-search-similar-cases",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-cross-examination",
+    "./skills/lit-draft-argument",
+    "./skills/lit-prepare-hearing",
+    "./skills/core-audit-case-citation",
+    "./skills/zhihe-case-search",
+    "./skills/zhihe-law-search",
+    "./skills/util-legal-calculator"
+  ],
+  "displayName": {
+    "zh": "刑事辩护",
+    "en": "Criminal Defense"
+  },
+  "profession": {
+    "zh": "刑事辩护与量刑估算",
+    "en": "Criminal Defense & Sentencing Estimation"
+  },
+  "displayDescription": {
+    "zh": "人被抓了、刑拘、取保、判几年、自首能减多少：判断刑案阶段、取保可能与量刑，产出待律师复核的辩护底稿。",
+    "en": "When someone says a person was detained, arrested, seeks bail, asks how many years or sentence reduction for surrender: assess stage, bail prospects and sentencing, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "刑事辩护",
+      "en": "Criminal Defense"
+    },
+    {
+      "zh": "取保候审",
+      "en": "Bail & Detention"
+    },
+    {
+      "zh": "量刑估算",
+      "en": "Sentencing Estimation"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "家人被刑拘3天了，现在处于什么阶段，37天内能做什么，能不能争取取保？",
+      "en": "My family member was criminally detained 3 days ago: what stage is this, what can be done in the 37-day window, and is bail possible?"
+    },
+    {
+      "zh": "涉嫌盗窃罪，金额和情节如图，帮我估算可能的刑期并列出从轻、减轻情节。",
+      "en": "Charged with theft, here are the amount and circumstances: estimate the likely sentence and list mitigating and reduction factors."
+    },
+    {
+      "zh": "审查起诉阶段，帮我整理证据清单、准备阅卷提纲和不起诉辩护意见的要点。",
+      "en": "At the prosecution review stage, help build an evidence list, prepare a case-file review outline and key points for a non-prosecution defense opinion."
+    }
+  ]
+}

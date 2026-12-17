@@ -1,0 +1,61 @@
+{
+  "name": "bankruptcy",
+  "version": "1.0.0",
+  "description": "Independent bankruptcy and restructuring expert that guides path selection, creditor claim filing, plan enforcement and asset tracing with legal calculation and similar-case research, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "bankruptcy",
+  "agents": [
+    "./agents/bankruptcy.md"
+  ],
+  "skills": [
+    "./skills/lit-bankruptcy",
+    "./skills/lit-plan-enforcement",
+    "./skills/util-legal-calculator",
+    "./skills/lit-search-similar-cases",
+    "./skills/zhihe-law-search"
+  ],
+  "displayName": {
+    "zh": "破产重组",
+    "en": "Bankruptcy & Restructuring"
+  },
+  "profession": {
+    "zh": "破产清算与债务重组",
+    "en": "Bankruptcy Liquidation & Restructuring"
+  },
+  "displayDescription": {
+    "zh": "对方破产、要债权申报或参与重整：判断破产路径、申报债权、制定执行方案，产出待律师复核的破产重组底稿。",
+    "en": "When the counterparty goes bankrupt, you must file a claim or join restructuring: assess the path, file claims and plan enforcement, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "债权申报",
+      "en": "Claim Filing"
+    },
+    {
+      "zh": "重整清算",
+      "en": "Restructuring & Liquidation"
+    },
+    {
+      "zh": "执行方案",
+      "en": "Enforcement Planning"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "对方申请破产了，我作为债权人下一步该做什么？债权申报期限和材料怎么准备？",
+      "en": "The counterparty filed for bankruptcy: as a creditor what should I do next, and how do I prepare the claim filing and deadline?"
+    },
+    {
+      "zh": "债务人进入重整，重整计划对我的债权有什么影响，我该怎么表决和救济？",
+      "en": "The debtor entered restructuring: how does the plan affect my claim, and how should I vote and protect my rights?"
+    },
+    {
+      "zh": "我拿到生效判决但对方没财产，帮我排查财产线索、制定强制执行方案。",
+      "en": "I have an effective judgment but the debtor has no assets: help trace assets and build an enforcement plan."
+    }
+  ]
+}

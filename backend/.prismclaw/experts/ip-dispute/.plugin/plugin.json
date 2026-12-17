@@ -1,0 +1,70 @@
+{
+  "name": "ip-dispute",
+  "version": "1.0.0",
+  "description": "Independent IP dispute expert handling procedure organization, evidence and similar-case research for trademark/patent infringement, ownership and licensing disputes, plus FTO and IP planning for foreign investment into China, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "ip-dispute",
+  "agents": [
+    "./agents/ip.md"
+  ],
+  "skills": [
+    "./skills/nonlit-orchestrate-china-business",
+    "./skills/nonlit-assess-china-investment-access",
+    "./skills/nonlit-plan-china-entity",
+    "./skills/nonlit-draft-china-contracts",
+    "./skills/nonlit-plan-china-ip",
+    "./skills/nonlit-plan-china-employment",
+    "./skills/nonlit-plan-china-tax-customs-fx",
+    "./skills/nonlit-assess-china-data",
+    "./skills/util-run-ciie-legal-demo",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/core-verify-statute-validity",
+    "./skills/core-claim-evidence-audit",
+    "./skills/core-audit-case-citation"
+  ],
+  "displayName": {
+    "zh": "知识产权办案",
+    "en": "Intellectual Property Disputes"
+  },
+  "profession": {
+    "zh": "知识产权争议与布局",
+    "en": "IP Disputes & Strategy"
+  },
+  "displayDescription": {
+    "zh": "遇商标专利侵权、权属或许可纠纷：组织办案程序、证据与类案检索，产出待律师复核的知产底稿。",
+    "en": "For trademark/patent infringement, ownership or licensing disputes: organize procedure, evidence and similar-case research, producing IP work drafts for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "商标专利侵权",
+      "en": "Trademark & Patent Infringement"
+    },
+    {
+      "zh": "权属许可",
+      "en": "Ownership & Licensing"
+    },
+    {
+      "zh": "知产布局",
+      "en": "IP Strategy"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我们公司被诉商标侵权，帮我梳理应诉的程序节点、证据清单和类案检索方向。",
+      "en": "Our company is sued for trademark infringement: map the procedure timeline, evidence list and similar-case research directions."
+    },
+    {
+      "zh": "一项专利的权属有争议，合作方说职务发明归他们，帮我分析权属证据和检索类案。",
+      "en": "A patent's ownership is disputed and the partner claims it as a service invention: analyze ownership evidence and research similar cases."
+    },
+    {
+      "zh": "外企来华做知识产权布局和 FTO 排查，需要哪些许可与合规安排？",
+      "en": "A foreign company entering China needs IP planning and an FTO review: what licensing and compliance arrangements are required?"
+    }
+  ]
+}

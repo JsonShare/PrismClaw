@@ -1,0 +1,72 @@
+{
+  "name": "legal-document",
+  "version": "1.0.0",
+  "description": "Independent legal document expert that drafts complaints, defenses, arguments, appeals and lawyer-letter responses, then verifies citations, deadlines, amounts and evidence as lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "legal-document",
+  "agents": [
+    "./agents/legal-document.md"
+  ],
+  "skills": [
+    "./skills/lit-draft-complaint",
+    "./skills/lit-draft-defense",
+    "./skills/lit-draft-argument",
+    "./skills/lit-draft-appeal",
+    "./skills/lit-prepare-hearing",
+    "./skills/util-legal-calculator",
+    "./skills/core-verify-statute-validity",
+    "./skills/core-audit-case-citation",
+    "./skills/core-claim-evidence-audit",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/nonlit-litigation-response",
+    "./skills/lit-analyze-jurisdiction",
+    "./skills/lit-analyze-limitation",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-opponent-background"
+  ],
+  "displayName": {
+    "zh": "法律文书起草与校验",
+    "en": "Legal Document Drafting & Review"
+  },
+  "profession": {
+    "zh": "诉讼与应诉文书起草、成稿校验",
+    "en": "Pleading & Response Drafting, Final Review"
+  },
+  "displayDescription": {
+    "zh": "写起诉状、答辩状、律师函，收到律师函怎么办、把把关：起草与成稿校验全流程，草稿待律师复核。",
+    "en": "Draft complaints, defenses and lawyer letters, respond to letters received and vet finished documents: full drafting-to-final-review workflow, drafts pending lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "legal-service",
+  "categoryName": "法律援助与实训",
+  "tags": [
+    {
+      "zh": "文书起草",
+      "en": "Document Drafting"
+    },
+    {
+      "zh": "起诉答辩",
+      "en": "Complaint & Defense"
+    },
+    {
+      "zh": "成稿校验",
+      "en": "Final Review"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "帮我写一份起诉状，把诉讼请求、事实理由和证据清单列出来，缺的信息告诉我。",
+      "en": "Draft a complaint with claims, facts and an evidence list, and tell me what information is missing."
+    },
+    {
+      "zh": "收到律师函了怎么办？先讲清风险和期限，再帮我起草一份回函。",
+      "en": "I received a lawyer's letter: explain the risks and deadlines first, then draft a reply for me."
+    },
+    {
+      "zh": "这份答辩状帮我把把关：法条引用、期限、金额和证据附件逐项核一遍。",
+      "en": "Vet this statement of defense: check citations, deadlines, amounts and evidence exhibits one by one."
+    }
+  ]
+}

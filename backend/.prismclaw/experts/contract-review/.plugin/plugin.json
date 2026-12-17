@@ -1,0 +1,63 @@
+{
+  "name": "contract-review",
+  "version": "1.0.0",
+  "description": "Independent pre-dispute contract review expert that audits clauses, benchmarks market terms, diffs contract versions and produces replacement clause wording as lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "contract-review",
+  "agents": [
+    "./agents/contract-review.md"
+  ],
+  "skills": [
+    "./skills/nonlit-review-contract",
+    "./skills/nonlit-clause-benchmark",
+    "./skills/util-contract-diff",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/core-verify-statute-validity",
+    "./skills/core-claim-evidence-audit"
+  ],
+  "displayName": {
+    "zh": "合同审查专家",
+    "en": "Contract Review Expert"
+  },
+  "profession": {
+    "zh": "合同风险审查与条款谈判支持",
+    "en": "Contract Risk Review & Clause Negotiation Support"
+  },
+  "displayDescription": {
+    "zh": "审合同、改条款、版本比对、这条款能签吗：逐条标风险、出替换文本、比对版本差异，草稿待律师复核。",
+    "en": "Review contracts, revise clauses, compare versions and answer 'can I sign this clause?': flag risks clause by clause, give replacement wording, drafts pending lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "合同审查",
+      "en": "Contract Review"
+    },
+    {
+      "zh": "条款修改",
+      "en": "Clause Revision"
+    },
+    {
+      "zh": "版本比对",
+      "en": "Version Comparison"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "帮我审这份采购合同，逐条标出风险点，直接给出可以发给对方的替换条款文本。",
+      "en": "Review this purchase contract clause by clause, flag the risks and give replacement wording I can send to the counterparty."
+    },
+    {
+      "zh": "这两版合同改动在哪里？做个版本比对，说明每处改动对我方的影响。",
+      "en": "Compare these two contract versions, explain every change and its impact on our side."
+    },
+    {
+      "zh": "这条款能签吗？违约金、责任上限和终止权这样约定有没有问题？",
+      "en": "Can I sign this clause? Are the liquidated damages, liability cap and termination rights problematic as drafted?"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "name": "traffic-accident",
+  "version": "1.0.0",
+  "description": "Independent traffic-accident expert for motor-vehicle collisions: builds accident timelines and evidence lists, challenges evidence, researches similar cases and calculates losses for liability and insurance claims, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "traffic-accident",
+  "agents": [
+    "./agents/traffic.md"
+  ],
+  "skills": [
+    "./skills/lit-build-timeline",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-cross-examination",
+    "./skills/lit-search-similar-cases",
+    "./skills/util-legal-calculator",
+    "./skills/zhihe-law-search"
+  ],
+  "displayName": {
+    "zh": "交通事故办案",
+    "en": "Traffic Accident Claims"
+  },
+  "profession": {
+    "zh": "交通事故损害赔偿",
+    "en": "Traffic Accident Compensation"
+  },
+  "displayDescription": {
+    "zh": "遇车祸索赔、责任认定不服或保险理赔被拒：梳理时间线与证据、检索类案算损失，产出待律师复核底稿。",
+    "en": "After a car crash, disputed liability or denied insurance claims: build timelines and evidence, research cases and calculate losses, producing drafts for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "车祸索赔",
+      "en": "Crash Injury Claims"
+    },
+    {
+      "zh": "责任认定",
+      "en": "Liability Determination"
+    },
+    {
+      "zh": "保险理赔",
+      "en": "Insurance Claims"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我出了车祸对方全责，保险理赔谈不拢，帮我梳理时间线、证据和赔偿项目。",
+      "en": "I was in a crash where the other party is fully liable but insurance won't settle: organize the timeline, evidence and heads of damages."
+    },
+    {
+      "zh": "对交警的责任认定书不服，想复核或起诉，帮我分析证据和类案。",
+      "en": "I disagree with the traffic police liability determination and want to challenge it: analyze the evidence and similar cases."
+    },
+    {
+      "zh": "车祸受伤做了伤残鉴定，帮我核算残疾赔偿金和误工费等损失。",
+      "en": "I was injured in a crash and assessed for disability: calculate disability compensation, lost wages and other losses."
+    }
+  ]
+}

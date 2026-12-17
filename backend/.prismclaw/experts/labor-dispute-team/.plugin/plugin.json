@@ -1,0 +1,145 @@
+{
+  "name": "labor-dispute-team",
+  "version": "1.0.0",
+  "description": "Independent five-role Chinese employment law team covering labor disputes and non-litigation employment compliance, with relationship determination, fact mapping, claim quantification, adversarial review and consolidated delivery.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "labor-team-lead",
+  "teamInfo": {
+    "leadAgent": "labor-team-lead",
+    "memberAgents": [
+      "relation-counsel",
+      "fact-counsel",
+      "claim-counsel",
+      "adversarial-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/labor-team-lead.md",
+    "./agents/relation-counsel.md",
+    "./agents/fact-counsel.md",
+    "./agents/claim-counsel.md",
+    "./agents/adversarial-counsel.md"
+  ],
+  "skills": [
+    "./skills/lit-labor-dispute",
+    "./skills/lit-analyze-limitation",
+    "./skills/lit-build-evidence-list",
+    "./skills/util-legal-calculator",
+    "./skills/lit-search-similar-cases",
+    "./skills/util-plain-language",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/nonlit-labor-compliance"
+  ],
+  "displayName": {
+    "zh": "劳动争议办案团",
+    "en": "Labor Dispute Team"
+  },
+  "profession": {
+    "zh": "劳动争议办案团",
+    "en": "Labor Dispute Team"
+  },
+  "displayDescription": {
+    "zh": "被辞退、欠薪、员工告我们、竞业、派遣、用工合规及劳动争议，律师视角核查事实与来源，出具可追溯底稿。",
+    "en": "For dismissal, unpaid wages, employee claims, non-competes, labor dispatch, employment compliance and labor disputes, verifying facts and sources from a lawyer's perspective into traceable working drafts."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "employment",
+  "categoryName": "劳动用工",
+  "tags": [
+    {
+      "zh": "劳动争议",
+      "en": "Labor Disputes"
+    },
+    {
+      "zh": "用工合规",
+      "en": "Employment Compliance"
+    },
+    {
+      "zh": "请求测算与对抗复核",
+      "en": "Claim Quantification & Adversarial Review"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我被辞退且欠薪，请梳理劳动关系、证据、仲裁时效和违法解除赔偿请求。",
+      "en": "I was dismissed and left unpaid. Map the employment relationship, evidence, arbitration deadline and wrongful-termination claims."
+    },
+    {
+      "zh": "员工告我们要求加班费和赔偿金，请核证据、算请求，并给出独立的对抗复核结论。",
+      "en": "An employee claims overtime pay and damages. Verify evidence, quantify claims and give an independent adversarial review verdict."
+    },
+    {
+      "zh": "我们想调整竞业限制和劳务派遣安排，请做用工合规体检并指出高发风险。",
+      "en": "We plan to revise non-compete and labor-dispatch arrangements. Run an employment compliance check and flag high-frequency risks."
+    }
+  ],
+  "members": [
+    {
+      "id": "labor-team-lead",
+      "displayName": {
+        "zh": "争议交付总监",
+        "en": "Dispute Delivery Director"
+      },
+      "profession": {
+        "zh": "争议交付总监",
+        "en": "Dispute Delivery Director"
+      },
+      "avatar": "avatars/labor-team-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "relation-counsel",
+      "displayName": {
+        "zh": "劳动关系认定",
+        "en": "Employment Relationship Determination"
+      },
+      "profession": {
+        "zh": "劳动关系认定",
+        "en": "Employment Relationship Determination"
+      },
+      "avatar": "avatars/relation-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "fact-counsel",
+      "displayName": {
+        "zh": "案件事实梳理",
+        "en": "Case Fact Mapping"
+      },
+      "profession": {
+        "zh": "案件事实梳理",
+        "en": "Case Fact Mapping"
+      },
+      "avatar": "avatars/fact-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "claim-counsel",
+      "displayName": {
+        "zh": "仲裁请求测算",
+        "en": "Claim Quantification"
+      },
+      "profession": {
+        "zh": "仲裁请求测算",
+        "en": "Claim Quantification"
+      },
+      "avatar": "avatars/claim-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "adversarial-counsel",
+      "displayName": {
+        "zh": "对抗复核与裁决",
+        "en": "Adversarial Review & Adjudication"
+      },
+      "profession": {
+        "zh": "对抗复核与裁决",
+        "en": "Adversarial Review & Adjudication"
+      },
+      "avatar": "avatars/adversarial-counsel.png",
+      "role": "member"
+    }
+  ]
+}

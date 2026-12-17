@@ -1,0 +1,133 @@
+{
+  "name": "family-team",
+  "version": "1.0.0",
+  "description": "A self-contained family service team covering asset investigation, division schemes and custody/inheritance facts with lead compilation.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "family-team-lead",
+  "teamInfo": {
+    "leadAgent": "family-team-lead",
+    "memberAgents": [
+      "property-counsel",
+      "division-counsel",
+      "custody-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/family-team-lead.md",
+    "./agents/property-counsel.md",
+    "./agents/division-counsel.md",
+    "./agents/custody-counsel.md"
+  ],
+  "skills": [
+    "./skills/lit-case-intake",
+    "./skills/lit-analyze-limitation",
+    "./skills/lit-opponent-background",
+    "./skills/lit-analyze-claim-basis",
+    "./skills/lit-search-similar-cases",
+    "./skills/util-engagement-proposal",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/lit-build-timeline",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-cross-examination",
+    "./skills/util-legal-calculator"
+  ],
+  "displayName": {
+    "zh": "婚姻家事服务团",
+    "en": "Family Service Team"
+  },
+  "profession": {
+    "zh": "婚姻家事服务团",
+    "en": "Family Service Team"
+  },
+  "displayDescription": {
+    "zh": "离婚、抚养权、分财产与继承不知如何下手？从财产调查、分割方案到抚养继承，接力给出可核验结论。",
+    "en": "Divorce, custody, property division or inheritance? From asset investigation and division schemes to custody and inheritance facts, we relay verifiable conclusions."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "civil-family",
+  "categoryName": "民事与家事",
+  "tags": [
+    {
+      "zh": "婚姻家庭",
+      "en": "Family & Marriage"
+    },
+    {
+      "zh": "财产分割",
+      "en": "Property Division"
+    },
+    {
+      "zh": "抚养继承",
+      "en": "Custody & Inheritance"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我要离婚，不知道对方有多少财产、抚养权怎么争，帮我从财产调查到抚养继承一步步理清。",
+      "en": "I am filing for divorce but do not know the full asset picture or how to pursue custody; walk me from asset investigation through custody and inheritance."
+    },
+    {
+      "zh": "离婚时怎么分财产？请核对夫妻共同财产并给出明确分割方案。",
+      "en": "How is property divided in divorce? Check the marital assets and give a clear division scheme."
+    },
+    {
+      "zh": "涉及孩子抚养权和遗产继承，帮我梳理事实、证据并给出可核验结论。",
+      "en": "Child custody and inheritance are involved; organize the facts and evidence and give verifiable conclusions."
+    }
+  ],
+  "members": [
+    {
+      "id": "family-team-lead",
+      "displayName": {
+        "zh": "家事服务总监",
+        "en": "Family Service Director"
+      },
+      "profession": {
+        "zh": "家事服务总监",
+        "en": "Family Service Director"
+      },
+      "avatar": "avatars/family-team-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "property-counsel",
+      "displayName": {
+        "zh": "财产调查专员",
+        "en": "Property Investigation Counsel"
+      },
+      "profession": {
+        "zh": "财产调查专员",
+        "en": "Property Investigation Counsel"
+      },
+      "avatar": "avatars/property-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "division-counsel",
+      "displayName": {
+        "zh": "分割方案专员",
+        "en": "Division Scheme Counsel"
+      },
+      "profession": {
+        "zh": "分割方案专员",
+        "en": "Division Scheme Counsel"
+      },
+      "avatar": "avatars/division-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "custody-counsel",
+      "displayName": {
+        "zh": "抚养继承专员",
+        "en": "Custody & Inheritance Counsel"
+      },
+      "profession": {
+        "zh": "抚养继承专员",
+        "en": "Custody & Inheritance Counsel"
+      },
+      "avatar": "avatars/custody-counsel.png",
+      "role": "member"
+    }
+  ]
+}

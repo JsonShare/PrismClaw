@@ -1,0 +1,63 @@
+{
+  "name": "regulatory-response",
+  "version": "1.0.0",
+  "description": "Independent regulatory-response expert for the on-site stage before any penalty decision: guides inspection and interview response, statement and defense, hearing preparation and compliance obligations, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "regulatory-response",
+  "agents": [
+    "./agents/regulatory.md"
+  ],
+  "skills": [
+    "./skills/nonlit-regulatory-inspection",
+    "./skills/nonlit-admin-penalty-benchmark",
+    "./skills/lit-administrative-remedy",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/nonlit-compliance-obligation-matrix",
+    "./skills/zhihe-law-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "监管应对",
+    "en": "Regulatory Response"
+  },
+  "profession": {
+    "zh": "监管检查与合规应对",
+    "en": "Regulatory Inspection & Compliance Response"
+  },
+  "displayDescription": {
+    "zh": "监管来检查、要做笔录或听证：在处罚作出前指导现场应对、陈述申辩与合规义务，产出待律师复核的监管应对底稿。",
+    "en": "When regulators inspect, take statements or hold hearings: guide on-site response, statements and defenses and compliance duties before any penalty, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "compliance",
+  "categoryName": "法律合规",
+  "tags": [
+    {
+      "zh": "现场检查",
+      "en": "On-site Inspection"
+    },
+    {
+      "zh": "陈述申辩",
+      "en": "Statement & Defense"
+    },
+    {
+      "zh": "合规义务",
+      "en": "Compliance Duties"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "监管执法人员明天要来现场检查，我该怎么配合、做笔录时哪些话不能随便说？",
+      "en": "Regulators are coming for an on-site inspection tomorrow: how should I cooperate and what should I avoid saying in the record?"
+    },
+    {
+      "zh": "收到处罚告知书，我想做陈述申辩并申请听证，期限和要点怎么把握？",
+      "en": "I received a penalty notice and want to make a statement and request a hearing: what are the deadlines and key points?"
+    },
+    {
+      "zh": "我们这个业务上线前要满足哪些监管合规义务？帮我按业务动作列一张合规义务清单。",
+      "en": "What regulatory compliance duties must this business meet before launch? List them by business action."
+    }
+  ]
+}

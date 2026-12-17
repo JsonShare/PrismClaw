@@ -1,0 +1,64 @@
+{
+  "name": "equity-dispute",
+  "version": "1.0.0",
+  "description": "Independent equity-dispute expert that maps shareholder claims to remedy paths, checks preconditions and claim bases, builds evidence lists and drafts complaints from in-package skills, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "equity-dispute",
+  "agents": [
+    "./agents/equity-dispute.md"
+  ],
+  "skills": [
+    "./skills/lit-shareholder-dispute",
+    "./skills/nonlit-corporate-governance",
+    "./skills/lit-analyze-claim-basis",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-search-similar-cases",
+    "./skills/lit-draft-complaint",
+    "./skills/zhihe-law-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "股权争议办案",
+    "en": "Equity Dispute Resolution"
+  },
+  "profession": {
+    "zh": "股权争议与公司治理",
+    "en": "Equity Disputes & Corporate Governance"
+  },
+  "displayDescription": {
+    "zh": "股东要查账、分红、退股、股权代持或公司僵局：厘清救济路径与举证，产出待律师复核的股权争议办案底稿。",
+    "en": "For shareholder disputes over inspection rights, dividends, exit, nominee holdings or deadlock: map remedy paths and evidence, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "股东救济",
+      "en": "Shareholder Remedies"
+    },
+    {
+      "zh": "公司治理",
+      "en": "Corporate Governance"
+    },
+    {
+      "zh": "股权争议",
+      "en": "Equity Disputes"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我是小股东，公司一直不分红也不让查账，我能主张什么、需要履行哪些前置程序？",
+      "en": "I am a minority shareholder; the company never pays dividends and refuses inspection. What can I claim and what preconditions must I meet?"
+    },
+    {
+      "zh": "股东之间闹到僵局，我想退股，走股权回购还是解散公司更合适？",
+      "en": "Shareholders are deadlocked and I want to exit: is a share buyback or company dissolution the better path?"
+    },
+    {
+      "zh": "帮我分析股权代持纠纷的请求权基础，整理举证清单并起草起诉状要点。",
+      "en": "Analyze the claim basis for a nominee shareholding dispute, build an evidence list and outline the complaint."
+    }
+  ]
+}

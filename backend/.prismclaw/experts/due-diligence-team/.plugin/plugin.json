@@ -1,0 +1,159 @@
+{
+  "name": "due-diligence-team",
+  "version": "1.0.0",
+  "description": "A self-contained six-role due diligence team for M&A and investment deals: five parallel domain reviewers (equity, contract, labor, IP, data) plus a delivery director compiling the verified DD report.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "due-diligence-team-lead",
+  "teamInfo": {
+    "leadAgent": "due-diligence-team-lead",
+    "memberAgents": [
+      "equity-counsel",
+      "contract-counsel",
+      "labor-counsel",
+      "ip-counsel",
+      "data-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/dd-team-lead.md",
+    "./agents/equity-counsel.md",
+    "./agents/contract-counsel.md",
+    "./agents/labor-counsel.md",
+    "./agents/ip-counsel.md",
+    "./agents/data-counsel.md"
+  ],
+  "skills": [
+    "./skills/nonlit-due-diligence",
+    "./skills/nonlit-dd-opinion",
+    "./skills/nonlit-transaction-documents",
+    "./skills/nonlit-corporate-governance",
+    "./skills/nonlit-review-contract",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "投资并购尽调团",
+    "en": "Investment DD Team"
+  },
+  "profession": {
+    "zh": "投资并购尽调团",
+    "en": "Investment DD Team"
+  },
+  "displayDescription": {
+    "zh": "覆盖尽调/收购/投资/股权转让/对赌，股权、合同、劳动、知产、数据五域并行核查，输出可核验尽调报告。",
+    "en": "DD for M&A, investment, equity transfer and VAM deals: five parallel domains (equity, contract, labor, IP, data) produce a verifiable due diligence report."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "投资并购尽调",
+      "en": "M&A Due Diligence"
+    },
+    {
+      "zh": "五域并行核查",
+      "en": "Five-Domain Review"
+    },
+    {
+      "zh": "对赌与股权转让",
+      "en": "VAM & Equity Transfer"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我要收购一家公司，帮我做全面尽调，覆盖股权、合同、劳动、知产和数据五个方面。",
+      "en": "I am acquiring a company; run a full due diligence covering equity, contracts, labor, IP and data."
+    },
+    {
+      "zh": "投资前要查目标公司股权和重大合同风险，帮我出一份可核验的尽调报告。",
+      "en": "Before investing, check the target's equity and major contracts and give me a verifiable DD report."
+    },
+    {
+      "zh": "股权转让加对赌安排，请核查标的公司五域风险并列出待核验事项。",
+      "en": "Equity transfer with a VAM arrangement; review the target's five domains and list open verification items."
+    }
+  ],
+  "members": [
+    {
+      "id": "due-diligence-team-lead",
+      "displayName": {
+        "zh": "尽调交付总监",
+        "en": "Due Diligence Delivery Director"
+      },
+      "profession": {
+        "zh": "尽调交付总监",
+        "en": "Due Diligence Delivery Director"
+      },
+      "avatar": "avatars/due-diligence-team-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "equity-counsel",
+      "displayName": {
+        "zh": "股权尽调专员",
+        "en": "Equity Due Diligence Counsel"
+      },
+      "profession": {
+        "zh": "股权尽调专员",
+        "en": "Equity Due Diligence Counsel"
+      },
+      "avatar": "avatars/equity-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "contract-counsel",
+      "displayName": {
+        "zh": "合同尽调专员",
+        "en": "Contract Due Diligence Counsel"
+      },
+      "profession": {
+        "zh": "合同尽调专员",
+        "en": "Contract Due Diligence Counsel"
+      },
+      "avatar": "avatars/contract-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "labor-counsel",
+      "displayName": {
+        "zh": "劳动尽调专员",
+        "en": "Labor Due Diligence Counsel"
+      },
+      "profession": {
+        "zh": "劳动尽调专员",
+        "en": "Labor Due Diligence Counsel"
+      },
+      "avatar": "avatars/labor-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "ip-counsel",
+      "displayName": {
+        "zh": "知产尽调专员",
+        "en": "IP Due Diligence Counsel"
+      },
+      "profession": {
+        "zh": "知产尽调专员",
+        "en": "IP Due Diligence Counsel"
+      },
+      "avatar": "avatars/ip-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "data-counsel",
+      "displayName": {
+        "zh": "数据合规尽调专员",
+        "en": "Data Compliance Due Diligence Counsel"
+      },
+      "profession": {
+        "zh": "数据合规尽调专员",
+        "en": "Data Compliance Due Diligence Counsel"
+      },
+      "avatar": "avatars/data-counsel.png",
+      "role": "member"
+    }
+  ]
+}

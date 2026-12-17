@@ -1,0 +1,69 @@
+{
+  "name": "compliance-audit",
+  "version": "1.0.0",
+  "description": "Independent corporate compliance expert that runs compliance checkups, licensing and policy reviews, new-business assessments, rule tracking and daily legal judgment as lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "compliance-audit",
+  "agents": [
+    "./agents/compliance.md"
+  ],
+  "skills": [
+    "./skills/nonlit-compliance-obligation-matrix",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/nonlit-new-rule-tracking",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/core-verify-statute-validity",
+    "./skills/nonlit-new-business-review",
+    "./skills/nonlit-data-compliance",
+    "./skills/nonlit-review-contract",
+    "./skills/nonlit-clause-benchmark",
+    "./skills/util-contract-diff",
+    "./skills/nonlit-labor-compliance",
+    "./skills/util-plain-language"
+  ],
+  "displayName": {
+    "zh": "企业合规体检",
+    "en": "Corporate Compliance Checkup"
+  },
+  "profession": {
+    "zh": "资质制度、新业务评估与日常法务",
+    "en": "Licensing, New Business Review & Daily Legal Support"
+  },
+  "displayDescription": {
+    "zh": "合规体检、办证、制度、新业务能不能做、公司日常法律问题：出义务清单与整改建议，草稿待律师复核。",
+    "en": "Compliance checkups, licensing, policies, new business vetting and daily company legal issues: obligation lists and remediation advice, drafts pending lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "compliance",
+  "categoryName": "法律合规",
+  "tags": [
+    {
+      "zh": "合规体检",
+      "en": "Compliance Checkup"
+    },
+    {
+      "zh": "新业务评估",
+      "en": "New Business Review"
+    },
+    {
+      "zh": "日常法务",
+      "en": "Daily Legal Support"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "帮我做一次公司合规体检：行业资质、内部制度、劳动用工一起看，列出问题和整改建议。",
+      "en": "Run a corporate compliance checkup covering licenses, internal policies and labor compliance, listing issues and remediation advice."
+    },
+    {
+      "zh": "我们要开一项新业务，能不能做？需要办什么证、有什么合规要求？",
+      "en": "We want to launch a new business: can we do it, what licenses are needed and what compliance requirements apply?"
+    },
+    {
+      "zh": "公司日常法律问题把把关：这份制度通知能不能发，有没有法律风险？",
+      "en": "Vet a daily company legal question: can this policy notice be issued, and does it carry legal risk?"
+    }
+  ]
+}

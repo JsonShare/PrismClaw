@@ -1,0 +1,63 @@
+{
+  "name": "enforcement",
+  "version": "1.0.0",
+  "description": "Plans enforcement of effective judgments: asset tracing, enforcement-measure sequencing, double interest on delayed performance, handling objections and adding judgment debtors, and the bankruptcy interface.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "enforcement",
+  "agents": [
+    "./agents/enforcement.md"
+  ],
+  "skills": [
+    "./skills/lit-plan-enforcement",
+    "./skills/util-legal-calculator",
+    "./skills/lit-search-similar-cases",
+    "./skills/zhihe-law-search",
+    "./skills/core-audit-case-citation",
+    "./skills/lit-opponent-background",
+    "./skills/lit-bankruptcy"
+  ],
+  "displayName": {
+    "en": "Enforcement",
+    "zh": "执行"
+  },
+  "profession": {
+    "zh": "强制执行与财产实现",
+    "en": "Enforcement & Asset Realization"
+  },
+  "displayDescription": {
+    "zh": "处理申请执行、被执行人没财产、终本、执行异议、追加被执行人，排查财产线索并组合执行措施。",
+    "en": "Handles enforcement applications, judgment debtors without assets, case closure, enforcement objections and adding judgment debtors—tracing assets and combining enforcement measures."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "财产线索排查",
+      "en": "Asset Tracing"
+    },
+    {
+      "zh": "执行措施组合",
+      "en": "Enforcement Measures"
+    },
+    {
+      "zh": "异议与追加",
+      "en": "Objections & Joinder"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我拿到了生效判决但对方不履行，请帮我梳理申请执行流程和要提交的财产线索。",
+      "en": "I have an effective judgment but the debtor won't pay—outline the enforcement application and the asset clues to submit."
+    },
+    {
+      "zh": "被执行人说没有财产，案子可能终本，帮我排查财产线索并测算迟延履行加倍利息。",
+      "en": "The judgment debtor claims no assets and the case may be closed—trace asset clues and calculate double interest for delayed performance."
+    },
+    {
+      "zh": "对方提了执行异议，我要不要追加被执行人？帮我分析路径和应对要点。",
+      "en": "The debtor raised an enforcement objection—should I add another judgment debtor? Analyze the routes and key points."
+    }
+  ]
+}

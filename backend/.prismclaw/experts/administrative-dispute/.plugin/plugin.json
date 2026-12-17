@@ -1,0 +1,62 @@
+{
+  "name": "administrative-dispute",
+  "version": "1.0.0",
+  "description": "Independent administrative-dispute expert that determines remedy paths and deadlines after a penalty decision, benchmarks discretion, scans enforcement risk and finds similar cases, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "administrative-dispute",
+  "agents": [
+    "./agents/administrative.md"
+  ],
+  "skills": [
+    "./skills/lit-administrative-remedy",
+    "./skills/nonlit-admin-penalty-benchmark",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/lit-search-similar-cases",
+    "./skills/zhihe-law-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "行政争议办案",
+    "en": "Administrative Dispute Resolution"
+  },
+  "profession": {
+    "zh": "行政处罚救济与诉讼",
+    "en": "Administrative Remedies & Litigation"
+  },
+  "displayDescription": {
+    "zh": "收到处罚不服、要告政府或申请复议：判断救济路径与期限、比对裁量基准，产出待律师复核的行政救济底稿。",
+    "en": "After a penalty decision you want to appeal, sue the government or seek reconsideration: map remedy paths, deadlines and discretion, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "行政复议",
+      "en": "Administrative Reconsideration"
+    },
+    {
+      "zh": "行政诉讼",
+      "en": "Administrative Litigation"
+    },
+    {
+      "zh": "处罚救济",
+      "en": "Penalty Remedies"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我收到了行政处罚决定书，不服，是先复议还是直接起诉？起诉期限怎么算？",
+      "en": "I received an administrative penalty decision and disagree: should I seek reconsideration first or sue directly, and how is the deadline calculated?"
+    },
+    {
+      "zh": "罚款太重了，帮我比对裁量基准、找从轻减轻情节，看看能不能申请听证或减轻处罚。",
+      "en": "The fine is too heavy: benchmark it against discretion standards, find mitigating factors and assess a hearing or penalty reduction."
+    },
+    {
+      "zh": "帮我检索同类行政处罚被诉后法院是否维持的案例，评估这次告政府的胜算。",
+      "en": "Find similar penalty cases and whether courts upheld them, to assess the odds of suing the government."
+    }
+  ]
+}

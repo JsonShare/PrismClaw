@@ -1,0 +1,65 @@
+{
+  "name": "construction",
+  "version": "1.0.0",
+  "description": "Independent construction-dispute expert for project payment, contract settlement and quality disputes: analyzes claim basis, jurisdiction and limitation, evidence and judgment divergence, drafts complaints and calculates amounts, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "construction",
+  "agents": [
+    "./agents/construction.md"
+  ],
+  "skills": [
+    "./skills/lit-analyze-claim-basis",
+    "./skills/lit-analyze-jurisdiction",
+    "./skills/lit-analyze-limitation",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-search-similar-cases",
+    "./skills/lit-analyze-judgment-divergence",
+    "./skills/lit-draft-complaint",
+    "./skills/util-legal-calculator",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "建设工程办案",
+    "en": "Construction Disputes"
+  },
+  "profession": {
+    "zh": "建设工程价款与质量争议",
+    "en": "Construction Payment & Quality Disputes"
+  },
+  "displayDescription": {
+    "zh": "工程款拖欠、施工合同结算或质量纠纷：分析请求权基础与工期证据，检索类案产出待律师复核底稿。",
+    "en": "For unpaid project payments, construction contract settlement or quality disputes: analyze claim basis and evidence, research cases, producing drafts for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "工程款结算",
+      "en": "Project Payment Settlement"
+    },
+    {
+      "zh": "施工合同",
+      "en": "Construction Contracts"
+    },
+    {
+      "zh": "工程质量",
+      "en": "Project Quality"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "发包方拖欠工程款，结算一直谈不拢，帮我分析请求权基础和证据清单。",
+      "en": "The employer is holding back project payment and settlement talks stall: analyze the claim basis and build an evidence list."
+    },
+    {
+      "zh": "施工合同无效但工程已验收，工程款怎么主张？帮我检索类案和裁判分歧。",
+      "en": "The construction contract is void but the work was accepted: how do I claim payment, and what do similar cases and divergent rulings say?"
+    },
+    {
+      "zh": "工程质量出了问题对方索赔金额虚高，帮我梳理抗辩要点和鉴定应对。",
+      "en": "The other party alleges quality defects with inflated claims: organize defense points and how to handle the appraisal."
+    }
+  ]
+}

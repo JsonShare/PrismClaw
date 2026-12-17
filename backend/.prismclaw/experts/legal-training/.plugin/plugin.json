@@ -1,0 +1,63 @@
+{
+  "name": "legal-training",
+  "version": "1.0.0",
+  "description": "Independent legal training expert that turns compliance obligations, labor rules and regulatory penalties into plain-language training content, courseware and anonymized case materials for corporate legal education, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "legal-training",
+  "agents": [
+    "./agents/training.md"
+  ],
+  "skills": [
+    "./skills/util-legal-training",
+    "./skills/util-plain-language",
+    "./skills/util-anonymize",
+    "./skills/nonlit-compliance-obligation-matrix",
+    "./skills/nonlit-labor-compliance",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/zhihe-law-search"
+  ],
+  "displayName": {
+    "zh": "普法培训",
+    "en": "Legal Training"
+  },
+  "profession": {
+    "zh": "普法宣传与企业内训",
+    "en": "Legal Education & Corporate Training"
+  },
+  "displayDescription": {
+    "zh": "普法、内训、给员工讲讲、课件：把合规义务与劳动用工讲成听得懂的内容，产出待律师复核的培训底稿。",
+    "en": "For legal education, internal training or courseware: turn compliance obligations and labor rules into plain-language content, produce draft material for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "legal-service",
+  "categoryName": "法律援助与实训",
+  "tags": [
+    {
+      "zh": "普法内训",
+      "en": "Legal Training"
+    },
+    {
+      "zh": "课件开发",
+      "en": "Courseware Design"
+    },
+    {
+      "zh": "合规宣导",
+      "en": "Compliance Communication"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "要给公司员工做一次普法内训讲劳动用工合规，课程大纲和讲义怎么设计？",
+      "en": "We need an internal training on labor compliance for employees: how should the outline and handouts be designed?"
+    },
+    {
+      "zh": "领导要求做一份合规义务课件，把法规要求讲成员工听得懂的内容，怎么组织？",
+      "en": "Management wants a compliance-obligation courseware that employees can understand: how should it be organized?"
+    },
+    {
+      "zh": "给员工讲讲数据合规和保密义务，案例要匿名化处理，材料怎么准备？",
+      "en": "We want to brief employees on data compliance and confidentiality with anonymized cases: how do we prepare the material?"
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "name": "contract-dispute-team",
+  "version": "1.0.0",
+  "description": "A self-contained five-role contract dispute team covering validity review, performance check, breach determination, remedy planning and lead compilation.",
+  "license": "Apache-2.0",
+  "expertType": "team",
+  "agentName": "contract-team-lead",
+  "teamInfo": {
+    "leadAgent": "contract-team-lead",
+    "memberAgents": [
+      "validity-counsel",
+      "performance-counsel",
+      "breach-counsel",
+      "remedy-counsel"
+    ]
+  },
+  "agents": [
+    "./agents/contract-team-lead.md",
+    "./agents/validity-counsel.md",
+    "./agents/performance-counsel.md",
+    "./agents/breach-counsel.md",
+    "./agents/remedy-counsel.md"
+  ],
+  "skills": [
+    "./skills/lit-analyze-claim-basis",
+    "./skills/lit-analyze-jurisdiction",
+    "./skills/lit-analyze-limitation",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-search-similar-cases",
+    "./skills/lit-analyze-judgment-divergence",
+    "./skills/lit-draft-complaint",
+    "./skills/util-legal-calculator",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "合同纠纷办案团",
+    "en": "Contract Dispute Team"
+  },
+  "profession": {
+    "zh": "合同纠纷办案团",
+    "en": "Contract Dispute Team"
+  },
+  "displayDescription": {
+    "zh": "对方不履行、欠货款、违约或要解除合同？从效力、履行到违约认定与救济方案，接力给出可核验结论。",
+    "en": "Non-performance, unpaid invoices, breach or contract termination? A relay from validity and performance to breach finding and remedies with verifiable conclusions."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "合同纠纷",
+      "en": "Contract Disputes"
+    },
+    {
+      "zh": "违约救济",
+      "en": "Breach Remedies"
+    },
+    {
+      "zh": "解除与货款",
+      "en": "Termination & Payment"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "对方不履行合同还欠货款，帮我从效力、履行、违约到救济一步步分析能主张什么。",
+      "en": "The other side stopped performing and owes payment; walk me through validity, performance, breach and remedies to see what I can claim."
+    },
+    {
+      "zh": "我想解除合同，对方说没违约；请核对履行证据并给出是否构成违约的明确结论。",
+      "en": "I want to terminate but the other side denies breach; check the performance evidence and give a clear breach conclusion."
+    },
+    {
+      "zh": "对方迟延交货，帮我梳理证据、算清可主张金额并给出起诉或谈判的救济方案。",
+      "en": "Delivery is late; organize the evidence, calculate the claimable amount and propose litigation or negotiation remedies."
+    }
+  ],
+  "members": [
+    {
+      "id": "contract-team-lead",
+      "displayName": {
+        "zh": "争议交付总监",
+        "en": "Dispute Delivery Director"
+      },
+      "profession": {
+        "zh": "争议交付总监",
+        "en": "Dispute Delivery Director"
+      },
+      "avatar": "avatars/contract-team-lead.png",
+      "role": "lead"
+    },
+    {
+      "id": "validity-counsel",
+      "displayName": {
+        "zh": "效力审查专员",
+        "en": "Validity Review Counsel"
+      },
+      "profession": {
+        "zh": "效力审查专员",
+        "en": "Validity Review Counsel"
+      },
+      "avatar": "avatars/validity-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "performance-counsel",
+      "displayName": {
+        "zh": "履行核对专员",
+        "en": "Performance Review Counsel"
+      },
+      "profession": {
+        "zh": "履行核对专员",
+        "en": "Performance Review Counsel"
+      },
+      "avatar": "avatars/performance-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "breach-counsel",
+      "displayName": {
+        "zh": "违约认定专员",
+        "en": "Breach Determination Counsel"
+      },
+      "profession": {
+        "zh": "违约认定专员",
+        "en": "Breach Determination Counsel"
+      },
+      "avatar": "avatars/breach-counsel.png",
+      "role": "member"
+    },
+    {
+      "id": "remedy-counsel",
+      "displayName": {
+        "zh": "救济方案专员",
+        "en": "Remedies Counsel"
+      },
+      "profession": {
+        "zh": "救济方案专员",
+        "en": "Remedies Counsel"
+      },
+      "avatar": "avatars/remedy-counsel.png",
+      "role": "member"
+    }
+  ]
+}

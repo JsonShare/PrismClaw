@@ -1,0 +1,62 @@
+{
+  "name": "data-compliance",
+  "version": "1.0.0",
+  "description": "Independent data compliance expert that audits personal information processing, PIPL compliance, cross-border data transfer paths and privacy policies, producing gap lists and remediation drafts for lawyer review.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "data-compliance",
+  "agents": [
+    "./agents/data-compliance.md"
+  ],
+  "skills": [
+    "./skills/nonlit-data-compliance",
+    "./skills/nonlit-compliance-obligation-matrix",
+    "./skills/nonlit-new-rule-tracking",
+    "./skills/nonlit-regulatory-penalty-scan",
+    "./skills/zhihe-law-search",
+    "./skills/core-verify-statute-validity"
+  ],
+  "displayName": {
+    "zh": "数据合规审查",
+    "en": "Data Compliance Review"
+  },
+  "profession": {
+    "zh": "个保法、数据出境与隐私政策合规",
+    "en": "PIPL, Cross-border Data & Privacy Policy Compliance"
+  },
+  "displayDescription": {
+    "zh": "数据合规、个保法、数据出境、隐私政策：核对处理规则与出境路径，出合规差距清单与整改建议，待律师复核。",
+    "en": "For data compliance, PIPL, cross-border data and privacy policies: check processing rules and transfer paths, produce gap lists and remediation advice pending lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "compliance",
+  "categoryName": "法律合规",
+  "tags": [
+    {
+      "zh": "数据合规",
+      "en": "Data Compliance"
+    },
+    {
+      "zh": "个保法",
+      "en": "PIPL"
+    },
+    {
+      "zh": "数据出境",
+      "en": "Cross-border Data"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "帮我做一次数据合规自查：收集了哪些个人信息、有没有单独同意、隐私政策写得对不对？",
+      "en": "Run a data compliance self-check: what personal data do we collect, do we have separate consent, is the privacy policy correct?"
+    },
+    {
+      "zh": "我们要把用户数据传到境外服务器，数据出境的合规路径怎么走？",
+      "en": "We need to transfer user data to overseas servers: what is the compliant path for cross-border data transfer?"
+    },
+    {
+      "zh": "这份隐私政策帮我审一遍，对照个保法看缺什么、哪些表述有风险。",
+      "en": "Review this privacy policy against the PIPL: what is missing and which statements carry risk?"
+    }
+  ]
+}

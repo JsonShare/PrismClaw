@@ -1,0 +1,62 @@
+{
+  "name": "personal-injury",
+  "version": "1.0.0",
+  "description": "Independent personal-injury expert for non-vehicle injury matters (assault, workplace injury, medical harm): builds timelines and evidence lists, cross-examines evidence, researches similar cases and calculates compensation, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "personal-injury",
+  "agents": [
+    "./agents/personal-injury.md"
+  ],
+  "skills": [
+    "./skills/lit-build-timeline",
+    "./skills/lit-build-evidence-list",
+    "./skills/lit-cross-examination",
+    "./skills/lit-search-similar-cases",
+    "./skills/util-legal-calculator",
+    "./skills/zhihe-law-search"
+  ],
+  "displayName": {
+    "zh": "人身损害办案",
+    "en": "Personal Injury Claims"
+  },
+  "profession": {
+    "zh": "人身损害赔偿争议",
+    "en": "Personal Injury Compensation"
+  },
+  "displayDescription": {
+    "zh": "被打受伤、伤残鉴定或索赔赔偿：梳理时间线与证据、检索类案算赔偿，产出待律师复核的人损底稿。",
+    "en": "For assaults, disability assessment or injury compensation: build timelines and evidence, research cases and calculate damages, producing drafts for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "litigation",
+  "categoryName": "诉讼仲裁",
+  "tags": [
+    {
+      "zh": "被打索赔",
+      "en": "Assault Injury Claims"
+    },
+    {
+      "zh": "伤残赔偿",
+      "en": "Disability Compensation"
+    },
+    {
+      "zh": "人损维权",
+      "en": "Injury Protection"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "我被人打伤了，怎么做伤残鉴定、能赔哪些项目？帮我理一遍时间线和证据。",
+      "en": "I was assaulted and injured: how do I get a disability assessment, what damages can I claim, and how should the timeline and evidence be organized?"
+    },
+    {
+      "zh": "医疗损害导致家人伤残，医院不认账，帮我列证据清单、检索类似判例。",
+      "en": "Medical harm left my family member disabled and the hospital denies responsibility: draft an evidence list and research similar judgments."
+    },
+    {
+      "zh": "工伤和人身损害能同时主张吗？帮我核算赔偿金额和需要注意的期限。",
+      "en": "Can I claim both work-injury benefits and personal-injury damages? Calculate the compensation and flag the deadlines."
+    }
+  ]
+}

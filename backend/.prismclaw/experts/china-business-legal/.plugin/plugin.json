@@ -1,0 +1,70 @@
+{
+  "name": "china-business-legal",
+  "version": "1.0.0",
+  "description": "Independent cross-border business expert that guides foreign investment into China and Chinese companies going overseas, covering market access, entity setup, contracts, IP, employment, tax/customs/FX and data compliance planning with statute and case verification, producing lawyer-review draft work product.",
+  "license": "Apache-2.0",
+  "expertType": "agent",
+  "agentName": "china-business-legal",
+  "agents": [
+    "./agents/china-business.md"
+  ],
+  "skills": [
+    "./skills/nonlit-orchestrate-china-business",
+    "./skills/nonlit-assess-china-investment-access",
+    "./skills/nonlit-plan-china-entity",
+    "./skills/nonlit-draft-china-contracts",
+    "./skills/nonlit-plan-china-ip",
+    "./skills/nonlit-plan-china-employment",
+    "./skills/nonlit-plan-china-tax-customs-fx",
+    "./skills/nonlit-assess-china-data",
+    "./skills/util-run-ciie-legal-demo",
+    "./skills/zhihe-law-search",
+    "./skills/zhihe-case-search",
+    "./skills/core-verify-statute-validity",
+    "./skills/core-claim-evidence-audit",
+    "./skills/core-audit-case-citation"
+  ],
+  "displayName": {
+    "zh": "出海来华法律",
+    "en": "Cross-border China Business"
+  },
+  "profession": {
+    "zh": "跨境投资与来华经营",
+    "en": "Cross-border Investment & China Operations"
+  },
+  "displayDescription": {
+    "zh": "外国企业来华、中企出海、跨境法律：评估准入与设立、合同税务与数据合规，产出待律师复核的底稿。",
+    "en": "When foreign companies enter China or Chinese companies go overseas: assess market access, entity setup, contracts, tax and data compliance, produce draft work product for lawyer review."
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "commercial",
+  "categoryName": "商事与交易",
+  "tags": [
+    {
+      "zh": "来华投资",
+      "en": "Inbound Investment"
+    },
+    {
+      "zh": "出海布局",
+      "en": "Going Global"
+    },
+    {
+      "zh": "跨境合规",
+      "en": "Cross-border Compliance"
+    }
+  ],
+  "quickPrompts": [
+    {
+      "zh": "外国企业想来华设立公司，准入限制、实体形式和设立流程该怎么评估规划？",
+      "en": "A foreign company wants to set up in China: how do we assess market access, choose the entity form and plan the setup process?"
+    },
+    {
+      "zh": "中企出海要签跨境合同并布局知识产权，合同条款和IP保护方案怎么设计？",
+      "en": "A Chinese company going overseas needs cross-border contracts and IP layout: how should the clauses and IP protection plan be designed?"
+    },
+    {
+      "zh": "跨境业务涉及用工、税务外汇和数据出境，合规方案和风险排查怎么做？",
+      "en": "Our cross-border business involves employment, tax/FX and data export: how do we build the compliance plan and risk scan?"
+    }
+  ]
+}
