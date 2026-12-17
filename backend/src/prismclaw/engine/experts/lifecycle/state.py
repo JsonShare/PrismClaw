@@ -54,18 +54,3 @@ _TRANSITIONS: dict[ExpertLifecycleState, frozenset[ExpertLifecycleState]] = {
         }
     ),
 }
-
-
-class IllegalStateTransitionError(Exception):
-    """非法状态转移。"""
-
-
-def can_transition(current: ExpertLifecycleState, target: ExpertLifecycleState) -> bool:
-    return target in _TRANSITIONS.get(current, frozenset())
-
-
-def assert_transition(current: ExpertLifecycleState, target: ExpertLifecycleState) -> None:
-    if not can_transition(current, target):
-        raise IllegalStateTransitionError(
-            f"Cannot transition expert from {current.value} to {target.value}"
-        )

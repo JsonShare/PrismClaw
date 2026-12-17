@@ -5,7 +5,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 日期 | 2026-12-17（v5.3 拆分版；前身 `专家推荐机制_最终方案与实施清单.md`） |
+| 日期 | 2026-12-17（v5.3 拆分版 → v5.4 决策⑤：删除 `recommend-experts` 技能、判据内联、推荐依托 `recommend_experts` 工具） |
 | 状态 | 方向与设计已定，待执行；**生产代码零改动**；工作区干净（HEAD `ca673171`） |
 | 作用域 | spec1 = 通道①目录查询 + 通道②推荐卡片 + Prompt 改动（委派见 spec2） |
 | 判定时机 | **不强制、不前置、不独立步骤**：主 Agent（默认模型）在主循环内**自主决定**是否调用 `search_experts` |
@@ -72,7 +72,7 @@
 | 现工具 | `engine/toolkit/registry/discovery.py:386` `class SearchPluginsTool` | `name="search_plugins"`；无参；`execute` → `_expert_candidates` → `{"results":[...]}`；`tool_class="read"`、`pure_read` |
 | 候选投影 | 同文件 `_expert_candidates`（:336-383） | 按 owner 聚合 lead；当前返回 `{id(=owner:agent), name, description, scenarios, package(=owner), kind}`；不打分；按 id 排序 |
 | 发现段（现状） | `_catalog_builder.py:51-104` | `_EXPERT_DISCOVERY_RULES`（:72-80）；`_build_expert_discovery(capability_catalog=, view=, tool_summaries=)`（:83-104）；:97 字符守卫 `"search_plugins" not in {...}`；:101 `view.surface.by_name.get("recommend-experts")`；:104 渲染 `` `recommend-experts`：{description}\n\n{rules} ``；顶部**未 import discovery** |
-| 判据来源（现状） | `backend/.prismclaw/skills/recommend-experts/SKILL.md`（32 行） | frontmatter `description` = L1 判据唯一真源（四类任务形态 + 领域锚点 + `包括但不限于`），被 `_build_expert_discovery` 逐字嵌入 `<expert_discovery>`；正文 = 工作流/规则（仅 `activate_skill` 后可见，含已作废的「跳过/超时/取消」门控条款 :31）；技能名 `recommend-experts` 还出现在 `<skills>` 项目技能索引（`skills_section`，来源 `view.surface.by_owner[None]`）；**本次删除整文件** |
+| 判据来源（现状） | `backend/.prismclaw/skills/recommend-experts/SKILL.md`（32 行） | frontmatter `description` = 原 L1 判据唯一真源（四类任务形态 + 领域锚点 + `包括但不限于`），被 `_build_expert_discovery` 逐字嵌入 `<expert_discovery>`；正文 = 工作流/规则（仅 `activate_skill` 后可见，含已作废的「跳过/超时/取消」门控条款 :31）；技能名 `recommend-experts` 还出现在 `<skills>` 项目技能索引（`skills_section`，来源 `view.surface.by_owner[None]`）；**本次删除整文件** |
 | 发现段调用点 | `context_preparation.py:308-312`；`_prompt_types.py:63-64` | `expert_discovery=_build_expert_discovery(capability_catalog=, view=skill_view, tool_summaries=)`；删技能后签名只收 `tool_summaries` |
 | 技能删除连带依赖 | `tests/fixtures/discovery_golden.json`、`test_discovery_golden.py`、`test_search_plugins.py:264-324`、2 个 benchmark `SKILL_MD` | golden：`authoring_catalog.base_skills` 9→8、`runtime_catalog_entries` 228→227、重算 `authoring_asset_sha256`、删 `base-recommend-expert` 用例（49→48 例、expected 45→44，仍满足 `>=30`）；`test_search_plugins.py` 删 `SKILL_PATH`/`_deployed_description` 两处技能文件断言；benchmark 不再读 `SKILL.md` |
 | 注册 | `runtime/capability_refresh.py:117/124/171` | import + 名称串 + `registry.register(...)` |
@@ -114,7 +114,7 @@
 | 动作规则 | 同文件 `_EXPERT_DISCOVERY_RULES` | 命中即先查 / 违反方式 / **查到之后二选一（推荐 or 委派）** |
 | 工具描述 | `search_experts.description` + 新 `recommend_experts.description` | 每轮 `<tools>` 必读；不重复判据，只给骨架 + 动作 + 边界 |
 
-- 原「L4 SKILL.md 正文」随技能删除消失；其中仍成立的条款全部已落在工具描述或动作规则里（逐条对账见 §4.5），**不新建替代技能文件**。
+- 原 SKILL.md 正文（旧称 L4）随技能删除消失；其中仍成立的条款全部已落在工具描述或动作规则里（逐条对账见 §4.5），**不新建替代技能文件**。
 - 技能 description 原样进 `<skills>` 索引的用途一并消失（`recommend-experts` 不再作为可检索/可激活技能出现）。
 - **测试硬约束（改动必须保留）**：`_EXPERT_DISCOVERY_CRITERIA` 含四类形态词（`专业判断`/`深入调研`/`专业角色`/`多角色协同`）、`包括但不限于`、≥5 个领域锚点顿号、不含旧后果型判据（`后果`/`规范`/`核验`）；`_EXPERT_DISCOVERY_RULES` 含 `` 先调用 `search_experts` ``、`只查不派发`、`不算扩大范围`、`凭通用知识`、`未找到专家`，不含 `后果：`/`规范：`/`核验：`/`纯查询`；工具描述含四形态词 + `凭通用知识`，不含 `后果型`/`按规范`/`需核验`。
 
@@ -379,7 +379,7 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 |---|---|
 | 两工具 + 治理集合漏配（漏 → 白名单/core_visible 隐藏） | A4 + §7 结构 grep + 全量测试 |
 | 模型调 `search_experts` 后不调 `recommend_experts`（查了不提交） | 发现段规则二选一明确写「查到之后」；验收实测；不在后端加兜底推测 |
-| 模型把「委派」当「推荐」或用错工具 | L2 两个工具描述各自写清边界 + 发现段规则二选一（§4.4） |
+| 模型把「委派」当「推荐」或用错工具 | 两个工具描述各自写清边界 + 发现段规则二选一（§4.4） |
 | 判据从技能文件迁入代码常量：改判据需改代码发版（不再改 SKILL.md 即可生效） | 判据唯一真源 = `_EXPERT_DISCOVERY_CRITERIA`，测试锁四形态/领域锚点；接受此代价 |
 | 模型提交编造的 `package` | 白名单丢弃 + 元数据后端回填 |
 | `selectExpert` 传错 id | 统一只传 `package`（§3.1） |
