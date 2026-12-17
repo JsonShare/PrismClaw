@@ -26,31 +26,3 @@ class ExpertLifecycleState(StrEnum):
     INACTIVE = "inactive"
 
 
-# 合法状态转移表
-_TRANSITIONS: dict[ExpertLifecycleState, frozenset[ExpertLifecycleState]] = {
-    ExpertLifecycleState.UNINSTALLED: frozenset({ExpertLifecycleState.INSTALLED}),
-    ExpertLifecycleState.INSTALLED: frozenset(
-        {
-            ExpertLifecycleState.LOADED,
-            ExpertLifecycleState.UNINSTALLED,
-        }
-    ),
-    ExpertLifecycleState.LOADED: frozenset(
-        {
-            ExpertLifecycleState.ACTIVE,
-            ExpertLifecycleState.INSTALLED,
-        }
-    ),
-    ExpertLifecycleState.ACTIVE: frozenset(
-        {
-            ExpertLifecycleState.INACTIVE,
-            ExpertLifecycleState.INSTALLED,
-        }
-    ),
-    ExpertLifecycleState.INACTIVE: frozenset(
-        {
-            ExpertLifecycleState.ACTIVE,
-            ExpertLifecycleState.INSTALLED,
-        }
-    ),
-}
