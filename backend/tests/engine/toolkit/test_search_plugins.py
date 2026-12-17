@@ -120,7 +120,7 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
 
     assert [item["id"] for item in results] == [
         "contract-review:contract-review",
-        "legal-team:contract-team-lead",
+        "contract-dispute-team:contract-team-lead",
     ]
     by_id = {item["id"]: item for item in results}
 
@@ -132,7 +132,7 @@ def test_projections_use_canonical_ids_and_skip_unresolvable_packages(
     assert single["package"] == "contract-review"
 
     # expertType=team 走 team 分支；displayName 为纯字符串时直接透传。
-    team = by_id["legal-team:contract-team-lead"]
+    team = by_id["contract-dispute-team:contract-team-lead"]
     assert team["kind"] == "expert_team"
     assert team["name"] == "法律专家团"
     # displayDescription 缺失时退回 lead 的描述，不允许空串。
@@ -164,7 +164,7 @@ async def test_execute_returns_results_json_without_raising(
     assert set(payload) == {"results"}
     assert [item["id"] for item in payload["results"]] == [
         "contract-review:contract-review",
-        "legal-team:contract-team-lead",
+        "contract-dispute-team:contract-team-lead",
     ]
 
 
