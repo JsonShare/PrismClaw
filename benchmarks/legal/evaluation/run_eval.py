@@ -60,6 +60,7 @@ V2_TO_CURRENT = {
     "privacy-law": "data-compliance",
     "product-law": "compliance-audit",
     "regulatory-law": "regulatory-response",
+    "legal-team": "contract-dispute-team",
 }
 
 
