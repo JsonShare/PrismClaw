@@ -1,0 +1,49 @@
+{
+  "law_agents": [
+    "administrative-dispute",
+    "bankruptcy",
+    "china-business-legal",
+    "compliance-audit",
+    "construction",
+    "contract-review",
+    "criminal-defense",
+    "data-compliance",
+    "enforcement",
+    "equity-dispute",
+    "ip-dispute",
+    "ipo-legal",
+    "legal-document",
+    "legal-training",
+    "personal-injury",
+    "regulatory-response",
+    "traffic-accident"
+  ],
+  "law_teams": [
+    "contract-dispute-team",
+    "due-diligence-team",
+    "family-team",
+    "labor-dispute-team"
+  ],
+  "medical_agents": [
+    "biostatistics-med",
+    "case-analysis-med",
+    "compliance-med",
+    "contracts-med",
+    "informatics-med",
+    "literature-review-med",
+    "medical-evidence-med",
+    "medical-writing-med",
+    "medication-safety-med",
+    "patient-education-med",
+    "psych-counseling",
+    "record-med",
+    "study-design-med",
+    "tcm-classics",
+    "translation-med",
+    "wellness-med"
+  ],
+  "medical_teams": [
+    "clinical-research-team",
+    "record-quality-team"
+  ]
+}

@@ -213,11 +213,11 @@ def test_qualified_designated_id_activates_selected_owner_with_bare_invocation()
 
 
 def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
-    contract = _entry("review", "contract-review")
-    corporate = _entry("review", "equity-dispute")
+    contract = _entry("review", "test-expert-a")
+    corporate = _entry("review", "test-expert-b")
     catalog = RuntimeCatalog(skill_entries=(contract, corporate))
     context = _context(
-        catalog, owners=frozenset({"contract-review", "equity-dispute"})
+        catalog, owners=frozenset({"test-expert-a", "test-expert-b"})
     )
     search = SkillSearchTool(capability_catalog=catalog)
     search_result = asyncio.run(
@@ -433,9 +433,9 @@ def test_same_turn_cross_package_name_conflict_is_rejected_before_activation() -
 def test_out_of_scope_ref_has_same_code_for_model_designated_and_gesture(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    entry = _entry("nda-review", "contract-review")
+    entry = _entry("nda-review", "test-expert-a")
     catalog = RuntimeCatalog(skill_entries=(entry,))
-    context = _context(catalog, owners=frozenset({"legal-document"}))
+    context = _context(catalog, owners=frozenset({"test-expert-a"}))
     expected_code = "skill_not_in_scope:nda-review"
     caplog.set_level(logging.WARNING)
 

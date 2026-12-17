@@ -256,12 +256,13 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
     """
     # 本测试验证法律包的分类映射；医疗包由医疗域测试独立验收，避免其
     # 并发开发中的清单缺失误阻塞法律回归。
-    from tests.engine.experts.test_category_vocabulary import (
-        APPROVED_TEAM_IDS,
-        FIRST_PARTY_LAW_EXPERTS,
-    )
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests"))
+    from helpers import load_approved
 
-    law_ids = FIRST_PARTY_LAW_EXPERTS | APPROVED_TEAM_IDS
+    approved = load_approved()
+    law_ids = set(approved.get("law_agents", [])) | set(approved.get("law_teams", []))
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
 
     assert not [error for error in result.errors if error.expert in law_ids]

@@ -63,7 +63,7 @@ def _activate(
     owner: str | None,
     scope: frozenset[str] | None,
     *,
-    name: str = "contract-review",
+    name: str = "test-expert-a",
     request_name: str | None = None,
 ) -> object:
     entry = SkillCatalogEntry(
@@ -87,7 +87,7 @@ def test_skill_of_inactive_expert_denied() -> None:
 
 
 def test_ai_law_pdf_activation_succeeds() -> None:
-    res = _activate("legal-document", frozenset({"legal-document"}), name="pdf")
+    res = _activate("test-expert-a", frozenset({"test-expert-a"}), name="pdf")
     assert not res.is_error, res.content
 
 
@@ -110,10 +110,10 @@ def test_unknown_skill_is_not_in_scope() -> None:
 
 def test_expert_package_name_returns_visible_skill_candidates() -> None:
     res = _activate(
-        "contract-review",
-        frozenset({"contract-review"}),
+        "test-expert-a",
+        frozenset({"test-expert-a"}),
         name="nonlit-review-contract",
-        request_name="contract-review",
+        request_name="test-expert-a",
     )
     text = res.content[0].text
     assert res.is_error
@@ -124,8 +124,8 @@ def test_expert_package_name_returns_visible_skill_candidates() -> None:
 
 def test_model_can_activate_with_qualified_id() -> None:
     res = _activate(
-        "contract-review",
-        frozenset({"contract-review"}),
+        "test-expert-a",
+        frozenset({"test-expert-a"}),
         name="nonlit-review-contract",
         request_name="contract-review:nonlit-review-contract",
     )

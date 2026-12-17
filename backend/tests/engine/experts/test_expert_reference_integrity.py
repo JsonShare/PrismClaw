@@ -468,38 +468,18 @@ def test_source_catalog_covers_documented_china_law_tools() -> None:
     } <= tools
 
 
-def test_contract_review_has_no_legacy_yuandian_tool_contracts(
+def test_no_package_has_legacy_yuandian_tool_contracts(
     root: Path = EXPERTS_ROOT,
 ) -> None:
-    """合同审查入口、playbook 与子代理不保留旧工具全名或通配权限。"""
+    """全量扫描所有专家包：不保留旧 yuandian 工具全名或通配权限。"""
     offenders: list[str] = []
-    skill_names = {
-        "vendor-agreement-review",
-        "nda-review",
-        "saas-msa-review",
-        "nonlit-review-contract",
-        "contract-review-playbook",
-        "equity-dispute-playbook",
-    }
-    for pkg in ("contract-review", "contract-dispute-team", "ipo-legal"):
-        for skill_md in _markdown_files(root / pkg):
-            if pkg != "contract-review" and not any(name in skill_md.parts for name in skill_names):
-                continue
+    for pkg_dir in sorted(root.iterdir()):
+        if not pkg_dir.is_dir() or not (pkg_dir / ".plugin" / "plugin.json").exists():
+            continue
+        for skill_md in _markdown_files(pkg_dir):
             for line_number, line in enumerate(
                 skill_md.read_text(encoding="utf-8").splitlines(), 1
             ):
-                is_contract_core = pkg == "contract-review" or any(
-                    name in skill_md.parts for name in skill_names - {"equity-dispute-playbook"}
-                )
-                for reference in _MCP_REF_RE.findall(line):
-                    audit_only = any(
-                        item.name == reference and item.audit_only
-                        for item in _tool_references(line)
-                    )
-                    if reference.startswith("mcp__chineselaw__") and (
-                        is_contract_core or not audit_only
-                    ):
-                        offenders.append(f"{skill_md.relative_to(root)}:{line_number}: {reference}")
                 for reference in _YUANDIAN_REF_RE.findall(line):
                     offenders.append(f"{skill_md.relative_to(root)}:{line_number}: {reference}")
     assert not offenders, "legacy Yuandian tool contracts:\n" + "\n".join(offenders)

@@ -150,8 +150,9 @@ def validate() -> dict[str, Any]:
         if (row.get("review") or {}).get("legal_review_status") != "lawyer_verified":
             warnings.append(f"{where}: legal rubric not lawyer-verified")
 
-    if len(rows) != 105 + len(public_candidates):
-        errors.append(f"case count {len(rows)} != 105 + {len(public_candidates)}")
+    expected_synthetic = len(PACKAGES) * len(CATEGORIES)
+    if len(rows) != expected_synthetic + len(public_candidates):
+        errors.append(f"case count {len(rows)} != {expected_synthetic} + {len(public_candidates)}")
     if len(public_candidates) != len(public_references):
         errors.append("public candidate/reference count mismatch")
     for package in PACKAGES:

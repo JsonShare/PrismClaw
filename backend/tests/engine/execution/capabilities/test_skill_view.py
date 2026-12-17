@@ -37,36 +37,36 @@ def _names(entries: Iterable[SkillCatalogEntry], scope: Scope) -> set[str]:
 
 
 def test_none_scope_has_only_base() -> None:
-    entries = [_entry("base"), _entry("package", "legal-document")]
+    entries = [_entry("base"), _entry("package", "test-expert-a")]
 
     assert _names(entries, Scope(kind="none")) == {"base"}
 
 
 def test_expert_scope_has_base_plus_package() -> None:
-    entries = [_entry("base"), _entry("review", "legal-document")]
-    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
+    entries = [_entry("base"), _entry("review", "test-expert-a")]
+    scope = Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     assert _names(entries, scope) == {"base", "review"}
 
 
 def test_other_package_skill_absent() -> None:
-    entries = [_entry("base"), _entry("review", "contract-review")]
-    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
+    entries = [_entry("base"), _entry("review", "test-expert-a")]
+    scope = Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     assert _names(entries, scope) == {"base"}
 
 
 def test_selected_package_visible_without_expert() -> None:
-    entries = [_entry("base"), _entry("review", "legal-document")]
-    scope = Scope(kind="none", tool_owners=frozenset({"legal-document"}))
+    entries = [_entry("base"), _entry("review", "test-expert-a")]
+    scope = Scope(kind="none", tool_owners=frozenset({"test-expert-a"}))
 
     assert _names(entries, scope) == {"base", "review"}
 
 
 def test_visibility_comes_only_from_scope() -> None:
     """可见性只由专家作用域决定；用户侧与模型侧读同一份 surface。"""
-    entries = [_entry("inside", "legal-document"), _entry("outside", "other")]
-    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
+    entries = [_entry("inside", "test-expert-a"), _entry("outside", "other")]
+    scope = Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     view = derive_skill_view(scope, entries)
 
@@ -76,15 +76,15 @@ def test_visibility_comes_only_from_scope() -> None:
 
 def test_base_wins_on_name_conflict() -> None:
     base = _entry("shared")
-    package = _entry("shared", "legal-document")
-    scope = Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"}))
+    package = _entry("shared", "test-expert-a")
+    scope = Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     view = derive_skill_view(scope, [package, base])
 
     assert view.surface.by_name["shared"] is base.manifest
     assert view.surface.by_owner[None] == ("shared",)
     # 被基础技能遮蔽的专家技能仍可按 qualified id 激活，因此仍计入 owner 清单。
-    assert view.surface.by_owner["legal-document"] == ("shared",)
+    assert view.surface.by_owner["test-expert-a"] == ("shared",)
     assert view.surface.by_qualified_id["legal-document:shared"] is package.manifest
 
 
@@ -106,23 +106,23 @@ def test_cross_package_name_conflict_requires_qualified_identity() -> None:
 
 def test_allowlist_only_narrows_current_expert_package() -> None:
     entries = [
-        _entry("lead-only", "legal-document"),
-        _entry("other-own-skill", "legal-document"),
-        _entry("selected-skill", "contract-review"),
+        _entry("lead-only", "test-expert-a"),
+        _entry("other-own-skill", "test-expert-a"),
+        _entry("selected-skill", "test-expert-a"),
     ]
     scope = Scope(
         kind="expert",
-        owner="legal-document",
+        owner="test-expert-a",
         allowlist=frozenset({"lead-only"}),
-        tool_owners=frozenset({"legal-document", "contract-review"}),
+        tool_owners=frozenset({"test-expert-a", "test-expert-a"}),
     )
 
     assert _names(entries, scope) == {"lead-only", "selected-skill"}
 
 
 def test_rejected_scope_has_empty_surface() -> None:
-    entries = [_entry("base"), _entry("review", "legal-document")]
-    scope = Scope(kind="rejected", owner="legal-document", tool_owners=frozenset({"legal-document"}))
+    entries = [_entry("base"), _entry("review", "test-expert-a")]
+    scope = Scope(kind="rejected", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     view = derive_skill_view(scope, entries)
 
@@ -133,15 +133,15 @@ def test_rejected_scope_has_empty_surface() -> None:
 def test_member_scope_view_differs_from_lead() -> None:
     entries = [
         _entry("base"),
-        _entry("lead-only", "legal-document"),
-        _entry("member-available", "legal-document"),
+        _entry("lead-only", "test-expert-a"),
+        _entry("member-available", "test-expert-a"),
     ]
     lead_scope = Scope(
         kind="expert",
-        owner="legal-document",
+        owner="test-expert-a",
         expert_type="team",
         allowlist=frozenset({"lead-only"}),
-        tool_owners=frozenset({"legal-document"}),
+        tool_owners=frozenset({"test-expert-a"}),
     )
     context = ToolContext(
         workspace_id="w",

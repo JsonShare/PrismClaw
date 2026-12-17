@@ -24,13 +24,13 @@ def _entry(
 
 def test_streaming_hints_exclude_other_package() -> None:
     entries = [
-        _entry("shared-alpha", "legal-document"),
-        _entry("shared-beta", "legal-document"),
-        _entry("shared-secret", "contract-review"),
+        _entry("shared-alpha", "test-expert-a"),
+        _entry("shared-beta", "test-expert-a"),
+        _entry("shared-secret", "test-expert-a"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
     view = derive_skill_view(
-        Scope(kind="expert", owner="legal-document", tool_owners=frozenset({"legal-document"})),
+        Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"})),
         catalog.list_skill_entries(),
     )
 

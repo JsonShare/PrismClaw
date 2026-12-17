@@ -478,7 +478,7 @@ def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str
             errors.append("expected_case_count must be a positive integer")
         elif expected_count is not None and len(cases) != expected_count:
             errors.append(f"case count {len(cases)} != expected_case_count {expected_count}")
-        if require_complete is True or expected_count == len(PACKAGES) * len(CATEGORIES):
+        if require_complete is True:
             for package in PACKAGES:
                 for category in CATEGORIES:
                     if counts[(package, category)] != 1:

@@ -38,15 +38,14 @@ SOURCES = {
     },
 }
 
-PACKAGES = {
-    # 4 teams
-    "contract-dispute-team", "labor-dispute-team", "family-team", "due-diligence-team",
-    # 17 agents
-    "equity-dispute", "criminal-defense", "administrative-dispute", "regulatory-response",
-    "enforcement", "bankruptcy", "ip-dispute", "personal-injury", "traffic-accident",
-    "construction", "contract-review", "legal-document", "data-compliance",
-    "compliance-audit", "ipo-legal", "china-business-legal", "legal-training",
-}
+def _discover_packages() -> set[str]:
+    """从 approved_packages.json 推导法律包清单。"""
+    import json
+    approved_path = Path(__file__).resolve().parents[3] / "backend" / "approved_packages.json"
+    approved = json.loads(approved_path.read_text(encoding="utf-8"))
+    return set(approved.get("law_agents", [])) | set(approved.get("law_teams", []))
+
+PACKAGES = _discover_packages()
 
 # Explicit case-level triage after reading all 30 openings and inquiry/memo
 # topics.  These are candidate routing suggestions, not legal-domain labels.

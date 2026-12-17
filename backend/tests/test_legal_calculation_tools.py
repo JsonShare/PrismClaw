@@ -12,8 +12,21 @@ import pytest
 
 BACKEND = Path(__file__).resolve().parents[1]
 EXPERTS = BACKEND / ".prismclaw" / "experts"
-PERSONAL_ROOT = EXPERTS / "family-team"
-CORPORATE_ROOT = EXPERTS / "equity-dispute"
+
+
+def _find_pkg_skill(pkg_hint: str, skill_hint: str) -> Path:
+    """动态查找包含指定技能的专家包路径（恰好命中一个，否则报错）。"""
+    matches = [
+        d for d in sorted(EXPERTS.iterdir())
+        if d.is_dir() and (d / "skills" / skill_hint / "SKILL.md").exists()
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(f"期望恰好 1 个包含 {skill_hint} 的包，实际 {len(matches)}: {matches}")
+    return matches[0]
+
+
+PERSONAL_ROOT = _find_pkg_skill("family-team", "lit-case-intake")
+CORPORATE_ROOT = _find_pkg_skill("equity-dispute", "nonlit-corporate-governance")
 
 
 def _load_script(name: str, path: Path) -> Any:

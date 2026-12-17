@@ -17,15 +17,15 @@ INDEX_PATH = DATA_ROOT / "normalized" / "cases.jsonl"
 ORACLE_PATH = DATA_ROOT / "normalized" / "oracles" / "task23-v1.json"
 MANIFEST_PATH = LEGAL_ROOT / "manifests" / "dataset-manifest.json"
 
-PACKAGES = (
-    # 4 teams
-    "contract-dispute-team", "labor-dispute-team", "family-team", "due-diligence-team",
-    # 17 agents
-    "equity-dispute", "criminal-defense", "administrative-dispute", "regulatory-response",
-    "enforcement", "bankruptcy", "ip-dispute", "personal-injury", "traffic-accident",
-    "construction", "contract-review", "legal-document", "data-compliance",
-    "compliance-audit", "ipo-legal", "china-business-legal", "legal-training",
-)
+def _discover_packages() -> tuple[str, ...]:
+    """从 approved_packages.json 推导法律包清单（磁盘推导 + approved 等值守卫）。"""
+    import json
+    approved_path = Path(__file__).resolve().parents[3] / "backend" / "approved_packages.json"
+    approved = json.loads(approved_path.read_text(encoding="utf-8"))
+    law = sorted(set(approved.get("law_agents", [])) | set(approved.get("law_teams", [])))
+    return tuple(law)
+
+PACKAGES = _discover_packages()
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
 SPLITS = ("development", "candidate", "held_out")
 STATUSES = ("executable", "candidate", "unmapped", "disabled")

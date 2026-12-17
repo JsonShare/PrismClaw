@@ -35,39 +35,11 @@ DEFAULT_BASELINES = {
 }
 DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name("legal_expert_independence_allowlist.json")
 
-# Existing packages plus the approved target IDs.  Category detection below also
-# catches future legal packages whose categoryName starts with 法律 etc.
-LEGAL_EXPERT_IDS = {
-    "contract-review",
-    "equity-dispute",
-    "labor-dispute-team",
-    "ip-dispute",
-    "data-compliance",
-    "compliance-audit",
-    "regulatory-response",
-    "enforcement",
-    "legal-document",
-    "legal-training",
-    "ipo-legal",
-    "family-team",
-    "personal-injury",
-    "criminal-defense-law",
-    "administrative-dispute-law",
-    "legal-document",
-    "legal-document",
-    "legal-document",
-    "contract-dispute-team",
-    "family-team",
-    "contract-dispute-team",
-    "due-diligence-team",
-    "criminal-compliance-law",
-    "government-legal-affairs",
-    "construction-real-estate-law",
-    "finance-securities-law",
-    "bankruptcy-law",
-    "cross-border-law",
-    "tax-law",
-}
+# 包名清单从 approved_packages.json 推导（单一事实源），不再硬编码。
+import json as _json
+_APPROVED_PATH = Path(__file__).resolve().parents[3] / "backend" / "approved_packages.json"
+_APPROVED = _json.loads(_APPROVED_PATH.read_text(encoding="utf-8"))
+LEGAL_EXPERT_IDS = set(_APPROVED.get("law_agents", [])) | set(_APPROVED.get("law_teams", []))
 LEGAL_CATEGORY_IDS = {
     "commercial",
     "compliance",
@@ -75,33 +47,8 @@ LEGAL_CATEGORY_IDS = {
     "litigation",
     "legal-service",
     "civil-family",
-    "personal-injury",
 }
-MEDICAL_EXPERT_IDS = {
-    "clinical-med",
-    "case-analysis-med",
-    "medication-safety-med",
-    "patient-education-med",
-    "medical-evidence-med",
-    "record-med",
-    "translation-med",
-    "research-med",
-    "literature-review-med",
-    "study-design-med",
-    "biostatistics-med",
-    "medical-writing-med",
-    "wellness-med",
-    "psych-counseling",
-    "tcm-classics",
-    "operations-med",
-    "compliance-med",
-    "contracts-med",
-    "informatics-med",
-    "med-quality-team",
-    "record-quality-team",
-    "med-research-team",
-    "clinical-research-team",
-}
+MEDICAL_EXPERT_IDS = set(_APPROVED.get("medical_agents", [])) | set(_APPROVED.get("medical_teams", []))
 MEDICAL_CATEGORY_IDS = {
     "clinical",
     "wellness",

@@ -26,7 +26,7 @@ EXPERTS = BACKEND / ".prismclaw/experts"
 BENCHMARK_LEGAL = REPO / "benchmarks/legal"
 OUT = BENCHMARK_LEGAL / ".task23-runs"
 sys.path.insert(0, str(REPO))
-from benchmarks.legal.framework.schema import PACKAGES, SYNTHETIC_V2_PATH  # noqa: E402
+from benchmarks.legal.framework.schema import PACKAGES as _DISCOVERED_PACKAGES, SYNTHETIC_V2_PATH  # noqa: E402
 from benchmarks.legal.framework.task23 import (  # noqa: E402
     validate_set as validate_task23_v2,
 )
@@ -35,7 +35,7 @@ DEFAULT_SET_PATH = SYNTHETIC_V2_PATH
 MODEL = "Qwen3.5-27B"
 AUX_MODEL = "deepseek_v41_flash"
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
-EXPECTED_PACKAGES = PACKAGES
+EXPECTED_PACKAGES = _DISCOVERED_PACKAGES
 
 
 def utc_now() -> str:
