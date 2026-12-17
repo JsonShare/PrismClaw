@@ -41,6 +41,7 @@ from prismclaw.infra.task_manager import TaskManager
 from prismclaw.runtime.capability_refresh import (
     build_capability_catalog,
     build_subagent_registry,
+    register_expert_discovery_tools,
     register_subagent_tools,
     schedule_mcp_capability_refresh,
 )
@@ -796,6 +797,7 @@ def assemble_runner_deps(
         redis_client=redis_client,
         task_manager=task_manager,
     )
+    register_expert_discovery_tools(tools, capability_catalog=capability_catalog)
     if subagent_registry is not None:
         register_subagent_tools(
             tools,

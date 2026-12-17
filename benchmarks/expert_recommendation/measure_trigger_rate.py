@@ -94,9 +94,9 @@ def load_discovery_segment() -> str:
 
 def load_tool_schema() -> dict:
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-    from prismclaw.engine.toolkit.registry.discovery import SearchPluginsTool
+    from prismclaw.engine.toolkit.registry.discovery import SearchExpertsTool
 
-    tool = SearchPluginsTool(capability_catalog=RuntimeCatalog())
+    tool = SearchExpertsTool(capability_catalog=RuntimeCatalog())
     return {
         "type": "function",
         "function": {

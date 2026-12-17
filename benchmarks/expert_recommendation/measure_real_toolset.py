@@ -81,7 +81,7 @@ def build_tools() -> list[dict]:
     # The real capability-discovery tools, from production classes.
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
     from prismclaw.engine.toolkit.registry.discovery import (
-        SearchPluginsTool,
+        SearchExpertsTool,
         SkillSearchTool,
         ToolSearchTool,
     )
@@ -89,7 +89,7 @@ def build_tools() -> list[dict]:
 
     cat = RuntimeCatalog(tool_registry=ToolRegistry())
     for tool in (
-        SearchPluginsTool(capability_catalog=cat),
+        SearchExpertsTool(capability_catalog=cat),
         SkillSearchTool(capability_catalog=cat),
         ToolSearchTool(capability_catalog=cat),
     ):

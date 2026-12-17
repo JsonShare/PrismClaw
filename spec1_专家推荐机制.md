@@ -10,7 +10,7 @@
 | 作用域 | spec1 = 通道①目录查询 + 通道②推荐卡片 + Prompt 改动（委派见 spec2） |
 | 判定时机 | **不强制、不前置、不独立步骤**：主 Agent（默认模型）在主循环内**自主决定**是否调用 `search_experts` |
 | 推荐链路 | 模型挑 ≤3 个 → `recommend_experts` 提交 → 后端机械校验 → **WS 推荐卡片** → 用户点选（`isExpertAvailable` → `pruneSkillsForExpert` → `selectExpert(package)`）→ 会话激活专家 |
-| 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（判据主体逐字平移，仅改写动作句指向三通道）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
+| 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（判据主体逐字平移，动作句改「先查→推荐」；委派动作在条件渲染的 `_EXPERT_DISCOVERY_DELEGATION`）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
 | 注册 | **目录/推荐工具独立注册**（`register_expert_discovery_tools`，不随 `settings.subagent.enabled` 开关，仅受 `capability_catalog.count_agent_entries() > 0` 门控）；`sub_agent` 仍由 `register_subagent_tools` 门控（见 §2 决策⑥、§5.3） |
 | 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活；④ 卡片不进入 `runGate`/`clarifyRequest`，不阻塞输入、不挂起当前轮 |
 
@@ -133,7 +133,7 @@
 
 | 层 | 位置 | 管什么 |
 |---|---|---|
-| 判据真源（唯一） | `_catalog_builder.py` 新常量 `_EXPERT_DISCOVERY_CRITERIA` | 触发判据（四类任务形态 + 领域锚点 + `包括但不限于`），**判据主体逐字平移自被删的 `recommend-experts/SKILL.md` frontmatter `description`**，只把动作句改成指向三通道（先 `search_experts`；要用户选用 → `recommend_experts`；要子任务 → `sub_agent`）；渲染进 `<expert_discovery>`，全仓库只此一份 |
+| 判据真源（唯一） | `_catalog_builder.py` 新常量 `_EXPERT_DISCOVERY_CRITERIA` | 触发判据（四类任务形态 + 领域锚点 + `包括但不限于`），**判据主体逐字平移自被删的 `recommend-experts/SKILL.md` frontmatter `description`**，只把动作句改成「先查 → 推荐给用户点选」；委派动作只在 `_EXPERT_DISCOVERY_DELEGATION`（`sub_agent` 可见时渲染），判据本体不含 `sub_agent`，保证「无 `sub_agent` 工具面」时整段不指路不存在的工具；渲染进 `<expert_discovery>`，全仓库只此一份 |
 | 动作规则 | 同文件 `_EXPERT_DISCOVERY_RULES`（模板，占位符 `{delegation}`） | 命中即先查 / 违反方式 / **查到之后按意图选（推荐 or 委派）**；委派条文本在 `_EXPERT_DISCOVERY_DELEGATION`，由 `_build_expert_discovery` 按 `sub_agent` 是否在工具面决定填 / 不填 |
 | 工具描述 | `search_experts.description` + 新 `recommend_experts.description` | 每轮 `<tools>` 必读；不重复判据，只给骨架 + 动作 + 边界 |
 
@@ -208,9 +208,8 @@ class RecommendExpertsTool:
 ```python
 _EXPERT_DISCOVERY_CRITERIA = (
     "当任务需要专业判断、深入调研、特定专业角色或多角色协同，且当前会话未选定专家时，"
-    "先用 `search_experts` 查找能承担该任务的专家包或专家团队；"
-    "需要用户选用时再用 `recommend_experts` 把选中的候选推荐给用户点选，"
-    "需要专家包做子任务时用 `sub_agent` 按包名临时委派。"
+    "先用 `search_experts` 查找能承担该任务的专家包或专家团队，"
+    "再用 `recommend_experts` 把选中的候选推荐给用户点选。"
     "判断依据是任务的表面形态，不是对产出重要性的评估。这类任务包括但不限于："
     "投资与金融、法律与合规、医疗与诊断、财务与审计、市场与内容、数据分析、"
     "招聘与人事、教育、工程与架构。"
@@ -507,7 +506,7 @@ def register_expert_discovery_tools(
 | 委派条条件 | `tool_summaries` 有 `search_experts` 无 `sub_agent` → `<expert_discovery>` 有判据+规则但**不含** `sub_agent`；两者都有 → 含委派条（`sub_agent(agent_name=<专家包名>`）；流程 A（无 `search_experts`）→ 段不输出 |
 | Prompt | `<expert_discovery>` 含判据（四形态词/`包括但不限于`/领域锚点）+ `先调用`/`只查不派发`/`不算扩大范围`/`凭通用知识`/`未找到专家`；工具描述四形态词 + `凭通用知识` 仍在；无词表/正则判据；输出中不出现字面量 `{delegation}` |
 | 技能删除 | `backend/.prismclaw/skills/recommend-experts/` 不存在；`<skills>` 段不含旧技能名；`<expert_discovery>` 不再依赖技能部署即输出 |
-| 推荐依托工具 | 推荐候选只经 `recommend_experts` 工具 → 卡片到达用户；未调用时文字里不列举专家（发现段规则）；`_EXPERT_DISCOVERY_CRITERIA` 动作句同时指向 `search_experts`、`recommend_experts`、`sub_agent` |
+| 推荐依托工具 | 推荐候选只经 `recommend_experts` 工具 → 卡片到达用户；未调用时文字里不列举专家（发现段规则）；`_EXPERT_DISCOVERY_CRITERIA` 动作句指向 `search_experts` + `recommend_experts`；委派动作仅在 `sub_agent` 可见时经 `_EXPERT_DISCOVERY_DELEGATION` 出现 |
 | 回归基线 | `test_search_plugins.py` 原 2 failed 已随 A2 修正为绿；`test_discovery_golden.py` 仍 9 errors（§3.3 基线资产缺陷，不算本次引入，验收记录单列） |
 
 **两条结构 grep（必须有 `--exclude-dir=__pycache__`，否则 `.pyc` 恒命中；benchmark 只扫 `.py`，历史 `*.json` 明确不改）**：
@@ -577,7 +576,7 @@ grep -rln --exclude-dir=__pycache__ --exclude-dir=.git "search_plugins" \
 | P1 | 状态行 HEAD 写 `ca673171`，实际 `e2139184`；§3.3 同 | 头部表、§3.3 |
 | P2 | 未写注册门控：两工具在 `register_subagent_tools` 内，被 `subagent.enabled` + `count_agent_entries()` 门控，且两条装配路径只在 `subagent_registry is not None` 时调用 → 关 subagent 推荐整体消失 | 决策⑥、§3.1「注册」行、§5.3（新增 `register_expert_discovery_tools` + 两处调用点） |
 | P3 | 发现段规则/工具描述硬写 `sub_agent`，但解耦后可能出现「有目录工具、无 `sub_agent`」 | §4.2 描述括号限定；§4.4 `{delegation}` 模板 + 条件渲染 |
-| P4 | 判据动作句只写「`search_experts` → `recommend_experts`」，与三通道（含委派）不一致 | §4.4 CRITERIA 动作句改为三通道；§9 验收 |
+| P4 | 判据动作句只覆盖推荐、漏掉委派通道 | 委派动作收进条件渲染的 `_EXPERT_DISCOVERY_DELEGATION`（不进判据本体）：`sub_agent` 不可见时整段不出现委派字样，避免规则指向不存在的工具；§4.4、§7 |
 | P5 | 规则「只查不派发」与下文允许 `sub_agent` 委派字面冲突 | §4.4 改为「`search_experts` 本身只查不派发」 |
 | P6 | 注释要求记录旧技能名，与 §7「grep 为空」自相矛盾；且 grep 未排除 `__pycache__`、benchmark 路径写错 | §4.7 禁止条款；§3.2 benchmark 路径改正；§7 两条 grep 重写 |
 | P7 | 去 `id` 后未定排序键；基线已有 2 个排序期望失败未说明 | §5.1 排序行；§3.1 测试基线行；§3.3 |

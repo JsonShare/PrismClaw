@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
 from prismclaw.engine.execution.capabilities.discovery_runtime import (
@@ -13,6 +15,9 @@ from prismclaw.engine.execution.capabilities.discovery_runtime import (
 from prismclaw.engine.experts.manifest.manifest import expert_kind, read_package_manifest
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import StateDeltaArtifact, ToolResult
+
+if TYPE_CHECKING:
+    from prismclaw.engine.execution.capabilities.catalog import AgentCatalogEntry
 
 _DISCOVERY_FIELDS = frozenset({"query_zh", "query_en", "_call_id"})
 _QUERY_MAX_CHARS = 512
@@ -333,61 +338,96 @@ def _localized_text(value: object) -> str:
     return ""
 
 
-def _expert_candidates(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
-    """按专家包聚合可派发的 lead agent。不打分、不重排，只做确定性投影。
+def _read_plugin_json(root: Path) -> dict[str, Any] | None:
+    try:
+        raw = json.loads((root / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
 
-    id 必须是 catalog 中的 canonical ``owner:agent`` 名——`RuntimeCatalog.get_agent_entry`
-    精确解析该格式；裸 agent 名在跨包重名时会被判歧义。无法在 catalog 中定位 lead 的包
-    直接跳过，不臆造 id。
+
+def _lead_entry_from_raw(
+    entries: Sequence[AgentCatalogEntry],
+    raw: dict[str, Any],
+) -> AgentCatalogEntry | None:
+    """lead 定位的唯一实现：plugin.json 的 agentName 与条目名后缀精确匹配。"""
+    agent_name = raw.get("agentName")
+    if not isinstance(agent_name, str) or not agent_name:
+        return None
+    return next((entry for entry in entries if entry.name.rsplit(":", 1)[-1] == agent_name), None)
+
+
+def resolve_package_lead_entry(
+    catalog: RuntimeCatalog,
+    package_name: str,
+) -> AgentCatalogEntry | None:
+    """按专家包名定位该包的 lead 条目（`sub_agent` 委派与目录投影共用）。
+
+    解析口径：`expert_name == package_name` 且带 `expert_root` 的条目 → 读
+    `<root>/.plugin/plugin.json` 的 `agentName` → 名字后缀精确匹配。不可解析
+    （缺 plugin.json / 缺 agentName / 无匹配 lead）一律返回 None，不臆造、不降级。
     """
-    by_owner: dict[str, list[Any]] = {}
+    entries = [
+        entry
+        for entry in catalog.list_agent_entries()
+        if entry.expert_name == package_name and entry.expert_root is not None
+    ]
+    if not entries:
+        return None
+    raw = _read_plugin_json(Path(entries[0].expert_root))
+    if raw is None:
+        return None
+    return _lead_entry_from_raw(entries, raw)
+
+
+def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
+    """按专家包做确定性浅投影：唯一对外主键是 `package`，lead 名不外露。
+
+    不打分、不重排，排序键 = package；无法定位 lead 的包跳过，不臆造条目。
+    """
+    by_package: dict[str, list[Any]] = {}
     for entry in catalog.list_agent_entries():
         if entry.expert_name:
-            by_owner.setdefault(entry.expert_name, []).append(entry)
+            by_package.setdefault(entry.expert_name, []).append(entry)
 
     results: list[dict[str, Any]] = []
-    for owner, entries in by_owner.items():
+    for package, entries in by_package.items():
         roots = {entry.expert_root for entry in entries if entry.expert_root is not None}
         if not roots:
             continue
-        root = next(iter(roots))
-        plugin_file = root / ".plugin" / "plugin.json"
-        try:
-            raw = json.loads(plugin_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        root = Path(next(iter(roots)))
+        raw = _read_plugin_json(root)
+        if raw is None:
             continue
-        kind = expert_kind(read_package_manifest(root))
-
-        lead = next(
-            (entry for entry in entries if entry.name.rsplit(":", 1)[-1] == raw.get("agentName")),
-            None,
-        )
+        lead = _lead_entry_from_raw(entries, raw)
         if lead is None:
             continue
-
+        kind = expert_kind(read_package_manifest(root))
         results.append(
             {
-                "id": lead.name,
-                "name": _localized_text(raw.get("displayName")) or owner,
+                "package": package,
+                "name": _localized_text(raw.get("displayName")) or package,
                 "description": _localized_text(raw.get("displayDescription"))
                 or lead.description
                 or "",
                 "scenarios": [
                     text for text in (_localized_text(tag) for tag in raw.get("tags") or []) if text
                 ],
-                "package": owner,
                 "kind": "expert_team" if kind == "team" else "expert",
             }
         )
-    results.sort(key=lambda item: item["id"])
+    results.sort(key=lambda item: item["package"])
     return results
 
 
-class SearchPluginsTool:
-    name = "search_plugins"
+class SearchExpertsTool:
+    name = "search_experts"
     description = (
-        "检索专家与专家团队，找出适配当前任务的候选。"
-        "任务需要专业判断、深入调研、特定专业角色或多角色协同时先查这里，不要凭通用知识直接作答。"
+        "列出当前部署的专家包与专家团队目录（当前会话可用）。只读目录：不激活专家、不向用户展示任何内容。"
+        "它用于两件事：挑最多 3 个候选用 `recommend_experts` 提交给用户点选，"
+        "或挑一个包名交给 `sub_agent` 临时委派子任务（仅在工具面提供 `sub_agent` 时；委派不改变当前会话的专家状态）。"
+        "任务需要专业判断、深入调研、特定专业角色或多角色协同时先调用它，不要凭通用知识直接作答。"
+        '返回 {"results":[{package,name,description,scenarios,kind}]}，package 是唯一对外标识，name/description 仅供展示。'
     )
     tool_class = "read"
     parameters = {
@@ -404,8 +444,77 @@ class SearchPluginsTool:
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
-        # 「已选专家时不可推荐」由工具面保证：search_plugins 不在专家模式下发的
-        # 内置面里（EXPERT_MODE_TOOLS），专家会话根本看不到本工具。
-        results = _expert_candidates(self._catalog)
+        # 「已选专家时不可推荐」由工具面保证：本工具不在专家模式下发的内置面里
+        # （EXPERT_MODE_TOOLS），专家会话根本看不到它。
+        results = _expert_packages(self._catalog)
         payload = {"results": results}
+        return text_result(call_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+
+
+class RecommendExpertsTool:
+    name = "recommend_experts"
+    description = (
+        "把挑好的 1–3 个专家包提交为给用户的推荐卡片：系统会把候选渲染成可选卡片，"
+        "由用户自行点选决定是否切换专家。`package` 必须逐字取自 `search_experts` 的返回，"
+        "不要编造；本工具不激活专家、不派发。"
+    )
+    tool_class = "read"
+    side_effect = False
+    effect_class = "pure_read"
+    parameters = {
+        "type": "object",
+        "properties": {
+            "candidates": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "package": {
+                            "type": "string",
+                            "description": "专家包名，逐字取自 search_experts 返回的 package",
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "≤30 字推荐理由，展示在卡片上（可选）",
+                        },
+                    },
+                    "required": ["package"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["candidates"],
+        "additionalProperties": False,
+    }
+
+    def __init__(self, *, capability_catalog: RuntimeCatalog) -> None:
+        self._catalog = capability_catalog
+
+    async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
+        call_id = args.get("_call_id", "")
+        catalog_by_package = {item["package"]: item for item in _expert_packages(self._catalog)}
+        recommended: list[dict[str, Any]] = []
+        candidates = args.get("candidates")
+        if isinstance(candidates, list):
+            seen: set[str] = set()
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    continue
+                package = candidate.get("package")
+                if not isinstance(package, str) or package not in catalog_by_package:
+                    continue
+                if package in seen:
+                    continue
+                seen.add(package)
+                if len(recommended) >= 3:
+                    break
+                reason = candidate.get("reason")
+                reason = reason.strip()[:30] if isinstance(reason, str) else ""
+                item = {**catalog_by_package[package]}
+                if reason:
+                    item["reason"] = reason
+                recommended.append(item)
+        payload = {"recommended": recommended}
         return text_result(call_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))

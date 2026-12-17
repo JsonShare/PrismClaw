@@ -251,8 +251,10 @@ def tooling_section(inputs: PromptInputs) -> str | None:
         routes.append("未提供 schema 的工具用 `tool_search`")
     if "skill_search" in tool_name_set:
         routes.append("技能用 `skill_search`")
-    if "search_plugins" in tool_name_set:
-        routes.append("专家包用 `search_plugins`")
+    if "search_experts" in tool_name_set:
+        routes.append("专家包用 `search_experts`")
+    if "recommend_experts" in tool_name_set:
+        routes.append("推荐候选用 `recommend_experts`")
     lines = ["- **schema**：工具 schema 由运行时提供；参数与返回说明见各工具描述。"]
     if "tool_search" in tool_name_set:
         lines.append(
@@ -326,11 +328,12 @@ def packages_section(inputs: PromptInputs) -> str | None:
     """专家包索引——逐级披露的第一层：只披露包名、外层描述与能力计数。
 
     子专家包、技能名、子代理名一律不进入固定 prompt；包内技能由
-    ``skill_search`` 检索，可派发的包 lead 由 ``search_plugins`` 列出。
+    ``skill_search`` 检索，可派发的专家包由 ``search_experts`` 列出，``sub_agent``
+    可按包名委派。
     技能计数来自 ``marketplace_summaries``，子代理计数从全量子代理目录按包聚合。
     """
     tool_name_set = {name for name, _desc in inputs.tools}
-    if not ({"skill_search", "search_plugins"} & tool_name_set):
+    if not ({"skill_search", "search_experts"} & tool_name_set):
         return None
 
     summaries = {s.name: s for s in inputs.marketplace_summaries}
@@ -371,9 +374,9 @@ def packages_section(inputs: PromptInputs) -> str | None:
         overflow = len(package_names) - _PACKAGE_LIST_LIMIT
         if "skill_search" in tool_name_set:
             lines.append(f"…另有 {overflow} 个包，用 `skill_search` 检索。")
-        elif "search_plugins" in tool_name_set:
-            # search_plugins 无参数、按全量返回，说「检索」会让模型以为要传查询词。
-            lines.append(f"…另有 {overflow} 个包，`search_plugins` 可一次列全。")
+        elif "search_experts" in tool_name_set:
+            # search_experts 无参数、按全量返回，说「检索」会让模型以为要传查询词。
+            lines.append(f"…另有 {overflow} 个包，`search_experts` 可一次列全。")
         else:
             lines.append(f"…另有 {overflow} 个包。")
     invoke_tools = [
@@ -449,8 +452,9 @@ _SUBAGENT_RULES = """\
 def subagents_section(inputs: PromptInputs) -> str | None:
     """核心子代理索引；编排规则见 delegation_section。
 
-    专家包子代理名称不进入固定 prompt：``<packages>`` 只给包与计数，
-    专家包 lead 由 ``search_plugins`` 披露。本段只放核心索引（semi_stable），
+    专家包子代理名称不进入固定 prompt：``<packages>`` 只给包与计数，专家包由
+    ``search_experts`` 列出、``sub_agent`` 按包名动态构建执行体。本段只放核心索引
+    （semi_stable），
     规则放在 stable 的 delegation 段，避免注册表变化冲掉稳定规则。
     """
     tool_name_set = {name for name, _desc in inputs.tools}
@@ -464,9 +468,13 @@ def subagents_section(inputs: PromptInputs) -> str | None:
         for entry in core:
             desc = f" — {entry.description}" if entry.description else ""
             lines.append(f"- `{entry.name}`{desc}")
-        lines.append("专家包 lead 用 `search_plugins` 发现；用精确名称调用 `sub_agent`。")
+        lines.append(
+            "专家包用 `search_experts` 查包名；`sub_agent` 的 `agent_name` 填专家包名即可"
+            "临时委派该专家包（系统按包动态构建专家执行体，不改变当前会话的专家状态；"
+            "最终交付提交与呈现由你收口）。"
+        )
     # 核心子代理全量列出（仅 3 个），没有搜索兜底：没有可搜的替代品。
-    lines.append("名称逐字复制自 `<subagents>` 段或 `search_plugins` 结果；不要构造名称。")
+    lines.append("名称逐字复制自 `<subagents>` 段或 `search_experts` 结果；不要构造名称。")
     return _wrap_xml("subagents", "\n".join(lines))
 
 
@@ -690,9 +698,9 @@ def build_frozen_prompt_sections(
             priority="critical",
             truncatable=False,
         ),
-        # L4.1 专家发现入口：recommend-experts 的 name + description 常驻。
+        # L4.1 专家发现入口：判据常量 + 动作规则常驻（不依赖技能文件）。
         # 不进 catalogs 段（后者 semi_stable 且在可剔尾部会被预算裁剪）；
-        # 内容为空（未部署该技能 / 流程 A 工具面无 search_plugins）时该段自动消失。
+        # 内容为空（流程 A 工具面无 search_experts）时该段自动消失。
         _section(
             "expert_discovery",
             _wrap_xml("expert_discovery", inputs.expert_discovery)

@@ -25,7 +25,7 @@ class MarketplaceSummary:
     """专家包索引行（`<packages>` 的唯一数据源）。
 
     只承载"存在某个能力域"这一事实：包名、外层描述、技能计数。子专家包、
-    技能名、子代理名一律不进入固定 prompt，由 skill_search / search_plugins
+    技能名、子代理名一律不进入固定 prompt，由 skill_search / search_experts
     逐级披露。
     """
 
@@ -42,7 +42,7 @@ class AvailableSubagentEntry:
     与派发时使用同一注册表，prompt 名单与运行时校验不可能漂移。
 
     ``expert_name is None`` 表示工作区核心子代理（进入 ``<subagents>``）；
-    专家包子代理只用于 ``<packages>`` 计数与 ``search_plugins`` 检索，其名称
+    专家包子代理只用于 ``<packages>`` 计数与 ``search_experts`` 目录聚合，其名称
     不进入固定 prompt。
     """
 
@@ -60,7 +60,7 @@ class PromptInputs:
     tools: Sequence[tuple[str, str]] = ()
     # 仅项目级技能名（用户主动安装、数量有界）；专家包技能走 skill_search。
     project_skill_names: tuple[str, ...] = ()
-    # 专家发现入口的常驻描述（recommend-experts 技能）；只进 frozen 段。
+    # 专家发现入口的常驻文本（判据常量 + 动作规则，依赖 search_experts 工具面）；只进 frozen 段。
     expert_discovery: str = ""
     # 专家包索引：`<packages>` 的技能计数与描述来源
     marketplace_summaries: Sequence[MarketplaceSummary] = ()

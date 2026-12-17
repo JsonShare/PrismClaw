@@ -25,7 +25,7 @@ from prismclaw.engine.execution.query._catalog_builder import (  # noqa: E402
     _build_expert_discovery,
 )
 from prismclaw.engine.toolkit.registry.discovery import (  # noqa: E402
-    SearchPluginsTool,
+    SearchExpertsTool,
     _expert_candidates,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext  # noqa: E402
@@ -155,7 +155,7 @@ async def test_execute_returns_results_json_without_raising(
     tmp_path: Path,
 ) -> None:
     _root, entries = packages
-    tool = SearchPluginsTool(capability_catalog=_Catalog(entries))  # type: ignore[arg-type]
+    tool = SearchExpertsTool(capability_catalog=_Catalog(entries))  # type: ignore[arg-type]
 
     result = await tool.execute({"_call_id": "call_1"}, _context(tmp_path))
 
@@ -170,7 +170,7 @@ async def test_execute_returns_results_json_without_raising(
 
 @pytest.mark.asyncio()
 async def test_execute_with_empty_catalog_stays_well_formed(tmp_path: Path) -> None:
-    tool = SearchPluginsTool(capability_catalog=_Catalog([]))  # type: ignore[arg-type]
+    tool = SearchExpertsTool(capability_catalog=_Catalog([]))  # type: ignore[arg-type]
     result = await tool.execute({"_call_id": "call_1"}, _context(tmp_path))
     assert json.loads(result.content[0].text) == {"results": []}
 
@@ -309,7 +309,7 @@ def test_tool_and_skill_descriptions_share_one_criteria_set() -> None:
     只留判据骨架 + 动作。故此处只锁交集（四类形态），不锁领域清单。
     """
     skill = _deployed_description()
-    tool = SearchPluginsTool.description
+    tool = SearchExpertsTool.description
 
     for shape in ("专业判断", "深入调研", "特定专业角色", "多角色协同"):
         assert shape in skill, f"技能描述缺少任务形态：{shape}"

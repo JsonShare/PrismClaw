@@ -32,8 +32,9 @@ logger = logging.getLogger(__name__)
 #   - present_files：交付物的可选声明通道（表现层还会扫描 outbox/ 兜底），
 #     任何产出文件的 skill 都应能调用它，但不能调用不该导致任务无法完成。
 #   - ask_user_question：人机澄清，skill 经常需要向用户确认。
-#   - tool_search / skill_search / search_plugins / activate_skill：能力发现
-#     与激活，是专家包生态的入口，被白名单屏蔽会导致无法切换/发现能力。
+#   - tool_search / skill_search / search_experts / recommend_experts /
+#     activate_skill：能力发现与推荐，是专家包生态的入口，被白名单屏蔽会导致
+#     无法发现/推荐/切换能力。
 #   - todo_write：多步任务的可选清单通道；系统提示不再强制建清单
 #     （强制清单曾把轮次放大到 2N+1），但白名单不能隐藏它。
 _UNIVERSAL_TOOLS = frozenset(
@@ -42,7 +43,8 @@ _UNIVERSAL_TOOLS = frozenset(
         "ask_user_question",
         "tool_search",
         "skill_search",
-        "search_plugins",
+        "search_experts",
+        "recommend_experts",
         "activate_skill",
         "todo_write",
         # 委派是平台级能力：任何技能都可能需要拆解并行任务，
@@ -54,7 +56,7 @@ _UNIVERSAL_TOOLS = frozenset(
 # 核心可见工具集：flag ``tools.core_visible_only`` 开启时，
 # 只有这些工具默认对模型可见；其余工具被 DeferredToolReducer 视同
 # requires_discovery——不可见不可直调，但仍可被 tool_search 检索，发现后下一轮解锁。
-# 成员须同时覆盖 _UNIVERSAL_TOOLS（发现/交付/澄清通道不应有摩擦）。
+# 成员须同时覆盖 _UNIVERSAL_TOOLS（发现/推荐/交付/澄清通道不应有摩擦）。
 _CORE_VISIBLE_TOOLS = frozenset(
     {
         "read",
@@ -68,7 +70,8 @@ _CORE_VISIBLE_TOOLS = frozenset(
         "ask_user_question",
         "tool_search",
         "skill_search",
-        "search_plugins",
+        "search_experts",
+        "recommend_experts",
         "activate_skill",
         "present_files",
         # 委派同属核心能力：core_visible_only 时若被视作 deferred，

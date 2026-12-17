@@ -192,7 +192,7 @@ class StaticContextBuilder:
             task_spec = getattr(request, "task_spec", None)
             tool_summaries = list(shell_snapshot.tool_summaries)
             # 冻结前缀只索引项目技能名、专家包计数与核心子代理；专家包内的
-            # 技能/子代理由 skill_search / search_plugins 按需披露。
+            # 技能/子代理由 skill_search / search_experts 按需披露。
             available_skills = shell_snapshot.available_skills
             prompt_inputs = PromptInputs(
                 session_id=request.session_id,
@@ -273,7 +273,7 @@ class StaticContextBuilder:
             subagent_registry_size = _subagent_catalog_state(capability_catalog)
         workspace_path = str(tool_workspace_path) if tool_workspace_path else None
         # 冻结前缀只放项目技能名、专家包计数与核心子代理；专家包内能力由
-        # skill_search / search_plugins 披露。排序确定性保证跨轮字节稳定。
+        # skill_search / search_experts 披露。排序确定性保证跨轮字节稳定。
         # 静态壳是 (workspace 事实, model) 的纯函数：能力索引恒定构建，
         # 不随复杂度裁剪。
         available_skills, marketplace_summaries = _build_available_skills_catalog(
@@ -305,11 +305,7 @@ class StaticContextBuilder:
             expert_persona="",
             tools=tool_summaries,
             project_skill_names=available_skills,
-            expert_discovery=_build_expert_discovery(
-                capability_catalog=capability_catalog,
-                view=skill_view,
-                tool_summaries=tool_summaries,
-            ),
+            expert_discovery=_build_expert_discovery(tool_summaries=tool_summaries),
             marketplace_summaries=marketplace_summaries,
             available_subagents=available_subagents,
             workspace_path=workspace_path,

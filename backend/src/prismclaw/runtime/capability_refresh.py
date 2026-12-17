@@ -84,6 +84,30 @@ def _extract_memory_store_from_deps(deps: AgentRunnerDeps) -> MemoryStore | None
     return getattr(memory_retriever, "_memory_store", None)
 
 
+def register_expert_discovery_tools(
+    registry: ToolRegistry,
+    *,
+    capability_catalog: RuntimeCatalog,
+) -> None:
+    """目录 / 推荐工具的唯一注册点（启动装配与运行时刷新共用）。
+
+    不依赖 subagent 开关与 subagent_registry：关闭子代理时「查目录 + 推荐卡片」
+    仍可用。门控只剩「目录里有可派发条目」——没有专家包时工具不出现，
+    发现段随工具面自然消失。幂等：先 unregister 两个名字再注册。
+    """
+    from prismclaw.engine.toolkit.registry.discovery import (
+        RecommendExpertsTool,
+        SearchExpertsTool,
+    )
+
+    for name in ("search_experts", "recommend_experts"):
+        registry.unregister(name)
+    if capability_catalog.count_agent_entries() <= 0:
+        return
+    registry.register(SearchExpertsTool(capability_catalog=capability_catalog))
+    registry.register(RecommendExpertsTool(capability_catalog=capability_catalog))
+
+
 def register_subagent_tools(
     registry: ToolRegistry,
     *,
@@ -96,12 +120,12 @@ def register_subagent_tools(
     channel: str | None = None,
     collaboration: SubagentCollaborationService | None = None,
 ) -> SubAgentConfig:
-    """Register the sub-agent tools (sub_agent / reduce / search / task 查询).
+    """Register the sub-agent tools (sub_agent / subagent_control).
 
     单点装配，供启动装配（runner_assembly）与运行时能力刷新
     （refresh_runner_capabilities）共用，避免 SubAgentExecutor 的构造在两条路径
     之间漂移。幂等：已存在的注册会被替换；启动时这些名字尚不存在，unregister
-    为空操作。
+    为空操作。目录/推荐工具不在此注册（见 register_expert_discovery_tools）。
 
     The runner-level ``settings.subagent`` (SubAgentSettings) is validated
     into the strong-typed SubAgentConfig that SubAgentExecutor and
@@ -114,14 +138,12 @@ def register_subagent_tools(
     Returns the validated SubAgentConfig.
     """
     from prismclaw.engine.subagent import SubAgentExecutor, SubAgentTool
-    from prismclaw.engine.toolkit.registry.discovery import SearchPluginsTool
     from prismclaw.schema.config.config import SubAgentConfig
 
     subagent_config = SubAgentConfig.model_validate(settings.subagent.model_dump())
 
     for name in (
         "sub_agent",
-        "search_plugins",
         "subagent_control",
     ):
         registry.unregister(name)
@@ -168,7 +190,6 @@ def register_subagent_tools(
                 executor=executor,
             )
         )
-    registry.register(SearchPluginsTool(capability_catalog=capability_catalog))
     return subagent_config
 
 
@@ -283,6 +304,8 @@ def refresh_runner_capabilities(
 
     deps.capability_catalog = capability_catalog
     deps.skill_runtime = skill_runtime
+
+    register_expert_discovery_tools(registry, capability_catalog=capability_catalog)
 
     if "tool_search" in current_names:
         registry.unregister("tool_search")
