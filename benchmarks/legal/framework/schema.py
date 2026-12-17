@@ -18,12 +18,13 @@ ORACLE_PATH = DATA_ROOT / "normalized" / "oracles" / "task23-v1.json"
 MANIFEST_PATH = LEGAL_ROOT / "manifests" / "dataset-manifest.json"
 
 PACKAGES = (
-    "contract-law", "corporate-law", "ma-transaction-law", "employment-law",
-    "ip-law", "privacy-law", "product-law", "regulatory-law", "ai-law",
-    "litigation-law", "family-law", "civil-dispute-law", "legal-research",
-    "legal-reasoning", "legal-drafting", "legal-clinic", "law-trainee",
-    "legal-team", "personal-dispute-consultation-team",
-    "commercial-dispute-team", "ma-diligence-team",
+    # 4 teams
+    "contract-dispute-team", "labor-dispute-team", "family-team", "due-diligence-team",
+    # 17 agents
+    "equity-dispute", "criminal-defense", "administrative-dispute", "regulatory-response",
+    "enforcement", "bankruptcy", "ip-dispute", "personal-injury", "traffic-accident",
+    "construction", "contract-review", "legal-document", "data-compliance",
+    "compliance-audit", "ipo-legal", "china-business-legal", "legal-training",
 )
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
 SPLITS = ("development", "candidate", "held_out")

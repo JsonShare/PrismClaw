@@ -22,7 +22,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[3]
 BACKEND = REPO / "backend"
-EXPERTS = BACKEND / ".prismclaw/experts"
+EXPERTS = BACKEND / ".prismclaw/experts-new"  # T3.1: 指向新包做A/B验证；P4切换后改回experts
 BENCHMARK_LEGAL = REPO / "benchmarks/legal"
 OUT = BENCHMARK_LEGAL / ".task23-runs"
 sys.path.insert(0, str(REPO))

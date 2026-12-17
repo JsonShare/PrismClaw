@@ -1,0 +1,365 @@
+{
+  "T1-contract-dispute-team": {
+    "reference_experts": [
+      "contract-case"
+    ],
+    "dist_skills": [
+      "lit-analyze-claim-basis",
+      "lit-analyze-jurisdiction",
+      "lit-analyze-limitation",
+      "lit-build-evidence-list",
+      "lit-search-similar-cases",
+      "lit-analyze-judgment-divergence",
+      "lit-draft-complaint",
+      "util-legal-calculator",
+      "core-verify-statute-validity"
+    ],
+    "count": 9
+  },
+  "T2-labor-team": {
+    "reference_experts": [
+      "labor-employee",
+      "labor-employer"
+    ],
+    "dist_skills": [
+      "lit-labor-dispute",
+      "lit-analyze-limitation",
+      "lit-build-evidence-list",
+      "util-legal-calculator",
+      "lit-search-similar-cases",
+      "util-plain-language",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "nonlit-labor-compliance"
+    ],
+    "count": 9
+  },
+  "T3-family-team": {
+    "reference_experts": [
+      "intake",
+      "evidence"
+    ],
+    "dist_skills": [
+      "lit-case-intake",
+      "lit-analyze-limitation",
+      "lit-opponent-background",
+      "lit-analyze-claim-basis",
+      "lit-search-similar-cases",
+      "util-engagement-proposal",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "lit-build-timeline",
+      "lit-build-evidence-list",
+      "lit-cross-examination",
+      "util-legal-calculator"
+    ],
+    "count": 12
+  },
+  "T4-dd-team": {
+    "reference_experts": [
+      "dd-transaction"
+    ],
+    "dist_skills": [
+      "nonlit-due-diligence",
+      "nonlit-dd-opinion",
+      "nonlit-transaction-documents",
+      "nonlit-corporate-governance",
+      "nonlit-review-contract",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 8
+  },
+  "01-equity-dispute": {
+    "reference_experts": [
+      "shareholder"
+    ],
+    "dist_skills": [
+      "lit-shareholder-dispute",
+      "nonlit-corporate-governance",
+      "lit-analyze-claim-basis",
+      "lit-build-evidence-list",
+      "lit-search-similar-cases",
+      "lit-draft-complaint",
+      "zhihe-law-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 8
+  },
+  "02-criminal": {
+    "reference_experts": [
+      "criminal-defense",
+      "criminal-sentencing"
+    ],
+    "dist_skills": [
+      "lit-criminal-defense",
+      "lit-criminal-sentencing-calibration",
+      "lit-search-similar-cases",
+      "lit-build-evidence-list",
+      "lit-cross-examination",
+      "lit-draft-argument",
+      "lit-prepare-hearing",
+      "core-audit-case-citation",
+      "zhihe-case-search",
+      "zhihe-law-search",
+      "util-legal-calculator"
+    ],
+    "count": 11
+  },
+  "03-administrative": {
+    "reference_experts": [
+      "administrative-dispute"
+    ],
+    "dist_skills": [
+      "lit-administrative-remedy",
+      "nonlit-admin-penalty-benchmark",
+      "nonlit-regulatory-penalty-scan",
+      "lit-search-similar-cases",
+      "zhihe-law-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 6
+  },
+  "04-regulatory": {
+    "reference_experts": [
+      "regulatory-response"
+    ],
+    "dist_skills": [
+      "nonlit-regulatory-inspection",
+      "nonlit-admin-penalty-benchmark",
+      "lit-administrative-remedy",
+      "nonlit-regulatory-penalty-scan",
+      "nonlit-compliance-obligation-matrix",
+      "zhihe-law-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 7
+  },
+  "05-enforcement": {
+    "reference_experts": [
+      "enforcement",
+      "enforcement-hard"
+    ],
+    "dist_skills": [
+      "lit-plan-enforcement",
+      "util-legal-calculator",
+      "lit-search-similar-cases",
+      "zhihe-law-search",
+      "core-audit-case-citation",
+      "lit-opponent-background",
+      "lit-bankruptcy"
+    ],
+    "count": 7
+  },
+  "06-bankruptcy": {
+    "reference_experts": [
+      "bankruptcy"
+    ],
+    "dist_skills": [
+      "lit-bankruptcy",
+      "lit-plan-enforcement",
+      "util-legal-calculator",
+      "lit-search-similar-cases",
+      "zhihe-law-search"
+    ],
+    "count": 5
+  },
+  "07-ip": {
+    "reference_experts": [
+      "china-business-legal"
+    ],
+    "dist_skills": [
+      "nonlit-orchestrate-china-business",
+      "nonlit-assess-china-investment-access",
+      "nonlit-plan-china-entity",
+      "nonlit-draft-china-contracts",
+      "nonlit-plan-china-ip",
+      "nonlit-plan-china-employment",
+      "nonlit-plan-china-tax-customs-fx",
+      "nonlit-assess-china-data",
+      "util-run-ciie-legal-demo",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "core-verify-statute-validity",
+      "core-claim-evidence-audit",
+      "core-audit-case-citation"
+    ],
+    "count": 14
+  },
+  "08-personal-injury": {
+    "reference_experts": [
+      "evidence"
+    ],
+    "dist_skills": [
+      "lit-build-timeline",
+      "lit-build-evidence-list",
+      "lit-cross-examination",
+      "lit-search-similar-cases",
+      "util-legal-calculator",
+      "zhihe-law-search"
+    ],
+    "count": 6
+  },
+  "09-traffic": {
+    "reference_experts": [
+      "evidence"
+    ],
+    "dist_skills": [
+      "lit-build-timeline",
+      "lit-build-evidence-list",
+      "lit-cross-examination",
+      "lit-search-similar-cases",
+      "util-legal-calculator",
+      "zhihe-law-search"
+    ],
+    "count": 6
+  },
+  "10-construction": {
+    "reference_experts": [
+      "contract-case"
+    ],
+    "dist_skills": [
+      "lit-analyze-claim-basis",
+      "lit-analyze-jurisdiction",
+      "lit-analyze-limitation",
+      "lit-build-evidence-list",
+      "lit-search-similar-cases",
+      "lit-analyze-judgment-divergence",
+      "lit-draft-complaint",
+      "util-legal-calculator",
+      "core-verify-statute-validity"
+    ],
+    "count": 9
+  },
+  "11-contract-review": {
+    "reference_experts": [
+      "contract-review"
+    ],
+    "dist_skills": [
+      "nonlit-review-contract",
+      "nonlit-clause-benchmark",
+      "util-contract-diff",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "core-verify-statute-validity",
+      "core-claim-evidence-audit"
+    ],
+    "count": 7
+  },
+  "12-legal-document": {
+    "reference_experts": [
+      "litigation-drafting",
+      "citation-audit",
+      "litigation-response"
+    ],
+    "dist_skills": [
+      "lit-draft-complaint",
+      "lit-draft-defense",
+      "lit-draft-argument",
+      "lit-draft-appeal",
+      "lit-prepare-hearing",
+      "util-legal-calculator",
+      "core-verify-statute-validity",
+      "core-audit-case-citation",
+      "core-claim-evidence-audit",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "nonlit-litigation-response",
+      "lit-analyze-jurisdiction",
+      "lit-analyze-limitation",
+      "lit-build-evidence-list",
+      "lit-opponent-background"
+    ],
+    "count": 16
+  },
+  "13-data-compliance": {
+    "reference_experts": [
+      "data-compliance"
+    ],
+    "dist_skills": [
+      "nonlit-data-compliance",
+      "nonlit-compliance-obligation-matrix",
+      "nonlit-new-rule-tracking",
+      "nonlit-regulatory-penalty-scan",
+      "zhihe-law-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 6
+  },
+  "14-compliance": {
+    "reference_experts": [
+      "industry-compliance",
+      "new-business",
+      "inhouse"
+    ],
+    "dist_skills": [
+      "nonlit-compliance-obligation-matrix",
+      "nonlit-regulatory-penalty-scan",
+      "nonlit-new-rule-tracking",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "core-verify-statute-validity",
+      "nonlit-new-business-review",
+      "nonlit-data-compliance",
+      "nonlit-review-contract",
+      "nonlit-clause-benchmark",
+      "util-contract-diff",
+      "nonlit-labor-compliance",
+      "util-plain-language"
+    ],
+    "count": 13
+  },
+  "15-ipo": {
+    "reference_experts": [
+      "ipo-legal"
+    ],
+    "dist_skills": [
+      "nonlit-ipo-review",
+      "nonlit-due-diligence",
+      "nonlit-dd-opinion",
+      "nonlit-corporate-governance",
+      "nonlit-regulatory-penalty-scan",
+      "zhihe-law-search",
+      "core-verify-statute-validity"
+    ],
+    "count": 7
+  },
+  "16-china-business": {
+    "reference_experts": [
+      "china-business-legal"
+    ],
+    "dist_skills": [
+      "nonlit-orchestrate-china-business",
+      "nonlit-assess-china-investment-access",
+      "nonlit-plan-china-entity",
+      "nonlit-draft-china-contracts",
+      "nonlit-plan-china-ip",
+      "nonlit-plan-china-employment",
+      "nonlit-plan-china-tax-customs-fx",
+      "nonlit-assess-china-data",
+      "util-run-ciie-legal-demo",
+      "zhihe-law-search",
+      "zhihe-case-search",
+      "core-verify-statute-validity",
+      "core-claim-evidence-audit",
+      "core-audit-case-citation"
+    ],
+    "count": 14
+  },
+  "17-training": {
+    "reference_experts": [
+      "legal-training"
+    ],
+    "dist_skills": [
+      "util-legal-training",
+      "util-plain-language",
+      "util-anonymize",
+      "nonlit-compliance-obligation-matrix",
+      "nonlit-labor-compliance",
+      "nonlit-regulatory-penalty-scan",
+      "zhihe-law-search"
+    ],
+    "count": 7
+  }
+}

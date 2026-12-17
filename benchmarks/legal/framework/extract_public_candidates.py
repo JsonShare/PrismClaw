@@ -39,12 +39,13 @@ SOURCES = {
 }
 
 PACKAGES = {
-    "contract-law", "corporate-law", "ma-transaction-law", "employment-law",
-    "ip-law", "privacy-law", "product-law", "regulatory-law", "ai-law",
-    "litigation-law", "family-law", "civil-dispute-law", "legal-research",
-    "legal-reasoning", "legal-drafting", "legal-clinic", "law-trainee",
-    "legal-team", "personal-dispute-consultation-team",
-    "commercial-dispute-team", "ma-diligence-team",
+    # 4 teams
+    "contract-dispute-team", "labor-dispute-team", "family-team", "due-diligence-team",
+    # 17 agents
+    "equity-dispute", "criminal-defense", "administrative-dispute", "regulatory-response",
+    "enforcement", "bankruptcy", "ip-dispute", "personal-injury", "traffic-accident",
+    "construction", "contract-review", "legal-document", "data-compliance",
+    "compliance-audit", "ipo-legal", "china-business-legal", "legal-training",
 }
 
 # Explicit case-level triage after reading all 30 openings and inquiry/memo
