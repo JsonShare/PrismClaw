@@ -142,7 +142,7 @@ dispatch_scope = build_dispatch_scope(
 
 ### 3.4 委派文案改动
 
-**L3 发现段二选一**（`_catalog_builder.py _EXPERT_DISCOVERY_RULES` 全文）归 spec1 §4.4；本文只负责「委派」的那半边措辞来源与 `subagents` 段。
+**发现段二选一**（`_catalog_builder.py` `_EXPERT_DISCOVERY_RULES` 全文）归 spec1 §4.4；本文只负责「委派」的那半边措辞来源与 `subagents` 段。
 
 | 位置 | 改为 |
 |---|---|
@@ -153,7 +153,7 @@ dispatch_scope = build_dispatch_scope(
 | `subagent/tool.py:145`、`:896` 注释 | 「专家包子代理名由 `search_plugins` 逐级披露」改为按 `search_experts` 包名动态构建 |
 | `subagent/tool.py:153` 附近其余字段 | 不动（`task`/`lifecycle`/`purpose`/`model`/`context_snapshot`） |
 
-**Prompt 必须写明的边界**（L3 + `:467` 已含）：临时委派适合做子任务分析、专业意见、草稿；需要审阅/讨论稿结构化提交、或需用户直接选定专家完成最终交付时，走「推荐卡片 → 用户点选激活（流程 A）」。
+**Prompt 必须写明的边界**（发现段二选一规则 + `:467` 已含）：临时委派适合做子任务分析、专业意见、草稿；需要审阅/讨论稿结构化提交、或需用户直接选定专家完成最终交付时，走「推荐卡片 → 用户点选激活（流程 A）」。
 
 ### 3.5 不变量（实现时必须守住）
 
@@ -250,7 +250,7 @@ dispatch_scope = build_dispatch_scope(
 | 风险 | 缓解 |
 |---|---|
 | 委派被滥用（反复派专家包耗 token） | 保留现有子代理幂等键/生命周期控制；验收看实际频率；不在本方案加新限制 |
-| 模型把「委派」当「推荐」或用错工具 | L2 两个维护描述各自写清边界 + L3 二选一 + SKILL.md 新规则（spec1 §4） |
+| 模型把「委派」当「推荐」或用错工具 | 两个工具描述各自写清边界（spec1 §4.2/§4.3）+ 发现段二选一规则（spec1 §4.4） |
 | 动态构建每调用多一次目录扫描 | 目录在内存（catalog），仅按 `expert_name` 过滤 + 读一份 `plugin.json`；不缓存不落盘，验收关注延迟 |
 | 流程 B 让人误以为已激活专家 | Prompt 三处写明（`search_experts.description`、`:467`、`subagent/tool.py:153`）；验收检查 `header.expert_id` 不变 |
 

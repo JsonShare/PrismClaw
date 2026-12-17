@@ -503,7 +503,7 @@ def validate_set(data: Any, *, require_complete: bool | None = None) -> dict[str
 
 
 __all__ = [
-    "ATTRIBUTIONS", "INFRA_ERROR_CODES", "NOT_ASSESSABLE", "PACKAGES",
+    "ATTRIBUTIONS", "NOT_ASSESSABLE", "PACKAGES",
     "SCHEMA_VERSION", "UNEXECUTED_STATUSES", "V1_SHA256",
     "active_expected_points", "classify_outcome", "not_assessable_points",
     "sha256_file", "validate_set",
