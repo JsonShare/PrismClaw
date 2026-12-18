@@ -1,12 +1,14 @@
 # spec2 · subagent 机制（核心子代理 × 流程 B：专家包委派 · 动态构建专家执行体）
 
-> 配套文档：**`spec1_专家推荐机制.md`**（通道①查目录 `search_experts`、通道②推荐卡片 `recommend_experts`）。
-> 本文覆盖通道③「委派 `sub_agent`」：内置核心子代理现状、专家包委派（流程 B）的**动态构建**方案、一次性 dispatch scope、能力边界、Prompt 文案、测试与验收。
+> 配套文档：**`spec1_专家推荐机制.md`**（内联 `<experts>` 目录——查目录不再靠工具、推荐卡片 `recommend_experts`）。
+> 本文覆盖委派入口「`sub_agent`」：内置核心子代理现状、专家包委派（流程 B）的**动态构建**方案、一次性 dispatch scope、能力边界、Prompt 文案、测试与验收。
+>
+> **实施现状（2026-12-18）**：三入口 = 内联 `<experts>` 目录 + `recommend_experts` + `sub_agent`；`search_experts` 已删除。下文涉及 `search_experts`/`search_plugins` 查目录工具的历史条款以本行为准。
 
 | 项 | 内容 |
 |---|---|
 | 日期 | 2026-12-17（v5.3 拆分版；前身 `专家推荐机制_最终方案与实施清单.md`） |
-| 状态 | 设计已定（用户拍板 **A 方案：动态构建 + 子代理执行体**），待执行；**生产代码零改动**；工作区干净（HEAD `e2139184`）。与 spec1 v5.5 同步：目录/推荐工具已与 subagent 开关解耦（spec1 决策⑥）——`sub_agent` 仍由 `register_subagent_tools` 注册，`search_experts`/`recommend_experts` 由独立 `register_expert_discovery_tools` 注册；发现段的委派条仅在 `sub_agent` 在工具面时渲染 |
+| 状态 | 设计已定（用户拍板 **A 方案：动态构建 + 子代理执行体**），待执行；**生产代码零改动**；工作区干净（HEAD `e2139184`）。与 spec1 v5.5 同步：目录/推荐工具已与 subagent 开关解耦（spec1 决策⑥）——`sub_agent` 仍由 `register_subagent_tools` 注册，`recommend_experts` 由独立 `register_expert_discovery_tools` 注册（**`search_experts` 已删除**，目录=内联 `<experts>`，查目录不再靠工具）；发现段的委派条已并入 `_EXPERT_DISCOVERY_BODY` 单常量（mode=NONE 恒含），不再按 `sub_agent` 在工具面条件渲染 |
 | 作用域 | spec2 = 通道③委派：`sub_agent` 解析/构造/作用域/边界/文案 + 可选可见性增强 |
 | 定位 | 流程 B = 「专家能力的临时调用」，不是「临时激活专家」；**主代理是唯一对用户交付负责的执行体** |
 | 实现形态 | 按专家包名当次解析包并构造一次性专家执行体，交现有 `SubAgentExecutor`；**不新增工具、不给 `sub_agent` 加 schema 字段、不缓存、不落盘** |
@@ -144,15 +146,15 @@ dispatch_scope = build_dispatch_scope(
 
 **发现段二选一**（`_catalog_builder.py` `_EXPERT_DISCOVERY_RULES` 全文）归 spec1 §4.4；本文只负责「委派」的那半边措辞来源与 `subagents` 段。
 
-> 委派条在 spec1 v5.5 里是模板占位符 `{delegation}`（常量 `_EXPERT_DISCOVERY_DELEGATION`），仅当 `sub_agent` 在当前工具面时渲染——因为目录/推荐工具已与 `subagent.enabled` 解耦（spec1 决策⑥），关闭子代理时 `search_experts`/`recommend_experts` 仍在。本条文案改动只改 `_EXPERT_DISCOVERY_DELEGATION`，不要把它写回规则正文。
+> 委派条在 spec1 v5.5 里是模板占位符 `{delegation}`（常量 `_EXPERT_DISCOVERY_DELEGATION`），仅当 `sub_agent` 在当前工具面时渲染——因为目录/推荐工具已与 `subagent.enabled` 解耦（spec1 决策⑥），关闭子代理时 `recommend_experts` 仍在（`search_experts` 已删，目录由内联 `<experts>` 承担）。本条文案改动只改 `_EXPERT_DISCOVERY_DELEGATION`，不要把它写回规则正文。
 
 | 位置 | 改为 |
 |---|---|
-| `system_prompt.py:453` docstring | 「专家包 lead 由 `search_experts` 披露」语义改为「专家包由 `search_experts` 列出，`sub_agent` 按包名动态构建执行体」 |
-| `system_prompt.py:467` | `` 专家包用 `search_experts` 查包名；`sub_agent` 的 `agent_name` 填专家包名即可临时委派该专家包（系统按包动态构建专家执行体，不改变当前会话的专家状态；最终交付提交与呈现由你收口）。 `` |
-| `system_prompt.py:469` | `` 名称逐字复制自 `<subagents>` 段或 `search_experts` 结果；不要构造名称。 `` |
-| `subagent/tool.py:153` `agent_name.description` | `"子代理角色名：核心子代理名（见 \`<subagents>\`）、专家包名（见 \`search_experts\` 目录；填包名时系统按该专家包动态构建执行体，不改变当前会话专家状态），或当前专家团队成员 id；须逐字一致（区分大小写）。"` |
-| `subagent/tool.py:145`、`:896` 注释 | 「专家包子代理名由 `search_plugins` 逐级披露」改为按 `search_experts` 包名动态构建 |
+| `system_prompt.py:453` docstring | 「专家包 lead 由 `search_experts` 披露」语义改为「专家包由内联 `<experts>` 列出（查目录不再靠工具），`sub_agent` 按包名动态构建执行体」 |
+| `system_prompt.py:467` | `` 专家包名取自 `<experts>`；`sub_agent` 的 `agent_name` 填专家包名即可临时委派该专家包（系统按包动态构建专家执行体，不改变当前会话的专家状态；最终交付提交与呈现由你收口）。 `` |
+| `system_prompt.py:469` | `` 名称逐字复制自 `<subagents>` 段或 `<experts>`；不要构造名称。 `` |
+| `subagent/tool.py:153` `agent_name.description` | `"子代理角色名：核心子代理名（见 \`<subagents>\`）、专家包名（见 \`<experts>\` 目录；填包名时系统按该专家包动态构建执行体，不改变当前会话专家状态），或当前专家团队成员 id；须逐字一致（区分大小写）。"` |
+| `subagent/tool.py:145`、`:896` 注释 | 「专家包子代理名由 `search_plugins` 逐级披露」改为按内联 `<experts>` 包名动态构建 |
 | `subagent/tool.py:153` 附近其余字段 | 不动（`task`/`lifecycle`/`purpose`/`model`/`context_snapshot`） |
 
 **Prompt 必须写明的边界**（发现段二选一规则 + `:467` 已含）：临时委派适合做子任务分析、专业意见、草稿；需要审阅/讨论稿结构化提交、或需用户直接选定专家完成最终交付时，走「推荐卡片 → 用户点选激活（流程 A）」。
@@ -161,7 +163,7 @@ dispatch_scope = build_dispatch_scope(
 
 - 不写 `header.expert_id`；不产生 `activation_source` 记录；`_ACTIVATION_SOURCES == {"user"}` 不改。
 - 子代理作用域仍是 `build_dispatch_scope(owner=包名, …)`，**不持久化**；父会话 `scope.kind` 仍是 `"none"`。
-- 已选专家的会话（流程 A）内，`search_experts`/`recommend_experts` 不在工具面 → 不能再推荐/委派别的专家包；团队 lead 的 `sub_agent` 只派本团队成员（`guard_dispatch` 校验，现有）。
+- 已选专家的会话（流程 A）内，`recommend_experts` 不在工具面、`<experts>` 目录不渲染（expert-member 整块省略）→ 不能再推荐/委派别的专家包；团队 lead 的 `sub_agent` 只派本团队成员（`guard_dispatch` 校验，现有）。
 - 委派不推推荐卡片；推荐不触发委派。
 - 动态构建只换「执行体怎么来」，不改执行器语义（见 §4）。
 
@@ -254,7 +256,7 @@ dispatch_scope = build_dispatch_scope(
 | 委派被滥用（反复派专家包耗 token） | 保留现有子代理幂等键/生命周期控制；验收看实际频率；不在本方案加新限制 |
 | 模型把「委派」当「推荐」或用错工具 | 两个工具描述各自写清边界（spec1 §4.2/§4.3）+ 发现段二选一规则（spec1 §4.4） |
 | 动态构建每调用多一次目录扫描 | 目录在内存（catalog），仅按 `expert_name` 过滤 + 读一份 `plugin.json`；不缓存不落盘，验收关注延迟 |
-| 流程 B 让人误以为已激活专家 | Prompt 三处写明（`search_experts.description`、`:467`、`subagent/tool.py:153`）；验收检查 `header.expert_id` 不变 |
+| 流程 B 让人误以为已激活专家 | Prompt 三处写明（内联 `<experts>` 目录行/发现段、`sub_agent` 描述；`search_experts.description` 已随工具删除）；验收检查 `header.expert_id` 不变 |
 
 **明确不做**：
 - 不新增 `dispatch_expert` 工具（委派复用 `sub_agent`）；不给 `sub_agent` 加 schema 字段；不缓存、不落盘动态执行体。

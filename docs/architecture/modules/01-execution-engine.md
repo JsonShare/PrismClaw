@@ -333,24 +333,25 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 每轮请求的 system prompt 由 `request/system_prompt.py` 的两个入口拼出：`build_frozen_prefix()` 产出**静态壳**，`build_per_turn_suffix()` 产出**每轮 suffix**，再由 `loop/_turn_helpers.build_turn_context_layout()` 与动态块合并。静态壳按 cache key 复用（workspace、生效模型、可见工具集、技能/子代理目录指纹），壳外的记忆、会话状态、运行时状态每轮重建。
 
-**静态壳：最多 12 段，顺序即拼接顺序，也是撤除序的倒序**
+**静态壳：最多 13 段（默认 12 段 + 可选专家人格段），顺序即拼接顺序；可剔尾部的物理逆序即撤除序**
 
-| # | section | 构造者 | 可截断 | priority / stability | 撤除序 |
-|---|---------|--------|--------|----------------------|--------|
-| 1 | `role` | `build_identity_text()` + `build_preferences_text()` | 否 | critical / stable | — |
-| 2 | `expert` | `inputs.expert_persona`（无专家时整段缺失） | 否 | critical / stable | — |
-| 3 | `principles` | 常量 `_PRINCIPLES_BODY` | 否 | critical / stable | — |
-| 4 | `rich_output` | 常量 `_RICH_OUTPUT_BODY` | 否 | critical / stable | — |
-| 5 | `delegation` | `delegation_section()`，仅当存在 `sub_agent` | 否 | high / stable | — |
-| 6 | `data_safety` | 常量 `_SENSITIVE_DATA_SAFETY`，恒注入 | 否 | critical / stable | — |
-| 7 | `expert_discovery` | 已部署的专家发现技能描述，可空 | 否 | critical / stable | — |
-| 8 | `tools` | `tooling_section()`，按实际工具名裁剪路由条款 | 是 | high / stable | 5（最后） |
-| 9 | `workspace` | `workspace_section()`，仅当有 `workspace_path` | 是 | high / stable | 4 |
-| 10 | `reference_sources` | 常量 `_REFERENCE_SOURCES_GUIDE` | 是 | high / stable | 3 |
-| 11 | `catalogs` | `packages_section` + `skills_section` + `subagents_section` | 是 | high / semi_stable | 2 |
-| 12 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high / semi_stable | 1（最先） |
+| # | section | 构造者 | 可截断 | priority | 撤除序 |
+|---|---------|--------|--------|----------|--------|
+| 1 | `role` | `build_identity_text()` + `build_preferences_text()` | 否 | critical | — |
+| 2 | `principles` | 常量 `_PRINCIPLES_BODY` | 否 | critical | — |
+| 3 | `rich_output` | 常量 `_RICH_OUTPUT_BODY` | 否 | critical | — |
+| 4 | `data_safety` | 常量 `_SENSITIVE_DATA_SAFETY`，恒注入 | 否 | critical | — |
+| 5 | `expert` | `_wrap_xml("expert_persona", inputs.expert_persona)`，无专家时整段缺失 | 否 | critical | — |
+| 6 | `delegation` | `delegation_section()`，仅 PromptMode `none`/`expert-lead` 且子代理目录非空 | 否 | high | — |
+| 7 | `expert_discovery` | `_build_expert_discovery` 常量，仅 mode=none 且 `<experts>` 目录非空 | 否 | critical | — |
+| 8 | `workspace` | `workspace_section()`，仅当有 `workspace_path` | 否 | high | — |
+| 9 | `tools` | `tooling_section()`，按实际工具面裁剪路由条款 | 否 | high | — |
+| 10 | `workspace_env` | `workspace_env_section()`，bash 在工具面时 | 是 | high | 4（最后撤） |
+| 11 | `reference_sources` | 常量 `_REFERENCE_SOURCES_GUIDE` | 是 | high | 3 |
+| 12 | `catalogs` | `experts_section` + `skills_section` + `subagents_section`（同嵌于 `<catalogs>`） | 是 | high | 2 |
+| 13 | `bootstrap` | 项目约定（如 `AGENTS.md`），可空 | 是 | high | 1（最先撤） |
 
-**两条位置约束**（`test_frozen_prompt_contract` 钉住）：stable 段在前、semi_stable 收尾（缓存断点依赖）；`truncatable=True` 的段构成列表的**尾部连续块**——壳段裁剪只从尾部整段丢，以保留完整字节前缀；不可剔段之后的可剔段不会被越过。撤除序由段的物理位置决定，不另设排名元数据，避免在中间挖洞而破坏前缀缓存。
+**两条位置约束**（`test_frozen_prompt_contract` 钉住）：不可剔段前缀连续、`truncatable=True` 段尾部连续——壳段裁剪只从尾部整段丢（保字节前缀），不可剔段之后的可剔段不会被越过；撤除序 = 可剔段物理逆序（bootstrap 最先撤、workspace_env 最后撤），不另设排名元数据（`tier`/`layer` 实体不存在，`PromptSectionSpec` 仅 `name/text/zone/truncatable/cacheable/priority`）。缓存断点不再依赖段序语义（见「缓存与段状态」）。
 
 `role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。
 
@@ -373,7 +374,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 **缓存与段状态**
 
-静态段的 `cacheable=True`，打包时还要求 `stable` / `semi_stable` 稳定性；相邻且 `cacheable`、`stability` 相同的段可以合并，达到 1024 token 后才打缓存标记。动态段通常 `cacheable=False`，会作为尾部内容打包。`SystemPromptSectionState.cache_break_sections` 记录静态和动态记录中 `cacheable=False` 的段名，用于快照与运行终结收敛；实际断点由打包后的段长和模型族决定。
+静态段 `cacheable=True`；每段独立成一个缓存段（**不与相邻段合并**）。缓存断点按「自上一断点**累计** ≥ `MIN_CACHE_TOKENS=1024` 才在该段末打 `cache_control`、打点后重新计数」动态落点（**不锚段边界**），静态上限 `MAX_CACHE_BREAKPOINTS=2`，与会话尾断点（`inject_cache_control_breakpoints`，自带上限 2）共享请求级 4 硬限。动态段通常 `cacheable=False`，会作为尾部内容打包。`SystemPromptSectionState.cache_break_sections` 记录静态和动态记录中 `cacheable=False` 的段名，用于快照与运行终结收敛；实际断点由打包时的累计段长和模型族决定（`describe_strategy` 观测 `cache_breakpoint_count` / `breakpoint_increment_tokens` / `breakpoint_prefix_tokens`）。
 
 **占位符与变量替换**
 
@@ -397,7 +398,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | hook `before_prompt_build` 抛异常 | 记日志后跳过该 hook，其余继续 | 否 |
 | bootstrap 读取失败 | 跳过 `bootstrap` 段 | 否 |
 | 专家人格读取失败 | 人格空串 + `EXPERT_UNAVAILABLE` | 否 |
-| 人格超过上下文 50% | 整段置空 + `EXPERT_PROMPT_TOO_LONG`，不截断、不改 header | 否 |
+| 人格超不可剔核预算（`s_budget`） | 两遍实测后按剩余空间降级（`available = s_budget −（core_cost − persona 本体）`，core_cost = 不可剔核段合计、含包裹开销；可剔尾部不与人格竞争）：余量 ≥200t 走 `_truncate_persona_layered` 分层截断（示例/背景/附录类块先撤，保角色头 + 交付/工具规则；仍超退化 `truncate_by_tokens` 保头）；<200t 清零并置 `_EXPERT_PERSONA_DEGRADED` 占位（`<expert_persona>` 段仍渲染、声明人格已省略）；两分支均发 `EXPERT_PROMPT_TRUNCATED` 事件（**替代**旧「超窗即整段置空」事件），不改 header | 否 |
 | 非截断段超预算 | 保留全部内容，只记 `still_over_budget_non_truncatable` 审计事件 | 否 |
 
 预算常量、裁剪顺序与历史压缩算法见 [07-context-compression.md](07-context-compression.md)，此处只描述装配结构。

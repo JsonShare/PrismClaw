@@ -55,7 +55,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 │    │    tool_owners（已选专家仅本包；未选专家为 chips 所属包）        │
 │    └─ rejected（code + reason，空工具面）                          │
 │         │                                                          │
-│         ├─► ExpertPromptSlotCollector（Role Override + agent md）  │
+│         ├─► ExpertPromptSlotCollector（agent md 剥 frontmatter → 人格）│
 │         ├─► RuntimeCatalog / SkillRuntime（技能检索与激活）         │
 │         ├─► TeamRegistry / TeamGuard（团队协作）                   │
 │         └─► ConnectorRegistry / MCPClientManager（连接器）          │
@@ -128,10 +128,10 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
-| `engine/experts/prompt_slot.py` | 生成专家人格槽位文本 | `ExpertPromptSlotCollector`、`ROLE_OVERRIDE`、`build_expert_agent_prompt`、`strip_expert_agent_frontmatter` |
-| `engine/execution/query/context_preparation.py` | 人格与固定段落超过上下文 50% 时整段置空并上报 | `EXPERT_PROMPT_TOO_LONG` |
+| `engine/experts/prompt_slot.py` | 生成专家人格槽位文本（frontmatter 剥离） | `ExpertPromptSlotCollector`、`strip_expert_agent_frontmatter`、`emit_event` |
+| `engine/execution/query/context_preparation.py` | 人格按不可剔核预算（`s_budget` 剩余空间）分层截断或清零占位，两遍实测收口 | `EXPERT_PROMPT_TRUNCATED`、`_EXPERT_PERSONA_DEGRADED`、`_truncate_persona_layered` |
 
-注入内容 = Role Override 头 + 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文。Agent 与技能、命令共用路径重映射和 `${PRISMCLAW_PLUGIN_ROOT}` / `${PRISMCLAW_PLUGIN_DATA}` 变量替换。加载期处理已注册 Agent；主专家人格槽每轮仍从 `Scope.persona_source` 指向的磁盘文件重读，使本地人格修订无需重启即可生效，并重跑默认规则与变量替换。人格源路径由 `Scope.persona_source` 指向；专家不可用时 `Scope.kind="rejected"`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
+注入内容 = 剥离 YAML frontmatter 的 `agents/<agentName>.md` 正文，经 `_wrap_xml("expert_persona", …)` 包裹进冻结 prompt 的 `expert` 段（位于 `data_safety` 之后、不可剔）。旧「Role 覆盖」英文前缀与人格拼接函数**已删除**——不再拼接任何前缀，`<expert_persona>` 覆盖 `<role>` 身份的规则由 principles 层级表承担。人格预算守卫（`context_preparation`）：`zone_resolve` 先解析几何（`s_budget` = 档位比例 × 窗口，0.20/0.25/0.30），两遍实测壳长；**不可剔核**（truncatable=False 段合计 `core_cost`，含 persona 包裹开销）超 `s_budget` 时 persona 只占剩余空间 `available = s_budget −（core_cost − persona 本体）`——可剔尾部（workspace_env/reference_sources/catalogs/bootstrap）不与人格竞争，由壳段尾裁撤除；≥200t 走 `_truncate_persona_layered` **分层截断**（按空行分块、示例/背景/附录类关键词块先撤，保角色头 + 交付/工具规则；仍超退化 `truncate_by_tokens` 保头兜底），<200t 清零并置 `_EXPERT_PERSONA_DEGRADED` 占位（`<expert_persona>` 段仍渲染），两分支均发 `EXPERT_PROMPT_TRUNCATED` 事件（**替代**旧「超窗即整段置空」事件）；`fixed_prompt_tokens` = 尾裁后实测壳长真值（`zone_complete` 不做 `min()` 封顶，核超限真值入账）。Agent 与技能、命令共用路径重映射和 `${PRISMCLAW_PLUGIN_ROOT}` / `${PRISMCLAW_PLUGIN_DATA}` 变量替换。加载期处理已注册 Agent；主专家人格槽每轮仍从 `Scope.persona_source` 指向的磁盘文件重读，使本地人格修订无需重启即可生效，并重跑默认规则与变量替换。人格源路径由 `Scope.persona_source` 指向；专家不可用时 `Scope.kind="rejected"`，人格槽返回空串并上报 `EXPERT_UNAVAILABLE`。
 
 ### 6. 技能
 
@@ -345,18 +345,17 @@ chat_runner 从正文 chips 提取 RunRequest.designated_skills
 SessionHeader.expert_id
   → ExpertPromptSlotCollector.collect(session)
   → resolve_expert_prompt(expert_id, expert_name_hint)
-  → build_expert_agent_prompt(agent_md)
-      → strip_expert_agent_frontmatter()
-      → ROLE_OVERRIDE + body
-  → context_preparation 预算守卫
-      estimated ≥ context_window × 0.5 → 置空 + EXPERT_PROMPT_TOO_LONG
+  → strip_expert_agent_frontmatter(agent_md)     # 唯一人格正文来源，无前缀拼接
+  → context_preparation 预算守卫（两遍实测，阈值=s_budget 剩余空间）
+      available ≥ 200t → _truncate_persona_layered 分层截断 + EXPERT_PROMPT_TRUNCATED
+      available < 200t → 清零置 _EXPERT_PERSONA_DEGRADED 占位 + EXPERT_PROMPT_TRUNCATED
 ```
 
 ### 技能检索与激活
 
 ```
-skills_section      → 项目技能逐个列名
-packages_section    → view.surface.by_owner（无可见技能的包不输出）
+skills_section      → 项目技能逐个列名（EXPERT_MEMBER 整段省略）
+experts_section     → marketplace_summaries（`<experts>` 包名 + 中文定位，嵌于 `<catalogs>` 内）
 skill_search        → view.surface.by_qualified_id → owner:name / 裸名
 activate_skill      → resolve_designated_in_scope(view, 完整引用)
 auto activation     → resolve_in_scope(view, 唯一裸名)（仅首轮内部单查路径）
@@ -395,7 +394,7 @@ ReleaseDocument(version, packages, metadata, checksum)  # checksum = SHA-256(pac
 | 会话选择 | `select_session_expert()` | 设置或取消会话专家 |
 | 会话状态 | `get_session_expert_state()` | 读取 `expert_id` / 来源 / 抑制标记 / 勾选技能 |
 | 作用域 | `build_session_scope()`、`ExpertBundle.build_session_scope()` | 一次 run 的单一 Scope；本轮 chips 显式交接 |
-| 人格 | `ExpertPromptSlotCollector.collect()` | 生成 Role Override + agent 正文 |
+| 人格 | `ExpertPromptSlotCollector.collect()` | 生成 `<expert_persona>` 正文（agent md 剥 frontmatter，无前缀） |
 | 专家目录 | `ExpertRegistry.get/list_experts/known_skill_ids/issue_for` | 只读索引、已加载技能 ID 与加载问题查询 |
 | 运行时构建 | `ExpertLifecycleManager.get_bundle/rebuild/build_candidate/commit` | bundle 生命周期 |
 | 能力注册 | `ExtensionManager.iter_skill_descriptors/iter_agent_descriptors` | 技能与子代理描述符 |
@@ -460,6 +459,6 @@ engine/experts/
 | Agent MD 目标 / 上限 token | `engine/experts/manifest/expert_schema.py` | 2000 / 4000 | 超出上限拒绝加载，超目标仅告警 |
 | 中文简介长度 | `engine/experts/manifest/expert_schema.py` | 建议 40–50 字 | 超出仅 `warning` |
 | 技能勾选上限 | `engine/execution/skills/selection.py` | 20 | `MAX_SELECTED_SKILLS` |
-| 包索引上限 | `engine/execution/request/system_prompt.py` | 5 | `_PACKAGE_LIST_LIMIT` |
+| `<experts>` 目录常态上限 | `engine/execution/request/system_prompt.py` | 12 | `_EXPERTS_DIRECTORY_WARN_LIMIT`；超限仅 `logger.warning` 观测（非事件），全量列出、不截断列名 |
 | Hook 分发超时 | `engine/hooks/__init__.py` | 30.0s | `DEFAULT_DISPATCH_TIMEOUT` |
 | 发布轮询间隔 | `ModuleRuntimeCoordinator` | 30.0s | 同时订阅 Redis 失效频道 |
