@@ -87,17 +87,20 @@ test('病历文本模板包含原文且默认文字稿，不声称已上传', ()
   assert.ok(text.includes('全病程（病程时间轴、指标趋势、用药情况、冲突与缺失）'))
 })
 
-test('翻译文件与文本模板保留方向、双语和数字核对要求', () => {
+test('翻译文件与文本模板保留方向、双语对照、完整译文全文和数字核对要求', () => {
   const fileText = translation('file')
   assert.ok(fileText.startsWith('中文翻译成English：'))
   assert.ok(fileText.includes('研究摘要.pdf'))
   assert.ok(fileText.includes('目标语言：English'))
-  assert.ok(fileText.includes('交付形式：双语对照，保留原文与译文'))
+  assert.ok(fileText.includes('交付形式：分段双语对照（保留原文与译文）+ 完整译文全文'))
   assert.ok(fileText.includes('数字、单位、缩写、图表编号'))
-  assert.ok(fileText.includes('原文与译文对照'))
+  assert.ok(fileText.includes('原文与译文对照，保留原有标题与结构，便于逐段核对'))
+  assert.ok(fileText.includes('另起“完整译文全文”章节'))
+  assert.ok(fileText.includes('全文须与上方各段译文逐字一致'))
   const text = translation('text', '目的：验证方案。')
   assert.ok(text.includes('【原始文本】\n目的：验证方案。'))
   assert.ok(text.includes('不要把粘贴文本描述为已上传文件'))
+  assert.ok(text.includes('另起“完整译文全文”章节'))
 })
 
 test('四个翻译方向生成对应指令，且不再读取任何任务设置', () => {
