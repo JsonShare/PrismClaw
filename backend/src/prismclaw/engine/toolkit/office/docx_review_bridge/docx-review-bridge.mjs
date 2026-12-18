@@ -27,31 +27,43 @@ function fail(message, code = 'DOCX_REVIEW_BRIDGE_ERROR') {
   process.exit(1)
 }
 
-function parseReadDocumentText(contentText) {
-  const lines = String(contentText ?? '').split(/\r?\n/)
-  const ordered = []
-  const byParaId = new Map()
-  for (const line of lines) {
-    const match = /^\[([^\]]+)\]\s?(.*)$/.exec(line)
-    if (!match) continue
-    const paraId = match[1] ?? ''
-    const text = match[2] ?? ''
-    const entry = { paraId, text }
-    ordered.push(entry)
-    byParaId.set(paraId, entry)
-  }
-  return { ordered, byParaId, text: String(contentText ?? '') }
-}
-
-async function readDocumentSnapshot(reviewer) {
+async function readDocumentText(reviewer) {
   const bridge = createReviewerBridge(reviewer)
   const result = executeToolCall('read_document', {}, bridge)
   if (!result?.success) {
     throw new Error(String(result?.error || 'read_document failed'))
   }
-  return {
-    bridge,
-    ...parseReadDocumentText(String(result.data ?? '')),
+  return String(result.data ?? '')
+}
+
+// 段内换行/制表符不能以字面字符留在 w:t：OOXML 的行内断行是 <w:br/>，而编辑器
+// 布局把 w:t 当单行测量、固定行高渲染，字面 \n 会在行盒内裂行溢出，与相邻行
+// 叠印。库的 replace/insert API 只收纯文本，故在序列化前把文本项拆成
+// text/break/tab 项序列（须在全部操作完成后执行，避免破坏 search 的文本匹配）。
+function splitTextBreaks(value) {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      const item = value[i]
+      if (item && item.type === 'text' && typeof item.text === 'string' && /[\r\n\t]/.test(item.text)) {
+        const pieces = []
+        for (const part of item.text.split(/(\r\n|\r|\n|\t)/)) {
+          if (part === '\r\n' || part === '\r' || part === '\n') pieces.push({ type: 'break' })
+          else if (part === '\t') pieces.push({ type: 'tab' })
+          else if (part !== '') pieces.push({ ...item, text: part })
+        }
+        value.splice(i, 1, ...pieces)
+        i += pieces.length - 1
+      } else if (item && typeof item === 'object') {
+        splitTextBreaks(item)
+      }
+    }
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      if (key === 'originalBuffer') continue
+      splitTextBreaks(value[key])
+    }
   }
 }
 
@@ -144,7 +156,7 @@ async function readMode(inputPath) {
   const buffer = await fs.readFile(inputPath)
   const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
   const reviewer = await DocxReviewer.fromBuffer(arrayBuffer, 'PrismClaw Agent')
-  const { text } = await readDocumentSnapshot(reviewer)
+  const text = await readDocumentText(reviewer)
   process.stdout.write(JSON.stringify({ ok: true, text }))
 }
 
@@ -182,6 +194,13 @@ async function buildMode(inputPath, operationsPath, outputPath, author) {
           insertText: String(operation.insertText),
           author: author || 'PrismClaw Agent',
         })
+      } else if (String(operation.replaceWith) === '') {
+        // suggest_change + 空 replaceWith = 纯删除；replace() 会多包一个空插入。
+        reviewer.proposeDeletion({
+          paragraphIndex,
+          search,
+          author: author || 'PrismClaw Agent',
+        })
       } else {
         reviewer.replace({
           paragraphIndex,
@@ -203,6 +222,8 @@ async function buildMode(inputPath, operationsPath, outputPath, author) {
     }
   }
 
+  // 所有操作完成后统一拆断行：过早拆会改变 run 文本、破坏 search 匹配。
+  splitTextBreaks(reviewer.toDocument().package)
   const outputBuffer = await reviewer.toBuffer()
   await fs.writeFile(outputPath, Buffer.from(outputBuffer))
 

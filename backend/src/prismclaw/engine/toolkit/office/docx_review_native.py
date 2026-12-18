@@ -12,6 +12,7 @@ This module intentionally keeps the integration surface narrow:
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -56,9 +57,6 @@ class BuildDocxReviewArtifactResult:
 _SUPPORTED_DOCX_NATIVE_OPS = frozenset({"suggest_change", "insert_before"})
 
 
-_sha256hex = sha256hex
-
-
 _BRIDGE_DIR = Path(__file__).resolve().parent / "docx_review_bridge"
 
 
@@ -70,28 +68,29 @@ def _bridge_cwd() -> Path:
     return _BRIDGE_DIR
 
 
-def _parse_read_document_lines(text: str) -> list[tuple[str, str]]:
-    lines: list[tuple[str, str]] = []
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        if not line.startswith("["):
-            continue
-        try:
-            para_id, paragraph_text = line[1:].split("]", 1)
-        except ValueError:
-            continue
-        lines.append((para_id.strip(), paragraph_text.lstrip()))
-    return lines
-
-
-def _build_docx_para_id_map(base_bytes: bytes) -> dict[str, str]:
+def _docx_para_ids(base_bytes: bytes) -> set[str]:
     snapshot_text = read_docx_agent_text(base_bytes).text
-    return {
-        para_id: paragraph_text
-        for para_id, paragraph_text in _parse_read_document_lines(snapshot_text)
-    }
+    return {para_id for para_id, _ in parse_read_document_lines(snapshot_text)}
+
+
+# read_document 的行协议：每条记录一行 `[paraId] text`。段落文本自身的换行
+# 会把一条记录折成多物理行，故解析必须把续行并回上一条，否则段落文本被
+# 截断、后续 quote 会被误判 not_found。
+_PARA_LINE_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
+
+
+def parse_read_document_lines(text: str) -> list[tuple[str, str]]:
+    """解析行协议为 (paraId, 段落文本) 列表；不带前缀的行并回上一条。"""
+    entries: list[tuple[str, str]] = []
+    for raw_line in text.split("\n"):
+        match = _PARA_LINE_RE.match(raw_line)
+        if match is None:
+            if entries:
+                para_id, para_text = entries[-1]
+                entries[-1] = (para_id, f"{para_text}\n{raw_line}")
+            continue
+        entries.append((match.group(1).strip(), match.group(2)))
+    return entries
 
 
 def normalize_docx_suggested_changes(
@@ -102,7 +101,7 @@ def normalize_docx_suggested_changes(
     if not isinstance(operations, list) or not operations:
         raise UnsupportedDocxChangeError("operations must be a non-empty list")
 
-    para_ids = _build_docx_para_id_map(base_bytes)
+    para_ids = _docx_para_ids(base_bytes)
     normalized: list[SuggestedDocxChange] = []
 
     for operation in operations:
@@ -113,7 +112,8 @@ def normalize_docx_suggested_changes(
         ref = str(operation.get("ref") or "")
         if op not in _SUPPORTED_DOCX_NATIVE_OPS:
             raise UnsupportedDocxChangeError(
-                f"docx native review does not support op '{op}'. Supported op: suggest_change."
+                f"docx native review does not support op '{op}'. "
+                "Supported ops: suggest_change, insert_before."
             )
         if not ref:
             raise UnsupportedDocxChangeError("docx operation ref is required")
@@ -169,11 +169,7 @@ def _parse_bridge_stdout(stdout: str, stderr: str) -> dict[str, Any]:
     return payload
 
 
-def read_docx_agent_text(
-    base_bytes: bytes,
-    *,
-    author: str = "PrismClaw Agent",
-) -> ReadDocxAgentTextResult:
+def read_docx_agent_text(base_bytes: bytes) -> ReadDocxAgentTextResult:
     """Read a DOCX through the official reviewer bridge and return agent text."""
     node = shutil.which("node")
     if not node:
@@ -196,8 +192,6 @@ def read_docx_agent_text(
                 "read",
                 "--input",
                 str(input_path),
-                "--author",
-                author,
             ],
             cwd=str(bridge_cwd),
             capture_output=True,
@@ -311,7 +305,7 @@ def build_docx_review_artifact(
 
     return BuildDocxReviewArtifactResult(
         review_docx_bytes=review_docx_bytes,
-        review_docx_sha=_sha256hex(review_docx_bytes),
+        review_docx_sha=sha256hex(review_docx_bytes),
         pending_changes=pending_changes,
         insertions=int(bridge_payload.get("insertions") or 0),
         deletions=int(bridge_payload.get("deletions") or 0),

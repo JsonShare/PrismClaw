@@ -666,6 +666,48 @@ def test_real_docx_insert_before_has_no_deletion():
     assert _rejected_text(xml)[0] == text
 
 
+def test_real_docx_delete_leaves_no_empty_insertion():
+    """回归：delete 只落删除修订，不得残留空 <w:ins>（曾把 pending_changes 虚增为 2）。"""
+    raw = finding(action="delete")
+    raw.pop("recommended_text")
+    source = docx_bytes([TEXT])
+    items = resolved_docx_items(TEXT, [raw])
+    result = delivery.build_docx_review_artifact(
+        source, delivery.build_docx_operations(items), author="Reviewer"
+    )
+    assert result.pending_changes == 1
+    with zipfile.ZipFile(io.BytesIO(result.review_docx_bytes)) as archive:
+        xml = archive.read("word/document.xml").decode()
+    assert "<w:ins" not in xml
+    assert _revision_texts(xml, "del") == ["30 days"]
+    assert _accepted_text(xml)[0] == TEXT.replace("30 days", "")
+
+
+def test_real_docx_multiline_revision_splits_into_breaks():
+    """回归：修订文本内的换行/制表必须落成 <w:br/>/<w:tab>；字面 \\n 留在
+    w:t 会被编辑器按单行测量，行盒溢出导致修订文字上下重叠。"""
+    f = finding(original_text="30 days", recommended_text="14 days\n(加急)\t待复核")
+    source = docx_bytes([TEXT])
+    items = resolved_docx_items(TEXT, [f])
+    result = delivery.build_docx_review_artifact(
+        source, delivery.build_docx_operations(items), author="Reviewer"
+    )
+    with zipfile.ZipFile(io.BytesIO(result.review_docx_bytes)) as archive:
+        xml = archive.read("word/document.xml").decode()
+    from xml.etree import ElementTree as ET
+
+    root = ET.fromstring(xml)
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    for node in root.iter(f"{w}t"):
+        assert "\n" not in (node.text or "")
+        assert "\r" not in (node.text or "")
+        assert "\t" not in (node.text or "")
+    assert _revision_texts(xml, "ins") == ["14 days(加急)待复核"]
+    (ins,) = tuple(root.iter(f"{w}ins"))
+    assert sum(1 for _ in ins.iter(f"{w}br")) == 1
+    assert sum(1 for _ in ins.iter(f"{w}tab")) == 1
+
+
 @pytest.mark.parametrize(
     ("action", "recommended_text", "accepted", "deleted"),
     [
@@ -2638,3 +2680,38 @@ def test_docx_bridge_dependencies_importable():
     assert result.returncode == 0, (
         f"docx 桥依赖不可导入；请在 {bridge_dir} 下执行 npm ci。 stderr: {result.stderr.strip()}"
     )
+
+
+def test_parse_read_document_lines_merges_continuation_lines():
+    """回归：段落文本内嵌换行会让条目跨物理行，续行必须并回原条目，
+    否则引文落在换行之后会被静默丢弃、误报 not_found。"""
+    from prismclaw.engine.toolkit.office.docx_review_native import parse_read_document_lines
+
+    text = "[0] line1\nline2 hidden tail\n[1] second paragraph"
+    assert parse_read_document_lines(text) == [
+        ("0", "line1\nline2 hidden tail"),
+        ("1", "second paragraph"),
+    ]
+
+
+def test_real_docx_multiline_paragraph_read_keeps_full_text():
+    """回归：w:t 内嵌字面换行的段落，读取后全文可检索，换行后续行不再丢失。"""
+    from docx.oxml.ns import qn
+
+    document = Document()
+    run = document.add_paragraph().add_run("line1")
+    run._r.find(qn("w:t")).text = "line1\nline2 hidden tail"
+    buffer = io.BytesIO()
+    document.save(buffer)
+    data = buffer.getvalue()
+
+    assert [p["text"] for p in delivery._read_paragraphs(data).paragraphs] == [
+        "line1\nline2 hidden tail",
+    ]
+    f = finding(
+        anchor={"quote": "line2 hidden tail"},
+        original_text="line2 hidden tail",
+        recommended_text="rev",
+    )
+    items = delivery._resolve_docx_items(data, [f])
+    assert items[0]["status"] == "located"

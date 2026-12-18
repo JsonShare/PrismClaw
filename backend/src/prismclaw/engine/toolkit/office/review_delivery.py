@@ -32,6 +32,7 @@ import regex
 from prismclaw.engine.toolkit.document_review.errors import FindingsError
 from prismclaw.engine.toolkit.office.docx_review_native import (
     build_docx_review_artifact,
+    parse_read_document_lines,
     read_docx_agent_text,
 )
 from prismclaw.schema.agent.review_errors import ReviewError
@@ -41,7 +42,6 @@ if TYPE_CHECKING:
     from pypdf import PageObject
     from pypdfium2 import PdfDocument, PdfPage, PdfTextPage
 
-_PARA_RE = re.compile(r"^\[([^\]]+)\]\s?(.*)$")
 _PARA_DISPLAY_PREFIX_RE = re.compile(r"^(?:\(h\d+\)|•|-|\(table, row \d+, col \d+\))\s?")
 # 半透明：实色块容易被读作「删除／否决」，也会遮住正文与手写空间。
 _HIGHLIGHT_OPACITY = 0.4
@@ -170,11 +170,9 @@ def _read_paragraphs(base_bytes: bytes) -> DocumentText:
     """
     paragraphs: list[dict[str, str]] = []
     text = read_docx_agent_text(base_bytes).text
-    for line in text.splitlines():
-        match = _PARA_RE.match(line)
-        if match:
-            paragraph_text = _PARA_DISPLAY_PREFIX_RE.sub("", match.group(2), count=1)
-            paragraphs.append({"id": match.group(1).strip(), "text": paragraph_text})
+    for para_id, para_text in parse_read_document_lines(text):
+        paragraph_text = _PARA_DISPLAY_PREFIX_RE.sub("", para_text, count=1)
+        paragraphs.append({"id": para_id, "text": paragraph_text})
     return DocumentText(
         paragraphs=paragraphs,
         unsupported_texts=_docx_unsupported_texts(base_bytes),
