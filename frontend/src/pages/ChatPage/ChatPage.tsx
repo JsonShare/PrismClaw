@@ -1493,7 +1493,7 @@ export default function ChatPage() {
     }
   }, [activeConvId, activeWorkspaceId, logout, normalizeBackendError, token])
 
-  const handleRemoveServerWorkspace = useCallback(async (id: string): Promise<void> => {
+  const handleRemoveServerWorkspace = useCallback(async (id: string): Promise<{ ok: boolean; failedSessions?: number }> => {
     if (!token) throw new Error('未登录')
     if (id === 'default') throw new Error('默认工作区不能删除')
     const res = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(id)}`), {
@@ -1508,11 +1508,43 @@ export default function ChatPage() {
       const text = await res.text().catch(() => '')
       throw new Error(normalizeBackendError(text || `HTTP ${res.status}`))
     }
+    // G3 规则 7：读取清理结果，failed_sessions > 0 由上层提示"部分会话清理失败"，不静默
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; failed_sessions?: number }
+    if (data.ok === false) {
+      // DELETE 200 但 rmtree（含复活复查）全部失败：目录与 meta 保留、可重试，
+      // 不当成功处理——不刷新列表、不回落 default，由上层提示重试
+      return { ok: false, failedSessions: data.failed_sessions ?? 0 }
+    }
     await loadWorkspaces()
     if (activeWorkspaceId === id) {
       setActiveWorkspaceId('default')
     }
+    return { ok: true, failedSessions: data.failed_sessions ?? 0 }
   }, [activeWorkspaceId, loadWorkspaces, logout, normalizeBackendError, setActiveWorkspaceId, token])
+
+  // 工作区改名（G1）：只改展示名；失败抛错由菜单改名面板显示
+  const handleRenameServerWorkspace = useCallback(async (id: string, name: string): Promise<void> => {
+    if (!token) throw new Error('未登录')
+    const trimName = name.trim()
+    if (!trimName) throw new Error('请输入工作区名称')
+    const res = await fetch(apiUrl(`/api/workspaces/${encodeURIComponent(id)}`), {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name: trimName }),
+    })
+    if (res.status === 401) {
+      logout()
+      throw new Error('登录已过期，请重新登录')
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(normalizeBackendError(text || `HTTP ${res.status}`))
+    }
+    await loadWorkspaces()
+  }, [loadWorkspaces, logout, normalizeBackendError, token])
 
   useEffect(() => {
     if (!token) return
@@ -1639,6 +1671,7 @@ export default function ChatPage() {
               onCreateServerWorkspace={handleCreateServerWorkspace}
               onUploadServerFiles={handleUploadServerFiles}
               onRemoveServerWorkspace={handleRemoveServerWorkspace}
+              onRenameServerWorkspace={handleRenameServerWorkspace}
               isWorkspacesLoading={workspacesLoading}
               onOpenSource={handleOpenSource}
               conversationId={activeConvId ?? ''}

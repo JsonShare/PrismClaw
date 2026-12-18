@@ -19,10 +19,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import shutil
 import uuid
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import IO, Any, Protocol, runtime_checkable
 
 from prismclaw.engine.toolkit.file.upload_paths import (
     DiskFullError,
@@ -71,28 +72,29 @@ def _new_upload_id() -> str:
     return uuid.uuid4().hex
 
 
-def _unique_dest(dest: Path) -> Path:
-    """若同名文件已存在，追加 `` <n>`` 序号后缀，避免覆盖，返回可用目标路径。
+def _claim_unique_dest(dest: Path) -> tuple[Path, IO[bytes]]:
+    """原子占位落点并打开写句柄，返回 ``(落点, 句柄)``；同名则追加 `` <n>`` 序号。
 
-    ``LocalSink.begin`` 直接 ``dest.open("wb")`` 写文件，若一次上传多个同名
-    文件（如两页报告的连续截图 `image.png` + `image.png`），后者会静默覆盖
-    前者——两个文件最终落到同一条 ``path``，前端据此回填的 ``source_path``
-    也相同，导致图片预览「无法切换」、模型识别「两张一样」（都只读到被覆盖
-    的那一张）。域包的 ``save_upload_bytes`` 已有相同先例（同名加序号）。序号加在
-    扩展名前（`image (1).png`），既不改扩展名语义，也不影响 ``split_rel_path``
-    的路径安全约束。
+    命名规则与旧 ``_unique_dest`` 一致（序号加在扩展名前：`image (1).png`），
+    但"是否可用"的判定从 check-then-open 换成 ``O_CREAT|O_EXCL`` **原子占位**：
+    exists 判定后 ``dest.open("wb")`` 在并发同名上传下会互相覆盖（两个请求
+    同时看到"不存在"、同时打开同一落点），O_EXCL 让占位成为原子判定——
+    ``FileExistsError`` 即换下一个候选，两个并发上传必然落到不同文件。
+    域包的 ``save_upload_bytes`` 已有同名加序号先例。序号达上限（理论不可达）
+    退回原名覆盖打开，宁可覆盖也不崩溃。
     """
-    if not dest.exists():
-        return dest
     parent = dest.parent
     stem = dest.stem
     suffix = dest.suffix
-    for n in range(1, 10_000):
-        candidate = parent / f"{stem} ({n}){suffix}"
-        if not candidate.exists():
-            return candidate
+    for n in range(0, 10_000):
+        candidate = dest if n == 0 else parent / f"{stem} ({n}){suffix}"
+        try:
+            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+        except FileExistsError:
+            continue
+        return candidate, os.fdopen(fd, "wb")
     # 同目录同名文件数达上限（理论不可达），退回原名，宁可覆盖也不崩溃。
-    return dest
+    return dest, dest.open("wb")
 
 
 def _skip_code(exc: Exception) -> str:
@@ -137,10 +139,17 @@ async def upload_files(
     for uf in files:
         rel = (uf.filename or "file").replace("\x00", "")
         try:
-            if is_blocked_type(rel):
+            # 判定基准是 split_rel_path 清洗后**将要落盘**的 basename，而不是原始
+            # 文件名：`evil.exe.` / `evil.exe ` 清洗后才是落盘的 `evil.exe`，只查
+            # 原始名会被尾缀绕过扩展名黑名单。原始名判定保留为并集：清洗会剥首尾
+            # 点、截断超长名（极端输入下可能丢扩展名，或把 `.DS_Store` 洗成
+            # `DS_Store`），两侧取并集保证旧的拦截不回退、新的绕过被补上。
+            _safe_parts, safe_basename = split_rel_path(rel)
+            if is_blocked_type(rel) or is_blocked_type(safe_basename):
                 skipped.append({"name": rel, "code": "blocked_type"})
                 continue
-            if is_noise_file(rel):
+            cleaned_rel = "/".join([*_safe_parts, safe_basename])
+            if is_noise_file(rel) or is_noise_file(cleaned_rel):
                 skipped.append({"name": rel, "code": "noise"})
                 continue
 
@@ -181,9 +190,8 @@ class LocalSink:
       * **返回值基准** —— ``commit()`` 返回相对它的路径，供前端与附件解析拼接。
 
     落点可以在 workspace 根下任意子目录（如 ``sessions/<sid>/inbox/``）。
-    ``biz_domain/`` 不在此列：它挂在 ``{user_root}/biz_domain/``，与工作区同级，
-    不在 ``workspace_root`` 之内；业务域落点由业务代码
-    （``resolve_biz_domain_dir``）自行管理，不走上传管线。
+    ``biz_domain/`` 为已废弃布局的残留名；落点黑名单（含 ``biz_domain``）
+    在 ``upload_project`` 路由侧判定，本 sink 不重复拦截。
 
     Path safety: ``split_rel_path`` neutralizes lexical traversal (``..`` /
     ``\\`` / control chars); an additional ``resolve().relative_to()`` check
@@ -214,10 +222,9 @@ class LocalSink:
         target.mkdir(parents=True, exist_ok=True)
         dest = target / basename
 
-        # 同名去重：避免后上传的文件静默覆盖先上传的同名文件（见 _unique_dest）。
-        dest = _unique_dest(dest)
-
         # Symlink / escape defense (split_rel_path already blocked "..").
+        # 对去重前的 dest 判定即可：同名候选共用同一个已校验父目录，且
+        # O_EXCL 只新建、不覆盖既有 symlink，占位后的落点必然同在安全侧。
         try:
             dest.resolve().relative_to(self._dest_root.resolve())
         except ValueError as exc:
@@ -229,7 +236,8 @@ class LocalSink:
             if free < total_size:
                 raise DiskFullError(f"磁盘空间不足：需要 {total_size} 字节，可用 {free} 字节")
 
-        fh = dest.open("wb")
+        # 同名去重 + 原子占位（见 _claim_unique_dest）：并发同名上传互不覆盖。
+        dest, fh = _claim_unique_dest(dest)
         self._open[upload_id] = {"fh": fh, "dest": dest, "size": 0}
 
     async def write_chunk(self, upload_id: str, seq: int, data: bytes) -> None:

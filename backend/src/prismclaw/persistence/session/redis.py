@@ -624,7 +624,8 @@ class RedisSessionStore:
             try:
                 await self._client.zrem(self._skey_history_key(session_key), *dead_ids)
             except Exception:
-                logger.debug("failed to GC dead session history refs", exc_info=True)
+                # warning 而非 debug：惰性 zrem 失败是死墙不消的唯一可观测信号。
+                logger.warning("failed to GC dead session history refs", exc_info=True)
 
         return result
 

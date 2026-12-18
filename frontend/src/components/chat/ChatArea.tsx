@@ -94,7 +94,8 @@ interface Props {
   onSelectWorkspace?: (id: string) => void
   onCreateServerWorkspace?: (name: string) => Promise<void>
   onUploadServerFiles?: (files: File[]) => Promise<void>
-  onRemoveServerWorkspace?: (id: string) => Promise<void>
+  onRemoveServerWorkspace?: (id: string) => Promise<{ ok: boolean; failedSessions?: number }>
+  onRenameServerWorkspace?: (id: string, name: string) => Promise<void>
   isWorkspacesLoading?: boolean
   /** 点击参考来源条目：外链新标签打开，RAG 来源进右侧栏 */
   onOpenSource?: (source: ReferenceSource) => void
@@ -125,6 +126,7 @@ export default function ChatArea({
   onCreateServerWorkspace,
   onUploadServerFiles,
   onRemoveServerWorkspace,
+  onRenameServerWorkspace,
   isWorkspacesLoading = false,
   onOpenSource,
   editorRef,
@@ -1431,6 +1433,7 @@ export default function ChatArea({
                 onCreateWorkspace={onCreateServerWorkspace}
                 onUploadFiles={handleUploadServerFiles}
                 onRemoveWorkspace={onRemoveServerWorkspace}
+                onRenameWorkspace={onRenameServerWorkspace}
               />
               <div className="flex-1 min-w-0 ml-1 flex items-center justify-end">
                 <UploadTicker tasks={uploadTasks} onClick={() => setUploadQueueOpen(true)} />

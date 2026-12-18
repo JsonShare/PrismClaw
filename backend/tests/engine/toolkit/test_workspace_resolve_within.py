@@ -139,6 +139,88 @@ def test_normalized_write_target_cannot_escape_project_policy(tmp_path: Path, ra
         _resolver().resolve_within(tmp_path, raw, session_root=sr, for_write=True)
 
 
+# ── 写禁令段比较 casefold（G 终审安全面）────────────────────────────────
+# APFS/Windows 大小写不敏感文件系统上 `Sessions`≡`sessions`：大小写变体必须
+# 同样命中禁令，否则 `project/Sessions/<其他sid>/x` 可写进真实 sessions 树
+# （跨会话写绕过）。
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "project/Sessions/x",
+        "project/.Work/x",
+        "project/BIZ_DOMAIN/x",
+        "project/.Refs/x",
+    ],
+)
+def test_write_forbidden_segments_case_variants_rejected(tmp_path: Path, raw: str) -> None:
+    sr = _mk_session(tmp_path)
+    with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+        _resolver().resolve_within(tmp_path, raw, session_root=sr, for_write=True)
+
+
+def test_write_forbidden_segments_lowercase_still_enforced(tmp_path: Path) -> None:
+    """小写正例不回退：小写禁令照拒，普通 project/ 写照常。"""
+    sr = _mk_session(tmp_path)
+    r = _resolver()
+    with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+        r.resolve_within(
+            tmp_path, "project/sessions/s2/inbox/x.txt", session_root=sr, for_write=True
+        )
+    assert r.resolve_within(tmp_path, "project/docs/a.txt", session_root=sr, for_write=True) == (
+        tmp_path / "docs" / "a.txt"
+    ).resolve()
+
+
+def test_write_target_validation_casefold_blocks_absolute_variant(tmp_path: Path) -> None:
+    """最终写策略 chokepoint（_validate_write_target）同样按 casefold 拦截：
+    大小写变体的绝对路径不得绕过跨会话写禁令。"""
+    sr = _mk_session(tmp_path, "s1")
+    other = tmp_path / "Sessions" / "s2" / "inbox" / "pwn.txt"
+    with pytest.raises(WorkspaceBoundaryError, match="禁止写入"):
+        _resolver().resolve_within(tmp_path, str(other), session_root=sr, for_write=True)
+
+
+# ── G5：工作台元数据文件写禁令（workbench-data.json，跨域通用信封约定） ──
+
+
+def test_workbench_meta_write_at_project_root_rejected(tmp_path: Path) -> None:
+    """根级元数据文件禁写（_validate_write_target 是所有文件工具写路径 chokepoint）。"""
+    with pytest.raises(WorkspaceBoundaryError, match="元数据"):
+        _resolver().resolve_within(tmp_path, "project/workbench-data.json", for_write=True)
+    assert not (tmp_path / "workbench-data.json").exists()
+
+
+def test_workbench_meta_read_at_project_root_allowed(tmp_path: Path) -> None:
+    """read 不设禁令：模型可读元数据文件。"""
+    meta = tmp_path / "workbench-data.json"
+    meta.write_text("{}", encoding="utf-8")
+    assert _resolver().resolve_within(tmp_path, "project/workbench-data.json") == meta.resolve()
+
+
+def test_workbench_meta_in_subdir_writable(tmp_path: Path) -> None:
+    """子目录同名文件是普通用户文件，不拦（只保护工作区根那一份）。"""
+    assert _resolver().resolve_within(
+        tmp_path, "project/docs/workbench-data.json", for_write=True
+    ) == (tmp_path / "docs" / "workbench-data.json").resolve()
+
+
+def test_workbench_meta_write_case_variant_rejected(tmp_path: Path) -> None:
+    """段名比较统一 casefold：大小写变体同样命中禁令。"""
+    with pytest.raises(WorkspaceBoundaryError):
+        _resolver().resolve_within(tmp_path, "project/WorkBench-Data.JSON", for_write=True)
+
+
+def test_workbench_meta_shadow_dir_write_rejected(tmp_path: Path) -> None:
+    """写 workbench-data.json/<sub> 会在根建同名目录坑死元数据文件 → 一并拒绝。"""
+    with pytest.raises(WorkspaceBoundaryError):
+        _resolver().resolve_within(
+            tmp_path, "project/workbench-data.json/sub/x.md", for_write=True
+        )
+    assert not (tmp_path / "workbench-data.json").exists()
+
+
 def test_symlink_check_accepts_relative_workspace_path(tmp_path: Path, monkeypatch) -> None:
     from prismclaw.engine.toolkit.file.workspace import assert_no_path_symlink
 

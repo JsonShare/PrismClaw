@@ -159,11 +159,16 @@ class _FakeRedisClient:
             return ordered[start:]
         return ordered[start : start + num]
 
-    async def zrem(self, key: str, member: str) -> int:
+    async def zrem(self, key: str, *members: str) -> int:
+        # 与真实 redis-py 对齐：zrem(name, *values) 单/多成员均支持。
+        # list_session_history 惰性 GC 走 zrem(key, *dead_ids) 多成员，
+        # 单成员签名会让该调用 TypeError 被吞、惰性 GC 永不生效。
         bucket = self._zsets.get(key, {})
-        existed = member in bucket
-        bucket.pop(member, None)
-        return int(existed)
+        removed = 0
+        for member in members:
+            removed += int(member in bucket)
+            bucket.pop(member, None)
+        return removed
 
     async def delete(self, *keys: str) -> int:
         removed = 0

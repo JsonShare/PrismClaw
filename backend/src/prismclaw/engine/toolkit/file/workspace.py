@@ -5,7 +5,12 @@ import os
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from prismclaw.infra.workspace_paths import clean_rel_path, is_remote_url
+from prismclaw.infra.workspace_paths import (
+    WORKBENCH_META_FILENAME,
+    clean_rel_path,
+    is_remote_url,
+    is_workbench_meta_rel,
+)
 from prismclaw.schema.config.config import WorkspaceConfig
 from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
@@ -36,7 +41,8 @@ class WorkspaceResolver:
         虚拟路径约定（Agent 在 sandbox 里看到的 /workspace/ 前缀）：
 
           project/<...>             → workspace 根（用户项目文件，读写直达原件）
-                                       ⚠ 写入禁止 sessions/、biz_domain/ 和 .work/ 子树
+                                       ⚠ 写入禁止 sessions/、biz_domain/、.work/
+                                         子树与根级 workbench-data.json（元数据）
           inbox/<...>              → sessions/<sid>/inbox/      (session 私有)
           context_blocks/<...>      → sessions/<sid>/context_blocks/
           tool_results/<...>        → sessions/<sid>/tool_results/
@@ -52,8 +58,9 @@ class WorkspaceResolver:
         本函数不依赖任何业务参数（user_id / workspace_id / session_id），只做
         纯路径解析 + 边界检查。
 
-        for_write=True 时，project/ 前缀禁止写入 sessions/.work 子树（写 session
-        交付物请用 outbox/ 前缀）。read 默认 False。
+        for_write=True 时，project/ 前缀禁止写入 sessions/.work 子树与根级
+        workbench-data.json（写 session 交付物请用 outbox/ 前缀）。read 默认
+        False——元数据文件读取保持允许。
         """
         stripped_raw = relative.strip()
 
@@ -127,8 +134,12 @@ class WorkspaceResolver:
         # （outbox/sessions/<sid>/outbox/x.docx）——写新文件时创建垃圾目录。
         # 本会话自引用 → 剥前缀归一后走正常分支；跨会话 → 只读直达、禁止写。
         preset_target: Path | None = None
-        if cleaned.startswith("sessions/") or cleaned == "sessions":
-            residual = cleaned[len("sessions/") :] if cleaned != "sessions" else ""
+        # 段比较统一 casefold（与 is_workbench_meta_rel 口径一致）：APFS/Windows
+        # 大小写不敏感文件系统上 `Sessions`≡`sessions`，精确大小写比较会让大小写
+        # 变体绕过归一与跨会话写禁令。cleaned 在下方分支内可能被重写，比较用的
+        # casefold 形态在各比较点现算，不缓存。
+        if cleaned.casefold().startswith("sessions/") or cleaned.casefold() == "sessions":
+            residual = cleaned[len("sessions/") :] if cleaned.casefold() != "sessions" else ""
             seg, _, rest = residual.partition("/")
             if session_root is not None and seg and seg == session_root.name:
                 if rest:
@@ -145,10 +156,10 @@ class WorkspaceResolver:
 
         # ── 虚拟路径前缀映射 ────────────────────────────────────────────────
         # project/ → workspace 根（用户项目文件，直达原件）
-        # 写入时禁止 sessions/、biz_domain/、.work/ 子树
-        # （session 交付物用 outbox/；业务域真实路径在 user_root 下，
-        # 不在 workspace 内，此处禁止是为了不产生同名影子目录）
-        if cleaned == ".refs" or cleaned.startswith(".refs/"):
+        # 写入时禁止 sessions/、biz_domain/、.work/ 子树（session 交付物用 outbox/）
+        # 墓碑：biz_domain 布局已废弃（业务域不再自建编排）；保留禁令防残留目录
+        # 被误用，确认全环境无存量后下一版本移除。
+        if cleaned.casefold() == ".refs" or cleaned.casefold().startswith(".refs/"):
             if for_write:
                 raise WorkspaceBoundaryError(f"路径 {relative!r} 是 landing 附件引用区，禁止写入。")
             target = workspace_abs / cleaned
@@ -157,21 +168,25 @@ class WorkspaceResolver:
         elif cleaned.startswith("project/") or cleaned == "project":
             rel_after = cleaned[len("project/") :].lstrip("/") if cleaned != "project" else ""
             if for_write and rel_after:
-                if rel_after.startswith("sessions/") or rel_after == "sessions":
+                # 写禁令段比较统一 casefold（与 is_workbench_meta_rel 口径一致）：
+                # `Sessions`/`.Work`/`BIZ_DOMAIN` 等大小写变体在 APFS/Windows 大小写
+                # 不敏感文件系统上与系统目录同体，精确大小写比较会被变体绕过。
+                head = rel_after.split("/", 1)[0].casefold()
+                if head == "sessions":
                     raise WorkspaceBoundaryError(
                         f"project/ 前缀下禁止写入 sessions/ 子树（{relative!r}）。"
                         f"写 session 交付物请改用 outbox/<sid>/..."
                     )
-                if rel_after.startswith("biz_domain/") or rel_after == "biz_domain":
+                if head == "biz_domain":
                     raise WorkspaceBoundaryError(
                         f"project/ 前缀下禁止写入 biz_domain/ 子树（{relative!r}）。"
-                        f"业务域数据在用户级 biz_domain/ 下，由业务代码管理落点。"
+                        f"biz_domain/ 为系统保留名，禁止写入。"
                     )
-                if rel_after.startswith(".work/") or rel_after == ".work":
+                if head == ".work":
                     raise WorkspaceBoundaryError(
                         f"project/ 前缀下禁止写入 .work/ 系统子树（{relative!r}）。"
                     )
-                if rel_after.startswith(".refs/") or rel_after == ".refs":
+                if head == ".refs":
                     raise WorkspaceBoundaryError(
                         f"project/ 前缀下的 .refs/ 是附件引用区，禁止写入（{relative!r}）。"
                     )
@@ -200,7 +215,7 @@ class WorkspaceResolver:
                         )
                     # 读路径：模型可读会话内任意相对路径，但不含系统区。
                     # `.work/` 是解析缓存与运行时副产物，模型可写即等于可伪造缓存。
-                    if cleaned.startswith(".work/") or cleaned == ".work":
+                    if cleaned.casefold().startswith(".work/") or cleaned.casefold() == ".work":
                         raise WorkspaceBoundaryError(
                             f"路径 {relative!r} 属于会话系统区，不可读写。"
                         )
@@ -344,14 +359,28 @@ def _validate_write_target(
         raise WorkspaceBoundaryError(f"路径 {raw_path!r} 越出工作区") from exc
 
     parts = rel.parts
-    if parts and parts[0] == "sessions":
+    # 段比较统一 casefold（与 is_workbench_meta_rel 口径一致）：APFS/Windows
+    # 大小写不敏感文件系统上 `Sessions`/`.Work`/`BIZ_DOMAIN` 与系统目录同体，
+    # 精确大小写比较会让大小写变体绕过写禁令（跨会话写绕过）。会话目录名
+    # （parts[1]）仍精确比较：保守拒绝大小写变体，不影响正常自会话写。
+    folded = tuple(p.casefold() for p in parts)
+    if folded and folded[0] == "sessions":
         current_sid = session_root.name if session_root is not None else None
         if len(parts) < 2 or parts[1] != current_sid:
             raise WorkspaceBoundaryError(f"路径 {raw_path!r} 指向其他会话私有目录，禁止写入。")
-    if ".work" in parts or ".refs" in parts:
+    if ".work" in folded or ".refs" in folded:
         raise WorkspaceBoundaryError(f"路径 {raw_path!r} 属于系统/引用目录，禁止写入。")
-    if parts and parts[0] == "biz_domain":
-        raise WorkspaceBoundaryError(f"路径 {raw_path!r} 属于业务域数据目录，禁止写入。")
+    if folded and folded[0] == "biz_domain":
+        # 墓碑：biz_domain 布局已废弃（业务域不再自建编排）；保留禁令防残留目录
+        # 被误用，确认全环境无存量后下一版本移除。
+        raise WorkspaceBoundaryError(f"路径 {raw_path!r} 命中系统保留名 biz_domain/，禁止写入。")
+    if is_workbench_meta_rel(parts):
+        # 工作台元数据（跨域通用信封约定）：根级首段命中即禁写——含
+        # workbench-data.json/<sub>，写子路径会在根建同名目录坑死元数据文件。
+        # 已知残余：bash 通道不在本保护内（bash 可删改该文件）。
+        raise WorkspaceBoundaryError(
+            f"路径 {raw_path!r} 是工作台元数据文件（{WORKBENCH_META_FILENAME}），禁止写入。"
+        )
 
 
 _FS_ROOT_SEGMENTS = frozenset(

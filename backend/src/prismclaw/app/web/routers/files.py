@@ -7,9 +7,9 @@ import hashlib
 import io
 import shutil
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -28,7 +28,14 @@ from prismclaw.app.web._routes_helpers import (
     _resolve_workspace_root,
 )
 from prismclaw.app.web.deps import get_web_deps
-from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME
+from prismclaw.infra.workspace_paths import (
+    DOCUMENTS_DIR_NAME,
+    WORKBENCH_META_FILENAME,
+    clean_rel_path,
+    is_workbench_meta_rel,
+    resolve_workspace_dir,
+)
+from prismclaw.runtime.facade.toolkit import split_rel_path
 
 # ---------------------------------------------------------------------------
 # Pydantic models
@@ -473,6 +480,165 @@ async def upload_to_directory(
     )
 
 
+# ---------------------------------------------------------------------------
+# G4：工作区 project 区上传（POST /files/upload_project）
+# ---------------------------------------------------------------------------
+
+# 上传落点黑名单首段（统一 casefold 比对）：会话区与系统区不允许被上传写入。
+# 墓碑：biz_domain 布局已废弃（业务域不再自建编排）；保留禁令防残留目录被误用，
+# 确认全环境无存量后下一版本移除。点开头段一律拒绝（.work/.refs 同时被点规则覆盖）。
+_UPLOAD_FORBIDDEN_FIRST_SEGS = frozenset(
+    {"sessions", ".work", ".refs", DOCUMENTS_DIR_NAME, "biz_domain"}
+)
+
+# G5 保护的工作台元数据（跨域通用信封约定；文件名单一权威源在
+# workspace_paths.WORKBENCH_META_FILENAME，仅工作区根这一份受保护）。
+# 判定谓词统一走 workspace_paths.is_workbench_meta_rel（根级首段 casefold），
+# 上传落点与文件 API 删改共用，不在各路由复制判断。
+
+
+def _assert_not_workbench_meta(rel_parts: Sequence[str]) -> None:
+    """G5 元数据禁令的唯一判定 + 报错：根级首段命中元数据文件名 → 400。"""
+    if is_workbench_meta_rel(rel_parts):
+        raise HTTPException(
+            status_code=400, detail=f"{WORKBENCH_META_FILENAME} is system metadata"
+        )
+
+
+def _assert_dest_not_workbench_meta(root: Path, target: Path) -> None:
+    """文件 API 删改禁令入口：按 resolve 后的最终落点判定。
+
+    词法路径不折叠 ``..``：``docs/../workbench-data.json`` 首段是 ``docs``，
+    折叠后恰为根级元数据文件，必须按折叠后的段判定。
+    """
+    try:
+        rel_parts = target.resolve().relative_to(root.resolve()).parts
+    except ValueError:
+        return  # 越界由 _resolve_within_root 拦截
+    _assert_not_workbench_meta(rel_parts)
+
+
+def _assert_upload_dest_allowed(root_abs: Path, dest: Path) -> None:
+    """G4 落点黑名单 + G5 元数据保护的上传侧唯一校验点，对 resolve 后的最终落点判定。
+
+    判定基准是 **resolve 后相对工作区根的首段**，不是原始字符串：先解析符号
+    链接再取相对路径做 casefold 比对，词法首段检查被 symlink 引出的落点漂移
+    绕过时在这里兜底（安全审查 BLOCKER）。
+    """
+    resolved = dest.resolve()
+    try:
+        rel = resolved.relative_to(root_abs)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Path escapes workspace root") from exc
+    if not rel.parts:
+        return  # 落点即工作区根本身（仅空 path 的落点根会走到这里）
+    first = rel.parts[0]
+    if first.startswith(".") or first.casefold() in _UPLOAD_FORBIDDEN_FIRST_SEGS:
+        raise HTTPException(status_code=400, detail=f"Upload destination not allowed: {first}")
+    # G5：根级首段命中元数据文件名（不论其后是否还有段）→ 拒绝。只拦单段会留
+    # 缝——`workbench-data.json/sub` 会在根建同名目录，把元数据文件坑成不可写
+    # （IsADirectoryError DoS）；_unique_dest 改名也会造出扫描不到的孤儿副本。
+    _assert_not_workbench_meta(rel.parts)
+
+
+def _resolve_upload_dest_root(root_abs: Path, raw_path: str) -> Path:
+    """``path`` 参数 → 上传落点根目录（工作区根相对，不带 ``project/`` 前缀）。
+
+    规范化顺序：反斜杠归一 + strip + 去前导斜杠 → ``clean_rel_path`` →
+    ``PurePosixPath`` 取段。**任何段等于 ``..`` 一律 400 直接拒绝**，不做折叠
+    放行：``docs/..``、``a/../sessions`` 折叠后可达系统目录，词法首段检查
+    拦不住（安全审查 BLOCKER）。词法首段先判一次黑名单，resolve 后再判一次。
+    """
+    normalized = (raw_path or "").replace("\\", "/").strip().lstrip("/")
+    cleaned = clean_rel_path(normalized) or ""
+    parts = PurePosixPath(cleaned).parts  # 自动丢弃 `.` 段与尾斜杠
+    if any(p == ".." for p in parts):
+        raise HTTPException(status_code=400, detail="path must not contain '..'")
+    if parts:
+        first = parts[0]
+        if first.startswith(".") or first.casefold() in _UPLOAD_FORBIDDEN_FIRST_SEGS:
+            raise HTTPException(status_code=400, detail=f"Upload destination not allowed: {first}")
+    dest_root = root_abs.joinpath(*parts)
+    # resolve 双保险：symlink 引出的落点漂移在解析后再次判定。
+    _assert_upload_dest_allowed(root_abs, dest_root)
+    return dest_root
+
+
+def _upload_file_dest(dest_root: Path, root_abs: Path, raw_filename: str) -> Path:
+    """单个上传文件名 → 清洗后的最终落点，并套同一套黑名单校验。
+
+    取 ``split_rel_path`` **输出**的 parts/basename（非原始名）：``path=""`` +
+    ``../sessions/x``、``./sessions/x``、``sessions\\x`` 清洗后首段即
+    ``sessions``，最终落点解析后相对工作区根命中黑名单 → 整请求 400
+    （与 ``path`` 参数非法同语义：调用方给的路径非法）。
+    """
+    parts, basename = split_rel_path(raw_filename)
+    dest = dest_root.joinpath(*parts, basename)
+    _assert_upload_dest_allowed(root_abs, dest)
+    return dest
+
+
+@files_router.post("/upload_project", response_model=UploadResponse)
+async def upload_to_workspace_project(
+    request: Request,
+    files: Annotated[list[UploadFile], File(...)],
+    user_id: Annotated[str, Depends(get_current_user)],
+    workspace_id: str = "default",
+    path: str = "",
+) -> UploadResponse:
+    """批量上传到工作区 project 区任意子目录（G4）。
+
+    ``path`` 是**工作区根相对**目录（如 ``docs``；空 = 工作区根），不带
+    ``project/`` 前缀——那是模型文件工具的路径方言，本接口收 API 口径，
+    ``UploadItem.path`` 同为工作区根相对路径。本端点永不建会话
+    （``session_id`` 恒为 null），工作区目录必须已存在（不隐式建目录）。
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded")
+
+    wid = _clean_workspace_id(workspace_id)
+    # 不走 _resolve_workspace_root（解析即 mkdir，会把任意 workspace_id 探测成
+    # 垃圾目录）：本端点要求工作区目录已存在，否则 404。
+    ws_dir = resolve_workspace_dir(user_id, wid)
+    if not ws_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    root_abs = ws_dir.expanduser().resolve()
+
+    dest_root = _resolve_upload_dest_root(root_abs, path)
+    # 先整体预校验全部文件名，全部通过才落盘：任一违规整请求 400，不留半批文件。
+    for uf in files:
+        _upload_file_dest(dest_root, root_abs, uf.filename or "file")
+
+    if dest_root.exists() and not dest_root.is_dir():
+        raise HTTPException(status_code=400, detail="Path is not a directory")
+    try:
+        dest_root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # 中间路径成分是已存在文件（如 path=doc2/sub 而 root/doc2 是文件）：
+        # mkdir 抛 NotADirectoryError/FileExistsError，属调用方路径冲突，非 500。
+        raise HTTPException(
+            status_code=400, detail="path conflicts with an existing file"
+        ) from None
+
+    _upload = get_web_deps(request).upload_fns
+    # LocalSink(workspace_root, dest_root) —— commit 返回工作区根相对路径
+    sink = _upload["LocalSink"](root_abs, dest_root)
+    uploaded, skipped = await _upload["upload_files"](files, sink)
+    return UploadResponse(
+        files=[
+            UploadItem(
+                original_name=u["original_name"],
+                path=u["path"],
+                size_bytes=u["size"],
+                mime_type=u.get("mime_type"),
+            )
+            for u in uploaded
+        ],
+        skipped=[SkippedItem(name=s["name"], code=s["code"]) for s in skipped],
+        session_id=None,  # 本端点永不建会话
+    )
+
+
 _COPY_MAX_FILES = 50
 
 
@@ -619,6 +785,8 @@ async def mkdir(
         raise HTTPException(status_code=400, detail="path required")
     root = _resolve_workspace_root(request=request, user_id=user_id, workspace_id=wid)
     target = _resolve_workspace_path(root, rel)
+    # G5：根级元数据文件名不得被同名目录占位（mkdir 会把元数据文件坑成不可写）。
+    _assert_dest_not_workbench_meta(root, target)
     try:
         target.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -639,6 +807,7 @@ async def write_text(
         raise HTTPException(status_code=400, detail="path required")
     root = _resolve_workspace_root(request=request, user_id=user_id, workspace_id=wid)
     target = _resolve_workspace_path(root, rel)
+    _assert_dest_not_workbench_meta(root, target)  # G5：根级元数据文件禁删改
     if target.exists() and not payload.overwrite:
         raise HTTPException(status_code=409, detail="File exists")
     if target.exists() and target.is_dir():
@@ -664,6 +833,7 @@ async def delete_path(
         raise HTTPException(status_code=400, detail="path required")
     root = _resolve_workspace_root(request=request, user_id=user_id, workspace_id=wid)
     target = _resolve_workspace_path(root, rel)
+    _assert_dest_not_workbench_meta(root, target)  # G5：根级元数据文件禁删改
     if not target.exists():
         raise HTTPException(status_code=404, detail="Path not found")
     try:
@@ -697,6 +867,8 @@ async def move_path(
     root = _resolve_workspace_root(request=request, user_id=user_id, workspace_id=wid)
     src_p = _resolve_workspace_path(root, src)
     dst_p = _resolve_workspace_path(root, dst)
+    _assert_dest_not_workbench_meta(root, src_p)  # G5：根级元数据文件禁删改（src/dst 同禁）
+    _assert_dest_not_workbench_meta(root, dst_p)
     if not src_p.exists():
         raise HTTPException(status_code=404, detail="Source not found")
     if dst_p.exists() and not payload.overwrite:

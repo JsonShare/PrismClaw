@@ -210,7 +210,7 @@ export default function CompactComposer({
           </button>
 
           {/* 切换工作区：复用咨询页的 ServerWorkspaceManager（菜单弹窗，不是胶囊 select）。
-              只传选择相关 props，不暴露上传/新建/删除——定时任务只需要换工作区。 */}
+              只传选择相关 props，不暴露上传/新建/删除/重命名——定时任务只需要换工作区。 */}
           <ServerWorkspaceManager
             workspaceId={workspaceId}
             workspaces={workspaces}

@@ -1,9 +1,10 @@
 """工作区目录布局（workspace_paths）的单一事实源回归测试。
 
 覆盖两件事：
-  * 对话任务（sessions/<会话目录>）与固定业务域（biz_domain/<domain>/inbox/<record>）
-    的路径形态，两者同级但结构不同（见 SDD 5.2.8.1）；
+  * 对话任务（sessions/<会话目录>）的路径形态；
   * 裸路径是确定性解析：读落 `sessions/<会话目录>/outbox/`，写必须显式前缀。
+
+另含 biz_domain 写禁令的回归（biz_domain 布局已废弃，禁令防残留目录被误写）。
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ from prismclaw.engine.toolkit.file.workspace import (
 )
 from prismclaw.infra.workspace_paths import (
     normalize_session_rel_path,
-    resolve_biz_domain_dir,
     resolve_session_dir,
     resolve_session_inbox_dir,
     resolve_workspace_dir,
@@ -34,23 +34,6 @@ def ws_base(tmp_path, monkeypatch):
     settings = load_settings()
     monkeypatch.setattr(settings.workspaces, "default", str(tmp_path), raising=False)
     return tmp_path
-
-
-def test_biz_domain_dir_is_sibling_of_workspaces(ws_base):
-    """业务域挂在 user_root 下，与工作区目录同级、跨工作区共享。"""
-    ws = resolve_workspace_dir("alice")
-    biz = resolve_biz_domain_dir("alice", "medical")
-    assert biz.parent == ws.parent / "biz_domain"
-    assert biz.name == "medical"
-    # 与工作区目录（default）同级
-    assert biz.parent.parent == ws.parent
-    # 不属于任何工作区
-    assert ws not in biz.parents
-
-
-def test_biz_domain_rejects_unsafe_domain(ws_base):
-    with pytest.raises(ValueError):
-        resolve_biz_domain_dir("alice", "../etc")
 
 
 def test_session_inbox_stay_under_sessions(ws_base):

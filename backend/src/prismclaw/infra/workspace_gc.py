@@ -29,7 +29,7 @@ __all__ = [
     "sweep_workspace",
 ]
 
-# 相对工作区根的“可重算”目录，与 SDD 5.2.9 第八节一致。
+# 相对工作区根的“可重算”目录（判定依据：都能从源数据重算，留着只单调增长）。
 EPHEMERAL_SUBDIRS: tuple[tuple[str, ...], ...] = (
     ("cache", "ocr"),
     ("cache", "extracted"),

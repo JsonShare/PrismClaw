@@ -24,7 +24,8 @@ interface ChatSectionProps {
   onSelectWorkspace: (id: string) => void
   onCreateServerWorkspace: (name: string) => Promise<void>
   onUploadServerFiles: (files: File[]) => Promise<void>
-  onRemoveServerWorkspace: (id: string) => Promise<void>
+  onRemoveServerWorkspace: (id: string) => Promise<{ ok: boolean; failedSessions?: number }>
+  onRenameServerWorkspace?: (id: string, name: string) => Promise<void>
   isWorkspacesLoading: boolean
   onOpenSource?: (source: ReferenceSource) => void
   conversationId: string
@@ -64,6 +65,7 @@ export function ChatSection(props: ChatSectionProps) {
           onCreateServerWorkspace={props.onCreateServerWorkspace}
           onUploadServerFiles={props.onUploadServerFiles}
           onRemoveServerWorkspace={props.onRemoveServerWorkspace}
+          onRenameServerWorkspace={props.onRenameServerWorkspace}
           isWorkspacesLoading={props.isWorkspacesLoading}
           onOpenSource={props.onOpenSource}
           conversationId={props.conversationId}

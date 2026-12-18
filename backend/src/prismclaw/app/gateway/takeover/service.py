@@ -142,6 +142,10 @@ def resolve_takeover_workspace_path(state: object, *, session_id: str, workspace
         workspace_base = getattr(state, "workspace_base", None)
         if not isinstance(workspace_base, Path):
             raise RuntimeError("workspace_base unavailable")
+        # 信任边界：非 web 会话的裸拼不收口 clean_workspace_id——workspace_id 来自
+        # 服务端派生的持久化 run 快照（``snapshot.run_state.workspace_id``，进入
+        # run 状态前已在 chat/web 收口点清洗），非用户可控入参。若未来有用户可控
+        # 来源接入本函数，必须先过 ``workspace_ids.clean_workspace_id``。
         return workspace_base / workspace_id
 
     from prismclaw.infra.workspace_paths import resolve_workspace_dir

@@ -7,6 +7,7 @@ and are centralised here to avoid circular imports and code duplication.
 from __future__ import annotations
 
 import mimetypes
+import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -97,6 +98,22 @@ def _get_router() -> SessionRouter:
 
 
 def _clean_workspace_id(workspace_id: str | None) -> str:
+    """workspace id 的 HTTP 面收口点：把共享校验异常翻译成 HTTPException 400。
+
+    正则白名单 + 保留名守卫（文件系统安全）**单源**在
+    :func:`workspace_ids.clean_workspace_id`（HTTP 面与 chat 面共用，守卫不在
+    此处重复判定）：保留名及其大小写变体（``sessions``/``SESSIONS``/
+    ``Biz_Domain``/``.work``/点前缀段）在 APFS/Windows 大小写不敏感文件系统上
+    与 user_root 根下的系统目录同名/等价，放行会让 files 路由直写、直删系统
+    目录（复验 MAJOR：``write_text?workspace_id=Sessions`` 200 直写
+    ``user_root/sessions``）。files/workspace/skills/office 等全部经此入口的
+    路由自动覆盖，不在每个路由各加 if。
+
+    **与 workspace CRUD 面的口径差异（刻意）**：``default`` 是合法工作区，
+    files 面对 ``workspace_id=default`` 必须继续工作，故共享守卫放行精确小写的
+    ``default``；``default``（及其大小写变体）由 create/patch/delete 路由各自按
+    ``RESERVED_WORKSPACE_ROOT_NAMES`` 整集拒绝。两面口径不同是语义设计。
+    """
     try:
         return clean_workspace_id(workspace_id)
     except InvalidWorkspaceIdError as exc:
@@ -140,11 +157,27 @@ def _resolve_workspace_path(root: Path, raw_path: str) -> Path:
 def _resolve_within_root(root: Path, relative: str) -> Path:
     root_abs = root.expanduser().resolve()
     candidate = (root_abs / relative).expanduser()
-    resolved = candidate.resolve() if candidate.exists() else candidate
-    try:
-        resolved.relative_to(root_abs)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Path escapes workspace root") from exc
+    probes: tuple[Path, ...]
+    if candidate.exists():
+        resolved = candidate.resolve()
+        probes = (resolved,)
+    else:
+        # 不存在的候选也必须先词法折叠再校验（G 终审既有缺陷）：未折叠的词法
+        # 路径直接 relative_to 是纯前缀比较，`../../escape.txt` 会放行越界写。
+        # 折叠语义同 engine 层 _lexical_resolve（app 层不直连 engine，本地以
+        # os.path.normpath 实现）。
+        resolved = Path(os.path.normpath(candidate))
+        # symlink 双保险，与已存在候选同口径：取最深存在祖先 resolve 后仍须在
+        # 根内——防 `link/new.txt`（link 指向根外）借新建文件越界写。
+        probe = resolved
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        probes = (resolved, probe.resolve())
+    for p in probes:
+        try:
+            p.relative_to(root_abs)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Path escapes workspace root") from exc
     return resolved
 
 

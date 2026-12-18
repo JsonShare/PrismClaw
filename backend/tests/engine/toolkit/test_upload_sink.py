@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from pathlib import Path
 
 import pytest
@@ -94,3 +96,58 @@ async def test_duplicate_name_does_not_overwrite(tmp_path: Path) -> None:
     files = sorted(p.name for p in dest.iterdir())
     assert len(files) == 2
     assert "same.txt" in files
+
+
+def _race_begin_same_name_once(ws: Path, dest: Path, round_no: int) -> None:
+    """单轮并发同名 begin 对撞：清场后两线程同时落同名文件并断言互不覆盖。"""
+    for stale in dest.iterdir():
+        stale.unlink()
+    sink = LocalSink(ws, dest)
+    results: dict[str, str] = {}
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(2)
+
+    def worker(uid: str, payload: bytes) -> None:
+        try:
+            barrier.wait(timeout=5)
+
+            async def run() -> None:
+                await sink.begin(uid, "same.txt", len(payload))
+                await sink.write_chunk(uid, 1, payload)
+                results[uid] = (await sink.commit(uid))["path"]
+
+            asyncio.run(run())
+        except BaseException as err:  # noqa: BLE001 - 异常必须带回主线程断言
+            errors.append(err)
+
+    threads = [
+        threading.Thread(target=worker, args=("u1", b"first")),
+        threading.Thread(target=worker, args=("u2", b"second")),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+
+    assert errors == [], f"round {round_no}: {errors}"
+    # 两个落点不同（同名去重生效），且各写各的、互不覆盖
+    assert sorted(results.values()) == ["uploads/same (1).txt", "uploads/same.txt"], (
+        f"round {round_no}: {results}"
+    )
+    contents = sorted(p.read_bytes() for p in dest.iterdir())
+    assert contents == [b"first", b"second"], f"round {round_no}: {contents}"
+
+
+def test_concurrent_begin_same_name_claims_distinct_dests(tmp_path: Path) -> None:
+    """两线程同时 begin 同名：O_EXCL 原子占位保证落点不同、互不覆盖。
+
+    旧实现是 check-then-open（`_unique_dest` 判 exists 后 `dest.open("wb")`），
+    并发同名上传会双双命中同一落点、后写覆盖先写（跨请求 TOCTOU）。循环多轮
+    抬高交错概率，每轮断言两个落点不同且各自内容完整。
+    """
+    ws = tmp_path / "web_alice" / "default"
+    dest = ws / "uploads"
+    dest.mkdir(parents=True)
+
+    for round_no in range(10):
+        _race_begin_same_name_once(ws, dest, round_no)

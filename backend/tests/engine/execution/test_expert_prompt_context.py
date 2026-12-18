@@ -473,12 +473,12 @@ async def test_overlong_persona_tail_truncates_within_s_budget(
     assert "truncated" in str(payload["detail"])
     assert f"s_budget={first.shell_snapshot.resolved_budget.s_budget}" in str(payload["detail"])
     # 原长入 estimated_tokens；threshold 为剩余空间（截断分支 ≥ 200），
-    # 钉具体值防预算几何悄悄漂移（实测 available=s_budget−不可剔核=1573；
+    # 钉具体值防预算几何悄悄漂移（实测 available=s_budget−不可剔核=1547；
     # 可剔尾部 reference_sources=299t 不再计入人格占用，P1-A）。
     assert payload["estimated_tokens"] == estimate_tokens(body)
     assert payload["context_window"] == 24_576
     assert isinstance(payload["threshold"], float)
-    assert payload["threshold"] == 1573
+    assert payload["threshold"] == 1547
     assert tree.header.model_dump() == before
     snapshot = first.shell_snapshot
     # zone_complete 收口值 ≤ s_budget；fixed_prompt_tokens 仍等于实测壳长
@@ -527,8 +527,8 @@ async def test_persona_in_threshold_gap_tail_truncates_not_whole_keep(
     detail = str(payload["detail"])
     assert detail.startswith(f"truncated: expert persona {estimate_tokens(body)}t -> ")
     assert f"s_budget={result.shell_snapshot.resolved_budget.s_budget}" in detail
-    # threshold = 剩余空间具体值（实测 available=4096−不可剔核=755，P1-A）
-    assert payload["threshold"] == 755
+    # threshold = 剩余空间具体值（实测 available=4096−不可剔核=729，P1-A）
+    assert payload["threshold"] == 729
     snapshot = result.shell_snapshot
     assert snapshot.resolved_budget.s_budget == 4096
     assert snapshot.fixed_prompt_tokens <= snapshot.resolved_budget.s_budget
@@ -613,16 +613,16 @@ async def test_persona_available_floor_boundary_200_vs_199(
 ) -> None:
     """地板边界：available 恰 200 走截断、恰 199 走清零（地板值改动会静默漂移）。
 
-    几何锚定：人格 "专"*5000 时 K = core_cost − persona_tokens = 3341
-    （gap 用例实测）；s_budget = available + K → 3541 / 3540，
-    s_budget = 0.2 × context_window → window = 17_705 / 17_700。
+    几何锚定：人格 "专"*5000 时 K = core_cost − persona_tokens = 3367
+    （gap 用例实测）；s_budget = available + K → 3567 / 3566，
+    s_budget = 0.2 × context_window → window = 17_835 / 17_830。
 
     维护警示（给后来者）：K 与 window 是壳几何硬锚。改 PRINCIPLES/规则等
     核段文案导致壳几何漂移时，本用例两组数必须跟改——按新几何重测
     K = s_budget − 实测 available，再取 window = (available + K) × 5。
     """
     body = "专" * 5000
-    for window, expected in ((17_705, "truncated"), (17_700, "cleared")):
+    for window, expected in ((17_835, "truncated"), (17_830, "cleared")):
         model = f"expert-floor-{window}"
         register_model_spec(ModelSpec(model_id=model, context_window=window, max_output_tokens=100))
         root = tmp_path / f"expert-{window}"

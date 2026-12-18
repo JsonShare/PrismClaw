@@ -495,7 +495,8 @@ def workspace_section(inputs: PromptInputs) -> str | None:
         "虚拟路径前缀契约（所有文件工具共用）：",
         "",
         "- `project/<rel>`：用户项目文件，直达原件（读写）；"
-        "禁止写入 `sessions/`、`biz_domain/` 和 `.work/` 子树。",
+        "禁止写入 `sessions/`、`biz_domain/` 和 `.work/` 子树，"
+        "以及工作区根的 `workbench-data.json`（工作台元数据，硬拦截同禁）。",
         "- `outbox/<rel>`：当前会话交付物目录，最终交付物必须落在这里。"
         "只放最终交付物；草稿、中间 JSON、校对稿等一律写 `tool_results/`，"
         "否则会被交付面板展示。下文的 `.pdoc` 与 `.pdoc.export` 属于交付物本身。",

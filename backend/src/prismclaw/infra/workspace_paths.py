@@ -3,11 +3,8 @@
 布局：
 
   {workspace_base}/web_{user_id}/
-  ├── biz_domain/<domain>/                # 固定业务域（与工作区同级，跨工作区共享）
-  │   ├── inbox/<record_id>/              # 业务原件输入
-  │   ├── outbox/<record_id>/             # 业务产出
-  │   └── .work/                          # 业务域私有临时区
   └── <workspace_id>/                     # 工作区（default 亦落成 default/）
+      ├── workbench-data.json             # 工作台元数据（跨域通用信封约定，受保护禁删改）
       ├── <用户项目文件>                   # 用户项目区（project/ 前缀直达原件）
       ├── sessions/s-<会话后缀>/           # 对话任务（跑 agent loop，目录名见 session_dir_name）
       │   ├── inbox/                      # session 私有输入
@@ -25,14 +22,6 @@
           ├── cache/                      # 删了重算：ocr/ extracted/(旧布局) previews/ projects/
           └── run/                        # tmp/ spills/；bash job 输出在执行端临时目录
 
-两类任务的区别（见 SDD 5.2.8.1）：
-  * 对话任务跑 agent loop，需要 context_blocks/tool_results/.work 等引擎机制目录；
-  * 业务域是纯 Python 编排调用 LLM，不跑 agent loop，只有业务语义的
-    inbox / outbox（+ 预留的 .work）几组目录。
-
-业务域**不带 workspace_id**：它是用户级数据，与工作区正交 —— 同一用户的
-业务数据在任何工作区里都指向同一份原件，避免多工作区之间的文件复制。
-
 约定（有意为之）：
   * ``user_id`` 直接拼进目录名、不做重命名——认证层已保证可信。
   * ``session_id`` 是语义标识（``web:{user}:{workspace}:s:{suffix}``），但磁盘
@@ -44,22 +33,19 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from prismclaw.infra.settings import load_settings
 
 __all__ = [
-    "USER_DIR_PREFIX",
     "USER_DIR_GLOB",
     "WORK_DIR",
-    "WORK_STATE",
-    "WORK_AUDIT",
-    "WORK_CACHE",
-    "WORK_RUN",
+    "WORKBENCH_META_FILENAME",
+    "is_workbench_meta_rel",
     "work_dir",
     "resolve_user_root",
     "resolve_workspace_dir",
-    "resolve_biz_domain_dir",
     "resolve_session_dir",
     "session_dir_in",
     "session_dir_name",
@@ -77,14 +63,31 @@ _DEFAULT_WORKSPACE_ID = "default"
 #: PrismDoc 事件存储目录名：布局 / 文件树隔离 / 路由 / GC 共用的单一权威源。
 DOCUMENTS_DIR_NAME = "documents"
 
+#: 工作台元数据文件名（工作区根，跨域通用信封约定，不含任何业务字段）。
+#: 信封 schema 由域包约定维护；核心只保护文件名本身（防删改），不解析内容。
+#: 文件名布局的单一权威源——任何层判定"是否命中保护文件"一律引用本常量。
+#: 已知残余：bash 通道不在本保护内（bash 可删改该文件），硬拦截只覆盖
+#: 文件工具与文件 API 的写/删/移通道。
+WORKBENCH_META_FILENAME = "workbench-data.json"
+
+
+def is_workbench_meta_rel(rel: str | Sequence[str]) -> bool:
+    """工作区相对路径是否命中根级工作台元数据文件名（首段 casefold 比较）。
+
+    入参是相对路径字符串或已拆好的路径段序列，但**必须是 normalize +
+    resolve 折叠后的形态**：``docs/../workbench-data.json`` 词法首段是
+    ``docs``，折叠后才命中。``workbench-data.json/sub`` 同样命中——在根
+    建同名目录会把元数据文件坑成不可写（IsADirectoryError DoS）。子目录
+    同名文件（``docs/workbench-data.json``）不命中，是普通用户文件。
+    """
+    parts = rel.replace("\\", "/").split("/") if isinstance(rel, str) else rel
+    return bool(parts) and parts[0].casefold() == WORKBENCH_META_FILENAME.casefold()
+
 # 工作区系统区四组（判定依据只有一条：删了会怎样）。
 #   state/ 删了丢功能 | audit/ 删了丢撤销 | cache/ 删了重算 | run/ 删了无所谓
-# 组名变更必须同步 ``engine/toolkit/builtin/bash.py`` 里的 shell 字符串。
+# 组名变更必须同步 ``engine/runtime/agent/shell_env.py`` 里的 shell 字符串。
+# （四组名不再导出常量：全仓零消费，目录名以本注释与模块顶部布局文档为准。）
 WORK_DIR = ".work"
-WORK_STATE = "state"
-WORK_AUDIT = "audit"
-WORK_CACHE = "cache"
-WORK_RUN = "run"
 
 # 用户级目录名前缀。路径拼接一律走 :func:`resolve_user_root`；
 # 需要按布局反查路径时用下面两个 glob 模式，避免各处硬编码 ``web_*``。
@@ -298,19 +301,6 @@ def resolve_workspace_dir(user_id: str, workspace_id: str = _DEFAULT_WORKSPACE_I
     if workspace_id == _DEFAULT_WORKSPACE_ID:
         return resolve_user_root(user_id) / "default"
     return resolve_user_root(user_id) / _safe_segment(workspace_id, label="workspace_id")
-
-
-def resolve_biz_domain_dir(user_id: str, domain: str) -> Path:
-    """业务域根目录：{user_root}/biz_domain/<domain>/（不创建）。
-
-    **与工作区同级、不带 workspace_id**：业务域数据跨工作区共享，
-    同一用户的业务数据在任何工作区里都指向同一份原件。
-
-    不含 record_id —— 由调用方按 ``inbox/<record_id>`` 或
-    ``outbox/<record_id>`` 自行拼接。业务域的路径全部由业务代码计算，
-    模型不参与决定落点，因此记录级隔离靠这一层拼接而非引擎边界。
-    """
-    return resolve_user_root(user_id) / "biz_domain" / _safe_segment(domain, label="domain")
 
 
 # ---------------------------------------------------------------------------

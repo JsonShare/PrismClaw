@@ -360,6 +360,7 @@ GET  /files/text           # 文件文本内容（200KB 上限）
 GET  /files/raw            # 原始文件下载（25MB 上限，CSP）
 GET  /files/office_preview # Office 转 PDF 预览（LibreOffice headless）
 POST /files/upload         # 批量上传（LocalSink + upload_files 管道）
+POST /files/upload_project # 工作区 project 区上传（session_id 恒 null 不建会话；path 为工作区根相对、不带 project/ 前缀；暂无核心消费方，由业务域接入）
 POST /files/mkdir          # 创建目录
 POST /files/write_text     # 写入文本
 POST /files/delete         # 删除路径
@@ -369,8 +370,9 @@ GET  /files/export         # ZIP 导出 outbox/ 目录
 
 # workspace.py — workspace_router
 GET    /workspaces           # 列出用户工作区
-POST   /workspaces           # 创建工作区
-DELETE /workspaces/{id}      # 删除工作区
+POST   /workspaces           # 创建工作区（同 id 已存在 → 409，不做覆盖重置；default/保留 id → 400）
+PATCH  /workspaces/{id}      # 重命名工作区（只改展示名，不动目录/文件/会话；default/保留 id → 400；不存在 → 404；路径存在但非目录 → 409）
+DELETE /workspaces/{id}      # 删除工作区（级联清理会话，响应 {ok, deleted_sessions, failed_sessions}；在途 run → 409；default/保留 id → 400；ok:false = rmtree（含复活复查）全部失败，目录与 meta 均保留、可重试，HTTP 仍 200）
 GET    /workspaces/outbox   # 聚合交付物文件
 
 # notifications.py — notifications_router（由 web_router 挂载到 /api）
@@ -389,6 +391,24 @@ DELETE /sessions/{session_id}/expert              # 取消会话专家
 POST /api/v1/chat/completions   # OpenAI 兼容聊天（stream/non-stream）
 GET  /api/v1/models             # 模型列表
 ```
+
+### workspace_id 清洗（workspace_ids.py）
+
+`clean_workspace_id` 是 workspace id 的**唯一裁决点**（HTTP 面与 chat 面共用单源）：
+正则白名单（字母/数字/`_`/`-`/中文，≤64）+ 保留名守卫。保留名（`sessions`/
+`biz_domain`/`.work`/点前缀段）及其**大小写变体**一律拒绝——比较一律 `casefold()`
+（APFS/Windows 大小写不敏感文件系统上 `Sessions`≡`sessions`，精确大小写比较会让
+变体绕过守卫直达系统目录）；`default` 仅精确小写放行，`Default`/`DEFAULT` 等
+变体**拒绝而非归一映射**（映射会掩盖调用方传错）。
+
+违规抛 `InvalidWorkspaceIdError`，按面翻译：HTTP 面（`_routes_helpers.
+_clean_workspace_id`）→ 400；chat 面（WS 消息不过 HTTP 收口点，`_chat_helpers.
+_sanitize_workspace_id` 直调）→ 回用户可见错误，不吞异常、不回落其他 id。
+
+两面口径差异（刻意设计，非疏漏）：files 面对 `workspace_id=default` 必须继续
+工作（default 是合法工作区），收口点放行精确小写 `default`；workspace CRUD 面
+（create/PATCH/DELETE）在此之上按 `RESERVED_WORKSPACE_ROOT_NAMES` **整集**拒绝
+（连精确 `default` 也不许创建/改名/删除）。
 
 ### 中间件（_middleware.py）
 
@@ -461,7 +481,7 @@ GatewayRouter.route(session_key, event_payload)
 POST /api/v1/chat/completions
   → get_current_user() → user_id
   → resolve_profile()
-  → workspace_id 校验（clean_workspace_id 白名单 + 目录存在性）
+  → workspace_id 校验（clean_workspace_id 白名单 + 保留名守卫，语义见「workspace_id 清洗」节 + 目录存在性）
   → SessionRouter.resolve_or_create(f"openapi:{user_id}:{workspace_id}")
   → RunRequest 构建（workspace_tag / unattended=True）
   → stream=True:
@@ -486,13 +506,17 @@ POST /files/upload
   → _resolve_workspace_root()
   → LocalSink(root, rel_dir)
   → upload_files(files, sink)
-    → 扩展名阻止列表检查
+    → 扩展名阻止列表检查（按 split_rel_path 清洗后落盘名 ∪ 原始名判定，防 `evil.exe.` 等清洗后缀绕过）
     → 噪声过滤（.DS_Store / __MACOSX）
     → 磁盘预检
     → 路径安全校验
     → 分块流式写入
     → 返回 uploaded + skipped 列表
 ```
+
+`POST /files/upload_project` 与上同管道，落点为工作区根相对任意子目录（落点黑名单 `sessions`/`.work`/`.refs`/`documents`/`biz_domain`/点目录，`path` 含 `..` 段一律 400，工作区不存在 → 404 不建目录）。暂无核心消费方，由业务域接入。
+
+**工作台元数据保护（G5）**：工作区根 `workbench-data.json` 是系统元数据（跨域通用信封约定，见 [业务域分包标准范本](../biz_domain/domain-package-template.md)）；`/files/delete`、`/files/move`（src 与 dst 同禁）、`/files/write_text`、`/files/mkdir` 对根级该文件（含同名子路径）一律 400 `"workbench-data.json is system metadata"`，`upload_project` 落点同禁；子目录同名文件是普通用户文件，不受限。已知残余：bash 通道不在本保护内（bash 可删改该文件），本禁令只覆盖文件工具与文件 API。
 
 ### 业务域 handoff 与文件上传不变量
 
@@ -616,7 +640,9 @@ _lifespan(app)
 | `POST /api/v1/chat/completions` | HTTP | OpenAI 兼容聊天 API |
 | `GET /api/v1/models` | HTTP | 模型列表 |
 | `GET/POST /api/files/*` | HTTP | 文件操作（列表/读取/上传/搜索/导出等） |
-| `GET/POST/DELETE /api/workspaces*` | HTTP | 工作区管理 |
+| `POST /api/files/upload_project` | HTTP | 工作区 project 区上传（session_id 恒 null 不建会话；path 工作区根相对、不带 project/ 前缀；暂无核心消费方，由业务域接入） |
+| `GET/POST/PATCH/DELETE /api/workspaces*` | HTTP | 工作区管理（创建/改名/删除） |
+| `PATCH /api/workspaces/{id}` | HTTP | 工作区改名（只改展示名，保留 created_at_ms/sandbox_tier） |
 | `GET /api/workspaces/outbox` | HTTP | 聚合交付物文件 |
 | `GET /api/notifications` | HTTP | 消息中心公告分页（含全量未读数） |
 | `POST /api/notifications/read-all` | HTTP | 当前用户全部公告标记已读 |

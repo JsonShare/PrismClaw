@@ -307,6 +307,26 @@ api（校验业务对象与参数）
 - 表名、索引名仍按 `<pc_<domain>_*>` 命名；SQL 文件只描述结构，不写入业务数据。
 - 变更已有脚本仅限未上线阶段；上线后新增改动一律追加新序号脚本，不改历史文件。
 
+### 4.7 工作台元数据（`workbench-data.json` 信封约定）
+
+业务工作台的元数据放**工作区根 `workbench-data.json`**（跨域通用信封约定文件名；核心常量 `WORKBENCH_META_FILENAME`、判定谓词 `is_workbench_meta_rel` 在 `prismclaw/infra/workspace_paths.py`），不写核心 `workspaces.json`（核心只存 `name/created_at_ms/sandbox_tier`，不感知业务域）。
+
+文件采用**通用信封 + 域私有载荷**，信封字段跨业务工作台统一：
+
+| 字段 | 说明 |
+|---|---|
+| `schemaVersion` | 信封版本（通用约定） |
+| `id` | 工作台实例 id（= workspace id） |
+| `domain` | 所属业务域；**一个工作区只属于一个业务域**，创建时确定，不允许两域共用 |
+| `name` | 展示名（业务侧名字权威，与核心工作区展示名允许不一致） |
+| `status` | 通用生命周期，仅 `active` / `archived`；域内子状态放 `data` |
+| `owner` / `createdAt` / `updatedAt` / `archivedAt` | 归属与时间戳 |
+| `data` | 域私有载荷：schema 由所属域定义，其他域与核心不解析；含独立 `data.schemaVersion`，与信封版本各自演进（`data` 迁移归各域） |
+
+- **版本演进**：读到**未知更高版本**的条目保留、只读展示 + "请升级客户端"提示，不得隐藏（隐藏 = 业务对象凭空消失）；信封迁移归本通用约定。
+- **写入**：业务域经**自身后端直写文件系统**维护（临时文件 + `os.replace` 原子替换，按工作区粒度加写锁防读改写互相覆盖）；核心不解析文件内容。
+- **保护（核心 G5 三道，仅限工作区根这一份）**：模型文件工具禁写根级该文件（读允许）；文件 API `delete`/`move`（src+dst）/`write_text`/`mkdir` 对根级该路径 400；`POST /api/files/upload_project` 落点同禁。子目录同名文件是普通用户文件，不受限。残余：bash 通道可删改该文件，属接受的边界，调用方读取时做 schema 校验兜底（损坏标"元数据损坏"不崩溃）。
+
 ## 五、前端实现与交互规范
 
 ### 5.1 入口文件

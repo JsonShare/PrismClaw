@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from pydantic import BaseModel, Field
 
 from prismclaw.app.auth.auth import get_current_user
+from prismclaw.app.web._routes_helpers import _clean_workspace_id
 from prismclaw.app.web.deps import get_web_deps
 from prismclaw.infra.settings import SchedulerSettings
 from prismclaw.schema.scheduler import (
@@ -58,12 +59,17 @@ def _resolve_workspace_id(request: Request, body_wid: str | None) -> str:
     Precedence: explicit body field > query param > header > "default".
     Frontend may omit workspace_id when the user hasn't explicitly picked one,
     so we need multiple fallbacks instead of hardcoding "default" everywhere.
+
+    无论来源，统一过 ``_clean_workspace_id``（正则白名单 + 保留名守卫，单源在
+    ``workspace_ids.clean_workspace_id``）：任务的 workspace_id 会流入
+    ``build_web_session_key`` 的 ``web:{user}:{wid}`` 约定，裸透传保留名/含
+    ``:`` 的 id 会污染会话键。违规由 HTTP 收口点翻译成 400。
     """
     if body_wid:
-        return body_wid
+        return _clean_workspace_id(body_wid)
     for source in (request.query_params.get("workspace_id"), request.headers.get("x-workspace-id")):
         if source and source.strip():
-            return source.strip()
+            return _clean_workspace_id(source.strip())
     return "default"
 
 
@@ -257,6 +263,13 @@ async def update_task(
     if task is None or task.user_id != user_id:
         raise HTTPException(status_code=404, detail="Task not found")
 
+    # fail-fast：workspace_id 校验前置到任何字段赋值之前，同请求带合法 name +
+    # 非法 workspace_id 时 name 不会先改在内存对象上。
+    # 与 create 的 _resolve_workspace_id 同口径：过 _clean_workspace_id，
+    # 保留名/非法 id → 400，不裸透传进 web:{user}:{wid} 会话键约定。
+    cleaned_workspace_id = (
+        _clean_workspace_id(body.workspace_id) if body.workspace_id is not None else None
+    )
     if body.name is not None:
         task.name = body.name.strip()
     if body.instruction is not None:
@@ -291,8 +304,8 @@ async def update_task(
         task.valid_from = body.valid_from
     if "valid_until" in body.model_fields_set:
         task.valid_until = body.valid_until
-    if body.workspace_id is not None:
-        task.workspace_id = body.workspace_id
+    if cleaned_workspace_id is not None:
+        task.workspace_id = cleaned_workspace_id
     # 与有效期字段一致：区分「未传」与「显式传 null（解绑专家）」
     if "expert_id" in body.model_fields_set:
         task.expert_id = body.expert_id
