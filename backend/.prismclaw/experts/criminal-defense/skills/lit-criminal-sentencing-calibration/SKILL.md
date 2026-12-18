@@ -1,11 +1,10 @@
 ---
-name: 刑事量刑校准
+name: lit-criminal-sentencing-calibration
+name_zh: 刑事量刑校准
 description: 输入罪名、涉案金额与情节，输出同类案件的实际量刑分布——刑期区间与中位数、罚金幅度、按自首坦白退赃谅解等情节分组、指控罪名与审定罪名的变化。务必在用户提到"这个案子一般判几年""量刑""刑期大概多少""判多重""自首能减多少""退赃有用吗""涉案金额XX万判多少""量刑参考""同类案件判多少"时使用本 skill；刑辩律师做量刑辩护准备、评估认罪认罚方案时同样使用。**这是同类案件的统计分布，不是对本案的量刑预测。**
 ---
 
 # 刑事量刑校准
-
-> 技术标识：`lit-criminal-sentencing-calibration`
 
 通用大模型完全做不了的能力——它依赖 `search3` 提供的结构化字段：`prison_term_months`（**数值刑期**）、`fine_amount`、`involved_amount`、`charged_crime`（指控罪名）、`convicted_crime`（审定罪名）、`is_final_sentence`。
 

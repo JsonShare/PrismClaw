@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Contract Risk Review & Clause Negotiation Support"
   zh: "合同风险审查与条款谈判支持"
-skills: ["合同审查", "条款范本与修改建议", "合同版本比对", "法条检索", "类案检索", "法条引用核验", "论证依据审查"]
+skills: ["nonlit-review-contract", "nonlit-clause-benchmark", "util-contract-diff", "core-verify-statute-validity", "core-claim-evidence-audit"]
 maxTurns: 80
 ---
 

@@ -40,6 +40,49 @@
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+## 技能命名规范、目录结构与自有测试
+
+**命名契约**（owner / name 一律英文 kebab-case，中文只做展示）：
+
+| 项 | 规则 | 权威来源 |
+|---|---|---|
+| 专家 / 专家团 name | 英文 kebab，等于包目录名；中文展示在 `displayName.zh` / `profession.zh` | `agents/*.md` frontmatter `name` |
+| 技能 name | **英文 kebab，必须等于所在技能目录名** | `SKILL.md` frontmatter `name` |
+| 技能 name_zh | 中文展示名，仅供 UI / 提示词展示，**不参与目录键、查找、匹配** | `SKILL.md` frontmatter `name_zh` |
+| qualified id | `owner:name`（基础技能为裸名），`/api/skills`、正文 marker、前端交接一律用此形态 | `qualified_id(expert.name, skill.name)` |
+
+`/api/skills` 的 id 由 `parser.py` 取 frontmatter `name`（有则优先，不是目录名兜底）再套
+`qualified_id` 生成。因此把中文写进 `name` 会让 id 变成中文、破坏所有按英文 id 的前端路由与白名单。
+中文名一律放 `name_zh`，不要写进 `name`；正文里也不需要再写「技术标识」行——frontmatter 的 `name`
+已是唯一 id 源。
+
+技能目录结构（括号内为可选）：
+
+```
+<skill-name>/
+├── SKILL.md        必需：YAML frontmatter + Markdown 说明
+├── scripts/        （可选）确定性/重复性任务脚本，可直接执行，不必读入上下文
+├── references/     （可选）按需读入上下文的文档（单文件超 300 行要加目录）
+├── assets/         （可选）产出用模板、图标、字体等素材
+├── evals/          （可选）evals.json 效果评估用例集
+└── tests/          （可选）代码层面的回归/变异测试脚本
+```
+
+**测试分层**（避免资产增删改就导致测试失效）：
+
+| 测试类型 | 位置 | 特征 |
+|---------|------|------|
+| 通用机制契约 | `backend/tests/` | 不绑定具体专家/技能名、数量、措辞；从资产动态发现 |
+| 资产自有测试 | `<expert>/tests/` 或 `<skill>/tests/` | 跟某个专家/技能的具体行为强绑定，随资产走 |
+
+**自有测试的接入**：`backend/pyproject.toml` 的 `testpaths` 含 `.prismclaw/experts`，
+pytest 默认收集器会遍历所有 `<expert>/tests/test_*.py` 与 `<skill>/tests/test_*.py`
+（不写死任何业务名，参数化用例正常展开）。因此新增技能测试无需改任何配置，默认 `pytest` 即会收集执行。
+
+**不要用 `pytest_collect_file` hook 重复收集**：曾加过自定义 hook 用 `Module.from_parent`
+再收一遍，导致每个用例跑两次（34 个参数化用例被收成 68）。pytest 默认收集器已足够，
+不要叠加自定义收集 hook。
+
 ## 核心组件
 
 ### 1. SkillRuntime (`runtime.py`)

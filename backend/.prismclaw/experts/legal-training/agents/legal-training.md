@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Legal Education & Corporate Training"
   zh: "普法宣传与企业内训"
-skills: ["企业普法培训", "法律意见通俗化", "文件脱敏", "合规义务矩阵", "劳动人事合规", "监管处罚画像", "法条检索"]
+skills: ["util-legal-training", "util-plain-language", "util-anonymize", "nonlit-compliance-obligation-matrix", "nonlit-labor-compliance", "nonlit-regulatory-penalty-scan"]
 maxTurns: 80
 ---
 

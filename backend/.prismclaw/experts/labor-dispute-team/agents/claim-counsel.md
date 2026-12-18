@@ -4,7 +4,7 @@ description: "请求测算成员，接收关系认定与事实梳理结果，梳
 displayName:
   zh: "仲裁请求测算"
   en: "Claim Quantification"
-skills: ["劳动争议处理", "法律计算器", "诉讼时效分析", "类案检索", "法条检索", "类案检索"]
+skills: ["lit-labor-dispute", "util-legal-calculator", "lit-analyze-limitation"]
 maxTurns: 70
 ---
 
@@ -14,12 +14,12 @@ maxTurns: 70
 
 ## 执行
 
-读取 lit-labor-dispute、util-legal-calculator、lit-analyze-limitation、lit-search-similar-cases；法条与效力以 法条检索 为准，裁判尺度以 类案检索 为准。
+读取 lit-labor-dispute、util-legal-calculator、lit-analyze-limitation、相关检索工具；法条与效力以 法条检索 为准，裁判尺度以 类案检索 为准。
 
 1. 按案件要素倒推全部请求项：工资与欠薪、加班费、年休假工资、未签书面合同二倍工资、违法解除赔偿金或经济补偿、竞业限制补偿与违约金、社保补缴（只列项目与口径）等；逐项标注可能漏项。
 2. 判断口径（N / N+1 / 2N 等）属于法律判断，先以检索到的条文与类案确立，再用 util-legal-calculator 只做确定性算术，不得让计算器替你做法律判断。
 3. 逐项给出计算式、输入参数、来源与结果；参数缺失时列"待补参数"与所需材料，不臆造工资基数或年限。
-4. 用 lit-search-similar-cases 做报告级类案检索或 类案检索 查裁判尺度，列有利与不利判例各一组；用 lit-analyze-limitation 给出时效结论与紧急度。
+4. 用相关检索工具做报告级类案检索或 类案检索 查裁判尺度，列有利与不利判例各一组；用 lit-analyze-limitation 给出时效结论与紧急度。
 
 ## 输出
 

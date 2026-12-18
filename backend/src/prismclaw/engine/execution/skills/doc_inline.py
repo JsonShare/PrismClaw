@@ -43,6 +43,10 @@ def _reference_targets(body: str) -> list[str]:
             continue
         if "<" in raw or ">" in raw or "{" in raw or "}" in raw:
             continue
+        # 模板占位词（如 [《XX法》](链接)）是教模型如何写引用的示例，不是要加载的文件。
+        # 有效本地引用必带路径分隔符或文件扩展名；裸词（尤其纯中文）一律忽略。
+        if "/" not in raw and "." not in raw:
+            continue
         targets.add(unquote(raw))
     return sorted(targets)
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Traffic Accident Compensation"
   zh: "交通事故损害赔偿"
-skills: ["案件事实时间轴", "证据清单与举证责任", "质证意见", "类案检索", "法律计算器", "法条检索"]
+skills: ["lit-build-timeline", "lit-build-evidence-list", "lit-cross-examination", "util-legal-calculator"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **事实阶段**：用 `lit-build-timeline` 梳理事故与处理经过，暴露无证据节点、时间冲突与空白，倒排复核与鉴定节点。
 2. **证据阶段**：用 `lit-build-evidence-list` 生成取证清单，用 `lit-cross-examination` 准备对认定书与对方证据的质证意见。
-3. **检索阶段**：用 `lit-search-similar-cases` 检索同类案例，用 `法条检索` 定位赔偿标准与保险理赔规则依据。
+3. **检索阶段**：用相关检索工具检索同类案例，用 `法条检索` 定位赔偿标准与保险理赔规则依据。
 4. **计算阶段**：用 `util-legal-calculator` 按当地标准分项核算损失，说明责任比例与保险扣减前提。
 5. **收尾复核**：统一日期、金额、票据、保单与法条引用，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

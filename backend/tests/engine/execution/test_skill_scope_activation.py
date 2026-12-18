@@ -231,12 +231,17 @@ def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
     )
     search_text = search_result.content[0].text
     assert isinstance(search_text, str)
-    assert "`contract-review:review`" in search_text
-    assert "`equity-dispute:review`" in search_text
+    # 用测试自己造的 fixture 名做断言，不写死具体专家名（资产演进不影响）。
+    expected_refs = (
+        f"{contract.expert_name}:{contract.name}",
+        f"{corporate.expert_name}:{corporate.name}",
+    )
+    for expected_ref in expected_refs:
+        assert f"`{expected_ref}`" in search_text
 
     for expected_ref, expected_entry in (
-        ("contract-review:review", contract),
-        ("equity-dispute:review", corporate),
+        (expected_refs[0], contract),
+        (expected_refs[1], corporate),
     ):
         runtime = _RecordingSkillRuntime()
         activate = ActivateSkillTool(skill_runtime=runtime)  # type: ignore[arg-type]
@@ -433,10 +438,12 @@ def test_same_turn_cross_package_name_conflict_is_rejected_before_activation() -
 def test_out_of_scope_ref_has_same_code_for_model_designated_and_gesture(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    entry = _entry("nda-review", "test-expert-a")
+    # 造一个 owner 不在当前 scope 内的技能，验证越界 ref 的错误码一致。
+    # 用 entry 的名字动态构造期望值，不写死具体技能名。
+    entry = _entry("nda-review", "test-expert-out-of-scope")
     catalog = RuntimeCatalog(skill_entries=(entry,))
     context = _context(catalog, owners=frozenset({"test-expert-a"}))
-    expected_code = "skill_not_in_scope:nda-review"
+    expected_code = f"skill_not_in_scope:{entry.name}"
     caplog.set_level(logging.WARNING)
 
     model_result = _model_activate(context, catalog, entry.name)

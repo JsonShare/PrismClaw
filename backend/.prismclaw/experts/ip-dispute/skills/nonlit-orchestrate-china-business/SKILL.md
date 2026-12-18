@@ -1,11 +1,10 @@
 ---
-name: 来华业务统筹
+name: nonlit-orchestrate-china-business
+name_zh: 来华业务统筹
 description: 把律师协助外国企业来中国经营的事项组织为有事实台账、依赖关系、负责人、核验记录和交付节点的项目。务必在用户提到“外国公司来中国”“外商来华落地”“来华开公司”“进博会后落地”“从参展到成交”“China market entry”“end-to-end China business”或要求统筹准入、设立、合同、知产、用工、税关汇、数据时使用本 skill；单项合同、数据或劳动任务改用对应专项技能，企业服务季整体活动运营改用其流程技能。
 ---
 
 # 来华业务统筹
-
-> 技术标识：`nonlit-orchestrate-china-business`
 
 ## 适用场景
 

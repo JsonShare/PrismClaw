@@ -525,6 +525,34 @@ def _audit_text(
                             line=line_no,
                             evidence=line.strip(),
                         )
+            # 裸专家 id（无冒号的 xxx-med / xxx-law）也要识别：单包审计时 other_ids
+            # 只含磁盘上存在的包，无法覆盖已退役/尚未安装的外部专家 id。
+            # 用域后缀启发式补足，负向断言排除 qualified skill 的 owner
+            # 部分（交给下一条规则）。
+            if not is_provenance:
+                domain_suffix = "-med" if domain == "medical" else "-law"
+                bare_pattern = (
+                    r"(?<![a-z0-9-])([a-z][a-z0-9-]*"
+                    + re.escape(domain_suffix)
+                    + r")(?![a-z0-9:-])"
+                )
+                bare_re = re.compile(bare_pattern)
+                for match in bare_re.finditer(line):
+                    other = match.group(1)
+                    if other == report.package:
+                        continue
+                    if not _context_allows(line, match.start(), domain=domain):
+                        _add(
+                            report,
+                            "external-expert-id",
+                            "error",
+                            root,
+                            path,
+                            f"mentions external expert id {other!r}; remove runtime "
+                            "dependence or classify an allowed product/provenance context",
+                            line=line_no,
+                            evidence=line.strip(),
+                        )
             if not is_provenance:
                 for match in re.finditer(
                     r"(?<![a-z0-9-])([a-z][a-z0-9-]+):([a-z0-9][a-z0-9_-]+)",

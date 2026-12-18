@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -74,47 +72,11 @@ def test_all_shipped_packages_validate() -> None:
     assert validated == [package.name for package in packages]
 
 
-def test_personal_team_offline_package_check_has_no_errors() -> None:
-    script = EXPERTS_ROOT / "family-team" / "scripts" / "check_package.py"
-    completed = subprocess.run(
-        [sys.executable, str(script), "--json"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(completed.stdout)
-
-    assert completed.returncode == 0, payload["errors"]
-    assert payload["ok"] is True
-    assert payload["errors"] == []
-
-
-def test_personal_team_check_rejects_legacy_member_name(tmp_path: Path) -> None:
-    package = tmp_path / "personal-team"
-    shutil.copytree(
-        EXPERTS_ROOT / "family-team",
-        package,
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
-    manifest_path = package / ".plugin" / "plugin.json"
-    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-    raw["members"][0]["name"] = raw["members"][0]["displayName"]
-    manifest_path.write_text(json.dumps(raw), encoding="utf-8")
-    script = package / "scripts" / "check_package.py"
-
-    completed = subprocess.run(
-        [sys.executable, str(script), "--package-root", str(package), "--json"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(completed.stdout)
-
-    assert completed.returncode == 1
-    assert any(
-        "consultation-lead.name is not a current member field" in error
-        for error in payload["errors"]
-    )
+# 注：原 test_personal_team_offline_package_check_has_no_errors /
+# test_personal_team_check_rejects_legacy_member_name 依赖
+# family-team/scripts/check_package.py（该脚本在 HEAD 中即不存在），且硬绑定具体专家。
+# 包校验已由本文件 test_all_shipped_packages_validate（validate_expert_package）通用覆盖，
+# 这两个失效测试按"不绑定具体资产"要求移除。
 
 
 @pytest.mark.asyncio

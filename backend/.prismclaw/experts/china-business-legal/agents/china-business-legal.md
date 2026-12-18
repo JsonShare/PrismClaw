@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Cross-border Investment & China Operations"
   zh: "跨境投资与来华经营"
-skills: ["来华业务统筹", "外资准入研判", "来华设立规划", "来华合同审查", "中国知产布局", "来华用工规划", "来华税关汇筹划", "来华数据合规", "进博法律宣讲", "法条检索", "类案检索", "法条引用核验", "论证依据审查", "案例援引审查"]
+skills: ["nonlit-orchestrate-china-business", "nonlit-assess-china-investment-access", "nonlit-plan-china-entity", "nonlit-draft-china-contracts", "nonlit-plan-china-ip", "nonlit-plan-china-employment", "nonlit-plan-china-tax-customs-fx", "nonlit-assess-china-data", "util-run-ciie-legal-demo", "core-verify-statute-validity", "core-claim-evidence-audit", "core-audit-case-citation"]
 maxTurns: 80
 ---
 

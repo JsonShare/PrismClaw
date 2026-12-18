@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Pleading & Response Drafting, Final Review"
   zh: "诉讼与应诉文书起草、成稿校验"
-skills: ["起诉状与仲裁申请", "答辩状与反诉", "代理词与辩护词", "上诉与再审申请", "庭审提纲", "法律计算器", "法条引用核验", "案例援引审查", "论证依据审查", "法条检索", "类案检索", "应诉应急响应", "管辖权分析", "诉讼时效分析", "证据清单与举证责任", "对手背景调查"]
+skills: ["lit-draft-complaint", "lit-draft-defense", "lit-draft-argument", "lit-draft-appeal", "lit-prepare-hearing", "util-legal-calculator", "core-verify-statute-validity", "core-audit-case-citation", "core-claim-evidence-audit", "nonlit-litigation-response", "lit-analyze-jurisdiction", "lit-analyze-limitation", "lit-build-evidence-list", "lit-opponent-background"]
 maxTurns: 80
 ---
 

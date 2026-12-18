@@ -136,7 +136,7 @@ test('medical workbench routes resolve to shipped, lead-declared skills', async 
     const skillsLine = agentText.match(/^skills:\s*\[(.*)\]\s*$/m)
     const leadSkills = (skillsLine?.[1] ?? '')
       .split(',')
-      .map((name) => name.trim())
+      .map((name) => name.trim().replace(/^["']|["']$/g, ''))
       .filter(Boolean)
     assert.ok(leadSkills.includes(route.skill), `${route.page}: lead does not declare ${route.skill}`)
 

@@ -4,7 +4,7 @@ description: "抚养继承专员，查明子女抚养与继承相关事实并给
 displayName:
   zh: "抚养继承专员"
   en: "Custody & Inheritance Counsel"
-skills: ["接案研判", "诉讼时效分析", "工作方案与报价", "证据清单与举证责任", "法条检索"]
+skills: ["lit-case-intake", "lit-analyze-limitation", "util-engagement-proposal", "lit-build-evidence-list"]
 maxTurns: 80
 ---
 

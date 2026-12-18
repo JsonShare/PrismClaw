@@ -28,7 +28,6 @@
     "./skills/lit-analyze-limitation",
     "./skills/lit-build-evidence-list",
     "./skills/util-legal-calculator",
-    "./skills/lit-search-similar-cases",
     "./skills/util-plain-language",
     "./skills/nonlit-labor-compliance"
   ],

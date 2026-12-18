@@ -10,8 +10,7 @@
   "skills": [
     "./skills/lit-bankruptcy",
     "./skills/lit-plan-enforcement",
-    "./skills/util-legal-calculator",
-    "./skills/lit-search-similar-cases"
+    "./skills/util-legal-calculator"
   ],
   "displayName": {
     "zh": "破产重组",

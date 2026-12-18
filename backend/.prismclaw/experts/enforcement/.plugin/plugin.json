@@ -10,7 +10,6 @@
   "skills": [
     "./skills/lit-plan-enforcement",
     "./skills/util-legal-calculator",
-    "./skills/lit-search-similar-cases",
     "./skills/core-audit-case-citation",
     "./skills/lit-opponent-background",
     "./skills/lit-bankruptcy"

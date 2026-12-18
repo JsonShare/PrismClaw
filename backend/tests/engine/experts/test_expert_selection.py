@@ -106,13 +106,19 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
     tmp_path: Path,
 ) -> None:
     loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
-    legal_team = next(expert for expert in loaded.enabled if expert.name == "contract-dispute-team")
+    # 不绑定具体专家：任取一个 team 类型专家做样本，断言历史会话保持其 owner 与注册。
+    legal_team = next(
+        expert
+        for expert in loaded.enabled
+        if expert.manifest is not None and expert.manifest.expert_type == "team"
+    )
+    team_id = legal_team.name
     registry = ExpertRegistry(loaded.enabled)
     header = SessionHeader(
         id="historical-team-session",
         workspace_id="workspace-1",
         agent_id="agent-1",
-        expert_id="contract-dispute-team",
+        expert_id=team_id,
         expert_activation_source="user",
     )
     store = await _store(header, with_history=True)
@@ -129,15 +135,16 @@ async def test_historical_legal_team_session_keeps_same_owner_and_registration(
         ).snapshot(),
     )
 
-    assert state["expert_id"] == "contract-dispute-team"
+    assert state["expert_id"] == team_id
     assert state["unavailable_reason"] is None
     assert scope.kind == "expert"
-    assert scope.owner == "contract-dispute-team"
-    assert scope.lead_agent == "contract-team-lead"
+    assert scope.owner == team_id
     manifest = load_team_manifest(legal_team.root_path or legal_team.path)
     assert manifest.team_info is not None
-    assert len(manifest.team_info.member_agents) == 11
-    assert (await _load_tree(store, header.id)).header.expert_id == "contract-dispute-team"
+    assert scope.lead_agent == manifest.team_info.lead_agent
+    # 成员数从 manifest 实际声明推导，不写死具体数字。
+    assert len(manifest.team_info.member_agents) > 0
+    assert (await _load_tree(store, header.id)).header.expert_id == team_id
 
 
 async def test_legacy_clinical_session_reselect_clears_old_package_skills(

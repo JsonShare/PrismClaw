@@ -1,11 +1,10 @@
 ---
-name: 外资准入研判
+name: nonlit-assess-china-investment-access
+name_zh: 外资准入研判
 description: 为承办律师拆解外国企业来华业务，逐项核验外资准入、行业许可、安全审查、经营者集中与投资项目程序，形成有依据的进入路径和前置任务。务必在用户提到“外企来中国做生意”“外资能不能做”“来华投资”“负面清单”“在自贸区开公司”“收购中国企业”“foreign investment”“market access”时使用本技能，即使没有说出外资准入。仅做设立材料、章程和登记时间表时使用「来华设立规划」；纯境内新业务评估使用「新业务法律评估」；数据出境专项使用「来华数据合规」。
 ---
 
 # 外资准入研判
-
-> 技术标识：`nonlit-assess-china-investment-access`
 
 ## 适用场景
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Licensing, New Business Review & Daily Legal Support"
   zh: "资质制度、新业务评估与日常法务"
-skills: ["合规义务矩阵", "监管处罚画像", "新规追踪", "法条检索", "类案检索", "法条引用核验", "新业务法律评估", "数据合规评估", "合同审查", "条款范本与修改建议", "合同版本比对", "劳动人事合规", "法律意见通俗化"]
+skills: ["nonlit-compliance-obligation-matrix", "nonlit-regulatory-penalty-scan", "nonlit-new-rule-tracking", "core-verify-statute-validity", "nonlit-new-business-review", "nonlit-data-compliance", "nonlit-review-contract", "nonlit-clause-benchmark", "util-contract-diff", "nonlit-labor-compliance", "util-plain-language"]
 maxTurns: 80
 ---
 

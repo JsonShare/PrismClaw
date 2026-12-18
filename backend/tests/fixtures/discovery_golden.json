@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "frozen_at": "2026-12-17",
+  "frozen_at": "2026-12-18",
   "surface_kind": "skill",
   "asset_root": "backend/.prismclaw",
-  "authoring_asset_sha256": "5dd842fd5cefa11a28632263905a2f3949e0a22c9ff38e75b64875e00f2bef6d",
+  "authoring_asset_sha256": "b9d362640f1ce39aabc4faf6ce16ca17d7bea83d6c6238676017ecfe433c8004",
   "asset_hash_contents": "all files under backend/.prismclaw/skills, plus expert .plugin/plugin.json, agents/*.md and skills/*/SKILL.md",
   "authoring_catalog": {
     "enabled_experts": 39,
     "base_skills": 8,
-    "expert_skills": 215,
-    "runtime_catalog_entries": 223,
-    "cross_package_duplicate_bare_names": 41
+    "expert_skills": 204,
+    "runtime_catalog_entries": 212,
+    "cross_package_duplicate_bare_names": 40
   },
   "identity_contract": {
     "base_ref": "bare manifest name",
@@ -31,7 +31,7 @@
     "smoke-pivot-spreadsheet": "officecli-xlsx",
     "smoke-pdf-merge-split": "pdf",
     "smoke-record-fact-extract": "record-med:record-fact-extract",
-    "smoke-contract-review": "contract-review:合同审查"
+    "smoke-contract-review": "contract-review:nonlit-review-contract"
   },
   "cases": [
     {
@@ -189,7 +189,7 @@
       "query_zh": "审查",
       "query_en": "review",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "broad_single_word"
@@ -249,7 +249,7 @@
       "query_zh": "审查这份商事合同的违约、赔偿、保密和解除条款，给出风险与修改建议",
       "query_en": "review breach, indemnity, confidentiality and termination clauses in this commercial contract and suggest redlines",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -264,7 +264,7 @@
       "query_zh": "根据这些交易要素起草一份买卖合同，并使用包内合同模板",
       "query_en": "draft a sales agreement from these deal terms using the contract drafting templates",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -279,7 +279,7 @@
       "query_zh": "快速审查这份 incoming 保密协议，按绿黄红分类并标出主要风险",
       "query_en": "triage this inbound NDA into green, yellow and red risk categories",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -294,7 +294,7 @@
       "query_zh": "审查 SaaS 订阅 MSA 的自动续期、价格调整、SLA、数据可携和分包条款",
       "query_en": "review auto-renewal, pricing, SLA, data portability and subcontracting clauses in a SaaS MSA",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -309,7 +309,7 @@
       "query_zh": "用三观四步法审查供应商主服务协议，生成具体红线语言",
       "query_en": "review a vendor master services agreement and produce specific redline wording",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -324,7 +324,7 @@
       "query_zh": "根据董事会议程、预读材料和既往纪要格式起草董事会会议纪要",
       "query_en": "draft board minutes from the agenda, pre-read materials and prior minute format",
       "expected_refs": [
-        "equity-dispute:公司治理与股权架构"
+        "equity-dispute:nonlit-corporate-governance"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -339,7 +339,7 @@
       "query_zh": "处理董事会召集、表决比例、书面决议和子公司实体合规事项",
       "query_en": "handle board meetings, voting thresholds, written resolutions and subsidiary entity compliance",
       "expected_refs": [
-        "equity-dispute:公司治理与股权架构"
+        "equity-dispute:nonlit-corporate-governance"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -354,7 +354,7 @@
       "query_zh": "审查股东协议中的出资、股权转让、增资和公司治理条款",
       "query_en": "review capital contributions, share transfers, capital increases and governance clauses in a shareholders agreement",
       "expected_refs": [
-        "equity-dispute:公司治理与股权架构"
+        "equity-dispute:nonlit-corporate-governance"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -369,8 +369,8 @@
       "query_zh": "实际查找并核验法规全文、裁判文书和处罚决定，保存来源定位与效力信息",
       "query_en": "retrieve and verify full-text statutes, judgments and regulatory penalties with source citations and validity",
       "expected_refs": [
-        "legal-document:法条引用核验",
-        "legal-document:案例援引审查"
+        "legal-document:core-verify-statute-validity",
+        "legal-document:core-audit-case-citation"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -385,7 +385,7 @@
       "query_zh": "核对研究报告中的命题是否有材料、来源条款和交付哈希支撑，标出未知与弱相关依据",
       "query_en": "verify research report claims against source material, clause locators and delivery hashes and flag weak evidence",
       "expected_refs": [
-        "legal-document:论证依据审查"
+        "legal-document:core-claim-evidence-audit"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -400,7 +400,7 @@
       "query_zh": "梳理违法解除劳动合同争议的证据和请求金额，起草劳动仲裁申请书",
       "query_en": "organize evidence and claim amounts for a wrongful termination labor arbitration and draft the application",
       "expected_refs": [
-        "labor-dispute-team:劳动争议处理"
+        "labor-dispute-team:lit-labor-dispute"
       ],
       "top_k": 5,
       "category": "explicit_task",
@@ -416,7 +416,7 @@
       "query_zh": "起草和更新员工手册、考勤制度与规章制度，并检查落地流程",
       "query_en": "draft and update an employee handbook, attendance policy and workplace rules",
       "expected_refs": [
-        "labor-dispute-team:劳动人事合规"
+        "labor-dispute-team:nonlit-labor-compliance"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -552,7 +552,7 @@
       "query_zh": "建立商事诉讼证据目录和证据矩阵，分析三性、证明目的、证据链与矛盾清单",
       "query_en": "build a commercial litigation evidence matrix with authenticity, relevance, purpose and contradictions",
       "expected_refs": [
-        "contract-dispute-team:证据清单与举证责任"
+        "contract-dispute-team:lit-build-evidence-list"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -567,7 +567,7 @@
       "query_zh": "为新的个人信息处理活动做 PIA 个人信息保护影响评估，并响应 DSAR 请求",
       "query_en": "conduct a PIA for a new personal data processing activity and handle DSAR requests",
       "expected_refs": [
-        "data-compliance:数据合规评估"
+        "data-compliance:nonlit-data-compliance"
       ],
       "top_k": 5,
       "category": "explicit_task"
@@ -583,7 +583,7 @@
       "query_zh": "contract-review:nonlit-review-contract",
       "query_en": "contract-review:nonlit-review-contract",
       "expected_refs": [
-        "contract-review:合同审查"
+        "contract-review:nonlit-review-contract"
       ],
       "top_k": 5,
       "category": "exact_qualified_id"
@@ -599,7 +599,7 @@
       "query_zh": "equity-dispute:nonlit-corporate-governance",
       "query_en": "equity-dispute:nonlit-corporate-governance",
       "expected_refs": [
-        "equity-dispute:公司治理与股权架构"
+        "equity-dispute:nonlit-corporate-governance"
       ],
       "top_k": 5,
       "category": "exact_qualified_id"
@@ -615,8 +615,8 @@
       "query_zh": "nonlit-review-contract",
       "query_en": "nonlit-review-contract",
       "expected_refs": [
-        "contract-review:合同审查",
-        "equity-dispute:公司治理与股权架构"
+        "contract-review:nonlit-review-contract",
+        "equity-dispute:nonlit-corporate-governance"
       ],
       "top_k": 5,
       "category": "cross_package_same_name"

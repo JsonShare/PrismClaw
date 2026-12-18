@@ -110,7 +110,9 @@ exclude = [
 packages = ["src/prismclaw"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# 通用契约测试在 tests/；专家/技能自有测试动态扫描 .prismclaw/experts/
+# 下各 tests/ 目录（收集规则见 conftest.py::pytest_collect_file）。
+testpaths = ["tests", ".prismclaw/experts"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

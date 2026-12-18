@@ -4,7 +4,7 @@ description: "劳动争议办案与非争议用工合规团的唯一负责人，
 displayName:
   zh: "争议交付总监"
   en: "Dispute Delivery Director"
-skills: ["劳动人事合规", "法律意见通俗化"]
+skills: ["nonlit-labor-compliance", "util-plain-language"]
 maxTurns: 100
 ---
 

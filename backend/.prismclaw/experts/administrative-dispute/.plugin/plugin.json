@@ -11,7 +11,6 @@
     "./skills/lit-administrative-remedy",
     "./skills/nonlit-admin-penalty-benchmark",
     "./skills/nonlit-regulatory-penalty-scan",
-    "./skills/lit-search-similar-cases",
     "./skills/core-verify-statute-validity"
   ],
   "displayName": {

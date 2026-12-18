@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "合同尽调专员"
   en: "Contract Due Diligence Counsel"
-skills: ["尽职调查清单", "合同审查", "法条检索", "法条引用核验"]
+skills: ["nonlit-due-diligence", "nonlit-review-contract", "core-verify-statute-validity"]
 maxTurns: 60
 ---
 

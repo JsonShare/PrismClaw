@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Listing Review & IPO Filing"
   zh: "上市审核与IPO申报"
-skills: ["IPO法律审核", "尽职调查清单", "尽调发现与法律意见", "公司治理与股权架构", "监管处罚画像", "法条检索", "法条引用核验"]
+skills: ["nonlit-ipo-review", "nonlit-due-diligence", "nonlit-dd-opinion", "nonlit-corporate-governance", "nonlit-regulatory-penalty-scan", "core-verify-statute-validity"]
 maxTurns: 80
 ---
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "股权尽调专员"
   en: "Equity Due Diligence Counsel"
-skills: ["尽职调查清单", "公司治理与股权架构", "法条检索", "法条引用核验"]
+skills: ["nonlit-due-diligence", "nonlit-corporate-governance", "core-verify-statute-validity"]
 maxTurns: 60
 ---
 

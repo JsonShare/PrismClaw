@@ -4,7 +4,7 @@ description: "违约认定专员，接收效力与履行前序结论，认定是
 displayName:
   zh: "违约认定专员"
   en: "Breach Determination Counsel"
-skills: ["请求权基础分析", "管辖权分析", "诉讼时效分析"]
+skills: ["lit-analyze-claim-basis", "lit-analyze-jurisdiction", "lit-analyze-limitation"]
 maxTurns: 60
 ---
 

@@ -12,7 +12,6 @@
     "./skills/lit-analyze-jurisdiction",
     "./skills/lit-analyze-limitation",
     "./skills/lit-build-evidence-list",
-    "./skills/lit-search-similar-cases",
     "./skills/lit-analyze-judgment-divergence",
     "./skills/lit-draft-complaint",
     "./skills/util-legal-calculator",

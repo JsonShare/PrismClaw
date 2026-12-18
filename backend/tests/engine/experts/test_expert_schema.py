@@ -290,16 +290,10 @@ def test_forbidden_package_file_declarations_are_rejected(
 
 
 @pytest.mark.asyncio
-async def test_commands_declaration_and_directory_enter_load_path(tmp_path: Path) -> None:
+async def test_commands_from_directory_enter_load_path(tmp_path: Path) -> None:
+    """命令只从 commands/ 目录的 md 文件加载（manifest 无 commands 字段契约）。"""
     package = _copy_fixture(tmp_path)
     raw = _read_manifest(package)
-    raw["commands"] = {
-        "review": {
-            "content": "Review the evidence",
-            "description": "Review command",
-        }
-    }
-    _write_manifest(package, raw)
     commands_dir = package / "commands"
     commands_dir.mkdir()
     (commands_dir / "from-directory.md").write_text(
@@ -318,10 +312,7 @@ async def test_commands_declaration_and_directory_enter_load_path(tmp_path: Path
     assert manifest.agent_name == "valid-agent"
     assert errors == []
     assert loaded is not None
-    assert {command.name for command in loaded.commands} == {
-        "/valid-agent:review",
-        "from-directory",
-    }
+    assert {command.name for command in loaded.commands} == {"from-directory"}
 
 
 @pytest.mark.parametrize("field", ["tools", "allowed_tools", "allowedTools"])

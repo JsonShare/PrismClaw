@@ -1,11 +1,10 @@
 ---
-name: 来华合同审查
+name: nonlit-draft-china-contracts
+name_zh: 来华合同审查
 description: 为律师起草或审查外国企业在中国开展业务的中英文经销、采购、保密与技术许可合同，输出立场明确的条款修改、语言一致性检查、签署权核查及争议安排。务必在用户提到“来华经销合同”“外国公司在中国签约”“中英合同谁优先”“进口采购合同”“中国代理商协议”“NDA”“China distribution agreement”“license agreement”时使用本 skill，即使未说来华合同审查。纯国内一般合同改用「合同审查」，仅比较版本改用「合同版本比对」；知识产权布局与来华数据出境分别交「中国知产布局」「来华数据合规」。
 ---
 
 # 来华合同审查
-
-> 技术标识：`nonlit-draft-china-contracts`
 
 ## 适用场景
 

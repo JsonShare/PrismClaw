@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "PIPL, Cross-border Data & Privacy Policy Compliance"
   zh: "个保法、数据出境与隐私政策合规"
-skills: ["数据合规评估", "合规义务矩阵", "新规追踪", "监管处罚画像", "法条检索", "法条引用核验"]
+skills: ["nonlit-data-compliance", "nonlit-compliance-obligation-matrix", "nonlit-new-rule-tracking", "nonlit-regulatory-penalty-scan", "core-verify-statute-validity"]
 maxTurns: 80
 ---
 

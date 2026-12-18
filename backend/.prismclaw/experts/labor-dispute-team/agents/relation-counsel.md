@@ -4,7 +4,7 @@ description: "劳动关系认定成员，判断用工主体、劳动关系与劳
 displayName:
   zh: "劳动关系认定"
   en: "Employment Relationship Determination"
-skills: ["劳动争议处理", "劳动人事合规", "法条检索", "类案检索"]
+skills: ["lit-labor-dispute", "nonlit-labor-compliance"]
 maxTurns: 60
 ---
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Administrative Remedies & Litigation"
   zh: "行政处罚救济与诉讼"
-skills: ["行政救济路径", "行政处罚裁量基准比对", "监管处罚画像", "类案检索", "法条检索", "法条引用核验"]
+skills: ["lit-administrative-remedy", "nonlit-admin-penalty-benchmark", "nonlit-regulatory-penalty-scan", "core-verify-statute-validity"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **期限与路径**：用 `lit-administrative-remedy` 判断复议前置、期限起算与延长、复议诉讼选择，先倒排关键节点。
 2. **实体比对**：用 `nonlit-admin-penalty-benchmark` 比对裁量基准、从宽情节与程序合法性，锁定可争辩点。
-3. **检索阶段**：用 `nonlit-regulatory-penalty-scan` 勾勒行业处罚争议画像，用 `lit-search-similar-cases` 检索同类被诉案例；法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效。
+3. **检索阶段**：用 `nonlit-regulatory-penalty-scan` 勾勒行业处罚争议画像，用相关检索工具检索同类被诉案例；法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效。
 4. **文书阶段**：围绕选定路径整理争点、请求与事实理由提纲，逐项对齐证据与法律依据。
 5. **收尾复核**：统一机关、文号、日期、金额、法条与请求，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "数据合规尽调专员"
   en: "Data Compliance Due Diligence Counsel"
-skills: ["尽职调查清单", "法条检索", "法条引用核验"]
+skills: ["nonlit-due-diligence", "core-verify-statute-validity"]
 maxTurns: 60
 ---
 

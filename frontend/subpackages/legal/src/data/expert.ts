@@ -12,6 +12,7 @@ import type { ComposerMode, ElementPick } from '../types'
  * 选择流程，不为了"路由完整"硬塞一个不相关技能。
  */
 const DRAFTING_EXPERT_ID = 'legal-document'
+const LEGAL_RESPONSE_SKILL = 'legal-document:nonlit-litigation-response'
 const LITIGATION_EXPERT_ID = 'contract-dispute-team'
 const LITIGATION_DRAFTING_SKILL = 'contract-dispute-team:lit-draft-complaint'
 const EMPLOYMENT_EXPERT_ID = 'labor-dispute-team'
@@ -32,11 +33,12 @@ const drafting: DocumentRoute = {
 }
 
 const ROUTES: Record<string, DocumentRoute> = {
-  // 家事协议与遗嘱：由家事专家处理实体条件，而不是只套通用格式。
-  婚前财产协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_SKILL] },
-  婚内财产协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_SKILL] },
-  抚养权变更协议: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_SKILL] },
-  自书遗嘱: { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_SKILL] },
+  // 家事协议与遗嘱：由 legal-document 用完整婚姻家庭模板库起草
+  // （此前误绑 family-team:lit-case-intake=接案研判，那是咨询研判不是文书起草）。
+  婚前财产协议: { expertId: DRAFTING_EXPERT_ID, skillIds: [] },
+  婚内财产协议: { expertId: DRAFTING_EXPERT_ID, skillIds: [] },
+  抚养权变更协议: { expertId: DRAFTING_EXPERT_ID, skillIds: [] },
+  自书遗嘱: { expertId: DRAFTING_EXPERT_ID, skillIds: [] },
 
   // 劳动仲裁与解除通知属于同一劳动事项闭环。
   劳动仲裁申请书: { expertId: EMPLOYMENT_EXPERT_ID, skillIds: [EMPLOYMENT_SKILL] },
@@ -47,9 +49,11 @@ const ROUTES: Record<string, DocumentRoute> = {
   借款合同: { expertId: CONTRACT_EXPERT_ID, skillIds: [CONTRACT_SKILL] },
   '借据（借条）': { expertId: CONTRACT_EXPERT_ID, skillIds: [CONTRACT_SKILL] },
 
+  // 律师函起草是通用法律文书工作（legal-document 明确负责律师函与回函），
+  // 不是合同争议的起诉状起草——此前误绑 lit-draft-complaint。
   律师函: {
-    expertId: LITIGATION_EXPERT_ID,
-    skillIds: [LITIGATION_DRAFTING_SKILL],
+    expertId: DRAFTING_EXPERT_ID,
+    skillIds: [LEGAL_RESPONSE_SKILL],
   },
 }
 

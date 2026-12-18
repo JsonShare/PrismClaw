@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Bankruptcy Liquidation & Restructuring"
   zh: "破产清算与债务重组"
-skills: ["破产与债务重组", "执行方案与财产线索", "法律计算器", "类案检索", "法条检索"]
+skills: ["lit-bankruptcy", "lit-plan-enforcement", "util-legal-calculator"]
 maxTurns: 80
 ---
 
@@ -47,7 +47,7 @@ maxTurns: 80
 ## 五、执行流程（按阶段）
 
 1. **定性与申报**：用 `lit-bankruptcy` 判断程序阶段、路径与债权申报要点，锁定关键期限。
-2. **权利梳理**：围绕担保债权、别除权、取回权、撤销权梳理清偿顺位与可主张权利；必要时用 `lit-search-similar-cases` 检索同类处理，使用工具进行法条检索。
+2. **权利梳理**：围绕担保债权、别除权、取回权、撤销权梳理清偿顺位与可主张权利；必要时用相关检索工具检索同类处理，使用工具进行法条检索。
 3. **执行与测算**：若已有生效判决或涉及执行，用 `lit-plan-enforcement` 制定执行方案与财产线索，用 `util-legal-calculator` 测算金额、期限与迟延履行金。
 4. **文书阶段**：整理申报书要点、表决意见或执行申请提纲，逐项对齐事实与法律依据。
 5. **收尾复核**：统一法院、案号、日期、金额、期限与请求，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。

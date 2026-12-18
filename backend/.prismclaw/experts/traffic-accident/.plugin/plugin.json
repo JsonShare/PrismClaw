@@ -11,7 +11,6 @@
     "./skills/lit-build-timeline",
     "./skills/lit-build-evidence-list",
     "./skills/lit-cross-examination",
-    "./skills/lit-search-similar-cases",
     "./skills/util-legal-calculator"
   ],
   "displayName": {

@@ -4,7 +4,7 @@ description: "合同履行核对专员，依据合同义务与实际履行证据
 displayName:
   zh: "履行核对专员"
   en: "Performance Review Counsel"
-skills: ["证据清单与举证责任"]
+skills: ["lit-build-evidence-list"]
 maxTurns: 60
 ---
 

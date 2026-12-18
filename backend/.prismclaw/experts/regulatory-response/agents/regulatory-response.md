@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Regulatory Inspection & Compliance Response"
   zh: "监管检查与合规应对"
-skills: ["监管检查与约谈应对", "行政处罚裁量基准比对", "行政救济路径", "监管处罚画像", "合规义务矩阵", "法条检索", "法条引用核验"]
+skills: ["nonlit-regulatory-inspection", "nonlit-admin-penalty-benchmark", "lit-administrative-remedy", "nonlit-regulatory-penalty-scan", "nonlit-compliance-obligation-matrix", "core-verify-statute-validity"]
 maxTurns: 80
 ---
 

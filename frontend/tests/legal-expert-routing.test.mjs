@@ -48,27 +48,35 @@ async function loadExpertSkills() {
 }
 
 const expertSkills = await loadExpertSkills()
-const leadSkillsCache = new Map()
+const packageSkillsCache = new Map()
 
-async function assertSkillDeclaredByLead(owner, skill, label) {
-  if (!leadSkillsCache.has(owner)) {
+async function assertSkillDeclaredByPackage(owner, skill, label) {
+  if (!packageSkillsCache.has(owner)) {
     const manifest = JSON.parse(
       await readFile(new URL(`${owner}/.plugin/plugin.json`, expertsRoot), 'utf8'),
     )
-    const agentPath = (
-      manifest.agents?.find((path) => path.endsWith(`/${manifest.agentName}.md`))
-      ?? manifest.agents?.[0]
-    )?.replace(/^\.\//, '')
-    assert.ok(agentPath, `${owner}: missing lead agent declaration`)
-    const agentText = await readFile(new URL(`${owner}/${agentPath}`, expertsRoot), 'utf8')
-    const skillsLine = agentText.match(/^skills:\s*\[(.*)\]\s*$/m)
-    leadSkillsCache.set(owner, new Set(
-      (skillsLine?.[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean),
-    ))
+    // 扫描包内所有 agent 的 skills 声明：专家团里 lead 只编排、成员持有技能，
+    // 只查 lead 会把正常成员技能误判为 scope 隐藏。
+    const agentPaths = manifest.agents ?? []
+    assert.ok(agentPaths.length, `${owner}: missing agent declarations`)
+    const declared = new Set()
+    for (const rawPath of agentPaths) {
+      const agentText = await readFile(
+        new URL(`${owner}/${String(rawPath).replace(/^\.\//, '')}`, expertsRoot),
+        'utf8',
+      )
+      for (const line of agentText.matchAll(/^skills:\s*\[(.*)\]\s*$/gm)) {
+        for (const name of line[1].split(',')) {
+          const cleaned = name.trim().replace(/^["']|["']$/g, '')
+          if (cleaned) declared.add(cleaned)
+        }
+      }
+    }
+    packageSkillsCache.set(owner, declared)
   }
   assert.ok(
-    leadSkillsCache.get(owner).has(skill),
-    `${label}: ${owner} lead agent does not declare ${skill}; scope would hide it`,
+    packageSkillsCache.get(owner).has(skill),
+    `${label}: ${owner} package does not declare ${skill} in any agent; scope would hide it`,
   )
 }
 
@@ -86,7 +94,7 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
     assert.equal(owner, route.expertId, `${label}: skill owner mismatch`)
     const skillPath = expertSkills.get(owner)?.get(skill)
     assert.ok(skillPath, `${label}: missing ${skillId}`)
-    await assertSkillDeclaredByLead(owner, skill, label)
+    await assertSkillDeclaredByPackage(owner, skill, label)
     const skillText = await readFile(
       new URL(`${owner}/${skillPath}/SKILL.md`, expertsRoot),
       'utf8',
@@ -104,40 +112,48 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
 }
 
 const formCases = [
-  ['婚前财产协议', 'family-team', 'family-team:lit-case-intake'],
-  ['自书遗嘱', 'family-team', 'family-team:lit-case-intake'],
+  ['婚前财产协议', 'legal-document', null],
+  ['自书遗嘱', 'legal-document', null],
   ['劳动仲裁申请书', 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
   ['解除劳动关系通知书', 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
   ['借据（借条）', 'contract-review', 'contract-review:nonlit-review-contract'],
   ['借款合同', 'contract-review', 'contract-review:nonlit-review-contract'],
   ['买卖合同', 'contract-review', 'contract-review:nonlit-review-contract'],
-  ['律师函', 'contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
-  ['征信异议申请书', 'legal-document', 'legal-document:lit-draft-complaint'],
-  ['行政起诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
-  ['刑事自诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
-  ['民事起诉状', 'legal-document', 'legal-document:lit-draft-complaint'],
+  ['律师函', 'legal-document', 'legal-document:nonlit-litigation-response'],
+  ['征信异议申请书', 'legal-document', null],
+  ['行政起诉状', 'legal-document', null],
+  ['刑事自诉状', 'legal-document', null],
+  ['民事起诉状', 'legal-document', null],
 ]
 
 test('traditional document routes match the owning delivery capability', () => {
   for (const [docType, expertId, skillId] of formCases) {
     assert.equal(routing.expertIdFor(docType), expertId, docType)
-    assert.deepEqual(routing.skillIdsFor('traditional', docType), [skillId], docType)
+    assert.deepEqual(
+      routing.skillIdsFor('traditional', docType),
+      skillId ? [skillId] : [],
+      docType,
+    )
   }
 })
 
 test('element routing uses case type instead of treating every complaint as commercial litigation', () => {
   const cases = [
-    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-team', 'family-team:lit-analyze-claim-basis'],
+    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-team', 'family-team:lit-case-intake'],
     [{ caseType: '劳动争议纠纷', subType: '答辩状' }, 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
-    [{ caseType: '民间借贷纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
-    [{ caseType: '买卖合同纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
+    [{ caseType: '民间借贷纠纷', subType: '起诉状' }, 'legal-document', null],
+    [{ caseType: '买卖合同纠纷', subType: '起诉状' }, 'legal-document', null],
     [{ caseType: '证券虚假陈述责任纠纷', subType: '起诉状' }, 'contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
-    [{ caseType: '侵害商标权纠纷', subType: '起诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
-    [{ caseType: '侮辱案', subType: '自诉状' }, 'legal-document', 'legal-document:lit-draft-complaint'],
+    [{ caseType: '侵害商标权纠纷', subType: '起诉状' }, 'legal-document', null],
+    [{ caseType: '侮辱案', subType: '自诉状' }, 'legal-document', null],
   ]
   for (const [pick, expertId, skillId] of cases) {
     assert.equal(routing.expertIdFor(null, 'element', pick), expertId, pick.caseType)
-    assert.deepEqual(routing.skillIdsFor('element', null, pick), [skillId], pick.caseType)
+    assert.deepEqual(
+      routing.skillIdsFor('element', null, pick),
+      skillId ? [skillId] : [],
+      pick.caseType,
+    )
   }
 })
 
@@ -213,11 +229,11 @@ test('recommended query ownership matches the reviewed task boundaries', async (
 })
 
 const NON_DEFAULT_TRADITIONAL_ROUTES = {
-  律师函: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
-  婚前财产协议: ['family-team', 'family-team:lit-case-intake'],
-  婚内财产协议: ['family-team', 'family-team:lit-case-intake'],
-  抚养权变更协议: ['family-team', 'family-team:lit-case-intake'],
-  自书遗嘱: ['family-team', 'family-team:lit-case-intake'],
+  律师函: ['legal-document', 'legal-document:nonlit-litigation-response'],
+  婚前财产协议: ['legal-document', null],
+  婚内财产协议: ['legal-document', null],
+  抚养权变更协议: ['legal-document', null],
+  自书遗嘱: ['legal-document', null],
   劳动仲裁申请书: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
   解除劳动关系通知书: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
   买卖合同: ['contract-review', 'contract-review:nonlit-review-contract'],
@@ -229,11 +245,11 @@ const NON_DEFAULT_TRADITIONAL_ROUTES = {
 // legal-document + lit-draft-complaint，不允许“测试只覆盖代表样例”。
 const FAMILY_PROCEDURE_ROUTES = Object.fromEntries([
   '离婚纠纷', '抚养纠纷', '探望权纠纷', '监护权纠纷', '分家析产纠纷', '继承纠纷', '遗嘱继承纠纷',
-].map((caseType) => [caseType, ['family-team', 'family-team:lit-analyze-claim-basis']]))
+].map((caseType) => [caseType, ['family-team', 'family-team:lit-case-intake']]))
 
 const NON_DEFAULT_ELEMENT_ROUTES = {
   ...FAMILY_PROCEDURE_ROUTES,
-  民间借贷纠纷: ['legal-document', 'legal-document:lit-draft-complaint'],
+  民间借贷纠纷: ['legal-document', null],
   劳动争议纠纷: ['labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
   融资租赁合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
   建设工程施工合同纠纷: ['contract-dispute-team', 'contract-dispute-team:lit-draft-complaint'],
@@ -255,9 +271,7 @@ const NON_DEFAULT_ELEMENT_ROUTES = {
 test('every traditional card has a stable approved route', () => {
   for (const { name } of traditional.TRADITIONAL_DOC_TYPES) {
     const expected = NON_DEFAULT_TRADITIONAL_ROUTES[name]
-      ?? (NO_SKILL_DOC_TYPES.has(name)
-        ? ['legal-document', null]
-        : ['legal-document', 'legal-document:lit-draft-complaint'])
+      ?? ['legal-document', null]
     assert.equal(routing.expertIdFor(name), expected[0], name)
     assert.deepEqual(
       routing.skillIdsFor('traditional', name),
@@ -272,11 +286,11 @@ test('every element case/subtype has a stable approved route', () => {
   for (const { caseType, subTypes } of element.ELEMENT_CASE_TYPES) {
     for (const subType of subTypes) {
       const expected = NON_DEFAULT_ELEMENT_ROUTES[caseType]
-        ?? ['legal-document', 'legal-document:lit-draft-complaint']
+        ?? ['legal-document', null]
       assert.equal(routing.expertIdFor(null, 'element', { caseType, subType }), expected[0], `${caseType}/${subType}`)
       assert.deepEqual(
         routing.skillIdsFor('element', null, { caseType, subType }),
-        [expected[1]],
+        expected[1] ? [expected[1]] : [],
         `${caseType}/${subType}`,
       )
       combinations += 1
@@ -304,7 +318,7 @@ test('all document cards and element cases resolve to a lead-visible package ski
       const [owner, skill] = skillId.split(':')
       assert.equal(owner, expertId, `${name}: skill owner mismatch`)
       assert.ok(manifests.get(owner)?.has(skill), `${name}: missing ${skillId}`)
-      await assertSkillDeclaredByLead(owner, skill, name)
+      await assertSkillDeclaredByPackage(owner, skill, name)
     }
   }
 
@@ -318,7 +332,7 @@ test('all document cards and element cases resolve to a lead-visible package ski
         const [owner, skill] = skillId.split(':')
         assert.equal(owner, expertId, `${caseType}: skill owner mismatch`)
         assert.ok(manifests.get(owner)?.has(skill), `${caseType}: missing ${skillId}`)
-        await assertSkillDeclaredByLead(owner, skill, `${caseType}/${subType}`)
+        await assertSkillDeclaredByPackage(owner, skill, `${caseType}/${subType}`)
       }
     }
   }

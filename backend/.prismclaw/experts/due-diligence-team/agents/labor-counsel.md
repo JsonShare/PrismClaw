@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "劳动尽调专员"
   en: "Labor Due Diligence Counsel"
-skills: ["尽职调查清单", "类案检索", "法条检索", "法条引用核验"]
+skills: ["nonlit-due-diligence", "core-verify-statute-validity"]
 maxTurns: 60
 ---
 

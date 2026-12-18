@@ -4,7 +4,7 @@ description: "合同效力审查专员，审查合同是否成立生效、条款
 displayName:
   zh: "效力审查专员"
   en: "Validity Review Counsel"
-skills: ["法条引用核验"]
+skills: ["core-verify-statute-validity"]
 maxTurns: 60
 ---
 

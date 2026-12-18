@@ -4,7 +4,7 @@ description: "财产调查专员，负责查明夫妻共同财产与个人财产
 displayName:
   zh: "财产调查专员"
   en: "Property Investigation Counsel"
-skills: ["对手背景调查", "证据清单与举证责任", "案件事实时间轴", "质证意见", "法条检索"]
+skills: ["lit-opponent-background", "lit-build-evidence-list", "lit-build-timeline", "lit-cross-examination"]
 maxTurns: 80
 ---
 

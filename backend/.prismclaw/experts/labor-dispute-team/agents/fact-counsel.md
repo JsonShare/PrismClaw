@@ -4,7 +4,7 @@ description: "事实梳理成员，建立时间线、事实清单与证据映射
 displayName:
   zh: "案件事实梳理"
   en: "Case Fact Mapping"
-skills: ["证据清单与举证责任", "诉讼时效分析", "法条检索"]
+skills: ["lit-build-evidence-list", "lit-analyze-limitation"]
 maxTurns: 60
 ---
 

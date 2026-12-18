@@ -10,7 +10,6 @@
   "skills": [
     "./skills/lit-criminal-defense",
     "./skills/lit-criminal-sentencing-calibration",
-    "./skills/lit-search-similar-cases",
     "./skills/lit-build-evidence-list",
     "./skills/lit-cross-examination",
     "./skills/lit-draft-argument",

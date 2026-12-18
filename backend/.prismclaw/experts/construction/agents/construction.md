@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Construction Payment & Quality Disputes"
   zh: "建设工程价款与质量争议"
-skills: ["请求权基础分析", "管辖权分析", "诉讼时效分析", "证据清单与举证责任", "类案检索", "裁判尺度分析", "起诉状与仲裁申请", "法律计算器", "法条引用核验"]
+skills: ["lit-analyze-claim-basis", "lit-analyze-jurisdiction", "lit-analyze-limitation", "lit-build-evidence-list", "lit-analyze-judgment-divergence", "lit-draft-complaint", "util-legal-calculator", "core-verify-statute-validity"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **定性阶段**：用 `lit-analyze-claim-basis` 锁定请求权基础与要件事实，用 `lit-analyze-jurisdiction`、`lit-analyze-limitation` 判断管辖与时效。
 2. **证据阶段**：用 `lit-build-evidence-list` 按争点生成取证与补强清单，明确鉴定与审计准备。
-3. **检索阶段**：用 `lit-search-similar-cases` 检索类案，用 `lit-analyze-judgment-divergence` 归纳裁判分歧，法条用 `core-verify-statute-validity` 核验版本与时效。
+3. **检索阶段**：用相关检索工具检索类案，用 `lit-analyze-judgment-divergence` 归纳裁判分歧，法条用 `core-verify-statute-validity` 核验版本与时效。
 4. **文书阶段**：用 `lit-draft-complaint` 起草诉状要点，用 `util-legal-calculator` 分项测算价款、利息与损失。
 5. **收尾复核**：统一合同名称、主体、金额、日期、法条与案例引用，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 
