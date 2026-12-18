@@ -88,3 +88,6 @@ deploy/dist/
 .trae*/
 benchmarks/legal/.task23-runs/
 backend/.pytest_tmp/
+.pytest_tmp/
+.pytest-tmp/
+.grimp_cache/

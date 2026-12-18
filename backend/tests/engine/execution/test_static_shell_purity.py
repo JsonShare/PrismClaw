@@ -2,7 +2,7 @@
 
 锁 G1 / R1：静态壳是 ``(workspace 事实, model, 本轮可见集)`` 的纯函数，
 复杂度不得影响能力索引与 bootstrap 的构建。历史上 simple 轮次会把
-``<packages>`` / ``<skills>`` / ``<subagents>`` 置空并跳过 bootstrap，
+``<experts>`` / ``<skills>`` / ``<subagents>`` 置空并跳过 bootstrap，
 本测试锁定该分支不再回来。
 """
 
@@ -23,7 +23,7 @@ from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.schema.services.skills import SkillManifest
 
 BOOTSTRAP_TEXT = "# 项目约定\n- 提交前跑 pytest\n"
-_VISIBLE = {"read", "skill_search", "search_experts", "sub_agent"}
+_VISIBLE = {"read", "skill_search", "sub_agent"}
 
 
 class _Tool:
@@ -145,7 +145,7 @@ def _patch_catalog():
 def test_bootstrap_always_loaded() -> None:
     """bootstrap 维度：项目约定恒定进入静态壳。
 
-    bootstrap（AGENTS.md 等项目约定）与 catalogs 同属 semi_stable，不按
+    bootstrap（AGENTS.md 等项目约定）与 catalogs 同在可剔尾部，不按
     轮次筛选，故断言其无条件出现在壳内。
     """
     skills, agents, require = _patch_catalog()

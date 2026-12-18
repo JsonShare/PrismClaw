@@ -1204,7 +1204,10 @@ def test_m18_full_medical_e2e():
 
 def test_m19_medical_advisory_evidence_rules():
     """证据规则归属固定段 <delegation>（唯一 owner）。"""
-    from prismclaw.engine.execution.request._prompt_types import PromptInputs
+    from prismclaw.engine.execution.request._prompt_types import (
+        AvailableSubagentEntry,
+        PromptInputs,
+    )
     from prismclaw.engine.execution.request.system_prompt import delegation_section
 
     text = delegation_section(
@@ -1213,6 +1216,8 @@ def test_m19_medical_advisory_evidence_rules():
             workspace_id="w",
             agent_id="a",
             tools=[("sub_agent", "delegate")],
+            # delegation 按 PromptMode + 子代理目录门控（PR-3）：目录在场才渲染规则。
+            available_subagents=(AvailableSubagentEntry("architect", "架构规划"),),
         )
     )
     assert text is not None

@@ -292,7 +292,7 @@ def test_medical_audit_rejects_external_ids_and_never_allows_exemptions(tmp_path
         root,
         "case-analysis-med",
         body=(
-            "先调用 medication-safety-med:prescription-safety-workflow，"
+            "调用 medication-safety-med:prescription-safety-workflow，"
             "随后跨包交接结论，并读取 ../record-med/SKILL.md。"
         ),
     )

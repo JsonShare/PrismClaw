@@ -543,7 +543,10 @@ def test_r18_render_envelope_handover_confidence():
 
 
 def test_r19_delegation_section_contains_evidence_rules():
-    from prismclaw.engine.execution.request._prompt_types import PromptInputs
+    from prismclaw.engine.execution.request._prompt_types import (
+        AvailableSubagentEntry,
+        PromptInputs,
+    )
     from prismclaw.engine.execution.request.system_prompt import delegation_section
 
     result = delegation_section(
@@ -551,8 +554,10 @@ def test_r19_delegation_section_contains_evidence_rules():
             session_id="test-session",
             workspace_id="test-ws",
             agent_id="test-agent",
-            tools=[("sub_agent", "delegate")],
-            subagent_registry_size=2,
+            tools=[("sub_agent", "delegate"), ("subagent_control", "control")],
+            # delegation 按 PromptMode + 子代理目录门控（PR-3）；subagent_control
+            # 行按 `"subagent_control" in tools` 门控（P1-8）。
+            available_subagents=(AvailableSubagentEntry("architect", "架构规划"),),
         )
     )
     assert result is not None

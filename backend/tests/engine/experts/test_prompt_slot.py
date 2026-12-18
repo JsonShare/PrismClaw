@@ -6,9 +6,7 @@ import pytest
 
 from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.prompt_slot import (
-    ROLE_OVERRIDE,
     ExpertPromptSlotCollector,
-    build_expert_agent_prompt,
     strip_expert_agent_frontmatter,
 )
 from prismclaw.engine.trajectory.bus import SessionBus
@@ -42,7 +40,6 @@ def _header(**fields: object) -> SessionHeader:
 )
 def test_agent_prompt_strips_yaml_frontmatter(agent_md: str, body: str) -> None:
     assert strip_expert_agent_frontmatter(agent_md) == body
-    assert build_expert_agent_prompt(agent_md) == (f"{ROLE_OVERRIDE}\n\n{body}" if body else "")
 
 
 @pytest.mark.asyncio
@@ -61,13 +58,24 @@ async def test_collector_resolves_only_the_session_expert() -> None:
 
     assert await collector.collect(_header()) == ""
     assert calls == []
-    assert await collector.collect(header) == f"{ROLE_OVERRIDE}\n\nWrite precisely."
+    # collect 返回剥掉 YAML frontmatter 的正文，不拼任何前缀模板
+    assert await collector.collect(header) == "Write precisely."
     assert calls == [
         {
             "expert_id": "writer",
             "expert_name_hint": "writer-lead",
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_collector_returns_empty_string_for_blank_body() -> None:
+    async def resolve(**kwargs: str | None) -> str:
+        return "---\nname: empty\n---\n \n\t"
+
+    header = _header(expert_id="writer")
+
+    assert await ExpertPromptSlotCollector(resolve).collect(header) == ""
 
 
 @pytest.mark.asyncio

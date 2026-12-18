@@ -1,7 +1,8 @@
 """`recommend_experts` 工具结果 → WS `expert.recommend` 推送的旁路契约。
 
 卡片是表现层旁路：解析失败 / 空列表 / error 结果一律不推、不影响主链路；
-`search_experts`（只读目录）永远不推卡。
+除 `recommend_experts` 外的工具一律不推卡（原只读目录工具 `search_experts`
+已随 PR-3 删除，目录唯一真源 = 内联 `<experts>`）。
 """
 
 from __future__ import annotations
@@ -164,7 +165,7 @@ async def test_non_empty_recommended_pushes_card_payload(
     钉死「工具输出格式 ↔ 推送解析器」这条最容易各说各话的缝；同时断言
     载荷字段白名单——模型塞进 candidates 的伪造字段不得外泄到前端。
     """
-    from tests.engine.toolkit.test_search_experts import _agent, _Catalog, _write_package
+    from tests.engine.execution.test_experts_section import _agent, _Catalog, _write_package
 
     from prismclaw.engine.toolkit.registry.discovery import RecommendExpertsTool
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext as _ToolContext
@@ -250,8 +251,9 @@ async def test_error_result_and_other_tools_do_not_push(
     )
     assert _recommend_frames(frames) == []
 
+    # 非 recommend_experts 的工具结果不推卡（原 search_experts 目录案例随工具删除）
     directory = _tool_result('{"results":[{"package":"contract-review"}]}')
     frames2 = await _run_and_collect(
-        monkeypatch, tmp_path, tool_name="search_experts", result=directory
+        monkeypatch, tmp_path, tool_name="skill_search", result=directory
     )
     assert _recommend_frames(frames2) == []

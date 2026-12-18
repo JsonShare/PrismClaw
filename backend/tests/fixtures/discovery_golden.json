@@ -3,14 +3,14 @@
   "frozen_at": "2026-12-17",
   "surface_kind": "skill",
   "asset_root": "backend/.prismclaw",
-  "authoring_asset_sha256": "8e317a1e8c41ad0c582ba4d9b1d4da5474229b1458aef05217e8c2f8ac1d1fdb",
+  "authoring_asset_sha256": "5dd842fd5cefa11a28632263905a2f3949e0a22c9ff38e75b64875e00f2bef6d",
   "asset_hash_contents": "all files under backend/.prismclaw/skills, plus expert .plugin/plugin.json, agents/*.md and skills/*/SKILL.md",
   "authoring_catalog": {
     "enabled_experts": 39,
     "base_skills": 8,
-    "expert_skills": 243,
-    "runtime_catalog_entries": 251,
-    "cross_package_duplicate_bare_names": 43
+    "expert_skills": 215,
+    "runtime_catalog_entries": 223,
+    "cross_package_duplicate_bare_names": 41
   },
   "identity_contract": {
     "base_ref": "bare manifest name",
@@ -369,8 +369,8 @@
       "query_zh": "实际查找并核验法规全文、裁判文书和处罚决定，保存来源定位与效力信息",
       "query_en": "retrieve and verify full-text statutes, judgments and regulatory penalties with source citations and validity",
       "expected_refs": [
-        "legal-document:法条检索",
-        "legal-document:类案检索"
+        "legal-document:法条引用核验",
+        "legal-document:案例援引审查"
       ],
       "top_k": 5,
       "category": "explicit_task"

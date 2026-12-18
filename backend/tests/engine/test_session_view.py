@@ -386,38 +386,6 @@ def test_skill_scope_without_expert_includes_selected_package_owners(
     assert view.tool_owners == frozenset({"other"})
 
 
-def test_skill_catalog_groups_entries_by_expert_name(tmp_path: Path) -> None:
-    entries = [
-        _skill_catalog_entry(
-            "search",
-            expert_name="research",
-            expert_description="Research package",
-        ),
-        _skill_catalog_entry("draft", expert_name="writer", expert_description="Writer package"),
-        _skill_catalog_entry("fact-check", expert_name="research"),
-        _skill_catalog_entry("local", expert_name=None),
-    ]
-    catalog = RuntimeCatalog()
-
-    view = derive_skill_view(
-        Scope(kind="none", tool_owners=frozenset({"research", "writer"})),
-        entries,
-    )
-    with patch.object(RuntimeCatalog, "list_skill_entries", return_value=entries):
-        project_names, summaries = _build_available_skills_catalog(
-            capability_catalog=catalog,
-            view=view,
-            workspace_path=str(tmp_path),
-            tool_summaries=[("skill_search", "search skills")],
-        )
-
-    assert project_names == ("local",)
-    assert [(item.name, item.description, item.skill_count) for item in summaries] == [
-        ("research", "Research package", 2),
-        ("writer", "Writer package", 1),
-    ]
-
-
 def test_same_named_skill_resolution_requires_a_scoped_view() -> None:
     entries = [
         _skill_catalog_entry("shared", expert_name="research", body="RESEARCH BODY"),

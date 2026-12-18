@@ -152,7 +152,6 @@ def test_double_underscore_name_and_local_search_exclusion() -> None:
     for local_tool in (
         "skill_search",
         "tool_search",
-        "search_experts",
         "recommend_experts",
         "read",
         "bash",

@@ -154,7 +154,6 @@ def test_core_set_matches_expected_baseline():
                 "ask_user_question",
                 "tool_search",
                 "skill_search",
-                "search_experts",
                 "recommend_experts",
                 "activate_skill",
                 "present_files",

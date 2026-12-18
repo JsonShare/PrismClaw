@@ -9,7 +9,7 @@ def test_expert_error_codes_match_spec_without_duplicates() -> None:
         "EXPERT_NOT_FOUND",
         "EXPERT_ID_AMBIGUOUS",
         "EXPERT_TOOL_SURFACE_EMPTY",
-        "EXPERT_PROMPT_TOO_LONG",
+        "EXPERT_PROMPT_TRUNCATED",
         "SKILL_SELECTION_LIMIT",
         "SKILL_TOOL_UNRESOLVED",
         "EXTERNAL_SKILLS_CONFLICT",

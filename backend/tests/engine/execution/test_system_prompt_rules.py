@@ -81,7 +81,7 @@ def test_delivery_aligned_to_goal() -> None:
 
 def test_irreversible_actions_require_confirmation() -> None:
     """不可逆操作必须先确认；只读核对不算确认。"""
-    assert "不可逆操作，执行前先用 ask_user_question 确认" in _PRINCIPLES_BODY
+    assert "执行前先向用户确认（使用可用的提问工具，如 `ask_user_question`）" in _PRINCIPLES_BODY
     assert "只读核对不算确认" in _PRINCIPLES_BODY
 
 
@@ -123,11 +123,11 @@ def test_declared_specs_and_answer_discipline() -> None:
 
 def test_numeric_results_match_final_evidence_details() -> None:
     """多步统计必须由工具复算，且最终明细与原始观测一致。"""
-    assert "多步配对、筛选或统计计算必须调用 `bash` 运行 Python" in _PRINCIPLES_BODY
+    assert "多步计算必须调用 `bash` 运行 Python" in _PRINCIPLES_BODY
     assert "不得仅凭心算或手算" in _PRINCIPLES_BODY
     assert "计算输入必须是含原始时间戳、指标和值的原始记录" in _PRINCIPLES_BODY
-    assert "不得先按字面日期配对或手工改写后再计算" in _PRINCIPLES_BODY
-    assert "时区折算、窗口筛选、归日、配对和统计必须在 Python 内按声明依次完成" in _PRINCIPLES_BODY
+    assert "不得先手工改写后再计算" in _PRINCIPLES_BODY
+    assert "口径折算、筛选与统计必须在 Python 内按声明依次完成" in _PRINCIPLES_BODY
     assert "回答前逐项核对明细与原始记录一致" in _PRINCIPLES_BODY
     # 路由层措辞已下沉到 tooling_section，principles 里不再出现
     assert "不要再绕" not in _PRINCIPLES_BODY
@@ -152,9 +152,9 @@ def test_numeric_tool_route_is_direct() -> None:
     assert text.count("tool_search") == 2  # 路由行 + 检索行，不再有第三条
     assert "数据已就绪后直接调用 `bash` 运行 Python" in text
     assert "不要检索计算器或统计技能代替执行" in text
-    # 下沉的操作规约
-    assert "Python 脚本一次输出最终明细" in text
-    assert "不逐条试算或重复等价计算" in text
+    # 操作规约已上收 principles（「计算细则见 principles」指向之）；
+    # 断言只钉指向锚，不钉 tooling 计算行的场景化措辞（并行重构会改写它）。
+    assert "计算细则见 principles" in text
 
 
 def test_rules_have_no_domain_specific_wording() -> None:

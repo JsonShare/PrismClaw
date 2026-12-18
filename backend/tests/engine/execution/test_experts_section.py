@@ -1,14 +1,14 @@
-"""目录查询 / 推荐提交工具与 ``expert_discovery`` 提示段的行为契约。
+"""`<experts>` 目录、`expert_discovery` 提示段与推荐工具的行为契约（PR-3）。
 
-这条链路是「专家推荐」的唯一入口：目录工具一旦抛异常，模型拿到的只有一行
-报错，整个专家发现能力在界面上表现为「根本无法推荐专家」，而工具面、技能
-目录、日志全部正常——线上曾因此静默失败一整轮（工具被调用 4 次全部报
-``NameError``）。故此处按真实包目录夹具覆盖到投影、推荐校验与序列化三层。
+这条链路是「专家推荐」的唯一入口：目录行（`<experts>`）给出的包名必须与
+``recommend_experts`` 白名单逐字一致，模型复制包名后推荐校验放行——两处名单
+漂移会让推荐静默丢候选，界面上表现为「推荐了但没出卡」。故此处按真实包目录
+夹具覆盖到目录行渲染、投影、推荐校验与序列化三层（自 test_search_experts.py 迁移，
+该文件随 ``search_experts`` 工具一并删除）。
 """
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,18 +19,24 @@ SRC = PROJECT_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+import json  # noqa: E402
+
 import pytest  # noqa: E402
 
 from prismclaw.engine.execution.query._catalog_builder import (  # noqa: E402
-    _EXPERT_DISCOVERY_CRITERIA,
-    _EXPERT_DISCOVERY_DELEGATION,
-    _EXPERT_DISCOVERY_RULES,
+    _EXPERT_DISCOVERY_BODY,
     _build_expert_discovery,
 )
+from prismclaw.engine.execution.request._prompt_types import (  # noqa: E402
+    MarketplaceSummary,
+    PromptInputs,
+)
+from prismclaw.engine.execution.request.system_prompt import experts_section  # noqa: E402
+from prismclaw.engine.experts.scope import PromptMode  # noqa: E402
 from prismclaw.engine.toolkit.registry.discovery import (  # noqa: E402
     RecommendExpertsTool,
-    SearchExpertsTool,
     _expert_packages,
+    expert_package_positioning,
     resolve_package_lead_entry,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext  # noqa: E402
@@ -84,6 +90,7 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
             "agentName": "contract-review",
             "expertType": "agent",
             "displayName": {"zh": "合同审查专家", "en": "Contract Law"},
+            "profession": {"zh": "合同风险审查与条款谈判支持", "en": "Contract Risk Review"},
             "displayDescription": {"zh": "审查合同风险条款", "en": "Review contracts"},
             "tags": [{"zh": "合同审查"}, "英文标签", ""],
         },
@@ -115,6 +122,11 @@ def packages(tmp_path: Path) -> tuple[Path, list[SimpleNamespace]]:
     ]
     assert ghost.exists()
     return root, entries
+
+
+# ---------------------------------------------------------------------------
+# 包投影（recommend_experts 白名单）
+# ---------------------------------------------------------------------------
 
 
 def test_projection_keys_are_package_based_and_unresolvable_skipped(
@@ -173,30 +185,163 @@ def test_resolve_package_lead_entry_locates_lead_without_exposing_it(
     assert resolve_package_lead_entry(catalog, "missing-pkg") is None
 
 
-@pytest.mark.asyncio()
-async def test_execute_returns_results_json_without_raising(
+# ---------------------------------------------------------------------------
+# `<experts>` 目录行：定位数据源（Q6）与渲染契约
+# ---------------------------------------------------------------------------
+
+
+def test_positioning_matches_recommend_whitelist(
     packages: tuple[Path, list[SimpleNamespace]],
-    tmp_path: Path,
 ) -> None:
+    """目录行包名与 recommend_experts 白名单逐字一致（单一枚举实现）。
+
+    displayName.zh + profession.zh 取自 plugin.json（Q6 已决，不新增字段、
+    不现场翻译）；displayName 缺失退包名，profession 缺失留空串不臆造。
+    """
     _root, entries = packages
-    tool = SearchExpertsTool(capability_catalog=_Catalog(entries))  # type: ignore[arg-type]
+    catalog = _Catalog(entries)  # type: ignore[arg-type]
 
-    result = await tool.execute({"_call_id": "call_1"}, _context(tmp_path))
+    positioning = expert_package_positioning(catalog)
+    assert [item[0] for item in positioning] == [item["package"] for item in _expert_packages(catalog)]
 
-    assert result.is_error is False
-    payload = json.loads(result.content[0].text)
-    assert set(payload) == {"results"}
-    assert [item["package"] for item in payload["results"]] == [
-        "contract-dispute-team",
-        "contract-review",
+    by_package = {item[0]: item for item in positioning}
+    package, display_zh, profession_zh = by_package["contract-review"]
+    assert package == "contract-review"
+    assert display_zh == "合同审查专家"
+    assert profession_zh == "合同风险审查与条款谈判支持"
+
+    # displayName 为纯字符串时直返；profession 缺失留空。
+    _package, team_display, team_profession = by_package["contract-dispute-team"]
+    assert team_display == "法律专家团"
+    assert team_profession == ""
+
+
+def _prompt(summaries: tuple[MarketplaceSummary, ...], mode: PromptMode) -> PromptInputs:
+    return PromptInputs(
+        session_id="s",
+        workspace_id="w",
+        agent_id="a",
+        prompt_mode=mode,
+        marketplace_summaries=summaries,
+    )
+
+
+def test_experts_section_renders_one_line_per_package(
+    packages: tuple[Path, list[SimpleNamespace]],
+) -> None:
+    """渲染格式：`` `包名` — displayName.zh：profession.zh ``，一行一专家。"""
+    _root, entries = packages
+    summaries = tuple(
+        MarketplaceSummary(name=package, display_zh=display_zh, profession_zh=profession_zh)
+        for package, display_zh, profession_zh in expert_package_positioning(
+            _Catalog(entries)  # type: ignore[arg-type]
+        )
+    )
+    section = experts_section(_prompt(summaries, PromptMode.NONE))
+
+    assert section is not None
+    assert section.startswith("<experts>\n\n")
+    assert section.endswith("\n\n</experts>")
+    body = section[len("<experts>\n\n") : -len("\n\n</experts>")]
+    lines = body.splitlines()
+    assert lines == [
+        "- `contract-dispute-team` — 法律专家团",
+        "- `contract-review` — 合同审查专家：合同风险审查与条款谈判支持",
     ]
 
 
-@pytest.mark.asyncio()
-async def test_execute_with_empty_catalog_stays_well_formed(tmp_path: Path) -> None:
-    tool = SearchExpertsTool(capability_catalog=_Catalog([]))  # type: ignore[arg-type]
-    result = await tool.execute({"_call_id": "call_1"}, _context(tmp_path))
-    assert json.loads(result.content[0].text) == {"results": []}
+def test_experts_section_lists_all_without_truncation_or_footer() -> None:
+    """全量列出、无截断、无溢出提示、无技能计数、无调用 footer。"""
+    summaries = tuple(
+        MarketplaceSummary(name=f"pkg-{i:02d}", display_zh=f"专家{i:02d}", profession_zh="定位")
+        for i in range(20)
+    )
+    section = experts_section(_prompt(summaries, PromptMode.NONE))
+
+    assert section is not None
+    body = section[len("<experts>\n\n") : -len("\n\n</experts>")]
+    lines = body.splitlines()
+    assert len(lines) == 20
+    assert all(line.startswith("- `pkg-") for line in lines)
+    for banned in ("另有", "skill", "subagent", "用 `", "…"):
+        assert banned not in body
+
+
+def test_experts_section_gated_by_mode_and_directory() -> None:
+    """出现时机：mode=none 与 expert-lead；expert-member / subagent 整块省略；
+    目录空时静默（0 专家即 0 噪声）。"""
+    summaries = (MarketplaceSummary(name="pkg", display_zh="专家", profession_zh="定位"),)
+
+    assert experts_section(_prompt(summaries, PromptMode.NONE)) is not None
+    assert experts_section(_prompt(summaries, PromptMode.EXPERT_LEAD)) is not None
+    assert experts_section(_prompt(summaries, PromptMode.EXPERT_MEMBER)) is None
+    assert experts_section(_prompt(summaries, PromptMode.SUBAGENT)) is None
+    assert experts_section(_prompt((), PromptMode.NONE)) is None
+    assert experts_section(_prompt((), PromptMode.EXPERT_LEAD)) is None
+
+
+# ---------------------------------------------------------------------------
+# expert_discovery 提示段
+# ---------------------------------------------------------------------------
+
+
+def test_expert_discovery_gate_is_mode_and_directory() -> None:
+    assert _build_expert_discovery(mode=PromptMode.NONE, experts_present=True) == (
+        _EXPERT_DISCOVERY_BODY
+    )
+    assert _build_expert_discovery(mode=PromptMode.NONE, experts_present=False) == ""
+    assert _build_expert_discovery(mode=PromptMode.EXPERT_MEMBER, experts_present=True) == ""
+    assert _build_expert_discovery(mode=PromptMode.EXPERT_LEAD, experts_present=True) == ""
+    assert _build_expert_discovery(mode=PromptMode.SUBAGENT, experts_present=True) == ""
+
+
+def test_expert_discovery_carries_action_and_prohibition() -> None:
+    """prompt 段只写判据 + 动作规则：动作、违反方式、查到后的处置。
+
+    第二课（2026-12-14）：只有正面的「该做什么」实测 30 个会话 0 次触发——模型的
+    第一动作永远是读输入，进入「读 → 答」轨迹后不再回头做能力匹配。正面指令无法
+    打断既有轨迹，否定式禁令才可以。故本段必须显式把「凭通用知识直接交付专业判断」
+    命名为错误行为。
+    """
+    text = _build_expert_discovery(mode=PromptMode.NONE, experts_present=True)
+    assert text == _EXPERT_DISCOVERY_BODY
+    # 动作与来源：从 `<experts>` 挑、package 逐字取自 `<experts>`
+    assert "从 `<experts>`" in text
+    assert "逐字取自 `<experts>`" in text
+    assert "recommend_experts" in text
+    assert "sub_agent(agent_name=<专家包名>" in text
+    # 违反方式必须被命名，否则模型没有理由中断「读 → 答」轨迹
+    assert "凭通用知识" in text
+    # 未命中必须静默，避免模型报告「没找到专家」污染回答
+    assert "未找到专家" in text
+    # 反向断言：search_experts 时代文案 0 命中（锁短语变更表；字符串拆接避免 grep 复现）
+    for legacy in ("先" "调用", "只查" "不派发", "不算扩大范围", "逐字取自目录", "search" "_experts"):
+        assert legacy not in text, f"expert_discovery 残留旧文案「{legacy}」"
+    # 反向断言：不得再抄一份判据。判据在本常量里，抄一份就多一处漂移源。
+    for duplicated in ("后果：", "规范：", "核验：", "纯查询"):
+        assert duplicated not in text, f"prompt 段重复了判据「{duplicated}」"
+
+
+def test_criteria_triggers_on_task_shape_not_consequence() -> None:
+    """判据按任务形态判定而非后果严重度（单一常量内锁定）。"""
+    body = _EXPERT_DISCOVERY_BODY
+
+    for shape in ("专业判断", "深入调研", "专业角色", "多角色协同"):
+        assert shape in body, f"判据缺少任务形态：{shape}"
+
+    for legacy in ("后果", "规范", "核验"):
+        assert legacy not in body, f"判据仍保留后果型判据「{legacy}」"
+
+    # 领域锚点必须存在且声明不穷尽：纯抽象判据（只有四类形态）实测落不了地。
+    assert "包括但不限于" in body
+    assert body.count("、") >= 5
+
+
+def test_rules_keep_single_source_and_delegation_is_inline() -> None:
+    """单一常量：无占位符残留，委派条并入正文（NONE 模式恒有委派语义）。"""
+    assert "{delegation}" not in _EXPERT_DISCOVERY_BODY
+    assert "不代表用户已选用" in _EXPERT_DISCOVERY_BODY
+    assert "子代理不直接面向用户呈现" in _EXPERT_DISCOVERY_BODY
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +351,17 @@ async def test_execute_with_empty_catalog_stays_well_formed(tmp_path: Path) -> N
 
 def _recommended(result: Any) -> list[dict[str, Any]]:
     return json.loads(result.content[0].text)["recommended"]
+
+
+def test_recommend_description_points_to_experts_block() -> None:
+    """package 来源描述指向内联 `<experts>`（逐字取自 `<experts>`），无工具残留。"""
+    assert "逐字取自 `<experts>`" in RecommendExpertsTool.description
+    assert "search" "_experts" not in RecommendExpertsTool.description
+    param_desc = RecommendExpertsTool.parameters["properties"]["candidates"]["items"]["properties"][
+        "package"
+    ]["description"]
+    assert "逐字取自 `<experts>`" in param_desc
+    assert "search" "_experts" not in param_desc
 
 
 @pytest.mark.asyncio()
@@ -278,9 +434,7 @@ async def test_recommend_truncates_at_the_fourth_unique_candidate(
 ) -> None:
     _root, entries = packages
     root = Path(entries[0].expert_root).parent
-    extra = _write_package(
-        root, name="zz-extra", plugin={"name": "zz-extra", "agentName": "zz-lead"}
-    )
+    extra = _write_package(root, name="zz-extra", plugin={"name": "zz-extra", "agentName": "zz-lead"})
     fourth = _write_package(
         root, name="zz-fourth", plugin={"name": "zz-fourth", "agentName": "zz4-lead"}
     )
@@ -396,104 +550,3 @@ async def test_recommend_backfills_metadata_and_truncates_reason(
     assert item["kind"] == "expert"
     assert item["scenarios"] == ["合同审查", "英文标签"]
     assert item["reason"] == "x" * 30
-
-
-# ---------------------------------------------------------------------------
-# expert_discovery 提示段
-# ---------------------------------------------------------------------------
-
-
-def test_expert_discovery_requires_search_experts_in_turn_toolset() -> None:
-    assert _build_expert_discovery(tool_summaries=(("read", "读文件"),)) == ""
-    assert _build_expert_discovery(tool_summaries=(("sub_agent", "委派"),)) == ""
-
-
-def test_expert_discovery_omits_delegation_without_sub_agent() -> None:
-    text = _build_expert_discovery(tool_summaries=(("search_experts", "列出专家包"),))
-    assert text.startswith(_EXPERT_DISCOVERY_CRITERIA)
-    assert "recommend_experts" in text
-    assert "sub_agent" not in text
-    assert "{delegation}" not in text
-
-
-def test_expert_discovery_renders_delegation_when_sub_agent_visible() -> None:
-    text = _build_expert_discovery(
-        tool_summaries=(("search_experts", "列出专家包"), ("sub_agent", "委派")),
-    )
-    assert "sub_agent(agent_name=<专家包名>" in text
-    assert "{delegation}" not in text
-    # 委派条逐字来自常量（单一真源）
-    assert _EXPERT_DISCOVERY_DELEGATION.strip() in text
-
-
-def test_expert_discovery_segment_carries_action_and_prohibition() -> None:
-    """prompt 段只写判据常量 + 动作规则：动作、违反方式、查到后的处置。
-
-    判据的唯一来源是 `_EXPERT_DISCOVERY_CRITERIA`（本段逐字嵌入），规则不重复判据。
-    第二课（2026-12-14）：只有正面的「先调用……」实测 30 个会话 0 次触发——模型的
-    第一动作永远是读输入，进入「读 → 答」轨迹后不再回头做能力匹配。正面指令无法
-    打断既有轨迹，否定式禁令才可以。故本段必须显式把「不检索就作答」命名为错误行为。
-    """
-    text = _build_expert_discovery(tool_summaries=(("search_experts", "列出专家包"),))
-    assert "先调用 `search_experts`" in text
-    assert "只查不派发" in text
-    assert "不算扩大范围" in text
-    # 违反方式必须被命名，否则模型没有理由中断「读 → 答」轨迹
-    assert "凭通用知识" in text
-    # 未命中必须静默，避免模型报告「没找到专家」污染回答
-    assert "未找到专家" in text
-    # 反向断言：不得再抄一份判据。判据在常量里，抄一份就多一处漂移源。
-    for duplicated in ("后果：", "规范：", "核验：", "纯查询"):
-        assert duplicated not in text, f"prompt 段重复了判据「{duplicated}」"
-
-
-def test_criteria_triggers_on_task_shape_not_consequence() -> None:
-    """判据按任务形态判定而非后果严重度。
-
-    按「后果 / 规范 / 核验」判失败过一次：那要求模型评估自己产出的严重性，而模型
-    系统性低估自身产出——13 页 NDA 审查三条判据全中，全程 0 次检索。改成任务形态后，
-    判的是任务表面特征，模型一眼可判。
-    """
-    criteria = _EXPERT_DISCOVERY_CRITERIA
-
-    for shape in ("专业判断", "深入调研", "专业角色", "多角色协同"):
-        assert shape in criteria, f"判据缺少任务形态：{shape}"
-
-    for legacy in ("后果", "规范", "核验"):
-        assert legacy not in criteria, f"判据仍保留后果型判据「{legacy}」"
-
-    # 领域锚点必须存在且声明不穷尽：纯抽象判据（只有四类形态）实测落不了地。
-    assert "包括但不限于" in criteria
-    assert criteria.count("、") >= 5
-
-    # 动作句指向查 + 推荐两个工具；委派动作在条件渲染的 _EXPERT_DISCOVERY_DELEGATION
-    assert "search_experts" in criteria
-    assert "recommend_experts" in criteria
-    assert "sub_agent" not in criteria
-
-
-def test_tool_description_shares_one_criteria_set() -> None:
-    """工具描述与判据常量必须同源，不得各说各话。
-
-    工具描述是模型每轮在 ``<tools>`` 段必读的面：判据缺在这一侧，模型只知道手上
-    有个「列目录」的工具，不知道当前任务算不算需要专家。此处只锁交集（四类形态），
-    不锁领域清单。
-    """
-    tool = SearchExpertsTool.description
-
-    for shape in ("专业判断", "深入调研", "特定专业角色", "多角色协同"):
-        assert shape in tool, f"工具描述缺少任务形态：{shape}"
-
-    # 工具描述必须显式禁止「凭通用知识直接作答」
-    assert "凭通用知识" in tool
-
-    # 反向断言：不得回退到后果型判据，否则两侧是两套判据。
-    for legacy in ("后果型", "按规范", "需核验"):
-        assert legacy not in tool, f"工具描述混入后果型判据「{legacy}」"
-
-
-def test_rules_template_has_single_placeholder_and_delegation_is_isolated() -> None:
-    assert _EXPERT_DISCOVERY_RULES.count("{delegation}") == 1
-    assert "{" not in _EXPERT_DISCOVERY_RULES.replace("{delegation}", "")
-    assert "sub_agent" in _EXPERT_DISCOVERY_DELEGATION
-    assert "不代表用户已选用" in _EXPERT_DISCOVERY_DELEGATION

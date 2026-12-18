@@ -20,8 +20,11 @@ from pathlib import Path
 import pytest
 
 from prismclaw.engine.compression.cache_block_packing import (
+    MAX_CACHE_BREAKPOINTS,
     MIN_CACHE_TOKENS,
     CacheBlockPacker,
+    CacheSegment,
+    cache_breakpoints,
 )
 from prismclaw.engine.compression.zone_budget import resolve
 from prismclaw.engine.execution.request._prompt_types import build_system_prompt_section_state
@@ -34,7 +37,6 @@ from prismclaw.engine.execution.staging.context_block_persistence import (
     persist_context_block,
 )
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
-from prismclaw.schema.shared.utils import estimate_tokens
 
 _ANTHROPIC_MODEL = "anthropic/claude-sonnet-4.5"
 _SMALL_WINDOW = 8_192
@@ -74,19 +76,18 @@ def _inputs(*, workspace_path: str = "/tmp/ws-acc", tools: int = 8) -> PromptInp
     )
 
 
+def _minimal_inputs() -> PromptInputs:
+    """最小壳形态：无 workspace_path、单工具——不渲染 workspace / workspace_env / catalogs / bootstrap。"""
+    return PromptInputs(
+        session_id="sess-acc",
+        workspace_id="ws-acc",
+        agent_id="agent-acc",
+        tools=[("tool_0", "读取文件内容并返回文本。")],
+    )
+
+
 def _cjk_text(chars: int) -> str:
     return (_CJK_LINE * (chars // len(_CJK_LINE) + 1))[:chars]
-
-
-def _ascii_text_with_tokens(tokens: int) -> str:
-    """造一段估算恰好等于 ``tokens`` 的 ASCII 文本，用于钉住断点阈值。"""
-    length = max(1, int(tokens * 3))
-    while estimate_tokens("a" * length) < tokens:
-        length += 8
-    while estimate_tokens("a" * length) > tokens:
-        length -= 1
-    assert estimate_tokens("a" * length) == tokens
-    return "a" * length
 
 
 def _system_budget(window: int) -> int:
@@ -105,6 +106,19 @@ def _pack(blocks: Iterable[ContextBlock]) -> list[dict]:
 
 def _cache_control_count(packed: list[dict]) -> int:
     return sum(1 for block in packed if "cache_control" in block)
+
+
+def _message_cache_control_count(messages: list[dict]) -> int:
+    """消息列表（含 system 消息）里全部 ``cache_control`` 标记数。"""
+    count = 0
+    for message in messages:
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        count += sum(
+            1 for block in content if isinstance(block, dict) and "cache_control" in block
+        )
+    return count
 
 
 def _break_offsets(packed: list[dict]) -> list[int]:
@@ -134,51 +148,162 @@ def _first_diff(left: str, right: str) -> int:
 
 
 def test_cache_breakpoint_count_is_an_interval_not_a_constant() -> None:
-    """无 bootstrap → 1 个 cache_control；有足够大的 bootstrap → 2 个。
+    """断点数是区间不是常数：最小壳 1 个、大壳打满静态上限 2 个。
 
-    这是「区间」的直接反证：如果断点数被写死成某个常数（历史上是 4），
-    两个形态不可能分别是 1 和 2。
+    PR-2 语义：每段独立成 ``CacheSegment``（不与相邻段合并），自上一断点
+    累计 ≥ ``MIN_CACHE_TOKENS`` 才在段末打 ``cache_control``；上限
+    ``MAX_CACHE_BREAKPOINTS``=2（静态 2 + 会话尾 2 = 请求级 4）。断点数在
+    ``describe_strategy`` 的 ``cache_breakpoint_count``；
+    ``cacheable_segment_count`` 只数 cacheable 段，不再等价于断点数。
     """
-    inputs = _inputs()
     packer = CacheBlockPacker()
 
-    without_bootstrap = build_frozen_prefix(inputs)
-    sources_without = [block.source for block in without_bootstrap.blocks]
-    assert "bootstrap" not in sources_without
-    assert "catalogs" not in sources_without, "本用例要求 semi_stable 只剩 bootstrap 一段"
-    packed_without = _pack(without_bootstrap.blocks)
-    assert _cache_control_count(packed_without) == 1
+    # 小壳：无 workspace / 无 bootstrap 的最小形态（实测 1 个断点）
+    small = build_frozen_prefix(_minimal_inputs())
+    packed_small = _pack(small.blocks)
+    assert _cache_control_count(packed_small) == 1
 
-    with_bootstrap = build_frozen_prefix(
-        inputs,
-        bootstrap=_ascii_text_with_tokens(MIN_CACHE_TOKENS),
+    # 大壳：完整形态（实测打满上限 2）
+    big = build_frozen_prefix(_inputs())
+    packed_big = _pack(big.blocks)
+    assert _cache_control_count(packed_big) == 2
+    assert _cache_control_count(packed_big) <= MAX_CACHE_BREAKPOINTS
+
+    strategy_small = packer.describe_strategy(
+        plan=ContextPackLayout(static_blocks=list(small.blocks)), model=_ANTHROPIC_MODEL
     )
-    packed_with = _pack(with_bootstrap.blocks)
-    assert _cache_control_count(packed_with) == 2
-
-    plan_without = ContextPackLayout(static_blocks=list(without_bootstrap.blocks))
-    plan_with = ContextPackLayout(static_blocks=list(with_bootstrap.blocks))
-    strategy_without = packer.describe_strategy(plan=plan_without, model=_ANTHROPIC_MODEL)
-    strategy_with = packer.describe_strategy(plan=plan_with, model=_ANTHROPIC_MODEL)
-    assert strategy_without["cacheable_segment_count"] == 1
-    assert strategy_with["cacheable_segment_count"] == 2
-
-
-def test_bootstrap_breakpoint_threshold_is_min_cache_tokens_not_870() -> None:
-    """第二个断点的真实门槛是 ``MIN_CACHE_TOKENS``（1024），不是文档里写的 ~870。"""
-    inputs = _inputs()
-    below = build_frozen_prefix(
-        inputs,
-        bootstrap=_ascii_text_with_tokens(MIN_CACHE_TOKENS - 1),
+    strategy_big = packer.describe_strategy(
+        plan=ContextPackLayout(static_blocks=list(big.blocks)), model=_ANTHROPIC_MODEL
     )
-    at = build_frozen_prefix(
-        inputs,
-        bootstrap=_ascii_text_with_tokens(MIN_CACHE_TOKENS),
-    )
-    assert _cache_control_count(_pack(below.blocks)) == 1
-    assert _cache_control_count(_pack(at.blocks)) == 2
-    # 锁定实测门槛：1023 tok 不缓存、1024 tok 缓存，与 870 相差 154 tok。
+    # cache_breakpoint_count 与真实 cache_control 打点数一致；两形态不同 → 不是常数
+    assert strategy_small["cache_breakpoint_count"] == _cache_control_count(packed_small)
+    assert strategy_big["cache_breakpoint_count"] == _cache_control_count(packed_big)
+    assert strategy_small["cache_breakpoint_count"] < strategy_big["cache_breakpoint_count"]
+    # cacheable_segment_count = cacheable 段数（小壳 5 段、大壳 6 段），与断点数解耦
+    assert strategy_small["cacheable_segment_count"] == 5
+    assert strategy_big["cacheable_segment_count"] == 6
+
+
+def test_breakpoint_threshold_is_cumulative_min_cache_tokens() -> None:
+    """断点门槛是「自上一断点累计 ≥ MIN_CACHE_TOKENS（1024）」，不是单段 ≥1024、也不是 ~870。
+
+    累计语义：多个小段（每段都 < 1024）照样攒出断点——旧的单段判定下小段
+    永远攒不出断点。门槛精确性：累计 1023 不打点、1024 打点。
+    """
     assert MIN_CACHE_TOKENS == 1_024
+
+    def seg(tokens: int) -> CacheSegment:
+        return CacheSegment(text="x", cacheable=True, estimated_tokens=tokens, sources=("s",))
+
+    # 累计规则：3 × 400 tok 小段（每段都远小于 1024）累计 1200 ≥ 1024 → 第 3 段末打点
+    assert cache_breakpoints([seg(400), seg(400), seg(400)], min_cache_tokens=MIN_CACHE_TOKENS) == [
+        (2, 1200, 1200)
+    ]
+
+    # 门槛精确性：累计 1023 不打、1024 打（与文档旧值 ~870 无关）
+    assert cache_breakpoints([seg(600), seg(423)], min_cache_tokens=MIN_CACHE_TOKENS) == []
+    assert cache_breakpoints([seg(600), seg(424)], min_cache_tokens=MIN_CACHE_TOKENS) == [
+        (1, 1024, 1024)
+    ]
+
+    # 真实壳：每个断点的累计增量 ≥ MIN_CACHE_TOKENS
+    strategy = CacheBlockPacker().describe_strategy(
+        plan=ContextPackLayout(static_blocks=list(build_frozen_prefix(_inputs()).blocks)),
+        model=_ANTHROPIC_MODEL,
+    )
+    assert strategy["cache_breakpoint_count"] >= 1
+    assert all(inc >= MIN_CACHE_TOKENS for inc in strategy["breakpoint_increment_tokens"])
+
+
+def test_cache_breakpoint_observability_in_describe_strategy() -> None:
+    """断点可观测：cache_breakpoint_count ≤ 静态上限 2，prefix_tokens 严格递增。
+
+    会话尾断点（``inject_cache_control_breakpoints``）单独计数、自带上限 2，
+    不并入这里的静态断点数；两侧共享请求级 4 的 Anthropic 硬限。
+    """
+    plan = ContextPackLayout(static_blocks=list(build_frozen_prefix(_inputs()).blocks))
+    strategy = CacheBlockPacker().describe_strategy(plan=plan, model=_ANTHROPIC_MODEL)
+    count = strategy["cache_breakpoint_count"]
+    assert count <= MAX_CACHE_BREAKPOINTS == 2
+    assert count == _cache_control_count(_pack(plan.static_blocks))
+    prefixes = list(strategy["breakpoint_prefix_tokens"])
+    assert prefixes == sorted(prefixes), f"断点前缀必须递增：{prefixes}"
+    assert len(set(prefixes)) == len(prefixes), f"断点前缀不得重复：{prefixes}"
+
+
+def test_session_tail_breakpoints_capped_separately() -> None:
+    """会话尾断点自带上限 2（打在最后两条 user/tool 消息上），不并入静态断点计数。"""
+    from prismclaw.schema.llm.request_format import inject_cache_control_breakpoints
+
+    def _marked(message: dict) -> bool:
+        content = message.get("content")
+        return isinstance(content, list) and any(
+            isinstance(block, dict) and "cache_control" in block for block in content
+        )
+
+    messages = [{"role": "user", "content": f"消息 {i}"} for i in range(4)]
+    injected = inject_cache_control_breakpoints(messages)
+    marked = [message for message in injected if _marked(message)]
+    assert len(marked) == 2
+    assert marked == injected[-2:]
+    # 静态侧上限另计（MAX_CACHE_BREAKPOINTS=2），请求级 4 硬限由两侧共享
+    assert MAX_CACHE_BREAKPOINTS == 2
+
+
+def test_full_request_static_plus_tail_breakpoints_total_within_four() -> None:
+    """满配请求合计 ≤4：pack 静态断点 + inject 会话尾断点联动不破请求级硬限。
+
+    同一请求里两侧合装后数全部 ``cache_control`` 总数；两条路径各数一次：
+
+    - 纯 system 路径：pack 静态断点（打满 ``MAX_CACHE_BREAKPOINTS``=2）+
+      纯消息 inject（尾部 2）；
+    - context-bridge 路径：reminder_msg 的预标记**计入** inject 的 2 名额、
+      不叠加（尾部仍是 2），全请求（system blocks + 消息 blocks）总数 ≤ 4。
+
+    静态 2 与尾部 2 的联动即请求级 4 的 Anthropic 硬限，改动任一侧上限
+    须同步另一侧（见 ``MAX_CACHE_BREAKPOINTS`` 注释）。
+    """
+    from types import SimpleNamespace
+
+    from prismclaw.engine.services.llm.client import ProviderRequestAdapter
+    from prismclaw.schema.llm.request import PackedLLMRequest
+    from prismclaw.schema.llm.request_format import inject_cache_control_breakpoints
+
+    shell = build_frozen_prefix(_inputs(), bootstrap=_cjk_text(3_000))
+    plan = ContextPackLayout(static_blocks=list(shell.blocks))
+    packed_static = _pack(plan.static_blocks)
+    static_count = _cache_control_count(packed_static)
+    assert static_count == MAX_CACHE_BREAKPOINTS == 2
+
+    plain_messages = [{"role": "user", "content": f"消息 {i}"} for i in range(4)]
+
+    # 路径 A：纯 system——静态断点 + 纯消息（无预标记）的会话尾断点
+    tail_count = _message_cache_control_count(
+        inject_cache_control_breakpoints([dict(m) for m in plain_messages])
+    )
+    assert tail_count == 2
+    assert static_count + tail_count == MAX_CACHE_BREAKPOINTS + 2 <= 4
+
+    # 路径 B：context bridge——reminder_msg 预标记占 inject 的 1 个名额
+    request = PackedLLMRequest(
+        messages=[dict(m) for m in plain_messages[:3]],
+        system=packed_static,
+        context_payload={"blocks": [{"id": "runtime_context", "content": "运行时上下文"}]},
+        cache_strategy=CacheBlockPacker().describe_strategy(
+            plan=plan, model=_ANTHROPIC_MODEL
+        ),
+    )
+    prepared = ProviderRequestAdapter().adapt(
+        request=request,
+        llm_provider=None,
+        prompt_cache_runtime=SimpleNamespace(pending_post_compaction=True),
+    )
+    # prepared.messages[0] 是 system（打包后的静态 blocks）
+    bridge_tail = _message_cache_control_count(prepared.messages[1:])
+    assert bridge_tail == 2, "reminder 预标记必须计入 inject 的 2 名额，不得叠加成 3"
+    total = _message_cache_control_count(prepared.messages)
+    assert total == static_count + bridge_tail == MAX_CACHE_BREAKPOINTS + 2
+    assert total <= 4
 
 
 # 裁剪是字节前缀

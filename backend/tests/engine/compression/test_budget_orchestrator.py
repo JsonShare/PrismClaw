@@ -279,9 +279,9 @@ def test_system_zone_over_budget_keeps_discovery_surface():
 def test_truncatable_sections_form_contiguous_tail():
     """可剔段必须构成段列表的尾部连续块，且撤除序 = 段序倒序。
 
-    这是 B2 的结构性前提：壳段裁剪只从尾部整段丢（INV5 字节前缀），所以
-    "哪一段能撤"由物理位置决定，而不是由某个元数据名次决定。往可剔块中间插
-    一个不可剔段，它后面所有可剔段立刻变成永远撤不动的死段——本用例就是拦这个。
+    这是 B2 的结构性前提：壳段裁剪只从尾部整段丢（INV5 字节前缀）、判定只看
+    ``truncatable``，所以"哪一段能撤"由物理位置决定。往可剔块中间插一个不可剔段，
+    它后面所有可剔段立刻变成永远撤不动的死段——本用例就是拦这个。
     """
     from prismclaw.engine.execution.request._prompt_types import (
         AvailableSubagentEntry,
@@ -298,13 +298,14 @@ def test_truncatable_sections_form_contiguous_tail():
         agent_id="a",
         tools=[
             ("read", "d"),
+            ("bash", "d"),
             ("tool_search", "d"),
             ("skill_search", "d"),
-            ("search_experts", "d"),
+            ("recommend_experts", "d"),
             ("sub_agent", "d"),
         ],
         project_skill_names=("demo",),
-        marketplace_summaries=(MarketplaceSummary("pkg", "测试包", 1),),
+        marketplace_summaries=(MarketplaceSummary("pkg", "测试包", "测试定位"),),
         available_subagents=(AvailableSubagentEntry("core", "核心子代理"),),
         workspace_path="/tmp/ws",
     )
@@ -314,22 +315,25 @@ def test_truncatable_sections_form_contiguous_tail():
     assert True in flags, "一个可剔段都没有，用例空转"
     first = flags.index(True)
     assert all(flags[first:]), f"可剔段被不可剔段隔开：{[s.name for s in sections]}"
-    # 可剔段不得同时是 required-state anchor，否则尾部扫描一进门就 break，
-    # 一个 token 也腾不出来（静默的"壳缩不动"）。
-    assert all(section.priority != "critical" for section in sections if section.truncatable), (
-        f"可剔段不得为 critical：{[s.name for s in sections if s.truncatable]}"
-    )
 
-    # 撤除序 = 倒序：bootstrap 最先撤、tools 最后撤。
+    # 可剔名单（段序正序）；撤除序 = 倒序，从尾丢。
     assert [section.name for section in sections if section.truncatable] == [
-        "tools",
-        "workspace",
+        "workspace_env",
         "reference_sources",
         "catalogs",
         "bootstrap",
     ]
-    # semi_stable 仍在尾部（缓存断点位置不变）。
-    assert [section.stability for section in sections[-2:]] == ["semi_stable"] * 2
+    # 撤除序语义：bootstrap 最先撤、workspace_env 最后撤，撤完即停；
+    # tools / workspace 是不可剔段（truncatable=False），尾部扫描遇到即停、永不丢。
+    assert [section.name for section in reversed(sections) if section.truncatable] == [
+        "bootstrap",
+        "catalogs",
+        "reference_sources",
+        "workspace_env",
+    ]
+    by_name = {section.name: section for section in sections}
+    assert by_name["tools"].truncatable is False
+    assert by_name["workspace"].truncatable is False
 
 
 class _ExplodingPorts:

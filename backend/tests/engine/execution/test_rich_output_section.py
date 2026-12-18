@@ -4,14 +4,16 @@
 - 段紧跟 principles 之后（stable 区连续性依赖该顺序）；
 - critical + non-truncatable：壳段裁剪只从尾部整段丢，可剔段都在它之后，
   因此它天然免疫（不进裁剪候选）；
-- 文案体量受限：fixed_prompt_tokens 汇总所有 frozen 段，
-  超 context_window*0.5 会整体清空专家人格；
+- 文案体量受限：完整 section（含 XML 标签）≤ 300 tokens；
 - 子代理（不经 build_frozen_prefix）由 delegation 段约束不产出富内容。
 """
 
 from __future__ import annotations
 
-from prismclaw.engine.execution.request._prompt_types import PromptInputs
+from prismclaw.engine.execution.request._prompt_types import (
+    AvailableSubagentEntry,
+    PromptInputs,
+)
 from prismclaw.engine.execution.request.system_prompt import (
     _RICH_OUTPUT_BODY,
     build_frozen_prompt_sections,
@@ -27,6 +29,8 @@ def _inputs() -> PromptInputs:
         agent_id="agent-1",
         identity="你是 PrismClaw。",
         tools=[("read", "d"), ("sub_agent", "d")],
+        # delegation 按 PromptMode + 子代理目录门控（PR-3）：目录在场才渲染规则。
+        available_subagents=(AvailableSubagentEntry("architect", "架构规划"),),
         workspace_path="/tmp/ws",
     )
 
@@ -39,7 +43,6 @@ def test_rich_output_follows_principles_with_contract_attributes() -> None:
     section = sections[names.index("rich_output")]
     assert section.priority == "critical"
     assert section.truncatable is False
-    assert section.stability == "stable"
     assert section.zone == "static"
     assert section.cacheable is True
     assert "<rich_output>" in section.text
