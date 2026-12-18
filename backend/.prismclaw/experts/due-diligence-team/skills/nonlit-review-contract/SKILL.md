@@ -86,6 +86,7 @@ allowed_tools:
 
 - `source_ref` 取本轮附件清单里的 `ref_id`（不是文件路径）；`review` 填 `{stance, strictness, document_type, reviewer}` 四项，与表单给的一致。
 - 落痕产物按原件格式决定：docx → `_审阅修订版.docx`（Word 原生修订）；pdf → `_审阅批注版.pdf`（高亮 + 批注卡片）；粘贴文本（md/txt）只出 `_审查意见书.md`。只有 `anchor.quote` 成功定位原文的 finding 才会有落痕。
+- 同一段文字只出一条 finding：多条 finding 的 `original_text`/`anchor.quote` 区间重叠时（如一条 `replace` 整段、另一条再改段内短语），这些条目会整体跳过、都不会落痕，多个问题合并进同一条 `replace`。`insert` 的 `original_text` 是插入点（内容插在它之前）：要在某段之后追加新条款时，取紧邻的下一段首句或下一节标题作 `original_text`，找不到插入点就不要用 `insert`。
 - 全部 findings 一次提交，不要逐条重试；校验失败会回传完整问题清单，按清单整批修正后再提交，不要改用其他方式写文件。
 
 ## 依赖
