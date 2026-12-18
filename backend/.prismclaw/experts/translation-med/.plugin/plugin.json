@@ -26,16 +26,28 @@
   "categoryId": "med-language",
   "tags": [
     {
-      "zh": "医学翻译",
-      "en": "Medical Translation"
+      "zh": "医学中英互译",
+      "en": "Medical CN-EN Translation"
     },
     {
       "zh": "术语统一",
-      "en": "Terminology"
+      "en": "Terminology Consistency"
     },
     {
       "zh": "译文审校",
-      "en": "Proofreading"
+      "en": "Translation Review"
+    },
+    {
+      "zh": "药品说明书翻译",
+      "en": "Drug Label Translation"
+    },
+    {
+      "zh": "器械说明书翻译",
+      "en": "Device IFU Translation"
+    },
+    {
+      "zh": "指南与患者材料",
+      "en": "Guidelines & Patient Materials"
     }
   ],
   "quickPrompts": [

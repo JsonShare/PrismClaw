@@ -32,15 +32,23 @@
   "tags": [
     {
       "zh": "车祸索赔",
-      "en": "Crash Injury Claims"
+      "en": "Traffic Accident Claims"
     },
     {
-      "zh": "责任认定",
-      "en": "Liability Determination"
+      "zh": "责任认定复核",
+      "en": "Liability Determination Review"
     },
     {
-      "zh": "保险理赔",
-      "en": "Insurance Claims"
+      "zh": "保险理赔争议",
+      "en": "Insurance Claim Disputes"
+    },
+    {
+      "zh": "损失测算",
+      "en": "Loss Calculation"
+    },
+    {
+      "zh": "事故时间线证据",
+      "en": "Accident Timeline Evidence"
     }
   ],
   "quickPrompts": [

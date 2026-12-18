@@ -29,16 +29,28 @@
   "categoryName": "医学科研",
   "tags": [
     {
-      "zh": "文献综述",
-      "en": "Literature Review"
+      "zh": "检索策略制定",
+      "en": "Search Strategy Design"
+    },
+    {
+      "zh": "文献筛选记录",
+      "en": "Literature Screening Log"
     },
     {
       "zh": "证据矩阵",
       "en": "Evidence Matrix"
     },
     {
-      "zh": "医学影像AI",
-      "en": "Medical Imaging AI"
+      "zh": "综述初稿",
+      "en": "Review Draft"
+    },
+    {
+      "zh": "证据缺口标注",
+      "en": "Evidence Gap Annotation"
+    },
+    {
+      "zh": "医学影像 AI 文献",
+      "en": "Medical Imaging AI Literature"
     }
   ],
   "quickPrompts": [

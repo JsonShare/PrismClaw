@@ -28,16 +28,28 @@
   "categoryName": "医学科研",
   "tags": [
     {
-      "zh": "研究方案",
-      "en": "Study Protocol"
+      "zh": "研究设计类型",
+      "en": "Study Design Selection"
     },
     {
       "zh": "随机对照试验",
-      "en": "Randomized Trials"
+      "en": "Randomized Controlled Trials"
+    },
+    {
+      "zh": "纳入排除标准",
+      "en": "Inclusion & Exclusion Criteria"
+    },
+    {
+      "zh": "终点与访视设计",
+      "en": "Endpoint & Visit Design"
     },
     {
       "zh": "偏倚控制",
       "en": "Bias Control"
+    },
+    {
+      "zh": "执行流程方案",
+      "en": "Operational Workflow Plan"
     }
   ],
   "quickPrompts": [

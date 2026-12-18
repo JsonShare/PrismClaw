@@ -38,16 +38,28 @@
   "categoryName": "商事与交易",
   "tags": [
     {
-      "zh": "商标专利侵权",
-      "en": "Trademark & Patent Infringement"
+      "zh": "商标侵权",
+      "en": "Trademark Infringement"
     },
     {
-      "zh": "权属许可",
-      "en": "Ownership & Licensing"
+      "zh": "专利权属与许可",
+      "en": "Patent Ownership & Licensing"
     },
     {
-      "zh": "知产布局",
-      "en": "IP Strategy"
+      "zh": "侵权证据组织",
+      "en": "Infringement Evidence Organization"
+    },
+    {
+      "zh": "FTO 排查",
+      "en": "Freedom-to-operate Search"
+    },
+    {
+      "zh": "中国知产布局",
+      "en": "China IP Layout"
+    },
+    {
+      "zh": "来华知产合规",
+      "en": "China IP Compliance"
     }
   ],
   "quickPrompts": [

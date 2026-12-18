@@ -31,16 +31,24 @@
   "categoryName": "诉讼仲裁",
   "tags": [
     {
-      "zh": "被打索赔",
-      "en": "Assault Injury Claims"
+      "zh": "人身损害赔偿",
+      "en": "Personal Injury Compensation"
     },
     {
-      "zh": "伤残赔偿",
-      "en": "Disability Compensation"
+      "zh": "伤残鉴定索赔",
+      "en": "Disability-grade Claims"
     },
     {
-      "zh": "人损维权",
-      "en": "Injury Protection"
+      "zh": "医疗费与误工费",
+      "en": "Medical Costs & Lost Wages"
+    },
+    {
+      "zh": "侵权时间线证据",
+      "en": "Tort Timeline Evidence"
+    },
+    {
+      "zh": "赔偿金额测算",
+      "en": "Damages Calculation"
     }
   ],
   "quickPrompts": [

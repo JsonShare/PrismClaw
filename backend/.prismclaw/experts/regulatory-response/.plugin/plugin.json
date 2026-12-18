@@ -32,16 +32,24 @@
   "categoryName": "法律合规",
   "tags": [
     {
-      "zh": "现场检查",
-      "en": "On-site Inspection"
+      "zh": "现场检查应对",
+      "en": "On-site Inspection Response"
     },
     {
-      "zh": "陈述申辩",
-      "en": "Statement & Defense"
+      "zh": "约谈与笔录",
+      "en": "Interviews & Records"
     },
     {
-      "zh": "合规义务",
-      "en": "Compliance Duties"
+      "zh": "听证与陈述申辩",
+      "en": "Hearing & Statement of Defense"
+    },
+    {
+      "zh": "合规义务清单",
+      "en": "Compliance Obligation List"
+    },
+    {
+      "zh": "监管处罚画像",
+      "en": "Regulatory Penalty Profile"
     }
   ],
   "quickPrompts": [

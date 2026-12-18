@@ -27,16 +27,24 @@
   "categoryId": "med-contracts",
   "tags": [
     {
-      "zh": "条款定位",
-      "en": "Clause Citations"
+      "zh": "医疗采购协议",
+      "en": "Medical Procurement Agreements"
     },
     {
-      "zh": "风险清单",
-      "en": "Risk Register"
+      "zh": "医疗服务合同",
+      "en": "Healthcare Service Contracts"
     },
     {
-      "zh": "待确认事项",
-      "en": "Open Questions"
+      "zh": "临床研究协议",
+      "en": "Clinical Research Agreements"
+    },
+    {
+      "zh": "条款风险定位",
+      "en": "Clause Risk Location"
+    },
+    {
+      "zh": "隐私条款复核",
+      "en": "Privacy Clause Review"
     }
   ],
   "quickPrompts": [

@@ -32,16 +32,28 @@
   "categoryName": "商事与交易",
   "tags": [
     {
-      "zh": "上市审核",
-      "en": "Listing Review"
+      "zh": "IPO 申报核查",
+      "en": "IPO Filing Review"
     },
     {
-      "zh": "问询回复",
+      "zh": "审核问询回复",
       "en": "Inquiry Response"
+    },
+    {
+      "zh": "股权清晰",
+      "en": "Clear Equity Structure"
+    },
+    {
+      "zh": "同业竞争",
+      "en": "Horizontal Competition"
     },
     {
       "zh": "申报整改",
       "en": "Filing Remediation"
+    },
+    {
+      "zh": "监管处罚核查",
+      "en": "Regulatory Penalty Check"
     }
   ],
   "quickPrompts": [

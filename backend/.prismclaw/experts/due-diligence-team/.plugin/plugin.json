@@ -50,16 +50,28 @@
   "categoryName": "商事与交易",
   "tags": [
     {
-      "zh": "投资并购尽调",
+      "zh": "并购标的尽调",
       "en": "M&A Due Diligence"
     },
     {
-      "zh": "五域并行核查",
-      "en": "Five-Domain Review"
+      "zh": "股权与公司治理核查",
+      "en": "Equity & Governance Review"
+    },
+    {
+      "zh": "合同与交易文件审查",
+      "en": "Contract & Deal Document Review"
+    },
+    {
+      "zh": "劳动知产数据核查",
+      "en": "Employment IP & Data Review"
     },
     {
       "zh": "对赌与股权转让",
       "en": "VAM & Equity Transfer"
+    },
+    {
+      "zh": "尽调法律意见",
+      "en": "Legal DD Findings"
     }
   ],
   "quickPrompts": [

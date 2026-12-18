@@ -32,16 +32,24 @@
   "categoryName": "法律援助与实训",
   "tags": [
     {
-      "zh": "普法内训",
-      "en": "Legal Training"
+      "zh": "企业普法内训",
+      "en": "Corporate Legal Training"
     },
     {
-      "zh": "课件开发",
-      "en": "Courseware Design"
+      "zh": "合规课件开发",
+      "en": "Compliance Courseware Development"
     },
     {
-      "zh": "合规宣导",
-      "en": "Compliance Communication"
+      "zh": "劳动用工宣导",
+      "en": "Employment Law Communication"
+    },
+    {
+      "zh": "法律意见通俗化",
+      "en": "Plain-language Legal Opinions"
+    },
+    {
+      "zh": "文件脱敏处理",
+      "en": "Document De-identification"
     }
   ],
   "quickPrompts": [

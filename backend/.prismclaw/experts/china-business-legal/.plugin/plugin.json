@@ -38,16 +38,36 @@
   "categoryName": "商事与交易",
   "tags": [
     {
-      "zh": "来华投资",
-      "en": "Inbound Investment"
+      "zh": "外资准入研判",
+      "en": "Foreign Investment Access"
     },
     {
-      "zh": "出海布局",
-      "en": "Going Global"
+      "zh": "来华设立规划",
+      "en": "China Entity Setup"
     },
     {
-      "zh": "跨境合规",
-      "en": "Cross-border Compliance"
+      "zh": "来华用工规划",
+      "en": "China Employment Planning"
+    },
+    {
+      "zh": "来华合同审查",
+      "en": "China Contract Review"
+    },
+    {
+      "zh": "税关汇筹划",
+      "en": "Tax Customs & FX Planning"
+    },
+    {
+      "zh": "跨境数据合规",
+      "en": "Cross-border Data Compliance"
+    },
+    {
+      "zh": "中国知产布局",
+      "en": "China IP Layout"
+    },
+    {
+      "zh": "出海业务统筹",
+      "en": "Going-global Coordination"
     }
   ],
   "quickPrompts": [

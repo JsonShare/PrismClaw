@@ -50,16 +50,28 @@
   "categoryName": "民事与家事",
   "tags": [
     {
-      "zh": "婚姻家庭",
-      "en": "Family & Marriage"
+      "zh": "离婚与婚姻纠纷",
+      "en": "Divorce & Marital Disputes"
     },
     {
-      "zh": "财产分割",
-      "en": "Property Division"
+      "zh": "财产调查与分割",
+      "en": "Asset Tracing & Division"
     },
     {
-      "zh": "抚养继承",
-      "en": "Custody & Inheritance"
+      "zh": "抚养权与抚养费",
+      "en": "Custody & Support"
+    },
+    {
+      "zh": "继承与遗嘱分配",
+      "en": "Inheritance & Will Distribution"
+    },
+    {
+      "zh": "接案研判",
+      "en": "Case Intake Assessment"
+    },
+    {
+      "zh": "服务方案与报价",
+      "en": "Service Plan & Quotation"
     }
   ],
   "quickPrompts": [

@@ -35,16 +35,32 @@
   "categoryName": "诉讼仲裁",
   "tags": [
     {
-      "zh": "刑事辩护",
-      "en": "Criminal Defense"
+      "zh": "刑案阶段研判",
+      "en": "Case Stage Assessment"
     },
     {
       "zh": "取保候审",
-      "en": "Bail & Detention"
+      "en": "Bail Pending Trial"
     },
     {
       "zh": "量刑估算",
-      "en": "Sentencing Estimation"
+      "en": "Sentencing Estimate"
+    },
+    {
+      "zh": "质证意见",
+      "en": "Cross-examination Notes"
+    },
+    {
+      "zh": "辩护词起草",
+      "en": "Defense Pleading Drafting"
+    },
+    {
+      "zh": "庭审提纲",
+      "en": "Hearing Outline"
+    },
+    {
+      "zh": "自首立功情节",
+      "en": "Surrender & Merit Mitigation"
     }
   ],
   "quickPrompts": [

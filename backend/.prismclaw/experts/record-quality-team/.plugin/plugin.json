@@ -44,16 +44,24 @@
   "categoryName": "病历质控",
   "tags": [
     {
-      "zh": "病历质控",
-      "en": "Record Quality"
+      "zh": "病历完整性审查",
+      "en": "Record Completeness Review"
     },
     {
-      "zh": "数据一致性",
-      "en": "Data Consistency"
+      "zh": "数据一致性核查",
+      "en": "Data Consistency Check"
     },
     {
-      "zh": "隐私复核",
-      "en": "Privacy Review"
+      "zh": "医疗数据质量",
+      "en": "Medical Data Quality"
+    },
+    {
+      "zh": "隐私合规复核",
+      "en": "Privacy Compliance Review"
+    },
+    {
+      "zh": "整改问题清单",
+      "en": "Remediation Issue List"
     }
   ],
   "quickPrompts": [

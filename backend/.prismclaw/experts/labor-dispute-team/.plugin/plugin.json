@@ -49,16 +49,28 @@
   "categoryName": "劳动用工",
   "tags": [
     {
-      "zh": "劳动争议",
-      "en": "Labor Disputes"
+      "zh": "违法辞退与经济补偿",
+      "en": "Unlawful Termination & Severance"
     },
     {
-      "zh": "用工合规",
-      "en": "Employment Compliance"
+      "zh": "欠薪追索",
+      "en": "Wage Claim Recovery"
     },
     {
-      "zh": "请求测算与对抗复核",
-      "en": "Claim Quantification & Adversarial Review"
+      "zh": "竞业限制",
+      "en": "Non-compete Restrictions"
+    },
+    {
+      "zh": "劳务派遣争议",
+      "en": "Labor Dispatch Disputes"
+    },
+    {
+      "zh": "用工合规审查",
+      "en": "Employment Compliance Review"
+    },
+    {
+      "zh": "请求金额测算",
+      "en": "Claim Amount Calculation"
     }
   ],
   "quickPrompts": [

@@ -51,16 +51,24 @@
   "categoryName": "诉讼仲裁",
   "tags": [
     {
-      "zh": "合同纠纷",
-      "en": "Contract Disputes"
+      "zh": "合同效力认定",
+      "en": "Contract Validity"
     },
     {
-      "zh": "违约救济",
-      "en": "Breach Remedies"
+      "zh": "违约认定与救济",
+      "en": "Breach & Remedies"
     },
     {
-      "zh": "解除与货款",
-      "en": "Termination & Payment"
+      "zh": "合同解除",
+      "en": "Contract Termination"
+    },
+    {
+      "zh": "货款追索",
+      "en": "Payment Recovery"
+    },
+    {
+      "zh": "履行争议",
+      "en": "Performance Disputes"
     }
   ],
   "quickPrompts": [

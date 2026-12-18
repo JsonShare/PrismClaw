@@ -28,16 +28,28 @@
   "categoryId": "clinical",
   "tags": [
     {
-      "zh": "病历整理",
-      "en": "Record Structuring"
+      "zh": "多批病历整理",
+      "en": "Multi-batch Record Organization"
     },
     {
-      "zh": "全景病历",
-      "en": "Panoramic Record"
+      "zh": "全景病历生成",
+      "en": "Panoramic Record Generation"
     },
     {
       "zh": "病程时间轴",
-      "en": "Timeline"
+      "en": "Clinical Timeline"
+    },
+    {
+      "zh": "结构化字段抽取",
+      "en": "Structured Field Extraction"
+    },
+    {
+      "zh": "事实性文书草稿",
+      "en": "Factual Document Drafts"
+    },
+    {
+      "zh": "冲突信息并列",
+      "en": "Conflicting Info Juxtaposition"
     }
   ],
   "quickPrompts": [

@@ -33,16 +33,28 @@
   "categoryName": "诉讼仲裁",
   "tags": [
     {
-      "zh": "股东救济",
-      "en": "Shareholder Remedies"
+      "zh": "股东知情权",
+      "en": "Shareholder Inspection Rights"
     },
     {
-      "zh": "公司治理",
-      "en": "Corporate Governance"
+      "zh": "分红与利润分配",
+      "en": "Dividend & Profit Distribution"
     },
     {
-      "zh": "股权争议",
-      "en": "Equity Disputes"
+      "zh": "退股与回购",
+      "en": "Exit & Share Buyback"
+    },
+    {
+      "zh": "股权代持",
+      "en": "Equity Nominee Holding"
+    },
+    {
+      "zh": "公司僵局",
+      "en": "Corporate Deadlock"
+    },
+    {
+      "zh": "公司治理架构",
+      "en": "Corporate Governance Structure"
     }
   ],
   "quickPrompts": [

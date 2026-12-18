@@ -27,16 +27,24 @@
   "categoryName": "医学科研",
   "tags": [
     {
-      "zh": "论文写作",
-      "en": "Manuscript Writing"
+      "zh": "论文段落撰写",
+      "en": "Manuscript Section Writing"
     },
     {
       "zh": "图表说明",
-      "en": "Figure Legends"
+      "en": "Figure & Table Captions"
     },
     {
-      "zh": "审稿回复",
-      "en": "Reviewer Responses"
+      "zh": "期刊格式稿",
+      "en": "Journal-format Draft"
+    },
+    {
+      "zh": "审稿回复信",
+      "en": "Reviewer Response Letters"
+    },
+    {
+      "zh": "方法与结果表述",
+      "en": "Methods & Results Reporting"
     }
   ],
   "quickPrompts": [

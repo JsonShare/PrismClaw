@@ -29,16 +29,24 @@
   "categoryId": "medical-informatics",
   "tags": [
     {
-      "zh": "FHIR 映射",
-      "en": "FHIR Mapping"
+      "zh": "FHIR 资源映射",
+      "en": "FHIR Resource Mapping"
     },
     {
-      "zh": "EHR 对接",
+      "zh": "EHR 接口对接",
       "en": "EHR Integration"
     },
     {
-      "zh": "数据校验",
-      "en": "Data Validation"
+      "zh": "文档抽取校验",
+      "en": "Document Extraction Validation"
+    },
+    {
+      "zh": "数据排错",
+      "en": "Data Troubleshooting"
+    },
+    {
+      "zh": "对接方案与测试清单",
+      "en": "Integration Plan & Test Checklist"
     }
   ],
   "quickPrompts": [

@@ -39,8 +39,16 @@
       "en": "Administrative Litigation"
     },
     {
-      "zh": "处罚救济",
-      "en": "Penalty Remedies"
+      "zh": "处罚裁量基准比对",
+      "en": "Penalty Discretion Benchmarking"
+    },
+    {
+      "zh": "监管处罚画像",
+      "en": "Regulatory Penalty Profile"
+    },
+    {
+      "zh": "救济期限研判",
+      "en": "Remedy Deadline Analysis"
     }
   ],
   "quickPrompts": [

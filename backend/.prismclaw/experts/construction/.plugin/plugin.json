@@ -36,15 +36,23 @@
   "tags": [
     {
       "zh": "工程款结算",
-      "en": "Project Payment Settlement"
+      "en": "Construction Payment Settlement"
     },
     {
-      "zh": "施工合同",
-      "en": "Construction Contracts"
+      "zh": "施工合同纠纷",
+      "en": "Construction Contract Disputes"
     },
     {
-      "zh": "工程质量",
-      "en": "Project Quality"
+      "zh": "工程质量争议",
+      "en": "Engineering Quality Disputes"
+    },
+    {
+      "zh": "工期索赔证据",
+      "en": "Delay Claim Evidence"
+    },
+    {
+      "zh": "裁判尺度分析",
+      "en": "Adjudication Pattern Analysis"
     }
   ],
   "quickPrompts": [

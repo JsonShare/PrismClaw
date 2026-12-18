@@ -89,7 +89,10 @@ def test_first_party_legal_names_and_prompt_contract() -> None:
         assert name.endswith(expected_suffix), package_id
         assert "治理" not in name and "与" not in name, package_id
         assert len(data["quickPrompts"]) == 3
-        assert len(data["tags"]) == 3
+        assert data["tags"] and all(
+            (item.get("zh") and item.get("en")) if isinstance(item, dict) else item
+            for item in data["tags"]
+        )
         assert all(item.get("zh") and item.get("en") for item in data["quickPrompts"])
         if is_team:
             for member in data["members"]:
@@ -120,7 +123,10 @@ def test_medical_names_and_prompts_match_contract() -> None:
         assert name.endswith(expected_suffix), package_id
         assert "治理" not in name and "与" not in name, package_id
         assert len(data["quickPrompts"]) == 3, package_id
-        assert len(data["tags"]) == 3, package_id
+        assert data["tags"] and all(
+            (item.get("zh") and item.get("en")) if isinstance(item, dict) else item
+            for item in data["tags"]
+        ), package_id
         assert all(item.get("zh") and item.get("en") for item in data["quickPrompts"])
         if is_team:
             expected = {data["agentName"], *data["teamInfo"]["memberAgents"]}

@@ -31,16 +31,24 @@
   "categoryName": "法律合规",
   "tags": [
     {
-      "zh": "数据合规",
-      "en": "Data Compliance"
+      "zh": "个保法合规",
+      "en": "PIPL Compliance"
     },
     {
-      "zh": "个保法",
-      "en": "PIPL"
+      "zh": "数据出境路径",
+      "en": "Cross-border Data Transfer Paths"
     },
     {
-      "zh": "数据出境",
-      "en": "Cross-border Data"
+      "zh": "隐私政策审查",
+      "en": "Privacy Policy Review"
+    },
+    {
+      "zh": "数据处理规则",
+      "en": "Data Processing Rules"
+    },
+    {
+      "zh": "合规差距整改",
+      "en": "Compliance Gap Remediation"
     }
   ],
   "quickPrompts": [

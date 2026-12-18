@@ -37,16 +37,32 @@
   "categoryName": "法律合规",
   "tags": [
     {
-      "zh": "合规体检",
-      "en": "Compliance Checkup"
+      "zh": "合规义务矩阵",
+      "en": "Compliance Obligation Matrix"
     },
     {
-      "zh": "新业务评估",
-      "en": "New Business Review"
+      "zh": "资质与制度审查",
+      "en": "License & Policy Review"
     },
     {
-      "zh": "日常法务",
-      "en": "Daily Legal Support"
+      "zh": "新业务法律评估",
+      "en": "New Business Legal Assessment"
+    },
+    {
+      "zh": "劳动人事合规",
+      "en": "Employment Compliance"
+    },
+    {
+      "zh": "新规追踪",
+      "en": "Regulatory Update Tracking"
+    },
+    {
+      "zh": "监管处罚画像",
+      "en": "Regulatory Penalty Profile"
+    },
+    {
+      "zh": "合同风险审查",
+      "en": "Contract Risk Review"
     }
   ],
   "quickPrompts": [

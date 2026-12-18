@@ -30,16 +30,28 @@
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "典籍出处",
-      "en": "Textual Sources"
+      "zh": "典籍原文检索",
+      "en": "Classical Text Retrieval"
     },
     {
-      "zh": "原文解释",
-      "en": "Passage Interpretation"
+      "zh": "出处标注",
+      "en": "Source Citation"
     },
     {
-      "zh": "方证语境",
-      "en": "Formula-Pattern Context"
+      "zh": "方证语境解释",
+      "en": "Formula-syndrome Context"
+    },
+    {
+      "zh": "伤寒与金匮条文",
+      "en": "Shanghan & Jingui Passages"
+    },
+    {
+      "zh": "本草与针灸典籍",
+      "en": "Materia Medica & Acupuncture Classics"
+    },
+    {
+      "zh": "讲义释读",
+      "en": "Lecture Note Interpretation"
     }
   ],
   "quickPrompts": [

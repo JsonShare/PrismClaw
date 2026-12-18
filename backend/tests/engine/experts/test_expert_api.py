@@ -77,7 +77,7 @@ def _expert_package(
         "avatar": "avatars/lead.png",
         "categoryId": "test",
         "categoryName": "测试分组",
-        "tags": ["test", "demo", "expert"],
+        "tags": ["test", "demo", "expert", "定位标签"],
         "quickPrompts": [
             {"en": "Start", "zh": "开始"},
             {"en": "Continue", "zh": "继续"},
@@ -117,25 +117,6 @@ def api_client(
         tmp_path,
         "research",
         skills=("search", *(f"skill-{index}" for index in range(21))),
-    )
-    categories = {
-        "search": "信息检索",
-        "skill-0": "文档生成",
-        "skill-1": "信息检索",
-        "skill-2": "数据分析",
-        "skill-3": "文档生成",
-        "skill-4": "事实核查",
-        "skill-5": "研究规划",
-        "skill-6": "事实核查",
-    }
-    for skill in research.skills:
-        skill.category = categories.get(skill.name)
-    research.skills.extend(
-        [
-            SkillManifest(name="research-playbook", category="研究专家"),
-            SkillManifest(name="uncategorized"),
-            SkillManifest(name="blank-category", category="   "),
-        ]
     )
     experts = [writer, team, research]
     extension_manager = ExtensionManager()
@@ -214,20 +195,12 @@ def test_expert_list_and_read_only_detail_include_display_fields(
     assert rows[0]["displayName"]["zh"] == "clinical-team 展示名"
     assert rows[0]["profession"]["en"] == "clinical-team"
     assert rows[0]["description"]
-    assert rows[0]["license"] == "Apache-2.0"
     assert rows[0]["avatarUrl"] == "/api/experts/clinical-team/avatar"
     assert rows[0]["members"][0]["role"] == "lead"
-    assert rows[0]["ability_categories"] == []
+    # 展示标签逐字来自 manifest.tags（夹具 4 条，证明不设条数卡槽），不做技能分类拼凑
+    assert all(row["tags"] == ["test", "demo", "expert", "定位标签"] for row in rows)
     assert rows[0]["category_id"] == "test"
     assert rows[0]["category_name"] == "测试分组"
-    assert rows[1]["ability_categories"] == [
-        "信息检索",
-        "文档生成",
-        "数据分析",
-        "事实核查",
-        "研究规划",
-    ]
-    assert rows[2]["ability_categories"] == []
     assert all(
         isinstance(row["category_id"], str)
         and isinstance(row["category_name"], str)
@@ -235,7 +208,8 @@ def test_expert_list_and_read_only_detail_include_display_fields(
         and "skill_count" not in row
         for row in rows
     )
-    assert "research-playbook" not in json.dumps(rows[1], ensure_ascii=False)
+    # 摘要不得外泄技能明细（技能名/技能标识都不出现）
+    assert "research:search" not in json.dumps(rows[1], ensure_ascii=False)
 
     detail = client.get("/api/experts/writer")
 
@@ -248,14 +222,14 @@ def test_expert_list_and_read_only_detail_include_display_fields(
 
 
 @pytest.mark.asyncio
-async def test_shipped_packages_expose_expected_ability_categories() -> None:
-    """真实目录装配验证分类口径：守计算规则，不守某一时刻的数量。
+async def test_shipped_packages_expose_manifest_tags() -> None:
+    """真实目录装配验证标签口径：summary.tags 逐字来自 manifest.tags。
 
-    期望值在测试内独立重算（不调用被测的 ``_ability_categories``），
-    这样实现若改动口径会被抓到；而内容增长导致的分类数变化不会误报。
+    期望值在测试内独立重算（不调用被测的 ``_manifest_tags``），
+    这样实现若改动口径会被抓到；而标签文案的内容迭代不会误报。
+    每个专家/专家团都必须有非空不重复的标签（条数按定位表达需要，加载期强制 ≥1），
+    卡片上不再出现「内置基础技能 / 暂无能力分类」这类占位描述。
     """
-    # 本测试验证法律包的分类映射；医疗包由医疗域测试独立验收，避免其
-    # 并发开发中的清单缺失误阻塞法律回归。
     from helpers import load_approved
 
     approved = load_approved()
@@ -267,19 +241,16 @@ async def test_shipped_packages_expose_expected_ability_categories() -> None:
     assert law_ids <= enabled_ids
 
     for package in result.enabled:
-        if package.name not in law_ids:
-            continue
-        summary = experts_router._summary(package, experts_router._expert_manifest(package))
-        expected = list(
-            dict.fromkeys(
-                category
-                for skill in package.skills
-                if not skill.name.endswith("-playbook")
-                if (category := (skill.category or "").strip())
-            )
-        )
-        assert summary.ability_categories == expected
-        assert len(summary.ability_categories) == len(set(summary.ability_categories))
+        manifest = experts_router._expert_manifest(package)
+        summary = experts_router._summary(package, manifest)
+        expected = [
+            (tag if isinstance(tag, str) else tag.zh).strip()
+            for tag in manifest.tags or []
+        ]
+        assert summary.tags == expected
+        assert len(summary.tags) >= 1
+        assert len(set(summary.tags)) == len(summary.tags)
+        assert all(summary.tags)
         assert isinstance(summary.category_id, str)
         assert isinstance(summary.category_name, str)
 

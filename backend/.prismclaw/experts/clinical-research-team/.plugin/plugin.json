@@ -48,16 +48,28 @@
   "categoryName": "医学科研",
   "tags": [
     {
-      "zh": "研究方案",
-      "en": "Study Protocol"
+      "zh": "研究方案设计",
+      "en": "Protocol Design"
     },
     {
       "zh": "统计分析计划",
       "en": "Statistical Analysis Plan"
     },
     {
-      "zh": "伦理材料",
-      "en": "Ethics Materials"
+      "zh": "数据可行性评估",
+      "en": "Data Feasibility Assessment"
+    },
+    {
+      "zh": "伦理材料审查",
+      "en": "Ethics Material Review"
+    },
+    {
+      "zh": "证据综合",
+      "en": "Evidence Synthesis"
+    },
+    {
+      "zh": "研究交付契约",
+      "en": "Research Delivery Contract"
     }
   ],
   "quickPrompts": [

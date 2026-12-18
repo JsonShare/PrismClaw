@@ -91,7 +91,9 @@ class ExpertSummaryResponse(BaseModel):
     display_name: ExpertLocalizedText = Field(alias="displayName")
     profession: ExpertLocalizedText
     description: str | ExpertLocalizedText
-    ability_categories: list[str]
+    # 展示标签：唯一来源是 manifest.tags（加载期强制 ≥1 条、非空文案），不再从
+    # 技能 category 拼凑——那会把「内置基础技能」这类元标签当成能力标签。
+    tags: list[str]
     category_id: str
     category_name: str
     # 头像的**唯一交付形式**：由本服务提供的 URL，前端只负责附加鉴权参数。
@@ -157,18 +159,14 @@ def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
         )
 
 
-def _ability_categories(expert: ExpertPackage) -> list[str]:
-    categories: list[str] = []
-    seen: set[str] = set()
-    for skill in expert.skills:
-        if skill.name.endswith("-playbook"):
-            continue
-        category = (skill.category or "").strip()
-        if not category or category in seen:
-            continue
-        seen.add(category)
-        categories.append(category)
-    return categories
+def _manifest_tags(manifest: ExpertPackageManifest) -> list[str]:
+    """展示标签取 manifest.tags 的中文文案（纯字符串条目原样保留）。"""
+    tags: list[str] = []
+    for tag in manifest.tags or []:
+        text = (tag if isinstance(tag, str) else tag.zh).strip()
+        if text:
+            tags.append(text)
+    return tags
 
 
 def _members(expert: ExpertPackage, manifest: ExpertPackageManifest) -> list[ExpertMemberResponse]:
@@ -191,7 +189,7 @@ def _summary(expert: ExpertPackage, manifest: ExpertPackageManifest) -> ExpertSu
         display_name=manifest.display_name,
         profession=manifest.profession,
         description=manifest.display_description,
-        ability_categories=_ability_categories(expert),
+        tags=_manifest_tags(manifest),
         category_id=manifest.category_id,
         category_name=manifest.category_name,
         avatar_url=expert_avatar_url(expert, manifest),

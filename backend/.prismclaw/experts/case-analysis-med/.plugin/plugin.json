@@ -37,8 +37,20 @@
       "en": "Differential Diagnosis"
     },
     {
+      "zh": "检查缺口梳理",
+      "en": "Workup Gap Analysis"
+    },
+    {
       "zh": "MDT 讨论稿",
-      "en": "MDT Draft"
+      "en": "MDT Discussion Draft"
+    },
+    {
+      "zh": "治疗选项讨论",
+      "en": "Treatment Option Review"
+    },
+    {
+      "zh": "复杂心血管病例",
+      "en": "Complex Cardiovascular Cases"
     }
   ],
   "quickPrompts": [

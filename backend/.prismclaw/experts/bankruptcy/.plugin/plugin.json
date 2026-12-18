@@ -31,15 +31,23 @@
   "tags": [
     {
       "zh": "债权申报",
-      "en": "Claim Filing"
+      "en": "Bankruptcy Claim Filing"
     },
     {
-      "zh": "重整清算",
-      "en": "Restructuring & Liquidation"
+      "zh": "破产重整",
+      "en": "Reorganization"
     },
     {
-      "zh": "执行方案",
-      "en": "Enforcement Planning"
+      "zh": "破产清算",
+      "en": "Bankruptcy Liquidation"
+    },
+    {
+      "zh": "债务重组",
+      "en": "Debt Restructuring"
+    },
+    {
+      "zh": "执行财产线索",
+      "en": "Enforcement Asset Clues"
     }
   ],
   "quickPrompts": [

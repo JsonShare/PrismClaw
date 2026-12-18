@@ -192,12 +192,14 @@ def _validate_display_and_team(manifest: ExpertPackageManifest) -> None:
     if avatar.is_absolute() or ".." in avatar.parts:
         _raise_invalid("avatar", "avatar must be a package-relative path", avatar=manifest.avatar)
 
-    for field_name, values in (
-        ("tags", manifest.tags),
-        ("quickPrompts", manifest.quick_prompts),
-    ):
-        if values is None or len(values) != 3:
-            _raise_invalid(field_name, f"{field_name} must contain exactly 3 items")
+    # 标签按定位表达需要定条数（至少 1 条，不设上限）；推荐提问固定 3 条。
+    if not manifest.tags:
+        _raise_invalid("tags", "tags must contain at least 1 item")
+    for tag in manifest.tags:
+        if isinstance(tag, str) and not tag.strip():
+            _raise_invalid("tags", "tags items must be non-blank text")
+    if manifest.quick_prompts is None or len(manifest.quick_prompts) != 3:
+        _raise_invalid("quickPrompts", "quickPrompts must contain exactly 3 items")
 
     if manifest.expert_type != "team":
         return

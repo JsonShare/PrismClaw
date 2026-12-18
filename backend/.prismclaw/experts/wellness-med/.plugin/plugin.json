@@ -29,16 +29,28 @@
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "健康趋势",
-      "en": "Health Trends"
+      "zh": "睡眠趋势分析",
+      "en": "Sleep Trend Analysis"
     },
     {
-      "zh": "生活方式",
-      "en": "Lifestyle"
+      "zh": "营养记录评估",
+      "en": "Nutrition Log Assessment"
+    },
+    {
+      "zh": "运动健身分析",
+      "en": "Fitness & Exercise Analysis"
     },
     {
       "zh": "体重管理",
       "en": "Weight Management"
+    },
+    {
+      "zh": "生活方式建议",
+      "en": "Lifestyle Recommendations"
+    },
+    {
+      "zh": "数据缺口标注",
+      "en": "Data Gap Annotation"
     }
   ],
   "quickPrompts": [

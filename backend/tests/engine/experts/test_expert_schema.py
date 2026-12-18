@@ -511,17 +511,18 @@ def test_team_member_agent_file_must_exist(tmp_path: Path) -> None:
 def test_tags_quick_prompts_contract() -> None:
     raw = _read_manifest(_VALID_FIXTURE)
     prompt = {"en": "What are we researching?", "zh": "这次要研究什么问题？"}
-    raw["tags"] = ["research", "evidence", "medical"]
+    raw["tags"] = ["research", "evidence", "medical", "protocol"]
     raw["quickPrompts"] = [
         prompt,
         {"en": "Review this paper", "zh": "帮我审阅这篇论文"},
         {"en": "Design a study", "zh": "设计一个研究方案"},
     ]
     manifest = validate_expert_package(_VALID_FIXTURE, raw)
-    assert manifest.tags is not None and len(manifest.tags) == 3
+    # 标签不设条数卡槽：按定位表达需要 1 条起、无上限
+    assert manifest.tags is not None and len(manifest.tags) == 4
     assert manifest.quick_prompts is not None and len(manifest.quick_prompts) == 3
 
-    for tags in (["one", "two"], ["one", "two", "three", "four"]):
+    for tags in (None, [], [""]):
         bad = {**raw, "tags": tags}
         with pytest.raises(ExpertError) as exc_info:
             validate_expert_package(_VALID_FIXTURE, bad)

@@ -34,12 +34,20 @@
       "en": "Statistical Analysis"
     },
     {
-      "zh": "样本量",
-      "en": "Sample Size"
+      "zh": "样本量估算",
+      "en": "Sample Size Estimation"
     },
     {
       "zh": "回归与效应量",
-      "en": "Regression & Effect Sizes"
+      "en": "Regression & Effect Size"
+    },
+    {
+      "zh": "组间差异检验",
+      "en": "Group Difference Testing"
+    },
+    {
+      "zh": "结果解释与限制",
+      "en": "Interpretation & Limitations"
     }
   ],
   "quickPrompts": [

@@ -31,16 +31,24 @@
   "categoryName": "商事与交易",
   "tags": [
     {
-      "zh": "合同审查",
-      "en": "Contract Review"
+      "zh": "逐条风险标注",
+      "en": "Clause-by-clause Risk Flags"
     },
     {
-      "zh": "条款修改",
-      "en": "Clause Revision"
+      "zh": "条款替换文本",
+      "en": "Replacement Clause Wording"
     },
     {
-      "zh": "版本比对",
-      "en": "Version Comparison"
+      "zh": "版本差异比对",
+      "en": "Version Diff Comparison"
+    },
+    {
+      "zh": "条款范本对标",
+      "en": "Clause Benchmarking"
+    },
+    {
+      "zh": "签约决策支持",
+      "en": "Signing Decision Support"
     }
   ],
   "quickPrompts": [

@@ -28,16 +28,24 @@
   "categoryId": "med-compliance",
   "tags": [
     {
-      "zh": "数据隐私",
-      "en": "Data Privacy"
+      "zh": "隐私影响评估",
+      "en": "Privacy Impact Assessment"
     },
     {
-      "zh": "隐私评估",
-      "en": "Privacy Assessment"
+      "zh": "医疗数据处理合规",
+      "en": "Health Data Processing Compliance"
     },
     {
-      "zh": "泄露响应",
-      "en": "Breach Response"
+      "zh": "义务缺口核查",
+      "en": "Obligation Gap Review"
+    },
+    {
+      "zh": "数据泄露响应",
+      "en": "Data Breach Response"
+    },
+    {
+      "zh": "HIPAA 对标",
+      "en": "HIPAA Benchmarking"
     }
   ],
   "quickPrompts": [

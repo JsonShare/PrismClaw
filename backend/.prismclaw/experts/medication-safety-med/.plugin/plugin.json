@@ -27,7 +27,7 @@
   "tags": [
     {
       "zh": "重复用药",
-      "en": "Duplicate Therapy"
+      "en": "Duplicate Medication"
     },
     {
       "zh": "相互作用",
@@ -36,6 +36,18 @@
     {
       "zh": "过敏与禁忌",
       "en": "Allergy & Contraindications"
+    },
+    {
+      "zh": "剂量风险",
+      "en": "Dosage Risks"
+    },
+    {
+      "zh": "特殊人群用药",
+      "en": "Special-population Medication"
+    },
+    {
+      "zh": "依据与缺口清单",
+      "en": "Evidence & Gap List"
     }
   ],
   "quickPrompts": [

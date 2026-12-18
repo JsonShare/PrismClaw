@@ -40,16 +40,32 @@
   "categoryName": "法律援助与实训",
   "tags": [
     {
-      "zh": "文书起草",
-      "en": "Document Drafting"
+      "zh": "起诉状与仲裁申请",
+      "en": "Complaints & Arbitration Applications"
     },
     {
-      "zh": "起诉答辩",
-      "en": "Complaint & Defense"
+      "zh": "答辩状与反诉",
+      "en": "Answers & Counterclaims"
     },
     {
-      "zh": "成稿校验",
-      "en": "Final Review"
+      "zh": "律师函",
+      "en": "Demand Letters"
+    },
+    {
+      "zh": "辩护词与代理词",
+      "en": "Defense & Representation Pleadings"
+    },
+    {
+      "zh": "上诉与再审申请",
+      "en": "Appeals & Retrials"
+    },
+    {
+      "zh": "应诉应急响应",
+      "en": "Urgent Litigation Response"
+    },
+    {
+      "zh": "成稿论证校验",
+      "en": "Final Draft Reasoning Audit"
     }
   ],
   "quickPrompts": [

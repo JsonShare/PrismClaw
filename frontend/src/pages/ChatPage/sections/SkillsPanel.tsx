@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Search, ChevronLeft, ChevronRight,
   Store, Headphones, Award, FileText,
@@ -48,7 +48,8 @@ interface ExpertSummary {
   profession?: ExpertLocalizedText | null
   description: string | ExpertLocalizedText
   avatarUrl: string
-  ability_categories: string[]
+  /** 展示标签：来自 manifest tags（条数按定位表达需要），不是技能分类拼凑 */
+  tags: string[]
   category_id: string
   category_name: string
   /** 专家团成员；专家为空数组 */
@@ -375,7 +376,7 @@ export default function SkillsPanel() {
     setDetailExpertId(null)
   }, [activeTop])
 
-  // 专家 / 专家团直接消费目录摘要；能力分类与领域均由后端下发。
+  // 专家 / 专家团直接消费目录摘要；标签与领域均由后端下发（manifest tags / categoryName）。
   const expertPackages = useMemo<ExpertCardData[]>(() => {
     if (activeTop === 'skills') return []
     return experts
@@ -388,8 +389,8 @@ export default function SkillsPanel() {
         displayName: expertLocalizedText(expert.displayName).trim() || formatPluginName(expert.id),
         profession: expertLocalizedText(expert.profession).trim(),
         description: expertLocalizedText(expert.description).trim() || '暂无描述',
-        tags: Array.isArray(expert.ability_categories)
-          ? expert.ability_categories.filter((category) => typeof category === 'string' && category.trim())
+        tags: Array.isArray(expert.tags)
+          ? expert.tags.filter((tag) => typeof tag === 'string' && tag.trim())
           : [],
         domain: expert.category_name?.trim() || '其他',
         avatarUrl: typeof expert.avatarUrl === 'string' && expert.avatarUrl ? expert.avatarUrl : null,
@@ -614,7 +615,7 @@ export default function SkillsPanel() {
     </div>
   )
 
-  /** 专家卡片只展示目录信息与服务端能力分类，不展开技能明细。 */
+  /** 专家卡片只展示目录信息与 manifest 标签，不展开技能明细。 */
   const renderExpertCard = (pg: ExpertCardData) => {
     const { Icon } = expertVisualFor(pg.id, pg.description)
 
@@ -624,7 +625,7 @@ export default function SkillsPanel() {
         type="button"
         onClick={() => setDetailExpertId(pg.id)}
         aria-label={`查看 ${pg.displayName} 详情`}
-        className="app-card group h-[180px] w-full shrink-0 px-[16px] pt-[16px] pb-[18px] flex flex-col text-left rounded-[var(--radius-card)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
+        className="app-card group h-[180px] w-full shrink-0 px-[16px] pt-[16px] pb-[14px] flex flex-col text-left rounded-[var(--radius-card)] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--c-accent)]/30"
       >
         <span className="flex shrink-0 items-start gap-[10px] min-w-0">
           <ExpertAvatar
@@ -653,32 +654,27 @@ export default function SkillsPanel() {
         </span>
 
         <span
-          className="mt-[12px] h-[42px] shrink-0 text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-2"
+          className="mt-[8px] h-[42px] shrink-0 text-[14px] leading-[21px] text-[color-mix(in_srgb,var(--c-text-secondary)_60%,var(--c-text-tertiary))] line-clamp-2"
           title={pg.description}
         >
           {pg.description}
         </span>
 
-        <span className="mt-auto flex h-[40px] shrink-0 items-center overflow-hidden whitespace-nowrap pt-[18px]">
-          {pg.tags.length > 0 ? pg.tags.map((tag, i) => (
-            <span key={tag} className="inline-flex shrink-0 items-center">
+        {/* 标签：卡片固定 2 行，超出自动「…」省略；完整列表在详情弹窗。
+            chip 之间放显式空格提供软换行点（相邻 inline-flex 盒之间没有换行机会），
+            省略号由 line-clamp 在溢出时自动追加。 */}
+        <span className="mt-auto line-clamp-2 text-[12px] leading-[26px]">
+          {pg.tags.map((tag, i) => (
+            <Fragment key={tag}>
+              {i > 0 ? ' ' : null}
               <span
-                className="px-[8px] h-[22px] inline-flex shrink-0 items-center whitespace-nowrap rounded-[4px] bg-[var(--c-surface-2)] text-[12px] leading-none text-[var(--c-text-secondary)]"
+                className="mr-[3px] inline-flex h-[22px] items-center whitespace-nowrap rounded-[4px] bg-[var(--c-surface-2)] px-[8px] text-[12px] leading-none text-[var(--c-text-secondary)] align-middle"
                 title={tag}
               >
                 {tag}
               </span>
-              {i < pg.tags.length - 1 ? (
-                <ChevronRight
-                  size={11}
-                  className="mx-1 shrink-0 text-[var(--c-text-tertiary)]"
-                  aria-hidden
-                />
-              ) : null}
-            </span>
-          )) : (
-            <span className="text-[12px] text-[var(--c-text-tertiary)]">暂无能力分类</span>
-          )}
+            </Fragment>
+          ))}
         </span>
       </button>
     )

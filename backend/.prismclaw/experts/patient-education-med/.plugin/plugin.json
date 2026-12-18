@@ -27,16 +27,24 @@
   "categoryName": "临床诊疗",
   "tags": [
     {
-      "zh": "报告解释",
-      "en": "Report Explanation"
+      "zh": "检验报告解读",
+      "en": "Lab Report Explanation"
     },
     {
-      "zh": "患者告知",
-      "en": "Patient Communication"
+      "zh": "病情告知稿",
+      "en": "Condition Notification Draft"
     },
     {
       "zh": "复诊与检查提醒",
-      "en": "Follow-up Instructions"
+      "en": "Follow-up & Test Reminders"
+    },
+    {
+      "zh": "危急症状提示",
+      "en": "Critical Symptom Alerts"
+    },
+    {
+      "zh": "重大风险告知",
+      "en": "Major Risk Disclosure"
     }
   ],
   "quickPrompts": [

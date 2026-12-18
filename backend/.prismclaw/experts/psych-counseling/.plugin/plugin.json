@@ -32,16 +32,32 @@
   "categoryId": "wellness",
   "tags": [
     {
-      "zh": "情绪压力",
-      "en": "Emotion & Stress"
+      "zh": "情绪与压力疏导",
+      "en": "Emotion & Stress Support"
     },
     {
-      "zh": "危机识别",
-      "en": "Crisis Recognition"
+      "zh": "睡眠情绪记录",
+      "en": "Sleep & Mood Logging"
+    },
+    {
+      "zh": "危机识别与求助",
+      "en": "Crisis Detection & Referral"
+    },
+    {
+      "zh": "哀伤陪伴",
+      "en": "Grief Companionship"
+    },
+    {
+      "zh": "成瘾康复支持",
+      "en": "Addiction Recovery Support"
     },
     {
       "zh": "心理教育",
       "en": "Psychoeducation"
+    },
+    {
+      "zh": "荣格式心理分析",
+      "en": "Jungian Analysis"
     }
   ],
   "quickPrompts": [

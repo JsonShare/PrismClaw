@@ -32,16 +32,28 @@
   "categoryName": "诉讼仲裁",
   "tags": [
     {
+      "zh": "申请执行",
+      "en": "Enforcement Application"
+    },
+    {
+      "zh": "终本恢复",
+      "en": "Resuming Closed Cases"
+    },
+    {
+      "zh": "执行异议",
+      "en": "Enforcement Objection"
+    },
+    {
+      "zh": "追加被执行人",
+      "en": "Adding Judgment Debtors"
+    },
+    {
       "zh": "财产线索排查",
-      "en": "Asset Tracing"
+      "en": "Asset Clue Investigation"
     },
     {
       "zh": "执行措施组合",
-      "en": "Enforcement Measures"
-    },
-    {
-      "zh": "异议与追加",
-      "en": "Objections & Joinder"
+      "en": "Enforcement Measure Combination"
     }
   ],
   "quickPrompts": [

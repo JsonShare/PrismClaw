@@ -27,15 +27,23 @@
   "tags": [
     {
       "zh": "用户文献分析",
-      "en": "Supplied-source Analysis"
+      "en": "User-supplied Literature Analysis"
     },
     {
       "zh": "原文定位",
-      "en": "Source Location"
+      "en": "Source Passage Anchoring"
+    },
+    {
+      "zh": "适用条件核对",
+      "en": "Applicability Condition Check"
     },
     {
       "zh": "证据冲突并列",
-      "en": "Conflicting Evidence"
+      "en": "Conflicting Evidence Juxtaposition"
+    },
+    {
+      "zh": "指南共识核对",
+      "en": "Guideline & Consensus Check"
     }
   ],
   "quickPrompts": [
