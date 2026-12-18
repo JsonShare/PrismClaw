@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
@@ -100,6 +101,66 @@ class Scope:
     reject: RejectInfo | None = None
     expert: ExpertPackage | None = None
     persona_source: Path | None = None
+
+
+class PromptMode(StrEnum):
+    """提示词段集合的唯一真源（PR-3）。
+
+    四态由 ``Scope``/会话派生（``resolve_prompt_mode``），段函数按 mode 判定，
+    不再按工具名做字符串探测：
+
+    - ``NONE``：未选专家的主会话——`<experts>`（推荐/委派）+ `<expert_discovery>`
+      （目录非空时）+ `<skills>` + `<delegation>`/`<subagents>`。
+    - ``EXPERT_MEMBER``：专家人格为主体的执行位（单专家会话、团队成员）——省略
+      `<experts>`/`<expert_discovery>`/`<skills>` 与委派段；Q1 单专家彻底禁委派。
+    - ``EXPERT_LEAD``：团队 lead（会话级或派发级）——`<experts>` 仅列表（供
+      `sub_agent` 委派）+ `<delegation>`/`<subagents>`；不带推荐规则。
+    - ``SUBAGENT``：无专家身份的普通子代理——省略 `<experts>`/`<expert_discovery>`
+      与委派段（delegation 仅 NONE / EXPERT_LEAD）。
+    """
+
+    NONE = "none"
+    EXPERT_MEMBER = "expert-member"
+    EXPERT_LEAD = "expert-lead"
+    SUBAGENT = "subagent"
+
+
+def resolve_prompt_mode(scope: Scope | None, *, subagent_depth: int = 0) -> PromptMode:
+    """PromptMode 唯一真源：由 Scope（会话作用域）+ 子代理深度派生。
+
+    派生规则（段集合矩阵见 ``test_prompt_mode_routing``）：
+
+    - ``kind == "expert"`` 且 ``expert_type == "team"`` 且非 ``member`` →
+      ``EXPERT_LEAD``（仅团队 lead 持 ``sub_agent`` 委派面）；
+    - ``kind == "expert"``（单专家会话 / 团队成员）→ ``EXPERT_MEMBER``；
+    - 其余（未选专家、作用域不可用）：``subagent_depth > 0`` → ``SUBAGENT``，
+      否则 ``NONE``。
+
+    rejected 作用域按「未选专家」落点：run 入口早退，提示词不会渲染。
+    """
+    if scope is not None and scope.kind == "expert":
+        if scope.expert_type == "team" and not scope.member:
+            return PromptMode.EXPERT_LEAD
+        return PromptMode.EXPERT_MEMBER
+    return PromptMode.SUBAGENT if subagent_depth > 0 else PromptMode.NONE
+
+
+def prompt_mode_from_session(
+    expert_id: str | None,
+    *,
+    subagent_depth: int = 0,
+) -> PromptMode:
+    """``resolve_prompt_mode`` 的会话级降级入口（Scope 对象不可用时使用）。
+
+    事实粒度只到「是否已选专家」：expert-lead / expert-member 的区分需要
+    ``Scope.expert_type``，SessionHeader 携带不了，故统一按 ``EXPERT_MEMBER``
+    收敛。对唯一现消费点 ``_build_expert_discovery``（只判 mode == NONE）逐例
+    等价：NONE ⟺ 未选专家 且 非子代理。完整四态请用 ``resolve_prompt_mode``。
+    """
+    return resolve_prompt_mode(
+        Scope(kind="expert") if expert_id else None,
+        subagent_depth=subagent_depth,
+    )
 
 
 def build_session_scope(
@@ -395,11 +456,14 @@ def _persona_source(expert: ExpertPackage) -> Path | None:
 __all__ = [
     "EMPTY_SURFACE",
     "UNRESTRICTED_SURFACE",
+    "PromptMode",
     "RejectInfo",
     "Scope",
     "ToolSurface",
     "build_dispatch_scope",
     "build_session_scope",
     "apply_member_tool_policy",
+    "prompt_mode_from_session",
+    "resolve_prompt_mode",
     "tool_surface_for_expert",
 ]

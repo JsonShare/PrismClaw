@@ -24,6 +24,11 @@ class CacheStrategySnapshot(TypedDict, total=False):
     static_digest: str
     static_segment_count: int
     cacheable_segment_count: int
+    # 断点观测：真实打点数（静态上限 2，与会话尾断点共享请求级 4 硬限），
+    # 各断点的自上一断点累计 token 与前缀总长。
+    cache_breakpoint_count: int
+    breakpoint_increment_tokens: tuple[int, ...]
+    breakpoint_prefix_tokens: tuple[int, ...]
     trailing_part_count: int
     model_supports_cache_blocks: bool
     replacement_state_digest: str | None

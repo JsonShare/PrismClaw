@@ -338,7 +338,6 @@ def _summarize_bundle(
     return ExpertReloadSummary(
         expert_count=len(extension_manager.iter_expert_descriptors()),
         command_count=len(extension_manager.iter_expert_command_descriptors()),
-        skill_count=len(extension_manager.iter_skill_descriptors()),
         agent_count=len(extension_manager.iter_agent_descriptors()),
         generation=lifecycle.generation,
     )

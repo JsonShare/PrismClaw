@@ -8,6 +8,7 @@ from prismclaw.engine.execution.checkpoint import (
     SystemPromptSectionRecord,
     SystemPromptSectionState,
 )
+from prismclaw.engine.experts.scope import PromptMode
 from prismclaw.schema.agent.task_types import TaskSpec
 from prismclaw.schema.content.context import ContextBlock, ContextPackLayout
 
@@ -22,34 +23,34 @@ def _wrap_xml(tag: str, content: str | None) -> str | None:
 
 @dataclass(frozen=True)
 class MarketplaceSummary:
-    """专家包索引行（`<packages>` 的唯一数据源）。
+    """专家包目录行（`<experts>` 的唯一数据源，PR-3）。
 
-    只承载"存在某个能力域"这一事实：包名、外层描述、技能计数。子专家包、
-    技能名、子代理名一律不进入固定 prompt，由 skill_search / search_experts
-    逐级披露。
+    只承载「部署了哪个专家包 + 一行中文定位」：包名 + `displayName.zh` +
+    `profession.zh`（Q6 已决，取自各包 `.plugin/plugin.json`，不新增字段、
+    不现场翻译）。枚举与 ``recommend_experts`` 白名单同源，目录行给出的包名
+    一定是推荐工具接受的包名；技能/子代理计数等字段已删（无消费方）。
     """
 
     name: str
-    description: str = ""  # 构建期已截断
-    skill_count: int = 0
+    display_zh: str = ""
+    profession_zh: str = ""
 
 
 @dataclass(frozen=True)
 class AvailableSubagentEntry:
-    """子代理目录条目（固定 prompt 与包计数共用）。
+    """子代理目录条目。
 
     Single catalog source: RuntimeCatalog.list_agent_entries()，
     与派发时使用同一注册表，prompt 名单与运行时校验不可能漂移。
 
     ``expert_name is None`` 表示工作区核心子代理（进入 ``<subagents>``）；
-    专家包子代理只用于 ``<packages>`` 计数与 ``search_experts`` 目录聚合，其名称
+    专家包子代理保留在目录里（供 ``<experts>`` 目录聚合与派发校验），其名称
     不进入固定 prompt。
     """
 
     name: str
     description: str  # already truncated to 100 chars for prompt compactness
     expert_name: str | None = None
-    expert_description: str | None = None
 
 
 @dataclass
@@ -60,9 +61,9 @@ class PromptInputs:
     tools: Sequence[tuple[str, str]] = ()
     # 仅项目级技能名（用户主动安装、数量有界）；专家包技能走 skill_search。
     project_skill_names: tuple[str, ...] = ()
-    # 专家发现入口的常驻文本（判据常量 + 动作规则，依赖 search_experts 工具面）；只进 frozen 段。
+    # 专家发现入口的常驻文本（判据 + 动作规则，仅 mode=none 且目录非空时渲染）；只进 frozen 段。
     expert_discovery: str = ""
-    # 专家包索引：`<packages>` 的技能计数与描述来源
+    # 专家包目录：`<experts>` 的唯一数据源（包名 + 中文定位一行）
     marketplace_summaries: Sequence[MarketplaceSummary] = ()
     available_subagents: Sequence[AvailableSubagentEntry] = ()
     workspace_path: str | None = None
@@ -70,7 +71,9 @@ class PromptInputs:
     identity: str | None = None  # 由 build_identity_text() 从 IDENTITY.md 读取；缺失时为空
     preferences: str | None = None  # 由 build_preferences_text() 显式传入；文件缺失时为空
     expert_persona: str | None = None
-    subagent_registry_size: int = 0
+    # 段集合判定的唯一真源（PR-3）：由 Scope/会话派生（resolve_prompt_mode），
+    # 段函数按它门控，禁止回退到工具名字符串探测。默认 NONE = 未选专家主会话。
+    prompt_mode: PromptMode = PromptMode.NONE
     runtime_strategy_notes: Sequence[str] = ()
     task_spec: TaskSpec | None = None
     active_skill_name: str | None = None
@@ -83,16 +86,26 @@ class PromptInputs:
 
 @dataclass(frozen=True, slots=True)
 class PromptSectionSpec:
+    """冻结/动态段声明。
+
+    字段收敛（PR-2 减法，以消费方证据为准）：
+    - ``stability`` 已删：静态段的 stable/semi_stable 标签只被缓存合并与
+      cache_candidate 消费，两者移除后 ``ContextBlock.stability`` 由
+      ``_block_from_text`` 按 zone 兜底（static→stable、其余 zone→volatile），
+      行为值不变；l1_snapshot 的 volatile 即动态区默认值。
+    - ``replaceable`` / ``block_id`` / ``metadata`` 已删：全部构造点都取默认值
+      （False / None / {}），零值透传没有语义。
+    - ``priority`` 保留：动态区（``_apply_priority_budget`` / ``_drop_low_priority_volatile_blocks``
+      / 选段排序）真实消费 ``ContextBlock.priority``；静态段裁剪已收敛为只看
+      ``truncatable``，静态侧的 priority 仅余观测价值。
+    """
+
     name: str
     text: str
     zone: str
     truncatable: bool
     cacheable: bool
     priority: str = "medium"
-    stability: str | None = None
-    replaceable: bool = False
-    metadata: dict[str, object] = field(default_factory=dict)
-    block_id: str | None = None
 
 
 @dataclass
@@ -125,6 +138,12 @@ class SystemPromptResult:
 
 
 def _section_record_from_block(block: ContextBlock) -> SystemPromptSectionRecord:
+    """段记录按 ``ContextBlock`` 原值序列化。
+
+    ``stability`` 是 ``_block_from_text`` 的 zone 兜底值（static→stable、
+    其余 zone→volatile），不是内容不变性判断：catalogs/bootstrap 的内容
+    随注册表与项目约定变化，其序列化记录仍为 stable，属预期。
+    """
     return SystemPromptSectionRecord(
         name=block.source,
         block_id=block.id,

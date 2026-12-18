@@ -50,6 +50,29 @@ logger = logging.getLogger(__name__)
 _FILE_WRITE_TOOLS = frozenset({"write", "edit"})
 
 
+def _document_patch_in_tool_surface(rt: LoopRuntime) -> bool:
+    """document.patch 是否在本会话当前可执行工具面。
+
+    与 ``gate_tool_call`` 步骤 0 的执行授权检查同源：``ToolContext.callable_tools``
+    是 ``prepare_next_turn`` 每轮 LLM 调用前经 ``resolve_registry_tool_governance``
+    （含专家 ``ToolSurface`` 收窄）解析后回填的当前轮可执行工具集，
+    ``denied_execution_reason`` 是其唯一裁决入口。治理快照未装配
+    （callable_tools 为 None 的 headless/单测）时退回注册表存在性；
+    rt 未带 deps（纯夹具）时保守判否——门禁消息绝不指向不存在的通道。
+    """
+    deps = getattr(rt, "deps", None)
+    registry = getattr(deps, "tools", None)
+    get_tool = getattr(registry, "get", None)
+    if not callable(get_tool) or get_tool("document.patch") is None:
+        return False
+    from prismclaw.engine.execution.dispatch.tool_authorization import (
+        denied_execution_reason,
+    )
+
+    tool_ctx = getattr(rt, "tool_ctx", None)
+    return denied_execution_reason(registry, "document.patch", tool_ctx) is None
+
+
 def _registered_pdoc_write_reason(
     rt: LoopRuntime, tool_name: str, args: dict[str, Any]
 ) -> str | None:
@@ -104,10 +127,22 @@ def _registered_pdoc_write_reason(
         if user_id and meta.ownerUserId != str(user_id):
             continue
         if posixpath.normpath(PurePosixPath(meta.sourcePath).as_posix()) == target:
+            # 纠正消息按工具面分支（docId/baseRevision 前缀两态不变）：
+            # document.patch 不在面时（如专家受限工具面）不得把模型指向
+            # 一个不存在的工具——那是死路。
+            if _document_patch_in_tool_surface(rt):
+                remedy = (
+                    "请改用 document.patch，baseRevision 取自 <document-context>；"
+                    "不要 write/edit 重写 .pdoc 留档文件。"
+                )
+            else:
+                remedy = (
+                    "本模式未提供 `document.patch`，不修改已登记文稿；"
+                    "需要另一份文稿时用新标题新建。不要 write/edit 重写 .pdoc 留档文件。"
+                )
             return (
                 f"此文稿已登记为 PrismDoc（docId={meta.id}，baseRevision={meta.headRevision}）。"
-                "请改用 document.patch，baseRevision 取自 <document-context>；"
-                "不要 write/edit 重写 .pdoc 留档文件。"
+                + remedy
             )
     return None
 

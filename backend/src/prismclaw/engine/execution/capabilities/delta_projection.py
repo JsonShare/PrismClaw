@@ -23,7 +23,7 @@ def build_capability_delta_blocks(
     The only genuinely per-turn capability delta is the tool listing: tools
     unlocked by discovery are re-projected with their discovery evidence.
     Skill and sub-agent discovery are handled in the frozen prompt by
-    ``skills_section`` (project names) / ``packages_section`` (package index)
+    ``skills_section`` (project names) / ``experts_section`` (expert index)
     and ``subagents_section`` (core agents), so they are not re-projected here.
     """
     if capability_catalog is None:

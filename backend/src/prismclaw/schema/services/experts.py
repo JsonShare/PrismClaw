@@ -34,6 +34,5 @@ class ExpertReloadSummary:
 
     expert_count: int
     command_count: int
-    skill_count: int
     agent_count: int
     generation: int

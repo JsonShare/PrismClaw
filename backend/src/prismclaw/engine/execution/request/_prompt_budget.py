@@ -11,20 +11,14 @@ def _block_from_text(
     truncatable: bool,
     cacheable: bool,
     priority: str = "medium",
-    stability: str | None = None,
-    replaceable: bool = False,
-    metadata: dict[str, object] | None = None,
-    block_id: str | None = None,
 ) -> ContextBlock:
     return ContextBlock(
-        id=block_id or name,
+        id=name,
         zone=zone,
         source=name,
         content=text,
-        stability=(stability or ("stable" if zone == "static" else "volatile")),
+        stability=("stable" if zone == "static" else "volatile"),
         priority=priority,
         cacheable=cacheable,
         truncatable=truncatable,
-        replaceable=replaceable,
-        metadata=dict(metadata or {}),
     )

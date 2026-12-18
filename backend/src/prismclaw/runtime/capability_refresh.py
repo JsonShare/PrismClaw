@@ -89,22 +89,20 @@ def register_expert_discovery_tools(
     *,
     capability_catalog: RuntimeCatalog,
 ) -> None:
-    """目录 / 推荐工具的唯一注册点（启动装配与运行时刷新共用）。
+    """推荐工具的唯一注册点（启动装配与运行时刷新共用）。
 
-    不依赖 subagent 开关与 subagent_registry：关闭子代理时「查目录 + 推荐卡片」
-    仍可用。门控只剩「目录里有可派发条目」——没有专家包时工具不出现，
-    发现段随工具面自然消失。幂等：先 unregister 两个名字再注册。
+    专家目录不再走工具（PR-3：目录唯一真源 = 内联 `<experts>`），只注册
+    ``recommend_experts`` 推卡。不依赖 subagent 开关与 subagent_registry：
+    关闭子代理时推荐卡片仍可用。门控只剩「目录里有可派发条目」——没有专家包时
+    工具不出现，发现段随目录自然消失。幂等：先 unregister 再注册。
     """
     from prismclaw.engine.toolkit.registry.discovery import (
         RecommendExpertsTool,
-        SearchExpertsTool,
     )
 
-    for name in ("search_experts", "recommend_experts"):
-        registry.unregister(name)
+    registry.unregister("recommend_experts")
     if capability_catalog.count_agent_entries() <= 0:
         return
-    registry.register(SearchExpertsTool(capability_catalog=capability_catalog))
     registry.register(RecommendExpertsTool(capability_catalog=capability_catalog))
 
 
@@ -125,7 +123,7 @@ def register_subagent_tools(
     单点装配，供启动装配（runner_assembly）与运行时能力刷新
     （refresh_runner_capabilities）共用，避免 SubAgentExecutor 的构造在两条路径
     之间漂移。幂等：已存在的注册会被替换；启动时这些名字尚不存在，unregister
-    为空操作。目录/推荐工具不在此注册（见 register_expert_discovery_tools）。
+    为空操作。推荐工具不在此注册（见 register_expert_discovery_tools）。
 
     The runner-level ``settings.subagent`` (SubAgentSettings) is validated
     into the strong-typed SubAgentConfig that SubAgentExecutor and

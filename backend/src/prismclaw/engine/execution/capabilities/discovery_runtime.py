@@ -22,7 +22,6 @@ _EXCLUDED_TOOL_NAMES = frozenset(
     {
         "tool_search",
         "skill_search",
-        "search_experts",
         "recommend_experts",
     }
 )

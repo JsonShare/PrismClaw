@@ -143,7 +143,7 @@ def _normalize_agents_config(raw: object) -> object:
 
 
 # Agent item schema（静态：不再动态注入 agent_name enum）。
-# 专家包由 `search_experts` 列出；`agent_name` 填专家包名时按包动态构建执行体。
+# 专家包由内联 `<experts>` 目录列出；`agent_name` 填专家包名时按包动态构建执行体。
 # 未知名由 execute 的校验给出最近邻提示。
 # Each item supports optional model override for multi-LLM parallel scenarios.
 _AGENT_ITEM_SCHEMA: dict[str, Any] = {
@@ -153,7 +153,7 @@ _AGENT_ITEM_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "子代理角色名：核心子代理名（见 `<subagents>`）、专家包名"
-                "（见 `search_experts` 目录；填包名时系统按该专家包动态构建执行体，"
+                "（见 `<experts>` 目录；填包名时系统按该专家包动态构建执行体，"
                 "不改变当前会话专家状态），或当前专家团队成员 id；"
                 "须逐字一致（区分大小写）。"
             ),
@@ -897,7 +897,7 @@ class SubAgentTool:
         self._allow_background = allow_background
         self._collaboration = collaboration
         self._allow_persistent_background = allow_persistent_background
-        # 静态 schema：专家包子代理名不再注入 enum —— 发现面是 `search_experts`
+        # 静态 schema：专家包子代理名不再注入 enum —— 发现面是 `<experts>`
         # 目录（agent_name 可填包名），未知名由 execute 的校验给出最近邻提示，
         # 避免每轮请求携带全量名单。
         self.parameters = copy.deepcopy(_PARAMETERS_TEMPLATE)

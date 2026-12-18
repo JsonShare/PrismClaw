@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from prismclaw.engine.compression.budget_orchestrator import (
     BudgetApplicationResult,
+    BudgetAuditTrail,
     BudgetOrchestrator,
 )
 from prismclaw.engine.compression.compaction import estimate_messages_tokens
@@ -726,21 +727,34 @@ def _turn_cache_read_ratio(turn_snapshot: TurnRuntimeMetricsSnapshot) -> float:
     return (cache_read_tokens / input_tokens) * 100 if input_tokens > 0 else 0.0
 
 
-def orchestrate_context_layout_budgets(
+def orchestrate_dynamic_context_budgets(
     plan: ContextPackLayout,
     *,
-    system_budget: int,
     dynamic_budget: int,
     result_budget: int | None = None,
     working_dir: str | Path | None = None,
     ports: ContextRuntimePorts | None = None,
 ) -> BudgetApplicationResult:
+    """turn 层预算入口：只裁动态池与结果池，静态壳原样通过。
+
+    静态壳预算的**单一入口**是 ``build_frozen_prefix``（内部
+    ``_apply_static_shell_budget`` 按 ``s_budget`` 裁 frozen blocks）。
+    turn 层拿到的静态块就是同一批已裁块（assemble 不产出 static 块），
+    再按同一 s_budget 裁一遍是重复入口：结果幂等，但审计里多出重复
+    decision；且预算对象缺失时 system_budget=0 会把可剔段全部误裁。
+    """
     orchestrator = BudgetOrchestrator(working_dir=working_dir, ports=ports)
-    return orchestrator.apply_context_layout_budgets(
-        plan,
-        system_budget=system_budget,
-        dynamic_budget=dynamic_budget,
+    non_static_blocks, decisions = orchestrator.apply_dynamic_budget(
+        plan.non_static_blocks(),
+        budget=dynamic_budget,
+        zone="dynamic",
         result_budget=result_budget,
+    )
+    trimmed_plan = plan.model_copy(deep=True)
+    trimmed_plan.replace_non_static_blocks(non_static_blocks)
+    return BudgetApplicationResult(
+        context_layout=trimmed_plan,
+        audit_trail=BudgetAuditTrail(decisions=decisions),
     )
 
 

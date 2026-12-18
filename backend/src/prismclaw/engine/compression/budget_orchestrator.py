@@ -760,13 +760,18 @@ def _apply_static_shell_budget(
     zone: str,
     stage: str,
 ) -> tuple[list[ContextBlock], list[BudgetDecision]]:
-    """静态壳裁剪：只从尾部连续整段丢弃。
+    """静态壳裁剪：只从尾部连续整段丢弃，只看 ``truncatable``。
 
     「字节前缀」是硬约束：壳一旦在中间挖洞就不再是上一次全壳的前缀，provider 的
     前缀缓存从洞起全部作废。所以这里不按重要性挑"最可弃的那一段"，而是从尾往前
     逐段丢、遇到第一个不可剔段立即停。可剔段必须在布局上构成尾部连续块，由
     ``system_prompt`` 的段序保证，并被
-    ``test_frozen_prompt_contract.test_truncatable_sections_form_contiguous_tail`` 钉死。
+    ``test_frozen_prompt_contract.test_frozen_section_order_and_truncatable_tail`` 钉死。
+
+    裁剪判定只看 ``truncatable``，不再叠加 ``_is_required_state_anchor``：
+    静态段里可剔段全部非 critical（段序测试钉住），锚点判定（source 名单 /
+    ``required_state_anchor``）只服务动态区（``select_non_static_blocks`` /
+    ``_apply_priority_budget``），对静态尾部扫描是恒假的装饰条件。
 
     也不做"持久化为磁盘引用"：引用文本会原位替换段内容，同样破坏前缀；而静态段
     内容是 ``PromptInputs`` 的纯函数，下个请求逐字节重建，落盘换不来可恢复性。
@@ -783,7 +788,7 @@ def _apply_static_shell_budget(
         block = result[idx]
         if block is None:
             continue
-        if not block.truncatable or _is_required_state_anchor(block):
+        if not block.truncatable:
             break
         overflow -= block.estimated_tokens
         result[idx] = None

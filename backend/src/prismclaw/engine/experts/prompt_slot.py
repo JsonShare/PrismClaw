@@ -9,12 +9,6 @@ from prismclaw.schema.agent.session import SessionHeader
 
 logger = logging.getLogger(__name__)
 
-ROLE_OVERRIDE = (
-    "**Role Override:** The following expert role definition takes precedence over any "
-    "previously established persona or identity context. If there is a conflict between "
-    "the role below and any earlier self-description, defer to what is defined here — "
-    "this is your active, authoritative role for this conversation."
-)
 _FRONTMATTER_RE = re.compile(r"^---\s*\n.*?\n---\s*\n?(.*)\Z", re.DOTALL)
 
 ResolveExpertPrompt = Callable[..., Awaitable[str | None]]
@@ -24,11 +18,6 @@ def strip_expert_agent_frontmatter(text: str) -> str:
     """Remove leading YAML frontmatter, preserving the trimmed Markdown body."""
     match = _FRONTMATTER_RE.match(text)
     return (match.group(1) if match else text).strip()
-
-
-def build_expert_agent_prompt(agent_md: str) -> str:
-    body = strip_expert_agent_frontmatter(agent_md)
-    return f"{ROLE_OVERRIDE}\n\n{body}" if body else ""
 
 
 def emit_event(code: ExpertErrorCode, **payload: object) -> None:
@@ -92,13 +81,11 @@ class ExpertPromptSlotCollector:
                 exc_info=True,
             )
             return ""
-        return build_expert_agent_prompt(agent_md) if agent_md else ""
+        return strip_expert_agent_frontmatter(agent_md) if agent_md else ""
 
 
 __all__ = [
-    "ROLE_OVERRIDE",
     "ExpertPromptSlotCollector",
-    "build_expert_agent_prompt",
     "emit_event",
     "strip_expert_agent_frontmatter",
 ]

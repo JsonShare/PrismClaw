@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 #   - present_files：交付物的可选声明通道（表现层还会扫描 outbox/ 兜底），
 #     任何产出文件的 skill 都应能调用它，但不能调用不该导致任务无法完成。
 #   - ask_user_question：人机澄清，skill 经常需要向用户确认。
-#   - tool_search / skill_search / search_experts / recommend_experts /
+#   - tool_search / skill_search / recommend_experts /
 #     activate_skill：能力发现与推荐，是专家包生态的入口，被白名单屏蔽会导致
 #     无法发现/推荐/切换能力。
 #   - todo_write：多步任务的可选清单通道；系统提示不再强制建清单
@@ -43,7 +43,6 @@ _UNIVERSAL_TOOLS = frozenset(
         "ask_user_question",
         "tool_search",
         "skill_search",
-        "search_experts",
         "recommend_experts",
         "activate_skill",
         "todo_write",
@@ -70,7 +69,6 @@ _CORE_VISIBLE_TOOLS = frozenset(
         "ask_user_question",
         "tool_search",
         "skill_search",
-        "search_experts",
         "recommend_experts",
         "activate_skill",
         "present_files",

@@ -42,6 +42,10 @@ ShellCacheKey = tuple[
     str,  # expert_id
     str,  # expert_persona_digest
     str,  # skill_view_fingerprint
+    str,  # identity_digest：IDENTITY.md 结果文本摘要，改动即失效
+    str,  # preferences_digest：PREFERENCES.md 结果文本摘要，改动即失效
+    str,  # bootstrap_digest：bootstrap（AGENTS.md 等）文本摘要，改动即失效
+    str,  # expert_positioning_digest：包定位(displayName.zh/profession.zh)摘要，改动即失效
 ]
 
 MAX_STATIC_ENTRIES: Final = 64
@@ -72,13 +76,12 @@ class StaticTurnShellSnapshot:
     workspace_path: str | None
     model: str
     tool_summaries: tuple[tuple[str, str], ...]
-    subagent_registry_size: int
     available_skills: tuple[str, ...]
     available_subagents: tuple[AvailableSubagentEntry, ...]
     frozen_result: SystemPromptResult
     # 配置期预算：h / tools_wire 的唯一来源，下游只读不另存副本
     resolved_budget: ResolvedBudget
-    # 专家包索引：`<packages>` 的数据源
+    # 专家包索引：`<experts>` 的数据源
     marketplace_summaries: tuple[MarketplaceSummary, ...] = ()
     expert_persona: str = ""
     fixed_prompt_tokens: int = 0
@@ -184,7 +187,7 @@ def _subagent_catalog_fingerprint(catalog: RuntimeCatalog | None) -> str:
     """Stable fingerprint of the enabled subagent set.
 
     Same rationale as _skill_catalog_fingerprint: the frozen prefix contains
-    the <packages> index and the core <subagents> block, so cache keys must
+    the <experts> index and the core <subagents> block, so cache keys must
     break on any install/remove/enable/disable. Derived from canonical ids only.
     """
     if catalog is None:
@@ -193,6 +196,13 @@ def _subagent_catalog_fingerprint(catalog: RuntimeCatalog | None) -> str:
     if not ids:
         return ""
     return hashlib.md5("|".join(ids).encode("utf-8")).hexdigest()[:16]
+
+
+def _digest16(text: str) -> str:
+    """文本内容摘要（sha256[:16]）；空文本归一为 ""，与「无此项」同键。"""
+    if not text:
+        return ""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _shell_cache_key(
@@ -210,6 +220,10 @@ def _shell_cache_key(
     expert_id: str = "",
     expert_persona_digest: str = "",
     skill_view_fingerprint: str = "",
+    identity_digest: str = "",
+    preferences_digest: str = "",
+    bootstrap_digest: str = "",
+    expert_positioning_digest: str = "",
 ) -> ShellCacheKey:
     workspace_path = str(tool_workspace_path) if tool_workspace_path else ""
     active_skill_name = skill_invocation.skill_name if skill_invocation else None
@@ -219,6 +233,9 @@ def _shell_cache_key(
     # 事实输入，必须进键——否则同一会话内专家包作用域 / 熔断 / 技能解锁
     # 改变可见集后会命中旧壳，提示词与实际工具面再次不一致。
     visible_names = tuple(sorted(visible_tool_names))
+    # identity/preferences/bootstrap 是 role、catalogs、bootstrap 段的内容源，
+    # 文件改动必须换键重建壳——否则缓存命中会冻结旧身份与旧项目约定。
+    # 摘要在调用点由结果文本算出（sha256[:16]），键里只存摘要。
     return (
         str(request.session_id),
         str(request.workspace_id),
@@ -234,6 +251,10 @@ def _shell_cache_key(
         expert_id,
         expert_persona_digest,
         skill_view_fingerprint,
+        identity_digest,
+        preferences_digest,
+        bootstrap_digest,
+        expert_positioning_digest,
     )
 
 

@@ -33,7 +33,7 @@ from prismclaw.engine.execution.query._turn_helpers import (
     _require_capability_catalog,
     build_turn_context_layout,
     ensure_user_message,
-    orchestrate_context_layout_budgets,
+    orchestrate_dynamic_context_budgets,
 )
 from prismclaw.engine.execution.request._prompt_types import build_system_prompt_section_state
 from prismclaw.engine.execution.request.packing import RequestPackager
@@ -359,9 +359,10 @@ class QueryTurnPreparator:
             budget=resolved_budget,
             tools_wire=_tools_wire,
         )
-        budgeted = orchestrate_context_layout_budgets(
+        # 静态壳不再二次裁剪：frozen blocks 已由 build_frozen_prefix 按同一
+        # s_budget 裁过（静态壳预算的单一入口），这里只裁动态池与结果池。
+        budgeted = orchestrate_dynamic_context_budgets(
             turn_context_layout,
-            system_budget=_zones.system,
             dynamic_budget=_zones.dynamic,
             result_budget=_zones.result,
             # working_dir 必须是 session 根，不是 workspace 根 —— 否则 context_blocks

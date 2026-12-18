@@ -381,18 +381,21 @@ def resolve_package_lead_entry(
     return _lead_entry_from_raw(entries, raw)
 
 
-def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
-    """按专家包做确定性浅投影：唯一对外主键是 `package`，lead 名不外露。
+def _iter_package_plans(catalog: RuntimeCatalog) -> list[tuple[str, dict[str, Any], list[Any]]]:
+    """包枚举的唯一实现：`(package, plugin.json raw, entries)`。
 
-    不打分、不重排，排序键 = package；无法定位 lead 的包跳过，不臆造条目。
-    每包只读一次 plugin.json（raw 同时供 lead 定位、展示字段与 kind 判定）。
+    专家包子代理按 ``expert_name`` 分组；每包只读一次 plugin.json（raw 同时供
+    lead 定位、展示字段与 kind 判定）。无法读清单或无法定位 lead 的包跳过，
+    不臆造条目——``recommend_experts`` 白名单（``_expert_packages``）与
+    ``<experts>`` 目录行（``expert_package_positioning``）共用本枚举，
+    两处名单不可能漂移。排序键 = package。
     """
     by_package: dict[str, list[Any]] = {}
     for entry in catalog.list_agent_entries():
         if entry.expert_name:
             by_package.setdefault(entry.expert_name, []).append(entry)
 
-    results: list[dict[str, Any]] = []
+    plans: list[tuple[str, dict[str, Any], list[Any]]] = []
     for package, entries in by_package.items():
         roots = {entry.expert_root for entry in entries if entry.expert_root is not None}
         if not roots:
@@ -401,8 +404,23 @@ def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
         raw = _read_plugin_json(root)
         if raw is None:
             continue
+        if _lead_entry_from_raw(entries, raw) is None:
+            continue
+        plans.append((package, raw, entries))
+    plans.sort(key=lambda plan: plan[0])
+    return plans
+
+
+def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
+    """按专家包做确定性浅投影：唯一对外主键是 `package`，lead 名不外露。
+
+    不打分、不重排，排序键 = package；无法定位 lead 的包跳过，不臆造条目。
+    每包只读一次 plugin.json（raw 同时供 lead 定位、展示字段与 kind 判定）。
+    """
+    results: list[dict[str, Any]] = []
+    for package, raw, entries in _iter_package_plans(catalog):
         lead = _lead_entry_from_raw(entries, raw)
-        if lead is None:
+        if lead is None:  # 枚举已保证；防御重算失败不臆造条目
             continue
         try:
             manifest = parse_manifest(raw)
@@ -422,49 +440,33 @@ def _expert_packages(catalog: RuntimeCatalog) -> list[dict[str, Any]]:
                 "kind": "expert_team" if kind == "team" else "expert",
             }
         )
-    results.sort(key=lambda item: item["package"])
     return results
 
 
-class SearchExpertsTool:
-    name = "search_experts"
-    description = (
-        "列出当前部署的专家包与专家团队目录（当前会话可用）。"
-        "只读目录：不激活专家、不向用户展示任何内容。"
-        "它用于两件事：挑最多 3 个候选用 `recommend_experts` 提交给用户点选，"
-        "或挑一个包名交给 `sub_agent` 临时委派子任务"
-        "（仅在工具面提供 `sub_agent` 时；委派不改变当前会话的专家状态）。"
-        "任务需要专业判断、深入调研、特定专业角色或多角色协同时先调用它，不要凭通用知识直接作答。"
-        '返回 {"results":[{package,name,description,scenarios,kind}]}，'
-        "package 是唯一对外标识，name/description 仅供展示。"
+def expert_package_positioning(catalog: RuntimeCatalog) -> tuple[tuple[str, str, str], ...]:
+    """``<experts>`` 目录行数据：`(package, displayName.zh, profession.zh)`。
+
+    Q6 已决：定位 = `displayName.zh` + `profession.zh` 拼接，取自各包
+    plugin.json，不新增 frontmatter 字段、不现场翻译（保 frozen 逐字节稳定）。
+    枚举与 ``recommend_experts`` 白名单同源：目录行写什么包名，推荐工具就认
+    什么包名。displayName 缺失退包名；profession 缺失留空串（渲染时省略该段），
+    不臆造定位。
+    """
+    return tuple(
+        (
+            package,
+            _localized_text(raw.get("displayName")) or package,
+            _localized_text(raw.get("profession")),
+        )
+        for package, raw, _entries in _iter_package_plans(catalog)
     )
-    tool_class = "read"
-    parameters = {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": False,
-    }
-    side_effect = False
-    effect_class = "pure_read"
-
-    def __init__(self, *, capability_catalog: RuntimeCatalog) -> None:
-        self._catalog = capability_catalog
-
-    async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
-        call_id = args.get("_call_id", "")
-        # 「已选专家时不可推荐」由工具面保证：本工具不在专家模式下发的内置面里
-        # （EXPERT_MODE_TOOLS），专家会话根本看不到它。
-        results = _expert_packages(self._catalog)
-        payload = {"results": results}
-        return text_result(call_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
 
 class RecommendExpertsTool:
     name = "recommend_experts"
     description = (
         "把挑好的 1–3 个专家包提交为给用户的推荐卡片：系统会把候选渲染成可选卡片，"
-        "由用户自行点选决定是否切换专家。`package` 必须逐字取自 `search_experts` 的返回，"
+        "由用户自行点选决定是否切换专家。`package` 必须逐字取自 `<experts>`，"
         "不要编造；本工具不激活专家、不派发。"
     )
     tool_class = "read"
@@ -482,7 +484,7 @@ class RecommendExpertsTool:
                     "properties": {
                         "package": {
                             "type": "string",
-                            "description": "专家包名，逐字取自 search_experts 返回的 package",
+                            "description": "专家包名，逐字取自 `<experts>` 的 package",
                         },
                         "reason": {
                             "type": "string",
