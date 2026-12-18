@@ -114,7 +114,7 @@ def test_physical_session_prefix_with_semantic_id_is_normalized(env) -> None:
         "https://evil.example/a.png",
         "file:///etc/passwd",
         "project/report.md",
-        "sessions/web-tester-default-s-other/outbox/report.md",
+        "sessions/s-other/outbox/report.md",
         "outbox/nonexistent/../report.md",
     ],
 )

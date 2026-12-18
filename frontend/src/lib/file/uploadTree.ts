@@ -7,9 +7,18 @@ export interface UploadDirNode {
   files: PanelFile[]
 }
 
-/** 语义会话 ID → 磁盘目录名，与后端 session_dir_name 保持同一规则。 */
+/**
+ * 语义会话 ID → 磁盘目录名，与后端 infra/workspace_paths.py::session_dir_name 同一规则：
+ * 路径已表达用户/工作区，目录名只保留会话自身标识（s-<后缀>，子代理追加 -sub-<id>）。
+ */
 export function sessionDirName(sessionId: string): string {
-  return sessionId.replace(/#/g, '-').replace(/:/g, '-')
+  const sep = sessionId.indexOf('#sub:')
+  const head = sep < 0 ? sessionId : sessionId.slice(0, sep)
+  const sub = sep < 0 ? null : sessionId.slice(sep + '#sub:'.length)
+  const base = head.includes(':s:')
+    ? `s-${head.slice(head.lastIndexOf(':s:') + ':s:'.length)}`
+    : head
+  return (sub === null ? base : `${base}-sub-${sub}`).replace(/[#:]/g, '-')
 }
 
 function sortTree(node: UploadDirNode) {

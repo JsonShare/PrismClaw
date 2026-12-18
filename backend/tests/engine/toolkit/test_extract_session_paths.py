@@ -42,10 +42,10 @@ def test_to_model_path_folds_session_prefixes() -> None:
 
 
 def test_to_model_path_folds_absolute_workspace_paths() -> None:
-    """宿主绝对路径必须折叠，否则 60+ 字符路径会原样进入提示词。"""
+    """宿主绝对路径必须折叠，否则会原样进入提示词。"""
     abs_path = (
         "/Users/json/.prismclaw/workspaces/web_b4464060b8654a4b8df9caadbb99b8ee/"
-        "default/sessions/web-b4464060b8654a4b8df9caadbb99b8ee-default-s-a8017054b5a41a57/"
+        "default/sessions/s-a8017054b5a41a57/"
         "context_blocks/images/74fe67c501ae52b6/report_img_001.jpg"
     )
     assert to_model_path(abs_path) == ("context_blocks/images/74fe67c501ae52b6/report_img_001.jpg")

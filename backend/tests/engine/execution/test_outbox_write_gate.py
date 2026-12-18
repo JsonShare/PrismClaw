@@ -7,7 +7,7 @@
 本文件把三类「复制路径语义」导致的真实绕过钉成回归用例：
   1. 前缀 + ``..`` 回环：``tool_results/../outbox/x``
   2. ``outbox/../outbox/x`` 回环被越界判定放行
-  3. 语义 session_id 与磁盘目录名（``:`` → ``-``）不一致
+  3. 语义 session_id 与磁盘目录名（``session_dir_name`` 派生）不一致
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from prismclaw.infra.workspace_paths import session_dir_name
 from prismclaw.schema.agent.task_types import DeliveryContract
 from tests.support import review_contract_json
 
-# web 会话的 session_id 含 ``:``，磁盘目录名会被折叠成 ``-``：两类名字都必须识别。
+# web 会话的 session_id 与磁盘目录名不同（后者由 ``session_dir_name`` 派生）：两类名字都必须识别。
 _SESSION_ID = "web:admin:default:s:abc123"
 _SESSION_DIR = session_dir_name(_SESSION_ID)
 
@@ -89,7 +89,7 @@ def test_path_normalization_delegates_to_file_tools(tmp_path):
         "tool_results/../outbox/a.md",
         # 绕过 2：outbox/../outbox 回环（越界判定曾把它放行）
         "outbox/../outbox/a.md",
-        # 绕过 3：磁盘目录名（语义 id 折叠 `:`→`-`）
+        # 绕过 3：磁盘目录名（``session_dir_name`` 派生）
         f"sessions/{_SESSION_DIR}/outbox/a.md",
     ]
     for path in blocked:

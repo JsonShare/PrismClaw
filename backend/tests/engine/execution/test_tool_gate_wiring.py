@@ -111,7 +111,7 @@ def test_non_contract_run_passes_outbox_write(monkeypatch, tmp_path):
 
 
 def test_physical_session_dir_name_still_blocked_through_gate(monkeypatch, tmp_path):
-    """接线层再核一次物理目录名形态（`: `→`-`）——防止在门内被短路。"""
+    """接线层再核一次物理目录名形态（``session_dir_name`` 派生）——防止在门内被短路。"""
     from prismclaw.schema.agent.task_types import DeliveryContract
 
     rt = _runtime(

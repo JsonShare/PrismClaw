@@ -9,7 +9,7 @@
   │   └── .work/                          # 业务域私有临时区
   └── <workspace_id>/                     # 工作区（default 亦落成 default/）
       ├── <用户项目文件>                   # 用户项目区（project/ 前缀直达原件）
-      ├── sessions/<session_id>/          # 对话任务（跑 agent loop）
+      ├── sessions/s-<会话后缀>/           # 对话任务（跑 agent loop，目录名见 session_dir_name）
       │   ├── inbox/                      # session 私有输入
       │   ├── outbox/                     # session 私有产出（本 session 读写）
       │   ├── context_blocks/             # session prompt 组装归档（本 session 只读）
@@ -35,7 +35,9 @@
 
 约定（有意为之）：
   * ``user_id`` 直接拼进目录名、不做重命名——认证层已保证可信。
-  * ``session_id`` 是 UUID（[a-f0-9-]），直接拼进路径、天然安全。
+  * ``session_id`` 是语义标识（``web:{user}:{workspace}:s:{suffix}``），但磁盘
+    目录名只保留会话自身标识（见 :func:`session_dir_name`），不重复路径里
+    已有的用户/工作区前缀。
   * 本模块只解析路径，**不创建目录**；创建由调用方按需负责。
 """
 
@@ -172,28 +174,42 @@ def resolve_session_dir(
     workspace_id: str,
     session_id: str,
 ) -> Path:
-    """会话级根目录：{ws}/sessions/<session_id>/。"""
+    """会话级根目录：{ws}/sessions/<会话目录>/（目录名见 :func:`session_dir_name`）。"""
     return session_dir_in(resolve_workspace_dir(user_id, workspace_id), session_id)
 
 
 def session_dir_name(session_id: str) -> str:
     """会话 ID → 磁盘目录名的**唯一权威规则**。
 
-    session_id 是语义标识（形如 ``web:admin:default:s:abc123``，subagent 为
-    ``parent#sub:uuid``），其中 ``:``/``#`` 不是合法路径字符，统一折叠为 ``-``。
+    磁盘路径 ``.../web_<user>/<workspace>/sessions/`` 已表达用户与工作区，
+    目录名只保留会话自身标识，不再重复 ``channel-user-workspace-`` 前缀：
 
-    这是整个系统里唯一知道"语义 ID 如何落盘"的地方：``session_dir_in``、
-    ``ensure_session_layout`` 以及 Web 文件路由的入参归一化都经由它，
-    避免前端自行拼接导致两侧规则漂移（曾造成会话 inbox/outbox 恒 404）。
+      web:admin:演示:s:0dd824f2a3aa00d7        → s-0dd824f2a3aa00d7
+      web:admin:default:s:child#sub:abc        → s-child-sub-abc
+
+    语义 ID 用 ``:s:`` 段标记随机会话后缀；subagent ID 以 ``#sub:`` 追加子
+    会话后缀，折叠为 ``-sub-`` 并保留父子关系。不含 ``:``/``#`` 的输入（如
+    物理目录名 ``s-xxx``）原样返回：``source_session_id`` 等链路会把目录名
+    当作 session_id 传回，规则必须对目录名幂等。非法路径段由
+    :func:`_safe_segment` 拒绝，不做静默净化。
+
+    所有需要"语义 ID → 目录名"的地方（``session_dir_in``、
+    ``ensure_session_layout``、Web 路由入参归一化、前端镜像）都以本函数为准，
+    不复制规则。
     """
-    return _safe_segment(session_id.replace("#", "-").replace(":", "-"), label="session_id")
+    head, sep, sub = session_id.partition("#sub:")
+    if ":s:" in head:
+        head = "s-" + head.rsplit(":s:", 1)[1]
+    name = f"{head}-sub-{sub}" if sep else head
+    return _safe_segment(name.replace("#", "-").replace(":", "-"), label="session_id")
 
 
 def normalize_session_rel_path(rel_path: str) -> str:
     """把工作区相对路径中的 ``sessions/<原始 session_id>`` 段归一化为磁盘目录名。
 
-    入参来自 HTTP 层（前端传语义 session_id），出参是可直接落盘的相对路径。
-    幂等：已是目录名的路径原样返回。非 ``sessions/`` 开头的路径不受影响。
+    入参来自 HTTP 层（语义 session_id 或已折叠的物理目录名），出参是可直接
+    落盘的相对路径。幂等：已是目录名的路径原样返回。非 ``sessions/`` 开头的
+    路径不受影响。
 
     只重写第一段为 ``sessions`` 时的第二段；更深层结构（``.work``/``outbox``
     等）保持不变，交给通用越界校验。
@@ -205,7 +221,7 @@ def normalize_session_rel_path(rel_path: str) -> str:
 
 
 def session_dir_in(workspace_root: Path, session_id: str) -> Path:
-    """从已知工作区根推导会话目录：{ws}/sessions/<dir>/。
+    """从已知工作区根推导会话目录：{ws}/sessions/<会话目录>/。
 
     引擎侧入口（ToolContext.workspace_path 已是工作区根，无需再经
     user_id/workspace_id 解析）。目录名由 :func:`session_dir_name` 统一决定。
@@ -239,5 +255,5 @@ def ensure_session_layout(workspace_root: Path, session_id: str) -> Path:
 
 
 def resolve_session_inbox_dir(user_id: str, workspace_id: str, session_id: str) -> Path:
-    """会话私有输入：{ws}/sessions/<sid>/inbox/。"""
+    """会话私有输入：{ws}/sessions/<会话目录>/inbox/。"""
     return resolve_session_dir(user_id, workspace_id, session_id) / "inbox"

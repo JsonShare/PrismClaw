@@ -65,7 +65,7 @@ def test_edit_and_other_paths(tmp_path):
 
 
 def test_physical_session_dir_name_is_recognized(tmp_path):
-    """语义 session_id 落盘会折叠 ``:`` → ``-``；present_files 回显的正是物理名。
+    """语义 session_id 的落盘名由 ``session_dir_name`` 派生；present_files 回显的正是物理名。
 
     门若拿语义 id 比较目录段，模型照抄回显路径即可绕过（本用例钉住该回归）。
     """

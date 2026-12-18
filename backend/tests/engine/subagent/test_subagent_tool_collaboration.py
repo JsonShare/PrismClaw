@@ -962,7 +962,7 @@ def test_child_artifact_locator_uses_physical_session_directory() -> None:
     )
 
     assert "child_session_id=web:admin:default:s:child#sub:abc" in note
-    assert "sessions/web-admin-default-s-child-sub-abc/outbox/<相对文件名>" in note
+    assert "sessions/s-child-sub-abc/outbox/<相对文件名>" in note
     assert "只读路径" in note
     assert (
         _child_artifact_location_note(SubagentResultItem(name="explorer", status="success")) == ""

@@ -1,9 +1,9 @@
 """工作区目录布局（workspace_paths）的单一事实源回归测试。
 
 覆盖两件事：
-  * 对话任务（sessions/<sid>）与固定业务域（biz_domain/<domain>/inbox/<record>）
+  * 对话任务（sessions/<会话目录>）与固定业务域（biz_domain/<domain>/inbox/<record>）
     的路径形态，两者同级但结构不同（见 SDD 5.2.8.1）；
-  * 裸路径是确定性解析：读落 `sessions/<sid>/outbox/`，写必须显式前缀。
+  * 裸路径是确定性解析：读落 `sessions/<会话目录>/outbox/`，写必须显式前缀。
 """
 
 from __future__ import annotations
@@ -15,9 +15,12 @@ from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceResolver,
 )
 from prismclaw.infra.workspace_paths import (
+    normalize_session_rel_path,
     resolve_biz_domain_dir,
+    resolve_session_dir,
     resolve_session_inbox_dir,
     resolve_workspace_dir,
+    session_dir_name,
 )
 from prismclaw.schema.config.config import WorkspaceConfig
 
@@ -51,8 +54,49 @@ def test_biz_domain_rejects_unsafe_domain(ws_base):
 
 
 def test_session_inbox_stay_under_sessions(ws_base):
-    target = resolve_session_inbox_dir("alice", "default", "sid-1")
-    assert target == (resolve_workspace_dir("alice") / "sessions" / "sid-1" / "inbox")
+    target = resolve_session_inbox_dir("alice", "default", "web:alice:default:s:sid1")
+    assert target == (resolve_workspace_dir("alice") / "sessions" / "s-sid1" / "inbox")
+
+
+@pytest.mark.parametrize(
+    ("session_id", "expected"),
+    [
+        ("web:admin:default:s:0dd824f2a3aa00d7", "s-0dd824f2a3aa00d7"),
+        ("web:admin:演示:s:5a9e83b7a533e539", "s-5a9e83b7a533e539"),
+        ("openapi:admin:default:s:abc", "s-abc"),
+        ("web:admin:default:s:parent#sub:abc", "s-parent-sub-abc"),
+        ("web:admin:default:s:parent#sub:a#sub:b", "s-parent-sub-a-sub-b"),
+        ("web:admin:s:with:colon", "s-with-colon"),
+        ("parent#sub:child", "parent-sub-child"),
+        ("s-abc123", "s-abc123"),
+        ("s-abc123-sub-def", "s-abc123-sub-def"),
+    ],
+)
+def test_session_dir_name_drops_user_workspace_prefix(session_id: str, expected: str) -> None:
+    """路径已表达用户/工作区，目录名只保留会话自身标识；物理名幂等。"""
+    assert session_dir_name(session_id) == expected
+
+
+def test_session_dir_name_rejects_traversal() -> None:
+    with pytest.raises(ValueError):
+        session_dir_name("web:admin:default:s:../x")
+
+
+def test_normalize_session_rel_path_maps_semantic_id_and_keeps_physical() -> None:
+    assert (
+        normalize_session_rel_path("sessions/web:admin:default:s:abc/outbox/a.md")
+        == "sessions/s-abc/outbox/a.md"
+    )
+    assert (
+        normalize_session_rel_path("sessions/s-abc/outbox/a.md")
+        == "sessions/s-abc/outbox/a.md"
+    )
+    assert normalize_session_rel_path("project/a.md") == "project/a.md"
+
+
+def test_resolve_session_dir_uses_compact_name(ws_base):
+    path = resolve_session_dir("alice", "演示", "web:alice:演示:s:abc123")
+    assert path == resolve_workspace_dir("alice", "演示") / "sessions" / "s-abc123"
 
 
 @pytest.fixture

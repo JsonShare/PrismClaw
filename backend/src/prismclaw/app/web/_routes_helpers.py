@@ -127,9 +127,9 @@ def _resolve_workspace_root(
 def _resolve_workspace_path(root: Path, raw_path: str) -> Path:
     """工作区相对路径的**唯一解析入口**：先做会话段归一化，再做越界校验。
 
-    前端传的是语义路径（会话段用原始 session_id，含 ``:``），磁盘上用的是
-    归一化目录名（``:`` → ``-``）。归一化必须发生在解析之前，且只此一处，
-    否则每个路由都要各自记得转换（会话 inbox/outbox 曾因此恒 404）。
+    前端传的是语义路径（会话段用原始 session_id），磁盘上用的是
+    :func:`session_dir_name` 派生的目录名。归一化必须发生在解析之前，且只此
+    一处，避免每个路由各自转换规则导致两侧口径漂移。
     """
     from prismclaw.infra.workspace_paths import normalize_session_rel_path
 

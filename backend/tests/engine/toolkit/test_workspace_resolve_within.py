@@ -156,7 +156,7 @@ def test_ensure_session_layout_creates_all_standard_subdirs(tmp_path: Path):
 
     root = ensure_session_layout(tmp_path, "web:admin:default:s:1")
 
-    assert root == tmp_path / "sessions" / "web-admin-default-s-1"
+    assert root == tmp_path / "sessions" / "s-1"
     for sub in SESSION_SUBDIRS:
         assert (root / sub).is_dir(), sub
     # 幂等：重复调用不报错且落点不变
@@ -177,7 +177,7 @@ def test_session_root_uses_resolved_workspace_without_user_id(tmp_path: Path) ->
     )
 
     root = session_root(context)
-    assert root == tmp_path / "sessions" / "web-headless-default-s-residual"
+    assert root == tmp_path / "sessions" / "s-residual"
     (root / "outbox").mkdir(parents=True)
 
     target = _resolver().resolve_within(

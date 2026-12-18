@@ -436,14 +436,14 @@ async def test_bwrap_shell_uses_workspace_view_and_preserves_pythonpath(
     )
 
     assert "export PRISMCLAW_WORKSPACE=/workspace\n" in command
-    assert 'cd "$PRISMCLAW_WORKSPACE/sessions/web-admin-s-abc"' in command
+    assert 'cd "$PRISMCLAW_WORKSPACE/sessions/s-abc"' in command
     assert "SKILL_DIR=$PRISMCLAW_SKILL_DIR" in command
     assert 'export PRISMCLAW_SKILL_DIR="$PRISMCLAW_WORKSPACE"/.work/state/skills/pdf' in command
     assert str(tmp_path) not in command
     assert "export PYTHONPATH=" in command
     assert "${PYTHONPATH:+:$PYTHONPATH}" in command
     mkdir_line = next(line for line in command.splitlines() if line.startswith("mkdir -p"))
-    assert '"$PRISMCLAW_WORKSPACE/sessions/web-admin-s-abc/outbox"' in mkdir_line
+    assert '"$PRISMCLAW_WORKSPACE/sessions/s-abc/outbox"' in mkdir_line
     assert not (tmp_path / "sessions").exists()
 
 
@@ -464,7 +464,7 @@ async def test_all_shell_paths_expand_to_real_writable_directories(tmp_path: Pat
         run_id="run-with-'quote",
     )
 
-    expected_session = tmp_path / "sessions" / "web-admin-s-with-colon"
+    expected_session = tmp_path / "sessions" / "s-with-colon"
     assert result["exit_code"] == 0, result["stderr"]
     assert f"CACHE={tmp_path / '.work/cache/projects/_default'}" in result["stdout"]
     assert "REQUEST=run-with-'quote" in result["stdout"]

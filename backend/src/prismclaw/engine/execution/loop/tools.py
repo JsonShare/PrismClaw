@@ -81,7 +81,7 @@ def _registered_pdoc_write_reason(
         return None
 
     # 路径语义交回文件工具的解析器（见 _resolved_write_target）：语义
-    # session_id 与磁盘目录名（`:`→`-`）不一致时才不会漏判。
+    # session_id 与 ``session_dir_name`` 派生的磁盘目录名不一致时才不会漏判。
     resolved = _resolved_write_target(workspace_path, session_id, args.get("file_path"))
     if resolved is None:
         return None
@@ -121,7 +121,7 @@ def _resolved_write_target(
     复制必然漂移——初版手写归一漏掉了三类真实绕过（均由单测坐实）：
     ``tool_results/../outbox/x``（前缀 + `..` 回环）、``outbox/../outbox/x``
     （越界判定放行了回环）、``sessions/<物理目录名>/outbox/x``（门比的是语义
-    session_id，磁盘上是 `:`→`-` 折叠后的名字）。
+    session_id，磁盘上是由 ``session_dir_name`` 派生的目录名）。
     """
     from prismclaw.engine.toolkit.file.workspace import (
         WorkspaceBoundaryError,
