@@ -37,6 +37,32 @@ def _package(tmp_path: Path) -> Path:
     return root
 
 
+def _commercial_package(tmp_path: Path) -> Path:
+    """合成「商务条款类」handoff schema（v4 出货包已不含 handoff-schema.json，
+    不再依赖包资产快照；校验集成本身仍在生产代码里）。"""
+    root = tmp_path / "commercial-expert"
+    references = root / "references"
+    references.mkdir(parents=True)
+    (references / "handoff-schema.json").write_text(
+        json.dumps(
+            {
+                "type": "object",
+                "required": ["from_agent", "status", "workflow", "stage"],
+                "properties": {
+                    "from_agent": {"type": "string"},
+                    "status": {"type": "string"},
+                    "workflow": {"type": "string"},
+                    "stage": {"type": "string"},
+                    "execution": {"type": "object"},
+                    "stage_payload": {"type": "object"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return root
+
+
 def _context(tmp_path: Path, root: Path) -> ToolContext:
     return ToolContext(
         workspace_id="w1",
@@ -423,7 +449,7 @@ def test_legacy_text_handoff_is_not_promoted_to_accepted(tmp_path: Path) -> None
 async def test_commercial_schema_accepts_real_submission_without_unknown_retry_count(
     tmp_path: Path,
 ) -> None:
-    root = Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team"
+    root = _commercial_package(tmp_path)
     context = _context(tmp_path, root)
     context.subagent_name = "contract-dispute-team-procedure-counsel"
     context.session_scope = SimpleNamespace(
@@ -713,44 +739,31 @@ class _SurfaceHarness(LoopMixin):
 
 
 @pytest.mark.asyncio
-async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> None:
-    """真实团队成员开启 handoffSubmission 后，submit_handoff 必须可见且可调用。
+async def test_handoff_submission_flag_reaches_visible_tool_surface(tmp_path: Path) -> None:
+    """manifest 开关 `handoffSubmission` → submit_handoff 可见且可调用的整条链路。
 
-    r12 中成员全部 ``not_submitted``，而该状态只有 ``handoff_submission_required``
-    为真时才产生，因此这里把「manifest 开关 → 工具面放行」整条链路钉死，
-    避免以后退化时把原因误判成模型行为。
+    成员没提交时只有 ``handoff_submission_required`` 为真才产生 ``not_submitted``，
+    因此这里把「manifest 开关 → 工具面放行」钉死，避免以后退化时把原因误判成
+    模型行为。v4 出货包已不再携带开启该开关的成员，故用显式 manifest 桩注入
+    开/关两种状态，不依赖包资产快照。
     """
-    from prismclaw.assembly.experts.agent_manifest_loader import (
-        DefaultExpertAgentLoader,
-    )
-    from prismclaw.engine.experts.loading._declarative_load import (
-        _load_declarative_expert,
-    )
-    from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+    from prismclaw.engine.experts.scope import build_dispatch_scope
     from prismclaw.engine.subagent.definition.manifest import AgentManifest
 
-    package_root = (Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team").resolve()
-    package, errors = await _load_declarative_expert(
-        ExpertID(name=package_root.name, source=EXPERT_SOURCE),
-        package_root,
-        agent_loader=DefaultExpertAgentLoader(),
-        data_base_dir=None,
-        dialect="zh",
+    member = AgentManifest(
+        name="x-counsel",
+        description="成员",
+        handoffSubmission=True,
     )
-    assert package is not None
-    assert errors == []
-    agents = {agent.name: agent for agent in package.agents}
-    member = agents["contract-counsel"]
-    lead = agents["contract-team-lead"]
-    assert isinstance(member, AgentManifest) and member.handoff_submission_enabled is True
-    assert isinstance(lead, AgentManifest) and lead.handoff_submission_enabled is False
+    lead = AgentManifest(
+        name="x-team-lead",
+        description="总监",
+        handoffSubmission=False,
+    )
 
     tools = _AuditRegistry(("read", "submit_handoff"))
-    # 工具面由作用域裁决，成员作用域就是派发时用的那一个，不另造桩。
-    from prismclaw.engine.experts.scope import build_dispatch_scope
-
     member_scope = build_dispatch_scope(
-        owner=package.name,
+        owner="x-team",
         expert_type="team",
         lead_agent=lead.name,
         member=True,
@@ -758,7 +771,7 @@ async def test_real_team_member_handoff_flag_reaches_visible_tool_surface() -> N
     for manifest, expected in ((member, True), (lead, False)):
         sub_ctx = ToolContext(
             workspace_id="w1",
-            workspace_path=package_root,
+            workspace_path=tmp_path,
             session_id="parent#sub:child",
             session_scope=member_scope,
         )

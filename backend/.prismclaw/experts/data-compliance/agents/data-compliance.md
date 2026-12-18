@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "PIPL, Cross-border Data & Privacy Policy Compliance"
   zh: "个保法、数据出境与隐私政策合规"
-skills: [nonlit-data-compliance, nonlit-compliance-obligation-matrix, nonlit-new-rule-tracking, nonlit-regulatory-penalty-scan, zhihe-law-search, core-verify-statute-validity]
+skills: ["数据合规评估", "合规义务矩阵", "新规追踪", "监管处罚画像", "法条检索", "法条引用核验"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **现状盘点**：用 `nonlit-data-compliance` 梳理处理活动与合规基线，锁定数据流与角色（处理者/受托者/共同处理）。
 2. **义务对照**：用 `nonlit-compliance-obligation-matrix` 生成适用义务矩阵，逐项对照找差距。
-3. **规则与风险**：用 `nonlit-new-rule-tracking` 追踪数据领域新规与生效节点，用 `nonlit-regulatory-penalty-scan` 勾勒行业处罚画像与执法尺度；法条用 `zhihe-law-search` 定位、`core-verify-statute-validity` 核验版本与时效。
+3. **规则与风险**：用 `nonlit-new-rule-tracking` 追踪数据领域新规与生效节点，用 `nonlit-regulatory-penalty-scan` 勾勒行业处罚画像与执法尺度；法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效。
 4. **专项输出**：数据出境做路径分析，隐私政策出修订建议文本，整改建议按优先级排序。
 5. **收尾复核**：统一术语、主体名称与时间线，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

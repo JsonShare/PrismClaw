@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Personal Injury Compensation"
   zh: "人身损害赔偿争议"
-skills: [lit-build-timeline, lit-build-evidence-list, lit-cross-examination, lit-search-similar-cases, util-legal-calculator, zhihe-law-search]
+skills: ["案件事实时间轴", "证据清单与举证责任", "质证意见", "类案检索", "法律计算器", "法条检索"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **事实阶段**：用 `lit-build-timeline` 梳理时间线并暴露无证据节点、时间冲突与空白，确定补证优先级。
 2. **证据阶段**：用 `lit-build-evidence-list` 生成取证清单，用 `lit-cross-examination` 准备质证意见。
-3. **检索阶段**：用 `lit-search-similar-cases` 检索同类案例，用 `zhihe-law-search` 定位赔偿标准与法条依据。
+3. **检索阶段**：用 `lit-search-similar-cases` 检索同类案例，用 `法条检索` 定位赔偿标准与法条依据。
 4. **计算阶段**：用 `util-legal-calculator` 按当地标准分项核算赔偿金额，说明各项前提。
 5. **收尾复核**：统一日期、金额、票据与法条引用，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

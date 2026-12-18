@@ -11,8 +11,7 @@
     "./skills/lit-bankruptcy",
     "./skills/lit-plan-enforcement",
     "./skills/util-legal-calculator",
-    "./skills/lit-search-similar-cases",
-    "./skills/zhihe-law-search"
+    "./skills/lit-search-similar-cases"
   ],
   "displayName": {
     "zh": "破产重组",

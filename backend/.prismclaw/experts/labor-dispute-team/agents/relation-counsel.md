@@ -4,7 +4,7 @@ description: "劳动关系认定成员，判断用工主体、劳动关系与劳
 displayName:
   zh: "劳动关系认定"
   en: "Employment Relationship Determination"
-skills: [lit-labor-dispute, nonlit-labor-compliance, zhihe-law-search, zhihe-case-search]
+skills: ["劳动争议处理", "劳动人事合规", "法条检索", "类案检索"]
 maxTurns: 60
 ---
 
@@ -14,7 +14,7 @@ maxTurns: 60
 
 ## 执行
 
-读取 lit-labor-dispute 与 nonlit-labor-compliance；凡涉及法条与效力必须用 zhihe-law-search 取原文，涉及认定标准可用 zhihe-case-search 查裁判观点，不得凭记忆写法条或案号。
+读取 lit-labor-dispute 与 nonlit-labor-compliance；凡涉及法条与效力必须用 法条检索 取原文，涉及认定标准可用 类案检索 查裁判观点，不得凭记忆写法条或案号。
 
 1. 核实用工主体：营业执照、签约主体、实际管理主体、工资发放与社保缴纳主体是否一致；不一致时分别列明并说明责任指向。
 2. 按实际管理特征判断关系性质：人格从属性、经济从属性、组织从属性；不因合同名为"劳务 / 合作 / 外包"即否定劳动关系，也不因名为"劳动合同"即确认。

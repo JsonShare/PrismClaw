@@ -213,22 +213,27 @@ def test_preload_owner_skill_filtered_by_scope_still_raises(tmp_path: Path) -> N
 
 @pytest.mark.asyncio
 async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> None:
-    package_root = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts" / "contract-dispute-team"
+    # 取真实出货团队包：lead 与成员的 preload 集合必须不同（v4 后 contract-dispute-team
+    # 的 lead 预加载为空，改用 labor-dispute-team 钉住「lead 白名单视图 ≠ 成员全包视图」）。
+    experts_root = Path(__file__).resolve().parents[3] / ".prismclaw" / "experts"
+    package_root = experts_root / "labor-dispute-team"
     loaded = await assemble_expert_load_result(directories=[package_root.parent])
-    package = next(expert for expert in loaded.enabled if expert.name == "contract-dispute-team")
-    assert not [error for error in loaded.errors if error.expert == "contract-dispute-team"]
-    entries = [_entry(skill, "contract-dispute-team") for skill in package.skills]
-    lead = next(agent for agent in package.agents if agent.name == "contract-team-lead")
-    member = next(agent for agent in package.agents if agent.name == "contract-counsel")
+    package = next(expert for expert in loaded.enabled if expert.name == "labor-dispute-team")
+    assert not [error for error in loaded.errors if error.expert == "labor-dispute-team"]
+    entries = [_entry(skill, "labor-dispute-team") for skill in package.skills]
+    lead = next(agent for agent in package.agents if agent.name == "labor-team-lead")
+    member = next(agent for agent in package.agents if agent.name == "claim-counsel")
+    assert lead.preload_skills and member.preload_skills
+    assert set(member.preload_skills) != set(lead.preload_skills)
     lead_scope = Scope(
         kind="expert",
-        owner="contract-dispute-team",
+        owner="labor-dispute-team",
         allowlist=frozenset(lead.preload_skills),
-        tool_owners=frozenset({"contract-dispute-team"}),
+        tool_owners=frozenset({"labor-dispute-team"}),
     )
 
     lead_view = _view(entries, lead_scope)
-    assert set(lead_view.surface.by_owner["contract-dispute-team"]) == {"legal-workflows"}
+    assert set(lead_view.surface.by_owner["labor-dispute-team"]) == set(lead.preload_skills)
 
     member_view = _view(entries, replace(lead_scope, member=True))
     result = resolve_preloaded_skill_context(
@@ -237,6 +242,4 @@ async def test_shipped_team_lead_and_member_preloads_use_distinct_views() -> Non
         skill_runtime=_FakeSkillRuntime(),
     )
 
-    assert member.preload_skills
-    assert set(member.preload_skills) != set(lead.preload_skills)
     assert [skill.name for skill in result.manifests] == member.preload_skills

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Design, eligibility, endpoints and operational feasibility"
   zh: "研究设计、纳排终点与执行可行性"
-skills: [clinical-protocol-design, research-delivery-contract]
+skills: ["clinical-protocol-design", "research-delivery-contract"]
 maxTurns: 60
 ---
 

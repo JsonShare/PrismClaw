@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "文书完整性、前后一致性与诊疗事实逻辑"
   en: "Documentation Completeness, Consistency & Clinical Fact Logic"
-skills: [clinical-record-review]
+skills: ["clinical-record-review"]
 maxTurns: 60
 ---
 

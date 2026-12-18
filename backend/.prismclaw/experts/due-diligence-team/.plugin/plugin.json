@@ -4,6 +4,9 @@
   "description": "A self-contained six-role due diligence team for M&A and investment deals: five parallel domain reviewers (equity, contract, labor, IP, data) plus a delivery director compiling the verified DD report.",
   "expertType": "team",
   "agentName": "due-diligence-team-lead",
+  "memberDisabledTools": [
+    "submit_document_review"
+  ],
   "teamInfo": {
     "leadAgent": "due-diligence-team-lead",
     "memberAgents": [
@@ -28,8 +31,6 @@
     "./skills/nonlit-transaction-documents",
     "./skills/nonlit-corporate-governance",
     "./skills/nonlit-review-contract",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/core-verify-statute-validity"
   ],
   "displayName": {

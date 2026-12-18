@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Cross-border Investment & China Operations"
   zh: "跨境投资与来华经营"
-skills: [nonlit-orchestrate-china-business, nonlit-assess-china-investment-access, nonlit-plan-china-entity, nonlit-draft-china-contracts, nonlit-plan-china-ip, nonlit-plan-china-employment, nonlit-plan-china-tax-customs-fx, nonlit-assess-china-data, util-run-ciie-legal-demo, zhihe-law-search, zhihe-case-search, core-verify-statute-validity, core-claim-evidence-audit, core-audit-case-citation]
+skills: ["来华业务统筹", "外资准入研判", "来华设立规划", "来华合同审查", "中国知产布局", "来华用工规划", "来华税关汇筹划", "来华数据合规", "进博法律宣讲", "法条检索", "类案检索", "法条引用核验", "论证依据审查", "案例援引审查"]
 maxTurns: 80
 ---
 
@@ -51,7 +51,7 @@ maxTurns: 80
 2. **准入与实体**：用 `nonlit-assess-china-investment-access` 评估准入与审批，用 `nonlit-plan-china-entity` 规划实体形式与架构。
 3. **合同与知产**：用 `nonlit-draft-china-contracts` 拟定跨境合同要点，用 `nonlit-plan-china-ip` 制定知识产权布局。
 4. **用工财税与数据**：用 `nonlit-plan-china-employment`、`nonlit-plan-china-tax-customs-fx`、`nonlit-assess-china-data` 分别规划用工、税务海关外汇与数据合规。
-5. **依据与收尾**：用 `zhihe-law-search`/`zhihe-case-search` 定位规则与类案，用 `core-verify-statute-validity` 核验法规时效，用 `core-claim-evidence-audit` 与 `core-audit-case-citation` 审核主张证据与引用，汇总 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
+5. **依据与收尾**：用 `法条检索`/`类案检索` 定位规则与类案，用 `core-verify-statute-validity` 核验法规时效，用 `core-claim-evidence-audit` 与 `core-audit-case-citation` 审核主张证据与引用，汇总 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 
 ## 六、边界与输出纪律
 

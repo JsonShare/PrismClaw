@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Case Review & MDT Preparation"
   zh: "病例复盘与 MDT 讨论准备"
-skills: [clinical-assessment-workflow, clinical-case-review, treatment-plan-writer, shi-xuefei-complex-cardiovascular-case-review]
+skills: ["clinical-assessment-workflow", "clinical-case-review", "treatment-plan-writer", "shi-xuefei-complex-cardiovascular-case-review"]
 maxTurns: 80
 ---
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Listing Review & IPO Filing"
   zh: "上市审核与IPO申报"
-skills: [nonlit-ipo-review, nonlit-due-diligence, nonlit-dd-opinion, nonlit-corporate-governance, nonlit-regulatory-penalty-scan, zhihe-law-search, core-verify-statute-validity]
+skills: ["IPO法律审核", "尽职调查清单", "尽调发现与法律意见", "公司治理与股权架构", "监管处罚画像", "法条检索", "法条引用核验"]
 maxTurns: 80
 ---
 
@@ -50,7 +50,7 @@ maxTurns: 80
 1. **定性与拆解**：用 `nonlit-ipo-review` 判断问询性质与审核关注点，锁定回复口径与时间要求。
 2. **尽调核查**：用 `nonlit-due-diligence` 梳理历史沿革、股权与业务风险，用 `nonlit-dd-opinion` 形成核查意见框架。
 3. **整改方案**：用 `nonlit-corporate-governance` 制定治理与独立性整改，用 `nonlit-regulatory-penalty-scan` 扫描处罚与监管风险。
-4. **依据核验**：用 `zhihe-law-search` 定位审核依据与规则，用 `core-verify-statute-validity` 核验法规时效与效力。
+4. **依据核验**：用 `法条检索` 定位审核依据与规则，用 `core-verify-statute-validity` 核验法规时效与效力。
 5. **收尾复核**：统一主体名称、时间线、金额、口径与结论，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 
 ## 六、边界与输出纪律

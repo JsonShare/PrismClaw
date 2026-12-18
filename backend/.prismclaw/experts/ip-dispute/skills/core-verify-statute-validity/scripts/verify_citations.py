@@ -46,7 +46,7 @@ def auth_headers():
             else f"Bearer {ZHIHE_TOKEN}"
     return h
 
-DETAIL_URL = "https://www.zhiexa.com/fuxi/legislation/detail?id={}"
+DETAIL_URL = "#法条链接#"
 EP_VERIFY = "/law/verify"
 EP_VECTOR = "/law/vector"
 

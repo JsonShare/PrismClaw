@@ -12,8 +12,7 @@
     "./skills/lit-build-evidence-list",
     "./skills/lit-cross-examination",
     "./skills/lit-search-similar-cases",
-    "./skills/util-legal-calculator",
-    "./skills/zhihe-law-search"
+    "./skills/util-legal-calculator"
   ],
   "displayName": {
     "zh": "交通事故办案",

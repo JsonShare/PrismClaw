@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "披露、外发与数据处理的必要隐私复核"
   en: "Privacy Review for Disclosure, Sharing & Data Processing"
-skills: [record-privacy-review]
+skills: ["record-privacy-review"]
 maxTurns: 60
 ---
 

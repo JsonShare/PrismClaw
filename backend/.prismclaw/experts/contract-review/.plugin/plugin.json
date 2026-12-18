@@ -11,8 +11,6 @@
     "./skills/nonlit-review-contract",
     "./skills/nonlit-clause-benchmark",
     "./skills/util-contract-diff",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/core-verify-statute-validity",
     "./skills/core-claim-evidence-audit"
   ],

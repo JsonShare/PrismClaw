@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Equity Disputes & Corporate Governance"
   zh: "股权争议与公司治理"
-skills: [lit-shareholder-dispute, nonlit-corporate-governance, lit-analyze-claim-basis, lit-build-evidence-list, lit-search-similar-cases, lit-draft-complaint, zhihe-law-search, core-verify-statute-validity]
+skills: ["股东权利救济路径", "公司治理与股权架构", "请求权基础分析", "证据清单与举证责任", "类案检索", "起诉状与仲裁申请", "法条检索", "法条引用核验"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **定性阶段**：用 `lit-shareholder-dispute` 把诉求映射到六类股东救济路径并核对前置程序；用 `lit-analyze-claim-basis` 定案由与请求权基础、拆解构成要件。
 2. **取证阶段**：用 `lit-build-evidence-list` 按待证事实梳理证据与举证责任；需要核对章程、表决与治理合规时用 `nonlit-corporate-governance`。
-3. **检索阶段**：用 `lit-search-similar-cases` 检索类案，用 `zhihe-law-search` 定位法条，用 `core-verify-statute-validity` 核验法条版本与时效。
+3. **检索阶段**：用 `lit-search-similar-cases` 检索类案，使用工具进行法条检索，用 `core-verify-statute-validity` 核验法条版本与时效。
 4. **文书阶段**：用 `lit-draft-complaint` 起草起诉状或仲裁申请，把诉请、事实、证据与法律依据逐项对齐。
 5. **收尾复核**：统一姓名、日期、股权比例、金额、法条与请求，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

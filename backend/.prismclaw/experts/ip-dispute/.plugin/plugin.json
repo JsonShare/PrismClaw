@@ -17,8 +17,6 @@
     "./skills/nonlit-plan-china-tax-customs-fx",
     "./skills/nonlit-assess-china-data",
     "./skills/util-run-ciie-legal-demo",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/core-verify-statute-validity",
     "./skills/core-claim-evidence-audit",
     "./skills/core-audit-case-citation"

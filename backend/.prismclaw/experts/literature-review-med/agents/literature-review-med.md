@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "医学证据检索与综述综合"
   en: "Medical Evidence Synthesis"
-skills: [literature-review-workflow, research-evidence]
+skills: ["literature-review-workflow", "research-evidence"]
 maxTurns: 60
 ---
 

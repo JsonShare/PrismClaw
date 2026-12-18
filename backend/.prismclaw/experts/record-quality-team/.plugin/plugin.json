@@ -4,6 +4,9 @@
   "description": "A four-role medical record quality team for traceable clinical-document, structured-data and necessary privacy findings with recheck records.",
   "expertType": "team",
   "agentName": "record-quality-lead",
+  "memberDisabledTools": [
+    "submit_document_review"
+  ],
   "teamInfo": {
     "leadAgent": "record-quality-lead",
     "memberAgents": [

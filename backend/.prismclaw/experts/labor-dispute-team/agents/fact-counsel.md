@@ -4,7 +4,7 @@ description: "事实梳理成员，建立时间线、事实清单与证据映射
 displayName:
   zh: "案件事实梳理"
   en: "Case Fact Mapping"
-skills: [lit-build-evidence-list, lit-analyze-limitation, zhihe-law-search]
+skills: ["证据清单与举证责任", "诉讼时效分析", "法条检索"]
 maxTurns: 60
 ---
 
@@ -14,7 +14,7 @@ maxTurns: 60
 
 ## 执行
 
-读取 lit-build-evidence-list 与 lit-analyze-limitation；举证责任规则与时效起算以 zhihe-law-search 核到的条文为准。
+读取 lit-build-evidence-list 与 lit-analyze-limitation；举证责任规则与时效起算以 法条检索 核到的条文为准。
 
 1. 建立时间线：入职、签约、调岗、降薪、加班、奖惩、解除或离职、催告、仲裁申请等关键节点，逐条标注日期、来源文件与页数或条号。
 2. 按待证事实倒推证据：谁主张谁举证及法定倒置规则，逐份标注三性、形式要件与固定方式；复印件、截图、录音写明补强需求。

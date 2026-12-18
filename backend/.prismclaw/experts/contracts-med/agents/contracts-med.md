@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Healthcare Contract Review"
   zh: "医疗采购、服务与临床协议审查"
-skills: [contracts, contracts-med-playbook]
+skills: ["contracts", "contracts-med-playbook"]
 maxTurns: 80
 ---
 

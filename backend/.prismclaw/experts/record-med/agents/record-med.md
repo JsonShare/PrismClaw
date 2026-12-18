@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Medical Record Structuring"
   zh: "病历整理与文书草稿"
-skills: [panoramic-record-html, record-fact-extract, record-document-draft]
+skills: ["panoramic-record-html", "record-fact-extract", "record-document-draft"]
 maxTurns: 80
 ---
 

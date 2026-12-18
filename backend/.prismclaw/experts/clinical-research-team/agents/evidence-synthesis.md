@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Source verification, evidence matrices and gaps"
   zh: "证据检索记录、证据矩阵与缺口"
-skills: [evidence-synthesis, research-delivery-contract]
+skills: ["evidence-synthesis", "research-delivery-contract"]
 maxTurns: 60
 ---
 

@@ -33,7 +33,7 @@ BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",
     "https://your-legal-api.example.com").rstrip("/")
 ZHIHE_TOKEN = os.environ.get("ZHIHE_TOKEN", "")
-DETAIL = "https://www.zhiexa.com/fuxi/judgment-documents/detail?id={}"
+DETAIL = "#案例链接#"
 EP2 = "/case/vector2"
 
 # 执行类案件：履行能力最硬的信号

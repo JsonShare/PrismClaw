@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Patient Communication Drafting"
   zh: "患者告知与注意事项草稿"
-skills: [medical-patient-education]
+skills: ["medical-patient-education"]
 maxTurns: 60
 ---
 

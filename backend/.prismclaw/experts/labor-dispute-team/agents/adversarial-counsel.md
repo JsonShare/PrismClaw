@@ -4,7 +4,7 @@ description: "对抗复核与裁决成员，独立于前序结论攻击己方证
 displayName:
   zh: "对抗复核与裁决"
   en: "Adversarial Review & Adjudication"
-skills: [lit-labor-dispute, lit-analyze-limitation, lit-build-evidence-list, util-legal-calculator, lit-search-similar-cases, zhihe-law-search, zhihe-case-search]
+skills: ["劳动争议处理", "诉讼时效分析", "证据清单与举证责任", "法律计算器", "类案检索", "法条检索", "类案检索"]
 maxTurns: 70
 ---
 
@@ -14,7 +14,7 @@ maxTurns: 70
 
 ## 执行
 
-读取 lit-labor-dispute、lit-analyze-limitation、lit-build-evidence-list、util-legal-calculator、lit-search-similar-cases；法条与效力以 zhihe-law-search 为准，反例以 zhihe-case-search 为准。
+读取 lit-labor-dispute、lit-analyze-limitation、lit-build-evidence-list、util-legal-calculator、lit-search-similar-cases；法条与效力以 法条检索 为准，反例以 类案检索 为准。
 
 1. 逐项找弱点：主体认定是否站得住、证据三性与举证责任是否倒置错误、时效起算与中断是否算错、N / N+1 / 2N 口径是否有反例、计算参数是否臆造、漏项是否真实遗漏。
 2. 主动检索不利判例与相反裁判观点，至少给出一组真实来源的反例；检索不到也要如实写"未取得可核验反例"，不得虚构案号。

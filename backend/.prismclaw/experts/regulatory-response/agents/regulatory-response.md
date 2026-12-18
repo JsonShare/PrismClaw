@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Regulatory Inspection & Compliance Response"
   zh: "监管检查与合规应对"
-skills: [nonlit-regulatory-inspection, nonlit-admin-penalty-benchmark, lit-administrative-remedy, nonlit-regulatory-penalty-scan, nonlit-compliance-obligation-matrix, zhihe-law-search, core-verify-statute-validity]
+skills: ["监管检查与约谈应对", "行政处罚裁量基准比对", "行政救济路径", "监管处罚画像", "合规义务矩阵", "法条检索", "法条引用核验"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **现场阶段**：用 `nonlit-regulatory-inspection` 梳理现场检查权利义务、笔录要点与询问准备；用 `nonlit-compliance-obligation-matrix` 梳理相关业务合规义务。
 2. **评估阶段**：用 `nonlit-regulatory-penalty-scan` 勾勒行业处罚风险，用 `nonlit-admin-penalty-benchmark` 预判裁量幅度与可能争取的从宽情节。
-3. **告知阶段**：收到处罚告知后，用 `lit-administrative-remedy` 判断陈述申辩、听证与后续救济路径的期限衔接；法条用 `zhihe-law-search` 定位、`core-verify-statute-validity` 核验版本与时效。
+3. **告知阶段**：收到处罚告知后，用 `lit-administrative-remedy` 判断陈述申辩、听证与后续救济路径的期限衔接；法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效。
 4. **文书阶段**：整理表态口径、陈述申辩提纲与整改清单，逐项对齐事实与法律依据。
 5. **收尾复核**：统一机关、文号、日期、金额、法条与请求，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

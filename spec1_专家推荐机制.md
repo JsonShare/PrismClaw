@@ -198,6 +198,7 @@ class RecommendExpertsTool:
 4. `reason` 非字符串/缺省 → `""`；是字符串则 `strip()` 后按 30 字截断（`reason[:30]`），空串则省略该键（前端按可选渲染）；
 5. 返回 `text_result(call_id, json.dumps({"recommended": [...]}, ensure_ascii=False))`，每项 **`{package, name, description, scenarios, kind, reason}`**——`name/description/scenarios/kind` 一律由后端从目录回填（**不采信模型给的任何元数据**），`reason` 取模型输入；
 6. 全部非法 → `{"recommended": []}`（不推卡）。
+7. **root-only**（2026-12-18 复查补）：`context.subagent_depth > 0` → `error_result`（`error_origin="policy"`，指路「交回主代理由主代理推荐」），与 `submit_*` 的 root-only 同规——子代理 headless 调用不出卡，静默成功会误导其把推荐写进文本交付。
 
 > 说明：**同一轮多次调用**时后端不做跨调用去重/次数限制（单次工具调用内已去重/截断）；当前轮行为由发现段规则「一次响应最多调用一次 `recommend_experts`」约束，WS/前端按 §5.4「后到覆盖」处理，不在后端加状态机。
 
@@ -433,7 +434,7 @@ def register_expert_discovery_tools(
 **⑤ 前端状态（独立于 `clarifyRequest`/`runGate`，必须照此做）**
 - `stores/chat.ts` `ConvState` 新增 `expertRecommend?: { toolCallId: string; candidates: ExpertRecommendCandidate[] }` 与 `setExpertRecommend / dismissExpertRecommend / clearExpertRecommend`。
 - **不得复用 `clarifyRequest`/`clarifySession`**：`setClarifyRequest` 会把 `runGate` 置 `awaiting_clarification`（阻塞输入、令 `ChatInputBox` 进 `isClarifying` 占满输入区、驱动 `chat.done` 的 `markMsgClarified` 逻辑）。`setExpertRecommend` **不触碰 `runGate`、不置 `isClarifying`、不写 message metadata**。
-- 生命周期：**不持久化**（`expertRecommend` 不进消息、不落库、刷新不恢复）；新轮发送（`chat.start`/发送清 live 处）清空；切换/新建会话清空；`dismissExpertRecommend` 仅删除该 conv 的 `expertRecommend`（= 隐藏卡片，不写会话专家态）；同一轮收到第二帧时**整体覆盖** `candidates`（不叠加）。
+- 生命周期：**不持久化**（`expertRecommend` 不进消息、不落库、刷新不恢复）；per-conv 状态天然隔离（切走再切回同一轮仍在，跨会话不串台）；清空点=新轮开始（`chat.start`/`initStreaming`）或用户关闭——**轮次收尾（`clearLive`）不清**，推荐发生在执行中，卡片须活到用户点选/关闭/下一次发送，否则 turn 结束即闪没（2026-12-18 复查修正）；关闭仅置 `null`（= 隐藏卡片，不写会话专家态、不调后端）；同一轮收到第二帧时**整体覆盖** `candidates`（不叠加）。
 - 关闭按钮/忽略不做任何后端调用；卡片自然随下一轮失效。
 
 **⑥ 卡片组件 `frontend/src/components/chat/ExpertRecommendCard.tsx`**
@@ -477,7 +478,7 @@ def register_expert_discovery_tools(
 - [ ] B3 `chat_runner.py` `ToolCallEnd` 分支：在 `result_text`/`is_error` 求值**之后**插入 `recommend_experts` 分支 → `json.loads` → `recommended` 非空才 `send_event(..., {"tool_call_id":…, "candidates":…})`；解析异常 warning + 静默；不读截断后的 `tool_calls[].result`
 - [ ] B4 前端 types + socket + store：`WSServerExpertRecommend` + `WSServerMessage` union；`useChatSocket.ts` `case 'expert.recommend'`；`stores/chat.ts` 独立 `expertRecommend` 状态（不碰 `runGate`/`clarifyRequest`/`isClarifying`），生命周期：新轮清、切会话清、不持久化、关闭仅隐藏、后到覆盖
 - [ ] B5 `ExpertRecommendCard.tsx` + 挂载 `ChatArea.tsx`（`expertRecommend && !isClarifying`）：头像走 `authedUrl`；点选照 `isExpertAvailable → pruneSkillsForExpert → selectExpert`，失败保留卡片、防连点、`toast` 走既有函数
-- [ ] B6 后端测试：`ToolCallEnd(recommend_experts)` 推事件、`search_experts` 不推、error 不推、空 `recommended` 不推、非法 JSON 不推、非 `recommend_experts` 不推；payload 断言 `msg.data.tool_call_id`/`candidates` 字段（不含 camelCase）；前端 `tsc --noEmit`
+- [ ] B6 后端测试：`ToolCallEnd(recommend_experts)` 推事件、`search_experts` 不推、error 不推、空 `recommended` 不推、非法 JSON 不推、非 `recommend_experts` 不推；payload 断言 `msg.data.tool_call_id`/`candidates` 字段（不含 camelCase）；前端 `./node_modules/.bin/tsc --noEmit -p tsconfig.app.json`（根 `tsc --noEmit` 是 solution 式 tsconfig，空跑假通过）
 - [ ] B7 全量回归：`cd backend && /Users/json/miniconda3/envs/pyclaw/bin/python -m pytest --basetemp=.pytest_tmp/phaseB`；**只剩 §3.3 两处基线红**即通过 + `tsc --noEmit` 绿
 
 ### 阶段 C · 真链路验收（见 §7）

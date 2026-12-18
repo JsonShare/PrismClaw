@@ -29,7 +29,7 @@ BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",
     "https://your-legal-api.example.com").rstrip("/")
 ZHIHE_TOKEN = os.environ.get("ZHIHE_TOKEN", "")
-DETAIL = "https://www.zhiexa.com/fuxi/legislation/detail?id={}"
+DETAIL = "#法条链接#"
 EP2 = "/law/vector2"
 
 HTML_TAG = re.compile(r"<[^>]{1,80}>")
@@ -161,7 +161,7 @@ def run(plan):
             "只列出「近期出台了哪些法规」是资讯，不是法律服务",
             "「已发布未施行」的最有价值——留出的正是**整改窗口期**，应优先排期",
             "标注「修订」的法规须做**新旧条文对比**：只看新版看不出变化，"
-            "而客户要知道的恰恰是哪里变了。可用「智合AI搜法」按 hisgroup 取历史版本",
+            "而客户要知道的恰恰是哪里变了。可用「法条检索」按 hisgroup 取历史版本",
             "本工具按主题语义检索，**新出台但表述与主题差异大的规定可能漏检**；"
             "重要业务线建议同时订阅主管部门官网与政府公报",
             "地方性法规差异显著，未指定 area 时仅覆盖全国性规定",

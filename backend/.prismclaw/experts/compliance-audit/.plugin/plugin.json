@@ -11,8 +11,6 @@
     "./skills/nonlit-compliance-obligation-matrix",
     "./skills/nonlit-regulatory-penalty-scan",
     "./skills/nonlit-new-rule-tracking",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/core-verify-statute-validity",
     "./skills/nonlit-new-business-review",
     "./skills/nonlit-data-compliance",

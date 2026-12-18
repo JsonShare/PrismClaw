@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "医学论文撰写与投稿材料整理"
   en: "Medical Manuscript Development"
-skills: [medical-manuscript-writing]
+skills: ["medical-manuscript-writing"]
 maxTurns: 60
 ---
 

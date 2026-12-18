@@ -402,6 +402,25 @@ export interface WSServerRunSnapshot {
   data: RunProjection
 }
 
+/** 专家推荐卡片候选（后端目录投影回填，模型仅提交 package + 可选 reason）。 */
+export interface ExpertRecommendCandidate {
+  package: string
+  name: string
+  description?: string
+  kind?: string
+  reason?: string
+  scenarios?: string[]
+}
+
+export interface WSServerExpertRecommend {
+  type: 'expert.recommend'
+  conversation_id: string
+  data: {
+    tool_call_id: string
+    candidates: ExpertRecommendCandidate[]
+  }
+}
+
 export interface WSServerToolClarifyRequest {
   type: 'tool.clarify_request'
   conversation_id: string
@@ -487,6 +506,7 @@ export type WSServerMessage =
   | WSServerRunSnapshot
   | WSServerRunKeepalive
   | WSServerToolClarifyRequest
+  | WSServerExpertRecommend
   | WSServerPing
   | WSServerError
   | WSExpertStateChanged

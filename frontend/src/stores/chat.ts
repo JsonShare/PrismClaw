@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type {
   AttachmentBlock,
+  ExpertRecommendCandidate,
   HeartbeatPayload,
   Message,
   RunProjection,
@@ -67,6 +68,14 @@ export interface ConvState {
   clarifySession: {
     selectedAnswers: Record<number, Set<string>>
     currentQuestionIndex: number
+  } | null
+  // 专家推荐卡片（WS expert.recommend）：conv 级、不进 runGate、不阻塞输入、
+  // 不持久化。清空点=新轮开始（initStreaming / resetExecutionState）或用户关闭；
+  // **轮次结束（clearLive）不清**——推荐发生在执行中，卡片要活到用户点选/关闭/下
+  // 一次发送，否则 turn 收尾即闪没。同轮后到覆盖。与 clarifyRequest 无耦合。
+  expertRecommend: {
+    toolCallId: string
+    candidates: ExpertRecommendCandidate[]
   } | null
   // 已澄清（AskUserQuestion 已由用户回答/跳过）的 assistant 消息 id 集合。
   // 置于 conv 级而非组件局部状态，是因为回落解析路径（从持久化 messages 读取
@@ -174,6 +183,7 @@ function ensureConv(convStates: Record<string, ConvState>, convId: string): Conv
     runGate: resolveRunGate({ clarifyRequest: null, activeTaskRuntime: null }),
     clarifyRequest: null,
     clarifySession: null,
+    expertRecommend: null,
     clarifiedMsgIds: [],
     isStreaming: false,
     isQueued: false,
@@ -229,6 +239,9 @@ interface ChatActions {
   appendDelta: (convId: string, delta: string, segmentId?: number) => void
   setClarifyRequest: (convId: string, req: ConvState['clarifyRequest']) => void
   setClarifySession: (convId: string, session: ConvState['clarifySession']) => void
+  // 专家推荐卡片：payload 写入（同轮覆盖）/ null 清除（关闭或轮次结束）。
+  // 不触碰 runGate——推荐卡片不阻塞输入、不挂起执行。
+  setExpertRecommend: (convId: string, payload: ConvState['expertRecommend']) => void
   markMsgClarified: (convId: string, msgId: string) => void
   setQueued: (convId: string, queued: boolean, position?: number) => void
   setTaskRuntime: (
@@ -595,6 +608,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: Date.now(),
         clarifyRequest: null,
         clarifySession: null,
+        expertRecommend: null,
         isStreaming: true,
         isQueued: false,
         queuePosition: 0,
@@ -728,6 +742,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: Date.now(),
         clarifyRequest: null,
         clarifySession: null,
+        expertRecommend: null,
         // 进入 streaming（chat.start 意味着新任务已启动）
         isStreaming: true,
         isQueued: false,
@@ -781,6 +796,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         convStates: {
           ...state.convStates,
           [convId]: { ...nextConv, runGate: resolveRunGate(nextConv) },
+        },
+      }
+    }),
+
+  setExpertRecommend: (convId, payload) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      if (!conv) return state
+      // 纯叠加层状态：不写 runGate、不写消息、不落库。
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: { ...conv, expertRecommend: payload },
         },
       }
     }),
@@ -905,6 +933,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: null,
         clarifyRequest: null,
         clarifySession: null,
+        // expertRecommend 有意保留：卡片活过本轮收尾，下一次发送（initStreaming）才清。
         isStreaming: false,
         isQueued: false,
         queuePosition: 0,

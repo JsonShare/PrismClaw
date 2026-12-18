@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Consent, recruitment and submission-material gaps"
   zh: "知情同意、招募与送审材料缺口"
-skills: [ethics-material-review, research-delivery-contract]
+skills: ["ethics-material-review", "research-delivery-contract"]
 maxTurns: 60
 ---
 

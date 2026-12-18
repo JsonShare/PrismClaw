@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Pleading & Response Drafting, Final Review"
   zh: "诉讼与应诉文书起草、成稿校验"
-skills: [lit-draft-complaint, lit-draft-defense, lit-draft-argument, lit-draft-appeal, lit-prepare-hearing, util-legal-calculator, core-verify-statute-validity, core-audit-case-citation, core-claim-evidence-audit, zhihe-law-search, zhihe-case-search, nonlit-litigation-response, lit-analyze-jurisdiction, lit-analyze-limitation, lit-build-evidence-list, lit-opponent-background]
+skills: ["起诉状与仲裁申请", "答辩状与反诉", "代理词与辩护词", "上诉与再审申请", "庭审提纲", "法律计算器", "法条引用核验", "案例援引审查", "论证依据审查", "法条检索", "类案检索", "应诉应急响应", "管辖权分析", "诉讼时效分析", "证据清单与举证责任", "对手背景调查"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 **阶段一：起草。** 用 `lit-analyze-limitation` 核时效与各类期限、`lit-analyze-jurisdiction` 定管辖；用 `lit-build-evidence-list` 整理证据清单、`lit-opponent-background` 勾勒对方主体与偿付能力；诉求金额用 `util-legal-calculator` 算清本金、利息与违约金。随后按文书类型起草：`lit-draft-complaint`（起诉状）、`lit-draft-defense`（答辩状）、`lit-draft-argument`（代理词）、`lit-draft-appeal`（上诉状）、`nonlit-litigation-response`（律师函回函与应诉应对），庭审提纲用 `lit-prepare-hearing`。
 
-**阶段二：成稿校验。** 法条用 `zhihe-law-search` 定位、`core-verify-statute-validity` 核验版本与时效；案例引用用 `core-audit-case-citation` 核验真伪与效力，必要时用 `zhihe-case-search` 找裁判要点支撑；用 `core-claim-evidence-audit` 核对诉求、事实与证据的一致性。最后统一当事人、金额、日期、案号表述，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
+**阶段二：成稿校验。** 法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效；案例引用用 `core-audit-case-citation` 核验真伪与效力，必要时用 `类案检索` 找裁判要点支撑；用 `core-claim-evidence-audit` 核对诉求、事实与证据的一致性。最后统一当事人、金额、日期、案号表述，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 
 ## 六、边界与输出纪律
 

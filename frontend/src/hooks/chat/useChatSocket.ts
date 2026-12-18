@@ -459,6 +459,15 @@ export function useChatSocket(
         if (convId) chat.setQueued(convId, true, msg.data.position)
         break
 
+      case 'expert.recommend':
+        // 专家推荐卡片（conv 级叠加层，后到覆盖）：不进 runGate、不阻塞输入。
+        if (convId) {
+          chat.setExpertRecommend(convId, {
+            toolCallId: msg.data.tool_call_id,
+            candidates: Array.isArray(msg.data.candidates) ? msg.data.candidates : [],
+          })
+        }
+        break
       case 'tool.clarify_request':
         // AskUserQuestion 暂停信号：把 approval_id / tool_call_id / questions 写入
         // conv 级 clarifyRequest 状态，供 ChatArea 渲染提问卡片并在同轮续跑。

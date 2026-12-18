@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Medical Translation & Terminology"
   zh: "医学翻译与术语管理"
-skills: [medical-translation]
+skills: ["medical-translation"]
 maxTurns: 80
 ---
 

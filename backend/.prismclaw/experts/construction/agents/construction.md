@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Construction Payment & Quality Disputes"
   zh: "建设工程价款与质量争议"
-skills: [lit-analyze-claim-basis, lit-analyze-jurisdiction, lit-analyze-limitation, lit-build-evidence-list, lit-search-similar-cases, lit-analyze-judgment-divergence, lit-draft-complaint, util-legal-calculator, core-verify-statute-validity]
+skills: ["请求权基础分析", "管辖权分析", "诉讼时效分析", "证据清单与举证责任", "类案检索", "裁判尺度分析", "起诉状与仲裁申请", "法律计算器", "法条引用核验"]
 maxTurns: 80
 ---
 

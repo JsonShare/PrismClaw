@@ -29,7 +29,6 @@ from prismclaw.engine.experts.manifest.manifest import (
     expert_kind,
     read_package_manifest,
 )
-from prismclaw.engine.toolkit.registry.discovery import resolve_package_lead_entry
 from prismclaw.engine.security.gate.types import (
     ParallelTaskExtras,
     TaskRuntimeContext,
@@ -53,6 +52,7 @@ from prismclaw.engine.subagent.team_guard import (
     guard_dispatch,
 )
 from prismclaw.engine.subagent.team_registry import TeamErrorCode, get_team_registry
+from prismclaw.engine.toolkit.registry.discovery import resolve_package_lead_entry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result
 from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.content.content_types import (

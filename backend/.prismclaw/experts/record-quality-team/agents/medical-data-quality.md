@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "结构化字段、术语、单位与数据逻辑"
   en: "Structured Fields, Terminology, Units & Data Logic"
-skills: [medical-data-quality]
+skills: ["medical-data-quality"]
 maxTurns: 60
 ---
 

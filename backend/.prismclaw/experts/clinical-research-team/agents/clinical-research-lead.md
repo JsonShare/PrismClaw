@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Task coordination, conflict handling and synthesis"
   zh: "研究任务统筹、冲突处理与汇总"
-skills: [research-team-orchestration, research-delivery-contract]
+skills: ["research-team-orchestration", "research-delivery-contract"]
 maxTurns: 80
 ---
 

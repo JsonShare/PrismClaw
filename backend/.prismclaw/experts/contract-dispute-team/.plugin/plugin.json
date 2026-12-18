@@ -4,6 +4,9 @@
   "description": "A self-contained five-role contract dispute team covering validity review, performance check, breach determination, remedy planning and lead compilation.",
   "expertType": "team",
   "agentName": "contract-team-lead",
+  "memberDisabledTools": [
+    "submit_document_review"
+  ],
   "teamInfo": {
     "leadAgent": "contract-team-lead",
     "memberAgents": [

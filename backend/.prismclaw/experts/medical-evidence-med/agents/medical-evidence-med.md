@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Guideline Verification & Clinical Evidence Analysis"
   zh: "指南文献核对与临床证据分析"
-skills: [clinical-evidence]
+skills: ["clinical-evidence"]
 maxTurns: 60
 ---
 

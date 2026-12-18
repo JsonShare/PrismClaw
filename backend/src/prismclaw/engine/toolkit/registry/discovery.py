@@ -503,6 +503,15 @@ class RecommendExpertsTool:
 
     async def execute(self, args: dict[str, Any], context: ToolContext) -> ToolResult:
         call_id = args.get("_call_id", "")
+        if context.subagent_depth:
+            # root-only（与 submit_* 同规）：推荐卡片是给用户点选的交互面，子代理
+            # headless 调用不会出卡，静默成功会误导子代理把推荐写进文本交付。
+            return error_result(
+                call_id,
+                "recommend_experts 仅主代理可用：子代理无法向用户呈现推荐卡片；"
+                "请把候选结论交回主代理，由主代理调用 recommend_experts。",
+                error_origin="policy",
+            )
         catalog_by_package = {item["package"]: item for item in _expert_packages(self._catalog)}
         recommended: list[dict[str, Any]] = []
         candidates = args.get("candidates")

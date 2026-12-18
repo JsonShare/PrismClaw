@@ -327,6 +327,31 @@ async def test_recommend_skips_malformed_items_without_killing_valid_ones(
 
 
 @pytest.mark.asyncio()
+async def test_recommend_rejects_subagent_calls(
+    packages: tuple[Path, list[SimpleNamespace]],
+    tmp_path: Path,
+) -> None:
+    """root-only：子代理 headless 调用不出卡，必须显式拒绝而不是静默成功。
+
+    静默成功会让子代理以为推荐已送达用户，把推荐写进文本交付，违背
+    「推荐候选只能经由卡片到达用户」。
+    """
+    _root, entries = packages
+    tool = RecommendExpertsTool(capability_catalog=_Catalog(entries))  # type: ignore[arg-type]
+    ctx = _context(tmp_path)
+    ctx.subagent_depth = 1
+
+    result = await tool.execute(
+        {"_call_id": "c1", "candidates": [{"package": "contract-review"}]},
+        ctx,
+    )
+
+    assert result.is_error is True
+    assert "仅主代理可用" in result.content[0].text
+    assert "recommended" not in result.content[0].text
+
+
+@pytest.mark.asyncio()
 async def test_recommend_empty_or_invalid_candidates_do_not_raise(
     packages: tuple[Path, list[SimpleNamespace]],
     tmp_path: Path,

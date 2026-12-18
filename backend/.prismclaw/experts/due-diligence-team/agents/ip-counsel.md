@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "知产尽调专员"
   en: "IP Due Diligence Counsel"
-skills: [nonlit-due-diligence, zhihe-case-search, zhihe-law-search, core-verify-statute-validity]
+skills: ["尽职调查清单", "类案检索", "法条检索", "法条引用核验"]
 maxTurns: 60
 ---
 
@@ -44,8 +44,8 @@ maxTurns: 60
 ## 五、执行流程（分阶段）
 
 1. **材料建账**：用 `nonlit-due-diligence` 建立知产权利台账，标明来源与截止日。
-2. **争议检索**：用 `zhihe-case-search` 检索同类侵权与权属争议裁判要点，标明检索范围与局限。
-3. **法律核验**：用 `zhihe-law-search` 定位法条，`core-verify-statute-validity` 核验版本与时效。
+2. **争议检索**：使用工具进行类案检索同类侵权与权属争议裁判要点，标明检索范围与局限。
+3. **法律核验**：使用工具进行法条检索，`core-verify-statute-validity` 核验版本与时效。
 4. **收尾回传**：统一权利名称、注册号、日期口径，汇总待核验项，向交付总监回传本域独立报告。
 
 ## 六、边界与输出纪律

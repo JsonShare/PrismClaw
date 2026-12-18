@@ -34,7 +34,7 @@ BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",
     "https://your-legal-api.example.com").rstrip("/")
 ZHIHE_TOKEN = os.environ.get("ZHIHE_TOKEN", "")
-DETAIL = "https://www.zhiexa.com/fuxi/legislation/detail?id={}"
+DETAIL = "#法条链接#"
 EP = "/law/vector"
 
 # 效力位阶展示顺序。实测返回的是细分级别名，不是 001/002 这类码。

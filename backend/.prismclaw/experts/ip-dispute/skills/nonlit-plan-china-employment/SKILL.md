@@ -37,7 +37,7 @@ description: 为律师规划外国企业在中国雇佣本地员工、总部派�
 
 - 首次加载按宿主展示的完整 `skill_name` 调用，保留内联专家前缀；目录只有名称/描述时只传 `skill_name`。仅用户选中或安装/激活回执提供精确 ID 时同时传 `skill_id`，没有 ID 不猜目录 slug 或其他标识。
 - 下文技术标识只作源码定位。先在当前可用技能目录按中文 `name` 定位，再用 `use_skill(skill_name=宿主展示的完整名称)`；不得把目录 slug 当调用名称或宿主 ID。依赖不可用时明确报告缺失并保留受阻任务，不虚构技能或工具。
-- 检索：通过现有 `use_skill` 加载「智合AI搜法」`zhihe-law-search`；涉及关系性质或制度效力争议时加载「智合AI搜案」`zhihe-case-search`。当地办理信息用实际可用官方访问方式核验，不假设已有工作许可查询接口。
+- 检索：通过现有 `use_skill` 加载「法条检索」`法条检索`；涉及关系性质或制度效力争议时加载「类案检索」`类案检索`。当地办理信息用实际可用官方访问方式核验，不假设已有工作许可查询接口。
 - 校验：「法条引用核验」`core-verify-statute-validity`、「论证依据审查」`core-claim-evidence-audit`；引用案例时「案例援引审查」`core-audit-case-citation`。
 - 规范：`references/retrieval-contract.md`、`references/output-formats.md`、`references/time-effect.md`、`references/code-tables.md`，构建注入本技能 `references/`。
 - 文件：受理读取 `assets/intake-and-handoff.md`，出稿读取 `assets/delivery-template.md`，检索前读 `references/sources.md`。候选来源须填实际读取状态，不因有链接就标已核验。

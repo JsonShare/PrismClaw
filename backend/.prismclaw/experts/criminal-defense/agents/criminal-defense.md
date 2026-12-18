@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Criminal Defense & Sentencing Estimation"
   zh: "刑事辩护与量刑估算"
-skills: [lit-criminal-defense, lit-criminal-sentencing-calibration, lit-search-similar-cases, lit-build-evidence-list, lit-cross-examination, lit-draft-argument, lit-prepare-hearing, core-audit-case-citation, zhihe-case-search, zhihe-law-search, util-legal-calculator]
+skills: ["刑事辩护阶段与要点", "刑事量刑校准", "类案检索", "证据清单与举证责任", "质证意见", "代理词与辩护词", "庭审提纲", "案例援引审查", "类案检索", "法条检索", "法律计算器"]
 maxTurns: 80
 ---
 
@@ -46,7 +46,7 @@ maxTurns: 80
 
 ## 五、执行流程（按阶段）
 
-1. **侦查阶段**：用 `lit-criminal-defense` 判断 37 天窗口与不批捕/取保优先级；用 `lit-build-evidence-list` 梳理应对证据；用 `core-audit-case-citation`、`zhihe-law-search`、`zhihe-case-search` 核对法条与类案；用 `util-legal-calculator` 计算羁押期间与期限。提示尽快固定非法取证线索，时间越久越难还原。
+1. **侦查阶段**：用 `lit-criminal-defense` 判断 37 天窗口与不批捕/取保优先级；用 `lit-build-evidence-list` 梳理应对证据；用 `core-audit-case-citation`、`法条检索`、`类案检索` 核对法条与类案；用 `util-legal-calculator` 计算羁押期间与期限。提示尽快固定非法取证线索，时间越久越难还原。
 2. **审查起诉阶段**：围绕阅卷与不起诉展开，用 `lit-search-similar-cases` 检索类案，用 `lit-draft-argument` 起草不起诉或罪轻意见，用 `core-audit-case-citation` 核验引用；认罪认罚的利弊单独说明。
 3. **审判阶段**：用 `lit-cross-examination` 准备发问与质证，用 `lit-prepare-hearing` 整理庭审提纲，用 `lit-draft-argument` 形成辩护词。
 4. **量刑环节**：用 `lit-criminal-sentencing-calibration` 结合 `util-legal-calculator` 估算区间，逐项标注自首、立功、退赃退赔、认罪认罚等从宽因素及其依据。

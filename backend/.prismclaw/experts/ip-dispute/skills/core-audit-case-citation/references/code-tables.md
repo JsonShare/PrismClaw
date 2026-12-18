@@ -1,7 +1,7 @@
 <!-- 本文件由 build_skills.py 从 conventions/code-tables.md 注入，请勿直接编辑。
      修改请改 conventions/code-tables.md 后重新构建。源文件校验和：e5e09b4b0d23 -->
 
-# 码值表与陷阱 · 智合AI搜案
+# 码值表与陷阱 · 类案检索
 
 > 依据 `settings.case_code_name_maps` 实际字典编写。本文件只收操作上会用到的表；完整案由树（刑事/民事/执行/国家赔偿/行政四千余节点）在服务端，不必内嵌。
 >

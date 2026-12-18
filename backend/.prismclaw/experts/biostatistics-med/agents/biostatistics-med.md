@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "医学统计计算与结果解释"
   en: "Medical Statistical Analysis"
-skills: [biomedical-statistics]
+skills: ["biomedical-statistics"]
 maxTurns: 80
 ---
 

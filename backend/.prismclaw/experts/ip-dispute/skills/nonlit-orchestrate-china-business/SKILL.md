@@ -40,7 +40,7 @@ description: 把律师协助外国企业来中国经营的事项组织为有事�
 - 首次加载按宿主展示的完整 `skill_name` 调用，保留内联专家前缀；目录只有名称/描述时只传 `skill_name`。仅用户选中或安装/激活回执提供精确 ID 时同时传 `skill_id`，没有 ID 不猜目录 slug 或其他标识。
 - 技术标识只作源码定位。先在当前可用技能目录按中文 name 定位，使用 `use_skill(skill_name=宿主展示的完整名称)`；不得把目录 slug 当成平台 ID，缺失技能须列明未执行工作。
 - 通过平台既有 `use_skill` 加载本套件的七个非诉专项；有参展宣讲任务时加载「进博法律宣讲」。记录每次已加载技能及其输入版本，不臆造后台执行工具。
-- 数据与校验：按平台可用性调用「智合AI搜法」「法条引用核验」「论证依据审查」；使用案例时调用「智合AI搜案」「案例援引审查」。
+- 数据与校验：按平台可用性调用「法条检索」「法条引用核验」「论证依据审查」；使用案例时调用「类案检索」「案例援引审查」。
 - 检索、输出和时间效力规范：`references/retrieval-contract.md`、`references/output-formats.md`、`references/time-effect.md`。
 - 项目模板：`assets/china-business-matter.md`；阶段工作清单与状态语义：`references/matter-protocol.md`；官方来源台账：`references/sources.md`。先读状态语义，再建台账。
 

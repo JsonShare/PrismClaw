@@ -123,6 +123,9 @@ if TYPE_CHECKING:
         ErrorEvent as ErrorEvent,
     )
     from prismclaw.schema.content.streaming import (
+        ExpertRecommendEvent as ExpertRecommendEvent,
+    )
+    from prismclaw.schema.content.streaming import (
         HeartbeatDetail as HeartbeatDetail,
     )
     from prismclaw.schema.content.streaming import (
@@ -199,6 +202,7 @@ def __getattr__(name: str) -> object:
         "DecisionLedgerEvent": ("prismclaw.schema.content.compaction", "DecisionLedgerEvent"),
         "Done": ("prismclaw.schema.content.streaming", "Done"),
         "ErrorEvent": ("prismclaw.schema.content.streaming", "ErrorEvent"),
+        "ExpertRecommendEvent": ("prismclaw.schema.content.streaming", "ExpertRecommendEvent"),
         "EvidencePacket": ("prismclaw.schema.content.evidence", "EvidencePacket"),
         "EvidencePacketKind": ("prismclaw.schema.content.evidence", "EvidencePacketKind"),
         "EvidenceRelation": ("prismclaw.schema.content.evidence", "EvidenceRelation"),

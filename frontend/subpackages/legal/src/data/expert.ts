@@ -64,7 +64,7 @@ const COMMERCIAL_CASE = /证券|保险|票据|船舶|海上|货运代理|环境|
 
 /** 要素式案由决定实体归属，subType 只决定程序文书结构。 */
 function elementRoute(pick: ElementPick): DocumentRoute {
-  const { caseType, subType } = pick
+  const { caseType } = pick
   if (FAMILY_CASE.test(caseType)) {
     return { expertId: FAMILY_EXPERT_ID, skillIds: [FAMILY_SKILL] }
   }

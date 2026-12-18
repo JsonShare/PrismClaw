@@ -4,7 +4,7 @@ description: "救济方案专员，接收前序全部结论，提出继续履行
 displayName:
   zh: "救济方案专员"
   en: "Remedies Counsel"
-skills: [lit-draft-complaint, util-legal-calculator, lit-search-similar-cases, lit-analyze-judgment-divergence]
+skills: ["起诉状与仲裁申请", "法律计算器", "类案检索", "裁判尺度分析"]
 maxTurns: 60
 ---
 

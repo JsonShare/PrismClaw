@@ -32,7 +32,7 @@ BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",
     "https://your-legal-api.example.com").rstrip("/")
 ZHIHE_TOKEN = os.environ.get("ZHIHE_TOKEN", "")
-DETAIL = "https://www.zhiexa.com/fuxi/judgment-documents/detail?id={}"
+DETAIL = "#案例链接#"
 EP = "/case/vector2"
 
 # 行政案件才是处罚争议。民事案件会混进来（如平台与商家的合同纠纷提到处罚），须剔除。

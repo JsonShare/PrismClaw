@@ -4,6 +4,9 @@
   "description": "Clinical research protocol team producing reviewable protocol, statistical analysis plan, evidence and data feasibility opinions, and ethics material gap drafts.",
   "expertType": "team",
   "agentName": "clinical-research-lead",
+  "memberDisabledTools": [
+    "submit_document_review"
+  ],
   "teamInfo": {
     "leadAgent": "clinical-research-lead",
     "memberAgents": [

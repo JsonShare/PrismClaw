@@ -17,8 +17,6 @@
     "./skills/core-verify-statute-validity",
     "./skills/core-audit-case-citation",
     "./skills/core-claim-evidence-audit",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/nonlit-litigation-response",
     "./skills/lit-analyze-jurisdiction",
     "./skills/lit-analyze-limitation",

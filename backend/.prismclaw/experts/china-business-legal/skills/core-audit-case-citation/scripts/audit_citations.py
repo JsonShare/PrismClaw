@@ -46,7 +46,7 @@ def auth_headers():
             else f"Bearer {ZHIHE_TOKEN}"
     return h
 
-DETAIL_URL = "https://www.zhiexa.com/fuxi/judgment-documents/detail?id={}"
+DETAIL_URL = "#案例链接#"
 EP_CASE = "/case/vector"     # v1：支持 case_code / caseparties，但**不返回 result_type**
 EP_CASE2 = "/case/vector2"   # v2：返回 result_type，但只支持向量与关键词检索
 

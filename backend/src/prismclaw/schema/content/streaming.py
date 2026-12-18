@@ -115,6 +115,22 @@ class ToolClarifyRequest(BaseModel):
     questions: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class ExpertRecommendEvent(BaseModel):
+    """专家推荐卡片载荷（WS `expert.recommend`）。
+
+    不是 AgentEvent：agent loop 只产出 ToolCallEnd，卡片由 web 层
+    chat_runner 从 `recommend_experts` 工具结果派生推送。此处仅定义 WS 载荷
+    契约（snake_case，嵌套在 send_event 的 data 下）。候选元数据一律来自目录
+    投影（`{package,name,description,scenarios,kind}` + 可选 `reason`）。
+    """
+
+    model_config = {"extra": "forbid"}
+
+    type: Literal["expert_recommend"] = "expert_recommend"
+    tool_call_id: str
+    candidates: list[dict[str, Any]] = Field(default_factory=list)
+
+
 SubagentPartialStatus = Literal[
     "thinking",
     "tool_calling",

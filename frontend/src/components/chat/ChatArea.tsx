@@ -16,6 +16,7 @@ import ChatInputBox, { type ChatInputBoxProps } from './ChatInputBox'
 import type { RichInputHandle } from './RichInput'
 import { collectChips, encodeChip, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
+import ExpertRecommendCard from './ExpertRecommendCard'
 import QueueBar from './QueueBar'
 import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
 import { MessageSkeleton } from '../ui/Skeleton'
@@ -58,9 +59,12 @@ import { selectAnswerText, type OutboxItem } from '../../stores/chat'
 import { useChatScrollController } from '../../hooks/chat/useChatScroll'
 import { useClarifyFlow } from '../../hooks/chat/useClarifyFlow'
 import { usePhaseClock } from '../../hooks/chat/usePhaseClock'
-import { useExpertSelection } from '../../hooks/chat/useExpertSelection'
+import {
+  EXPERT_UNAVAILABLE_TEXT,
+  useExpertSelection,
+} from '../../hooks/chat/useExpertSelection'
 import { useExpertsCatalog } from '../../hooks/chat/useExpertsCatalog'
-import { useSkillCatalog } from '../../hooks/chat/useCatalogs'
+import { useExpertCatalog, useSkillCatalog } from '../../hooks/chat/useCatalogs'
 import type { ConversationController } from '../../hooks/chat/useConversationController'
 import { CHAT_WIDTH_DEFAULT, useUiStore } from '../../stores/ui'
 import landingLogo from '../../images/logo/logo_512x512.png'
@@ -121,6 +125,14 @@ export default function ChatArea({
   const { selectExpert, pruneSkillsForExpert } = useExpertSelection(token)
   const { isExpertAvailable } = useExpertsCatalog(token)
   const { skills, loaded: skillsLoaded } = useSkillCatalog(true, token)
+  // 头像 URL 取自 /api/experts 目录项（服务端单点生成、含 mtime 版本号，
+  // 见 backend engine/experts/avatar.py「不允许各写一遍」）；卡片缺项走 monogram。
+  const { experts: expertCatalogItems } = useExpertCatalog(true, token)
+  const expertAvatarUrls = useMemo(() => {
+    const map: Record<string, string | undefined> = {}
+    for (const item of expertCatalogItems) map[item.id] = item.avatarUrl
+    return map
+  }, [expertCatalogItems])
   const [input, setInput] = useState('')
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([])
   const pendingAttachmentsRef = useRef<PendingAttachment[]>([])
@@ -696,6 +708,26 @@ export default function ChatArea({
       return false
     }
   }, [activeConvId, token, toast])
+
+  const expertRecommend = useChatStore(
+    (s) => s.convStates[conversationId]?.expertRecommend ?? null,
+  )
+  const setExpertRecommend = useChatStore((s) => s.setExpertRecommend)
+
+  // 专家推荐卡片点选：照 handlePickSuggestion 的专家分支完整链路
+  // （可用性检查 → 旧技能清理 → 会话专家写入），成功才关卡片；失败保留卡片。
+  const handlePickExpertRecommend = useCallback(
+    async (expertPackage: string): Promise<boolean> => {
+      if (!isExpertAvailable(expertPackage)) {
+        toast(EXPERT_UNAVAILABLE_TEXT.EXPERT_UNAVAILABLE, 'error')
+        return false
+      }
+      const cleaned = await pruneSkillsForExpert(expertPackage, skills, skillsLoaded)
+      if (!cleaned) return false
+      return await selectExpert(expertPackage)
+    },
+    [isExpertAvailable, pruneSkillsForExpert, selectExpert, skills, skillsLoaded, toast],
+  )
 
   const handlePickSuggestion = useCallback(
     async (prompt: string, expertId?: string, skillIds?: string[]) => {
@@ -1490,6 +1522,18 @@ export default function ChatArea({
             placeholder={composerPlaceholder}
           >
               <ClarifyCard flow={clarifyFlow} />
+
+              {expertRecommend &&
+                expertRecommend.candidates.length > 0 &&
+                !clarifyFlow.isClarifying && (
+                  <ExpertRecommendCard
+                    candidates={expertRecommend.candidates}
+                    avatarUrls={expertAvatarUrls}
+                    token={token}
+                    onPick={handlePickExpertRecommend}
+                    onDismiss={() => setExpertRecommend(conversationId, null)}
+                  />
+                )}
 
               {confirmationVisible && (
                 <div className="ml-5 mr-3 mt-3 mb-1 rounded-[var(--radius-md)] border border-[var(--c-divider)] bg-[var(--c-surface-2)] p-3">

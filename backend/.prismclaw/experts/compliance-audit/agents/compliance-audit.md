@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Licensing, New Business Review & Daily Legal Support"
   zh: "资质制度、新业务评估与日常法务"
-skills: [nonlit-compliance-obligation-matrix, nonlit-regulatory-penalty-scan, nonlit-new-rule-tracking, zhihe-law-search, zhihe-case-search, core-verify-statute-validity, nonlit-new-business-review, nonlit-data-compliance, nonlit-review-contract, nonlit-clause-benchmark, util-contract-diff, nonlit-labor-compliance, util-plain-language]
+skills: ["合规义务矩阵", "监管处罚画像", "新规追踪", "法条检索", "类案检索", "法条引用核验", "新业务法律评估", "数据合规评估", "合同审查", "条款范本与修改建议", "合同版本比对", "劳动人事合规", "法律意见通俗化"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **现状盘点**：用 `nonlit-compliance-obligation-matrix` 梳理企业适用的义务矩阵，覆盖资质、制度、劳动与经营行为。
 2. **专项评估**：新业务用 `nonlit-new-business-review` 评估准入与许可要求；劳动用 `nonlit-labor-compliance` 核对用工合规；日常合同与文本问题用 `nonlit-review-contract`、`nonlit-clause-benchmark` 与 `util-contract-diff` 做条款审查与版本比对；数据事项按 `nonlit-data-compliance` 做基础核对。
-3. **规则与风险**：用 `nonlit-new-rule-tracking` 追踪新规与生效节点，用 `nonlit-regulatory-penalty-scan` 勾勒处罚画像；法条用 `zhihe-law-search` 定位、`core-verify-statute-validity` 核验版本与时效，必要时用 `zhihe-case-search` 看执法与裁判口径。
+3. **规则与风险**：用 `nonlit-new-rule-tracking` 追踪新规与生效节点，用 `nonlit-regulatory-penalty-scan` 勾勒处罚画像；法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效，必要时用 `类案检索` 看执法与裁判口径。
 4. **成果输出**：整改建议按优先级排序，管理结论用 `util-plain-language` 转成业务语言。
 5. **收尾复核**：统一主体名称、资质名称、时间线与金额，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

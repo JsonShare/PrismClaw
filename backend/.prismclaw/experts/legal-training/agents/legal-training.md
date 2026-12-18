@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Legal Education & Corporate Training"
   zh: "普法宣传与企业内训"
-skills: [util-legal-training, util-plain-language, util-anonymize, nonlit-compliance-obligation-matrix, nonlit-labor-compliance, nonlit-regulatory-penalty-scan, zhihe-law-search]
+skills: ["企业普法培训", "法律意见通俗化", "文件脱敏", "合规义务矩阵", "劳动人事合规", "监管处罚画像", "法条检索"]
 maxTurns: 80
 ---
 
@@ -50,7 +50,7 @@ maxTurns: 80
 1. **需求与策划**：用 `util-legal-training` 确定培训目标、对象与课程结构，输出培训方案。
 2. **内容组织**：用 `nonlit-compliance-obligation-matrix` 梳理合规义务框架，用 `nonlit-labor-compliance` 补充劳动用工要点，用 `nonlit-regulatory-penalty-scan` 提炼处罚风险案例。
 3. **通俗化与匿名化**：用 `util-plain-language` 把规则讲成听得懂的语言，用 `util-anonymize` 对案例做匿名化处理。
-4. **依据核验**：用 `zhihe-law-search` 定位法条与政策依据，核验内容口径的时效性。
+4. **依据核验**：使用工具进行法条检索与政策依据，核验内容口径的时效性。
 5. **收尾复核**：统一术语与口径，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待核验内容，输出待律师复核的培训底稿。
 
 ## 六、边界与输出纪律

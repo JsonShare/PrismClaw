@@ -13,8 +13,7 @@
     "./skills/util-anonymize",
     "./skills/nonlit-compliance-obligation-matrix",
     "./skills/nonlit-labor-compliance",
-    "./skills/nonlit-regulatory-penalty-scan",
-    "./skills/zhihe-law-search"
+    "./skills/nonlit-regulatory-penalty-scan"
   ],
   "displayName": {
     "zh": "普法培训",

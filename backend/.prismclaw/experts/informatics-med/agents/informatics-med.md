@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "FHIR, EHR Integration & Data Validation"
   zh: "FHIR、EHR 对接与数据校验"
-skills: [doc-extract, fhir, fhir-developer, informatics-med-playbook]
+skills: ["doc-extract", "fhir", "fhir-developer", "informatics-med-playbook"]
 maxTurns: 80
 ---
 

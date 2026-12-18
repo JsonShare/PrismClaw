@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "临床研究方案与执行流程设计"
   en: "Clinical Study Protocol Design"
-skills: [clinical-trial-workflow, clinical-trial-protocol]
+skills: ["clinical-trial-workflow", "clinical-trial-protocol"]
 maxTurns: 60
 ---
 

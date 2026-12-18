@@ -3,7 +3,7 @@
   "frozen_at": "2026-12-17",
   "surface_kind": "skill",
   "asset_root": "backend/.prismclaw",
-  "authoring_asset_sha256": "4b3b79f0a73c58118d82fd15121652d637c9cb3bf3b283753d14ce55119cf348",
+  "authoring_asset_sha256": "8e317a1e8c41ad0c582ba4d9b1d4da5474229b1458aef05217e8c2f8ac1d1fdb",
   "asset_hash_contents": "all files under backend/.prismclaw/skills, plus expert .plugin/plugin.json, agents/*.md and skills/*/SKILL.md",
   "authoring_catalog": {
     "enabled_experts": 39,
@@ -403,7 +403,8 @@
         "labor-dispute-team:劳动争议处理"
       ],
       "top_k": 5,
-      "category": "explicit_task"
+      "category": "explicit_task",
+      "member": true
     },
     {
       "id": "employment-policy-handbook",

@@ -109,6 +109,9 @@ SERVER_TASK_TIMELINE = "task.timeline"
 SERVER_RUN_SNAPSHOT = "run.snapshot"
 SERVER_RUN_KEEPALIVE = "run.keepalive"
 SERVER_TOOL_CLARIFY_REQUEST = "tool.clarify_request"
+# 专家推荐卡片（服务端单向）：chat_runner 从 recommend_experts 工具结果派生推送；
+# 用户点选走既有 POST /api/sessions/{id}/expert，无对应客户端消息。
+SERVER_EXPERT_RECOMMEND = "expert.recommend"
 SERVER_PING = "ping"
 SERVER_ERROR = "error"
 

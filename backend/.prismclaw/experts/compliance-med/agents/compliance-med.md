@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Healthcare Data Privacy"
   zh: "医疗数据隐私与义务核查"
-skills: [data-privacy-workflow, hipaa-compliance-workflow, compliance-med-playbook]
+skills: ["data-privacy-workflow", "hipaa-compliance-workflow", "compliance-med-playbook"]
 maxTurns: 80
 ---
 

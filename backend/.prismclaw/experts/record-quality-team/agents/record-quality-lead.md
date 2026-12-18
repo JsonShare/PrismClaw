@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "范围确认、成员分派、汇总与复检控制"
   en: "Scoping, Delegation, Synthesis & Recheck Control"
-skills: [record-quality-orchestration]
+skills: ["record-quality-orchestration"]
 maxTurns: 90
 ---
 

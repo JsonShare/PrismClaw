@@ -1,7 +1,7 @@
 <!-- 本文件由 build_skills.py 从 conventions/retrieval-contract.md 注入，请勿直接编辑。
      修改请改 conventions/retrieval-contract.md 后重新构建。源文件校验和：4bca42f3b3fc -->
 
-# 检索契约 v3 · 智合AI搜法 / 智合AI搜案
+# 检索契约 v3 · 法条检索 / 类案检索
 
 > 本版依据 `LawVectorService` / `CaseVectorService` 服务层源码编写，修正了 v2 中依据 skill 文档推测导致的错误。
 >
@@ -386,7 +386,7 @@ v2 已提供日期范围过滤，配合 `maxSingleLawItemCount` 与多次 `vecto
 
 ## 八、已实现但 CLI 未暴露的能力（需扩展脚本）
 
-两个基础 skill 的 CLI 只暴露了 v1 参数。以下能力服务层已实现，**用之前需先扩展 `zhihe_law_search.py` / `zhihe_case_search.py`**：
+两个基础 skill 的 CLI 只暴露了 v1 参数。以下能力服务层已实现，**用之前需先扩展 法条检索/类案检索工具**：
 
 | 能力 | 服务层入口 | 优先级 |
 |---|---|---|

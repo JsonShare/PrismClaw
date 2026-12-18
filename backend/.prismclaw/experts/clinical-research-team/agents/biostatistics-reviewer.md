@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Statistical analysis plan, sample size and data feasibility"
   zh: "统计分析计划、样本量与数据可行性"
-skills: [biostatistics-data-feasibility, research-delivery-contract]
+skills: ["biostatistics-data-feasibility", "research-delivery-contract"]
 maxTurns: 60
 ---
 

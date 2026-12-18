@@ -12,7 +12,6 @@
     "./skills/nonlit-compliance-obligation-matrix",
     "./skills/nonlit-new-rule-tracking",
     "./skills/nonlit-regulatory-penalty-scan",
-    "./skills/zhihe-law-search",
     "./skills/core-verify-statute-validity"
   ],
   "displayName": {

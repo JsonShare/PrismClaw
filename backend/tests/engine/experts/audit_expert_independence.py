@@ -37,7 +37,7 @@ DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name("legal_expert_independenc
 
 # 包名清单从 approved_packages.json 推导（单一事实源），不再硬编码。
 import json as _json
-_APPROVED_PATH = Path(__file__).resolve().parents[3] / "backend" / "approved_packages.json"
+_APPROVED_PATH = Path(__file__).resolve().parents[3] / "approved_packages.json"
 _APPROVED = _json.loads(_APPROVED_PATH.read_text(encoding="utf-8"))
 LEGAL_EXPERT_IDS = set(_APPROVED.get("law_agents", [])) | set(_APPROVED.get("law_teams", []))
 LEGAL_CATEGORY_IDS = {

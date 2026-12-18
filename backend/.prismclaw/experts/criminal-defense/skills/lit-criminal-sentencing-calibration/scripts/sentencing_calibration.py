@@ -33,7 +33,7 @@ BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",
     "https://your-legal-api.example.com").rstrip("/")
 ZHIHE_TOKEN = os.environ.get("ZHIHE_TOKEN", "")
-DETAIL = "https://www.zhiexa.com/fuxi/judgment-documents/detail?id={}"
+DETAIL = "#案例链接#"
 EP3 = "/case/vector3"
 
 FIRST_INSTANCE = re.compile(r"一审|初审")

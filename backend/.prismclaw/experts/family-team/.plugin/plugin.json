@@ -4,6 +4,9 @@
   "description": "A self-contained family service team covering asset investigation, division schemes and custody/inheritance facts with lead compilation.",
   "expertType": "team",
   "agentName": "family-team-lead",
+  "memberDisabledTools": [
+    "submit_document_review"
+  ],
   "teamInfo": {
     "leadAgent": "family-team-lead",
     "memberAgents": [
@@ -25,8 +28,6 @@
     "./skills/lit-analyze-claim-basis",
     "./skills/lit-search-similar-cases",
     "./skills/util-engagement-proposal",
-    "./skills/zhihe-law-search",
-    "./skills/zhihe-case-search",
     "./skills/lit-build-timeline",
     "./skills/lit-build-evidence-list",
     "./skills/lit-cross-examination",

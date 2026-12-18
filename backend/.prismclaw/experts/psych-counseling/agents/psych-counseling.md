@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Emotional Support & Psychoeducation"
   zh: "情绪压力梳理与心理教育"
-skills: [crisis-detection-intervention-ai, grief-companion, hrv-alexithymia-expert, jungian-psychologist, modern-drug-rehab-computer, mood-trend-summary, psychologist-analyst]
+skills: ["crisis-detection-intervention-ai", "grief-companion", "hrv-alexithymia-expert", "jungian-psychologist", "modern-drug-rehab-computer", "mood-trend-summary", "psychologist-analyst"]
 maxTurns: 60
 ---
 

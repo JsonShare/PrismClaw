@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "TCM Classical Text Retrieval"
   zh: "中医经典检索与文献解释"
-skills: [tcm-huangdi-neijing, tcm-shanghan-lun, tcm-jingui-yaolue, tcm-shennong-bencao, tcm-zhenjiu]
+skills: ["tcm-huangdi-neijing", "tcm-shanghan-lun", "tcm-jingui-yaolue", "tcm-shennong-bencao", "tcm-zhenjiu"]
 maxTurns: 60
 ---
 

@@ -41,7 +41,7 @@ description: 为合同风险点提供可直接替换的替代条款——按立�
 - 脚本：`scripts/clause_benchmark.py`
 - 条款库：`assets/clause-bank.json`
 - 上游：「合同审查」
-- 配合：智合AI搜法（官方示范文本）、智合AI搜案（表述的司法检验）
+- 配合：法条检索（官方示范文本）、类案检索（表述的司法检验）
 
 ## 工作流程
 

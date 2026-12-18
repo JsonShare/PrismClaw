@@ -37,7 +37,7 @@ description: 为律师起草或审查外国企业在中国开展业务的中英�
 
 - 首次加载按宿主展示的完整 `skill_name` 调用，保留内联专家前缀；目录只有名称/描述时只传 `skill_name`。仅用户选中或安装/激活回执提供精确 ID 时同时传 `skill_id`，没有 ID 不猜目录 slug 或其他标识。
 - 下文技术标识只作源码定位。先在当前可用技能目录按中文 `name` 定位，再用 `use_skill(skill_name=宿主展示的完整名称)`；不得把目录 slug 当调用名称或宿主 ID。依赖不可用时明确报告缺失并保留受阻任务，不虚构技能或工具。
-- 检索与校验：通过平台现有 `use_skill` 加载「智合AI搜法」`zhihe-law-search`、需要裁判支持时加载「智合AI搜案」`zhihe-case-search`；出稿前调用「法条引用核验」`core-verify-statute-validity`、「论证依据审查」`core-claim-evidence-audit`，引用案例时加「案例援引审查」`core-audit-case-citation`。
+- 检索与校验：通过平台现有 `use_skill` 加载「法条检索」`法条检索`、需要裁判支持时加载「类案检索」`类案检索`；出稿前调用「法条引用核验」`core-verify-statute-validity`、「论证依据审查」`core-claim-evidence-audit`，引用案例时加「案例援引审查」`core-audit-case-citation`。
 - 规范：`references/retrieval-contract.md`、`references/output-formats.md`、`references/time-effect.md`、`references/code-tables.md`；独立部署时由构建注入到本技能 `references/`，以实际可用接口为准。
 - 工作文件：受理时读取 `assets/intake-and-handoff.md`，出稿时读取 `assets/delivery-template.md`；开始检索前读取 `references/sources.md`。官网候选入口用于核验原文，不能冒充已经完成的法律检索。
 - 配合：「法律翻译与术语一致」`util-legal-translation`、「中国知产布局」`nonlit-plan-china-ip`、「来华数据合规」`nonlit-assess-china-data`、「公司治理与股权架构」`nonlit-corporate-governance`；纯境内一般数据任务再用「数据合规评估」`nonlit-data-compliance`。

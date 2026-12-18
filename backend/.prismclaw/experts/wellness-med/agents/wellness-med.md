@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Sleep, Nutrition, Fitness & Weight Management"
   zh: "睡眠、营养、运动与体重管理"
-skills: [fitness-analyzer, nutrition-analyzer, sleep-analyzer, weightloss-analyzer]
+skills: ["fitness-analyzer", "nutrition-analyzer", "sleep-analyzer", "weightloss-analyzer"]
 maxTurns: 80
 ---
 

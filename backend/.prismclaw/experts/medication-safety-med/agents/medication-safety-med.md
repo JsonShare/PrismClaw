@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Medication Risk Review"
   zh: "用药风险审查"
-skills: [prescription-safety-workflow]
+skills: ["prescription-safety-workflow"]
 maxTurns: 60
 ---
 

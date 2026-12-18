@@ -7,7 +7,7 @@ displayName:
 profession:
   zh: "尽调交付总监"
   en: "Due Diligence Delivery Director"
-skills: [nonlit-due-diligence, nonlit-dd-opinion, nonlit-transaction-documents]
+skills: ["尽职调查清单", "尽调发现与法律意见", "交易文件与条款"]
 maxTurns: 100
 ---
 

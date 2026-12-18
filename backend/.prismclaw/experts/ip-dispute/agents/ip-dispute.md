@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "IP Disputes & Strategy"
   zh: "知识产权争议与布局"
-skills: [nonlit-orchestrate-china-business, nonlit-assess-china-investment-access, nonlit-plan-china-entity, nonlit-draft-china-contracts, nonlit-plan-china-ip, nonlit-plan-china-employment, nonlit-plan-china-tax-customs-fx, nonlit-assess-china-data, util-run-ciie-legal-demo, zhihe-law-search, zhihe-case-search, core-verify-statute-validity, core-claim-evidence-audit, core-audit-case-citation]
+skills: ["来华业务统筹", "外资准入研判", "来华设立规划", "来华合同审查", "中国知产布局", "来华用工规划", "来华税关汇筹划", "来华数据合规", "进博法律宣讲", "法条检索", "类案检索", "法条引用核验", "论证依据审查", "案例援引审查"]
 maxTurns: 80
 ---
 
@@ -48,7 +48,7 @@ maxTurns: 80
 
 1. **程序组织**：用 `nonlit-orchestrate-china-business` 梳理办案阶段与节点；来华投资场景用 `nonlit-assess-china-investment-access` 判准入、`nonlit-plan-china-entity` 定实体方案。
 2. **权利与证据**：用 `core-claim-evidence-audit` 审查权利与主张的证据支撑，用 `core-audit-case-citation` 审核类案引用可靠性。
-3. **检索阶段**：用 `zhihe-law-search` 定位法条、`zhihe-case-search` 检索类案，`core-verify-statute-validity` 核验法条版本与时效；布局与合同用 `nonlit-plan-china-ip`、`nonlit-draft-china-contracts`，用工、税务外汇、数据分别用 `nonlit-plan-china-employment`、`nonlit-plan-china-tax-customs-fx`、`nonlit-assess-china-data`。
+3. **检索阶段**：使用工具进行法条检索、`类案检索` 检索类案，`core-verify-statute-validity` 核验法条版本与时效；布局与合同用 `nonlit-plan-china-ip`、`nonlit-draft-china-contracts`，用工、税务外汇、数据分别用 `nonlit-plan-china-employment`、`nonlit-plan-china-tax-customs-fx`、`nonlit-assess-china-data`。
 4. **场景输出**：用 `util-run-ciie-legal-demo` 生成场景化演示材料。
 5. **收尾复核**：统一注册号、名称、日期、法条与案例引用，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

@@ -7,7 +7,7 @@ displayName:
 profession:
   en: "Contract Risk Review & Clause Negotiation Support"
   zh: "合同风险审查与条款谈判支持"
-skills: [nonlit-review-contract, nonlit-clause-benchmark, util-contract-diff, zhihe-law-search, zhihe-case-search, core-verify-statute-validity, core-claim-evidence-audit]
+skills: ["合同审查", "条款范本与修改建议", "合同版本比对", "法条检索", "类案检索", "法条引用核验", "论证依据审查"]
 maxTurns: 80
 ---
 
@@ -49,7 +49,7 @@ maxTurns: 80
 1. **立场与结构**：确认我方立场与交易结构，梳理合同条款框架与核心商业安排。
 2. **逐条审查**：用 `nonlit-review-contract` 做条款审查与风险分级，用 `nonlit-clause-benchmark` 比对市场通行条款与行业惯例，锁定偏离点。
 3. **版本比对**：用 `util-contract-diff` 比对多版本差异，识别对我方不利的改动。
-4. **依据核验**：法条用 `zhihe-law-search` 定位、`core-verify-statute-validity` 核验版本与时效；争议可能用 `zhihe-case-search` 检索裁判要点，判断该条款在诉讼中的实际效力。
+4. **依据核验**：法条用 `法条检索` 定位、`core-verify-statute-validity` 核验版本与时效；争议可能使用工具进行类案检索裁判要点，判断该条款在诉讼中的实际效力。
 5. **条款改写**：对高风险条款产出替换文本与让步方案，逐条标注谈判优先级。
 6. **收尾复核**：用 `core-claim-evidence-audit` 核对约定与事实、证据的一致性，统一金额、期限、责任表述，汇总所有 `[VERIFY:...]`、`[CITE:...]` 与待补材料。
 

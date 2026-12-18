@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import time
 from pathlib import Path
@@ -61,6 +62,7 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_DOCUMENT_COMMITTED,
     SERVER_DOCUMENT_CREATED,
     SERVER_ERROR,
+    SERVER_EXPERT_RECOMMEND,
     SERVER_FILE_CHANGES,
     SERVER_OUTBOX,
     SERVER_RUN_KEEPALIVE,
@@ -103,7 +105,11 @@ from prismclaw.schema.agent import (
 )
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.agent.types import AgentDeps, RunRequest
-from prismclaw.schema.content.streaming import SubagentPartialStatus, SubagentProgressItem
+from prismclaw.schema.content.streaming import (
+    ExpertRecommendEvent,
+    SubagentPartialStatus,
+    SubagentProgressItem,
+)
 from prismclaw.schema.protocol.protocol_types import ProtocolErrorCode
 from prismclaw.schema.session.document_ref_metadata import persist_document_ref_metadata
 from prismclaw.schema.session.ids import build_web_session_key
@@ -1441,6 +1447,34 @@ async def _run_chat(
                     msg.conversation_id
                 )
                 is_error = getattr(event.result, "is_error", False)
+                if tool_name == "recommend_experts" and not is_error and result_text:
+                    # 推荐卡片：解析 {"recommended":[...]} 并推送；解析失败只记
+                    # warning，不影响主链路（卡片是旁路表现层）。
+                    try:
+                        _parsed = json.loads(result_text)
+                        _recommended = (
+                            _parsed.get("recommended") if isinstance(_parsed, dict) else None
+                        )
+                    except (ValueError, TypeError):
+                        _recommended = None
+                    if isinstance(_recommended, list):
+                        _candidates = [c for c in _recommended if isinstance(c, dict)]
+                        if _candidates:
+                            _payload = ExpertRecommendEvent(
+                                tool_call_id=event.tool_call_id,
+                                candidates=_candidates,
+                            ).model_dump(mode="json", exclude={"type"})
+                            await send_event(
+                                state,
+                                SERVER_EXPERT_RECOMMEND,
+                                msg.conversation_id,
+                                _payload,
+                            )
+                    else:
+                        logger.warning(
+                            "web.expert_recommend.parse_failed tool_call_id=%s",
+                            event.tool_call_id,
+                        )
                 for tc in web_runtime_proj.tool_calls:
                     if tc.get("id") == event.tool_call_id:
                         tc["status"] = "error" if is_error else "done"
