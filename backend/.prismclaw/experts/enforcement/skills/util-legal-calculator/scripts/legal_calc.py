@@ -20,8 +20,7 @@
 
 import argparse
 import json
-import sys
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 # ── 写在法规里的固定规则（仍应经搜法核验现行有效性）────────────────────
 # 《诉讼费用交纳办法》第十三条 财产案件受理费分段累进

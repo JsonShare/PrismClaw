@@ -21,7 +21,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 # 特别时效期间。默认三年为普通时效。
 SPECIAL_PERIODS = [

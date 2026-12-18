@@ -19,7 +19,6 @@
 
 import argparse
 import json
-import sys
 
 # 六类诉请。每类的关键在「前置程序」与「主体资格」——错了直接被驳回起诉
 CLAIMS = {

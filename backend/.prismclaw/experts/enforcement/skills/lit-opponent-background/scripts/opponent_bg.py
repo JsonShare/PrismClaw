@@ -25,9 +25,8 @@ import argparse
 import json
 import os
 import re
-import sys
 import urllib.request
-from collections import Counter, defaultdict
+from collections import Counter
 
 BASE_URL = os.environ.get(
     "ZHIHE_BASE_URL",

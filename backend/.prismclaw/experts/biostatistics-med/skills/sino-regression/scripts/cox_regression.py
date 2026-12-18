@@ -9,7 +9,7 @@
 
 import pandas as pd
 import numpy as np
-from typing import Dict, List, Any, Tuple, Optional
+from typing import Dict, List, Any
 import sys
 from pathlib import Path
 
@@ -185,7 +185,6 @@ class CoxRegressionAnalyzer:
         predictor_vars: List[str]
     ) -> Dict[str, Any]:
         """无法使用lifelines时的降级方案"""
-        import statsmodels.duration.hazard_regression as hz
 
         print("[cox_regression] 使用statsmodels替代方案...")
 

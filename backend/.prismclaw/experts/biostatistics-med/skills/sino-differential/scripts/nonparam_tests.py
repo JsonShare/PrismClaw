@@ -5,7 +5,7 @@
 
 提供Mann-Whitney U检验、Wilcoxon符号秩检验、Kruskal-Wallis检验等
 """
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Union
 import numpy as np
 from scipy import stats
 

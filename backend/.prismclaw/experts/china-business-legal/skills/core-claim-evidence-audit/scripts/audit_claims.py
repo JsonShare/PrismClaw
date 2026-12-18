@@ -20,7 +20,6 @@
 import argparse
 import json
 import re
-import sys
 
 # 结论性论断的标志词。出现这些词的句子承载法律判断，必须有依据支撑。
 CONCLUSION_MARK = re.compile(

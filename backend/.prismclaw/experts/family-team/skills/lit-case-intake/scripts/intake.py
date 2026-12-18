@@ -23,7 +23,6 @@
 import argparse
 import json
 import re
-import sys
 
 # ── 各类案件在谈案阶段的必问项 ──────────────────────────────
 # 判断标准：不问清就可能误判方向、误判时效、或误判管辖

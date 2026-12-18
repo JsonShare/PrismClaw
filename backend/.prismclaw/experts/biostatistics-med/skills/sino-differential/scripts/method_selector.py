@@ -5,7 +5,7 @@
 
 根据数据特征自动选择最合适的统计方法，实现显式决策树逻辑
 """
-from typing import Tuple, Dict, List, Optional
+from typing import Tuple, Dict, List
 
 
 class MethodSelector:

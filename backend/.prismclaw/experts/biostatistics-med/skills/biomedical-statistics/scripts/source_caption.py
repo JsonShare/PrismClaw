@@ -8,7 +8,7 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 
-from _source_notes import panel_contexts, panel_excerpt
+from _source_notes import panel_contexts
 
 
 def local_name(tag):

@@ -8,7 +8,6 @@
     python scripts/main.py --session_id xxx --test_method two_sample_ttest --effect_size 0.5
 """
 import argparse
-import json
 import math
 import sys
 from pathlib import Path

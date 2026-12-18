@@ -5,7 +5,7 @@
 
 基于效应量d、α=0.05、power=0.8计算所需样本量
 """
-from typing import Dict, Tuple
+from typing import Dict
 import numpy as np
 from scipy import stats
 

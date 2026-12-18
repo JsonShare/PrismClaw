@@ -5,7 +5,7 @@
 
 提供t检验和ANOVA等参数检验方法
 """
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Union
 import numpy as np
 from scipy import stats
 

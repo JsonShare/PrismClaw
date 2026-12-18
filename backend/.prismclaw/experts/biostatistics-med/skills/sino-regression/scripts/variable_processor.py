@@ -4,7 +4,6 @@
 """
 
 import pandas as pd
-import numpy as np
 from typing import Dict, List, Any, Tuple
 from sklearn.preprocessing import StandardScaler
 

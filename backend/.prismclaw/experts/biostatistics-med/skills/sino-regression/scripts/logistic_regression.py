@@ -9,7 +9,7 @@
 
 import pandas as pd
 import numpy as np
-from typing import Dict, List, Any, Tuple
+from typing import Dict, List, Any
 import sys
 from pathlib import Path
 
@@ -203,7 +203,6 @@ class LogisticRegressionAnalyzer:
     ) -> Dict[str, float]:
         """Hosmer-Lemeshow拟合度检验"""
         try:
-            from statsmodels.stats.diagnostic import het_breuschpagan
 
             model = model_result.get("model")
             if model is None:
@@ -250,7 +249,7 @@ class LogisticRegressionAnalyzer:
     ) -> Dict[str, float]:
         """计算AUC"""
         try:
-            from sklearn.metrics import roc_auc_score, roc_curve
+            from sklearn.metrics import roc_auc_score
 
             model = model_result.get("model")
             if model is None:

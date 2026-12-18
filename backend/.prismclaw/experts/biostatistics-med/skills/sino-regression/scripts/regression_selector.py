@@ -7,8 +7,7 @@
 """
 
 import pandas as pd
-import numpy as np
-from typing import Dict, List, Any, Tuple, Optional
+from typing import Dict, List, Any, Optional
 
 
 class RegressionSelector:
@@ -91,7 +90,6 @@ class RegressionSelector:
         返回：
             共线性诊断结果字典
         """
-        from sklearn.preprocessing import StandardScaler
         import statsmodels.api as sm
 
         # 准备数据

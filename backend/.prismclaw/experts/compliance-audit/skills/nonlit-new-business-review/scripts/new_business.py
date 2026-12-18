@@ -18,7 +18,6 @@
         --element 收款 UGC内容 个人信息 未成年人 分成结算
     new_business.py --list
 """
-import argparse, json, re, sys
 
 # 业务要素 → 法律触点。要素用业务方听得懂的话表述
 ELEMENTS = {

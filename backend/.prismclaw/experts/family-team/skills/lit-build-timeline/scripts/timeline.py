@@ -13,7 +13,7 @@
   4. **法律节点** —— 自动标出可能触发时效起算、中断、期间计算的事件
 """
 import argparse, json, re, sys
-from datetime import date, datetime, timedelta
+from datetime import date
 
 # 触发法律后果的事件类型
 LEGAL_TRIGGER = [

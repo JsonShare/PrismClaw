@@ -2,8 +2,6 @@
 """FHIR API Project Scaffold - Creates a working FHIR API structure with correct patterns."""
 
 import argparse
-import subprocess
-import sys
 from pathlib import Path
 
 def create_project(project_dir: Path):

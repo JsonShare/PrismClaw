@@ -17,7 +17,6 @@
     inspection.py --stage 现场检查
     inspection.py --stage 处罚前 --notice-date 20260803 --amount 500000
 """
-import argparse, json, re, sys
 from datetime import date, timedelta
 
 STAGES = {

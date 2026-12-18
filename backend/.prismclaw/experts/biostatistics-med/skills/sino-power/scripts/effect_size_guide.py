@@ -5,7 +5,7 @@
 
 提供各检验方法的效应量参考值和选择建议
 """
-from typing import Dict, List
+from typing import Dict
 
 
 class EffectSizeGuide:

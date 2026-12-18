@@ -22,7 +22,6 @@
 import argparse
 import json
 import re
-import sys
 
 # ── 专属管辖：法定强制，当事人不得协议变更，也排除一般与特殊地域管辖 ──
 EXCLUSIVE = [

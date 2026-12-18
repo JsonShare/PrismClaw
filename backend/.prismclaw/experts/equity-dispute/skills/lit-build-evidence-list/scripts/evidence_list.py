@@ -13,7 +13,6 @@
 
 **证据的证明力大小、能否被采信，是法官判断，本工具不下结论。**
 """
-import argparse, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.normpath(os.path.join(HERE, "..", "assets", "burden-rules.json"))

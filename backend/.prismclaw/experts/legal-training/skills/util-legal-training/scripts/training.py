@@ -17,7 +17,6 @@
     training.py --audience 一线员工 --topic 数据合规 --duration 60
     training.py --list
 """
-import argparse, json, sys
 
 AUDIENCE = {
     "高管": {

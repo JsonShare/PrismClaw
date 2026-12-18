@@ -9,8 +9,7 @@
 
 import pandas as pd
 import numpy as np
-from typing import Dict, Any, Optional
-import statsmodels.api as sm
+from typing import Dict, Any
 from statsmodels.stats.outliers_influence import (
     OLSInfluence,
     summary_table
