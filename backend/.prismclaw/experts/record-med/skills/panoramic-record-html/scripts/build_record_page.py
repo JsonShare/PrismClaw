@@ -95,8 +95,11 @@ def _require_sources(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return by_id
 
 
-def _validate_source_refs(items: list[Any], sources: dict[str, dict[str, Any]], label: str) -> None:
-    """Reject dangling source IDs in nested facts, conflict lists and medications."""
+def collect_invalid_source_refs(
+    items: list[Any], sources: dict[str, dict[str, Any]], label: str
+) -> list[str]:
+    """Collect every dangling source ID in facts, conflicts and medications."""
+    problems: list[str] = []
 
     def walk(value: object, path: str) -> None:
         if isinstance(value, dict):
@@ -104,14 +107,15 @@ def _validate_source_refs(items: list[Any], sources: dict[str, dict[str, Any]], 
                 child_path = f"{path}.{key}"
                 if key == "source_id" and child is not None:
                     if str(child) not in sources:
-                        raise BuildError(f"{child_path} 引用了不存在的 source_id：{child}")
+                        problems.append(f"- {child_path} 引用了不存在的 source_id：{child}")
                 elif key == "sources" and child is not None:
                     if not isinstance(child, list):
-                        raise BuildError(f"{child_path} 必须是 source_id 数组")
+                        problems.append(f"- {child_path} 必须是 source_id 数组")
+                        continue
                     for ref_index, source_id in enumerate(child):
                         if str(source_id) not in sources:
-                            raise BuildError(
-                                f"{child_path}[{ref_index}] 引用了不存在的 source_id：{source_id}"
+                            problems.append(
+                                f"- {child_path}[{ref_index}] 引用了不存在的 source_id：{source_id}"
                             )
                 else:
                     walk(child, child_path)
@@ -120,11 +124,13 @@ def _validate_source_refs(items: list[Any], sources: dict[str, dict[str, Any]], 
                 walk(child, f"{path}[{child_index}]")
 
     if not isinstance(items, list):
-        raise BuildError(f"{label} 必须是数组")
+        return [f"- {label} 必须是数组"]
     for index, item in enumerate(items):
         if not isinstance(item, dict):
-            raise BuildError(f"{label}[{index}] 必须是对象")
+            problems.append(f"- {label}[{index}] 必须是对象")
+            continue
         walk(item, f"{label}[{index}]")
+    return problems
 
 
 def _object_field(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -832,8 +838,21 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
         raise BuildError("no-lesion 不接受 pins；有可定位病灶时改用 lesion-map")
     _preflight_facts(data)
     sources = _require_sources(data)
+    source_problems: list[str] = []
     for key in ("risks", "metrics", "reads", "timeline", "conflicts", "medications"):
-        _validate_source_refs(_list_field(data, key), sources, key)
+        source_problems.extend(collect_invalid_source_refs(_list_field(data, key), sources, key))
+    if source_problems:
+        available = "、".join(sources)
+        hint = (
+            f"可用的 source_id：{available}"
+            if available
+            else "可用的 source_id：无；请先在 sources[] 中定义来源后再填写引用"
+        )
+        raise BuildError(
+            f"source_id 校验发现 {len(source_problems)} 项：\n"
+            + "\n".join(source_problems)
+            + "\n" + hint
+        )
 
     patient = _object_field(data, "patient")
     encounter = _object_field(data, "encounter")

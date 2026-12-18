@@ -592,7 +592,11 @@ class WriteTool:
                 "type": "string",
                 "description": "本地文件路径（相对工作区或绝对）；不接受 http(s):// 等 URL",
             },
-            "content": {"type": "string", "description": "要写入的文件内容"},
+            "content": {
+                "type": "string",
+                "description": "要写入的文件内容；必须是字符串，不能传对象。"
+                "写 JSON 请先 json.dumps(value, ensure_ascii=False) 序列化后再传入",
+            },
             "create_dirs": {
                 "type": "boolean",
                 "description": "若父目录不存在则自动创建",
@@ -621,7 +625,11 @@ class WriteTool:
         if not isinstance(raw_path, str) or not raw_path:
             return error_result(call_id, "write：缺少 'file_path' 参数")
         if not isinstance(content, str):
-            return error_result(call_id, "write：'content' 必须是字符串")
+            return error_result(
+                call_id,
+                f"write：'content' 必须是字符串，实际收到 {type(content).__name__}；"
+                "写 JSON 请先 json.dumps(content, ensure_ascii=False) 后再传入",
+            )
 
         blocked_ext = _blocked_binary_extension(raw_path)
         if blocked_ext is not None:

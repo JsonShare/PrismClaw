@@ -451,3 +451,54 @@ def test_short_series_still_validates_reference(tmp_path: Path) -> None:
 
     with pytest.raises(BuildError, match=r"series\[0\]\.reference\[1\]=\"待确认\""):
         build(data, tmp_path / "short-invalid-reference.html", run_check=False)
+
+
+def test_all_dangling_source_refs_are_reported_once(tmp_path: Path) -> None:
+    data = _facts()
+    data["sources"] = [
+        {"source_id": "S1", "type": "检验单", "date": "2026-11-08"},
+        {"source_id": "S2", "type": "出院记录", "date": "2026-11-09"},
+    ]
+    data["metrics"][0]["source_id"] = "S15"
+    data["conflicts"] = [
+        {"field": "手术日期", "values": ["2026-03-06", "2026-03-07"], "sources": ["S1", "S11"]}
+    ]
+    data["risks"] = [
+        {"level": "w", "title": "测试", "facts": [
+            {"label": "引用", "text": "某事实", "source_id": "S9"}
+        ]}
+    ]
+
+    with pytest.raises(BuildError) as exc:
+        build(data, tmp_path / "bad-sources.html", run_check=False)
+    message = str(exc.value)
+    assert "source_id 校验发现 3 项" in message
+    assert "metrics[0].source_id" in message
+    assert "conflicts[0].sources[1]" in message
+    assert "risks[0].facts[0].source_id" in message
+    assert "可用的 source_id：S1、S2" in message
+    assert not (tmp_path / "bad-sources.html").exists()
+
+
+def test_empty_sources_reports_definition_hint(tmp_path: Path) -> None:
+    data = _facts()
+    data["sources"] = []
+
+    with pytest.raises(BuildError) as exc:
+        build(data, tmp_path / "no-sources.html", run_check=False)
+    assert "请先在 sources[] 中定义来源" in str(exc.value)
+    assert not (tmp_path / "no-sources.html").exists()
+
+
+def test_non_list_sources_is_reported_without_character_noise(tmp_path: Path) -> None:
+    data = _facts()
+    data["conflicts"] = [
+        {"field": "手术日期", "values": ["2026-03-06", "2026-03-07"], "sources": "S1"}
+    ]
+
+    with pytest.raises(BuildError) as exc:
+        build(data, tmp_path / "bad-shape.html", run_check=False)
+    message = str(exc.value)
+    assert "conflicts[0].sources 必须是 source_id 数组" in message
+    assert "引用了不存在的 source_id" not in message
+    assert not (tmp_path / "bad-shape.html").exists()
