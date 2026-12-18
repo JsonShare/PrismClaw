@@ -494,7 +494,7 @@ MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 `team_create`（`TeamCreateTool`）：派发前必须先注册当次运行的团队成员，仅当前 team
 lead 可派发成员，成员之间不可互连（`team_guard.py`）。工具面不区分内置与专家 Agent：
 两者统一取 `SUBAGENT_TOOL_SURFACE` 的 `EXPERT_MODE_TOOLS` 白名单，只在激活 Skill 时
-再按 skill 的 `allowed_tools` 收窄。专家包 Agent MD 若声明 `tools` / `allowed_tools`
+再按 skill 的 `allowed_tools` 收窄内置工具（MCP 连接器工具不经该白名单）。专家包 Agent MD 若声明 `tools` / `allowed_tools`
 会在校验期直接报 `MANIFEST_AGENT_TOOLS_FORBIDDEN`。
 
 | 维度 | 内置 Agent | 专家领域 Agent |
@@ -555,7 +555,7 @@ AllowedToolsPolicy → ToolOwner → ActorIdentity → ServerReadOnly → Headle
 
 | Reducer | 作用 |
 |---------|------|
-| `AllowedToolsPolicyReducer` | 基于白名单/黑名单过滤工具可见性和可调用性 |
+| `AllowedToolsPolicyReducer` | 基于白名单/黑名单过滤**内置**工具可见性和可调用性；MCP 工具（`executor_kind=mcp_remote`）豁免，由连接器链路（owner 作用域 / 只读闸门 / 审批）治理 |
 | `ToolOwnerReducer` | 按 `allowed_tool_owners` 收窄工具面，与执行期归属门控同一谓词 `owner_allowed()` |
 | `ActorIdentityReducer` | 根据调用者身份（main/subagent）限制工具 |
 | `ServerReadOnlyReducer` | 只读服务器（`server_read_only`）仅允许只读工具 |
@@ -568,7 +568,8 @@ AllowedToolsPolicy → ToolOwner → ActorIdentity → ServerReadOnly → Headle
 **运行时权限解析**：子代理不读 manifest 的工具声明，由 `resolve_subagent_surface()`
 给出工具面（无专家作用域为 `EXPERT_MODE_TOOLS`，团队成员为 `member` 面，团队 lead 为
 `active` + `deferred` 面）；激活 Skill 时再按 `allowed_tools_override` 取交集
-（`effective = surface ∩ skill.allowed_tools`）。每次 child run 从空 `turn_state`、
+（`effective = surface ∩ skill.allowed_tools`，仅对内置工具生效，MCP 工具不经白名单）。
+每次 child run 从空 `turn_state`、
 空 `callable_tools` 与空 `resolved_toolset` 开始，不继承父级已解锁工具。
 
 ## 关键数据流

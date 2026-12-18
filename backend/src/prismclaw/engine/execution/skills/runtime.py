@@ -76,7 +76,11 @@ def _render_skill_messages(
             ]
         )
     if allowed_tools:
-        lines.append("该技能激活期间只能使用以下工具：" + "、".join(allowed_tools))
+        lines.append(
+            "该技能激活期间内置工具限于以下工具："
+            + "、".join(allowed_tools)
+            + "；MCP 连接器工具不受此限，按当前可见工具列表正常使用。"
+        )
     if task_context.strip():
         lines.extend(["", "任务上下文：", task_context.strip()])
     if instructions.strip():

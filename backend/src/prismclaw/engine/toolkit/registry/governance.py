@@ -111,7 +111,6 @@ class GovernanceInput:
     runtime_mode: RuntimeMode = field(default_factory=RuntimeMode)
     active_skill_name: str | None = None
     discovered_tools: frozenset[str] = frozenset()
-    mcp_available_servers: frozenset[str] = frozenset()
     skill_allowed_tools: frozenset[str] = frozenset()
     tool_surface: ToolSurface | None = None
     allowed_tool_owners: frozenset[str] | None = None

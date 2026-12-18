@@ -40,7 +40,7 @@ allowed_tools:
 
 **必需**
 - 待审文件正文或附件 —— **没有文件正文或附件时不激活本技能**，先请对方提供审查对象，不做空转审查
-- **审查立场**：创始人/大股东 / 小股东 / 投资人 / 中立 —— 缺了不执行
+- **审查立场**：创始人/大股东 / 小股东 / 投资人 / 中立 —— 缺了不执行。表单链路会以「我方立场：甲方 / 乙方 / 中立」给出：甲、乙方按其在**本文件**中的实际身份映射到四类立场（如股权转让协议的甲方=转让方、乙方=受让方；股东协议的甲方=创始人、乙方=投资人），映射后在 `review.stance` 写明实际立场；只有既未给立场、又无法从文件判断甲乙方角色时才追问
 
 **强烈建议**
 - 公司类型与股东构成（持股比例、有无持股平台）
@@ -110,7 +110,7 @@ allowed_tools:
 高亮/修订时附带 `_审阅批注版.pdf` / `_审阅修订版.docx`。**不要自行写 outbox、
 不要声明 present_files、不要手写“交付文件路径”**——未取得工具回执的路径一律视为幻觉。
 
-输入为 docx/pdf 时不得把原件路径直接喂给只接受纯文本的扫描脚本；先提取正文再扫描，
+输入为 docx/pdf 时，`anchor.quote` 仍须取自正文文字（先提取正文再定位），
 原件保留在会话 inbox 供工具定位与落痕。
 
 ### findings 字段（submit_document_review 入参）
@@ -129,7 +129,7 @@ allowed_tools:
 | `comment` | 视 `action` | 批注内容（`comment` 动作必填） |
 | `verification_note` | 视 `verified` | 未核验说明（`verified=false` 时必填） |
 
-- `source_ref` 取本轮附件清单里的 `ref_id`（不是文件路径）；`review` 填 `{stance, strictness, document_type, reviewer}` 四项，与表单给的一致。
+- `source_ref` 取本轮附件清单里的 `ref_id`（不是文件路径）；`review` 填 `{stance, strictness, document_type, reviewer}` 四项：`stance` 写映射后的实际立场（如「小股东」），`strictness`/`document_type`/`reviewer` 与输入给的一致。
 - 落痕产物按原件格式决定：docx → `_审阅修订版.docx`（Word 原生修订）；pdf → `_审阅批注版.pdf`（高亮 + 批注卡片）；粘贴文本（md/txt）只出 `_审查意见书.md`。只有 `anchor.quote` 成功定位原文的 finding 才会有落痕。
 - 全部 findings 一次提交，不要逐条重试；校验失败会回传完整问题清单，按清单整批修正后再提交，不要改用其他方式写文件。
 
