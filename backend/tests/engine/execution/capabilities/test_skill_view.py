@@ -50,7 +50,7 @@ def test_expert_scope_has_base_plus_package() -> None:
 
 
 def test_other_package_skill_absent() -> None:
-    entries = [_entry("base"), _entry("review", "test-expert-a")]
+    entries = [_entry("base"), _entry("review", "test-expert-b")]
     scope = Scope(kind="expert", owner="test-expert-a", tool_owners=frozenset({"test-expert-a"}))
 
     assert _names(entries, scope) == {"base"}
@@ -85,7 +85,7 @@ def test_base_wins_on_name_conflict() -> None:
     assert view.surface.by_owner[None] == ("shared",)
     # 被基础技能遮蔽的专家技能仍可按 qualified id 激活，因此仍计入 owner 清单。
     assert view.surface.by_owner["test-expert-a"] == ("shared",)
-    assert view.surface.by_qualified_id["legal-document:shared"] is package.manifest
+    assert view.surface.by_qualified_id["test-expert-a:shared"] is package.manifest
 
 
 def test_cross_package_name_conflict_requires_qualified_identity() -> None:
@@ -108,13 +108,13 @@ def test_allowlist_only_narrows_current_expert_package() -> None:
     entries = [
         _entry("lead-only", "test-expert-a"),
         _entry("other-own-skill", "test-expert-a"),
-        _entry("selected-skill", "test-expert-a"),
+        _entry("selected-skill", "test-expert-b"),
     ]
     scope = Scope(
         kind="expert",
         owner="test-expert-a",
         allowlist=frozenset({"lead-only"}),
-        tool_owners=frozenset({"test-expert-a", "test-expert-a"}),
+        tool_owners=frozenset({"test-expert-a", "test-expert-b"}),
     )
 
     assert _names(entries, scope) == {"lead-only", "selected-skill"}

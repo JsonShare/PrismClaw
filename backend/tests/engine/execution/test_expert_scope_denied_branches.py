@@ -83,7 +83,7 @@ def _activate(
 def test_skill_of_inactive_expert_denied() -> None:
     res = _activate("legal", frozenset({"fin"}))
     assert res.is_error
-    assert "skill_not_in_scope:contract-review" in res.content[0].text
+    assert "skill_not_in_scope:test-expert-a" in res.content[0].text
 
 
 def test_ai_law_pdf_activation_succeeds() -> None:
@@ -99,7 +99,7 @@ def test_core_skill_never_denied() -> None:
 def test_package_skill_denied_without_scope() -> None:
     res = _activate("legal", None)
     assert res.is_error
-    assert "skill_not_in_scope:contract-review" in res.content[0].text
+    assert "skill_not_in_scope:test-expert-a" in res.content[0].text
 
 
 def test_unknown_skill_is_not_in_scope() -> None:
@@ -117,9 +117,9 @@ def test_expert_package_name_returns_visible_skill_candidates() -> None:
     )
     text = res.content[0].text
     assert res.is_error
-    assert "skill_not_in_scope:contract-review" in text
-    assert "contract-review 是专家包，不是技能名" in text
-    assert "contract-review:nonlit-review-contract" in text
+    assert "skill_not_in_scope:test-expert-a" in text
+    assert "test-expert-a 是专家包，不是技能名" in text
+    assert "test-expert-a:nonlit-review-contract" in text
 
 
 def test_model_can_activate_with_qualified_id() -> None:
@@ -127,7 +127,7 @@ def test_model_can_activate_with_qualified_id() -> None:
         "test-expert-a",
         frozenset({"test-expert-a"}),
         name="nonlit-review-contract",
-        request_name="contract-review:nonlit-review-contract",
+        request_name="test-expert-a:nonlit-review-contract",
     )
     assert not res.is_error, res.content[0].text
     assert "nonlit-review-contract" in res.content[0].text

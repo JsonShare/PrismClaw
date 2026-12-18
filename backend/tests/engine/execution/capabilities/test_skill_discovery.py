@@ -37,7 +37,7 @@ def test_search_and_fallback_use_only_supplied_surface() -> None:
     entries = [
         _entry("base"),
         _entry("review", "test-expert-a"),
-        _entry("review", "test-expert-a"),
+        _entry("review", "test-expert-b"),
         _entry("manual", "test-expert-a"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
@@ -56,7 +56,7 @@ def test_search_and_fallback_use_only_supplied_surface() -> None:
 
     assert [match.name for match in matches] == ["review"]
     assert matches[0].expert_name == "test-expert-a"
-    assert matches[0].skill_ref == "legal-document:review"
+    assert matches[0].skill_ref == "test-expert-a:review"
     assert {entry.name for entry in fallback} == {"base", "review", "manual"}
 
 
@@ -102,8 +102,8 @@ def test_cross_package_duplicate_names_are_searchable_by_qualified_id() -> None:
     )
 
     assert {match.skill_ref for match in matches} == {
-        "contract-review:review",
-        "equity-dispute:review",
+        "test-expert-a:review",
+        "test-expert-b:review",
     }
 
 
@@ -117,12 +117,12 @@ def test_exact_qualified_id_ranks_only_its_owner_first() -> None:
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 
     matches = runtime.search(
-        "equity-dispute:review",
+        "test-expert-b:review",
         surface=view.surface,
         limit=2,
     )
 
-    assert [match.skill_ref for match in matches][0] == "equity-dispute:review"
+    assert [match.skill_ref for match in matches][0] == "test-expert-b:review"
 
 
 def test_bilingual_fusion_keeps_candidate_ranked_sixth_in_both_languages() -> None:
