@@ -16,7 +16,7 @@ from prismclaw.engine.mcp._types import (
 from prismclaw.engine.mcp.settings import McpServerConfig
 
 if TYPE_CHECKING:
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 logger = logging.getLogger(__name__)
 

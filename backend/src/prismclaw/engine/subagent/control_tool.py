@@ -13,13 +13,13 @@ from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationService,
     SubagentRunLaunch,
 )
-from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
 from prismclaw.engine.subagent.runtime.records import AgentSessionRecord
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,
     text_result,
 )
+from prismclaw.schema.agent.types import ParallelTaskRuntimeRecord
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolResult
 
 logger = logging.getLogger(__name__)

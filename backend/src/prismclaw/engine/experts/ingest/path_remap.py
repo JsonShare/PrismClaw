@@ -94,4 +94,3 @@ def apply_path_remap(content: str, rules: Sequence[PathRemapRule]) -> str:
         if rule.source_prefix and rule.source_prefix in result:
             result = result.replace(rule.source_prefix, rule.target_prefix)
     return result
-

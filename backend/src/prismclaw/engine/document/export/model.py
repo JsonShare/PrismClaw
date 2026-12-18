@@ -11,6 +11,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
+
 type JSONNode = dict[str, Any]
 type ParagraphStyle = Literal[
     "body",
@@ -24,10 +26,6 @@ type ParagraphStyle = Literal[
     "quote",
     "discussion_compact",
 ]
-
-
-class UnsupportedContentError(ValueError):
-    """出现导出契约未覆盖的节点或 mark；不得静默丢弃。"""
 
 
 @dataclass(frozen=True)

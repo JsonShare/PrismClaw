@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.engine.subagent.core._instance_base import _InstanceBase
 from prismclaw.engine.subagent.core._result_types import (
     AgentRunResult,
@@ -37,6 +36,7 @@ from prismclaw.schema.content.subagent import (
     SubagentContextSnapshot,
     SubagentResultEnvelope,
 )
+from prismclaw.schema.shared.text_utils import strip_noise
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.skills.runtime import SkillRuntime

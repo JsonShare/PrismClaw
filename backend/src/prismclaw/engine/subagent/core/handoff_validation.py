@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator  # type: ignore[import-untyped]  # 无官方 stub
+from jsonschema import Draft202012Validator
 
 _SCHEMA_RELATIVE_PATH = Path("references") / "handoff-schema.json"
 _MAX_ERRORS = 8

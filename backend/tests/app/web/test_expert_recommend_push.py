@@ -137,7 +137,9 @@ async def _run_and_collect(
     monkeypatch.setattr(chat_runner, "_persist_execution_timeline", fake_noop)
     monkeypatch.setattr(chat_runner, "_generate_followup_questions_for_request", fake_questions)
     monkeypatch.setattr(
-        chat_runner, "_generate_reference_sources", fake_questions  # 返回 []，不走真实来源提取
+        chat_runner,
+        "_generate_reference_sources",
+        fake_questions,  # 返回 []，不走真实来源提取
     )
     monkeypatch.setattr(chat_runner, "_persist_reference_sources_metadata", fake_noop)
     monkeypatch.setattr(chat_runner, "_push_reference_event", fake_noop)

@@ -783,9 +783,7 @@ class TestRouteSkillHints:
 
         _patch_discovery(
             monkeypatch,
-            _FakeDiscovery(
-                matches=[SkillDiscoveryEntry(name=f"skill_{i}") for i in range(5)]
-            ),
+            _FakeDiscovery(matches=[SkillDiscoveryEntry(name=f"skill_{i}") for i in range(5)]),
         )
         hints = _route_skill_hints(
             user_message="x",

@@ -21,10 +21,10 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.experts.codes import ExpertError
 from prismclaw.engine.experts.selection import select_session_expert
 from prismclaw.schema.scheduler.scheduler import SchedulerDispatchJob
 from prismclaw.schema.scheduler.scheduler import SchedulerStoreProtocol as SchedulerStore
+from prismclaw.schema.services.experts import ExpertError
 from prismclaw.schema.session.ids import build_web_session_key
 
 if TYPE_CHECKING:

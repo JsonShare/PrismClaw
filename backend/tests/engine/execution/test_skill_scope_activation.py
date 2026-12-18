@@ -216,9 +216,7 @@ def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
     contract = _entry("review", "test-expert-a")
     corporate = _entry("review", "test-expert-b")
     catalog = RuntimeCatalog(skill_entries=(contract, corporate))
-    context = _context(
-        catalog, owners=frozenset({"test-expert-a", "test-expert-b"})
-    )
+    context = _context(catalog, owners=frozenset({"test-expert-a", "test-expert-b"}))
     search = SkillSearchTool(capability_catalog=catalog)
     search_result = asyncio.run(
         search.execute(
@@ -245,9 +243,7 @@ def test_search_result_qualified_ids_activate_each_duplicate_owner() -> None:
     ):
         runtime = _RecordingSkillRuntime()
         activate = ActivateSkillTool(skill_runtime=runtime)  # type: ignore[arg-type]
-        result = asyncio.run(
-            activate.execute({"skill_name": expected_ref}, context)
-        )
+        result = asyncio.run(activate.execute({"skill_name": expected_ref}, context))
         assert not result.is_error, result.content
         assert runtime.resolved_entries == [expected_entry]
 
@@ -620,30 +616,33 @@ def _profile_skill(tmp_path, name: str = "review") -> str:
     path = tmp_path / name / "SKILL.md"
     path.parent.mkdir(parents=True)
     path.write_text(
-        "---\nname: review\ndescription: review\n"
-        "allowed_tools: [submit_document_review]\n---\n",
+        "---\nname: review\ndescription: review\nallowed_tools: [submit_document_review]\n---\n",
         encoding="utf-8",
     )
     (path.parent / "review_profile.json").write_text(
-        json.dumps({
-            "schema": "document-review-profile-v1",
-            "version": "1.0.0",
-            "finding_schema": {"properties": {"severity": {"type": "string", "enum": ["high"]}}},
-            "report": {
-                "title": "审阅报告",
-                "filename_suffix": "_审阅报告.md",
-                "source_note": "来源说明",
-                "disclaimer": "免责声明",
-                "fields": [],
-            },
-            "annotation": {
-                "badge_field": "severity",
-                "labels": {"high": "高"},
-                "colors": {"high": "ff0000"},
-                "context_fields": [],
-                "footer": "AI 辅助审阅",
-            },
-        }),
+        json.dumps(
+            {
+                "schema": "document-review-profile-v1",
+                "version": "1.0.0",
+                "finding_schema": {
+                    "properties": {"severity": {"type": "string", "enum": ["high"]}}
+                },
+                "report": {
+                    "title": "审阅报告",
+                    "filename_suffix": "_审阅报告.md",
+                    "source_note": "来源说明",
+                    "disclaimer": "免责声明",
+                    "fields": [],
+                },
+                "annotation": {
+                    "badge_field": "severity",
+                    "labels": {"high": "高"},
+                    "colors": {"high": "ff0000"},
+                    "context_fields": [],
+                    "footer": "AI 辅助审阅",
+                },
+            }
+        ),
         encoding="utf-8",
     )
     return str(path)
@@ -745,9 +744,7 @@ def test_broken_profile_from_activation_fails_loudly(tmp_path) -> None:
     assert gesture is not None
     with pytest.raises(ReviewProfileError) as exc_info:
         review_contract_for_auto_activation(context.skill_view(), gesture)
-    assert review_activation_error_code(exc_info.value).startswith(
-        "invalid_review_profile:"
-    )
+    assert review_activation_error_code(exc_info.value).startswith("invalid_review_profile:")
 
 
 def test_recovery_without_current_manifest_keeps_persisted_contract() -> None:
@@ -771,13 +768,13 @@ def test_second_review_engine_in_same_batch_is_rejected(tmp_path) -> None:
     alpha = _entry("review", "alpha", file_path=_profile_skill(tmp_path / "alpha"))
     beta = _entry("review", "beta", file_path=_profile_skill(tmp_path / "beta"))
     with pytest.raises(ReviewBindingError, match="同时激活") as exc_info:
-        review_contract_for_manifests([
-            ("alpha:review", alpha.manifest),
-            ("beta:review", beta.manifest),
-        ])
-    assert review_activation_error_code(exc_info.value) == (
-        "review_engine_identity_ambiguous"
-    )
+        review_contract_for_manifests(
+            [
+                ("alpha:review", alpha.manifest),
+                ("beta:review", beta.manifest),
+            ]
+        )
+    assert review_activation_error_code(exc_info.value) == ("review_engine_identity_ambiguous")
 
 
 class _FailingSkillRuntime:
@@ -833,12 +830,8 @@ def test_rebinding_to_another_qualified_skill_is_rejected(tmp_path) -> None:
     existing = review_contract_for_manifests([("alpha:review", alpha.manifest)])
     assert existing is not None
     with pytest.raises(ReviewBindingError, match="不能同时激活或改绑") as exc_info:
-        review_contract_for_manifests(
-            [("beta:review", beta.manifest)], existing=existing
-        )
-    assert review_activation_error_code(exc_info.value) == (
-        "review_engine_binding_immutable"
-    )
+        review_contract_for_manifests([("beta:review", beta.manifest)], existing=existing)
+    assert review_activation_error_code(exc_info.value) == ("review_engine_binding_immutable")
 
 
 def test_reactivating_same_qid_with_changed_profile_is_rejected(tmp_path) -> None:

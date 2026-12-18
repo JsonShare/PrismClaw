@@ -18,8 +18,9 @@ from collections.abc import Awaitable, Callable
 
 import pytest
 
-from prismclaw.engine.dream.dispatch.dispatch import DreamDispatchConsumer, DreamDispatchJob
+from prismclaw.engine.dream.dispatch.dispatch import DreamDispatchConsumer
 from prismclaw.engine.dream.runtime_client import InProcessDreamBoundary
+from prismclaw.schema.agent.dream import DreamDispatchJob
 
 _ProcessJob = Callable[[DreamDispatchJob], Awaitable[None]]
 

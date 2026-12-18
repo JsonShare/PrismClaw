@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from prismclaw.schema.agent.review_profile import (
     SUBMIT_TOOL,
@@ -44,7 +44,8 @@ def load_profile(skill_file: str | Path) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         raise ReviewProfileError(f"无法读取 {PROFILE_FILENAME}: {exc}") from exc
     validate_profile(profile)
-    return profile
+    # 校验已保证是 profile 对象；cast 仅收窄 json.loads 的 Any，不改返回值
+    return cast(dict[str, Any], profile)
 
 
 def validate_profile(profile: object) -> None:
@@ -64,7 +65,9 @@ def contract_for_skill(manifest: object, *, skill_ref: str) -> DeliveryContract:
             f"{skill_ref} 声明了审阅交付，execution_mode 必须为 inline；"
             "子代理不能替代 root 主会话提交"
         )
-    profile = load_profile(str(manifest.file_path))
+    # manifest 形参是 object（鸭子类型边界）；cast(Any, ...) 仅放开本行属性访问，
+    # file_path 缺失时仍与原实现一样抛 AttributeError，不改行为
+    profile = load_profile(str(cast(Any, manifest).file_path))
     return DeliveryContract(
         name=skill_ref,
         profile_json=canonical_profile_json(profile),

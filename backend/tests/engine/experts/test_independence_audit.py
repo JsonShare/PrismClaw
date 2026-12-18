@@ -397,8 +397,7 @@ def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -
     assert "contract-review:contract-review" in evidence
 
     script.write_text(
-        "const teams = ['family-team', "
-        "'contract-dispute-team', 'due-diligence-team'];",
+        "const teams = ['family-team', 'contract-dispute-team', 'due-diligence-team'];",
         encoding="utf-8",
     )
     reports = audit_module.audit(root, domain="medical", allowlist_path=None)

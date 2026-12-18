@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard, cast
 
 from prismclaw.schema.agent.review_profile import RECEIPT_VERIFIER
 
@@ -18,7 +18,8 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _COUNTS = ("total", "applied_inline", "applied_comment", "skipped")
 
 
-def _sha(value: object) -> bool:
+def _sha(value: object) -> TypeGuard[str]:
+    # 返回 True 即证明 value 是合法 SHA-256 字符串，TypeGuard 供调用方收窄
     return isinstance(value, str) and bool(_SHA256.fullmatch(value))
 
 
@@ -83,17 +84,19 @@ def _valid_apply_report(
     counts = {key: apply_report.get(key) for key in _COUNTS}
     if any(type(value) is not int or value < 0 for value in counts.values()):
         return False
-    total = counts["total"]
-    applied = counts["applied_inline"] + counts["applied_comment"]
-    if total != applied + counts["skipped"]:
+    # 上面 type() 严格校验过：四个计数均为非负 int（bool 已被排除），仅在此收窄静态类型
+    int_counts = cast(dict[str, int], counts)
+    total = int_counts["total"]
+    applied = int_counts["applied_inline"] + int_counts["applied_comment"]
+    if total != applied + int_counts["skipped"]:
         return False
     items = apply_report.get("items")
     if not isinstance(items, list) or len(items) != total:
         return False
-    if sum(
-        isinstance(item, dict) and item.get("delivery_status") == "applied"
-        for item in items
-    ) != applied:
+    if (
+        sum(isinstance(item, dict) and item.get("delivery_status") == "applied" for item in items)
+        != applied
+    ):
         return False
 
     artifact_sha256 = apply_report.get("artifact_sha256")
@@ -151,7 +154,13 @@ def valid_receipt(verification: object, context: ReceiptContext) -> bool:
 
     task_spec = context.task_spec
     contract = task_spec.review_contract if task_spec is not None else None
-    if contract is None or verification.get("profile_fingerprint") != contract.profile_fingerprint:
+    # contract 只来自 task_spec：contract 非 None 蕴含 task_spec 非 None，
+    # 并列判定不改变可达分支（task_spec 为 None 时 contract 必为 None，同样返回 False）
+    if (
+        task_spec is None
+        or contract is None
+        or verification.get("profile_fingerprint") != contract.profile_fingerprint
+    ):
         return False
     source = verification.get("source")
     if not isinstance(source, dict) or not isinstance(source.get("path"), str):

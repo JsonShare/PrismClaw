@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from prismclaw.engine.foundation.domain_registry import DomainRegistry
+from prismclaw.runtime.facade.foundation import DomainRegistry
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/domains", tags=["domains"])

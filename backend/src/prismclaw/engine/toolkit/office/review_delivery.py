@@ -2030,8 +2030,7 @@ def _delivery_failure_note(report: dict[str, Any]) -> list[str]:
     if report["artifact_kind"] == "none":
         return [
             "",
-            f"**本次{noun}全部失败，未生成落痕产物；"
-            "请勿把本审阅报告当作已完成修改的文件。**",
+            f"**本次{noun}全部失败，未生成落痕产物；请勿把本审阅报告当作已完成修改的文件。**",
         ]
     return ["", f"**{len(failed)} 项落痕失败；产物只包含已确认成功的{noun}，失败项未写入。**"]
 
@@ -2066,8 +2065,7 @@ def delivery_notice(report: dict[str, Any]) -> str:
             )
         if stages.get("render"):
             return (
-                capability
-                + " 本次批注写入失败，未生成批注版；"
+                capability + " 本次批注写入失败，未生成批注版；"
                 "请勿将审阅报告当作已写入的 PDF 批注。"
             )
         if stages.get("search") == total and any(
@@ -2196,9 +2194,7 @@ def _report_item(item: dict[str, Any]) -> dict[str, Any]:
 def review_artifact_names(source_stem: str) -> tuple[str, ...]:
     """当前格式分派可能生成的落痕文件名；供失败清理精确匹配。"""
     return tuple(
-        f"{source_stem}{handler.suffix}"
-        for handler in _FORMATS.values()
-        if handler.suffix
+        f"{source_stem}{handler.suffix}" for handler in _FORMATS.values() if handler.suffix
     )
 
 

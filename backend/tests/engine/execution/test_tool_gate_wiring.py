@@ -67,9 +67,7 @@ def _before_ctx(name: str, args: dict) -> BeforeToolCallContext:
 def test_outbox_write_is_blocked_through_gate(monkeypatch, tmp_path):
     from prismclaw.schema.agent.task_types import DeliveryContract
 
-    contract = DeliveryContract(
-            name="e:r", profile_json=review_contract_json()
-        )
+    contract = DeliveryContract(name="e:r", profile_json=review_contract_json())
     rt = _runtime(monkeypatch, tmp_path, review_contract=contract)
     result = asyncio.run(
         gate_tool_call(rt, _before_ctx("write", {"file_path": "outbox/_findings.json"}))
@@ -117,9 +115,7 @@ def test_physical_session_dir_name_still_blocked_through_gate(monkeypatch, tmp_p
     rt = _runtime(
         monkeypatch,
         tmp_path,
-        review_contract=DeliveryContract(
-            name="e:r", profile_json=review_contract_json()
-        ),
+        review_contract=DeliveryContract(name="e:r", profile_json=review_contract_json()),
     )
     physical = session_dir_name(_SESSION_ID)
     assert physical != _SESSION_ID

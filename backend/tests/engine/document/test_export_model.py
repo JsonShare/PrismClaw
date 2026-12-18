@@ -10,10 +10,10 @@ from prismclaw.engine.document.export.model import (
     Break,
     ListBlock,
     Paragraph,
-    UnsupportedContentError,
     normalize_link,
     parse_document,
 )
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
 
 JSON = dict[str, Any]
 

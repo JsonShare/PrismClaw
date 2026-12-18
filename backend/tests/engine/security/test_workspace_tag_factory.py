@@ -15,7 +15,6 @@ import pytest
 
 from prismclaw.engine.runtime.agent.executor import _tighten_tier
 from prismclaw.engine.security.gate import routing as routing_pkg  # noqa: F401
-from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.engine.security.gate.routing import rule_gate as rg_mod
 from prismclaw.engine.security.gate.routing.risk_router import (
     DataClassification,
@@ -30,7 +29,7 @@ from prismclaw.engine.security.gate.workspace_tag_factory import (
 )
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import ws_kind
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
-from prismclaw.schema.content.workspace import SandboxTier
+from prismclaw.schema.content.workspace import DataResidency, SandboxTier, WorkspaceTag
 
 # ── 工厂 ──────────────────────────────────────────────────────────────
 
@@ -55,7 +54,6 @@ def test_defaults_are_fail_safe() -> None:
     assert tag.sandbox_tier is SandboxTier.STANDARD
     assert tag.template_id == "standard-v1"
     assert tag.allow_external_write is False
-    assert tag.require_consent is True
 
 
 def test_invalid_tier_falls_back_to_standard() -> None:
@@ -70,10 +68,9 @@ def test_string_booleans_are_parsed() -> None:
     tag = build_workspace_tag(
         workspace_id="w",
         owner_id="u",
-        meta={"allow_external_write": "true", "require_consent": "false"},
+        meta={"allow_external_write": "true"},
     )
     assert tag.allow_external_write is True
-    assert tag.require_consent is False
 
 
 def test_parse_sandbox_tier_accepts_enum_and_str() -> None:
@@ -166,16 +163,23 @@ def test_serialize_deserialize_roundtrip_preserves_enforcement_fields() -> None:
     original = build_workspace_tag(
         workspace_id="medical",
         owner_id="alice",
-        meta={"sandbox_tier": "strict", "allow_external_write": "true"},
+        meta={
+            "sandbox_tier": "strict",
+            "allow_external_write": "true",
+            "data_residency": "EU",
+        },
     )
     wire = serialize_workspace_tag(original)
     assert wire is not None
+    # data_residency 必须随 wire 一起传走（批 3 补漏）：跨进程重建不许恒回落 CN。
+    assert wire["data_residency"] == "EU"
     restored = deserialize_workspace_tag(wire)
     assert restored is not None
     assert restored.allow_external_write is True
     assert restored.sandbox_tier is SandboxTier.STRICT
     assert restored.template_id == "restricted-v1"
     assert restored.workspace_id == "medical"
+    assert restored.data_residency is DataResidency.EU
 
 
 def test_serialize_none_is_none() -> None:

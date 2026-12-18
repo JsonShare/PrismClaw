@@ -5,7 +5,7 @@ import time
 from typing import Protocol
 
 from prismclaw.engine.dream.dispatch.boundary import DreamEnqueueResult
-from prismclaw.engine.dream.dispatch.dispatch import DreamDispatchJob
+from prismclaw.schema.agent.dream import DreamDispatchJob
 from prismclaw.schema.dream.dream import DreamStateStore
 from prismclaw.schema.dream.dream_types import DreamSessionState
 

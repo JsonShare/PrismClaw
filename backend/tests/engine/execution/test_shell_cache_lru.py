@@ -128,27 +128,39 @@ def test_cache_key_breaks_when_identity_preferences_bootstrap_text_changes() -> 
         preferences_digest=_digest16("偏好 A"),
         bootstrap_digest=_digest16("约定 A"),
     )
-    assert _key(
-        identity_digest=_digest16("身份 B"),
-        preferences_digest=_digest16("偏好 A"),
-        bootstrap_digest=_digest16("约定 A"),
-    ) != base
-    assert _key(
-        identity_digest=_digest16("身份 A"),
-        preferences_digest=_digest16("偏好 B"),
-        bootstrap_digest=_digest16("约定 A"),
-    ) != base
-    assert _key(
-        identity_digest=_digest16("身份 A"),
-        preferences_digest=_digest16("偏好 A"),
-        bootstrap_digest=_digest16("约定 B"),
-    ) != base
+    assert (
+        _key(
+            identity_digest=_digest16("身份 B"),
+            preferences_digest=_digest16("偏好 A"),
+            bootstrap_digest=_digest16("约定 A"),
+        )
+        != base
+    )
+    assert (
+        _key(
+            identity_digest=_digest16("身份 A"),
+            preferences_digest=_digest16("偏好 B"),
+            bootstrap_digest=_digest16("约定 A"),
+        )
+        != base
+    )
+    assert (
+        _key(
+            identity_digest=_digest16("身份 A"),
+            preferences_digest=_digest16("偏好 A"),
+            bootstrap_digest=_digest16("约定 B"),
+        )
+        != base
+    )
     # 文本不变 → 同键（摘要相同，缓存照常命中）
-    assert _key(
-        identity_digest=_digest16("身份 A"),
-        preferences_digest=_digest16("偏好 A"),
-        bootstrap_digest=_digest16("约定 A"),
-    ) == base
+    assert (
+        _key(
+            identity_digest=_digest16("身份 A"),
+            preferences_digest=_digest16("偏好 A"),
+            bootstrap_digest=_digest16("约定 A"),
+        )
+        == base
+    )
 
 
 def test_cache_key_breaks_when_expert_positioning_changes() -> None:

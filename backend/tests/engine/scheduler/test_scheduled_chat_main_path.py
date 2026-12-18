@@ -37,12 +37,11 @@ from prismclaw.app.web.connection import (
     ConnectionState,
     send_event,
 )
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.scheduler.executor import ScheduledRunExecutor
 from prismclaw.persistence.session.base import _generate_session_id
 from prismclaw.schema.scheduler.scheduler import SchedulerDispatchJob
+from prismclaw.schema.services.experts import ExpertManifest, ExpertPackage
 from prismclaw.schema.session.ids import build_web_session_key
 
 _chat_runner = importlib.import_module("prismclaw.app.web.chat.chat_runner")

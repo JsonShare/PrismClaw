@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from prismclaw.assembly.bundles_data import AppInfrastructureBundle
+from prismclaw.engine.mcp.connectors import ConnectorRegistry
 from prismclaw.engine.runtime.mode import redis_is_required
 from prismclaw.infra.settings import Settings
 from prismclaw.schema.services.mcp_settings import McpSettings
@@ -14,9 +15,14 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 logger = logging.getLogger(__name__)
+
+
+def build_connector_registry() -> ConnectorRegistry:
+    """构造 configs/mcp.json 只读视图（app 不直触 engine.mcp.connectors）。"""
+    return ConnectorRegistry()
 
 
 async def build_app_infrastructure_bundle(

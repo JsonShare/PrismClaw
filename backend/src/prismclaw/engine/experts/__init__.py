@@ -1,3 +1,1 @@
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-
-__all__ = ["ExpertError", "ExpertErrorCode"]
+"""专家子域（ExpertError / ExpertErrorCode 已迁 schema/services/experts，此处不留转发）。"""

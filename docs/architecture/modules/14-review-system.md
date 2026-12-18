@@ -435,7 +435,7 @@ gc_blobs(edits_dir, dry_run=True, older_than_days=30)
 - **Schema**：`prismclaw.schema.agent.curator_types.CuratorReport`、`CycleReport`、`ReviewOutcome`
 - **Toolkit**：`prismclaw.engine.toolkit.office.docx_review_native.build_docx_review_artifact`
 - **Toolkit**：`prismclaw.engine.toolkit.file.tracking`（FileEditRecord、DocxReviewArtifactRecord、get_tracking_store）
-- **Toolkit**：`prismclaw.engine.toolkit.file.workspace.clean_rel_path`
+- **Infra**：`prismclaw.infra.workspace_paths.clean_rel_path`
 - **外部库**：`openpyxl`（xlsx）、`python-pptx`（pptx）
 
 ## 配置项

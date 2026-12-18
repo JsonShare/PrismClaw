@@ -707,7 +707,7 @@ def test_python_requirement_probe_caches_success_after_stamp_write(tmp_path: Pat
     import subprocess
     import sys
 
-    from prismclaw.runtime.skills.python_dependencies import _PROBE
+    from prismclaw.engine.runtime.agent.python_dependencies import _PROBE
 
     target = tmp_path / "site-packages"
     target.mkdir()

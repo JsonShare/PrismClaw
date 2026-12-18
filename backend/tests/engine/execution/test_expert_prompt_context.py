@@ -25,9 +25,6 @@ from prismclaw.engine.execution.request._prompt_types import (
 )
 from prismclaw.engine.execution.request.model_fallback import ModelSpec, register_model_spec
 from prismclaw.engine.execution.request.system_prompt import experts_section
-from prismclaw.engine.experts.codes import ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import Scope, build_session_scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
@@ -36,6 +33,7 @@ from prismclaw.engine.toolkit.registry.tool_runtime import Tool
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionHeader
 from prismclaw.schema.agent.types import RunRequest
+from prismclaw.schema.services.experts import ExpertErrorCode, ExpertManifest, ExpertPackage
 from prismclaw.schema.services.skills import SkillManifest
 from prismclaw.schema.session.types import SessionTree
 from prismclaw.schema.shared.utils import estimate_tokens
@@ -198,7 +196,9 @@ async def test_static_prompt_reads_agent_file_and_invalidates_persona_cache(
     assert first_body in first.frozen_result.text
     expert_blocks = [b for b in first.frozen_result.blocks if b.source == "expert"]
     assert len(expert_blocks) == 1
-    assert expert_blocks[0].content == _wrap_xml("expert_persona", first.prompt_inputs.expert_persona)
+    assert expert_blocks[0].content == _wrap_xml(
+        "expert_persona", first.prompt_inputs.expert_persona
+    )
     sources = [b.source for b in first.frozen_result.blocks]
     assert sources.index("role") < sources.index("data_safety") < sources.index("expert")
     assert "Second expert body." not in first.frozen_result.text
@@ -624,9 +624,7 @@ async def test_persona_available_floor_boundary_200_vs_199(
     body = "专" * 5000
     for window, expected in ((17_705, "truncated"), (17_700, "cleared")):
         model = f"expert-floor-{window}"
-        register_model_spec(
-            ModelSpec(model_id=model, context_window=window, max_output_tokens=100)
-        )
+        register_model_spec(ModelSpec(model_id=model, context_window=window, max_output_tokens=100))
         root = tmp_path / f"expert-{window}"
         _write_agent(root, "writer-lead", body)
         deps = _deps(tmp_path, _expert(root, "writer", "experts", persona=body))

@@ -14,17 +14,19 @@ from fastapi.testclient import TestClient
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web import routes as web_routes
 from prismclaw.app.web.routers import experts as experts_router
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.services.expert_suggest import (
     MAX_CANDIDATES,
     MAX_OUTPUT_TOKENS,
     MAX_TEXT_CHARS,
     ExpertSuggestService,
-    SuggestCatalogEntry,
     build_system_prompt,
     parse_expert_ids,
+)
+from prismclaw.schema.services.experts import (
+    ExpertManifest,
+    ExpertPackage,
+    SuggestCatalogEntry,
 )
 
 # ── 测试桩 ──────────────────────────────────────────────────────────────

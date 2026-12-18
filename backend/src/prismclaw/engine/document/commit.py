@@ -23,10 +23,11 @@ from prismclaw.schema.document import (
     PrismDoc,
     ReviewBatch,
 )
+from prismclaw.schema.shared.exceptions import DocumentError
+from prismclaw.schema.shared.utils import content_hash, utc_now
 
-from .apply import apply, content_hash, validate_anchors
-from .errors import DocumentError
-from .store import DocumentStore, new_batch_id, new_doc_id, utc_now
+from .apply import apply, validate_anchors
+from .store import DocumentStore, new_batch_id, new_doc_id
 
 __all__ = ["commit", "create_document", "open_batch", "confirm"]
 

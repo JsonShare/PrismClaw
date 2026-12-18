@@ -25,9 +25,6 @@ from prismclaw.engine.execution.tools.expert_mode import (
     EXPERT_MODE_TOOLS,
     TEAM_LEAD_TOOLS,
 )
-from prismclaw.engine.experts.codes import ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import Scope, ToolSurface, tool_surface_for_expert
 from prismclaw.engine.subagent.control_tool import SubagentControlTool
@@ -59,6 +56,7 @@ from prismclaw.persistence.session.redis import RedisSessionStore
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.content.content_types import TextBlock, ToolResult
+from prismclaw.schema.services.experts import ExpertErrorCode, ExpertManifest, ExpertPackage
 from prismclaw.schema.session.types import SessionHeader, SessionTree
 
 _TEAM = "alpha-team"
@@ -940,9 +938,7 @@ async def test_tool_discovery_uses_the_same_team_surface(tmp_path: Path) -> None
     instance._tools = registry  # type: ignore[attr-defined]
     instance._settle_tool_surface(sub_ctx=context)
 
-    lead_result = await search.execute(
-        {"query_zh": "创建团队", "query_en": "team_create"}, context
-    )
+    lead_result = await search.execute({"query_zh": "创建团队", "query_en": "team_create"}, context)
     assert "#### 工具：`team_create`" in _text(lead_result)
     assert context.resolved_toolset is not None
     visible, _ = ToolDiscoveryRuntime(capability_catalog=catalog).search_surface(

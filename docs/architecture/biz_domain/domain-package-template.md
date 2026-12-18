@@ -191,9 +191,20 @@ integration ──► 以上全部（仅装配，不含业务逻辑）
 
 1. `domain/` 不导入 FastAPI、SQLAlchemy、`persistence`、`api`、`services`；只放纯函数与枚举。
 2. `persistence/` 不导入 `api`、`services`；只做 SQL 与行映射。
-3. `services/` 可调 `domain` 与 `persistence`，可调核心公开门面，但不 import `prismclaw.engine` 内部模块。
+3. `services/` 可调 `domain` 与 `persistence`，对核心只走下方 import 白名单。
 4. `api/` 只做鉴权、参数校验、调用服务、组装响应；不写 SQL、不写业务判断分支。
 5. `integration/bundle.py` 只做注册与接线，不实现业务。
+
+对核心的 import 白名单（import-linter c3 + AST 符号断言强制）：
+
+| 允许 | 说明 |
+|---|---|
+| `prismclaw.schema` | 契约层：Protocol + 数据类型 + 配置 |
+| `prismclaw.infra` | 支撑包：连接/路径/日志/安全 |
+| `prismclaw.app.auth.auth.get_current_user`（符号级） | 知识库鉴权，唯一豁免 |
+
+- 禁止 `prismclaw.app` 其余、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
+- 迁移触发条件：核心提供正式鉴权门面之日，域必须迁离 `get_current_user` 直连。
 
 ### 4.2 Bundle 骨架
 
@@ -341,16 +352,19 @@ export default WorkbenchPage
 
 | 档 | 允许 import | 说明 |
 |---|---|---|
-| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `apiUrl` / `getAuthToken` | 这些就是域与核心的契约面，放心用 |
+| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `{apiUrl, getAuthToken, getAuthUserId}` | 这些就是域与核心的契约面，放心用 |
 | ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
 | ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
 
-核心存储键同样算契约外的东西。核心自己有三处硬编码（`App.tsx:47`、`context/AuthContext.tsx:12`、`stores/tasks.ts:17`），域侧一律改走核心提供的 `getAuthToken()` 门面（`lib/system-adapter.ts`，已实现），不再维护自己的 `api/client.ts`。
+- **✅ 档是白名单**：需要新的域↔核心接触面时，先改这两张表（本表与 domain-bundle-design §8.5）再改码；表里没有的面一律先按 ❌ 对待。
+- **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
+
+核心存储键同样算契约外的东西。核心自己有三处硬编码（`App.tsx`、`context/AuthContext.tsx` 的 `AUTH_STORAGE_KEY`、`stores/tasks.ts`），域侧一律改走核心提供的 `{apiUrl, getAuthToken, getAuthUserId}` 门面（`lib/system-adapter.ts`，已实现），不再维护自己的 `api/client.ts`。
 
 **为什么 ❌ 这一档是硬的**：`useUiStore.pendingComposerPrefill` 是核心内部结构，含目标会话、工作区、文件与自动发送等字段。域一旦直接写它，核心把字段改名、搬去别的 store、或加一个必填字段，域侧**不报错、只是不生效**——点了按钮没反应，也没有日志。类型系统只挡得住显式写入，`getState()` 松散赋值和 `as any` 都挡不住。
 
-**⚠️ 这一档指的是什么**：`@/components/chat/ChatInputBox` 看起来是个输入框，其实内部 `ChatInputBox.tsx:196-199` **无条件**订阅核心 store（`activeConvId` / `expertStates[sessionKey]`），并把 `DRAFT_SESSION_KEY` 写死在 `:436/440/468`。域复用它，就隐式依赖了核心 store 的读接口和两个导出常量（`DRAFT_SESSION_KEY`、`EMPTY_EXPERT_STATE`）。
+**⚠️ 这一档指的是什么**：`@/components/chat/ChatInputBox` 看起来是个输入框，其实内部**无条件**订阅核心 store（`activeConvId` / `expertStates[sessionKey]`），并把 `DRAFT_SESSION_KEY` 写死为字面量。域复用它，就隐式依赖了核心 store 的读接口和两个导出常量（`DRAFT_SESSION_KEY`、`EMPTY_EXPERT_STATE`）。
 
 传 `abilitiesEnabled={false}` 只能关掉技能/专家入口（`:634`）和两个目录拉取 effect（`:206/225`），**写路径**确实不可达；但订阅还在——核心换会话会让域里的输入框跟着重渲染，核心改常量名会让域编译失败。
 
@@ -508,7 +522,7 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 - [ ] 前端入口仍在分包根目录，样式只导入一次。
 - [ ] 页切换同时更新 URL 并调用 `reportDomainPage`。
 - [ ] 域分包内无 `@/stores`、`@/context` 的 import；若复用了内部依赖 store 的组件（如 `ChatInputBox`），已在 README 写明。
-- [ ] 取 token 只经 `getAuthToken()`，全文无 `localStorage['prismclaw.*']`。
+- [ ] 取 token 只经 `{apiUrl, getAuthToken, getAuthUserId}` 门面的 `getAuthToken()`，全文无 `localStorage['prismclaw.*']`。
 - [ ] 需要交给核心页面执行的内容走 `submitHandoff`，未直接写核心 store。
 - [ ] 若接 `autoSend`：走发送按钮同一链路，不在预填层另判连接状态（见 §5.6 R3）。
 - [ ] 无第八节禁止清单中的任何目录或接口。

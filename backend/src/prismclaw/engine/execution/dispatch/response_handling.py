@@ -4,13 +4,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
-from prismclaw.engine.execution.dispatch.turn_utils import classify_turn, strip_noise
+from prismclaw.engine.execution.dispatch.turn_utils import classify_turn
 from prismclaw.engine.hooks import HookRegistry, ResponseObservation
 from prismclaw.engine.task_profile.service import TaskResponsePolicy
 from prismclaw.schema.agent.context import ContextTurnFinalizer
 from prismclaw.schema.agent.session import MessageEntry
 from prismclaw.schema.content.streaming import Done
 from prismclaw.schema.session.types import SessionTree, generate_entry_id, now_iso
+from prismclaw.schema.shared.text_utils import strip_noise
 
 if TYPE_CHECKING:
     from prismclaw.schema.agent.types import RunRequest

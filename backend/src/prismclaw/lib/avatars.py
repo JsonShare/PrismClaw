@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest.expert_schema import (
+from prismclaw.schema.services.experts import (
     ExpertMember,
+    ExpertPackage,
     ExpertPackageManifest,
 )
 

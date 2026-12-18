@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from prismclaw.engine.security.dlp.scanner import DlpScanner
+    from prismclaw.schema.security.dlp_protocol import DlpScannerProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class NotaryResult:
 class MemoryNotary:
     """记忆写入前安全拦截器。"""
 
-    def __init__(self, *, dlp_scanner: DlpScanner | None = None) -> None:
+    def __init__(self, *, dlp_scanner: DlpScannerProtocol | None = None) -> None:
         self._dlp_scanner = dlp_scanner
 
     def inspect(self, content: str) -> NotaryResult:

@@ -52,7 +52,6 @@ from prismclaw.engine.execution.request.system_prompt import (
     build_preferences_text,
 )
 from prismclaw.engine.experts import prompt_slot
-from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.loading.content_pipeline import (
     apply_content_pipeline,
     effective_remap_rules,
@@ -62,6 +61,7 @@ from prismclaw.engine.experts.prompt_slot import ExpertPromptSlotCollector
 from prismclaw.engine.experts.scope import Scope, prompt_mode_from_session
 from prismclaw.engine.foundation.telemetry.hotpath import HotPathTelemetry
 from prismclaw.engine.subagent.definition.parser import parse_agent_md
+from prismclaw.schema.services.experts import ExpertErrorCode
 from prismclaw.schema.services.skills import SkillInvocationState
 from prismclaw.schema.session.types import now_iso
 from prismclaw.schema.shared.utils import estimate_tokens, truncate_by_tokens
@@ -131,6 +131,7 @@ def _truncate_persona_layered(text: str, token_budget: int) -> str:
     if estimate_tokens(candidate) <= token_budget:
         return candidate
     return truncate_by_tokens(candidate, token_budget)
+
 
 # bootstrap 上次成功文本（参照 system_prompt._PROFILE_CACHE 的「成功结果记忆」
 # 模式）：provider 瞬时故障时复用它参与 digest 与壳构建，否则一次抖动会把
@@ -558,9 +559,7 @@ class StaticContextBuilder:
             logger.warning("get_bootstrap failed", exc_info=True)
             last = _BOOTSTRAP_LAST_SUCCESS.get(session_id)
             if last is not None:
-                logger.warning(
-                    "get_bootstrap 瞬时故障，复用上次成功文本（%d chars）", len(last)
-                )
+                logger.warning("get_bootstrap 瞬时故障，复用上次成功文本（%d chars）", len(last))
                 return last
             # 从未成功过才退空文本。
             return ""

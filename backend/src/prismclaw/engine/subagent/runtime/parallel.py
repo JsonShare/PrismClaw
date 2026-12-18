@@ -5,8 +5,11 @@ import time
 import uuid
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
-
+from prismclaw.schema.agent.types import (
+    PARALLEL_TASK_TERMINAL_STATUSES,
+    ParallelTaskKind,
+    ParallelTaskRuntimeRecord,
+)
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import (
     CustomEntry,
@@ -20,46 +23,7 @@ from prismclaw.schema.storage.storage_types import SessionStore
 _event_logger = SessionEventLogger()
 logger = logging.getLogger(__name__)
 
-CURRENT_PARALLEL_TASK_SCHEMA_VERSION: Literal["parallel_task.v3"] = "parallel_task.v3"
 PARALLEL_TASK_RUNTIME_CUSTOM_TYPE = "parallel_task_runtime"
-
-ParallelTaskKind = Literal["subagent", "fork"]
-ParallelTaskStatus = Literal[
-    "scheduled",
-    "running",
-    "completed",
-    "failed",
-    "cancelled",
-]
-PARALLEL_TASK_TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
-
-
-class ParallelTaskRuntimeRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    schema_version: Literal["parallel_task.v3"] = CURRENT_PARALLEL_TASK_SCHEMA_VERSION
-    task_id: str
-    # ``(agent_id, task_id)`` 组合唯一：同一 task 只属于一个 agent，
-    # 但同一 agent 可以有多个 task（每次 Run 一个）。
-    agent_id: str
-    owner_session_id: str
-    # 根会话当前执行轮 ID（ToolContext.request_id）。旧记录为 None，
-    # 无法仅凭历史 task/run ID 反推时不归入“本轮”，避免跨轮混账。
-    root_run_id: str | None = None
-    source_call_id: str | None = None
-    # 仅供 Lead 状态视图辨认派发目的；完整任务仍保留在 child 执行记录。
-    task_goal_preview: str | None = None
-    kind: ParallelTaskKind
-    status: ParallelTaskStatus
-    created_at_epoch_ms: int = Field(default_factory=lambda: int(time.time() * 1000))
-    started_at_epoch_ms: int | None = None
-    completed_at_epoch_ms: int | None = None
-    result_summary: str | None = None
-    error_summary: str | None = None
-    run_id: str | None = None
-    agent_name: str | None = None
-    agent_source: str | None = None
-    projection_payload: dict[str, Any] = Field(default_factory=dict)
 
 
 class ParallelTaskStore(Protocol):

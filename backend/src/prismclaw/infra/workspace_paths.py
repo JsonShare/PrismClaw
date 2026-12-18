@@ -64,6 +64,8 @@ __all__ = [
     "session_dir_in",
     "session_dir_name",
     "normalize_session_rel_path",
+    "clean_rel_path",
+    "is_remote_url",
     "DOCUMENTS_DIR_NAME",
     "SESSION_SUBDIRS",
     "ensure_session_layout",
@@ -101,6 +103,153 @@ def _safe_segment(raw: str, *, label: str = "segment") -> str:
     if not raw or not _SAFE_SEGMENT_RE.match(raw):
         raise ValueError(f"unsafe {label}: {raw!r}")
     return raw
+
+
+# ── Path sanitization (single source of truth) ──────────────────────────────
+#
+# LLM tool-call payloads often leak template/formatting residue: trailing/leading
+# wrappers ({}, [], (), quotes, backticks), punctuation, extra slashes, or a
+# leading ``/`` that turns a relative workspace path into a bogus absolute path.
+# The classic symptom is ``inbox/a.pptx{}``: the suffix becomes ``.pptx{}``
+# so ``fmt_from_path`` returns ``None`` and the user sees a confusing error
+# "only .docx/.xlsx/.pptx are supported" even though the uploaded file is a
+# real .pptx.
+#
+# Policy: every incoming relative workspace path flows through ``clean_rel_path``
+# before it touches the filesystem or any suffix-based format check. We enforce
+# it at the two bottom layers every caller depends on:
+#   1. ``WorkspaceResolver.resolve_within`` (all file tool IO goes through here)
+#   2. ``fmt_from_path`` in ``office_engines`` (suffix format check, happens
+#      before ``resolve_within`` in the office toolchain)
+
+_WRAPPER_PAIRS: tuple[tuple[str, str], ...] = (
+    ('"', '"'),
+    ("'", "'"),
+    ("`", "`"),
+    ("(", ")"),
+    ("[", "]"),
+    ("{", "}"),
+)
+
+_LEADING_OPEN_WRAPPERS = frozenset({"(", "[", "{", '"', "'", "`"})
+# IMPORTANT: do NOT include ``.`` here — dotfiles (``.gitignore``, ``.env``),
+# relative-traversal (``..``), and dotted extensions (``file.tar.gz``) must
+# survive. Trailing periods from sentence-end punctuation are handled by a
+# targeted rule below (single trailing ``.`` removed only when it's not part of
+# a ``..`` component or a dotfile).
+_TRAILING_CLOSE_WRAPPERS = frozenset({")", "]", "}", '"', "'", "`", ",", ";", ":", "!", "?"})
+
+# Matches a *cluster* of template/quote/whitespace punctuation at the END of
+# the string. Period is intentionally NOT in this character class — removing it
+# blindly would swallow ``..``, ``.gitignore``, and every extension boundary.
+# (Sentence-ending trailing periods are peeled by the targeted per-character
+# loop below.)
+# NOTE: ``\\`` matches a literal backslash (template leakage); ``\s`` matches
+# whitespace. Writing ``\\s`` in the raw string would put a literal letter
+# ``s`` into the class and strip the trailing ``s`` of real paths like
+# ``old.xls`` or ``docs/`` — a bug caught by the M1 legacy-office test.
+_TAIL_TEMPLATE_RE = re.compile(r"[\{\}\[\]\(\)\`\'\"\\\s,;:!?]+$")
+
+
+def _strip_sentence_trailing_period(s: str) -> str:
+    """Remove a trailing sentence period, preserving path-semantic dots.
+
+    Safe rules (iterated up to 5 times for stacked wrapper+period combos):
+      - not applied to ``..`` (relative traversal) or ``.xxx`` (dotfile basename)
+      - only removes a FINAL ``.`` when the character before it is not ``.``
+        and the final segment's length is > 1 (i.e. not a bare ``.``)
+    """
+    for _ in range(5):
+        if len(s) < 2:
+            return s
+        if s[-1] != ".":
+            return s
+        prev = s[-2]
+        # ``..`` or ``...``: preserve (traversal / variant).
+        if prev == ".":
+            return s
+        # Basename is a dotfile like ``.env``? Strip only if there are > 2 chars
+        # AND the last component is not a pure-dot basename.
+        last_seg = s.rsplit("/", 1)[-1]
+        if len(last_seg) <= 2 and last_seg.startswith(".") and not last_seg[1:2].isalnum():
+            return s
+        s = s[:-1]
+    return s
+
+
+def clean_rel_path(raw: object) -> str | None:
+    """Clean LLM/format-leak artifacts from a relative workspace path.
+
+    Returns ``None`` if the input is not a string or reduces to empty after
+    cleaning. Callers should treat ``None`` as "path required / invalid input".
+
+    Normalizations applied iteratively (up to 8 rounds so nested wrappers are
+    peeled cleanly):
+      - drop null bytes
+      - ``\\`` -> ``/``
+      - peel outer balanced wrappers (quotes / parens / brackets / braces)
+      - drop trailing-only or leading-only wrapper residue / sentence punctuation
+      - strip trailing template clusters (``{}[]()`,;:!?`` etc.) via regex
+      - strip sentence-ending trailing ``.`` (targeted rule to preserve ``..``
+        and dotfiles)
+      - collapse ``//`` -> ``/`` and strip leading ``/`` (workspace paths
+        are always relative to the workspace root)
+    """
+    if not isinstance(raw, str):
+        return None
+    s = raw
+    s = s.replace("\x00", "")
+    s = s.replace("\\", "/")
+    if not s:
+        return None
+    for _ in range(8):
+        prev = s
+        s = s.strip()
+        changed = True
+        while changed and s:
+            changed = False
+            first, last = s[0], s[-1]
+            for open_c, close_c in _WRAPPER_PAIRS:
+                if first == open_c and last == close_c and len(s) >= 2:
+                    s = s[1:-1].strip()
+                    changed = True
+                    break
+            if not changed:
+                if last in _TRAILING_CLOSE_WRAPPERS:
+                    s = s[:-1].strip()
+                    changed = True
+                elif first in _LEADING_OPEN_WRAPPERS:
+                    s = s[1:].strip()
+                    changed = True
+        tail_stripped = _TAIL_TEMPLATE_RE.sub("", s).strip()
+        if tail_stripped != s:
+            s = tail_stripped
+        s = _strip_sentence_trailing_period(s)
+        while "//" in s:
+            s = s.replace("//", "/")
+        s = s.lstrip("/")
+        # Drop any spurious ``./`` components (both leading and inner ``x/./y``).
+        # They are semantically no-ops but ugly when they leak from string
+        # templates; Path() handles them anyway, but stripping keeps suffix
+        # checks clean for cases like ``./a.pptx{} -> ./a.pptx -> a.pptx``.
+        while s.startswith("./"):
+            s = s[2:]
+        while "/./" in s:
+            s = s.replace("/./", "/")
+        if s == prev:
+            break
+    return s or None
+
+
+# 远程 URL 不是文件路径。模型常把网页链接直接传给 read/ls，pathlib 会把它当
+# 相对路径折叠成 ``outbox/https:/host/...``，报错信息毫无指向性。在解析入口
+# 直接拒绝，并给出可操作的下一步。
+_REMOTE_URL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*://")
+
+
+def is_remote_url(raw: str) -> bool:
+    """是否形如 ``scheme://...`` 的远程 URL（而非本地文件路径）。"""
+    return bool(_REMOTE_URL_RE.match(raw.strip()))
 
 
 # ---------------------------------------------------------------------------

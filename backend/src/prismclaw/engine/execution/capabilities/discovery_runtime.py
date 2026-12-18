@@ -211,8 +211,7 @@ class SkillDiscoveryRuntime:
     ) -> list[SkillDiscoveryEntry]:
         candidates = self._candidates(surface)
         rankings = [
-            self._rank(query, candidates)
-            for query in _distinct_queries(query_zh, query_en)
+            self._rank(query, candidates) for query in _distinct_queries(query_zh, query_en)
         ]
         return _fuse_rankings(rankings, limit=limit)
 

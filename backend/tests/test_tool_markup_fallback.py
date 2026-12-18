@@ -21,9 +21,8 @@ from prismclaw.engine.execution.dispatch.response_handling import (
 )
 from prismclaw.engine.execution.dispatch.turn_utils import (
     classify_turn,
-    strip_noise,
-    strip_thinking,
 )
+from prismclaw.schema.shared.text_utils import strip_noise, strip_thinking
 from prismclaw.schema.shared.tool_markup import (
     MarkupStreamFilter,
     has_tool_markup,

@@ -65,7 +65,9 @@ def test_all_shipped_packages_validate() -> None:
             assert avatar_path.is_file(), f"{package.name}: 头像文件不存在 {avatar_rel}"
         # 每包至少 1 个技能
         skills_dir = package / "skills"
-        skill_count = sum(1 for d in skills_dir.iterdir() if d.is_dir()) if skills_dir.is_dir() else 0
+        skill_count = (
+            sum(1 for d in skills_dir.iterdir() if d.is_dir()) if skills_dir.is_dir() else 0
+        )
         assert skill_count >= 1, f"{package.name}: 技能数为 {skill_count}"
         validated.append(package.name)
 

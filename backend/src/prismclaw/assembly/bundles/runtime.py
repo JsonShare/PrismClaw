@@ -60,8 +60,9 @@ async def build_app_runtime_bundle(
     dream_result = await start_dream_dispatch_if_available(
         app=app,
         runner_deps=runner_deps,
-        infra=infra,
-        settings=settings,
+        dream_dispatch_queue=infra.dream_dispatch_queue,
+        task_manager=infra.task_manager,
+        worker_id=infra.worker_id,
         dream_health_loop=dream_health_loop,
         dream_health_interval_s=dream_health_interval_s,
     )

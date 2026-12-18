@@ -246,8 +246,10 @@ def compile_findings(raw_findings: object, profile: dict[str, Any]) -> list[dict
                     f"{label} 未核验时必须提供非空 verification_note",
                 )
 
-        rules = ACTION_RULES.get(action) if isinstance(action, str) else None
-        if rules:
+        # action 来自未校验输入（Any|None）；先收窄成可索引的 str 键，取表逻辑不变
+        action_name = action if isinstance(action, str) else None
+        rules = ACTION_RULES.get(action_name) if action_name is not None else None
+        if rules and action_name is not None:
             for field in rules["required_nonempty"]:
                 value = finding.get(field)
                 if field not in finding or (isinstance(value, str) and not value.strip()):
@@ -255,7 +257,7 @@ def compile_findings(raw_findings: object, profile: dict[str, Any]) -> list[dict
                         "required_nonempty",
                         f"{label}.{field}",
                         f"{label}.{action} 动作必须提供非空的 {field}",
-                        ACTION_HINTS[action],
+                        ACTION_HINTS[action_name],
                     )
             for field in rules["must_be_empty"]:
                 value = finding.get(field)
@@ -264,7 +266,7 @@ def compile_findings(raw_findings: object, profile: dict[str, Any]) -> list[dict
                         "must_be_empty",
                         f"{label}.{field}",
                         f"{label}：{action} 动作的 {field} 必须留空",
-                        ACTION_HINTS[action],
+                        ACTION_HINTS[action_name],
                     )
 
         canonical = dict(finding)

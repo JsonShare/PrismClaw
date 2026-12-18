@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -54,7 +54,8 @@ class DeliveryContract(BaseModel):
 
     @property
     def profile(self) -> dict[str, Any]:
-        return json.loads(self.profile_json)
+        # profile_json 已过 JSON 解析与 profile 校验，cast 仅收窄 json.loads 的 Any
+        return cast(dict[str, Any], json.loads(self.profile_json))
 
     @property
     def profile_fingerprint(self) -> str:
@@ -62,7 +63,8 @@ class DeliveryContract(BaseModel):
 
     @property
     def report_suffix(self) -> str:
-        return self.profile["report"]["filename_suffix"]
+        # 持久化校验保证 report.filename_suffix 是字符串，cast 仅收窄 dict 索引的 Any
+        return cast(str, self.profile["report"]["filename_suffix"])
 
 
 def canonical_profile_json(profile: dict[str, Any]) -> str:

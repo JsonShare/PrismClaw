@@ -9,8 +9,9 @@ from unittest.mock import Mock, patch
 import pytest
 
 from prismclaw.engine.document.export.auto import export_prismdoc
-from prismclaw.engine.document.export.model import Run, UnsupportedContentError, parse_document
+from prismclaw.engine.document.export.model import Run, parse_document
 from prismclaw.engine.document.export.theme import get_theme
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
 
 
 def test_cors_exposes_degradation_header():

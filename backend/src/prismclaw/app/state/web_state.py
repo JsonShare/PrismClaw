@@ -5,14 +5,14 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 from prismclaw.infra.settings import Settings
 
 
 def _require_runtime_sandbox_policy(state: object) -> SandboxPolicy:
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy as _SandboxPolicy
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy as _SandboxPolicy
 
     sandbox_policy = getattr(state, "sandbox_policy", None)
     if not isinstance(sandbox_policy, _SandboxPolicy):

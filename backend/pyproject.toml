@@ -92,8 +92,13 @@ dev = [
     # 必须精确 pin：mypy 每个 minor 都会改推断规则，浮动版本会让 CI 的
     # 类型闸门在没有任何代码改动的情况下变红/变绿。
     "mypy==2.1.0",
+    # 必须精确 pin：import-linter 的 contract 字段集与 ignore 匹配语义随版本演进
+    # （2.18 的 forbidden 才有 allow_indirect_imports/unmatched alerting 字段），
+    # 浮动版本会让分层闸门在无代码改动时变红/漏报。
+    "import-linter==2.18",
     "types-croniter>=6.0.0",
     "types-PyYAML>=6.0.12.20250915",
+    "types-jsonschema>=4.0",
     "zstandard>=0.23.0",
 ]
 
@@ -169,3 +174,117 @@ module = [
     "pkcs11",
 ]
 ignore_missing_imports = true
+
+[tool.importlinter]
+# 分层合同闸门（P1-C）：把 app(L4)→assembly(L3)→runtime(L2)→engine(L1)→schema(L0)
+# 与支撑包/业务域的分层纪律固化为 lint-imports 机器检查。
+# 基线治理原则：ignored_imports 只减不增，一律用精确模块对登记，禁用 */** 通配
+# （通配会给同模块对下新增 import 发免检票）；unmatched_ignored_imports_alerting
+# 保持默认 error，配置里出现永不匹配的条目会直接把闸门变红。
+root_packages = ["prismclaw", "subpackages"]
+
+# c1：schema(L0) 是最底层领域模型，不得依赖任何上层（app/assembly/runtime/engine）
+# 及支撑包 persistence/lib；infra/token_counting 已立法为合法依赖，不在禁面内。
+[[tool.importlinter.contracts]]
+name = "c1-schema-no-upper"
+type = "forbidden"
+source_modules = ["prismclaw.schema"]
+forbidden_modules = [
+    "prismclaw.app",
+    "prismclaw.assembly",
+    "prismclaw.runtime",
+    "prismclaw.engine",
+    "prismclaw.persistence",
+    "prismclaw.lib",
+]
+allow_indirect_imports = true
+ignored_imports = []
+
+# c2：app(L4) 不得直接依赖 engine(L1)——引擎能力须经 assembly/runtime 暴露；
+# 历史存量 51 对已随 P4 批 1-3 分批清偿（通用件迁支撑包/schema、契约类型下沉、
+# facade.document/experts/skills/toolkit 接缝、resolve_workspace_tag 归位
+# workspace_tag_factory），ignored_imports 保持为空，新增边直接红灯。
+[[tool.importlinter.contracts]]
+name = "c2-app-no-engine"
+type = "forbidden"
+source_modules = ["prismclaw.app"]
+forbidden_modules = ["prismclaw.engine"]
+allow_indirect_imports = true
+ignored_imports = []
+
+# c3：业务域（subpackages.*）不得依赖核心上层（app/assembly/runtime/engine），
+# 域只能依赖 schema 与支撑包；唯一豁免 legal 知识库对 app.auth 的存量边。
+[[tool.importlinter.contracts]]
+name = "c3-domain-no-core-upper"
+type = "forbidden"
+source_modules = ["subpackages", "subpackages.*"]
+forbidden_modules = [
+    "prismclaw.app",
+    "prismclaw.assembly",
+    "prismclaw.runtime",
+    "prismclaw.engine",
+]
+allow_indirect_imports = true
+ignored_imports = [
+    "subpackages.legal.api.knowledge -> prismclaw.app.auth.auth",
+]
+
+# c4：业务域之间互相独立（legal 与 medical 不得互相依赖），保证域可插拔替换。
+[[tool.importlinter.contracts]]
+name = "c4-domain-independence"
+type = "independence"
+modules = ["subpackages.legal", "subpackages.medical"]
+ignored_imports = []
+
+# c5：engine(L1) 不得回望上层（app/runtime/assembly），保持引擎可独立测试。
+[[tool.importlinter.contracts]]
+name = "c5-engine-no-upper"
+type = "forbidden"
+source_modules = ["prismclaw.engine"]
+forbidden_modules = [
+    "prismclaw.app",
+    "prismclaw.runtime",
+    "prismclaw.assembly",
+]
+allow_indirect_imports = true
+ignored_imports = []
+
+# c6：assembly(L3) 不得依赖 app(L4)：装配层只被 app 消费，不能反向拿 app 的东西。
+[[tool.importlinter.contracts]]
+name = "c6-assembly-no-app"
+type = "forbidden"
+source_modules = ["prismclaw.assembly"]
+forbidden_modules = ["prismclaw.app"]
+allow_indirect_imports = true
+ignored_imports = []
+
+# c7：runtime(L2) 不得依赖 assembly(L3)/app(L4)，运行时只能向下依赖。
+[[tool.importlinter.contracts]]
+name = "c7-runtime-no-upper"
+type = "forbidden"
+source_modules = ["prismclaw.runtime"]
+forbidden_modules = [
+    "prismclaw.assembly",
+    "prismclaw.app",
+]
+allow_indirect_imports = true
+ignored_imports = []
+
+# c8：支撑包（infra/persistence/lib/token_counting）是横切底座，不得依赖任何业务层。
+[[tool.importlinter.contracts]]
+name = "c8-support-no-upper"
+type = "forbidden"
+source_modules = [
+    "prismclaw.infra",
+    "prismclaw.persistence",
+    "prismclaw.lib",
+    "prismclaw.token_counting",
+]
+forbidden_modules = [
+    "prismclaw.app",
+    "prismclaw.assembly",
+    "prismclaw.runtime",
+    "prismclaw.engine",
+]
+allow_indirect_imports = true
+ignored_imports = []

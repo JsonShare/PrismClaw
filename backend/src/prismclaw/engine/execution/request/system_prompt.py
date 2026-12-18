@@ -591,13 +591,11 @@ def workspace_env_section(inputs: PromptInputs) -> str | None:
         "要么不要 cd，要么改用下列绝对变量。",
         "- `$PRISMCLAW_SESSION_DIR`：当前会话目录的绝对路径。"
         '如果已经 cd 到工作区根，可用 `cd "$PRISMCLAW_SESSION_DIR"` 回来。',
-        "- `$PRISMCLAW_OUTBOX_DIR`：当前会话交付物目录"
-        "（等价于 `outbox/` 前缀的物理落点）。",
+        "- `$PRISMCLAW_OUTBOX_DIR`：当前会话交付物目录（等价于 `outbox/` 前缀的物理落点）。",
         "- `$PRISMCLAW_TOOL_RESULTS_DIR`：当前会话中间产物目录"
         "（等价于 `tool_results/` 前缀）；跨目录执行脚本时用它定位输入。",
         "- `$PRISMCLAW_UPLOADS_DIR`：当前会话输入目录（等价于 `inbox/` 前缀的物理落点）。",
-        "- `$PRISMCLAW_CONTEXT_BLOCKS_DIR`：上下文块目录；"
-        "读取 `<persisted-output>` 归档时用。",
+        "- `$PRISMCLAW_CONTEXT_BLOCKS_DIR`：上下文块目录；读取 `<persisted-output>` 归档时用。",
     ]
     return _wrap_xml("workspace_env", "\n".join(lines))
 

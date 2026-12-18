@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from prismclaw.app.web.chat.chat_protocol import SessionQueue
-    from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
+    from prismclaw.schema.agent.types import ParallelTaskRuntimeRecord
 
 from prismclaw.app.auth import resolve_profile
 from prismclaw.app.web.chat._chat_helpers import (
@@ -69,23 +69,19 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_TOOL_CLARIFY_REQUEST,
     ChatSendMessage,
 )
-from prismclaw.app.web.routers.workspace import resolve_workspace_tag
-from prismclaw.engine.document import (
+from prismclaw.infra.settings import load_settings
+from prismclaw.runtime.facade.document import (
     EXPORT_REQUEST_SUFFIX,
-    export_prismdoc,
-    materialize_prismdoc,
-    read_export_request,
-    split_prismdoc_keys,
-)
-from prismclaw.engine.document.agent_docx_style import (
-    normalize_agent_docx,
-    should_style_new_outbox_docx,
-)
-from prismclaw.engine.execution.control.artifacts import (
     ArtifactScanner,
     Scope,
+    export_prismdoc,
+    materialize_prismdoc,
+    normalize_agent_docx,
+    read_export_request,
+    should_style_new_outbox_docx,
+    split_prismdoc_keys,
 )
-from prismclaw.infra.settings import load_settings
+from prismclaw.runtime.facade.security import resolve_workspace_tag
 from prismclaw.runtime.facade.trajectory import (
     HeartbeatPayload,
     SetPhasePatch,

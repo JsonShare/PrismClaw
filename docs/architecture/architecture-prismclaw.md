@@ -90,9 +90,36 @@ engine   (L1) 引擎层：Agent 循环、工具、记忆、沙箱、领域逻辑
 schema   (L0) 契约层：Protocol + 数据类型 + 配置，零依赖
 ```
 
-支撑包：`persistence`（PostgreSQL 实现）、`infra`（连接/路径/日志/安全）。
+支撑包：`persistence`（PostgreSQL 实现）、`infra`（连接/路径/日志/安全）、`lib`（通用件，如头像 URL）、`token_counting`（token 计数）。
+`src/prismclaw/deploy/` 是纯 SQL 资产（非包），不参与依赖图。
 
-硬规则：`schema` 不 import 上层；`app` 不直接 import `engine`，必须经 `runtime.facade`。
+硬规则（分类规则）：
+
+| 规则 | 内容 |
+|------|------|
+| app → engine 禁直连 | `app` 不得直接 import `engine`，须经 `runtime.facade`（app 消费 engine 能力的唯一通道，纯 re-export） |
+| 工具/契约归位 | 无状态工具、契约类型按归类迁支撑包或 `schema`（路径工具→`infra`、头像 URL→`lib`、文本/ID/时间→`schema/shared`、契约类型→`schema`），不为它们新增 facade 镜像 |
+| TYPE_CHECKING 同约束 | 类型标注的 import 与运行时同受合同约束；不启用工具的 `exclude_type_checking_imports`，防绕闸 |
+
+方向全集：
+
+| 方向 | 约束 |
+|------|------|
+| 下层 → 上层 | 禁止（`schema`/`engine`/`runtime`/`assembly` 不得 import 更上层） |
+| 支撑包 → 业务层 | 禁止（`persistence`/`infra`/`lib`/`token_counting` 不得 import `engine`/`app`/`assembly`/`runtime`） |
+| `schema` 零依赖 | 禁上层与 `persistence`/`lib`；允许 `TYPE_CHECKING` 引 `infra` 纯配置类型，运行时只依赖合法支撑包 `infra`/`token_counting` |
+
+顶层包记账：`src/prismclaw/` 顶层包固定为 `{app, assembly, runtime, engine, schema, infra, persistence, lib, token_counting}`。新增顶层包必须先改本节架构图与 `tests/architecture` 清单，禁止先加包后补图。
+
+检查机制：
+
+| 检查 | 一句话职责 |
+|------|-----------|
+| import-linter 8 合同（c1–c8，`backend/pyproject.toml`，CI backend-lint） | 机器化分层红线：c1 `schema` 零上行依赖、c2 `app`↛`engine`、c3 域↛核心上层（唯一豁免 `prismclaw.app.auth.auth.get_current_user`）、c4 域间独立、c5–c8 上行与支撑包回望全禁 |
+| 快照断言（`tests/architecture` + `frozen_ignores.json`） | `ignored_imports` 只减不增，修完必须删 ignore |
+| 顶层包清单断言（`tests/architecture`） | 顶层目录必须恰好等于记账集合 |
+| TC-only 断言（`tests/architecture`） | `schema`→`infra` 只准出现在 `TYPE_CHECKING` 块内 |
+| 前端域边界检查器（`frontend/tests/domain-imports.test.mjs`） | 域源码禁核心私有面（stores/context/裸存储键/跨域互引） |
 
 这样做的原因：换存储实现不动业务逻辑，换传输层不动引擎，测试可用假实现替换；同时防止仓库随时间腐化成"处处互相引用"的泥球。
 

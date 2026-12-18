@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
 
 from prismclaw.app.state.web_state import sync_web_runtime_state
 from prismclaw.assembly.workspace.cache import (

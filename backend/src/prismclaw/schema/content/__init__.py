@@ -165,7 +165,13 @@ if TYPE_CHECKING:
         SubagentResultEnvelope as SubagentResultEnvelope,
     )
     from prismclaw.schema.content.workspace import (
+        DataResidency as DataResidency,
+    )
+    from prismclaw.schema.content.workspace import (
         SandboxTier as SandboxTier,
+    )
+    from prismclaw.schema.content.workspace import (
+        WorkspaceTag as WorkspaceTag,
     )
 
 
@@ -199,6 +205,7 @@ def __getattr__(name: str) -> object:
         "ContextPriority": ("prismclaw.schema.content.context", "ContextPriority"),
         "ContextStability": ("prismclaw.schema.content.context", "ContextStability"),
         "ContextZone": ("prismclaw.schema.content.context", "ContextZone"),
+        "DataResidency": ("prismclaw.schema.content.workspace", "DataResidency"),
         "DecisionLedgerEvent": ("prismclaw.schema.content.compaction", "DecisionLedgerEvent"),
         "Done": ("prismclaw.schema.content.streaming", "Done"),
         "ErrorEvent": ("prismclaw.schema.content.streaming", "ErrorEvent"),
@@ -259,6 +266,7 @@ def __getattr__(name: str) -> object:
         ),
         "ToolSkillInvocation": ("prismclaw.schema.content.content_types", "ToolSkillInvocation"),
         "UiArtifact": ("prismclaw.schema.content.content_types", "UiArtifact"),
+        "WorkspaceTag": ("prismclaw.schema.content.workspace", "WorkspaceTag"),
         "append_replacement_decisions": (
             "prismclaw.schema.content.replacement_store",
             "append_replacement_decisions",

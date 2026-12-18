@@ -10,7 +10,6 @@ import copy
 import pytest
 
 from prismclaw.engine.document import (
-    DocumentError,
     apply,
     commit,
     confirm,
@@ -26,9 +25,10 @@ from prismclaw.engine.document import (
     structure_summary,
     validate_anchors,
 )
-from prismclaw.engine.document.store import new_quote_id, utc_now
 from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
 from prismclaw.schema.document import DocQuote
+from prismclaw.schema.shared.exceptions import DocumentError
+from prismclaw.schema.shared.utils import new_quote_id, utc_now
 
 SAMPLE_MD = (
     "# 股权转让纠纷民事起诉状\n\n"

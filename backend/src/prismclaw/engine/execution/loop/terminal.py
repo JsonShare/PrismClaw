@@ -212,8 +212,8 @@ async def persist_turn(
     from prismclaw.engine.execution.dispatch.response_handling import (
         append_assistant_response,
     )
-    from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
     from prismclaw.engine.execution.loop.tree_writer import _append
+    from prismclaw.schema.shared.text_utils import strip_noise
 
     try:
         await append_assistant_response(

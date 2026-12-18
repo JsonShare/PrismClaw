@@ -8,14 +8,13 @@ from prismclaw.engine.execution.capabilities.view import SkillSurface, SkillView
 from prismclaw.engine.execution.query.context_preparation import StaticContextBuilder
 from prismclaw.engine.execution.skills.scope_activation import resolve_preload_in_scope
 from prismclaw.engine.experts import scope as scope_module
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import EMPTY_SURFACE, Scope, build_session_scope
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.subagent.team_registry import load_team_manifest
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertManifest, ExpertPackage
 from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -136,7 +135,10 @@ async def test_expert_scope_preserves_persona_and_team_manifest_loading(
     assert scope.persona_source == persona_source
     assert await StaticContextBuilder._read_expert_agent_markdown(scope) == "Lead persona"
     assert scope.expert is not None
-    assert load_team_manifest(scope.expert.root_path or scope.expert.path).name == "contract-dispute-team"
+    assert (
+        load_team_manifest(scope.expert.root_path or scope.expert.path).name
+        == "contract-dispute-team"
+    )
 
     member = replace(scope, member=True)
     assert scope.member is False
@@ -300,7 +302,9 @@ def test_preload_never_falls_back_to_another_owner_same_name() -> None:
         surface=SkillSurface(
             by_name=MappingProxyType({"review": foreign, "draft": own}),
             by_owner=MappingProxyType({"other": ("review",), "contract-review": ("draft",)}),
-            by_qualified_id=MappingProxyType({"other:review": foreign, "contract-review:draft": own}),
+            by_qualified_id=MappingProxyType(
+                {"other:review": foreign, "contract-review:draft": own}
+            ),
             entries_by_ref=MappingProxyType({}),
         )
     )

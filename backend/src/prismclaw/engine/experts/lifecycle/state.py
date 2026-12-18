@@ -24,5 +24,3 @@ class ExpertLifecycleState(StrEnum):
     LOADED = "loaded"
     ACTIVE = "active"
     INACTIVE = "inactive"
-
-

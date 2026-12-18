@@ -36,27 +36,22 @@ from prismclaw.app.web.protocol.protocol import (
     SERVER_DOCUMENT_REVIEW,
 )
 from prismclaw.app.web.routers.office import _load_and_verify
-from prismclaw.engine.document import (
-    DocumentError,
+from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
+from prismclaw.lib.office.convert import ConvertError, convert_bytes
+from prismclaw.runtime.facade.document import (
+    DOC_ID_RE,
+    NODE_ID_ATTR,
     DocumentStore,
     commit,
     confirm,
-    content_hash,
     create_document,
     doc_to_markdown,
     find_quote_snapshot,
     markdown_to_nodes,
-    new_quote_id,
     open_batch,
     revert,
-    utc_now,
+    to_docx,
 )
-from prismclaw.engine.document.apply import NODE_ID_ATTR
-from prismclaw.engine.document.export import to_docx
-from prismclaw.engine.document.export.model import UnsupportedContentError
-from prismclaw.engine.document.store import DOC_ID_RE
-from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
-from prismclaw.lib.office.convert import ConvertError, convert_bytes
 from prismclaw.schema.document import (
     DOCUMENT_SCHEMA_VERSION,
     DocEventActor,
@@ -65,6 +60,8 @@ from prismclaw.schema.document import (
     NodePatch,
     PrismDoc,
 )
+from prismclaw.schema.shared.exceptions import DocumentError, UnsupportedContentError
+from prismclaw.schema.shared.utils import content_hash, new_quote_id, utc_now
 
 logger = logging.getLogger(__name__)
 

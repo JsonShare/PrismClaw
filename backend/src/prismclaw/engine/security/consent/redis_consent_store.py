@@ -24,8 +24,9 @@ import os
 import time
 from typing import TYPE_CHECKING
 
-from prismclaw.engine.security.consent.consent_gate import ConsentRecord
+from prismclaw.engine.security.consent.consent_gate import consent_is_expired
 from prismclaw.engine.security.gate.types import ConsentStoreProtocol
+from prismclaw.schema.agent.security import ConsentRecord
 
 if TYPE_CHECKING:
     import redis
@@ -124,13 +125,13 @@ class RedisConsentStore(ConsentStoreProtocol):
             exact = client.get(_key(session_id, purpose, tool_name))
             if exact is not None:
                 rec = self._parse(exact)
-                if rec is not None and rec.granted and not rec.is_expired:
+                if rec is not None and rec.granted and not consent_is_expired(rec):
                     return True
             # 通配工具名 "*" 匹配（该 purpose 已对所有工具授予）
             wild = client.get(_key(session_id, purpose, "*"))
             if wild is not None:
                 rec = self._parse(wild)
-                if rec is not None and rec.granted and not rec.is_expired:
+                if rec is not None and rec.granted and not consent_is_expired(rec):
                     return True
             return False
         except Exception as exc:  # noqa: BLE001
@@ -156,7 +157,7 @@ class RedisConsentStore(ConsentStoreProtocol):
                     rec.session_id == session_id
                     and rec.user_id == user_id
                     and rec.granted
-                    and not rec.is_expired
+                    and not consent_is_expired(rec)
                 ):
                     records.append(rec)
             return records

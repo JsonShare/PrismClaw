@@ -1,14 +1,29 @@
 """Dream subsystem contracts.
 
 Protocol for dream dispatch queue operations.
+
+契约数据形状（原 engine/dream/dispatch/dispatch.py 迁入）：DreamDispatchJob。
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
 
-if TYPE_CHECKING:
-    from prismclaw.engine.dream.dispatch.dispatch import DreamDispatchJob
+DreamDispatchKind = Literal["light", "nightly"]
+
+
+@dataclass(slots=True)
+class DreamDispatchJob:
+    stream_id: str
+    session_key: str
+    job_kind: DreamDispatchKind
+    enqueued_at: float
+    nightly_window_start_at: float | None = None
+    nightly_window_end_at: float | None = None
+    attempt_count: int = 0
+    last_error: str | None = None
+    retry_at: float | None = None
 
 
 class DreamDispatchProtocol(Protocol):

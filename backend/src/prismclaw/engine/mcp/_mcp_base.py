@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     import mcp
 
     from prismclaw.engine.mcp.settings import McpServerConfig
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 
 class _MCPBackendBase:

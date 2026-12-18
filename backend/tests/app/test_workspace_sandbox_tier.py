@@ -20,6 +20,7 @@ import pytest
 
 from prismclaw.app.web.routers import workspace as ws_router
 from prismclaw.engine.execution.loop.preparer import _resolve_request_sandbox_tier
+from prismclaw.engine.security.gate import workspace_tag_factory
 from prismclaw.engine.security.gate.workspace_tag_factory import build_workspace_tag
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.workspace import SandboxTier
@@ -30,7 +31,12 @@ def user_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PRISMCLAW_ROOT", str(tmp_path))
+    # resolve_workspace_tag 自批 3 起住在 workspace_tag_factory，读根要打在新家上；
+    # ws_router 的绑定仍被 _write_meta 与 CRUD 路由使用，两者一起打补丁。
     monkeypatch.setattr(ws_router, "resolve_user_root", lambda uid: tmp_path / f"web_{uid}")
+    monkeypatch.setattr(
+        workspace_tag_factory, "resolve_user_root", lambda uid: tmp_path / f"web_{uid}"
+    )
     return home
 
 
@@ -41,7 +47,7 @@ def _write_meta(user_id: str, payload: dict[str, dict[str, str]]) -> None:
 
 
 def _tier(user_id: str, workspace_id: str) -> SandboxTier:
-    return ws_router.resolve_workspace_tag(user_id, workspace_id).sandbox_tier
+    return workspace_tag_factory.resolve_workspace_tag(user_id, workspace_id).sandbox_tier
 
 
 # ── 解析层 ────────────────────────────────────────────────────────────
@@ -70,7 +76,7 @@ def test_resolve_ignores_invalid_tier_value(user_home: Path) -> None:
 
 def test_load_meta_drops_invalid_tier_but_keeps_name(user_home: Path) -> None:
     _write_meta("alice", {"bad": {"name": "保留", "sandbox_tier": "nope"}})
-    meta = ws_router._load_workspace_meta(Path(ws_router.resolve_user_root("alice")))
+    meta = ws_router.load_workspace_meta(Path(ws_router.resolve_user_root("alice")))
     assert meta["bad"]["name"] == "保留"
     assert "sandbox_tier" not in meta["bad"]
 
@@ -122,7 +128,7 @@ def test_tier_reaches_tool_context(user_home: Path) -> None:
         agent_id="default",
         user_message="hi",
         sandbox_policy=object(),
-        workspace_tag=ws_router.resolve_workspace_tag("alice", "medical"),
+        workspace_tag=workspace_tag_factory.resolve_workspace_tag("alice", "medical"),
     )
     ctx = ToolContext(
         workspace_id="medical",

@@ -15,10 +15,9 @@ from prismclaw.app.auth import resolve_profile
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.session_router import SessionRouter
 from prismclaw.app.web._routes_helpers import _clean_workspace_id
-from prismclaw.app.web.routers.workspace import resolve_workspace_tag
-from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.infra.settings import WebSettings
 from prismclaw.infra.workspace_paths import resolve_workspace_dir
+from prismclaw.runtime.facade.security import resolve_workspace_tag
 from prismclaw.schema.agent.types import RunRequest
 from prismclaw.schema.content.streaming import Done, ReasoningChunk, TextChunk
 from prismclaw.schema.services.chat_service import ChatService
@@ -27,12 +26,13 @@ from prismclaw.schema.shared.reference_block import (
     ReferenceBlockStreamFilter,
     strip_reference_block,
 )
+from prismclaw.schema.shared.text_utils import strip_noise
 from prismclaw.schema.shared.tool_markup import MarkupStreamFilter
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
-    from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+    from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 openai_router = APIRouter(prefix="/api/v1", tags=["openai"])
 

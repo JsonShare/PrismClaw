@@ -72,13 +72,13 @@ def test_review_tool_is_hidden_from_subagents() -> None:
 
 
 def test_legal_team_member_policy_hides_review_submit() -> None:
-    from prismclaw.engine.experts.loading.load_result import ExpertPackage
     from prismclaw.engine.experts.manifest.manifest import read_package_manifest
     from prismclaw.engine.experts.scope import (
         apply_member_tool_policy,
         build_dispatch_scope,
         tool_surface_for_expert,
     )
+    from prismclaw.schema.services.experts import ExpertPackage
 
     root = Path(__file__).parents[3] / ".prismclaw/experts/contract-dispute-team"
     package = ExpertPackage(
@@ -107,7 +107,9 @@ def test_legal_team_member_policy_hides_review_submit() -> None:
         disabled_member_tools=package.manifest.member_disabled_tools,
     )
     resolved_dispatch = resolve_registry_tool_governance(
-        _registry(), skill_invocation=None, tool_surface=dispatch_scope.tool_surface,
+        _registry(),
+        skill_invocation=None,
+        tool_surface=dispatch_scope.tool_surface,
         subagent_depth=1,
     )
     assert "submit_document_review" not in resolved_dispatch.callable_tools

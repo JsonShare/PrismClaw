@@ -173,6 +173,13 @@ jobs:
           cache: pip
       - name: Install lint deps
         run: pip install -e ".[dev]"
+      # import-linter 分层合同闸门（8 合同）：ignored_imports 只减不增由
+      # tests/architecture 的快照断言拦截，这里只跑合同本身。
+      - name: Import layering contracts
+        run: lint-imports
+      # 架构断言同 job 快跑（0.1s 级）：不用等 backend-tests-full 全量才见红灯
+      - name: Architecture assertions (fast)
+        run: python -m pytest tests/architecture -q
       - name: Ruff (src + tests, zero tolerance)
         run: python -m ruff check src tests --select E,F,I,UP,B
       - name: Ruff format (src + tests, zero tolerance)
@@ -211,7 +218,6 @@ jobs:
           python -m pytest
           tests/persistence/test_sql_runner.py
           tests/engine/toolkit/test_document_review_contract.py
-          tests/engine/toolkit/test_submit_document_review.py
           tests/engine/toolkit/test_review_schema_projection.py
           tests/engine/toolkit/test_review_delivery.py
           tests/engine/toolkit/test_delivery_tool_surface.py
@@ -300,6 +306,9 @@ jobs:
         run: npx tsc -b --noEmit
       - name: Markdown AST tests
         run: npm run test:markdown-ast
+      # P1-E：域边界检查器（@/ 白名单前缀 + storage/fetch/主题/跨域互引黑名单）
+      - name: Domain import boundary tests
+        run: npm run test:domain-imports
       - name: Domain handoff and expert routing tests
         run: node --test tests/domain-handoff.test.mjs tests/legal-expert-routing.test.mjs tests/medical-task-templates.test.mjs tests/chat-prefill-clear.test.mjs tests/user-scoped-storage.test.mjs
       - name: PrismDoc state, export and conversation delivery tests

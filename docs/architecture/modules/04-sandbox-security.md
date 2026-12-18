@@ -142,7 +142,7 @@ workspaces.json（持久化：sandbox_tier 等）
 
 **硬编码安全底线 `_HARDCODED_DENY_BIND`：** `/root`, `/home`, `/etc/ssh`, `/etc/shadow`, `/etc/ssl/private`, `/var/lib/docker`, `/var/lib/kubelet`
 
-### 2. SandboxPolicy 协议 (`sandbox/policy.py`)
+### 2. SandboxPolicy 协议 (`schema/security/sandbox_policy.py`)
 
 **`SandboxPolicy`** (Protocol) — 沙箱策略接口：
 
@@ -237,9 +237,9 @@ side_effect_scope × data_classification × reversibility
 
 `_TIER_ORDER`（STANDARD < TIGHT < STRICT）供 breakglass 校验 tier 上限使用。
 
-### 8. WorkspaceTag (`gate/policies.py`)
+### 8. WorkspaceTag (`schema/content/workspace.py`)
 
-工作区安全标签：
+工作区安全标签（契约数据形状，原 `gate/policies.py` 迁入）：
 
 | 字段 | 说明 |
 |------|------|
@@ -247,12 +247,10 @@ side_effect_scope × data_classification × reversibility
 | `owner_id` | 所有者（必填） |
 | `data_residency` | 数据驻留区域（CN / EU / US） |
 | `allow_external_write` | 是否允许外部写（默认 False） |
-| `require_consent` | 敏感用途工具是否需要用户同意（默认 True） |
-| `restrict_chat_sensitive_data` | 是否隐藏敏感数据工具（默认 True） |
 | `sandbox_tier` | 容器安全等级 |
 | `template_id` | 容器模板标识 |
 
-**`WorkspaceTagValidator`** 校验：`workspace_id`、`owner_id` 必填。
+`workspace_id`、`owner_id` 为无默认值必填字段，构造即约束（无独立校验器）。
 
 ### 9. SessionAggregateGuard (`gate/policies.py`)
 
@@ -307,14 +305,14 @@ Session 级聚合防护，基于 `AggregateStoreProtocol` 的滑动窗口计数�
 
 **`check()`** — 检查是否已有有效同意：
 - 未声明用途 → deny `no_declared_purpose`
-- 已声明但缺少同意 → deny `consent_not_found` + `missing_purposes`
-- 全部同意 → allow
+- 已声明但缺少同意 → deny `consent_not_found`
+- 全部同意 → allow `consent_granted`
 
 **`grant()`** — 授予同意（含 TTL）
 **`revoke()`** — 撤销同意
 **`get_purpose_consistency_prompt()`** — 生成 LLM 上下文注入的目的一致性提示
 
-**`ConsentRecord`** 字段：`consent_id`, `session_id`, `user_id`, `purpose`, `tool_name`, `granted`, `scope`, `workspace_id`, `expires_at`
+**`ConsentRecord`** 字段：`consent_id`, `session_id`, `user_id`, `purpose`, `tool_name`, `granted`, `scope`, `workspace_id`, `created_at`, `expires_at`
 
 ### 13. BreakGlassManager (`breakglass/breakglass_manager.py`)
 

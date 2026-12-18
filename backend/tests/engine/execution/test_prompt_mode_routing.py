@@ -167,9 +167,7 @@ def test_mode_rules_for_conditional_blocks(mode: PromptMode) -> None:
 
 def test_expert_member_catalogs_block_disappears_entirely() -> None:
     """expert-member 三个子块全略 → catalogs 段整段消失（0 噪声）。"""
-    sections = build_frozen_prompt_sections(
-        _inputs(PromptMode.EXPERT_MEMBER), bootstrap="项目约定"
-    )
+    sections = build_frozen_prompt_sections(_inputs(PromptMode.EXPERT_MEMBER), bootstrap="项目约定")
     assert "catalogs" not in {s.name for s in sections}
 
 
@@ -190,9 +188,7 @@ def test_subagents_footer_follows_experts_block_existence() -> None:
     assert with_experts is not None
     assert "名称逐字复制自 `<subagents>` 段或 `<experts>`；不要构造名称。" in with_experts
 
-    without_experts = subagents_section(
-        replace(_inputs(PromptMode.NONE), marketplace_summaries=())
-    )
+    without_experts = subagents_section(replace(_inputs(PromptMode.NONE), marketplace_summaries=()))
     assert without_experts is not None
     assert "名称逐字复制自 `<subagents>` 段；不要构造名称。" in without_experts
     assert "`<experts>`" not in without_experts
@@ -220,7 +216,9 @@ def test_resolve_prompt_mode_derivation() -> None:
     assert resolve_prompt_mode(Scope(kind="none"), subagent_depth=1) is PromptMode.SUBAGENT
     assert resolve_prompt_mode(None, subagent_depth=2) is PromptMode.SUBAGENT
     # 单专家会话（expert_type=agent）
-    assert resolve_prompt_mode(Scope(kind="expert", expert_type="agent")) is PromptMode.EXPERT_MEMBER
+    assert (
+        resolve_prompt_mode(Scope(kind="expert", expert_type="agent")) is PromptMode.EXPERT_MEMBER
+    )
     # 团队成员（member=True）
     assert (
         resolve_prompt_mode(Scope(kind="expert", expert_type="team", member=True))

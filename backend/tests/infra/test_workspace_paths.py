@@ -11,7 +11,6 @@ from __future__ import annotations
 import pytest
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
 )
 from prismclaw.infra.workspace_paths import (
@@ -23,6 +22,7 @@ from prismclaw.infra.workspace_paths import (
     session_dir_name,
 )
 from prismclaw.schema.config.config import WorkspaceConfig
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 
 @pytest.fixture
@@ -87,10 +87,7 @@ def test_normalize_session_rel_path_maps_semantic_id_and_keeps_physical() -> Non
         normalize_session_rel_path("sessions/web:admin:default:s:abc/outbox/a.md")
         == "sessions/s-abc/outbox/a.md"
     )
-    assert (
-        normalize_session_rel_path("sessions/s-abc/outbox/a.md")
-        == "sessions/s-abc/outbox/a.md"
-    )
+    assert normalize_session_rel_path("sessions/s-abc/outbox/a.md") == "sessions/s-abc/outbox/a.md"
     assert normalize_session_rel_path("project/a.md") == "project/a.md"
 
 

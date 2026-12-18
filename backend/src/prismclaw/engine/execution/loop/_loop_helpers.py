@@ -207,7 +207,6 @@ async def _persist_clarified_turn(
     from prismclaw.engine.execution.dispatch.response_handling import (
         append_assistant_response,
     )
-    from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
     from prismclaw.engine.execution.loop.tree_writer import _append
     from prismclaw.engine.execution.output.tool_result_rendering import (
         tool_result_to_llm_content,
@@ -216,6 +215,7 @@ async def _persist_clarified_turn(
     from prismclaw.schema.agent.session import MessageEntry
     from prismclaw.schema.content.content_types import ToolResult
     from prismclaw.schema.session.types import generate_entry_id, now_iso
+    from prismclaw.schema.shared.text_utils import strip_noise
 
     await append_assistant_response(
         deps=deps,

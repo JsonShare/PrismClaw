@@ -679,9 +679,7 @@ def test_real_docx_insert_before_has_no_deletion():
         ),
     ],
 )
-def test_minimal_findings_drive_real_docx_revisions(
-    action, recommended_text, accepted, deleted
-):
+def test_minimal_findings_drive_real_docx_revisions(action, recommended_text, accepted, deleted):
     """可选展示字段缺省时，定位结果仍须驱动正确的真实 OOXML 修订。"""
     raw = finding(action=action, recommended_text=recommended_text)
     for optional in ("comment", "verification_note"):

@@ -1,13 +1,16 @@
-"""专家包加载结果与结构化错误。"""
+"""专家包加载结果与结构化错误。
+
+ExpertPackage 数据形状已迁至 prismclaw.schema.services.experts。
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from prismclaw.schema.services.experts import ExpertPackage
 
 if TYPE_CHECKING:
-    from prismclaw.engine.experts.manifest import ExpertManifest
     from prismclaw.schema.services.skills import SkillManifest
 
 
@@ -25,32 +28,6 @@ class PackageError:
             return self.message
         expert_part = f"[{self.expert}] " if self.expert else ""
         return f"{expert_part}{self.type} (source={self.source})"
-
-
-@dataclass(slots=True)
-class ExpertPackage:
-    """已加载专家包描述。
-
-    直接持有结构化字段，ExtensionManager._build_expert_descriptor 直接读取构建 ExpertDescriptor。
-    """
-
-    name: str
-    source: str
-    path: str
-    version: str | None = None
-    manifest: ExpertManifest | None = None
-    # 结构化能力字段（声明式专家包加载产物）
-    skills: list[Any] = field(default_factory=list)
-    agents: list[Any] = field(default_factory=list)
-    commands: list[Any] = field(default_factory=list)
-    output_styles: dict[str, str] = field(default_factory=dict)
-    root_path: Path | None = None
-    # 平铺包名，来源为包目录名 / manifest.name。
-    expert_name: str | None = None
-
-    @property
-    def expert_id(self) -> str:
-        return f"{self.name}@{self.source}"
 
 
 @dataclass(slots=True)

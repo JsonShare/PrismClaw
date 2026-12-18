@@ -309,20 +309,23 @@ class SubAgentTool:
 ### ParallelTaskRuntimeRecord
 
 ```python
-# runtime/parallel.py
+# 契约定义在 schema/agent/types.py（原 runtime/parallel.py 迁入）
 class ParallelTaskRuntimeRecord(BaseModel):
+    schema_version: Literal["parallel_task.v3"]
     task_id: str
+    agent_id: str                   # (agent_id, task_id) 组合唯一
     owner_session_id: str
     root_run_id: str | None       # ToolContext.request_id；旧记录为 None
     source_call_id: str | None
     task_goal_preview: str | None # 最多 240 字符，仅供状态视图辨认
     kind: Literal["subagent", "fork"]
     status: Literal["scheduled", "running", "completed", "failed", "cancelled"]
+    created_at_epoch_ms: int
+    started_at_epoch_ms / completed_at_epoch_ms: int | None
+    result_summary / error_summary: str | None
     run_id: str | None
     agent_name: str | None
     agent_source: str | None
-    started_at_epoch_ms / completed_at_epoch_ms: int | None
-    result_summary / error_summary: str | None
     projection_payload: dict
 
 class ParallelTaskStore(Protocol):

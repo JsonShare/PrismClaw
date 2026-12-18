@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
+from prismclaw.engine.experts.registry.identity import make_expert_id
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode, ExpertPackage
 from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 
@@ -42,7 +42,9 @@ class ExpertRegistry:
     def get(self, expert_id: str) -> ExpertPackage | None:
         """按 ``expert.name`` 或 ``expert_id`` 命中专家包；多来源命中视为歧义。"""
         matches = [
-            expert for expert in self._packages if expert_id in (expert.name, expert.expert_id)
+            expert
+            for expert in self._packages
+            if expert_id in (expert.name, make_expert_id(expert.name, expert.source))
         ]
         sources = sorted({expert.source for expert in matches})
         if len(sources) > 1:

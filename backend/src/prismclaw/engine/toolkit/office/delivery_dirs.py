@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     assert_no_path_symlink,
 )
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 
 def prepare_delivery_dirs(

@@ -2,7 +2,6 @@
 
 from .apply import (
     apply,
-    content_hash,
     ensure_node_ids,
     find_node,
     replay,
@@ -15,7 +14,6 @@ from .context import (
     build_quote_context,
     find_quote_snapshot,
 )
-from .errors import DocumentError
 from .export import export_prismdoc
 from .markdown import doc_to_markdown, markdown_to_nodes, structure_summary
 from .production import (
@@ -29,8 +27,6 @@ from .store import (
     DocumentStore,
     new_batch_id,
     new_doc_id,
-    new_quote_id,
-    utc_now,
 )
 
 __all__ = [
@@ -38,7 +34,6 @@ __all__ = [
     "export_prismdoc",
     "read_export_request",
     "apply",
-    "content_hash",
     "ensure_node_ids",
     "find_node",
     "replay",
@@ -51,7 +46,6 @@ __all__ = [
     "build_document_context_unavailable",
     "build_quote_context",
     "find_quote_snapshot",
-    "DocumentError",
     "doc_to_markdown",
     "markdown_to_nodes",
     "structure_summary",
@@ -62,6 +56,4 @@ __all__ = [
     "DocumentStore",
     "new_batch_id",
     "new_doc_id",
-    "new_quote_id",
-    "utc_now",
 ]

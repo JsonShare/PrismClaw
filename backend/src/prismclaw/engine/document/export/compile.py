@@ -12,6 +12,8 @@ from collections.abc import Iterator
 from itertools import count
 from typing import Any
 
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
+
 from .model import (
     Break,
     Cell,
@@ -23,7 +25,6 @@ from .model import (
     ParagraphStyle,
     Run,
     Table,
-    UnsupportedContentError,
 )
 from .theme import PrintTheme
 

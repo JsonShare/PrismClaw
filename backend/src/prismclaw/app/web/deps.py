@@ -12,9 +12,9 @@ if TYPE_CHECKING:
     from prismclaw.app.session_router import SessionRouter
     from prismclaw.app.web.chat.chat_protocol import SessionQueue
     from prismclaw.app.web.connection import ConnectionRegistry
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.engine.services.prompt_optimizer import PromptOptimizer
     from prismclaw.infra.settings import Settings
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
+    from prismclaw.runtime.facade.services import PromptOptimizer
     from prismclaw.schema.agent.types import AgentDeps
     from prismclaw.schema.scheduler.scheduler import (
         SchedulerEngineProtocol,

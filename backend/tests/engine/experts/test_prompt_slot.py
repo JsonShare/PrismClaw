@@ -4,7 +4,6 @@ import logging
 
 import pytest
 
-from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.prompt_slot import (
     ExpertPromptSlotCollector,
     strip_expert_agent_frontmatter,
@@ -16,6 +15,7 @@ from prismclaw.engine.trajectory.bus_events import (
     ExpertUnavailable,
 )
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertErrorCode
 
 
 def _header(**fields: object) -> SessionHeader:

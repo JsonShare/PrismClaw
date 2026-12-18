@@ -154,9 +154,7 @@ def _catalog_fingerprint(entries: list[SkillCatalogEntry]) -> str:
             "description": entry.description,
             "expert_description": entry.expert_description,
         }
-        digest.update(
-            json.dumps(projection, ensure_ascii=False, sort_keys=True).encode("utf-8")
-        )
+        digest.update(json.dumps(projection, ensure_ascii=False, sort_keys=True).encode("utf-8"))
         digest.update(b"\n")
     return digest.hexdigest()
 
@@ -191,9 +189,7 @@ def _evaluate_strategy(
         None,
     )
     success_at_top_k = (
-        first_relevant_rank is not None and first_relevant_rank <= top_k
-        if expected
-        else None
+        first_relevant_rank is not None and first_relevant_rank <= top_k if expected else None
     )
     reciprocal_rank = (
         1.0 / first_relevant_rank
@@ -216,9 +212,7 @@ def _evaluate_strategy(
         "reciprocal_rank_at_top_k": reciprocal_rank,
         "expected_hits": expected_hits,
         "all_expected_in_top_k": expected.issubset(top_refs) if expected else None,
-        "expected_recall_at_top_k": (
-            len(expected_hits) / len(expected) if expected else None
-        ),
+        "expected_recall_at_top_k": (len(expected_hits) / len(expected) if expected else None),
         "wrong_candidate_refs": wrong_refs,
         "wrong_candidate_count": len(wrong_refs),
         "wrong_candidate_count_all_ranked": len(wrong_refs_all_ranked),
@@ -248,22 +242,15 @@ def _aggregate(records: list[JsonObject]) -> JsonObject:
         negative_outcomes = [record["strategies"][strategy] for record in negative]
         successes = sum(bool(outcome["success_at_top_k"]) for outcome in positive_outcomes)
         reciprocal_sum = sum(
-            float(outcome["reciprocal_rank_at_top_k"] or 0.0)
-            for outcome in positive_outcomes
+            float(outcome["reciprocal_rank_at_top_k"] or 0.0) for outcome in positive_outcomes
         )
         fallback_count = sum(outcome["fallback"] for outcome in outcomes)
         duplicate_cases = sum(outcome["duplicate"] for outcome in outcomes)
         failure_ids = [
             record["id"]
             for record in records
-            if (
-                record["expected_refs"]
-                and not record["strategies"][strategy]["success_at_top_k"]
-            )
-            or (
-                not record["expected_refs"]
-                and bool(record["strategies"][strategy]["top_k_refs"])
-            )
+            if (record["expected_refs"] and not record["strategies"][strategy]["success_at_top_k"])
+            or (not record["expected_refs"] and bool(record["strategies"][strategy]["top_k_refs"]))
         ]
         non_first_ids = [
             record["id"]
@@ -274,14 +261,10 @@ def _aggregate(records: list[JsonObject]) -> JsonObject:
             "success_at_top_k": _rate(successes, len(positive)),
             "success_numerator": successes,
             "success_denominator": len(positive),
-            "mrr_at_top_k": (
-                round(reciprocal_sum / len(positive), 6) if positive else None
-            ),
+            "mrr_at_top_k": (round(reciprocal_sum / len(positive), 6) if positive else None),
             "mrr_reciprocal_rank_sum": round(reciprocal_sum, 6),
             "mrr_denominator": len(positive),
-            "wrong_candidate_count": sum(
-                outcome["wrong_candidate_count"] for outcome in outcomes
-            ),
+            "wrong_candidate_count": sum(outcome["wrong_candidate_count"] for outcome in outcomes),
             "wrong_candidates_positive_cases": sum(
                 outcome["wrong_candidate_count"] for outcome in positive_outcomes
             ),
@@ -309,28 +292,19 @@ def _aggregate(records: list[JsonObject]) -> JsonObject:
                 len(positive),
             ),
             "negative_fallback_rate": _rate(
-                sum(
-                    record["strategies"][strategy]["fallback"]
-                    for record in negative
-                ),
+                sum(record["strategies"][strategy]["fallback"] for record in negative),
                 len(negative),
             ),
             "duplicate_case_count": duplicate_cases,
             "duplicate_rate": _rate(duplicate_cases, len(records)),
-            "duplicate_ref_count": sum(
-                outcome["duplicate_ref_count"] for outcome in outcomes
-            ),
-            "candidate_count_total": sum(
-                outcome["candidate_count"] for outcome in outcomes
-            ),
+            "duplicate_ref_count": sum(outcome["duplicate_ref_count"] for outcome in outcomes),
+            "candidate_count_total": sum(outcome["candidate_count"] for outcome in outcomes),
             "candidate_count_mean": (
                 round(sum(outcome["candidate_count"] for outcome in outcomes) / len(records), 3)
                 if records
                 else None
             ),
-            "top_k_result_count_total": sum(
-                outcome["returned_count"] for outcome in outcomes
-            ),
+            "top_k_result_count_total": sum(outcome["returned_count"] for outcome in outcomes),
             "failure_case_ids": failure_ids,
             "non_first_relevant_case_ids": non_first_ids,
         }
@@ -382,9 +356,7 @@ def _build_report(
             "runtime_entries": len(entries),
             "base_entries": sum(entry.expert_name is None for entry in entries),
             "expert_entries": sum(entry.expert_name is not None for entry in entries),
-            "cross_package_duplicate_bare_names": _cross_package_duplicate_bare_name_count(
-                entries
-            ),
+            "cross_package_duplicate_bare_names": _cross_package_duplicate_bare_name_count(entries),
             "projection_sha256": _catalog_fingerprint(entries),
         },
         "strategy_semantics": {
@@ -593,16 +565,16 @@ def test_every_expected_qid_exists_and_resolves_in_declared_scope(
     golden_run: GoldenRun,
 ) -> None:
     entries = golden_run.report["catalog"]
-    assert entries["runtime_entries"] == golden_run.fixture["authoring_catalog"][
-        "runtime_catalog_entries"
-    ]
+    assert (
+        entries["runtime_entries"]
+        == golden_run.fixture["authoring_catalog"]["runtime_catalog_entries"]
+    )
     assert entries["base_entries"] == golden_run.fixture["authoring_catalog"]["base_skills"]
-    assert entries["expert_entries"] == golden_run.fixture["authoring_catalog"][
-        "expert_skills"
-    ]
-    assert entries["cross_package_duplicate_bare_names"] == golden_run.fixture[
-        "authoring_catalog"
-    ]["cross_package_duplicate_bare_names"]
+    assert entries["expert_entries"] == golden_run.fixture["authoring_catalog"]["expert_skills"]
+    assert (
+        entries["cross_package_duplicate_bare_names"]
+        == golden_run.fixture["authoring_catalog"]["cross_package_duplicate_bare_names"]
+    )
 
     for case in golden_run.cases:
         scope_id = golden_run.scope_id_by_case[case["id"]]
@@ -625,9 +597,9 @@ def test_every_expected_qid_exists_and_resolves_in_declared_scope(
 
 
 def test_frozen_asset_tree_has_not_drifted(golden_run: GoldenRun) -> None:
-    assert golden_run.report["actual_asset_sha256"] == golden_run.fixture[
-        "authoring_asset_sha256"
-    ], "SKILL.md tree changed; rescan expected qids and explicitly refresh the golden fixture"
+    assert (
+        golden_run.report["actual_asset_sha256"] == golden_run.fixture["authoring_asset_sha256"]
+    ), "SKILL.md tree changed; rescan expected qids and explicitly refresh the golden fixture"
 
 
 def test_report_is_written_without_skipping_quality_cases(golden_run: GoldenRun) -> None:

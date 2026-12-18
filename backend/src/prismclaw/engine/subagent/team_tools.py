@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.manifest.manifest import expert_kind
 from prismclaw.engine.subagent.team_registry import (
     TeamErrorCode,
@@ -20,10 +19,11 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
     text_result,
 )
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode
 
 if TYPE_CHECKING:
     from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog
-    from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
+    from prismclaw.infra.environment_catalog import ExpertRegistryProtocol
 
 
 _PARAMETERS = {
@@ -204,7 +204,7 @@ class TeamCreateTool:
     def __init__(
         self,
         *,
-        expert_registry: ExpertRegistry,
+        expert_registry: ExpertRegistryProtocol,
         capability_catalog: RuntimeCatalog,
     ) -> None:
         self._expert_registry = expert_registry

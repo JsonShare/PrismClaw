@@ -1,4 +1,7 @@
-"""专家包注册表子包。"""
+"""专家包注册表子包。
+
+is_valid_expert_name 已迁至 prismclaw.schema.services.experts，本包不再 re-export。
+"""
 
 from prismclaw.engine.experts.registry.descriptors import (
     AgentDescriptor,
@@ -18,7 +21,6 @@ from prismclaw.engine.experts.registry.identity import (
     VALID_SOURCES,
     ExpertID,
     is_valid_expert_id,
-    is_valid_expert_name,
     make_expert_id,
     parse_expert_identifier,
 )
@@ -39,7 +41,6 @@ __all__ = [
     "ExpertID",
     "SkillDescriptor",
     "is_valid_expert_id",
-    "is_valid_expert_name",
     "make_expert_id",
     "parse_expert_identifier",
 ]

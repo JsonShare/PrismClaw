@@ -140,9 +140,7 @@ def _build_available_skills_catalog(
         return (), ()
     tool_names = {name for name, _desc in tool_summaries}
     project_names = (
-        tuple(sorted(view.surface.by_owner.get(None, ())))
-        if "skill_search" in tool_names
-        else ()
+        tuple(sorted(view.surface.by_owner.get(None, ()))) if "skill_search" in tool_names else ()
     )
     try:
         positioning = expert_package_positioning(capability_catalog)

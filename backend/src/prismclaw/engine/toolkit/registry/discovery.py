@@ -375,7 +375,10 @@ def resolve_package_lead_entry(
     ]
     if not entries:
         return None
-    raw = _read_plugin_json(Path(entries[0].expert_root))
+    # 上面过滤保证 expert_root 非 None；此处断言仅收窄静态类型，None 不可达
+    lead_root = entries[0].expert_root
+    assert lead_root is not None
+    raw = _read_plugin_json(Path(lead_root))
     if raw is None:
         return None
     return _lead_entry_from_raw(entries, raw)

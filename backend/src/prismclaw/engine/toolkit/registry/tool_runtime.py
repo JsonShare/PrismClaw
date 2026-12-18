@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from prismclaw.engine.hooks import HookRegistry
 from prismclaw.engine.security.gate.types import ParallelTaskExtras, TaskRuntimeContext
-from prismclaw.engine.security.sandbox.policy import SandboxPolicy
 from prismclaw.schema.agent.capability import EffectClass
 from prismclaw.schema.agent.data_types import AttachmentRef, TextBlock
 from prismclaw.schema.agent.task_types import TaskSpec
@@ -23,6 +22,7 @@ from prismclaw.schema.content.content_types import (
     ToolResult as ToolResult,
 )
 from prismclaw.schema.content.workspace import SandboxTier
+from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 from prismclaw.schema.services.env_types import ExecutionEnv
 
 if TYPE_CHECKING:

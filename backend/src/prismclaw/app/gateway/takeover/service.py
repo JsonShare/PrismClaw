@@ -8,8 +8,6 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from prismclaw.engine.security.gate.policies import WorkspaceTag
-from prismclaw.engine.security.sandbox.policy import SandboxPolicy
 from prismclaw.runtime.facade.execution import (
     RunRequest,
     evaluate_resume_decision,
@@ -18,11 +16,13 @@ from prismclaw.runtime.facade.execution import (
     recovery_probe_required,
     run_agent_stream,
 )
+from prismclaw.schema.content.workspace import WorkspaceTag
+from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import CustomEntry, generate_entry_id, now_iso
 
 if TYPE_CHECKING:
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
 
 logger = logging.getLogger(__name__)
 _event_logger = SessionEventLogger()
@@ -159,7 +159,7 @@ def _resolve_recovery_tag(eligibility: dict[str, Any], workspace_id: str) -> Wor
     if user_id is None:
         return None
 
-    from prismclaw.app.web.routers.workspace import resolve_workspace_tag
+    from prismclaw.runtime.facade.security import resolve_workspace_tag
 
     return resolve_workspace_tag(user_id, workspace_id)
 

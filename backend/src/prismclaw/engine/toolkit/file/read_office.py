@@ -20,7 +20,7 @@ from prismclaw.engine.toolkit.builtin.file_helpers import (
 )
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import require_runtime, ws_kind, ws_root
 from prismclaw.engine.toolkit.file.read_image import OCR_CONCURRENCY, ocr_image
-from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.office.document_reader import (
     DOC_FORMATS,
     PAGELESS_FORMATS,
@@ -55,6 +55,7 @@ from prismclaw.engine.toolkit.office.document_reader import (
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 # 结构化 Office 格式（走 read_office_text 保留编辑锚点），不在按页模型内
 _STRUCT_OFFICE_SUFFIXES = set(STRUCTURED_OFFICE_FORMATS)

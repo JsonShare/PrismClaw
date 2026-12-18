@@ -66,7 +66,8 @@ def test_legal_packages_match_approved_set() -> None:
     """双向等值门禁：discovered == approved（拦混入 + 拦误删）。"""
     approved = load_approved()
     discovered_law = {
-        name for name, info in discover_packages().items()
+        name
+        for name, info in discover_packages().items()
         if info.category_id not in MEDICAL_CATEGORIES
     }
     assert discovered_law == law_names(approved), (
@@ -82,6 +83,7 @@ def test_first_party_legal_names_and_prompt_contract() -> None:
     for package_id in law_names(approved):
         info = packages[package_id]
         import json
+
         data = json.loads((info.path / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
         is_team = data["expertType"] == "team"
         # 显示名由产品维护、会随业务演进调整，不绑定具体后缀/禁用词规范。
@@ -104,8 +106,7 @@ def test_first_party_legal_names_and_prompt_contract() -> None:
 def test_medical_packages_match_approved_final_set() -> None:
     approved = load_approved()
     discovered_med = {
-        name for name, info in discover_packages().items()
-        if info.category_id in MEDICAL_CATEGORIES
+        name for name, info in discover_packages().items() if info.category_id in MEDICAL_CATEGORIES
     }
     expected_med = set(approved.get("medical_agents", [])) | set(approved.get("medical_teams", []))
     assert discovered_med == expected_med
@@ -113,9 +114,12 @@ def test_medical_packages_match_approved_final_set() -> None:
 
 def test_medical_names_and_prompts_match_contract() -> None:
     import json
+
     approved = load_approved()
     packages = discover_packages()
-    for package_id in set(approved.get("medical_agents", [])) | set(approved.get("medical_teams", [])):
+    for package_id in set(approved.get("medical_agents", [])) | set(
+        approved.get("medical_teams", [])
+    ):
         info = packages[package_id]
         data = json.loads((info.path / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
         is_team = data["expertType"] == "team"

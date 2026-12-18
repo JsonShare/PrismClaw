@@ -1,11 +1,13 @@
-"""Dream dispatch — queue, lock, scheduling, and boundary."""
+"""Dream dispatch — queue, lock, scheduling, and boundary.
+
+DreamDispatchJob 数据形状已迁至 prismclaw.schema.agent.dream，本包不再 re-export。
+"""
 
 from __future__ import annotations
 
 from .boundary import DreamBoundary, DreamEnqueueBoundary, DreamEnqueueResult
 from .dispatch import (
     DreamDispatchConsumer,
-    DreamDispatchJob,
     RedisDreamDispatchQueue,
     build_light_dispatch_job,
     build_nightly_dispatch_job,
@@ -23,7 +25,6 @@ __all__ = [
     "DistributedDreamLockProvider",
     "DreamBoundary",
     "DreamDispatchConsumer",
-    "DreamDispatchJob",
     "DreamEnqueueBoundary",
     "DreamEnqueueResult",
     "DreamExecutionLease",

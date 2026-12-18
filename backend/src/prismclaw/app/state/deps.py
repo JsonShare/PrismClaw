@@ -7,8 +7,8 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
     from prismclaw.app.web.deps import WebDeps
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.engine.hooks.memory_nudge_hook import MemoryNudgeHook
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
+    from prismclaw.runtime.facade.hooks import MemoryNudgeHook
 
 from prismclaw.infra.settings import Settings
 

@@ -134,7 +134,7 @@ export default function ChatArea({
   const { isExpertAvailable } = useExpertsCatalog(token)
   const { skills, loaded: skillsLoaded } = useSkillCatalog(true, token)
   // 头像 URL 取自 /api/experts 目录项（服务端单点生成、含 mtime 版本号，
-  // 见 backend engine/experts/avatar.py「不允许各写一遍」）；卡片缺项走 monogram。
+  // 见 backend/src/prismclaw/lib/avatars.py「不允许各写一遍」）；卡片缺项走 monogram。
   const { experts: expertCatalogItems } = useExpertCatalog(true, token)
   const expertAvatarUrls = useMemo(() => {
     const map: Record<string, string | undefined> = {}

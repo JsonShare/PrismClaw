@@ -19,11 +19,12 @@ import copy
 from typing import Any
 
 from prismclaw.schema.document import CommitResult, ReviewBatch
+from prismclaw.schema.shared.exceptions import DocumentError
+from prismclaw.schema.shared.utils import utc_now
 
 from .apply import find_node, replay
 from .commit import commit
-from .errors import DocumentError
-from .store import DocumentStore, utc_now
+from .store import DocumentStore
 
 __all__ = ["revert", "inverse_patches"]
 

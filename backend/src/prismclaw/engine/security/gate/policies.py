@@ -1,4 +1,8 @@
-"""policies — 工作区标签、聚合防护。"""
+"""policies — 聚合防护。
+
+（WorkspaceTag / DataResidency 已迁 schema/content/workspace，此处不再保留定义或转发；
+WorkspaceTag 校验器随批 3 删除——全仓零调用方的死代码。）
+"""
 
 from __future__ import annotations
 
@@ -12,67 +16,6 @@ from prismclaw.schema.content.workspace import SandboxTier
 
 if TYPE_CHECKING:
     import redis.asyncio as aioredis
-
-# ── workspace_tag ───────────────────────────────────────────────────────────
-
-
-class DataResidency(StrEnum):
-    """数据驻留区域。"""
-
-    CN = "CN"
-    EU = "EU"
-    US = "US"
-
-
-@dataclass(frozen=True)
-class WorkspaceTag:
-    """工作区安全标签。
-
-    每个工作区绑定一个 WorkspaceTag，基于 tag 的标志位
-    + ToolSafetyMeta 做交叉校验。安全属性自描述——通过布尔标志位
-    而非域标签（kind）驱动安全路由。
-
-    标志位：
-      allow_external_write: 是否允许外部写操作（默认 False，fail-closed）
-      require_consent: 敏感用途工具是否需要用户同意（默认 True）
-      restrict_chat_sensitive_data: 是否隐藏敏感数据工具（默认 True）
-    运维字段：
-      sandbox_tier: 容器安全等级
-      template_id: 容器模板标识（替代 kind 作为资源分配键）
-    """
-
-    workspace_id: str
-    owner_id: str
-    data_residency: DataResidency
-    allow_external_write: bool = False
-    require_consent: bool = True
-    restrict_chat_sensitive_data: bool = True
-    sandbox_tier: SandboxTier = SandboxTier.STANDARD
-    template_id: str = "standard-v1"
-
-
-class WorkspaceTagValidator:
-    """WorkspaceTag 校验器。"""
-
-    @staticmethod
-    def validate(tag: WorkspaceTag) -> list[str]:
-        """校验 WorkspaceTag，返回错误列表（空=通过）。"""
-        errors: list[str] = []
-
-        if not tag.workspace_id:
-            errors.append("workspace_id is required")
-        if not tag.owner_id:
-            errors.append("owner_id is required")
-
-        return errors
-
-    @staticmethod
-    def validate_or_raise(tag: WorkspaceTag) -> None:
-        """校验 WorkspaceTag，失败则抛 ValueError。"""
-        errors = WorkspaceTagValidator.validate(tag)
-        if errors:
-            raise ValueError(f"WorkspaceTag validation failed: {'; '.join(errors)}")
-
 
 # ── aggregate_guard ─────────────────────────────────────────────────────────
 

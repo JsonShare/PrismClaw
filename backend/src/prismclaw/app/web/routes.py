@@ -35,12 +35,9 @@ from prismclaw.app.web.routers.settings import settings_router
 from prismclaw.app.web.routers.skills import session_skills_router, skills_router
 from prismclaw.app.web.routers.speech import speech_router
 from prismclaw.app.web.routers.workspace import workspace_router
-from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
-from prismclaw.engine.experts.codes import ExpertError
-from prismclaw.engine.experts.selection import (
-    get_session_expert_state,
-    select_session_expert,
-)
+from prismclaw.runtime.facade.experts import get_session_expert_state, select_session_expert
+from prismclaw.runtime.facade.skills import ExtensionManager
+from prismclaw.schema.services.experts import ExpertError
 from prismclaw.schema.services.skills import SkillManifest
 from prismclaw.schema.session.event_logger import SessionEventLogger
 
@@ -50,12 +47,12 @@ if TYPE_CHECKING:
 
     from prismclaw.app.web.chat.chat_protocol import SessionQueue
     from prismclaw.app.web.chat.run_presence import RunPresence
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.engine.hooks.memory_nudge_hook import MemoryNudgeHook
-    from prismclaw.engine.services.prompt_optimizer import PromptOptimizer
     from prismclaw.infra.settings import Settings
     from prismclaw.infra.settings._dream import EvolutionSettings
     from prismclaw.infra.task_manager import TaskManager
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
+    from prismclaw.runtime.facade.hooks import MemoryNudgeHook
+    from prismclaw.runtime.facade.services import PromptOptimizer
     from prismclaw.schema.llm.types import LLMClient
     from prismclaw.schema.storage.storage_types import MemoryStore
     from prismclaw.schema.trajectory.trajectory import TrajectoryPersistence

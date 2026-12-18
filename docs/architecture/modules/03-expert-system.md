@@ -69,8 +69,8 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | 文件 | 职责 | 关键符号 |
 |------|------|---------|
 | `engine/experts/paths.py` | 专家包清单路径常量（零依赖叶子模块） | `MANIFEST_REL_PATH = .plugin/plugin.json` |
-| `engine/experts/manifest/expert_schema.py` | 专家包清单与 Agent MD 的加载期校验 | `ExpertPackageManifest`、`ExpertMember`、`ExpertTeamInfo`、`validate_expert_package` |
-| `engine/experts/manifest/manifest.py` | 专家包 manifest 的不透明解析模型 | `ExpertManifest`、`parse_manifest` |
+| `engine/experts/manifest/expert_schema.py` | 专家包清单与 Agent MD 的加载期校验 | `validate_expert_package`（`ExpertPackageManifest` 等数据形状已迁 `schema/services/experts.py`） |
+| `engine/experts/manifest/manifest.py` | 专家包 manifest 的不透明解析模型 | `parse_manifest`（`ExpertManifest` 已迁 `schema/services/experts.py`） |
 | `engine/experts/manifest/substitution.py` | 专家内容中的 `${VAR}` 变量替换 | `substitute_variables`、`build_expert_variables` |
 | `engine/experts/registry/identity.py` | 专家包唯一标识 | `ExpertID`、`EXPERT_SOURCE`、`make_expert_id` |
 
@@ -86,7 +86,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/loading/load_strategy.py` | 加载策略接口与声明式实现 | `LoadStrategy`、`DeclarativeLoadStrategy`、`default_strategies` |
 | `engine/experts/loading/_declarative_load.py` | 声明式包的结构化加载 | `_load_declarative_expert`、`_build_manifest_and_capability` |
 | `engine/experts/loading/_manifest_parse.py` | 定位 `.plugin/plugin.json` 并触发包级校验 | `_resolve_canonical_manifest` |
-| `engine/experts/loading/load_result.py` | 加载结果与结构化错误 | `ExpertPackage`、`PackageLoadResult`、`PackageError` |
+| `engine/experts/loading/load_result.py` | 加载结果与结构化错误 | `PackageLoadResult`、`PackageError`（`ExpertPackage` 已迁 `schema/services/experts.py`） |
 | `engine/experts/loading/agent_loader.py` | Agent MD 读取接口 | `ExpertAgentLoader` |
 | `engine/experts/registry/expert_registry.py` | 已加载专家包的只读索引，构造后不读盘 | `ExpertRegistry`、`ExpertRegistryIssue` |
 | `engine/experts/registry/descriptors.py` | 四类描述符数据模型 | `ExpertDescriptor`、`SkillDescriptor`、`CommandDescriptor`、`AgentDescriptor` |
@@ -112,7 +112,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 |------|------|---------|
 | `engine/experts/scope.py` | 纯函数派生一次 run 的唯一作用域 | `build_session_scope`、`Scope`、`ToolSurface`、`tool_surface_for_expert` |
 | `engine/experts/selection.py` | 会话级专家选择与取消 | `select_session_expert`、`get_session_expert_state`、`ExpertState` |
-| `engine/experts/codes.py` | 统一错误码与异常 | `ExpertErrorCode`、`ExpertError` |
+| `schema/services/experts.py` | 统一错误码与异常（原 `engine/experts/codes.py` 迁入） | `ExpertErrorCode`、`ExpertError` |
 
 `build_session_scope()` 的判定顺序：激活来源合法性（仅接受 `user`）→ 注册表命中与加载状态（`EXPERT_NOT_FOUND` / `EXPERT_UNAVAILABLE`）→ 校验本轮技能快照，没有额外启停策略分支。历史会话引用已删除或加载失败的专家包时，由选择/作用域入口按实际情况返回 `EXPERT_NOT_FOUND` 或 `EXPERT_UNAVAILABLE`，不做旧 ID 别名或静默改选。已选专家时，快照出现其他已注册专家包的技能即返回 `EXTERNAL_SKILLS_CONFLICT`；本包已删除或未加载的 qualified skill 返回 `EXPERT_NOT_FOUND`，不静默丢弃，也不把外部包加入 `tool_owners`。会话技能选择的保存接口只拒绝“本次新增的未知技能”；资产裁剪前已持久化的失效或超过当前 20 项上限的 ID 允许原样保留或逐个删除，避免坏 ID / 历史超限阻塞清理。只要本次包含新增 ID，仍执行未知技能与 20 项上限校验，不能借历史数据绕过限制。失效 ID 不会因此变成可运行授权：下一轮若仍显式携带它，技能激活/Scope 校验仍会拒绝。无法识别来源的 MCP/全局命名空间不在此臆断为专家包，而由实际技能激活层解析。未选专家时才按 chips 组装当前仍存在且已加载的专家技能归属。最后落在单一 `Scope` 的三种 `kind` 之一：
 
@@ -489,20 +489,19 @@ ReleaseDocument(version, packages, metadata, checksum)  # checksum = SHA-256(pac
 ```
 engine/experts/
   ├── paths.py                → (零依赖)
-  ├── codes.py                → (零依赖)
-  ├── registry/identity.py    → (零依赖)
+  ├── registry/identity.py    → schema/services/experts.py
   ├── manifest/expert_schema.py → registry/identity.py, schema/shared, subagent/definition/manifest.py
   ├── manifest/manifest.py    → registry/identity.py
   ├── loading/discovery_engine.py → load_strategy.py, load_result.py, paths.py, identity.py
   ├── loading/load_strategy.py → _declarative_load.py, agent_loader.py, load_result.py
   ├── loading/_manifest_parse.py → manifest/*, expert_schema.py, paths.py
-  ├── registry/expert_registry.py → load_result.py, codes.py
+  ├── registry/expert_registry.py → load_result.py, schema/services/experts.py
   ├── registry/registry.py    → descriptors.py
-  ├── selection.py            → codes.py, load_result.py, expert_registry.py, scope.py,
+  ├── selection.py            → schema/services/experts.py, load_result.py, expert_registry.py, scope.py,
   │                             trajectory/bus, environment_catalog.py, session.py
-  ├── scope.py                → codes.py, load_result.py, expert_registry.py,
+  ├── scope.py                → schema/services/experts.py, load_result.py, expert_registry.py,
   │                             environment_catalog.py, session.py
-  ├── prompt_slot.py          → codes.py, session.py, trajectory/bus
+  ├── prompt_slot.py          → schema/services/experts.py, session.py, trajectory/bus
   └── ingest/path_remap.py    → (路径规则)
 ```
 

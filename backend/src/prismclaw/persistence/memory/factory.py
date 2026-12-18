@@ -10,9 +10,9 @@ from prismclaw.schema.storage.storage_types import MemoryStore
 if TYPE_CHECKING:
     import redis.asyncio as aioredis
 
-    from prismclaw.engine.security.dlp.scanner import DlpScanner
     from prismclaw.persistence.memory.embedding import EmbeddingClient
     from prismclaw.persistence.memory.notary import MemoryNotary
+    from prismclaw.schema.security.dlp_protocol import DlpScannerProtocol
 
 
 def _build_embedding_client(embedding_settings: EmbeddingSettings) -> EmbeddingClient | None:
@@ -29,7 +29,7 @@ def _build_embedding_client(embedding_settings: EmbeddingSettings) -> EmbeddingC
 
 
 def _build_notary(
-    memory_settings: MemorySettings, *, dlp_scanner: DlpScanner | None = None
+    memory_settings: MemorySettings, *, dlp_scanner: DlpScannerProtocol | None = None
 ) -> MemoryNotary | None:
     """构建记忆公证器（写入前安全拦截器）。notary_enabled=False 时返回 None。"""
     if not memory_settings.notary_enabled:
@@ -49,7 +49,7 @@ def create_memory_store(
     redis_client: aioredis.Redis,
     *,
     key_prefix: str = "prismclaw:",
-    dlp_scanner: DlpScanner | None = None,
+    dlp_scanner: DlpScannerProtocol | None = None,
 ) -> MemoryStore:
     from prismclaw.persistence.memory.composite import CompositeMemoryStore
     from prismclaw.persistence.memory.postgres import PostgresMemoryBackend

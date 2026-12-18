@@ -195,9 +195,7 @@ async def test_deny_confirmation_closes_task_without_restoring_attachment(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("decision", ["approve", "recovery"])
-async def test_restore_without_review_binding_still_works(
-    tmp_path: Path, decision: str
-) -> None:
+async def test_restore_without_review_binding_still_works(tmp_path: Path, decision: str) -> None:
     sid = "s1"
     ensure_session_layout(tmp_path, sid)
     store = FakeRedisSessionStore()

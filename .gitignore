@@ -19,6 +19,7 @@ venv/
 .pytest_cache/
 .ruff_cache/
 .grimp_cache/
+.import_linter_cache/
 .coverage
 htmlcov/
 .pytest_tmp/

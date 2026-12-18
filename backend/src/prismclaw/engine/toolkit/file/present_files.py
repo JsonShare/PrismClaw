@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
     error_result,
@@ -11,6 +11,7 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
 )
 from prismclaw.infra.workspace_paths import session_dir_in
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 
 class PresentFilesTool:

@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from prismclaw.schema.agent.task_types import DeliveryContract
+
+if TYPE_CHECKING:
+    from prismclaw.engine.execution.control.completion import Criterion
 
 __all__ = ["completion_criteria"]
 
 
-def completion_criteria(contract: DeliveryContract) -> tuple:
+def completion_criteria(contract: DeliveryContract) -> tuple[Criterion, ...]:
     """报告 glob 与同任务回执都是基础义务，不能只凭文件存在完成。"""
     from prismclaw.engine.execution.control.completion import Criterion
     from prismclaw.engine.toolkit.document_review.profile import required_artifacts

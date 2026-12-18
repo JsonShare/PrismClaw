@@ -6,12 +6,12 @@ from typing import Any
 from prismclaw.engine.toolkit.builtin.file_helpers import session_root
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import require_runtime, ws_kind, ws_root
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
     to_tool_path,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 # ─── GlobTool ────────────────────────────────────────────────────────
 

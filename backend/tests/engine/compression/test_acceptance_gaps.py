@@ -77,7 +77,8 @@ def _inputs(*, workspace_path: str = "/tmp/ws-acc", tools: int = 8) -> PromptInp
 
 
 def _minimal_inputs() -> PromptInputs:
-    """最小壳形态：无 workspace_path、单工具——不渲染 workspace / workspace_env / catalogs / bootstrap。"""
+    """最小壳形态：无 workspace_path、单工具——不渲染 workspace / workspace_env / catalogs /"""
+    """ bootstrap。"""
     return PromptInputs(
         session_id="sess-acc",
         workspace_id="ws-acc",
@@ -115,9 +116,7 @@ def _message_cache_control_count(messages: list[dict]) -> int:
         content = message.get("content")
         if not isinstance(content, list):
             continue
-        count += sum(
-            1 for block in content if isinstance(block, dict) and "cache_control" in block
-        )
+        count += sum(1 for block in content if isinstance(block, dict) and "cache_control" in block)
     return count
 
 
@@ -289,9 +288,7 @@ def test_full_request_static_plus_tail_breakpoints_total_within_four() -> None:
         messages=[dict(m) for m in plain_messages[:3]],
         system=packed_static,
         context_payload={"blocks": [{"id": "runtime_context", "content": "运行时上下文"}]},
-        cache_strategy=CacheBlockPacker().describe_strategy(
-            plan=plan, model=_ANTHROPIC_MODEL
-        ),
+        cache_strategy=CacheBlockPacker().describe_strategy(plan=plan, model=_ANTHROPIC_MODEL),
     )
     prepared = ProviderRequestAdapter().adapt(
         request=request,

@@ -13,9 +13,9 @@ from typing import Any
 import pytest
 
 from prismclaw.engine.dream.dispatch.dispatch import (
-    DreamDispatchJob,
     RedisDreamDispatchQueue,
 )
+from prismclaw.schema.agent.dream import DreamDispatchJob
 
 
 class _RedisError(Exception):

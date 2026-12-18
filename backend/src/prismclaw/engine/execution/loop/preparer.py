@@ -116,10 +116,7 @@ from prismclaw.engine.toolkit.document_review.profile import (
     ReviewBindingError,
     ReviewProfileError,
 )
-from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
-    resolve_attachment_path,
-)
+from prismclaw.engine.toolkit.file.workspace import resolve_attachment_path
 from prismclaw.engine.toolkit.registry.governance import normalize_skill_allowed_tools
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import (
@@ -144,6 +141,7 @@ from prismclaw.schema.services.skills import (
 )
 from prismclaw.schema.session.projection import SessionProjectionEngine
 from prismclaw.schema.session.types import SessionTree, generate_entry_id, now_iso
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 logger = logging.getLogger(__name__)
 
@@ -152,45 +150,18 @@ def _resolve_request_sandbox_tier(request: RunRequest) -> SandboxTier:
     """解析本次 run 的沙箱档位：只认 ``workspace_tag.sandbox_tier``。
 
     缺失（CLI / 测试等未构造 tag 的调用方）一律 STANDARD。档位只能由
-    :func:`resolve_workspace_tag` 从 ``workspaces.json`` 推导，不再接受
-    ``RunRequest`` 上的平行副本——两份来源必然漂移，且 tag 优先时副本永远失效。
+    delivery 层经 :func:`resolve_workspace_tag` 从 ``workspaces.json`` 推导后
+    写入 ``request.workspace_tag``，此处不回盘重解析——兜底会与「缺失一律
+    STANDARD」契约矛盾，且不接受 ``RunRequest`` 上的平行副本：两份来源必然
+    漂移，且 tag 优先时副本永远失效。tag 为 None 时 RuleGate 只做通用规则、
+    跳过工作区交叉校验，容器路由退 ``__default__``，所以正常路径不应漏传。
     """
-    return _sandbox_tier_of(_resolve_workspace_tag(request))
+    return _sandbox_tier_of(request.workspace_tag)
 
 
 def _sandbox_tier_of(workspace_tag: object | None) -> SandboxTier:
     tag_tier = getattr(workspace_tag, "sandbox_tier", None)
     return tag_tier if isinstance(tag_tier, SandboxTier) else SandboxTier.STANDARD
-
-
-def _resolve_workspace_tag(request: RunRequest) -> object | None:
-    """取本次 run 的工作区安全标签。
-
-    delivery 层（web / openai_compat / takeover）都应写入
-    ``request.workspace_tag``。缺失时返回 None——RuleGate 对 None 的处理是
-    「只做通用规则、跳过工作区交叉校验」，与历史行为一致；但此时容器路由会
-    退到 ``__default__``，所以正常路径不应走到这里。
-    """
-    tag: object | None = request.workspace_tag
-    if tag is not None:
-        return tag
-    # 兜底：按 workspace_id 重新解析一次，避免调用方漏传导致 STRICT 静默失效。
-    user_id = request.user_id
-    workspace_id = request.workspace_id
-    if not user_id or not workspace_id:
-        return None
-    try:
-        from prismclaw.app.web.routers.workspace import resolve_workspace_tag
-
-        return resolve_workspace_tag(str(user_id), str(workspace_id))
-    except Exception:
-        logger.warning(
-            "workspace_tag 兜底解析失败 workspace=%s user=%s",
-            workspace_id,
-            user_id,
-            exc_info=True,
-        )
-        return None
 
 
 def _bind_source_user_entry(request: RunRequest, entry: MessageEntry | None) -> None:
@@ -1166,7 +1137,6 @@ class RunPreparer:
             )
 
         _sandbox_tier = _resolve_request_sandbox_tier(request)
-        _workspace_tag = _resolve_workspace_tag(request)
         # 前面所有分支都已确保 request_id 有值（新请求生成 / 恢复用 recovery_run_id）。
         request_id = request.request_id or f"req_{generate_entry_id(set())}"
         request.request_id = request_id
@@ -1212,7 +1182,9 @@ class RunPreparer:
             headless=request.unattended or deps.session_queue is None,
             current_sandbox_tier=_sandbox_tier,
             runtime=deps.runtime_client,
-            workspace_tag=_workspace_tag,
+            # tag 为 None 时 RuleGate 只做通用规则、跳过工作区交叉校验，
+            # 容器路由退 __default__；delivery 层都应显式写入 workspace_tag。
+            workspace_tag=request.workspace_tag,
         )
         get_team_registry(tool_ctx, create=True)
 
@@ -1311,9 +1283,7 @@ class RunPreparer:
                     active_skill_invocation,
                     hook_context_injections,
                     persisted_contract=(
-                        restore_task_spec.review_contract
-                        if restore_task_spec is not None
-                        else None
+                        restore_task_spec.review_contract if restore_task_spec is not None else None
                     ),
                 )
             except SkillActivationError as exc:

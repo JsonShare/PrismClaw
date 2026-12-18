@@ -128,9 +128,7 @@ def test_missing_profile_fails(tmp_path: Path) -> None:
             "不得覆盖",
         ),
         (
-            lambda p: p["finding_schema"]["properties"].update(
-                {"anchor": {"type": "object"}}
-            ),
+            lambda p: p["finding_schema"]["properties"].update({"anchor": {"type": "object"}}),
             "不得覆盖",
         ),
         (
@@ -138,9 +136,7 @@ def test_missing_profile_fails(tmp_path: Path) -> None:
             "不得使用 \\$ref",
         ),
         (
-            lambda p: p["finding_schema"].update(
-                {"$dynamicRef": "https://example.invalid/schema"}
-            ),
+            lambda p: p["finding_schema"].update({"$dynamicRef": "https://example.invalid/schema"}),
             "不得使用 \\$dynamicRef",
         ),
         (
@@ -155,13 +151,15 @@ def test_missing_profile_fails(tmp_path: Path) -> None:
         ),
         (lambda p: p["report"].update({"filename_suffix": "../x.md"}), "后缀"),
         (
-            lambda p: p.update({
-                "delivery": {
-                    "required_artifacts": ["outbox/*/*.md"],
-                    "tool_exclusive_outbox": True,
-                    "submit_tool": "submit_document_review",
+            lambda p: p.update(
+                {
+                    "delivery": {
+                        "required_artifacts": ["outbox/*/*.md"],
+                        "tool_exclusive_outbox": True,
+                        "submit_tool": "submit_document_review",
+                    }
                 }
-            }),
+            ),
             "profile 含未支持字段: delivery",
         ),
         (lambda p: p["report"].update({"required_artifacts": []}), "report 含未支持字段"),
@@ -198,12 +196,14 @@ def test_delivery_contract_frontmatter_is_ignored(tmp_path: Path) -> None:
             "finding_schema.properties",
         ),
         (
-            json.dumps({
-                "schema": "document-review-profile-v1",
-                "version": "1",
-                "finding_schema": {"properties": {}},
-                "report": {"filename_suffix": "../x.md"},
-            }),
+            json.dumps(
+                {
+                    "schema": "document-review-profile-v1",
+                    "version": "1",
+                    "finding_schema": {"properties": {}},
+                    "report": {"filename_suffix": "../x.md"},
+                }
+            ),
             "report.title",
         ),
     ],

@@ -19,7 +19,6 @@ from prismclaw.engine.execution.capabilities.catalog import (
     SkillCatalogEntry,
 )
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
-from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.experts.scope import UNRESTRICTED_SURFACE, RejectInfo, Scope
 from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentCollaborationError,
@@ -29,6 +28,7 @@ from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.schema.config.config import SubAgentConfig
+from prismclaw.schema.services.experts import ExpertErrorCode
 from prismclaw.schema.services.skills import SkillManifest
 
 

@@ -33,7 +33,7 @@ def _contract() -> DeliveryContract:
 
 def _runtime(
     tmp_path,
-    contracts: DeliveryContract | None = _contract(),
+    contracts: DeliveryContract | None = _contract(),  # noqa: B008
 ):
     workspace = tmp_path / "ws"
     if not workspace.exists():

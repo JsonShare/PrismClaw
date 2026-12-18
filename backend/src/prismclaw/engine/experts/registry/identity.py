@@ -8,9 +8,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from prismclaw.schema.services.experts import is_valid_expert_name
+
 # ExpertID / 专家包名的合法字符集正则
 EXPERT_ID_PATTERN = re.compile(r"^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*$", re.IGNORECASE)
-NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]{1,62}$")
 
 EXPERT_SOURCE = "experts"
 
@@ -32,10 +33,6 @@ def make_expert_id(name: str, source: str) -> str:
 
 def is_valid_expert_id(expert_id: str) -> bool:
     return bool(EXPERT_ID_PATTERN.match(expert_id))
-
-
-def is_valid_expert_name(name: str) -> bool:
-    return bool(NAME_PATTERN.match(name))
 
 
 @dataclass(frozen=True, slots=True)

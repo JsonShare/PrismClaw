@@ -97,9 +97,7 @@ def test_cross_package_duplicate_names_are_searchable_by_qualified_id() -> None:
     view = _multi_owner_view(catalog, "test-expert-a", "test-expert-b")
     runtime = SkillDiscoveryRuntime(capability_catalog=catalog)
 
-    matches = runtime.search(
-        "review", surface=view.surface, limit=20
-    )
+    matches = runtime.search("review", surface=view.surface, limit=20)
 
     assert {match.skill_ref for match in matches} == {
         "test-expert-a:review",
@@ -126,14 +124,8 @@ def test_exact_qualified_id_ranks_only_its_owner_first() -> None:
 
 
 def test_bilingual_fusion_keeps_candidate_ranked_sixth_in_both_languages() -> None:
-    entries = [
-        _entry(f"zh-{index}", None, "中文词 合同审查")
-        for index in range(5)
-    ]
-    entries.extend(
-        _entry(f"en-{index}", None, "pivot table spreadsheet")
-        for index in range(5)
-    )
+    entries = [_entry(f"zh-{index}", None, "中文词 合同审查") for index in range(5)]
+    entries.extend(_entry(f"en-{index}", None, "pivot table spreadsheet") for index in range(5))
     entries.append(_entry("zz-bilingual-target", None, "中文词 pivot table"))
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
     view = derive_skill_view(Scope(kind="none"), catalog.list_skill_entries())

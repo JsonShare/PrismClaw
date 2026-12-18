@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from prismclaw.assembly.experts.agent_manifest_loader import DefaultExpertAgentLoader
-from prismclaw.engine.experts import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading import _manifest_parse
 from prismclaw.engine.experts.loading.load_strategy import DeclarativeLoadStrategy
 from prismclaw.engine.experts.manifest.expert_schema import (
@@ -18,6 +17,7 @@ from prismclaw.engine.experts.manifest.expert_schema import (
 )
 from prismclaw.engine.experts.paths import MANIFEST_REL_PATH
 from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode
 
 _FIXTURES = Path(__file__).parents[2] / "fixtures" / "expert_packages"
 _VALID_FIXTURE = _FIXTURES / "valid-agent"

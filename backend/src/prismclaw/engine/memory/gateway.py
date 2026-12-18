@@ -36,10 +36,10 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from prismclaw.schema.agent.memory import GatewayResult
 from prismclaw.schema.memory.classify import classify_scope
 from prismclaw.schema.memory.memory_types import MemoryEntry
 from prismclaw.schema.storage.storage_types import MemoryStore
@@ -68,19 +68,6 @@ class GatewayDecision(StrEnum):
     SUPERSEDE = "SUPERSEDE"
     CONTEST = "CONTEST"
     NOOP = "NOOP"
-
-
-@dataclass
-class GatewayResult:
-    decision: str
-    decided_by: str  # fast_path / llm / llm_error_fallback / legacy_off / shadow_stored
-    executed: bool
-    mode: str
-    target_id: str | None = None
-    reason: str | None = None
-    merged_content: str | None = None
-    latency_ms: int | None = None
-    notes: list[str] = field(default_factory=list)
 
 
 _ARBITRATION_PROMPT = """你是一个记忆仲裁器。
@@ -147,7 +134,6 @@ class MemoryWriteGateway:
             await self._memory.store(session_key, candidate)
             return GatewayResult(
                 decision="ADD",
-                decided_by="legacy_off",
                 executed=True,
                 mode="off",
             )
@@ -206,13 +192,8 @@ class MemoryWriteGateway:
 
         result = GatewayResult(
             decision=decision.value,
-            decided_by=decided_by,
             executed=False,
             mode=mode,
-            target_id=target_id,
-            reason=reason,
-            merged_content=merged,
-            latency_ms=latency_ms,
         )
 
         # SUPERSEDE gate: not in the initial effect set — degrade to ADD.
@@ -226,7 +207,6 @@ class MemoryWriteGateway:
         if mode == "shadow":
             # Production behavior unchanged: legacy store regardless of decision.
             await self._memory.store(session_key, candidate)
-            result.decided_by = decided_by
             result.executed = True
             result.notes.append("shadow_mode_legacy_store")
         else:

@@ -20,14 +20,15 @@ from prismclaw.app.web._routes_helpers import (
     _raw_text_media_type,
     _resolve_workspace_root,
 )
-from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
-    WorkspaceResolver,
+from prismclaw.infra.workspace_paths import (
     clean_rel_path,
     is_remote_url,
+    normalize_session_rel_path,
+    session_dir_in,
 )
-from prismclaw.infra.workspace_paths import normalize_session_rel_path, session_dir_in
+from prismclaw.runtime.facade.toolkit import WorkspaceResolver
 from prismclaw.schema.config.config import WorkspaceConfig
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 rich_preview_router = APIRouter(tags=["rich-preview"])
 

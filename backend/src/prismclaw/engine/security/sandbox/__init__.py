@@ -5,7 +5,7 @@ from prismclaw.engine.security.sandbox.env_strip import (
     build_clean_env,
     validate_env_allowlist,
 )
-from prismclaw.engine.security.sandbox.policy import SandboxBackend, SandboxPolicy
+from prismclaw.engine.security.sandbox.policy import SandboxBackend
 from prismclaw.engine.security.sandbox.state import (
     SandboxStartupError,
     SandboxState,
@@ -19,7 +19,6 @@ __all__ = [
     "DEFAULT_ALLOWLIST",
     "HARDCODED_DENY_NAMES",
     "SandboxBackend",
-    "SandboxPolicy",
     "SandboxStartupError",
     "SandboxState",
     "build_clean_env",

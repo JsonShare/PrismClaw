@@ -1,19 +1,44 @@
 """Security subsystem contracts.
 
 Protocols for consent management, and policy / runtime-mode / signer data models.
+
+契约数据形状（原 engine/security/consent/consent_gate.py 迁入）：
+ConsentRecord / ConsentCheckResult。派生行为（过期判定等）留在 engine。
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+import time
+from dataclasses import dataclass, field
+from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
-if TYPE_CHECKING:
-    from prismclaw.engine.security.consent.consent_gate import (
-        ConsentCheckResult,
-        ConsentRecord,
-    )
+# ── 同意记录数据形状（原 engine/security/consent/consent_gate.py 迁入） ──
+
+
+@dataclass(frozen=True)
+class ConsentRecord:
+    """单次同意记录。"""
+
+    consent_id: str
+    session_id: str
+    user_id: str
+    purpose: str
+    tool_name: str
+    granted: bool
+    scope: str = ""  # 数据范围限定（如 "phi_read_only", "prescription_submit"）
+    workspace_id: str = ""
+    created_at: float = field(default_factory=time.time)
+    expires_at: float | None = None  # None=永不过期
+
+
+@dataclass
+class ConsentCheckResult:
+    """ConsentGate 检查结果。"""
+
+    allowed: bool
+    reason: str = ""
 
 
 class ConsentProtocol(Protocol):

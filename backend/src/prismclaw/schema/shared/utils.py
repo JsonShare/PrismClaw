@@ -8,13 +8,21 @@ memory_archive.py.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from prismclaw import token_counting as _token_counting
 from prismclaw.schema.shared.model_path import to_model_path
 from prismclaw.token_counting import count_text as _count_text
+
+if TYPE_CHECKING:
+    from prismclaw.schema.document import JSONNode
 
 # 历史常量名保留为可导入的再导出（测试与外部调用方依赖）。
 _CJK_TOKENS_PER_CHAR = _token_counting.CJK_TOKENS_PER_CHAR
@@ -189,3 +197,20 @@ def extract_text_from_content(content: object) -> str:
                 )
 
     return decode_inline_markers("\n".join(parts))
+
+
+# ── 文档内核通用件（原 engine.document store/apply 迁入）────────────────────
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def new_quote_id() -> str:
+    return "q_" + uuid.uuid4().hex[:12]
+
+
+def content_hash(node: JSONNode) -> str:
+    """派生 content 的稳定 SHA-256（键排序 + 无冗余空白 + CJK 不转义）。"""
+    payload = json.dumps(node, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()

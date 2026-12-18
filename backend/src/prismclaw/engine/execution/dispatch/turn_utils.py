@@ -1,16 +1,10 @@
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Any, Literal
 
-from prismclaw.engine.foundation.tool_output import (  # noqa: F401
-    _head_tail_budget,
-    _text_length,
-    resolve_max_output_chars,
-    truncate_tool_result,
-)
 from prismclaw.schema.agent.capability import EffectClass
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.shared.text_utils import _THINKING_BLOCK, strip_thinking
 from prismclaw.schema.shared.tool_markup import has_tool_markup, strip_tool_markup
 
 if TYPE_CHECKING:
@@ -21,22 +15,6 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 TurnClassification = Literal["ok", "reasoning", "empty", "tool_markup"]
-
-_THINKING_BLOCK = re.compile(r"<thinking>.*?</thinking>", re.IGNORECASE | re.DOTALL)
-
-
-def strip_thinking(text: str) -> str:
-    return _THINKING_BLOCK.sub("", text or "").strip()
-
-
-def strip_noise(text: str) -> str:
-    """剥离一切不该出现在用户可见正文里的模型内部标记。
-
-    = ``<thinking>`` 内部草稿 + 原生工具调用标记（端点缺 tool-call parser 时
-    模型会把 ``<|DSML|tool_calls>…`` 以纯文本写进 content）。所有落树/推送/
-    历史回放的出口都应走这里，而不是只用 ``strip_thinking``。
-    """
-    return strip_tool_markup(strip_thinking(text or "")).strip()
 
 
 def extract_thinking(text: str) -> str:

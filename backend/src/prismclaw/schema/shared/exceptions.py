@@ -1,4 +1,8 @@
-"""Shared exception types — zero prismclaw internal dependencies."""
+"""Shared exception types — 除 DocumentError 的错误码字面量（同为 schema 契约）外零依赖。"""
+
+from typing import Any
+
+from prismclaw.schema.document.types import DocumentErrorCode
 
 
 class SkillParseError(Exception):
@@ -51,3 +55,32 @@ class AgentTimeoutError(Exception):
         super().__init__(f"{kind} timeout after {limit_seconds}s")
         self.kind = kind
         self.limit_seconds = limit_seconds
+
+
+# ── 契约异常（P4 批 2 迁入）───────────────────────────────────────────
+
+
+class DocumentError(Exception):
+    """带错误码与 HTTP 状态的领域异常。契约形状（原 engine/document/errors.py 迁入）。
+
+    内核不依赖 FastAPI：所有失败都抛本异常，由 REST 层统一翻译成
+    ``HTTPException(status_code, detail)``。detail 的键与方案 §11 错误
+    矩阵逐字一致，前端可机读。
+    """
+
+    def __init__(self, code: DocumentErrorCode, status: int, **detail: Any) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+        self.detail: dict[str, Any] = {"code": code, **detail}
+
+
+class UnsupportedContentError(ValueError):
+    """出现导出契约未覆盖的节点或 mark；不得静默丢弃。
+
+    契约形状（原 engine/document/export/model.py 迁入）。
+    """
+
+
+class WorkspaceBoundaryError(Exception):
+    """工作区路径越界或非法。契约形状（原 engine/toolkit/file/workspace.py 迁入）。"""

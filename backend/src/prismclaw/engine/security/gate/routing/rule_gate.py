@@ -21,12 +21,11 @@ from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlparse
 
-from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.engine.security.gate.routing._extension_registry import (
     get_domain_sensitive_extensions,
 )
 from prismclaw.engine.security.gate.routing.risk_router import SideEffectScope, ToolSafetyMeta
-from prismclaw.schema.content.workspace import SandboxTier
+from prismclaw.schema.content.workspace import SandboxTier, WorkspaceTag
 
 logger = logging.getLogger(__name__)
 

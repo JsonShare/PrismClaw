@@ -169,12 +169,8 @@ def _review_contract() -> DeliveryContract:
 def test_same_qid_with_changed_profile_cannot_rebind(tmp_path: Path) -> None:
     state = CompletionState(task_id=TASK_ID, review_contract=_review_contract())
     changed_profile = review_contract_profile(suffix="_changed.md")
-    changed = _review_contract().model_copy(
-        update={"profile_json": json.dumps(changed_profile)}
-    )
-    result = SimpleNamespace(
-        runtime_control=RuntimeControlArtifact(review_contract=changed)
-    )
+    changed = _review_contract().model_copy(update={"profile_json": json.dumps(changed_profile)})
+    result = SimpleNamespace(runtime_control=RuntimeControlArtifact(review_contract=changed))
 
     with pytest.raises(RuntimeError, match="review_engine_binding_immutable"):
         _append(state, result, root=tmp_path)
@@ -210,25 +206,29 @@ async def test_real_activate_skill_result_updates_criteria_and_write_gate(
         encoding="utf-8",
     )
     (skill_file.parent / "review_profile.json").write_text(
-        json.dumps({
-            "schema": "document-review-profile-v1",
-            "version": "1.0.0",
-            "finding_schema": {"properties": {"severity": {"type": "string", "enum": ["high"]}}},
-            "report": {
-                "title": "审阅报告",
-                "filename_suffix": "_审阅报告.md",
-                "source_note": "来源说明",
-                "disclaimer": "说明",
-                "fields": [],
-            },
-            "annotation": {
-                "badge_field": "severity",
-                "labels": {"high": "高"},
-                "colors": {"high": "ff0000"},
-                "context_fields": [],
-                "footer": "AI 辅助审阅",
-            },
-        }),
+        json.dumps(
+            {
+                "schema": "document-review-profile-v1",
+                "version": "1.0.0",
+                "finding_schema": {
+                    "properties": {"severity": {"type": "string", "enum": ["high"]}}
+                },
+                "report": {
+                    "title": "审阅报告",
+                    "filename_suffix": "_审阅报告.md",
+                    "source_note": "来源说明",
+                    "disclaimer": "说明",
+                    "fields": [],
+                },
+                "annotation": {
+                    "badge_field": "severity",
+                    "labels": {"high": "高"},
+                    "colors": {"high": "ff0000"},
+                    "context_fields": [],
+                    "footer": "AI 辅助审阅",
+                },
+            }
+        ),
         encoding="utf-8",
     )
     entry = SkillCatalogEntry(

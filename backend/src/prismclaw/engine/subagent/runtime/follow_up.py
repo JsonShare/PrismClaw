@@ -5,11 +5,11 @@ from typing import Any
 
 from prismclaw.engine.subagent.runtime.parallel import (
     PARALLEL_TASK_RUNTIME_CUSTOM_TYPE,
-    ParallelTaskRuntimeRecord,
     _branch_entries,
     parallel_task_records_for_tree,
 )
 from prismclaw.schema.agent.session import MessageEntry
+from prismclaw.schema.agent.types import ParallelTaskRuntimeRecord
 from prismclaw.schema.session.types import (
     CustomEntry,
     SessionTree,

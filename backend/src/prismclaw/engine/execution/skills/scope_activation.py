@@ -151,9 +151,11 @@ def review_contract_for_manifests(
             )
         same_manifest = unique.get(existing.name)
         is_incoming = incoming_qids is None or existing.name in incoming_qids
-        if same_manifest is not None and is_incoming and contract_for_skill(
-            same_manifest, skill_ref=existing.name
-        ) != existing:
+        if (
+            same_manifest is not None
+            and is_incoming
+            and contract_for_skill(same_manifest, skill_ref=existing.name) != existing
+        ):
             raise ReviewBindingError(
                 f"当前 task 已绑定 {existing.name} 的不可变 profile；"
                 "同一 qualified skill 的 profile 已变化，不能在原 task 中改绑",
@@ -186,14 +188,10 @@ def review_contract_for_auto_activation(
     """显式斜杠/手势激活可建立绑定；模糊搜索命中不形成交付义务。"""
     current = active_manifests(view, current_invocation)
     if activation is None:
-        return review_contract_for_manifests(
-            current, existing=existing, incoming_qids=frozenset()
-        )
+        return review_contract_for_manifests(current, existing=existing, incoming_qids=frozenset())
     invocation = activation.artifact.skill_invocation
     if invocation is None or invocation.source != "user" or activation.resolved_entry is None:
-        return review_contract_for_manifests(
-            current, existing=existing, incoming_qids=frozenset()
-        )
+        return review_contract_for_manifests(current, existing=existing, incoming_qids=frozenset())
     resolved_entry = activation.resolved_entry
     manifest = resolved_entry.manifest
     skill_ref = resolved_skill_qid(resolved_entry)

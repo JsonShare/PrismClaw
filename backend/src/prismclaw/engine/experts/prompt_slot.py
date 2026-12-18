@@ -4,8 +4,8 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 
-from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertErrorCode
 
 logger = logging.getLogger(__name__)
 

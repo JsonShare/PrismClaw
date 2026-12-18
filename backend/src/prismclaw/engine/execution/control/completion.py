@@ -238,8 +238,7 @@ class CompletionReviewer:
             )
         criteria = self.unique_criteria(contract.criteria)
         outcomes = tuple(
-            self._evaluate(criterion, records, run_artifacts, task_spec)
-            for criterion in criteria
+            self._evaluate(criterion, records, run_artifacts, task_spec) for criterion in criteria
         )
         for outcome in outcomes:
             emit(
@@ -270,10 +269,10 @@ class CompletionReviewer:
         if raw_path in self._path_cache:
             return self._path_cache[raw_path]
         from prismclaw.engine.toolkit.file.workspace import (
-            WorkspaceBoundaryError,
             WorkspaceResolver,
         )
         from prismclaw.schema.config.config import WorkspaceConfig
+        from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
         workspace = self._scanner.workspace_root
         if workspace is None:
@@ -369,9 +368,7 @@ class CompletionReviewer:
             )
 
         if criterion.kind == "template_verified":
-            return self._template_verification(
-                criterion, physical_candidates, records, task_spec
-            )
+            return self._template_verification(criterion, physical_candidates, records, task_spec)
 
         verdicts = [self._parsable(path) for path in physical_candidates]
         evidence_ids = self._evidence_ids_for_target(target, records) if target else ()
@@ -425,9 +422,7 @@ class CompletionReviewer:
                     record
                     for record in reversed(records)
                     if record.content_sha256 == digest
-                    and self._valid_verification(
-                        record, criterion.verifier, resolved, task_spec
-                    )
+                    and self._valid_verification(record, criterion.verifier, resolved, task_spec)
                     and any(
                         self._physical_path(wrote_path) == physical_path
                         for wrote_path in record.wrote_paths

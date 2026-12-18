@@ -219,8 +219,8 @@ export default function ChatPage() {
   //     后端自动建临时会话，文件与对话会话不是同一个。
   //   - 技能必须写在 convId 而非草稿槽：建会话后 activeConvId 变成 convId，
   //     ChatInputBox 的 chip 真相源是 activeConvId ?? DRAFT_SESSION_KEY
-  //     （ChatInputBox.tsx:200），写在草稿槽会被 effect 反向剥离
-  //     （ChatInputBox.tsx:299-301）。
+  //     （ChatInputBox 的 store 订阅），写在草稿槽会被 effect 反向剥离
+  //     （ChatInputBox 的草稿剥离 effect）。
   const handoffGenerationRef = useRef(0)
   const handoffNonceRef = useRef(0)
   const cancelActiveHandoffRef = useRef<(() => void) | null>(null)

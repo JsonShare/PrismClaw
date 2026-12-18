@@ -26,8 +26,9 @@ from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.services.skills import SkillManifest
 
 if TYPE_CHECKING:
-    from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageLoadResult
+    from prismclaw.engine.experts.loading.load_result import PackageLoadResult
     from prismclaw.engine.experts.registry.identity import ExpertID
+    from prismclaw.schema.services.experts import ExpertPackage
 
 logger = logging.getLogger(__name__)
 

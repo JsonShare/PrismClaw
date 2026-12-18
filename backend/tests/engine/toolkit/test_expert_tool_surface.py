@@ -9,7 +9,6 @@ from prismclaw.engine.execution.tools.expert_mode import (
     EXPERT_MODE_TOOLS,
     TEAM_LEAD_TOOLS,
 )
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.scope import ToolSurface
 from prismclaw.engine.toolkit.registry.governance import (
     GovernanceInput,
@@ -21,6 +20,7 @@ from prismclaw.engine.toolkit.registry.specs import (
     ToolPermissionTraits,
     ToolSpec,
 )
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode
 
 _BASE_TOOL_NAMES = frozenset(
     {

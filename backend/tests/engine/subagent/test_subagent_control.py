@@ -19,11 +19,9 @@ from prismclaw.engine.security.gate.types import (
 )
 from prismclaw.engine.subagent.control_tool import SubagentControlTool
 from prismclaw.engine.subagent.core.run_context import SubagentRunContext
-from prismclaw.engine.subagent.runtime.parallel import (
-    ParallelTaskRuntimeRecord,
-    SessionParallelTaskStore,
-)
+from prismclaw.engine.subagent.runtime.parallel import SessionParallelTaskStore
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.schema.agent.types import ParallelTaskRuntimeRecord
 
 
 class _Catalog:

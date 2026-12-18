@@ -8,9 +8,6 @@ from tests.engine.session_store import FakeRedisSessionStore
 
 from prismclaw.assembly.experts.load_wiring import assemble_expert_load_result
 from prismclaw.engine.execution.skills.selection import replace_session_skill_selection
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import (
     ExpertRegistry,
     ExpertRegistryIssue,
@@ -30,6 +27,12 @@ from prismclaw.engine.trajectory.bus_events import (
 )
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
+from prismclaw.schema.services.experts import (
+    ExpertError,
+    ExpertErrorCode,
+    ExpertManifest,
+    ExpertPackage,
+)
 from prismclaw.schema.services.skills import SkillManifest
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import SessionTree

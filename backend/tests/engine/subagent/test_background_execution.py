@@ -18,13 +18,13 @@ from prismclaw.engine.security.gate.types import ParallelTaskExtras, TaskRuntime
 from prismclaw.engine.subagent.core import executor as executor_mod
 from prismclaw.engine.subagent.core._result_types import AgentRunResult
 from prismclaw.engine.subagent.core.executor import SubAgentExecutor
-from prismclaw.engine.subagent.runtime.parallel import (
-    PARALLEL_TASK_TERMINAL_STATUSES,
-    ParallelTaskRuntimeRecord,
-)
 from prismclaw.engine.subagent.tool import SubAgentTool
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
 from prismclaw.infra.task_manager import TaskManager
+from prismclaw.schema.agent.types import (
+    PARALLEL_TASK_TERMINAL_STATUSES,
+    ParallelTaskRuntimeRecord,
+)
 from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.content.content_types import TextBlock, ToolResult
 

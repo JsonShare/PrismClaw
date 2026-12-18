@@ -5,11 +5,8 @@ from prismclaw.engine.security.gate.policies import (
     AggregateAction,
     AggregateDecision,
     AggregateThreshold,
-    DataResidency,
     RedisAggregateStore,
     SessionAggregateGuard,
-    WorkspaceTag,
-    WorkspaceTagValidator,
     create_aggregate_store,
 )
 from prismclaw.engine.security.gate.probes import run_preflight_probe, run_recovery_probe
@@ -49,10 +46,7 @@ __all__ = [
     "BreakGlassStoreProtocol",
     "InMemoryAggregateStore",
     "NullBreakGlassStore",
-    # policies (workspace_tag + aggregate_guard)
-    "DataResidency",
-    "WorkspaceTag",
-    "WorkspaceTagValidator",
+    # policies (aggregate_guard)
     "AggregateAction",
     "AggregateThreshold",
     "AggregateDecision",

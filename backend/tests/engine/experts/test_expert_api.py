@@ -22,8 +22,7 @@ from prismclaw.engine.execution.capabilities.assembly import assemble_capability
 from prismclaw.engine.execution.capabilities.catalog import SkillCatalogEntry
 from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
 from prismclaw.engine.execution.capabilities.view import derive_skill_view
-from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageLoadResult
-from prismclaw.engine.experts.manifest import ExpertManifest
+from prismclaw.engine.experts.loading.load_result import PackageLoadResult
 from prismclaw.engine.experts.registry.expert_registry import (
     ExpertRegistry,
     ExpertRegistryIssue,
@@ -32,6 +31,7 @@ from prismclaw.engine.experts.scope import build_session_scope
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.domains import SkillSource
 from prismclaw.schema.agent.session import SessionEvent, SessionEventType, SessionHeader
+from prismclaw.schema.services.experts import ExpertManifest, ExpertPackage
 from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 SESSION_ID = "web:tester:default:session-1"
@@ -244,8 +244,7 @@ async def test_shipped_packages_expose_manifest_tags() -> None:
         manifest = experts_router._expert_manifest(package)
         summary = experts_router._summary(package, manifest)
         expected = [
-            (tag if isinstance(tag, str) else tag.zh).strip()
-            for tag in manifest.tags or []
+            (tag if isinstance(tag, str) else tag.zh).strip() for tag in manifest.tags or []
         ]
         assert summary.tags == expected
         assert len(summary.tags) >= 1

@@ -14,16 +14,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web.deps import get_web_deps
 from prismclaw.app.web.websocket.websocket import broadcast_to_user
-from prismclaw.engine.experts.avatar import expert_avatar_url, member_avatar_url
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest.expert_schema import (
-    ExpertLocalizedText,
-    ExpertPackageManifest,
+from prismclaw.lib.avatars import expert_avatar_url, member_avatar_url
+from prismclaw.runtime.facade.experts import (
+    ExpertRegistry,
+    ExpertSuggestService,
+    select_session_expert,
 )
-from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.engine.experts.selection import select_session_expert
-from prismclaw.engine.services.expert_suggest import ExpertSuggestService, SuggestCatalogEntry
+from prismclaw.schema.services.experts import (
+    ExpertError,
+    ExpertErrorCode,
+    ExpertLocalizedText,
+    ExpertPackage,
+    ExpertPackageManifest,
+    SuggestCatalogEntry,
+)
 from prismclaw.schema.storage.storage_types import SessionStore
 
 logger = logging.getLogger(__name__)
@@ -123,7 +127,9 @@ async def verify_session_owner(session_store: SessionStore, session_id: str, use
 def get_expert_registry(request: Request) -> ExpertRegistry:
     expert = get_web_deps(request).runner_deps.expert
     builtin = expert.expert_registry
-    if builtin is None:
+    # 装配层注入的是 engine.ExpertRegistry 实现；这里收窄到具体类型，
+    # 以便使用 issue_for 等超出 schema 最小消费面的查询。
+    if not isinstance(builtin, ExpertRegistry):
         raise RuntimeError("expert registry is not configured")
     return builtin
 

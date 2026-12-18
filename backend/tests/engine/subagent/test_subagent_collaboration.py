@@ -18,8 +18,8 @@ from prismclaw.engine.subagent.runtime.collaboration import (
     SubagentRunLaunch,
 )
 from prismclaw.engine.subagent.runtime.lease import LocalSubagentLeaseStore
-from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.schema.agent.types import ParallelTaskRuntimeRecord
 from prismclaw.schema.content.content_types import (
     SubagentEnvelopeArtifact,
     TextBlock,

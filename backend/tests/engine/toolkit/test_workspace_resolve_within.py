@@ -15,10 +15,10 @@ from pathlib import Path
 import pytest
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
 )
 from prismclaw.schema.config.config import WorkspaceConfig
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 
 def _resolver() -> WorkspaceResolver:

@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
     from prismclaw.schema.shared import ProjectCapabilityLayout
 
-from prismclaw.app.web.deps import WebDeps
 from prismclaw.assembly.experts.expert_lifecycle import (
     ExpertLifecycleManager,
     ExpertRuntimeBundle,
@@ -110,26 +109,6 @@ def apply_app_runtime_state(
         settings=settings,
         clear_workspace_cache=clear_workspace_cache,
     )
-
-
-def build_app_web_deps(
-    app: FastAPI,
-    *,
-    settings: Settings | None = None,
-    runner_deps: AgentRunnerDeps | None = None,
-) -> WebDeps | None:
-    _state = getattr(app, "state", None)
-    fn = getattr(_state, "build_web_deps_fn", None)
-    if not callable(fn):
-        raise RuntimeError("app.state.build_web_deps_fn is not configured")
-    built: object = fn(
-        app,
-        settings=settings,
-        runner_deps=runner_deps,
-    )
-    if built is not None and not isinstance(built, WebDeps):
-        raise RuntimeError("app.state.build_web_deps_fn 返回了非 WebDeps 对象")
-    return built
 
 
 async def reload_expert_runtime(

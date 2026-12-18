@@ -4,31 +4,17 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import redis.asyncio as aioredis
 from redis.typing import FieldT
+
+from prismclaw.schema.agent.dream import DreamDispatchJob
 
 if TYPE_CHECKING:
     from prismclaw.schema.services.task_protocol import TaskManagerProtocol
 
 logger = logging.getLogger(__name__)
-
-DreamDispatchKind = Literal["light", "nightly"]
-
-
-@dataclass(slots=True)
-class DreamDispatchJob:
-    stream_id: str
-    session_key: str
-    job_kind: DreamDispatchKind
-    enqueued_at: float
-    nightly_window_start_at: float | None = None
-    nightly_window_end_at: float | None = None
-    attempt_count: int = 0
-    last_error: str | None = None
-    retry_at: float | None = None
 
 
 class RedisDreamDispatchQueue:

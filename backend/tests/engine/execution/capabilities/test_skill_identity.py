@@ -11,11 +11,12 @@ from prismclaw.engine.execution.capabilities.catalog import RuntimeCatalog, Skil
 from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
-from prismclaw.engine.execution.skills.scope_activation import resolve_in_scope
-from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageLoadResult
+from prismclaw.engine.execution.skills.scope_activation import resolve_in_scope, resolved_skill_qid
+from prismclaw.engine.experts.loading.load_result import PackageLoadResult
 from prismclaw.engine.experts.scope import Scope
 from prismclaw.schema.agent.capability import ExpertCommandCapability
 from prismclaw.schema.agent.domains import SkillSource
+from prismclaw.schema.services.experts import ExpertPackage
 from prismclaw.schema.services.skills import SkillManifest, qualified_id
 
 
@@ -72,7 +73,28 @@ def _view(entries: list[SkillCatalogEntry], scope: Scope) -> SkillView:
 def test_qualified_id_identity_rules() -> None:
     assert qualified_id(None, "shared") == "shared"
     assert qualified_id("test-expert-a", "shared") == "test-expert-a:shared"
-    assert qualified_id("test-expert-a", "test-expert-a:shared") == "test-expert-a:test-expert-a:shared"
+    assert (
+        qualified_id("test-expert-a", "test-expert-a:shared")
+        == "test-expert-a:test-expert-a:shared"
+    )
+
+
+def test_identity_qid_uses_catalog_owner_fallback() -> None:
+    manifest = SkillManifest(
+        name="nonlit-review-contract",
+        source="expert",
+        loaded_from="contract-review",
+        file_path="/experts/contract-review/skills/nonlit-review-contract/SKILL.md",
+    )
+    entry = SkillCatalogEntry(
+        name=manifest.name,
+        description="",
+        location=manifest.file_path,
+        instructions="",
+        manifest=manifest,
+    )
+    assert resolved_skill_qid(entry) == "contract-review:nonlit-review-contract"
+    assert RuntimeCatalog(skill_entries=(entry,)).list_skill_entries() == [entry]
 
 
 def test_exact_name_and_scope_reject_suffix_activation() -> None:

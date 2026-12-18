@@ -27,10 +27,8 @@ from prismclaw.app.web.routers.experts import (
     raise_expert_http_error,
     verify_session_owner,
 )
-from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
-from prismclaw.engine.execution.skills.selection import replace_session_skill_selection
-from prismclaw.engine.experts.codes import ExpertError
-from prismclaw.engine.experts.selection import get_session_expert_state
+from prismclaw.runtime.facade.experts import get_session_expert_state
+from prismclaw.runtime.facade.skills import ExtensionManager, replace_session_skill_selection
 from prismclaw.runtime.skills.editor import (
     EditFailedError,
     EditForbiddenError,
@@ -39,6 +37,7 @@ from prismclaw.runtime.skills.editor import (
     SkillNotFoundError,
 )
 from prismclaw.schema.agent.domains import SkillSource
+from prismclaw.schema.services.experts import ExpertError
 from prismclaw.schema.services.skills import (
     SkillManifest,
     normalize_skill_ref,
@@ -47,9 +46,9 @@ from prismclaw.schema.services.skills import (
 
 if TYPE_CHECKING:
     from prismclaw.app.web.deps import WebDeps
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
-    from prismclaw.engine.experts.manifest import ExpertManifest
     from prismclaw.infra.settings import Settings
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
+    from prismclaw.schema.services.experts import ExpertManifest
 
 logger = logging.getLogger(__name__)
 

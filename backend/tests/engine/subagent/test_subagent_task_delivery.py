@@ -10,10 +10,10 @@ from prismclaw.engine.subagent.runtime.follow_up import (
     session_follow_up_snapshot,
 )
 from prismclaw.engine.subagent.runtime.parallel import (
-    CURRENT_PARALLEL_TASK_SCHEMA_VERSION,
     PARALLEL_TASK_RUNTIME_CUSTOM_TYPE,
 )
 from prismclaw.schema.agent.session import MessageEntry
+from prismclaw.schema.agent.types import CURRENT_PARALLEL_TASK_SCHEMA_VERSION
 from prismclaw.schema.session.types import CustomEntry
 
 

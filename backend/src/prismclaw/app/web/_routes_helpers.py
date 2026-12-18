@@ -27,10 +27,10 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
     from prismclaw.app.web.chat.chat_protocol import SessionQueue
-    from prismclaw.engine.hooks.memory_nudge_hook import MemoryNudgeHook
     from prismclaw.infra.settings import Settings
     from prismclaw.infra.settings._dream import EvolutionSettings
     from prismclaw.infra.task_manager import TaskManager
+    from prismclaw.runtime.facade.hooks import MemoryNudgeHook
     from prismclaw.schema.llm.types import LLMClient
     from prismclaw.schema.storage.storage_types import MemoryStore
 
@@ -305,7 +305,7 @@ def _candidate_file_targets(
     workspace_root: Path,
     raw_path: str,
 ) -> list[Path]:
-    from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+    from prismclaw.infra.workspace_paths import clean_rel_path
 
     s = (raw_path or "").strip()
     if not s:

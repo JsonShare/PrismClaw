@@ -164,9 +164,7 @@ async def test_tool_discovery_records_only_new_deferred_tools(tmp_path: Path) ->
         },
     )
 
-    result = await search.execute(
-        {"query_zh": "数据检索", "query_en": "data lookup"}, context
-    )
+    result = await search.execute({"query_zh": "数据检索", "query_en": "data lookup"}, context)
 
     assert result.is_error is False
     assert result.state_delta is None
@@ -185,9 +183,7 @@ async def test_zero_result_tool_index_does_not_unlock_deferred_tools(tmp_path: P
         resolved_toolset=_resolved_toolset(registry),
     )
 
-    result = await search.execute(
-        {"query_zh": "@@@", "query_en": "@@@"}, context
-    )
+    result = await search.execute({"query_zh": "@@@", "query_en": "@@@"}, context)
 
     assert result.is_error is False
     assert result.state_delta is None

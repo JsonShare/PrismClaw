@@ -24,9 +24,7 @@ COMMON_FIELDS = frozenset(
     }
 )
 
-PROFILE_KEYS = frozenset(
-    {"schema", "version", "finding_schema", "hints", "report", "annotation"}
-)
+PROFILE_KEYS = frozenset({"schema", "version", "finding_schema", "hints", "report", "annotation"})
 REPORT_KEYS = frozenset({"title", "filename_suffix", "source_note", "disclaimer", "fields"})
 ANNOTATION_KEYS = frozenset({"badge_field", "labels", "colors", "context_fields", "footer"})
 
@@ -156,9 +154,7 @@ def validate_persisted_profile(profile: object) -> dict[str, Any]:
         or not all(isinstance(value, str) and value for value in enum)
     ):
         raise ValueError("annotation.badge_field 必须声明非空字符串 enum")
-    missing = [
-        value for value in enum if value not in annotation["labels"] or value not in colors
-    ]
+    missing = [value for value in enum if value not in annotation["labels"] or value not in colors]
     if missing:
         raise ValueError(f"annotation 缺少枚举值的标签或颜色: {', '.join(sorted(missing))}")
     context_fields = annotation.get("context_fields", [])

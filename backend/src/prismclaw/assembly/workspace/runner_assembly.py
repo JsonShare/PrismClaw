@@ -59,8 +59,8 @@ if TYPE_CHECKING:
     import redis.asyncio as aioredis
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-    from prismclaw.app.gateway.worker_registry import WorkerRegistry
     from prismclaw.engine.dream.dispatch.dispatch import RedisDreamDispatchQueue
+    from prismclaw.engine.dream.dispatch.scheduler import DreamWorkerRegistry
     from prismclaw.engine.mcp.client_manager import MCPClientManager
     from prismclaw.schema.agent.memory import MemoryGatewayProtocol
     from prismclaw.schema.trajectory.trajectory import TrajectoryPersistence
@@ -392,7 +392,7 @@ def build_dream_runtime(
     llm: LiteLLMClient,
     task_manager: TaskManager | None,
     lock_manager: LockManager,
-    worker_registry: WorkerRegistry | None,
+    worker_registry: DreamWorkerRegistry | None,
     dream_dispatch_queue: RedisDreamDispatchQueue | None,
     db_engine: AsyncEngine | None = None,
 ) -> DreamRuntimeBundle:
@@ -864,7 +864,7 @@ async def create_agent_runner_deps(
     mcp_death_handler: Callable[[str], Awaitable[None]] | None = None,
     external_tool_registrar: Callable[[ToolRegistry], None] | None = None,
     mcp_manager: MCPClientManager | None = None,
-    worker_registry: WorkerRegistry | None = None,
+    worker_registry: DreamWorkerRegistry | None = None,
     dream_dispatch_queue: RedisDreamDispatchQueue | None = None,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     trajectory_persistence: TrajectoryPersistence | None = None,

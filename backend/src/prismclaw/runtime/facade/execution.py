@@ -10,6 +10,11 @@ from prismclaw.engine.execution.checkpoint import (
 from prismclaw.engine.execution.checkpoint import (
     recovery_probe_required as recovery_probe_required,
 )
+
+# AgentRunnerDeps：运行器依赖装配类型，app 侧 TYPE_CHECKING 注解统一从此取。
+from prismclaw.engine.execution.loop.deps import (
+    AgentRunnerDeps as AgentRunnerDeps,
+)
 from prismclaw.engine.execution.loop.runner import (
     RunRequest as RunRequest,
 )

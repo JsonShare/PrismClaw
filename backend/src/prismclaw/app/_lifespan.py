@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
     from prismclaw.app.gateway.worker_registry import WorkerRegistry
-    from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.infra.settings import Settings
+    from prismclaw.runtime.facade.execution import AgentRunnerDeps
     from prismclaw.schema.agent.bundles import DreamAdminOpsProtocol
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ def _derive_project_root(config_file: Path | None) -> Path:
 async def _sweep_review_blobs(workspace_base: Path) -> None:
     """后台跑一次 review blob 回收；失败只记日志，不影响服务可用性。"""
     try:
-        from prismclaw.engine.review.lifecycle import sweep_workspace_base
+        from prismclaw.runtime.facade.review import sweep_workspace_base
 
         report = await asyncio.to_thread(sweep_workspace_base, workspace_base)
     except Exception:
@@ -422,9 +422,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     create_memory_store_fn = create_memory_store
 
-    from prismclaw.engine.mcp.connectors import ConnectorRegistry
+    from prismclaw.assembly.bundles.infrastructure import build_connector_registry
 
-    mcp_registry = ConnectorRegistry()
+    mcp_registry = build_connector_registry()
     mcp_manager_factory = None
     if mcp_registry.has_enabled:
         from prismclaw.runtime.facade.integrations import MCPClientManager
@@ -512,9 +512,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 logger.exception("Domain '%s' SQL 脚本执行失败", _domain_bundle.name)
                 domain_registry.record_error(_domain_bundle.name, f"sql: {exc}")
         infra_bundle.domain_stores.update(infra_ctx.domain_stores)
-        # 保存 domain_stores 到 app.state，供路由访问（旧路径，渐进迁移）
-        app.state.domain_stores = infra_ctx.domain_stores
-        # 类型化 AppState（新路径，供 Depends 注入）
+        # 类型化 AppState（供 Depends 注入）
         from prismclaw.infra.app_state import AppState
 
         _app_state = AppState()

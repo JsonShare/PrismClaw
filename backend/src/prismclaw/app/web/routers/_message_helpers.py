@@ -108,7 +108,8 @@ def _sanitize_text(text: str, *, strip_references: bool = False) -> str:
     out = _SYSTEM_REMINDER_BLOCK.sub("", out)
     out = _THINKING_BLOCK.sub("", out)
     # 端点缺 tool-call parser 时模型会把原生调用标记写进正文；历史落库的旧
-    # 消息也可能带着它们，回放出口统一剔除（与实时链路 strip_noise 同源）。
+    # 消息也可能带着它们，回放出口统一剔除（与实时链路 strip_noise 同源，
+    # 实现见 prismclaw.schema.shared.text_utils）。
     out = strip_tool_markup(out)
     # 仅 assistant 的来源块是内部协议；用户可能原样讨论这段语法，不能删其正文。
     if strip_references:

@@ -11,10 +11,9 @@ in ``security.py`` — they describe *storage* contracts, not orchestration.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
-if TYPE_CHECKING:
-    from prismclaw.engine.security.consent.consent_gate import ConsentRecord
+from prismclaw.schema.agent.security import ConsentRecord
 
 
 @runtime_checkable

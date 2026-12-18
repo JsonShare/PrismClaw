@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from prismclaw.engine.execution.output.output_compressor import CompressionStats
     from prismclaw.engine.execution.query._static_context_types import StaticTurnShellCache
     from prismclaw.engine.execution.skills.runtime import SkillRuntime
-    from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
     from prismclaw.engine.experts.scope import Scope
     from prismclaw.engine.hooks import (
         CompactionContext,
@@ -25,7 +24,6 @@ if TYPE_CHECKING:
     from prismclaw.engine.subagent.runtime.collaboration import (
         SubagentCollaborationService,
     )
-    from prismclaw.engine.subagent.runtime.parallel import ParallelTaskRuntimeRecord
     from prismclaw.engine.task_profile.interfaces import (
         TaskRequestPolicyProvider,
         TaskRuntimePolicyProvider,
@@ -62,10 +60,11 @@ from prismclaw.schema.agent.bundles import (
     RunOwnershipStoreProtocol,
 )
 from prismclaw.schema.agent.callbacks import AgentCallbacks
-from prismclaw.schema.agent.types import AgentDeps
+from prismclaw.schema.agent.types import AgentDeps, ParallelTaskRuntimeRecord
 from prismclaw.schema.config.config import AgentRunConfig
 from prismclaw.schema.llm.types import LLMClient
 from prismclaw.schema.services.env_types import ExecutionEnv
+from prismclaw.schema.services.experts import ExpertRegistryProtocol
 from prismclaw.schema.services.lock import LockManagerProtocol
 from prismclaw.schema.services.session_queue import SessionQueueProtocol
 from prismclaw.schema.services.task_protocol import TaskManagerProtocol
@@ -325,7 +324,7 @@ class ExpertBundle:
     lifecycle_manager: ExpertLifecycleProtocol | None = None
     environment_catalog: EnvironmentCatalog | None = None
     # 专家目录：HTTP 路由查询与 scope 构建使用。
-    expert_registry: ExpertRegistry | None = None
+    expert_registry: ExpertRegistryProtocol | None = None
 
     def build_session_scope(
         self,

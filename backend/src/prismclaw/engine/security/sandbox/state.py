@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING, Any
 from prismclaw.engine.security.sandbox.policy import (
     BASH_COMMAND_PREFIX,
     SandboxBackend,
-    SandboxPolicy,
 )
 from prismclaw.schema.config.config import SandboxConfig
+from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 if TYPE_CHECKING:
     from mcp import StdioServerParameters

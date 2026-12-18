@@ -15,41 +15,16 @@ Phase 2b 替换为 PostgresConsentStore。
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
 
 from prismclaw.engine.security.gate.types import ConsentStoreProtocol
+from prismclaw.schema.agent.security import ConsentCheckResult, ConsentRecord
 
 
-@dataclass(frozen=True)
-class ConsentRecord:
-    """单次同意记录。"""
-
-    consent_id: str
-    session_id: str
-    user_id: str
-    purpose: str
-    tool_name: str
-    granted: bool
-    scope: str = ""  # 数据范围限定（如 "phi_read_only", "prescription_submit"）
-    workspace_id: str = ""
-    created_at: float = field(default_factory=time.time)
-    expires_at: float | None = None  # None=永不过期
-
-    @property
-    def is_expired(self) -> bool:
-        if self.expires_at is None:
-            return False
-        return time.time() > self.expires_at
-
-
-@dataclass
-class ConsentCheckResult:
-    """ConsentGate 检查结果。"""
-
-    allowed: bool
-    reason: str = ""
-    consent_id: str = ""
-    missing_purposes: list[str] = field(default_factory=list)
+def consent_is_expired(record: ConsentRecord) -> bool:
+    """同意记录是否已过期（派生行为留在 engine，不进 L0 数据形状）。"""
+    if record.expires_at is None:
+        return False
+    return time.time() > record.expires_at
 
 
 class InMemoryConsentStore(ConsentStoreProtocol):
@@ -78,7 +53,7 @@ class InMemoryConsentStore(ConsentStoreProtocol):
                 and r.purpose == purpose
                 and (r.tool_name == tool_name or r.tool_name == "*")
                 and r.granted
-                and not r.is_expired
+                and not consent_is_expired(r)
             ):
                 return True
         return False
@@ -119,7 +94,7 @@ class InMemoryConsentStore(ConsentStoreProtocol):
             if r.session_id == session_id
             and r.user_id == user_id
             and r.granted
-            and not r.is_expired
+            and not consent_is_expired(r)
         ]
 
     def revoke(self, consent_id: str) -> None:
@@ -176,7 +151,6 @@ class ConsentGate:
             return ConsentCheckResult(
                 allowed=False,
                 reason="consent_not_found",
-                missing_purposes=missing,
             )
 
         return ConsentCheckResult(

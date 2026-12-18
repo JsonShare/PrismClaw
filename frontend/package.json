@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test:e2e": "playwright test --config tests/playwright.config.ts",
     "test:markdown-ast": "node --test tests/markdown-ast/*.test.mjs",
+    "test:domain-imports": "node --test tests/domain-imports.test.mjs",
     "test:prismdoc-screen": "node --test tests/prismdoc-screen-contract.test.mjs tests/prismdoc-screen-browser.test.mjs",
     "test:prismdoc-interaction": "node --test tests/prismdoc-interaction-browser.test.mjs",
     "test:message-pdf": "node --test tests/message-pdf-browser.test.mjs"

@@ -13,18 +13,24 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
-from prismclaw.engine.security.gate.policies import DataResidency, WorkspaceTag
-from prismclaw.schema.content.workspace import SandboxTier
+from prismclaw.infra.workspace_paths import resolve_user_root
+from prismclaw.schema.content.workspace import DataResidency, SandboxTier, WorkspaceTag
 
 __all__ = [
     "TIER_TO_TEMPLATE",
+    "VALID_TIER_VALUES",
     "build_workspace_tag",
     "deserialize_workspace_tag",
+    "load_workspace_meta",
     "parse_sandbox_tier",
+    "resolve_workspace_tag",
     "serialize_workspace_tag",
+    "workspace_meta_file",
 ]
 
 # 档位 → 容器模板。TIGHT 与 STANDARD 共用 standard 容器：两者的差异体现在
@@ -37,6 +43,9 @@ TIER_TO_TEMPLATE: dict[SandboxTier, str] = {
 
 _DEFAULT_TIER = SandboxTier.STANDARD
 _DEFAULT_RESIDENCY = DataResidency.CN
+
+# 合法档位值：与 SandboxTier 保持单一来源，避免 JSON 里读回无法解析的档位。
+VALID_TIER_VALUES: frozenset[str] = frozenset(t.value for t in SandboxTier)
 
 
 def parse_sandbox_tier(raw: object, *, default: SandboxTier = _DEFAULT_TIER) -> SandboxTier:
@@ -82,7 +91,7 @@ def build_workspace_tag(
         meta: ``workspaces.json`` 中该工作区的记录；None 表示未配置
 
     缺失字段一律取 fail-safe 缺省：``sandbox_tier=standard``、
-    ``allow_external_write=False``、``require_consent=True``。
+    ``allow_external_write=False``。
     """
     data: Mapping[str, Any] = meta or {}
     tier = parse_sandbox_tier(data.get("sandbox_tier"))
@@ -99,12 +108,75 @@ def build_workspace_tag(
         owner_id=owner_id,
         data_residency=residency,
         allow_external_write=_as_bool(data.get("allow_external_write"), default=False),
-        require_consent=_as_bool(data.get("require_consent"), default=True),
-        restrict_chat_sensitive_data=_as_bool(
-            data.get("restrict_chat_sensitive_data"), default=True
-        ),
         sandbox_tier=tier,
         template_id=TIER_TO_TEMPLATE[tier],
+    )
+
+
+def workspace_meta_file(user_root: Path) -> Path:
+    """工作区元数据存储路径（``web_<user_id>/workspaces.json``）。
+
+    取代旧的 ``workspace_bindings.json``（本地路径绑定）：云工作区是服务端管理的
+    目录，本文件只持久化展示元数据（友好名称 + 创建时间 + 沙箱档位），让列表在
+    重启后不回落到裸目录 id。元数据直接放用户根下，不进 ``.work/``。
+    """
+    return user_root / "workspaces.json"
+
+
+def load_workspace_meta(user_root: Path) -> dict[str, dict[str, str]]:
+    """读取工作区元数据，按 workspace id 索引。
+
+    每条记录可含 ``name``、``created_at_ms``、``sandbox_tier``（为 JSON 稳定性
+    全部存字符串）；文件缺失/损坏一律返回空 dict。
+    """
+    p = workspace_meta_file(user_root)
+    if not p.is_file():
+        return {}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    workspaces = raw.get("workspaces")
+    if not isinstance(workspaces, dict):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for k, v in workspaces.items():
+        if not isinstance(k, str) or not isinstance(v, dict):
+            continue
+        item: dict[str, str] = {}
+        name_value = v.get("name")
+        if isinstance(name_value, str) and name_value.strip():
+            item["name"] = name_value.strip()
+        created_value = v.get("created_at_ms")
+        # create_workspace 写入的是数字字符串，这里必须同时接受 int/float 与
+        # 数字字符串，否则 created_at_ms 在存取循环中被静默丢弃、永远取不回。
+        if isinstance(created_value, str | int | float) and not isinstance(created_value, bool):
+            try:
+                created_num = float(created_value)
+            except (TypeError, ValueError):
+                created_num = None
+            if created_num is not None and created_num >= 0:
+                item["created_at_ms"] = str(int(created_num))
+        tier_value = v.get("sandbox_tier")
+        if isinstance(tier_value, str) and tier_value in VALID_TIER_VALUES:
+            item["sandbox_tier"] = tier_value
+        if item:
+            out[k] = item
+    return out
+
+
+def resolve_workspace_tag(user_id: str, workspace_id: str) -> WorkspaceTag:
+    """解析工作区的完整安全标签（档位 + 容器模板 + 写权限标志）。
+
+    **运行期唯一权威构造点**：``RunRequest.workspace_tag`` 由 delivery 层经此
+    获得，下游 ``ws_kind()``（容器路由）、``RuleGate``（外部写拦截）、
+    bwrap（隔离档位）全部从同一对象取值。
+    """
+    meta = load_workspace_meta(resolve_user_root(user_id))
+    return build_workspace_tag(
+        workspace_id=workspace_id,
+        owner_id=user_id,
+        meta=meta.get(workspace_id),
     )
 
 
@@ -117,14 +189,14 @@ def serialize_workspace_tag(tag: object | None) -> dict[str, Any] | None:
     if tag is None:
         return None
     fields: dict[str, Any] = {}
-    for name in ("allow_external_write", "require_consent", "restrict_chat_sensitive_data"):
+    for name in ("allow_external_write",):
         value = getattr(tag, name, None)
         if isinstance(value, bool):
             fields[name] = value
     tier = getattr(tag, "sandbox_tier", None)
     if tier is not None:
         fields["sandbox_tier"] = getattr(tier, "value", str(tier))
-    for name in ("workspace_id", "owner_id", "template_id"):
+    for name in ("workspace_id", "owner_id", "template_id", "data_residency"):
         value = getattr(tag, name, None)
         if isinstance(value, str):
             fields[name] = value

@@ -7,15 +7,15 @@ from typing import Any
 
 import pytest
 
-from prismclaw.engine.experts import ExpertErrorCode
 from prismclaw.engine.experts.loading.discovery_engine import (
     ExpertDiscoveryEngine,
     ExpertLoader,
 )
-from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageError
+from prismclaw.engine.experts.loading.load_result import PackageError
 from prismclaw.engine.experts.loading.load_strategy import DeclarativeLoadStrategy
 from prismclaw.engine.experts.paths import MANIFEST_REL_PATH
 from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+from prismclaw.schema.services.experts import ExpertErrorCode, ExpertPackage
 
 
 class _FakeStrategy:
@@ -116,7 +116,7 @@ async def test_each_flat_package_loads_exactly_once(tmp_path: Path) -> None:
         "expert-b@experts",
         "expert-c@experts",
     ]
-    assert {expert.expert_id for expert in result.enabled} == {
+    assert {f"{expert.name}@{expert.source}" for expert in result.enabled} == {
         "expert-a@experts",
         "expert-b@experts",
         "expert-c@experts",
@@ -138,7 +138,7 @@ async def test_duplicate_name_across_roots_loads_once(tmp_path: Path) -> None:
     result = await orchestrator.assemble_expert_load_result()
 
     assert strategy.load_calls == ["shared@experts"]
-    assert [expert.expert_id for expert in result.enabled] == ["shared@experts"]
+    assert [f"{expert.name}@{expert.source}" for expert in result.enabled] == ["shared@experts"]
 
 
 def test_legacy_suite_is_skipped_and_warned_once(

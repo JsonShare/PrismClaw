@@ -193,9 +193,7 @@ def test_tool_discovery_records_are_idempotent() -> None:
     }
 
     turn_state.discovered_tool_ledger.add_records([record])
-    turn_state.discovered_tool_ledger.add_records(
-        [{**record, "query": "zh: shell | en: terminal"}]
-    )
+    turn_state.discovered_tool_ledger.add_records([{**record, "query": "zh: shell | en: terminal"}])
 
     assert turn_state.discovered_tool_names() == {"bash"}
     assert len(turn_state.discovered_tool_ledger.records) == 1

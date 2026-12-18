@@ -23,10 +23,15 @@ def _entry(
 
 
 def test_streaming_hints_exclude_other_package() -> None:
+    """hints 只携带本作用域包内技能：他包同命中技能不得泄漏名称/描述（跨包隔离）。"""
     entries = [
+        # 同包（test-expert-a）：作用域内，命中查询时进入 hints。
         _entry("shared-alpha", "test-expert-a"),
         _entry("shared-beta", "test-expert-a"),
-        _entry("shared-secret", "test-expert-a"),
+        # 他包 canary：同样命中 "shared" 查询，但 owner 不在 tool_owners 内，
+        # 按现实包边界（expert_name + tool_owners，见 test_skill_view.py）应被
+        # derive_skill_view 剔除；若 hint 组装绕过 view 搜全目录，此处立刻泄漏。
+        _entry("shared-secret", "test-expert-b"),
     ]
     catalog = RuntimeCatalog(skill_entries=tuple(entries))
     view = derive_skill_view(

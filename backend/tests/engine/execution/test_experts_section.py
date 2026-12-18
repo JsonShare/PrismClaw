@@ -202,7 +202,9 @@ def test_positioning_matches_recommend_whitelist(
     catalog = _Catalog(entries)  # type: ignore[arg-type]
 
     positioning = expert_package_positioning(catalog)
-    assert [item[0] for item in positioning] == [item["package"] for item in _expert_packages(catalog)]
+    assert [item[0] for item in positioning] == [
+        item["package"] for item in _expert_packages(catalog)
+    ]
 
     by_package = {item[0]: item for item in positioning}
     package, display_zh, profession_zh = by_package["contract-review"]
@@ -315,7 +317,13 @@ def test_expert_discovery_carries_action_and_prohibition() -> None:
     # 未命中必须静默，避免模型报告「没找到专家」污染回答
     assert "未找到专家" in text
     # 反向断言：search_experts 时代文案 0 命中（锁短语变更表；字符串拆接避免 grep 复现）
-    for legacy in ("先" "调用", "只查" "不派发", "不算扩大范围", "逐字取自目录", "search" "_experts"):
+    for legacy in (
+        "先" + "调用",
+        "只查" + "不派发",
+        "不算扩大范围",
+        "逐字取自目录",
+        "search" + "_experts",
+    ):
         assert legacy not in text, f"expert_discovery 残留旧文案「{legacy}」"
     # 反向断言：不得再抄一份判据。判据在本常量里，抄一份就多一处漂移源。
     for duplicated in ("后果：", "规范：", "核验：", "纯查询"):
@@ -332,8 +340,10 @@ def test_criteria_triggers_on_task_shape_not_consequence() -> None:
     for legacy in ("后果", "规范", "核验"):
         assert legacy not in body, f"判据仍保留后果型判据「{legacy}」"
 
-    # 领域锚点必须存在且声明不穷尽：纯抽象判据（只有四类形态）实测落不了地。
-    assert "包括但不限于" in body
+    # 语义锚点：判据触发条件锚「任务表面形态」，并显式排除后果型评估
+    # （2026-12 提示词全量重写后旧文案「包括但不限于」已消失，锚语义句而非措辞）。
+    assert "判断依据是任务的表面形态，不是对产出重要性的评估" in body
+    # 结构锚点：判据与反例均为具名枚举（多条「、」分隔项）：纯抽象判据实测落不了地。
     assert body.count("、") >= 5
 
 
@@ -356,12 +366,12 @@ def _recommended(result: Any) -> list[dict[str, Any]]:
 def test_recommend_description_points_to_experts_block() -> None:
     """package 来源描述指向内联 `<experts>`（逐字取自 `<experts>`），无工具残留。"""
     assert "逐字取自 `<experts>`" in RecommendExpertsTool.description
-    assert "search" "_experts" not in RecommendExpertsTool.description
+    assert "search" + "_experts" not in RecommendExpertsTool.description
     param_desc = RecommendExpertsTool.parameters["properties"]["candidates"]["items"]["properties"][
         "package"
     ]["description"]
     assert "逐字取自 `<experts>`" in param_desc
-    assert "search" "_experts" not in param_desc
+    assert "search" + "_experts" not in param_desc
 
 
 @pytest.mark.asyncio()
@@ -434,7 +444,9 @@ async def test_recommend_truncates_at_the_fourth_unique_candidate(
 ) -> None:
     _root, entries = packages
     root = Path(entries[0].expert_root).parent
-    extra = _write_package(root, name="zz-extra", plugin={"name": "zz-extra", "agentName": "zz-lead"})
+    extra = _write_package(
+        root, name="zz-extra", plugin={"name": "zz-extra", "agentName": "zz-lead"}
+    )
     fourth = _write_package(
         root, name="zz-fourth", plugin={"name": "zz-fourth", "agentName": "zz4-lead"}
     )

@@ -28,12 +28,13 @@ from prismclaw.engine.execution.tools.expert_mode import (
     EXPERT_MODE_TOOLS,
     TEAM_LEAD_TOOLS,
 )
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest.manifest import expert_kind
-from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
-from prismclaw.infra.environment_catalog import EnvironmentCatalogSnapshot
+from prismclaw.infra.environment_catalog import (
+    EnvironmentCatalogSnapshot,
+    ExpertRegistryProtocol,
+)
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode, ExpertPackage
 from prismclaw.schema.services.skills import qualified_id
 
 # 专家只能由用户显式选择；模型/场景/模板等隐式激活通道已删除。
@@ -257,10 +258,11 @@ def _activation_rejection(header: SessionHeader) -> Scope | None:
     return None
 
 
-def _find_expert(header: SessionHeader, registry: ExpertRegistry) -> ExpertPackage | None:
+def _find_expert(header: SessionHeader, registry: ExpertRegistryProtocol) -> ExpertPackage | None:
     if not header.expert_id:
         return None
-    return registry.get(header.expert_id)
+    expert_package: ExpertPackage | None = registry.get(header.expert_id)
+    return expert_package
 
 
 def _expert_type(expert: ExpertPackage) -> Literal["agent", "team"]:
@@ -285,7 +287,7 @@ def _selected_skill_ids(
 
 def _expert_skill_selection_rejection(
     expert: ExpertPackage,
-    registry: ExpertRegistry,
+    registry: ExpertRegistryProtocol,
     *,
     selected_skill_ids: set[str],
 ) -> RejectInfo | None:
@@ -331,7 +333,7 @@ def _expert_skill_selection_rejection(
 
 def _selected_skill_owners(
     header: SessionHeader,
-    registry: ExpertRegistry,
+    registry: ExpertRegistryProtocol,
     *,
     selected_skill_ids: Iterable[str] | None,
 ) -> set[str]:

@@ -77,7 +77,7 @@
 - **类**：`MemoryWriteGateway`
 - **核心方法**：`submit()` / `_arbitrate_locked()` / `_find_neighbors()` / `_llm_arbitrate()` / `_execute()` / `_audit()`
 - **枚举**：`GatewayDecision`（ADD / UPDATE / SUPERSEDE / CONTEST / NOOP）
-- **数据类**：`GatewayResult`、`GatewayLockError`
+- **数据类**：`GatewayResult`（契约已迁 `schema/agent/memory.py`）、`GatewayLockError`
 - **关键常量**：`_GATEWAY_LOCK_TTL_MS = 30_000`；`_CONTEST_CONFIDENCE = 0.3`
 - **模式**：off / shadow / active；SUPERSEDE 需 `gateway_supersede_active` 才生效；Fail-open：LLM 失败时默认 ADD
 

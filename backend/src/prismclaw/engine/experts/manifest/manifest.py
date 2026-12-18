@@ -1,8 +1,8 @@
-"""专家包 Manifest 的不透明解析模型。
+"""专家包 Manifest 的不透明解析模型（行为部分）。
 
-本模型只负责把 ``.plugin/plugin.json`` 解析成对象，字段是否存在由包级校验
-``validate_expert_package`` 决定：``hooks``、``commands``、``mcp`` 等禁项在该层
-显式拒绝，不在此处做语义解释。
+ExpertManifest 数据形状已迁至 prismclaw.schema.services.experts；本模块保留
+解析入口与包级 kind 判定。字段是否存在由包级校验 ``validate_expert_package``
+决定：``hooks``、``commands``、``mcp`` 等禁项在该层显式拒绝，不在模型层做语义解释。
 """
 
 from __future__ import annotations
@@ -11,36 +11,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from prismclaw.engine.experts.registry.identity import is_valid_expert_name
-
-
-class ExpertManifest(BaseModel):
-    """专家包 manifest。"""
-
-    name: str
-    version: str | None = None
-    description: str | None = None
-    expert_type: Literal["agent", "team"] | None = Field(default=None, alias="expertType")
-    agent_name: str | None = Field(default=None, alias="agentName")
-    category_id: str | None = Field(default=None, alias="categoryId")
-    category_name: str | None = Field(default=None, alias="categoryName")
-
-    agents: str | list[str] | None = None
-    skills: str | list[str] | None = None
-    member_disabled_tools: list[str] = Field(
-        default_factory=list,
-        alias="memberDisabledTools",
-    )
-
-    model_config = ConfigDict(populate_by_name=True, extra="ignore")
-
-    @model_validator(mode="after")
-    def _validate(self) -> ExpertManifest:
-        if not is_valid_expert_name(self.name):
-            raise ValueError(f"Invalid expert name: {self.name!r}")
-        return self
+from prismclaw.schema.services.experts import ExpertManifest
 
 
 def parse_manifest(raw: dict[str, Any]) -> ExpertManifest:

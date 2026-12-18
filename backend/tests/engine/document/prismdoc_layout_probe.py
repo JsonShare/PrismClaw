@@ -34,11 +34,11 @@ if str(BACKEND_SRC) not in sys.path:
 
 from prismclaw.engine.document.export.compile import compile_document  # noqa: E402
 from prismclaw.engine.document.export.model import (  # noqa: E402
-    UnsupportedContentError,
     parse_document,
 )
 from prismclaw.engine.document.export.ooxml import to_docx  # noqa: E402
 from prismclaw.engine.document.export.theme import get_theme  # noqa: E402
+from prismclaw.schema.shared.exceptions import UnsupportedContentError  # noqa: E402
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 NS = {"w": W}

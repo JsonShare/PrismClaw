@@ -40,7 +40,7 @@ def _python_prefix() -> list[str]:
 def _dependency_probe(skill: BashSkillSpec | None) -> str:
     if skill is None or not skill.python:
         return ""
-    from prismclaw.runtime.skills.python_dependencies import python_requirement_probe
+    from prismclaw.engine.runtime.agent.python_dependencies import python_requirement_probe
 
     return python_requirement_probe(skill.python).rstrip("; ")
 

@@ -11,10 +11,10 @@ from unittest.mock import MagicMock
 import pytest
 from redis.asyncio import Redis
 
-from prismclaw.app.gateway.worker_registry import WorkerRegistry
 from prismclaw.assembly.experts.expert_lifecycle import ExpertLifecycleManager, ExpertRuntimeBundle
 from prismclaw.assembly.runtime_coordinator import (
     ModuleRuntimeCoordinator,
+    WorkerRegistryPort,
     collect_local_package_roots,
 )
 from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
@@ -37,8 +37,8 @@ class _MCPManager:
 
 
 def test_collect_local_package_roots_uses_canonical_deployed_expert_ids(tmp_path: Path) -> None:
-    expert = SimpleNamespace(expert_id="expert-a@experts", root_path=tmp_path / "expert-a")
-    second = SimpleNamespace(expert_id="expert-b@experts", root_path=tmp_path / "expert-b")
+    expert = SimpleNamespace(name="expert-a", source="experts", root_path=tmp_path / "expert-a")
+    second = SimpleNamespace(name="expert-b", source="experts", root_path=tmp_path / "expert-b")
     registry = SimpleNamespace(list_experts=lambda: (expert, second))
 
     assert collect_local_package_roots(cast(ExpertRegistry, registry)) == {
@@ -81,7 +81,7 @@ async def test_hash_mismatch_is_not_ready_and_does_not_build_or_ack(tmp_path: Pa
     )
     coordinator = ModuleRuntimeCoordinator(
         store=cast(ModuleReleaseStore, store),
-        worker_registry=cast(WorkerRegistry, SimpleNamespace(worker_id="worker-a")),
+        worker_registry=cast(WorkerRegistryPort, SimpleNamespace(worker_id="worker-a")),
         runner_deps=cast(AgentRunnerDeps, deps),
         package_roots={"expert-a": package},
     )
@@ -149,7 +149,7 @@ async def test_valid_candidate_commits_runtime_then_acks_once(
     )
     coordinator = ModuleRuntimeCoordinator(
         store=cast(ModuleReleaseStore, store),
-        worker_registry=cast(WorkerRegistry, SimpleNamespace(worker_id="worker-a")),
+        worker_registry=cast(WorkerRegistryPort, SimpleNamespace(worker_id="worker-a")),
         runner_deps=cast(AgentRunnerDeps, deps),
         package_roots={"expert-a": package},
     )
@@ -172,7 +172,7 @@ async def test_poll_retries_after_failure_and_stop_cancels_background_tasks(
 ) -> None:
     coordinator = ModuleRuntimeCoordinator(
         store=cast(ModuleReleaseStore, _Store(None)),
-        worker_registry=cast(WorkerRegistry, SimpleNamespace(worker_id="worker-a")),
+        worker_registry=cast(WorkerRegistryPort, SimpleNamespace(worker_id="worker-a")),
         runner_deps=cast(AgentRunnerDeps, SimpleNamespace()),
         package_roots={},
         poll_interval_seconds=0.01,
@@ -221,7 +221,7 @@ async def test_real_redis_pubsub_triggers_sync_without_waiting_for_poll(
     )
     coordinator = ModuleRuntimeCoordinator(
         store=store,
-        worker_registry=cast(WorkerRegistry, SimpleNamespace(worker_id="worker-a")),
+        worker_registry=cast(WorkerRegistryPort, SimpleNamespace(worker_id="worker-a")),
         runner_deps=cast(AgentRunnerDeps, SimpleNamespace()),
         package_roots={},
         poll_interval_seconds=60,

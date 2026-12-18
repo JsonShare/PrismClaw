@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
     canonicalize_fs_path,
-    is_remote_url,
     resolve_capability_command,
 )
+from prismclaw.infra.workspace_paths import is_remote_url
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 
 @pytest.fixture()

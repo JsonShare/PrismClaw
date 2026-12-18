@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
     assert_no_path_symlink,
     attachment_tool_path,
@@ -49,6 +48,7 @@ from prismclaw.engine.toolkit.office.document_reader import (
 from prismclaw.infra.workspace_paths import session_dir_in
 from prismclaw.schema.agent.data_types import AttachmentRef, FileBlock, ImageBlock, TextBlock
 from prismclaw.schema.agent.task_types import AttachmentManifestEntry
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.office.document_reader import DocLike

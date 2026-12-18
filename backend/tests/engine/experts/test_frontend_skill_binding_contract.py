@@ -5,6 +5,7 @@ SKILL.md frontmatter 的 name。当 name 被写成中文时，前端英文 id �
 交接在校验阶段被取消。本测试从前端源码**动态提取**所有硬编码 qualified id，
 断言它们都在后端实际装配的 catalog 中——不写死具体 id，前端绑定期望新增/修改也自动覆盖。
 """
+
 from __future__ import annotations
 
 import re
@@ -29,7 +30,9 @@ def _frontend_hardcoded_ids() -> set[str]:
         path = FRONTEND_DATA / name
         if not path.is_file():
             continue
-        ids.update(f"{owner}:{skill}" for owner, skill in _QID_RE.findall(path.read_text(encoding="utf-8")))
+        ids.update(
+            f"{owner}:{skill}" for owner, skill in _QID_RE.findall(path.read_text(encoding="utf-8"))
+        )
     return ids
 
 
@@ -40,12 +43,9 @@ async def test_frontend_hardcoded_skill_ids_exist_in_catalog() -> None:
 
     loaded = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
     catalog = {
-        f"{expert.name}:{skill.name}"
-        for expert in loaded.enabled
-        for skill in expert.skills
+        f"{expert.name}:{skill.name}" for expert in loaded.enabled for skill in expert.skills
     }
     missing = hardcoded - catalog
-    assert not missing, (
-        "前端硬编码的技能 id 不在 /api/skills 目录中（交接会被取消）："
-        + ", ".join(sorted(missing))
+    assert not missing, "前端硬编码的技能 id 不在 /api/skills 目录中（交接会被取消）：" + ", ".join(
+        sorted(missing)
     )

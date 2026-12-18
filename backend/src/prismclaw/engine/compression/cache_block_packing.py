@@ -173,20 +173,21 @@ class CacheBlockPacker:
             model=model,
         )
         current_model_supports_cache_blocks = is_anthropic_model(model)
-        breakpoints = cache_breakpoints(
-            static_segments,
-            min_cache_tokens=self._min_cache_tokens,
-        ) if adapter_name == "anthropic" else []
+        breakpoints = (
+            cache_breakpoints(
+                static_segments,
+                min_cache_tokens=self._min_cache_tokens,
+            )
+            if adapter_name == "anthropic"
+            else []
+        )
         cacheable_segments = sum(1 for segment in static_segments if segment.cacheable)
         strategy_kind = (
             "anthropic_cache_blocks"
             if adapter_name == "anthropic" and breakpoints
             else "flat_string"
         )
-        digest_input = [
-            f"{int(segment.cacheable)}:{segment.text}"
-            for segment in static_segments
-        ]
+        digest_input = [f"{int(segment.cacheable)}:{segment.text}" for segment in static_segments]
         static_digest = hashlib.sha1("\n--SEG--\n".join(digest_input).encode("utf-8")).hexdigest()[
             :16
         ]

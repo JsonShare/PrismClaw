@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
     assert_no_path_symlink,
     attachment_tool_path,
@@ -34,6 +33,7 @@ from prismclaw.schema.agent.review_profile import RECEIPT_VERIFIER, SUBMIT_TOOL
 from prismclaw.schema.agent.task_types import DeliveryContract
 from prismclaw.schema.config.config import WorkspaceConfig
 from prismclaw.schema.content.content_types import RuntimeControlArtifact, ToolResult
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 from .contract import compile_findings, finding_json_schema
 from .errors import FindingsValidationError
@@ -207,7 +207,8 @@ def _generate(
 ) -> tuple[Path, dict[str, Any]]:
     profile = contract.profile
     workspace = Path(context.workspace_path)
-    payload = {
+    # 显式 dict[str, Any]：联合推断会把嵌套 dict 收成 Collection，堵死 engine 键的赋值
+    payload: dict[str, Any] = {
         "schema_version": "document-review-v1",
         "engine": {"name": contract.name, "profile_version": profile["version"]},
         "source": source_identity,
@@ -326,7 +327,8 @@ class SubmitDocumentReviewTool:
             items: dict[str, Any] = {"type": "object"}
         else:
             items = finding_json_schema(contract.profile)
-        parameters = json.loads(json.dumps(self.parameters))
+        # json 往返结果显式标注为 dict[str, Any]，与 self.parameters 的形状一致
+        parameters: dict[str, Any] = json.loads(json.dumps(self.parameters))
         parameters["properties"]["findings"]["items"] = items
         if contract is not None:
             hints = contract.profile.get("hints", {})
@@ -365,17 +367,13 @@ class SubmitDocumentReviewTool:
         }
         unknown_review = sorted(set(review) - set(review_limits))
         if unknown_review:
-            return error_result(
-                call_id, f"review 含不支持的参数: {', '.join(unknown_review)}"
-            )
+            return error_result(call_id, f"review 含不支持的参数: {', '.join(unknown_review)}")
         for key, limit in review_limits.items():
             if key not in review:
                 continue
             value = review[key]
             if not isinstance(value, str) or len(value) > limit:
-                return error_result(
-                    call_id, f"review.{key} 必须是长度不超过 {limit} 的字符串。"
-                )
+                return error_result(call_id, f"review.{key} 必须是长度不超过 {limit} 的字符串。")
         reviewer = review.get("reviewer")
         author = reviewer.strip() if isinstance(reviewer, str) and reviewer.strip() else "PrismClaw"
         try:

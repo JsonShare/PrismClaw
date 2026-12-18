@@ -22,7 +22,7 @@ from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.hooks import _dispatch_pre_tool_hooks
 
 if TYPE_CHECKING:
-    from prismclaw.engine.security.gate.policies import WorkspaceTag
+    from prismclaw.schema.content.workspace import WorkspaceTag
 
 logger = logging.getLogger(__name__)
 

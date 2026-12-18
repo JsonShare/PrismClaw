@@ -4,8 +4,6 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal, TypedDict
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
 from prismclaw.engine.experts.manifest.manifest import expert_kind
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import build_session_scope
@@ -17,6 +15,7 @@ from prismclaw.engine.trajectory.bus_events import (
 )
 from prismclaw.infra.environment_catalog import EnvironmentCatalog
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode, ExpertPackage
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.session.types import SessionTree
 from prismclaw.schema.storage.storage_types import SessionStore

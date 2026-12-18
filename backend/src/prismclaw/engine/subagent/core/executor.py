@@ -21,8 +21,6 @@ from prismclaw.engine.subagent.core.instance import AgentInstance
 from prismclaw.engine.subagent.core.run_context import SubagentRunContext
 from prismclaw.engine.subagent.definition.manifest import AgentManifest
 from prismclaw.engine.subagent.runtime.parallel import (
-    PARALLEL_TASK_TERMINAL_STATUSES,
-    ParallelTaskRuntimeRecord,
     ParallelTaskStore,
     build_parallel_task_terminal_record,
     new_parallel_task_id,
@@ -30,6 +28,10 @@ from prismclaw.engine.subagent.runtime.parallel import (
 from prismclaw.engine.subagent.runtime.records import new_agent_id
 from prismclaw.engine.toolkit.registry.registry import ToolRegistry
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext
+from prismclaw.schema.agent.types import (
+    PARALLEL_TASK_TERMINAL_STATUSES,
+    ParallelTaskRuntimeRecord,
+)
 from prismclaw.schema.config.config import SubAgentConfig
 from prismclaw.schema.content.content_types import SubagentEnvelopeArtifact
 from prismclaw.schema.content.subagent import SubagentContextSnapshot

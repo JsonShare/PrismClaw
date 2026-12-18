@@ -37,7 +37,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from prismclaw.engine.security.gate.policies import WorkspaceTag
 from prismclaw.engine.security.gate.routing.risk_router import (
     _TIER_ORDER,
     DataClassification,
@@ -47,9 +46,10 @@ from prismclaw.engine.security.gate.routing.risk_router import (
     get_tool_safety_meta,
 )
 from prismclaw.engine.security.gate.routing.rule_gate import RuleGate
-from prismclaw.engine.security.sandbox.policy import BASH_COMMAND_PREFIX, SandboxPolicy
+from prismclaw.engine.security.sandbox.policy import BASH_COMMAND_PREFIX
 from prismclaw.engine.security.sandbox.roots import runtime_readonly_roots
-from prismclaw.schema.content.workspace import SandboxTier
+from prismclaw.schema.content.workspace import SandboxTier, WorkspaceTag
+from prismclaw.schema.security.sandbox_policy import SandboxPolicy
 
 logger = logging.getLogger(__name__)
 

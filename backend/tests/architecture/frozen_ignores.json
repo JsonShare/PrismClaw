@@ -1,0 +1,12 @@
+{
+  "c1-schema-no-upper": [],
+  "c2-app-no-engine": [],
+  "c3-domain-no-core-upper": [
+    "subpackages.legal.api.knowledge -> prismclaw.app.auth.auth"
+  ],
+  "c4-domain-independence": [],
+  "c5-engine-no-upper": [],
+  "c6-assembly-no-app": [],
+  "c7-runtime-no-upper": [],
+  "c8-support-no-upper": []
+}

@@ -13,15 +13,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from prismclaw.engine.experts import ExpertErrorCode
 from prismclaw.engine.experts.loading.load_result import (
-    ExpertPackage,
     PackageError,
     PackageLoadResult,
 )
 from prismclaw.engine.experts.loading.load_strategy import LoadStrategy
 from prismclaw.engine.experts.paths import MANIFEST_REL_PATH
 from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE, ExpertID
+from prismclaw.schema.services.experts import ExpertErrorCode, ExpertPackage
 
 logger = logging.getLogger(__name__)
 

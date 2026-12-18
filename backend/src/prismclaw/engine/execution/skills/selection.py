@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.schema.agent.session import SessionHeader
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode
 from prismclaw.schema.session.event_logger import SessionEventLogger
 from prismclaw.schema.storage.storage_types import SessionStore
 

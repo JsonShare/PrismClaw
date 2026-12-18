@@ -7,7 +7,6 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.scope import ToolSurface
 from prismclaw.engine.security.gate.types import (
     ActorIdentity,
@@ -23,6 +22,7 @@ from prismclaw.engine.toolkit.registry.specs import (
 )
 from prismclaw.engine.toolkit.registry.tool_classification import owner_allowed
 from prismclaw.engine.toolkit.registry.tool_runtime import Tool
+from prismclaw.schema.services.experts import ExpertError, ExpertErrorCode
 from prismclaw.schema.services.skills import SkillInvocationState
 
 logger = logging.getLogger(__name__)

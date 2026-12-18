@@ -9,13 +9,11 @@ import json
 import logging
 from pathlib import Path
 
-from prismclaw.engine.experts.manifest import (
-    ExpertManifest,
-    parse_manifest,
-)
+from prismclaw.engine.experts.manifest import parse_manifest
 from prismclaw.engine.experts.manifest.expert_schema import validate_expert_package
 from prismclaw.engine.experts.paths import MANIFEST_REL_PATH
 from prismclaw.engine.experts.registry.identity import EXPERT_SOURCE
+from prismclaw.schema.services.experts import ExpertManifest
 
 logger = logging.getLogger(__name__)
 

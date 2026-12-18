@@ -14,24 +14,21 @@ import os
 import re
 import threading
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
 from prismclaw.schema.document import DocQuote, JSONNode, PrismDoc, ReviewBatch
+from prismclaw.schema.shared.exceptions import DocumentError
 
 from .apply import replay
-from .errors import DocumentError
 
 DOC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 __all__ = [
     "DOC_ID_RE",
     "DocumentStore",
-    "utc_now",
     "new_doc_id",
     "new_batch_id",
-    "new_quote_id",
 ]
 
 _LOCKS: dict[str, threading.RLock] = {}
@@ -44,20 +41,12 @@ def _lock_for(path: Path) -> threading.RLock:
         return _LOCKS.setdefault(key, threading.RLock())
 
 
-def utc_now() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
-
-
 def new_doc_id() -> str:
     return "doc_" + uuid.uuid4().hex[:12]
 
 
 def new_batch_id() -> str:
     return "b_" + uuid.uuid4().hex[:12]
-
-
-def new_quote_id() -> str:
-    return "q_" + uuid.uuid4().hex[:12]
 
 
 class DocumentStore:

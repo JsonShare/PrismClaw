@@ -22,11 +22,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-
-from prismclaw.engine.security.sandbox.policy import SandboxPolicy
+from typing import Protocol
 
 __all__ = [
     "DeploymentCheckError",
+    "SandboxWrapProtocol",
     "is_container",
     "validate_assets",
     "validate_officecli",
@@ -114,8 +114,19 @@ def _parse_version(raw: str) -> tuple[int, ...] | None:
     return None
 
 
+class SandboxWrapProtocol(Protocol):
+    """沙箱命令包装的最小消费面：本模块只调用 ``wrap_bash_command``。
+
+    结构化满足 engine 的 ``SandboxPolicy`` 实现；infra 不 import engine。
+    """
+
+    def wrap_bash_command(self, cmd: str, ctx: object) -> tuple[str, list[str]]:
+        """返回 ``(executable, args)`` 供 ``subprocess.run`` 直接执行。"""
+        ...
+
+
 def validate_officecli(
-    sandbox_policy: SandboxPolicy | None,
+    sandbox_policy: SandboxWrapProtocol | None,
     workspace_root: Path,
     *,
     tier_name: str = "standard",

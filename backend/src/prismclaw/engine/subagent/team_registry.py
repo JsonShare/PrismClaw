@@ -8,11 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 import redis.asyncio as aioredis
 
-from prismclaw.engine.experts.manifest.expert_schema import (
-    ExpertPackageManifest,
-    validate_expert_package,
-)
+from prismclaw.engine.experts.manifest.expert_schema import validate_expert_package
 from prismclaw.infra.redis import resolve
+from prismclaw.schema.services.experts import ExpertPackageManifest
 
 if TYPE_CHECKING:
     from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext

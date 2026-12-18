@@ -215,7 +215,7 @@ docker compose up
 - **安全模块**：`prismclaw.engine.security.gate.routing.rule_gate.RuleGate`
 - **安全模块**：`prismclaw.engine.security.gate.routing.risk_router.get_tool_safety_meta`
 - **安全模块**：`prismclaw.engine.security.sandbox.bwrap.BwrapPolicy`
-- **安全模块**：`prismclaw.engine.security.gate.policies.WorkspaceTag`、`WorkspaceKind`
+- **Schema**：`prismclaw.schema.content.workspace.WorkspaceTag`（契约已迁；按布尔标志位驱动安全路由）
 - **Schema**：`prismclaw.schema.content.workspace.SandboxTier`
 - **Schema**：`prismclaw.schema.services.env_types.CommandResult`、`FileResult`
 - **Schema**：`prismclaw.schema.config.config.SandboxConfig`

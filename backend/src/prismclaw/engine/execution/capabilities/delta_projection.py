@@ -57,8 +57,7 @@ def _build_tool_listing_delta_block(
     unlocked_entries = [
         entry
         for entry in capability_catalog.list_tool_entries()
-        if entry.canonical_name in discovered_by_name
-        and entry.canonical_name in visible_tool_names
+        if entry.canonical_name in discovered_by_name and entry.canonical_name in visible_tool_names
     ]
     if not unlocked_entries:
         return None

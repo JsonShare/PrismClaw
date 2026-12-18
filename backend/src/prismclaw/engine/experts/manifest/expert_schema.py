@@ -1,17 +1,23 @@
-"""专家包清单与 Agent MD 的加载期校验。"""
+"""专家包清单与 Agent MD 的加载期校验。
+
+清单数据形状（ExpertPackageManifest / ExpertLocalizedText / ExpertTeamInfo /
+ExpertMember）已迁至 prismclaw.schema.services.experts；本模块只保留校验行为。
+"""
 
 from __future__ import annotations
 
 import logging
 import re
 from pathlib import Path
-from typing import Any, Literal, NoReturn
+from typing import Any, NoReturn
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.registry.identity import (
+from prismclaw.schema.services.experts import (
+    ExpertError,
+    ExpertErrorCode,
+    ExpertPackageManifest,
     is_valid_expert_name,
 )
 from prismclaw.schema.shared import _extract_frontmatter
@@ -33,62 +39,6 @@ _AGENT_TOOLS_KEYS = frozenset({"tools", "allowed_tools", "allowedTools"})
 _AGENT_FIELD_ALIASES = {
     "preloadSkills": "preload_skills",
 }
-
-
-class ExpertLocalizedText(BaseModel):
-    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
-
-    en: str = Field(min_length=1)
-    zh: str = Field(min_length=1)
-
-
-class ExpertTeamInfo(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-    lead_agent: str = Field(alias="leadAgent", min_length=1)
-    member_agents: list[str] = Field(alias="memberAgents")
-
-
-class ExpertMember(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True, str_strip_whitespace=True)
-
-    id: str = Field(min_length=1)
-    display_name: ExpertLocalizedText = Field(
-        alias="displayName",
-        serialization_alias="displayName",
-    )
-    profession: ExpertLocalizedText
-    avatar: str = Field(min_length=1)
-    role: Literal["lead", "member"]
-
-
-class ExpertPackageManifest(BaseModel):
-    """02 §3.1 的专家清单；原始禁项在模型解析前单独检查。"""
-
-    model_config = ConfigDict(extra="ignore", populate_by_name=True, str_strip_whitespace=True)
-
-    name: str
-    version: str
-    description: str = Field(min_length=1)
-    expert_type: Literal["agent", "team"] = Field(alias="expertType")
-    agent_name: str = Field(alias="agentName", min_length=1)
-    agents: list[str] | None = None
-    skills: list[str] | None = None
-    team_info: ExpertTeamInfo | None = Field(default=None, alias="teamInfo")
-    members: list[ExpertMember] | None = None
-    display_name: ExpertLocalizedText = Field(alias="displayName")
-    profession: ExpertLocalizedText
-    # 中文目标 40–50 字（仅告警）；接受中文字符串或 en/zh 映射两种表示。
-    display_description: str | ExpertLocalizedText = Field(alias="displayDescription")
-    avatar: str = Field(min_length=1)
-    category_id: str = Field(alias="categoryId", min_length=1)
-    category_name: str = Field(alias="categoryName", min_length=1)
-    tags: list[str | ExpertLocalizedText] | None = None
-    quick_prompts: list[ExpertLocalizedText] | None = Field(default=None, alias="quickPrompts")
-    member_disabled_tools: list[str] = Field(
-        default_factory=list,
-        alias="memberDisabledTools",
-    )
 
 
 def _validate_member_disabled_tools(manifest: ExpertPackageManifest) -> None:
@@ -377,9 +327,5 @@ def validate_expert_package(install_path: Path, raw: dict[str, Any]) -> ExpertPa
 __all__ = [
     "EXPERT_AGENT_MAX_TOKENS",
     "EXPERT_AGENT_TARGET_TOKENS",
-    "ExpertLocalizedText",
-    "ExpertPackageManifest",
-    "ExpertMember",
-    "ExpertTeamInfo",
     "validate_expert_package",
 ]

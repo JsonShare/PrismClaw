@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web.routers import documents
-from prismclaw.engine.document.export.model import UnsupportedContentError
 from prismclaw.engine.document.export.verify import VerificationError
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
 
 SESSION = "web:tester:default:s:export"
 DOC_ID = "doc_export"

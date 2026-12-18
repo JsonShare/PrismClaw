@@ -260,9 +260,9 @@ async def evaluate_no_tool_governance(
         complete_no_tool_turn,
         decide_no_tool_turn,
     )
-    from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
     from prismclaw.engine.execution.loop.tree_writer import _append
     from prismclaw.engine.toolkit.registry.registry import ToolRegistry
+    from prismclaw.schema.shared.text_utils import strip_noise
 
     deps = rt.deps
     request = rt.request

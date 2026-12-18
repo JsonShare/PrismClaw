@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import re
 from collections.abc import Iterator
@@ -25,7 +24,6 @@ from prismclaw.schema.document import JSONNode
 
 __all__ = [
     "NODE_ID_ATTR",
-    "content_hash",
     "find_node",
     "ensure_node_ids",
     "validate_anchors",
@@ -35,12 +33,6 @@ __all__ = [
 
 NODE_ID_ATTR = "nodeId"
 INLINE_TYPES = frozenset({"text", "hardBreak"})
-
-
-def content_hash(node: JSONNode) -> str:
-    """派生 content 的稳定 SHA-256（键排序 + 无冗余空白 + CJK 不转义）。"""
-    payload = json.dumps(node, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _block_lists(node: JSONNode) -> Iterator[list[Any]]:

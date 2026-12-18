@@ -27,7 +27,6 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
-from prismclaw.engine.execution.dispatch.turn_utils import strip_noise
 from prismclaw.engine.execution.loop.housekeeping import _heartbeat_decision, _log_exec_phase
 from prismclaw.engine.execution.loop.runtime import LoopRuntime
 from prismclaw.engine.foundation.metrics import emit
@@ -42,6 +41,7 @@ from prismclaw.schema.llm.tool_call_types import ToolCallBuffer
 from prismclaw.schema.llm.types import LLMResponse, LLMUsage
 from prismclaw.schema.session.types import generate_entry_id, now_iso
 from prismclaw.schema.shared.exceptions import AgentAbortedError, AgentTimeoutError
+from prismclaw.schema.shared.text_utils import strip_noise
 
 logger = logging.getLogger(__name__)
 

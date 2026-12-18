@@ -196,6 +196,7 @@ def test_subagent_reads_current_active_invocation_and_records() -> None:
         _active_skill_name,
         _invoked_skill_names,
     )
+
     identity = SkillIdentity(name="shared", expert_name="alpha", origin="expert")
     active = SkillInvocationState(skill_name="shared", identities=[identity], is_active=True)
     record = InvokedSkillRecord(identity=identity)

@@ -4,12 +4,11 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-    from prismclaw.app.gateway.worker_registry import WorkerRegistry
     from prismclaw.engine.execution.capabilities.extension_manager import ExtensionManager
     from prismclaw.engine.execution.loop.deps import AgentRunnerDeps
     from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
@@ -56,6 +55,7 @@ from prismclaw.assembly.workspace.cache import (
     get_app_workspace_runner_deps_state as _get_app_workspace_runner_deps_state,
 )
 from prismclaw.assembly.workspace.runner_deps import build_workspace_scoped_runner_deps
+from prismclaw.engine.experts.registry.identity import make_expert_id
 from prismclaw.infra.config.module_release import (
     ModuleReleaseStore,
     ReleaseDocument,
@@ -70,9 +70,16 @@ def collect_local_package_roots(expert_registry: ExpertRegistry) -> dict[str, Pa
     for expert in expert_registry.list_experts():
         root = expert.root_path or Path(expert.path)
         if root is None:
-            raise RuntimeError(f"deployed expert {expert.expert_id} has no local root")
-        roots[expert.expert_id] = Path(root)
+            raise RuntimeError(f"deployed expert {expert.name} has no local root")
+        roots[make_expert_id(expert.name, expert.source)] = Path(root)
     return roots
+
+
+class WorkerRegistryPort(Protocol):
+    """Worker 注册表最小面：ModuleRuntimeCoordinator 仅消费 worker_id。"""
+
+    @property
+    def worker_id(self) -> str: ...
 
 
 class ModuleRuntimeCoordinator:
@@ -80,7 +87,7 @@ class ModuleRuntimeCoordinator:
         self,
         *,
         store: ModuleReleaseStore,
-        worker_registry: WorkerRegistry,
+        worker_registry: WorkerRegistryPort,
         runner_deps: AgentRunnerDeps,
         package_roots: Mapping[str, str | Path],
         poll_interval_seconds: float = 30.0,

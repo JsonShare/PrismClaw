@@ -12,9 +12,9 @@ import pytest
 
 from prismclaw.engine.document.export import to_docx
 from prismclaw.engine.document.export.compile import _resolve_grid_twips
-from prismclaw.engine.document.export.model import UnsupportedContentError
 from prismclaw.engine.document.export.ooxml import ExportError
 from prismclaw.lib.office.convert import ConvertError, convert_bytes
+from prismclaw.schema.shared.exceptions import UnsupportedContentError
 
 
 def _parts(docx_bytes: bytes) -> tuple[str, str]:

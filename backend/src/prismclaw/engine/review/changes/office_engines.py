@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+from prismclaw.infra.workspace_paths import clean_rel_path
 from prismclaw.schema.agent.review_errors import OfficeEditError, OfficeRevertConflictError
 
 if TYPE_CHECKING:

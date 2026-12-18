@@ -24,7 +24,7 @@ from prismclaw.schema.memory import (
 )
 
 if TYPE_CHECKING:
-    from prismclaw.engine.security.dlp.scanner import DlpScanner
+    from prismclaw.schema.security.dlp_protocol import DlpScannerProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,9 @@ def _sql_text(sql: str) -> TextClause:
 class EdgeStore:
     """记忆图谱边存储（PG 邻接表 + 递归 CTE 遍历）。"""
 
-    def __init__(self, engine: AsyncEngine, *, dlp_scanner: DlpScanner | None = None) -> None:
+    def __init__(
+        self, engine: AsyncEngine, *, dlp_scanner: DlpScannerProtocol | None = None
+    ) -> None:
         self._engine = engine
         self._dlp = dlp_scanner
 

@@ -18,7 +18,6 @@ from prismclaw.engine.document import (
     markdown_to_nodes,
     open_batch,
 )
-from prismclaw.engine.document.errors import DocumentError
 from prismclaw.engine.document.store import DOC_ID_RE
 from prismclaw.engine.toolkit.registry.tool_runtime import (
     ToolContext,
@@ -27,6 +26,7 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
 )
 from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
 from prismclaw.schema.content.content_types import ToolResult
+from prismclaw.schema.shared.exceptions import DocumentError
 
 __all__ = ["DocumentPatchTool"]
 

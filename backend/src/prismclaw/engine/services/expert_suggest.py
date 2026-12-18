@@ -17,10 +17,10 @@ import json
 import logging
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 from prismclaw.engine.services.llm.client import LiteLLMClient
 from prismclaw.schema.llm.request import PackedLLMRequest
+from prismclaw.schema.services.experts import SuggestCatalogEntry
 
 logger = logging.getLogger(__name__)
 
@@ -45,17 +45,6 @@ _SYSTEM_PROMPT_HEAD = """你是 PrismClaw 的专家推荐助手。用户还没�
 """
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
-
-
-@dataclass(frozen=True, slots=True)
-class SuggestCatalogEntry:
-    """送入推荐 prompt 的专家目录条目（字段已本地化并截断）。"""
-
-    id: str
-    name: str
-    category: str
-    profession: str
-    description: str
 
 
 def build_system_prompt(entries: Sequence[SuggestCatalogEntry]) -> str:
@@ -153,7 +142,6 @@ __all__ = [
     "DEFAULT_TIMEOUT_S",
     "MAX_CANDIDATES",
     "ExpertSuggestService",
-    "SuggestCatalogEntry",
     "build_system_prompt",
     "parse_expert_ids",
 ]

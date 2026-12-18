@@ -23,7 +23,7 @@ from prismclaw.engine.services.llm.client import _resolve_enable_thinking
 from prismclaw.engine.toolkit.builtin.file_helpers import session_root
 from prismclaw.engine.toolkit.builtin.shared_tool_helpers import require_runtime, ws_kind, ws_root
 from prismclaw.engine.toolkit.file.ocr_cache import read_ocr_cache, write_ocr_cache
-from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
 from prismclaw.engine.toolkit.misc.image_preprocess import (
     ImageTooLargeError,
     compress_for_vision_bytes,
@@ -36,6 +36,7 @@ from prismclaw.engine.toolkit.registry.tool_runtime import (
 )
 from prismclaw.infra.settings import load_settings
 from prismclaw.schema.config.config import VisionConfig
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 logger = logging.getLogger(__name__)
 

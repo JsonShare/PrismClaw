@@ -467,6 +467,11 @@ def test_cross_session_unextracted_file_keeps_physical_tool_path(tmp_path: Path)
     assert "File inbox/same.xyz" not in llm
 
 
+def test_attachment_ref_rejects_parent_traversal() -> None:
+    with pytest.raises(ValueError, match="规范的工作区相对 POSIX 路径"):
+        AttachmentRef(ref_id="att-1", path="../outside.txt")
+
+
 def test_attachment_manifest_round_trip_and_restore_failures(tmp_path: Path) -> None:
     from prismclaw.engine.execution.request.attachments import (
         AttachmentRestoreError,

@@ -12,12 +12,8 @@ from prismclaw.engine.execution.capabilities.catalog import (
 )
 from prismclaw.engine.execution.capabilities.view import SkillView, derive_skill_view
 from prismclaw.engine.execution.loop.deps import ExpertBundle
-from prismclaw.engine.execution.query._catalog_builder import _build_available_skills_catalog
 from prismclaw.engine.execution.skills.runtime import SkillRuntime
 from prismclaw.engine.execution.skills.selection import replace_session_skill_selection
-from prismclaw.engine.experts.codes import ExpertError, ExpertErrorCode
-from prismclaw.engine.experts.loading.load_result import ExpertPackage
-from prismclaw.engine.experts.manifest import ExpertManifest
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.scope import (
     UNRESTRICTED_SURFACE,
@@ -32,6 +28,12 @@ from prismclaw.schema.agent.session import (
     SessionEvent,
     SessionEventType,
     SessionHeader,
+)
+from prismclaw.schema.services.experts import (
+    ExpertError,
+    ExpertErrorCode,
+    ExpertManifest,
+    ExpertPackage,
 )
 from prismclaw.schema.services.skills import (
     SkillExecutionStrategy,
@@ -149,7 +151,7 @@ def test_views_are_session_scoped_and_idempotent(tmp_path: Path) -> None:
     unselected_view = build_session_scope(unselected, _catalog(builtin))
 
     assert selected_view.kind == "expert"
-    assert selected_view.expert.expert_id == "writer@experts"
+    assert f"{selected_view.expert.name}@{selected_view.expert.source}" == "writer@experts"
     assert selected_view.persona_source is not None
     assert selected_view.persona_source.name == "writer-lead.md"
     assert selected_view.persona_source.read_text(encoding="utf-8").endswith("Write precisely")
@@ -261,7 +263,9 @@ def test_ambiguous_expert_id_degrades_and_full_id_selects_source(tmp_path: Path)
     assert ambiguous.reject.reason is not None
     assert "builtin" in ambiguous.reject.reason
     assert "experts" in ambiguous.reject.reason
-    assert [view.expert.expert_id for view in exact_views if view.kind == "expert"] == [
+    assert [
+        f"{view.expert.name}@{view.expert.source}" for view in exact_views if view.kind == "expert"
+    ] == [
         "writer@experts",
         "writer@builtin",
     ]
@@ -311,7 +315,8 @@ def test_tool_surface_covers_agent_team_deferred_member_and_mcp(tmp_path: Path) 
         _header("agent", expert_id="writer", expert_activation_source="user"), _catalog(builtin)
     )
     team_view = build_session_scope(
-        _header("team", expert_id="contract-dispute-team", expert_activation_source="user"), _catalog(builtin)
+        _header("team", expert_id="contract-dispute-team", expert_activation_source="user"),
+        _catalog(builtin),
     )
     no_expert_view = build_session_scope(_header("plain"), _catalog(builtin))
 

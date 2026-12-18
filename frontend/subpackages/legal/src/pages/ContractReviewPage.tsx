@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Clock3, Search } from 'lucide-react'
 import { submitHandoff } from '@/domains/handoff'
 import { requestConversationOpen } from '@/domains/conversation-nav'
-import { useAuth } from '@/context/AuthContext'
 import { getAuthUserId } from '@/lib/system-adapter'
 import FileIcon from '@/components/file/FileIcon'
 import { ModalShell } from '@/components/modals/ModalShell'
@@ -51,7 +50,8 @@ const BLOCK_REASON: Record<SourceKind, string> = {
  * 交付物与 audit job 契约见 `legal/docs/02-合同审查.md`。
  */
 export function ContractReviewPage() {
-  const { userId } = useAuth()
+  // 身份快照：挂载时捕获一次，域不订阅登录状态；仅用于 localStorage 按用户隔离 key
+  const [userId] = useState(() => getAuthUserId())
   const [form, setForm] = useState<ReviewForm>(() => ({
     stance: 'neutral',
     strictness: 'normal',

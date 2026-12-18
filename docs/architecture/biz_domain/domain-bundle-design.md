@@ -246,7 +246,7 @@
 | 核心 → 域 | `WorkbenchPageProps` + `nav-bus` | `page` / `pageNonce` 下行；域用 `reportDomainPage` 回报当前页 |
 | 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，核心 `consumeHandoff()` 一次性取走；可选 `onComplete` 接收终态 |
 | 域 → 核心 | `@/domains/conversation-nav` | `requestConversationOpen({ sessionId, workspaceId })` 请求核心打开指定历史会话 |
-| 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `apiUrl` / `getAuthToken`，不直读核心认证存储键 |
+| 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
 | 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
 
 - 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
@@ -255,6 +255,8 @@
 - 域侧文件只做本地选择与校验，以 `File[]` 放入 handoff；**不得调用文件上传接口或拼装 `FileBlock.path`**。切换工作区、建会话、上传落盘和发送由核心完成。
 - 核心等待技能或建会话期间，用户切工作区、切会话、离开 chat 或发起新交接时，旧事务必须取消；已创建但未提交的空会话必须删除。预填载荷绑定目标 `conversationId + workspaceId`，不得误发到无关历史会话。
 - handoff 与会话导航当前刻意保持最小，**不带版本坐标与协商层**。等出现第二个消费域、或核心需要独立发版时再升级为带版本号的正式协议。
+- 这张边界表是白名单：需要新的域↔核心接触面时，先改这两张表（本表与范本 §5.5）再改码；表里没有的面一律先按禁止对待。
+- **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
 
 细则（字段表、五条硬规则、禁止项）见 [业务域分包标准范本 · §5.5-5.7](./domain-package-template.md)。
 
@@ -328,6 +330,20 @@ frontend/subpackages/<domain>/
 | 无表 | 没有 `deploy/sql` 目录视为无业务表，正常跳过且不报错 |
 
 扫描与执行由核心 `apply_domain_sql` 统一实现；域包不得自带 SQL 执行器、迁移框架或版本表。
+
+### 9.5 后端 import 白名单
+
+域后端（`backend/src/subpackages/<domain>/`）可 import 的核心面只有三项：
+
+| 允许 | 说明 |
+|---|---|
+| `prismclaw.schema` | 契约层：Protocol + 数据类型 + 配置 |
+| `prismclaw.infra` | 支撑包：连接/路径/日志/安全 |
+| `prismclaw.app.auth.auth.get_current_user`（符号级） | 知识库鉴权，唯一豁免 |
+
+- 禁止 `prismclaw.app` 其余、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
+- 迁移触发条件：核心提供正式鉴权门面之日，域必须迁离 `get_current_user` 直连。
+- 由 import-linter c3 + AST 符号断言强制（见 [系统架构 §4](../architecture-prismclaw.md) 检查机制）。
 
 ## 十、状态与异常规范
 

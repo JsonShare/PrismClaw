@@ -13,7 +13,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from prismclaw.engine.experts import ExpertError, ExpertErrorCode
 from prismclaw.engine.experts.loading._manifest_parse import (
     _coerce_string_list,
     _resolve_canonical_manifest,
@@ -23,10 +22,15 @@ from prismclaw.engine.experts.loading.content_pipeline import (
     apply_content_pipeline,
     effective_remap_rules,
 )
-from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageError
-from prismclaw.engine.experts.manifest import ExpertManifest
+from prismclaw.engine.experts.loading.load_result import PackageError
 from prismclaw.engine.experts.registry.identity import ExpertID
 from prismclaw.schema.agent.capability import ExpertCommandCapability
+from prismclaw.schema.services.experts import (
+    ExpertError,
+    ExpertErrorCode,
+    ExpertManifest,
+    ExpertPackage,
+)
 from prismclaw.schema.services.skills import SkillManifest
 
 logger = logging.getLogger(__name__)
@@ -424,13 +428,11 @@ async def _load_declarative_expert(
             data_base_dir=data_base_dir,
             skill_scanner=skill_scanner,
         )
-        version = manifest.version
         expert_namespace = manifest.name or expert_id.name
         loaded = ExpertPackage(
             name=expert_id.name,
             source=expert_id.source,
             path=str(install_path),
-            version=version,
             manifest=manifest,
             skills=skills,
             agents=agents,

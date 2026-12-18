@@ -17,9 +17,10 @@ from prismclaw.engine.experts.loading._declarative_load import (
     _load_declarative_expert,
 )
 from prismclaw.engine.experts.loading.agent_loader import ExpertAgentLoader
-from prismclaw.engine.experts.loading.load_result import ExpertPackage, PackageError
+from prismclaw.engine.experts.loading.load_result import PackageError
 from prismclaw.engine.experts.paths import MANIFEST_REL_PATH
 from prismclaw.engine.experts.registry.identity import ExpertID
+from prismclaw.schema.services.experts import ExpertPackage
 
 logger = logging.getLogger(__name__)
 

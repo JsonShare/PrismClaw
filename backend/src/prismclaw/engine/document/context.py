@@ -12,8 +12,8 @@ from pathlib import Path
 
 from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, session_dir_in
 from prismclaw.schema.document import DocQuote, JSONNode, PrismDoc
+from prismclaw.schema.shared.exceptions import DocumentError
 
-from .errors import DocumentError
 from .markdown import doc_to_markdown, structure_summary
 from .store import DOC_ID_RE, DocumentStore
 

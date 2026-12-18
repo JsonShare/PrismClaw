@@ -34,7 +34,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from prismclaw.engine.execution.control.kernel import TerminalReason
-from prismclaw.engine.experts.codes import ExpertErrorCode
+from prismclaw.schema.services.experts import ExpertErrorCode
 
 # ----------------------------------------------------------------------------
 # Turn / Iteration lifecycle events

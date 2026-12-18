@@ -21,14 +21,13 @@ from prismclaw.engine.toolkit.builtin.file_helpers import (
 )
 from prismclaw.engine.toolkit.file.file_mutation_queue import with_file_mutation_queue
 from prismclaw.engine.toolkit.file.workspace import (
-    WorkspaceBoundaryError,
     WorkspaceResolver,
     canonicalize_fs_path,
-    is_remote_url,
     resolve_capability_command,
     to_tool_path,
 )
 from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext, error_result, text_result
+from prismclaw.infra.workspace_paths import is_remote_url
 from prismclaw.schema.content.content_types import (
     FileChangeEntry,
     TextBlock,
@@ -37,6 +36,7 @@ from prismclaw.schema.content.content_types import (
 )
 from prismclaw.schema.content.workspace import SandboxTier
 from prismclaw.schema.services.env_types import FileResult
+from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
 # ─── ListDirectoryTool ────────────────────────────────────────────────
 
@@ -137,7 +137,7 @@ def _project_path_suggestion(
     只处理无前缀相对路径，且要求候选文件确实存在。返回虚拟路径而不自动
     改读：项目文件与本会话 outbox 是不同区域，不能靠猜测合并语义。
     """
-    from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+    from prismclaw.infra.workspace_paths import clean_rel_path
 
     cleaned = clean_rel_path(raw_path)
     if not cleaned or Path(raw_path).is_absolute():

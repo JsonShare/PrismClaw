@@ -10,11 +10,11 @@ from datetime import time as datetime_time
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from prismclaw.schema.agent.dream import DreamDispatchJob
 from prismclaw.schema.dream.dream import DreamStateStore
 from prismclaw.schema.dream.dream_types import DreamSessionState
 
 from .dispatch import (
-    DreamDispatchJob,
     build_light_dispatch_job,
     build_nightly_dispatch_job,
 )

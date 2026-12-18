@@ -129,7 +129,8 @@ class _FakeRegistry:
 
 
 def _register_pdoc(tmp_path: Any, ws_name: str) -> tuple[Any, SimpleNamespace]:
-    """在独立工作区造已登记 PrismDoc，返回 (workspace, 最小 request)（口径同 test_pdoc_write_gate）。"""
+    """在独立工作区造已登记 PrismDoc，返回 (workspace, 最小 request)"""
+    """（口径同 test_pdoc_write_gate）。"""
     from prismclaw.engine.document import create_document
     from prismclaw.engine.document.markdown import markdown_to_nodes
     from prismclaw.infra.workspace_paths import DOCUMENTS_DIR_NAME, ensure_session_layout
@@ -153,7 +154,9 @@ def _register_pdoc(tmp_path: Any, ws_name: str) -> tuple[Any, SimpleNamespace]:
     return workspace, request
 
 
-def _rt_with_surface(workspace: Any, request: SimpleNamespace, callable_tools: set[str]) -> SimpleNamespace:
+def _rt_with_surface(
+    workspace: Any, request: SimpleNamespace, callable_tools: set[str]
+) -> SimpleNamespace:
     return SimpleNamespace(
         request=request,
         tool_workspace_path=workspace,

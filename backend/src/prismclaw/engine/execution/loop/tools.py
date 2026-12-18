@@ -84,7 +84,7 @@ def _registered_pdoc_write_reason(
     """
     if tool_name not in _FILE_WRITE_TOOLS:
         return None
-    from prismclaw.engine.toolkit.file.workspace import clean_rel_path
+    from prismclaw.infra.workspace_paths import clean_rel_path
 
     cleaned = clean_rel_path(args.get("file_path"))
     if not cleaned or not cleaned.lower().endswith(".pdoc"):
@@ -159,11 +159,11 @@ def _resolved_write_target(
     session_id，磁盘上是由 ``session_dir_name`` 派生的目录名）。
     """
     from prismclaw.engine.toolkit.file.workspace import (
-        WorkspaceBoundaryError,
         WorkspaceResolver,
     )
     from prismclaw.infra.workspace_paths import session_dir_in
     from prismclaw.schema.config.config import WorkspaceConfig
+    from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
     if not isinstance(raw, str) or not raw.strip():
         return None
@@ -439,14 +439,14 @@ async def _append_declared_delivery_criteria(rt: LoopRuntime, results: list[Any]
                 )
             )
             sources.append(f"present_files:{path}")
+    # tool_ctx 为 None 时 persisted_spec 必为 None；并列判定不改变可达分支，仅收窄类型
     if (
         state.review_contract is not None
+        and tool_ctx is not None
         and persisted_spec is not None
         and persisted_spec.review_contract != state.review_contract
     ):
-        updated_spec = persisted_spec.model_copy(
-            update={"review_contract": state.review_contract}
-        )
+        updated_spec = persisted_spec.model_copy(update={"review_contract": state.review_contract})
         await _persist_task_spec_snapshot(rt.deps, rt.tree, task_spec=updated_spec)
         tool_ctx.task_spec = updated_spec
         rt.request.task_spec = updated_spec
@@ -513,10 +513,11 @@ async def execute_tools(
         _record_result_compaction_state,
     )
     from prismclaw.engine.toolkit.builtin.tool_helpers import _extract_file_paths_from_tool_calls
-    from prismclaw.engine.toolkit.file.workspace import WorkspaceBoundaryError, WorkspaceResolver
+    from prismclaw.engine.toolkit.file.workspace import WorkspaceResolver
     from prismclaw.infra.workspace_paths import session_dir_in
     from prismclaw.schema.agent import HeartbeatEvent
     from prismclaw.schema.config.config import WorkspaceConfig
+    from prismclaw.schema.shared.exceptions import WorkspaceBoundaryError
 
     try:
         # ── 0. Persist assistant message (tool_calls only) ──

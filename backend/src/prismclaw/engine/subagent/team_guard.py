@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from prismclaw.engine.experts.codes import ExpertErrorCode
 from prismclaw.engine.subagent.team_registry import (
     TeamErrorCode,
     TeamRegistration,
     TeamRegistry,
     TeamRegistryUnavailableError,
 )
+from prismclaw.schema.services.experts import ExpertErrorCode
 
 
 class TeamGuardError(ValueError):

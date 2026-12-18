@@ -8,12 +8,13 @@
 - 畸形 manifest 即 fail-fast，不静默跳过。
 - 返回不可变快照（MappingProxyType），防 session fixture 泄漏。
 """
+
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping
 
 BACKEND = Path(__file__).resolve().parents[1]
 EXPERTS_ROOT = BACKEND / ".prismclaw" / "experts"
@@ -25,8 +26,9 @@ class PackageInfo:
 
     __slots__ = ("name", "path", "expert_type", "category_id", "category_name")
 
-    def __init__(self, name: str, path: Path, expert_type: str,
-                 category_id: str, category_name: str):
+    def __init__(
+        self, name: str, path: Path, expert_type: str, category_id: str, category_name: str
+    ):
         self.name = name
         self.path = path
         self.expert_type = expert_type
