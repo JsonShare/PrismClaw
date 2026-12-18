@@ -155,6 +155,12 @@ class AllowedToolsPolicyReducer:
             # 技能发现），不应被 skill 的 allowed_tools 白名单屏蔽。
             if tool_name in _UNIVERSAL_TOOLS:
                 continue
+            # MCP 工具不归 skill 白名单管：其可达性由连接器链路裁决
+            # （ToolOwnerReducer 作用域 → ServerReadOnlyReducer / 审批流程），
+            # 与 ExpertToolSurfaceReducer「不干预 MCP 工具」保持同一约定。
+            # 若让白名单也裁决 server:tool，技能就被硬绑在连接器工具清单上。
+            if record.spec.executor_kind == "mcp_remote":
+                continue
             if input_data.allowed_tools_policy.allows(tool_name):
                 continue
             updated = record.model_copy(
