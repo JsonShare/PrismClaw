@@ -369,8 +369,8 @@
       "query_zh": "实际查找并核验法规全文、裁判文书和处罚决定，保存来源定位与效力信息",
       "query_en": "retrieve and verify full-text statutes, judgments and regulatory penalties with source citations and validity",
       "expected_refs": [
-        "legal-document:智合AI搜法",
-        "legal-document:智合AI搜案"
+        "legal-document:法条检索",
+        "legal-document:类案检索"
       ],
       "top_k": 5,
       "category": "explicit_task"
