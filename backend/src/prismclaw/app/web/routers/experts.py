@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Literal, NoReturn
 
@@ -22,7 +23,10 @@ from prismclaw.engine.experts.manifest.expert_schema import (
 )
 from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.experts.selection import select_session_expert
+from prismclaw.engine.services.expert_suggest import ExpertSuggestService, SuggestCatalogEntry
 from prismclaw.schema.storage.storage_types import SessionStore
+
+logger = logging.getLogger(__name__)
 
 experts_router = APIRouter(tags=["experts"])
 
@@ -43,6 +47,27 @@ class ExpertStateResponse(BaseModel):
 
 class SelectExpertRequest(BaseModel):
     expert_id: str
+
+
+class SuggestExpertsRequest(BaseModel):
+    """输入期专家推荐请求：只带当前输入文本，不携带会话状态。"""
+
+    text: str = Field(default="", max_length=4000)
+
+
+class SuggestedExpertResponse(BaseModel):
+    """输入期推荐行的一个候选（展示字段与 /experts 详情同源）。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    display_name: ExpertLocalizedText = Field(alias="displayName")
+    profession: ExpertLocalizedText
+    avatar_url: str = Field(alias="avatarUrl")
+
+
+class SuggestExpertsResponse(BaseModel):
+    experts: list[SuggestedExpertResponse]
 
 
 class ExpertMemberResponse(BaseModel):
@@ -294,3 +319,64 @@ async def cancel_expert(
     user_id: str = Depends(get_current_user),
 ) -> ExpertStateResponse:
     return await _select_expert(request, session_id, None, user_id)
+
+
+def _localized_zh(value: ExpertLocalizedText | str) -> str:
+    return value if isinstance(value, str) else value.zh
+
+
+def _suggest_entry(expert: ExpertPackage, manifest: ExpertPackageManifest) -> SuggestCatalogEntry:
+    return SuggestCatalogEntry(
+        id=expert.name,
+        name=manifest.display_name.zh,
+        category=manifest.category_name,
+        profession=manifest.profession.zh,
+        description=_localized_zh(manifest.display_description),
+    )
+
+
+def _suggest_catalog(
+    builtin: ExpertRegistry,
+) -> tuple[list[SuggestCatalogEntry], dict[str, SuggestedExpertResponse]]:
+    entries: list[SuggestCatalogEntry] = []
+    candidates: dict[str, SuggestedExpertResponse] = {}
+    for expert in sorted(builtin.list_experts(), key=lambda item: item.name):
+        try:
+            manifest = _expert_manifest(expert)
+        except HTTPException:
+            # 展示清单损坏的包不参与推荐，但不影响其余专家（fail-open）。
+            logger.warning("expert_suggest: skip expert %s without valid manifest", expert.name)
+            continue
+        entries.append(_suggest_entry(expert, manifest))
+        candidates[expert.name] = SuggestedExpertResponse(
+            id=expert.name,
+            display_name=manifest.display_name,
+            profession=manifest.profession,
+            avatar_url=expert_avatar_url(expert, manifest),
+        )
+    return entries, candidates
+
+
+@experts_router.post("/experts/suggest", response_model=SuggestExpertsResponse)
+async def suggest_experts(
+    payload: SuggestExpertsRequest,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+) -> SuggestExpertsResponse:
+    """输入期专家推荐（独立链路）：按当前输入文本返回 1-3 个最匹配专家包。
+
+    不读写会话状态、不推 WS、不进入 agent 主循环；无可用 LLM 配置、目录为空、
+    模型输出不合法或超时一律返回空候选（fail-open），前端不展示推荐行即可。
+    """
+    _ = user_id
+    text = (payload.text or "").strip()
+    if not text:
+        return SuggestExpertsResponse(experts=[])
+    llm_client = getattr(get_web_deps(request), "llm_client", None)
+    if llm_client is None:
+        return SuggestExpertsResponse(experts=[])
+    entries, candidates = _suggest_catalog(get_expert_registry(request))
+    if not entries:
+        return SuggestExpertsResponse(experts=[])
+    ids = await ExpertSuggestService(llm_client).suggest(text, entries)
+    return SuggestExpertsResponse(experts=[candidates[i] for i in ids if i in candidates])

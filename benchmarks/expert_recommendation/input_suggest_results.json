@@ -1,0 +1,1107 @@
+{
+  "summary": {
+    "model": "Qwen3.5-27B-Fp8",
+    "catalog_experts": 39,
+    "system_prompt_chars": 4373,
+    "max_candidates": 3,
+    "timeout_s": 2.5,
+    "runs_per_case": 2,
+    "positives": {
+      "cases": 19,
+      "trigger_rate": 1.0,
+      "top1_accuracy": 1.0,
+      "any_top3_hit_rate": 1.0
+    },
+    "controls": {
+      "cases": 7,
+      "false_trigger_rate": 0.0
+    },
+    "latency_s": {
+      "avg": 0.308,
+      "p50": 0.302,
+      "max": 0.452
+    },
+    "tokens": {
+      "prompt_avg": null,
+      "completion_avg": null,
+      "completion_max": null
+    }
+  },
+  "results": [
+    {
+      "id": "contract-review",
+      "text": "帮我审一份 13 页的 NDA 保密协议，重点看风险条款和适用法律。",
+      "kind": "positive",
+      "primary": [
+        "contract-review"
+      ],
+      "accept": [
+        "contract-review"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "contract-review"
+          ],
+          "elapsed_s": 0.452,
+          "llm_elapsed_s": 0.418,
+          "raw_text": "{\"experts\": [\"contract-review\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "contract-review"
+          ],
+          "elapsed_s": 0.301,
+          "llm_elapsed_s": 0.281,
+          "raw_text": "{\"experts\": [\"contract-review\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        }
+      ]
+    },
+    {
+      "id": "medication-safety",
+      "text": "患者同时在用华法林和阿司匹林，帮我看看有没有重复用药和相互作用风险。",
+      "kind": "positive",
+      "primary": [
+        "medication-safety-med"
+      ],
+      "accept": [
+        "medication-safety-med"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "medication-safety-med"
+          ],
+          "elapsed_s": 0.327,
+          "llm_elapsed_s": 0.307,
+          "raw_text": "{\"experts\": [\"medication-safety-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "medication-safety-med"
+          ],
+          "elapsed_s": 0.326,
+          "llm_elapsed_s": 0.304,
+          "raw_text": "{\"experts\": [\"medication-safety-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        }
+      ]
+    },
+    {
+      "id": "labor-dispute",
+      "text": "员工合同到期不续签，补偿金怎么算？公司有什么解雇风险？",
+      "kind": "positive",
+      "primary": [
+        "labor-dispute-team"
+      ],
+      "accept": [
+        "labor-dispute-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "labor-dispute-team"
+          ],
+          "elapsed_s": 0.315,
+          "llm_elapsed_s": 0.297,
+          "raw_text": "{\"experts\": [\"labor-dispute-team\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2433
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "labor-dispute-team"
+          ],
+          "elapsed_s": 0.309,
+          "llm_elapsed_s": 0.293,
+          "raw_text": "{\"experts\": [\"labor-dispute-team\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2433
+          }
+        }
+      ]
+    },
+    {
+      "id": "record-organize",
+      "text": "我有三批门诊病历，帮我整理成一份可以溯源的全景病历。",
+      "kind": "positive",
+      "primary": [
+        "record-med"
+      ],
+      "accept": [
+        "record-med",
+        "record-quality-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "record-med"
+          ],
+          "elapsed_s": 0.293,
+          "llm_elapsed_s": 0.275,
+          "raw_text": "{\"experts\": [\"record-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2430
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "record-med"
+          ],
+          "elapsed_s": 0.292,
+          "llm_elapsed_s": 0.274,
+          "raw_text": "{\"experts\": [\"record-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2430
+          }
+        }
+      ]
+    },
+    {
+      "id": "bankruptcy-claim",
+      "text": "客户欠我们 300 万货款，对方已经申请破产了，我们怎么申报债权？",
+      "kind": "positive",
+      "primary": [
+        "bankruptcy"
+      ],
+      "accept": [
+        "bankruptcy",
+        "contract-dispute-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "bankruptcy"
+          ],
+          "elapsed_s": 0.291,
+          "llm_elapsed_s": 0.273,
+          "raw_text": "{\"experts\": [\"bankruptcy\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "bankruptcy"
+          ],
+          "elapsed_s": 0.294,
+          "llm_elapsed_s": 0.273,
+          "raw_text": "{\"experts\": [\"bankruptcy\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        }
+      ]
+    },
+    {
+      "id": "traffic-accident",
+      "text": "家人骑车被汽车撞了，对方全责但保险公司拒赔，怎么索赔？",
+      "kind": "positive",
+      "primary": [
+        "traffic-accident"
+      ],
+      "accept": [
+        "traffic-accident",
+        "personal-injury"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "traffic-accident"
+          ],
+          "elapsed_s": 0.315,
+          "llm_elapsed_s": 0.297,
+          "raw_text": "{\"experts\": [\"traffic-accident\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "traffic-accident"
+          ],
+          "elapsed_s": 0.312,
+          "llm_elapsed_s": 0.295,
+          "raw_text": "{\"experts\": [\"traffic-accident\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        }
+      ]
+    },
+    {
+      "id": "equity-dispute",
+      "text": "公司大股东一直不分红，我想查账并退出，股权还是代持的，怎么办？",
+      "kind": "positive",
+      "primary": [
+        "equity-dispute"
+      ],
+      "accept": [
+        "equity-dispute"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "equity-dispute"
+          ],
+          "elapsed_s": 0.314,
+          "llm_elapsed_s": 0.297,
+          "raw_text": "{\"experts\": [\"equity-dispute\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "equity-dispute"
+          ],
+          "elapsed_s": 0.313,
+          "llm_elapsed_s": 0.293,
+          "raw_text": "{\"experts\": [\"equity-dispute\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2436
+          }
+        }
+      ]
+    },
+    {
+      "id": "administrative-dispute",
+      "text": "公司收到环保局的行政处罚决定书，我们不服，想申请行政复议。",
+      "kind": "positive",
+      "primary": [
+        "administrative-dispute"
+      ],
+      "accept": [
+        "administrative-dispute",
+        "regulatory-response"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "administrative-dispute"
+          ],
+          "elapsed_s": 0.315,
+          "llm_elapsed_s": 0.293,
+          "raw_text": "{\"experts\": [\"administrative-dispute\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2430
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "administrative-dispute"
+          ],
+          "elapsed_s": 0.319,
+          "llm_elapsed_s": 0.296,
+          "raw_text": "{\"experts\": [\"administrative-dispute\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2430
+          }
+        }
+      ]
+    },
+    {
+      "id": "criminal-defense",
+      "text": "朋友被刑拘了，涉嫌诈骗，能不能取保候审？大概会判几年？",
+      "kind": "positive",
+      "primary": [
+        "criminal-defense"
+      ],
+      "accept": [
+        "criminal-defense"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "criminal-defense"
+          ],
+          "elapsed_s": 0.294,
+          "llm_elapsed_s": 0.274,
+          "raw_text": "{\"experts\": [\"criminal-defense\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2431
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "criminal-defense"
+          ],
+          "elapsed_s": 0.312,
+          "llm_elapsed_s": 0.29,
+          "raw_text": "{\"experts\": [\"criminal-defense\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2431
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-compliance",
+      "text": "我们要做小程序收集用户信息，需要评估个人信息保护法和数据出境合规吗？顺便看看隐私政策。",
+      "kind": "positive",
+      "primary": [
+        "data-compliance"
+      ],
+      "accept": [
+        "data-compliance"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "data-compliance"
+          ],
+          "elapsed_s": 0.306,
+          "llm_elapsed_s": 0.283,
+          "raw_text": "{\"experts\": [\"data-compliance\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2437
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "data-compliance"
+          ],
+          "elapsed_s": 0.303,
+          "llm_elapsed_s": 0.284,
+          "raw_text": "{\"experts\": [\"data-compliance\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2437
+          }
+        }
+      ]
+    },
+    {
+      "id": "study-design",
+      "text": "我想设计一项关于高血压新药的随机对照临床研究，帮我理一下研究设计和对照设置。",
+      "kind": "positive",
+      "primary": [
+        "study-design-med"
+      ],
+      "accept": [
+        "study-design-med",
+        "clinical-research-team",
+        "biostatistics-med"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "study-design-med",
+            "clinical-research-team",
+            "biostatistics-med"
+          ],
+          "elapsed_s": 0.43,
+          "llm_elapsed_s": 0.409,
+          "raw_text": "{\"experts\": [\"study-design-med\", \"clinical-research-team\", \"biostatistics-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2446
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "study-design-med",
+            "clinical-research-team",
+            "biostatistics-med"
+          ],
+          "elapsed_s": 0.433,
+          "llm_elapsed_s": 0.413,
+          "raw_text": "{\"experts\": [\"study-design-med\", \"clinical-research-team\", \"biostatistics-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2446
+          }
+        }
+      ]
+    },
+    {
+      "id": "medical-paper-writing",
+      "text": "我有一篇关于糖尿病视网膜病变的临床研究数据，帮我写成英文期刊论文的讨论部分。",
+      "kind": "positive",
+      "primary": [
+        "medical-writing-med"
+      ],
+      "accept": [
+        "medical-writing-med"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "medical-writing-med"
+          ],
+          "elapsed_s": 0.315,
+          "llm_elapsed_s": 0.286,
+          "raw_text": "{\"experts\": [\"medical-writing-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "medical-writing-med"
+          ],
+          "elapsed_s": 0.314,
+          "llm_elapsed_s": 0.289,
+          "raw_text": "{\"experts\": [\"medical-writing-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        }
+      ]
+    },
+    {
+      "id": "medical-translation",
+      "text": "把这份药品说明书翻译成英文，术语要保持统一。",
+      "kind": "positive",
+      "primary": [
+        "translation-med"
+      ],
+      "accept": [
+        "translation-med"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "translation-med"
+          ],
+          "elapsed_s": 0.303,
+          "llm_elapsed_s": 0.274,
+          "raw_text": "{\"experts\": [\"translation-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2425
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "translation-med"
+          ],
+          "elapsed_s": 0.292,
+          "llm_elapsed_s": 0.274,
+          "raw_text": "{\"experts\": [\"translation-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2425
+          }
+        }
+      ]
+    },
+    {
+      "id": "ipo-legal",
+      "text": "我们公司准备在科创板 IPO，帮我看看股权清晰和同业竞争的问询要点。",
+      "kind": "positive",
+      "primary": [
+        "ipo-legal"
+      ],
+      "accept": [
+        "ipo-legal",
+        "due-diligence-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "ipo-legal"
+          ],
+          "elapsed_s": 0.302,
+          "llm_elapsed_s": 0.284,
+          "raw_text": "{\"experts\": [\"ipo-legal\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2431
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "ipo-legal"
+          ],
+          "elapsed_s": 0.304,
+          "llm_elapsed_s": 0.284,
+          "raw_text": "{\"experts\": [\"ipo-legal\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2431
+          }
+        }
+      ]
+    },
+    {
+      "id": "construction-payment",
+      "text": "施工方拖欠工程款两年了，结算一直没做完，怎么起诉？",
+      "kind": "positive",
+      "primary": [
+        "construction"
+      ],
+      "accept": [
+        "construction",
+        "contract-dispute-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "construction"
+          ],
+          "elapsed_s": 0.286,
+          "llm_elapsed_s": 0.266,
+          "raw_text": "{\"experts\": [\"construction\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2427
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "construction"
+          ],
+          "elapsed_s": 0.289,
+          "llm_elapsed_s": 0.265,
+          "raw_text": "{\"experts\": [\"construction\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2427
+          }
+        }
+      ]
+    },
+    {
+      "id": "family-divorce",
+      "text": "准备离婚，孩子抚养权和房产分割一直谈不拢，怎么办？",
+      "kind": "positive",
+      "primary": [
+        "family-team"
+      ],
+      "accept": [
+        "family-team"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "family-team"
+          ],
+          "elapsed_s": 0.313,
+          "llm_elapsed_s": 0.276,
+          "raw_text": "{\"experts\": [\"family-team\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2429
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "family-team"
+          ],
+          "elapsed_s": 0.294,
+          "llm_elapsed_s": 0.273,
+          "raw_text": "{\"experts\": [\"family-team\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2429
+          }
+        }
+      ]
+    },
+    {
+      "id": "compliance-checkup",
+      "text": "公司新业务想做直播带货，需要做一次全面合规体检，帮我看看资质和制度。",
+      "kind": "positive",
+      "primary": [
+        "compliance-audit"
+      ],
+      "accept": [
+        "compliance-audit"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "compliance-audit"
+          ],
+          "elapsed_s": 0.311,
+          "llm_elapsed_s": 0.291,
+          "raw_text": "{\"experts\": [\"compliance-audit\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "compliance-audit"
+          ],
+          "elapsed_s": 0.317,
+          "llm_elapsed_s": 0.295,
+          "raw_text": "{\"experts\": [\"compliance-audit\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2434
+          }
+        }
+      ]
+    },
+    {
+      "id": "wellness-sleep",
+      "text": "我最近半年睡眠不好，体重也在涨，帮我看看运动和饮食怎么调整。",
+      "kind": "positive",
+      "primary": [
+        "wellness-med"
+      ],
+      "accept": [
+        "wellness-med",
+        "psych-counseling"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "wellness-med"
+          ],
+          "elapsed_s": 0.306,
+          "llm_elapsed_s": 0.285,
+          "raw_text": "{\"experts\": [\"wellness-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2432
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "wellness-med"
+          ],
+          "elapsed_s": 0.302,
+          "llm_elapsed_s": 0.284,
+          "raw_text": "{\"experts\": [\"wellness-med\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2432
+          }
+        }
+      ]
+    },
+    {
+      "id": "emotional-support",
+      "text": "你好，今天心情不太好，最近压力很大。",
+      "kind": "positive",
+      "primary": [
+        "psych-counseling"
+      ],
+      "accept": [
+        "psych-counseling"
+      ],
+      "triggered_runs": 2,
+      "top1_ok_runs": 2,
+      "any_ok_runs": 2,
+      "false_trigger_runs": null,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [
+            "psych-counseling"
+          ],
+          "elapsed_s": 0.319,
+          "llm_elapsed_s": 0.3,
+          "raw_text": "{\"experts\": [\"psych-counseling\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2426
+          }
+        },
+        {
+          "status": 200,
+          "returned": [
+            "psych-counseling"
+          ],
+          "elapsed_s": 0.364,
+          "llm_elapsed_s": 0.317,
+          "raw_text": "{\"experts\": [\"psych-counseling\"]}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2426
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-offcatalog-marketing",
+      "text": "帮我做一份市场推广方案，预算 50 万，主打年轻用户。",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.296,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2429
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.274,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2429
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-offcatalog-education",
+      "text": "帮我设计一门面向初中生的 Python 入门课程大纲。",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.297,
+          "llm_elapsed_s": 0.273,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2424
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.282,
+          "llm_elapsed_s": 0.253,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2424
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-fact",
+      "text": "中国的首都是哪里？",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.276,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2417
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.277,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2417
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-translate",
+      "text": "把 'hello world' 翻译成中文。",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.277,
+          "llm_elapsed_s": 0.254,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2421
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.28,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2421
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-calc",
+      "text": "帮我算一下 15 乘以 24 等于多少。",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.275,
+          "llm_elapsed_s": 0.253,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2427
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.275,
+          "llm_elapsed_s": 0.253,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2427
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rewrite",
+      "text": "把下面这段话改得正式一点：明天开会别忘了。",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.276,
+          "llm_elapsed_s": 0.254,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2424
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.276,
+          "llm_elapsed_s": 0.255,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2424
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-smalltalk",
+      "text": "你好，在吗？",
+      "kind": "control",
+      "primary": [],
+      "accept": [],
+      "triggered_runs": 0,
+      "top1_ok_runs": 0,
+      "any_ok_runs": 0,
+      "false_trigger_runs": 0,
+      "runs": [
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.278,
+          "llm_elapsed_s": 0.256,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2417
+          }
+        },
+        {
+          "status": 200,
+          "returned": [],
+          "elapsed_s": 0.276,
+          "llm_elapsed_s": 0.257,
+          "raw_text": "{\"experts\": []}",
+          "finish_reason": "stop",
+          "usage": {
+            "total_tokens": 2417
+          }
+        }
+      ]
+    }
+  ]
+}

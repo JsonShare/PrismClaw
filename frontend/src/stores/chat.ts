@@ -11,6 +11,8 @@ import type {
 import { nextTimelineState } from '../lib/chat/timelineSync'
 import type { TimelineFrame } from '../lib/chat/timelineSync'
 import { removeSettledDeliveryErrors, sortMessagesForDisplay } from '../lib/chat/messageOrder'
+import { EXPERT_CARD_DWELL_MS, normalizeRecommendations } from '../lib/chat/expertHint'
+import type { ExpertHintCandidate } from '../lib/chat/expertHint'
 import { readUserScopedStorage, writeUserScopedStorage } from '../lib/userScope'
 import { getAuthUserId } from '../lib/system-adapter'
 
@@ -20,6 +22,12 @@ export interface OutboxItem {
   attachments: AttachmentBlock[]
   /** 接受本条发送时的技能快照；排队期间的新输入选择不得改写它。 */
   selectedSkillIds: string[]
+}
+
+/** WS expert.recommend 推送载荷：落进 store 时由 setExpertRecommend 补降级倒计时。 */
+export interface ExpertRecommendInput {
+  toolCallId: string
+  candidates: ExpertRecommendCandidate[]
 }
 
 const MAX_CACHED_CONVERSATIONS = 10
@@ -69,14 +77,22 @@ export interface ConvState {
     selectedAnswers: Record<number, Set<string>>
     currentQuestionIndex: number
   } | null
-  // 专家推荐卡片（WS expert.recommend）：conv 级、不进 runGate、不阻塞输入、
-  // 不持久化。清空点=新轮开始（initStreaming / resetExecutionState）或用户关闭；
-  // **轮次结束（clearLive）不清**——推荐发生在执行中，卡片要活到用户点选/关闭/下
-  // 一次发送，否则 turn 收尾即闪没。同轮后到覆盖。与 clarifyRequest 无耦合。
+  // 专家推荐卡片（两段式第一段，WS expert.recommend）：conv 级、不进 runGate、不
+  // 阻塞输入、不持久化。到达即覆盖旧推荐并起 EXPERT_CARD_DWELL_MS（30s）计时；
+  // 30s 未操作 → downgradeExpertRecommend 把卡片收成弱推荐条（写入 expertHint）。
+  // **不自动消失**：轮次收尾 / 下一轮开始都不清，只有用户 ×、点选成功才清；
+  // 下一次 WS 推荐到达时覆盖（回到卡片重新计时）。
   expertRecommend: {
     toolCallId: string
     candidates: ExpertRecommendCandidate[]
+    /** 降级时刻（epoch ms）：到点收成输入框上方的弱推荐条。 */
+    downgradeAt: number
   } | null
+  // 输入框上方的弱推荐条（两段式第二段 + 输入期推荐共用同一个槽）：
+  // 内容＝**最后一次推荐更新**（WS 卡片降级 / 输入期 /api/experts/suggest 非空结果），
+  // 新推荐直接覆盖旧值；不随发送、清空输入、轮次收尾或下一轮开始自动消失，
+  // 只有用户 ×（dismissExpertRecommend）或点选成功才清空。
+  expertHint: ExpertHintCandidate[] | null
   // 已澄清（AskUserQuestion 已由用户回答/跳过）的 assistant 消息 id 集合。
   // 置于 conv 级而非组件局部状态，是因为回落解析路径（从持久化 messages 读取
   // AskUserQuestion）与 chat.done 落库发生在不同模块：落库时必须能标记消息，
@@ -184,6 +200,7 @@ function ensureConv(convStates: Record<string, ConvState>, convId: string): Conv
     clarifyRequest: null,
     clarifySession: null,
     expertRecommend: null,
+    expertHint: null,
     clarifiedMsgIds: [],
     isStreaming: false,
     isQueued: false,
@@ -239,9 +256,17 @@ interface ChatActions {
   appendDelta: (convId: string, delta: string, segmentId?: number) => void
   setClarifyRequest: (convId: string, req: ConvState['clarifyRequest']) => void
   setClarifySession: (convId: string, session: ConvState['clarifySession']) => void
-  // 专家推荐卡片：payload 写入（同轮覆盖）/ null 清除（关闭或轮次结束）。
-  // 不触碰 runGate——推荐卡片不阻塞输入、不挂起执行。
-  setExpertRecommend: (convId: string, payload: ConvState['expertRecommend']) => void
+  // WS 推荐到达：写入卡片态并起 30s 计时，同时清掉旧弱条（新推荐覆盖旧值）。
+  // 不触碰 runGate——不阻塞输入、不挂起执行。
+  setExpertRecommend: (convId: string, payload: ExpertRecommendInput) => void
+  // 卡片 30s 未操作 → 收成弱推荐条（卡片清空、候选写入 expertHint）。带 toolCallId
+  // 守卫：只有仍是同一张卡才降级，旧计时器不会把后到的新卡降级。
+  downgradeExpertRecommend: (convId: string, toolCallId: string) => void
+  // 输入期推荐写入弱推荐条（非空结果；新推荐直接覆盖旧值，空结果不要调用）。
+  setExpertHint: (convId: string, candidates: ExpertHintCandidate[]) => void
+  // 关闭推荐（用户 × / 点选成功）：卡片与弱推荐条一起清空。唯一清除出口——
+  // 发送消息、清空输入、轮次收尾、下一轮开始都不自动清。
+  dismissExpertRecommend: (convId: string) => void
   markMsgClarified: (convId: string, msgId: string) => void
   setQueued: (convId: string, queued: boolean, position?: number) => void
   setTaskRuntime: (
@@ -608,7 +633,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: Date.now(),
         clarifyRequest: null,
         clarifySession: null,
-        expertRecommend: null,
+        // expertRecommend / expertHint 有意保留：推荐不随新轮开始自动消失。
         isStreaming: true,
         isQueued: false,
         queuePosition: 0,
@@ -742,7 +767,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: Date.now(),
         clarifyRequest: null,
         clarifySession: null,
-        expertRecommend: null,
+        // expertRecommend / expertHint 有意保留：推荐不随新轮开始自动消失。
         // 进入 streaming（chat.start 意味着新任务已启动）
         isStreaming: true,
         isQueued: false,
@@ -805,10 +830,69 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const conv = state.convStates[convId]
       if (!conv) return state
       // 纯叠加层状态：不写 runGate、不写消息、不落库。
+      // 新推荐（同轮后到覆盖 / 下一轮新推荐）直接覆盖旧弱条并重新起 30s 计时。
       return {
         convStates: {
           ...state.convStates,
-          [convId]: { ...conv, expertRecommend: payload },
+          [convId]: {
+            ...conv,
+            expertRecommend: {
+              toolCallId: payload.toolCallId,
+              candidates: payload.candidates,
+              downgradeAt: Date.now() + EXPERT_CARD_DWELL_MS,
+            },
+            expertHint: null,
+          },
+        },
+      }
+    }),
+
+  downgradeExpertRecommend: (convId, toolCallId) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      const current = conv?.expertRecommend
+      // 只降级仍在卡片态、且还是同一张卡：旧计时器不得把后到的新卡降级。
+      if (!conv || !current || current.toolCallId !== toolCallId) return state
+      const hint = normalizeRecommendations(current.candidates)
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: {
+            ...conv,
+            expertRecommend: null,
+            expertHint: hint.length > 0 ? hint : null,
+          },
+        },
+      }
+    }),
+
+  setExpertHint: (convId, candidates) =>
+    set((state) => {
+      // ensureConv：landing 草稿态也走会话级槽位（key = DRAFT_SESSION_KEY）。
+      const conv = ensureConv(state.convStates, convId)
+      return {
+        convStates: evictLeastRecentlyAccessed(
+          {
+            ...state.convStates,
+            [convId]: {
+              ...conv,
+              expertHint: candidates.length > 0 ? candidates : null,
+              lastAccessAt: Date.now(),
+            },
+          },
+          convId,
+        ),
+      }
+    }),
+
+  dismissExpertRecommend: (convId) =>
+    set((state) => {
+      const conv = state.convStates[convId]
+      if (!conv || (conv.expertRecommend === null && conv.expertHint === null)) return state
+      return {
+        convStates: {
+          ...state.convStates,
+          [convId]: { ...conv, expertRecommend: null, expertHint: null },
         },
       }
     }),
@@ -933,7 +1017,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         runStartedAt: null,
         clarifyRequest: null,
         clarifySession: null,
-        // expertRecommend 有意保留：卡片活过本轮收尾，下一次发送（initStreaming）才清。
+        // expertRecommend / expertHint 有意保留：推荐不随轮次收尾自动消失，
+        // 只有用户 ×、点选成功（dismissExpertRecommend）或下一次推荐更新才变化。
         isStreaming: false,
         isQueued: false,
         queuePosition: 0,

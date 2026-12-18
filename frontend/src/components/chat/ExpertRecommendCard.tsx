@@ -1,42 +1,42 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { authedUrl } from '../../lib/system-adapter'
-import type { ExpertRecommendCandidate } from '../../types'
+import type { ExpertHintCandidate } from '../../lib/chat/expertHint'
 import { monogram } from './monogram'
 
 /**
- * 专家推荐卡片（纯渲染 + 点选回调）。
+ * 专家推荐卡片（纯渲染 + 点选回调），两段式的第一段。
  *
- * 数据来自 conv 级 `expertRecommend`（WS expert.recommend，后到覆盖）；本组件
- * 不碰 runGate、不挂起输入。点选链路在 ChatArea：isExpertAvailable →
- * pruneSkillsForExpert → selectExpert，成功才回调 onPick 关闭卡片；失败保留
- * 卡片重试。关闭仅隐藏（onDismiss），不做任何后端调用。
- *
- * 头像 URL 一律取自 `/api/experts` 目录项（服务端单点生成、含 mtime 版本号），
- * 与 PluginSelector / ChatInputBox 同一约定；缺图走 monogram，不手拼路由。
+ * 候选来自 conv 级 `expertRecommend`（WS expert.recommend，后到覆盖），经
+ * `normalizeRecommendations` 归一成与弱推荐条共用的 `ExpertHintCandidate`。
+ * 本组件不碰 runGate、不挂起输入。卡片停留 30s 未被点选/关闭 → ChatArea 的
+ * useExpertRecommendDwell 调用 downgradeExpertRecommend：清空卡片、候选写入
+ * store.expertHint，由同一个 `ExpertHintBar` 收成输入框上方的弱推荐条。
+ * 卡片与弱条都不会自动消失，只有用户 ×、点选成功或下一次推荐更新才变化。
+ * 点选链路在 ChatArea：isExpertAvailable → pruneSkillsForExpert → selectExpert，
+ * 成功才回调 onDismiss 清掉推荐；失败保留卡片重试。关闭仅隐藏（onDismiss），
+ * 不做任何后端调用。头像 URL 由归一化时从 `/api/experts` 目录项填入，缺图走 monogram。
  */
 export default function ExpertRecommendCard({
   candidates,
-  avatarUrls,
   token,
   onPick,
   onDismiss,
 }: {
-  candidates: ExpertRecommendCandidate[]
-  avatarUrls: Record<string, string | undefined>
+  candidates: ExpertHintCandidate[]
   token: string | null
-  onPick: (expertPackage: string) => Promise<boolean>
+  onPick: (expertId: string) => Promise<boolean>
   onDismiss: () => void
 }) {
   const [picking, setPicking] = useState<string | null>(null)
 
   if (candidates.length === 0) return null
 
-  const handlePick = async (expertPackage: string) => {
+  const handlePick = async (expertId: string) => {
     if (picking) return
-    setPicking(expertPackage)
+    setPicking(expertId)
     try {
-      const ok = await onPick(expertPackage)
+      const ok = await onPick(expertId)
       if (ok) onDismiss()
     } finally {
       setPicking(null)
@@ -66,51 +66,47 @@ export default function ExpertRecommendCard({
         </button>
       </div>
       <ul className="flex flex-col">
-        {candidates.map((c) => {
-          const name = c.name || c.package
-          const avatarUrl = avatarUrls[c.package]
-          return (
-            <li
-              key={c.package}
-              className="flex items-start gap-3 px-4 py-3 border-b border-[var(--c-border)]/40 last:border-b-0"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--c-accent)] text-[length:var(--fs-xs)] font-semibold text-[var(--c-btn-primary-fg)]">
-                {avatarUrl ? (
-                  <img
-                    src={authedUrl(avatarUrl, token)}
-                    alt=""
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  monogram(name)
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[length:var(--fs-md)] font-semibold leading-tight text-[var(--c-text)]">
-                  {name}
-                </div>
-                {c.description && (
-                  <p className="mt-0.5 text-[length:var(--fs-xs)] leading-snug text-[var(--c-text-secondary)]">
-                    {c.description}
-                  </p>
-                )}
-                {c.reason && (
-                  <p className="mt-1 text-[length:var(--fs-xs)] leading-snug text-[var(--c-accent)]">
-                    {c.reason}
-                  </p>
-                )}
+        {candidates.map((candidate) => (
+          <li
+            key={candidate.id}
+            className="flex items-start gap-3 px-4 py-3 border-b border-[var(--c-border)]/40 last:border-b-0"
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--c-accent)] text-[length:var(--fs-xs)] font-semibold text-[var(--c-btn-primary-fg)]">
+              {candidate.avatarUrl ? (
+                <img
+                  src={authedUrl(candidate.avatarUrl, token)}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                monogram(candidate.name)
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[length:var(--fs-md)] font-semibold leading-tight text-[var(--c-text)]">
+                {candidate.name}
               </div>
-              <button
-                type="button"
-                onClick={() => void handlePick(c.package)}
-                disabled={picking !== null}
-                className="btn btn-md btn-secondary shrink-0 self-center"
-              >
-                {picking === c.package ? '切换中…' : '选用'}
-              </button>
-            </li>
-          )
-        })}
+              {candidate.description && (
+                <p className="mt-0.5 text-[length:var(--fs-xs)] leading-snug text-[var(--c-text-secondary)]">
+                  {candidate.description}
+                </p>
+              )}
+              {candidate.reason && (
+                <p className="mt-1 text-[length:var(--fs-xs)] leading-snug text-[var(--c-accent)]">
+                  {candidate.reason}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handlePick(candidate.id)}
+              disabled={picking !== null}
+              className="btn btn-md btn-secondary shrink-0 self-center"
+            >
+              {picking === candidate.id ? '切换中…' : '选用'}
+            </button>
+          </li>
+        ))}
       </ul>
     </div>
   )

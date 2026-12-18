@@ -5,14 +5,16 @@
 
 | 项 | 内容 |
 |---|---|
-| 日期 | 2026-12-17（v5.3 拆分版 → v5.4 决策⑤：删除 `recommend-experts` 技能、判据内联、推荐依托 `recommend_experts` 工具 → **v5.5 审核修订**：修复 §10 所列 14 处问题） |
-| 状态 | 方向与设计已定，待执行；**生产代码零改动**；工作区干净（HEAD `e2139184`） |
+| 日期 | 2026-12-17（v5.3 拆分版 → v5.4 决策⑤：删除 `recommend-experts` 技能、判据内联、推荐依托 `recommend_experts` 工具 → **v5.5 审核修订**：修复 §10 所列 14 处问题）；**2026-12-18 增补 v5.6**：两段式推荐 UI（卡片 → 30s 降级弱推荐条）、弱条持久态、输入期 `suggest` 通道、共用 `ExpertHintBar`、已选专家即不推荐（§5.5、§10） |
+| 状态 | 阶段 A/B 主体已落地；**前端推荐 UI / 状态 / 输入期推荐一律以 §5.5 与 §5.4⑤⑥⑦ 的现行描述为准**（v5.5 中「新轮清卡片、关闭仅隐藏、不倒计时」等条款已被 v5.6 取代） |
 | 作用域 | spec1 = 通道①目录查询 + 通道②推荐卡片 + Prompt 改动（委派见 spec2） |
 | 判定时机 | **不强制、不前置、不独立步骤**：主 Agent（默认模型）在主循环内**自主决定**是否调用 `search_experts` |
 | 推荐链路 | 模型挑 ≤3 个 → `recommend_experts` 提交 → 后端机械校验 → **WS 推荐卡片** → 用户点选（`isExpertAvailable` → `pruneSkillsForExpert` → `selectExpert(package)`）→ 会话激活专家 |
+| 推荐 UI（v5.6 两段式） | WS 推荐卡片停留 30s 未操作 → 自动**降级**为输入框上方弱推荐条 `ExpertHintBar`（清卡片、归一候选写入 `ConvState.expertHint`）；弱条**不自动消失**，只有用户 ×、点选成功或下一次非空推荐更新才变化；卡片与弱条共用展示模型 `ExpertHintCandidate`（`lib/chat/expertHint.ts`） |
+| 输入期推荐（v5.6 新通道） | 输入停顿 1s → `POST /api/experts/suggest`（独立链路：不读写会话状态、不推 WS、不进 agent 主循环）→ 非空结果**覆盖写**同一个 `expertHint` 槽 → 同一个 `ExpertHintBar`；空结果 / 失败 / 超时 / 发送后清空输入**不碰**弱条（见 §5.5） |
 | 技能与判据 | **删除 `recommend-experts` 技能**（整目录）；触发判据内联为代码常量 `_EXPERT_DISCOVERY_CRITERIA`（判据主体逐字平移，动作句改「先查→推荐」；委派动作在条件渲染的 `_EXPERT_DISCOVERY_DELEGATION`）；`<expert_discovery>` 由「工具面 + 常量」生成，不再读技能文件；专家推荐依托 `recommend_experts` 工具，系统 prompt 相关处同步调整（见 §4） |
 | 注册 | **目录/推荐工具独立注册**（`register_expert_discovery_tools`，不随 `settings.subagent.enabled` 开关，仅受 `capability_catalog.count_agent_entries() > 0` 门控）；`sub_agent` 仍由 `register_subagent_tools` 门控（见 §2 决策⑥、§5.3） |
-| 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活；④ 卡片不进入 `runGate`/`clarifyRequest`，不阻塞输入、不挂起当前轮 |
+| 红线 | ① 只有用户点选能激活会话专家（`_ACTIVATION_SOURCES == "user"` 不动）；② `search_experts` 只读目录不推卡；③ `recommend_experts` 只推卡不激活；④ 卡片不进入 `runGate`/`clarifyRequest`，不阻塞输入、不挂起当前轮；⑤ **会话已选专家 → 不推荐**（推荐卡片与弱条都不显示、清槽、不再请求 suggest）；⑥ 推荐展示从不阻塞/挂起输入：卡片 30s 只是降级为弱条的展示计时（不是 v4 的「30s 放行」） |
 
 ---
 
@@ -31,7 +33,8 @@
         │        → 前端「推荐卡片」（照 ClarifyCard）
         │        → 用户点选 → selectExpert(candidate.package)
         │                 → POST /api/sessions/{id}/expert → header.expert_id 变更（会话激活）
-        │        → 用户不点 → 什么都不发生（不挂起/无倒计时/无计数）
+        │        → 用户不点 → 30s 后卡片降级为输入框上方弱推荐条（不挂起/不阻塞/无计数）
+        │                     弱条持久保留：仅 ×、点选成功或下一次非空推荐更新才变化
         │
         └─ ② 这一步子任务需要专家包来做 → `sub_agent(agent_name=<专家包名>, task=…)`
                  （完整设计见 spec2：后端按包名当次动态构建一次性专家执行体 → dispatch scope → SubAgentExecutor；
@@ -41,10 +44,11 @@
 | 通道 | 归属 | 入口 | 输入 | 是否推卡 | 是否改会话专家 |
 |---|---|---|---|---|---|
 | 查目录 | spec1 | `search_experts()` 无参 | — | 否 | 否 |
-| 推荐 | spec1 | `recommend_experts(candidates 1–3)` | `{package, reason?}` | **是**（唯一推卡路径） | 仅用户点选后 |
+| 推荐（会话内） | spec1 | `recommend_experts(candidates 1–3)` | `{package, reason?}` | **是**（唯一推卡路径；30s 后降级为弱条） | 仅用户点选后 |
+| 推荐（输入期，v5.6） | spec1 | 输入停顿 1s → `POST /api/experts/suggest` | 当前草稿文本（≤800 字） | 否（只出弱推荐条 `ExpertHintBar`） | 仅用户点选后 |
 | 委派（流程 B） | spec2 | `sub_agent(agent_name=<包名>, task)` | 包名 + 任务 | 否（走子代理进度） | 否（一次性） |
 
-**不变量**：卡片出现**完全由模型是否调用 `recommend_experts` 决定**；专家会话（流程 A）里两个工具都不在工具面（`EXPERT_MODE_TOOLS` 不含）→ 已选专家不推荐、不委派别的专家包。
+**不变量**：**推荐卡片**出现完全由模型是否调用 `recommend_experts` 决定；**输入期弱推荐条**由输入停顿 1s 独立触发（模型侧没调推荐工具也可能出现）。两者都受同一硬规则约束：**会话已选专家 → 不推荐**——专家会话（流程 A）里两个工具不在工具面（`EXPERT_MODE_TOOLS` 不含），前端对已选专家会话整体隐藏卡片/弱条、清推荐槽、也不再发 `suggest` 请求。
 
 ---
 
@@ -58,7 +62,7 @@
 | ④ | 流程 B 实现形态 | **动态构建 + 子代理执行体**（详见 spec2） |
 | ⑤ | `recommend-experts` 技能 | **删除**（整目录）。判据原文迁入 `_catalog_builder.py` 常量 `_EXPERT_DISCOVERY_CRITERIA`；`_build_expert_discovery` 改为只收 `tool_summaries`、零技能依赖；专家推荐只依托 `recommend_experts` 工具；系统 prompt（routes / packages / subagents / expert_discovery 注释）同步调整（§4） |
 | ⑥ | 注册门控（v5.5 审核补） | **目录/推荐工具与 subagent 开关解耦**：现状 `search_plugins` 注册在 `register_subagent_tools` 内，被 `settings.subagent.enabled` 与 `count_agent_entries() <= 0` 双重门控，且两条装配路径都只在 `subagent_registry is not None` 时调用 → 用户关掉 subagent 时整条推荐链路静默消失。改为独立 `register_expert_discovery_tools(registry, capability_catalog=...)`，只受 `count_agent_entries() > 0` 门控；`sub_agent` 仍由 `register_subagent_tools` 门控。随之：发现段的「委派」那一条规则在 `sub_agent` 不在工具面时不渲染（§4.4 模板化） |
-| — | 判定/推荐 Agent | v4（独立推荐 Agent）作废：无独立 LLM 调用、无 preparer gate 段、无 `EarlyExit`、无 30s 放行、无 `should_attempt` |
+| — | 判定/推荐 Agent | v4（独立推荐 Agent）作废：无独立 LLM 调用、无 preparer gate 段、无 `EarlyExit`、无 30s 放行、无 `should_attempt`（注：v5.6 的 **30s 是推荐卡片降级为弱推荐条的展示计时**，不阻塞输入、不放行消息，与 v4 的 30s 放行无关） |
 
 **v4 作废资产（别实现）**：`engine/experts/recommender.py`、`recommend_prompt.py`、`assess_experts`、preparer gate 段、`should_attempt`、`EarlyExit(EXPERT_GATE)`、`gate_release.py`、5s 超时、`skip_count`/`opt_out`/`pending_expert_gate`。
 **仍成立的事实**：门控卡片曾实现（`be7a070`）后被 `82ab1aa` 整体删除（真因：卡片渲染链路被删）；旧 `recommendation.py` 是关键词打分不能照搬；恢复补丁对 HEAD `git apply --check` 失败 4 文件、只能当参考。
@@ -285,8 +289,8 @@ def _build_expert_discovery(*, tool_summaries: Sequence[tuple[str, str]]) -> str
 | 规则「一次响应最多推荐一次；同一候选只推荐一次」 | 发现段规则「一次响应最多调用一次 `recommend_experts`；同一候选只说一次」 |
 | 规则「不得静默启用 / 不得替用户替换当前专家」 | 结构性保证：`recommend_experts` 不激活，只有用户点选才 `selectExpert` |
 | 规则「检索为空/都不匹配静默继续，不提没找到专家」 | 发现段规则「都不合适就静默继续，不要提「未找到专家」」 |
-| 规则「未采用时按其原方式继续，不重复劝说」 | 结构性保证：不点选什么都不发生（无倒计时/无计数） |
-| 规则「用户跳过、超时或取消后不再推荐同一批」 | **废弃**（v3/v4 门控残留，当前设计不挂起、无倒计时） |
+| 规则「未采用时按其原方式继续，不重复劝说」 | 结构性保证：不点选也能继续（卡片 30s 后降级为弱条，不阻塞、不放行、无计数） |
+| 规则「用户跳过、超时或取消后不再推荐同一批」 | **废弃**（v3/v4 门控残留，当前设计不挂起；卡片 30s 仅降级弱条、不阻塞；同一候选重复出现由模型侧「同一候选只说一次」约束） |
 
 连带效果：`<skills>` 项目技能索引（`skills_section`，来源 `view.surface.by_owner[None]`）不再出现 `recommend-experts`；`_skill_view_fingerprint` 变化 → shell 缓存自动重建。
 
@@ -431,24 +435,72 @@ def register_expert_discovery_tools(
   （`ExpertRecommendCandidate = { package: string; name: string; description?: string; kind?: string; reason?: string; scenarios?: string[] }`），并加入 `WSServerMessage` union（与既有 `WSExpertStateChanged`（`expert.state_changed`）不同事件，不要混用）。
 - `frontend/src/hooks/chat/useChatSocket.ts` `dispatchServerMessage` 新增 `case 'expert.recommend':` → `if (convId) chat.setExpertRecommend(convId, { toolCallId: msg.data.tool_call_id, candidates: Array.isArray(msg.data.candidates) ? msg.data.candidates : [] })`。
 
-**⑤ 前端状态（独立于 `clarifyRequest`/`runGate`，必须照此做）**
-- `stores/chat.ts` `ConvState` 新增 `expertRecommend?: { toolCallId: string; candidates: ExpertRecommendCandidate[] }` 与 `setExpertRecommend / dismissExpertRecommend / clearExpertRecommend`。
-- **不得复用 `clarifyRequest`/`clarifySession`**：`setClarifyRequest` 会把 `runGate` 置 `awaiting_clarification`（阻塞输入、令 `ChatInputBox` 进 `isClarifying` 占满输入区、驱动 `chat.done` 的 `markMsgClarified` 逻辑）。`setExpertRecommend` **不触碰 `runGate`、不置 `isClarifying`、不写 message metadata**。
-- 生命周期：**不持久化**（`expertRecommend` 不进消息、不落库、刷新不恢复）；per-conv 状态天然隔离（切走再切回同一轮仍在，跨会话不串台）；清空点=新轮开始（`chat.start`/`initStreaming`）或用户关闭——**轮次收尾（`clearLive`）不清**，推荐发生在执行中，卡片须活到用户点选/关闭/下一次发送，否则 turn 结束即闪没（2026-12-18 复查修正）；关闭仅置 `null`（= 隐藏卡片，不写会话专家态、不调后端）；同一轮收到第二帧时**整体覆盖** `candidates`（不叠加）。
-- 关闭按钮/忽略不做任何后端调用；卡片自然随下一轮失效。
+**⑤ 前端状态（独立于 `clarifyRequest`/`runGate`；现行实现见 §5.5）**
+- `stores/chat.ts` `ConvState` 有两块推荐状态：
+  - `expertRecommend: { toolCallId: string; candidates: ExpertRecommendCandidate[]; downgradeAt: number } | null` —— 推荐卡片（两段式第一段），`setExpertRecommend` 写入 store 时打 `downgradeAt = Date.now() + EXPERT_CARD_DWELL_MS`（30_000）；
+  - `expertHint: ExpertHintCandidate[] | null` —— 输入框上方弱推荐条槽位（两段式第二段 + 输入期推荐共用）：**最后一次非空推荐更新覆盖写入**。
+- actions：`setExpertRecommend(convId, { toolCallId, candidates })`（写卡片、**清掉旧 `expertHint`**、起 30s 计时；不再接受 `null`）；`downgradeExpertRecommend(convId, toolCallId)`（带 `toolCallId` 守卫：只降级仍在卡片态且同 id 的卡 → 清卡片、`normalizeRecommendations` 写 `expertHint`）；`setExpertHint(convId, candidates)`（`ensureConv` + LRU，支持 `__draft__` 草稿键；空数组置 null）；`dismissExpertRecommend(convId)`（**唯一清除出口**：卡片与弱条一起清）。
+- **不得复用 `clarifyRequest`/`clarifySession`**：`setClarifyRequest` 会把 `runGate` 置 `awaiting_clarification`（阻塞输入、令 `ChatInputBox` 进 `isClarifying` 占满输入区、驱动 `chat.done` 的 `markMsgClarified` 逻辑）。推荐相关 action **不触碰 `runGate`、不置 `isClarifying`、不写 message metadata**。
+- 生命周期：**不持久化到存储/消息**（刷新不恢复）；per-conv 天然隔离（切走再切回仍在，跨会话不串台）；**不随新轮开始、轮次收尾、清空输入、发送消息清空**（`initStreaming` / `resetExecutionState` / `clearLive` 均保留两者）；只有三处会变：用户 ×、点选成功（`dismissExpertRecommend`），或下一次非空推荐更新（新 WS 推荐覆盖回卡片重计时；非空 `suggest` 覆写弱条）。关闭不做任何后端调用、不写会话专家态。
+- **已选专家即隐藏**：`expertStateKey = conversationId || DRAFT_SESSION_KEY`；`selectedExpertId` 非空时 `mergeHintCandidates` 返回 `[]`（卡片/弱条都不渲染），`ChatArea` 的 effect 调 `dismissExpertRecommend` 清残留与后到的推荐，`useExpertSuggest` 的 `enabled` 加 `!hasSelectedExpert` 不再发起输入期请求。
 
 **⑥ 卡片组件 `frontend/src/components/chat/ExpertRecommendCard.tsx`**
-- 数据来源仅 `ConvState.expertRecommend`；每项展示：头像 + `name` + `description` + 可选 `reason`（`reason` 空串/缺失则不渲染该行）；按钮「选用」+ 卡片右上「关闭」。
-- 头像：按 `package` 取 `GET /api/experts/{encodeURIComponent(package)}/avatar`，`<img>` 不能带 `Authorization` → 用 `authedUrl(path, token)`（`lib/system-adapter.ts:23`）；也可先从 `useExpertsCatalog` 按 `package === expert.name` 匹配 `avatarUrl` 再 `authedUrl`；拿不到头像则回退到无 `<img>` 的首字母占位，不阻塞渲染。
+- 数据来源：`expertRecommend.candidates` → `normalizeRecommendations` → `withHintAvatars(…, expertAvatarUrls)`（渲染前按 `/api/experts` 目录回填缺失头像）→ `mergeHintCandidates(selectedExpertId, …)`（已选专家时为空 → 不渲染）；候选形状与弱推荐条共用 `ExpertHintCandidate`（`lib/chat/expertHint.ts`）。
+- 每项展示：头像 + `name` + `description` + 可选 `reason`（`reason` 空串/缺失则不渲染该行）；按钮「选用」+ 卡片右上「关闭」。
+- 头像：`<img>` 不能带 `Authorization` → 用 `authedUrl(path, token)`（`lib/system-adapter.ts:23`）；无图/坏图回退 `monogram(name)` 首字母块，不阻塞渲染。
 - 点选（**必须照 `ChatArea.tsx:700-728 handlePickSuggestion` 的顺序**）：
   1. `if (!isExpertAvailable(package)) { toast(EXPERT_UNAVAILABLE_TEXT, 'error'); return }`；
-  2. `const cleaned = await pruneSkillsForExpert(package, skills, skillsLoaded); if (!cleaned) return`（技能目录未加载且有已选技能时它自己 toast 并拒绝；草稿态无 `activeConvId` 时不走这里——卡片只来自会话 WS）；
+  2. `const cleaned = await pruneSkillsForExpert(package, skills, skillsLoaded); if (!cleaned) return`（技能目录未加载且有已选技能时它自己 toast 并拒绝）；
   3. `const ok = await selectExpert(package); if (ok) dismiss`（`selectExpert` 失败已内部 toast + `recoverExpertState` 并返回 `false` → **保留卡片**让用户重试）；
   4. 进行中置 `picking` 禁用本卡所有按钮（防连点重复 POST）。
-- 不自动选中任何项、不自动关闭、不倒计时。
+- 不自动选中任何项；**不自动关闭**，但卡片停留 30s 未操作会被 `useExpertRecommendDwell` 调 `downgradeExpertRecommend` **降级为弱推荐条**（不阻塞输入、不放行、不挂起）；用户 × 与点选成功都经 `dismissExpertRecommend` 清卡片与弱条；已选专家后一起消失。
 
-**⑦ 挂载**：`ChatArea.tsx` 在 `ClarifyCard` 挂载点（原 `:1492` 附近，作为 `ChatInputBox` children）渲染 `ExpertRecommendCard`，但条件为 `expertRecommend && !isClarifying`；不得复用 `ClarifyCard` 的 `isClarifying` 占位分支。
+**⑦ 挂载**：`ChatArea.tsx` 作为 `ChatInputBox` children 渲染，均在 `!clarifyFlow.isClarifying && !hasSelectedExpert` 前提下：
+- `cardCandidates.length > 0` → `ExpertRecommendCard`（两段式第一段）；
+- 否则 → `ExpertHintBar`（两段式第二段 / 输入期推荐共用的弱推荐条，候选来自 `expertHint` 经 `withHintAvatars` + `mergeHintCandidates`）；
+- landing 态 `ChatInputBox` children 同样挂 `ExpertHintBar`；
+- 同一时刻只渲染一个推荐面（卡片在场时弱条让位）；不得复用 `ClarifyCard` 的 `isClarifying` 占位分支。
 **⑧ 时间线**：不隐藏（`classifyOp` 照旧命中 `search`）；卡片独立渲染，与时间线「搜索」行并存（已拍板②）。
+
+---
+
+### 5.5 两段式推荐 UI、持久弱推荐条与输入期推荐（v5.6，2026-12-18 现行实现）
+
+> 本节是当前前端推荐展示 / 状态 / 输入期推荐通道的**唯一现行口径**；与 v5.5 旧条款冲突处（「卡片随新轮失效」「关闭仅隐藏」「不倒计时」「过滤已选那一个后继续展示其余」）**以本节为准**。
+
+**A. 统一展示模型 `frontend/src/lib/chat/expertHint.ts`**
+- `ExpertHintCandidate { id; name; description; reason; avatarUrl }`：两路来源（WS 卡片降级 / 输入期 suggest）归一后的唯一形状，`ExpertHintBar` 与 `ExpertRecommendCard` 共用。
+- 常量：`EXPERT_CARD_DWELL_MS = 30_000`、`HINT_MAX_CANDIDATES = 3`。
+- `normalizeRecommendations(wsCandidates)`：`package → id`、`name || id`、`description/reason` 兜底 `''`、`avatarUrl: ''`；非法/重复丢弃，截 3。
+- `withHintAvatars(candidates, avatarUrls)`：渲染前用 `/api/experts` 目录投影（`expertAvatarUrls`）回填缺失头像；候选自带（输入期接口返回）则保留，不修改入参。
+- `mergeHintCandidates(selectedExpertId, ...sources)`：**`selectedExpertId` 非空直接返回 `[]`**（已选专家 → 卡片与弱条整体消失；推荐的目的就是让用户选一个专家）；未选时按来源顺序去重、截 3。
+
+**B. 两段式流程（会话内 WS 推荐）**
+1. `useChatSocket` 收 `expert.recommend` → `chat.setExpertRecommend(convId, { toolCallId, candidates })`：写 `expertRecommend`（`downgradeAt = now + 30s`），并**清掉旧 `expertHint`**（新推荐覆盖旧弱条）。
+2. `ChatArea` 渲染 `ExpertRecommendCard`（`cardCandidates = mergeHintCandidates(selectedExpertId, withHintAvatars(normalizeRecommendations(expertRecommend.candidates), expertAvatarUrls))`）；`useExpertRecommendDwell(expertStateKey)` 在 `downgradeAt` 到点调 `downgradeExpertRecommend(convId, toolCallId)`：清 `expertRecommend`、把归一候选写入 `expertHint`（计时以绝对时刻 `downgradeAt` 为准：切走会话再切回按剩余时间续上；旧 `toolCallId` 的计时信号不降级新卡）。
+3. 卡片让位，`ExpertHintBar` 用同一个 `expertHint` 槽渲染弱条。
+- **弱条持久语义**：不随发送消息、清空输入、轮次收尾（`clearLive`）、下一轮开始（`resetExecutionState` / `initStreaming`）消失；只有用户 ×、点选成功（`dismissExpertRecommend`）或下一次非空推荐更新覆盖。卡片与弱条同一时刻只显示一个（卡片在场弱条让位）。
+- **关闭**：卡片 × 与弱条 × 都调 `dismissExpertHint = dismissExpertRecommend(expertStateKey)`（唯一清除出口，同时清两块状态）；不写会话专家态、不调后端。
+
+**C. 输入期推荐通道（v5.6 新增，独立于会话内推荐）**
+- 后端：
+  - `engine/services/expert_suggest.py`：`SuggestCatalogEntry`、`build_system_prompt(entries)`（目录压成 `- id | 中文名 | 分类 | 专业定位 | 说明` 行，说明截 60 字）、`parse_expert_ids`（去围栏 + 正则取 JSON，不合法返回 `[]`）、`ExpertSuggestService.suggest(text, entries)`（单次 `LiteLLMClient.complete(temperature=0.0, max_output_tokens=160)` + `asyncio.wait_for(2.5s)`，白名单 + 去重 + 截 3；任何异常 fail-open 返回 `[]`）。
+  - 判据：只看任务表面形态四形态（专业判断 / 深入调研 / 特定专业角色 / 多角色协同），**不列业务领域清单**、不写「以下方目录为准」；只输出 JSON `{"experts": [id...]}`，id 逐字取目录（含单专家包 vs 专家团提示）；未命中（查一两个事实 / 改格式 / 写简单文案 / 调代码 / 按既有指令执行 / 普通翻译 / 算术 / 闲聊）返回空数组；不硬凑。
+  - `app/web/routers/experts.py` 新增 `POST /api/experts/suggest`：`SuggestExpertsRequest { text }`（`max_length=4000`）→ `SuggestExpertsResponse { experts: [{ id, displayName, profession, avatarUrl }] }`；空文本 / 无 `llm_client` / 目录为空 / 模型失败 → 空候选；**不读写会话状态、不推 WS、不进 agent 主循环**。
+- 前端：
+  - `lib/chat/expertSuggest.ts`：`SUGGEST_DEBOUNCE_MS = 1000`、`SUGGEST_MAX_TEXT_CHARS = 800`；`suggestTextOf(input)`（`splitMarkers` 只取 `type === 'text'` 段、折叠空白、trim、截 800；只有 chip 无正文 → 空）；`normalizeSuggestions(raw)` → `ExpertHintCandidate[]`（`name = localized(displayName) || id`、`description = localized(profession)`、`reason: ''`、`avatarUrl` 兜底 `''`，去重截 3，非数组安全）。
+  - `hooks/chat/useExpertSuggest.ts`：签名 `{ input, enabled, token, hintKey }` 返回 `void`，**不持有本地候选**；1s 防抖 + `AbortController` + 请求序号 + `textRef` + `requestedTextRef`（同文本只请求一次，失败允许重试；`hintKey` 变化时重置）；成功且 seq/text 仍匹配时，仅 `rows.length > 0` 调用 `setExpertHint(hintKey, rows)` **覆盖写弱条**；空结果 / 失败 / 超时 / 文本已变化一律**不碰**弱条。
+  - `ChatArea`：`expertStateKey = conversationId || DRAFT_SESSION_KEY`（landing 草稿态同走会话级槽）；`enabled = !clarifyFlow.isClarifying && !hasSelectedExpert`；`hintCandidates = mergeHintCandidates(selectedExpertId, withHintAvatars(expertHint ?? [], expertAvatarUrls))`。
+- **共用 UI**：恢复 `components/chat/ExpertHintBar.tsx`（旧弱条形态：`Sparkles` + 「为你推荐」+ 1–3 个胶囊（`authedUrl` 头像 / `monogram` 兜底、`title = description || name`、点选中 `Loader2`）+ 右侧 ×（`aria-label="关闭推荐"`），本地 `picking` 防连点，`onPick` 成功才 `onDismiss`）；删除与它重复的 `ExpertSuggestBar.tsx`。两路来源（卡片降级 / 输入期 suggest）共用该组件与同一个 `expertHint` 槽。
+
+**D. 已选专家 → 不推荐（硬规则）**
+- 前端：`selectedExpertId` 非空时 `mergeHintCandidates` 返回空（卡片/弱条均不渲染）；`ChatArea` effect 在已选专家且 `expertRecommend | expertHint` 非空时调 `dismissExpertRecommend`（清残留 + 后到 WS 推荐 + 防 30s 后降级复现）；`useExpertSuggest` 禁用不再发请求。覆盖所有选择入口（点选推荐 / 插件面板 / 草稿带入 / 会话加载 `expert_state`）。
+- 后端：`recommend_experts` / `search_experts` 不在 `EXPERT_MODE_TOOLS`/`TEAM_LEAD_TOOLS`（`expert_mode.py`），专家会话看不到这两个工具（`discovery.py:457` 注释），不会推 `expert.recommend`。
+
+**E. 测试与实测（2026-12-18）**
+- 前端：`node --test tests/expert-suggest.test.mjs tests/expert-hint.test.mjs tests/expert-recommend-stage.test.mjs` → 14 passed（模型归一 / 头像回填 / 已选即空 / store 卡片态 30s 计时 / 降级写弱条幂等 / 旧 `toolCallId` 守卫 / 新推荐覆盖回卡片 / 轮次收尾与下一轮开始保留 / 输入期覆盖写与草稿键 / `dismissExpertRecommend` 清两者 / 未知会话安全）；`npx tsc --noEmit -p tsconfig.app.json` 0 错误。
+- 后端：`tests/engine/experts/test_expert_suggest.py` 覆盖 parse/prompt 契约/白名单截断/超时异常 fail-open/空文本不调 LLM/接口字段/未知 id 丢弃/无 `llm_client`/坏包跳过/401。
+- 端点评测 `benchmarks/expert_recommendation/measure_input_suggest.py`（真实路由 + 真实 `LiteLLMClient` + 真实 39 专家目录，TestClient 走 HTTP）：19 正例 + 7 对照 × 2 次 → trigger / top1 / top3 均 100%，对照误触发 0/7；延迟 avg≈0.31s（p50 0.3–0.5s）；system prompt ≈4.4k 字符。
 
 ---
 
@@ -476,8 +528,8 @@ def register_expert_discovery_tools(
 - [ ] B1 `schema/content/streaming.py` 新增 `ExpertRecommendEvent`（**不进 `AgentEvent` union**）；`schema/content/__init__.py` `TYPE_CHECKING` + `_lazy` 两处登记（§5.4①）
 - [ ] B2 `messages.py` 新增 `SERVER_EXPERT_RECOMMEND = "expert.recommend"`（只加服务端常量，不进 `_CLIENT_MESSAGE_MAP`）
 - [ ] B3 `chat_runner.py` `ToolCallEnd` 分支：在 `result_text`/`is_error` 求值**之后**插入 `recommend_experts` 分支 → `json.loads` → `recommended` 非空才 `send_event(..., {"tool_call_id":…, "candidates":…})`；解析异常 warning + 静默；不读截断后的 `tool_calls[].result`
-- [ ] B4 前端 types + socket + store：`WSServerExpertRecommend` + `WSServerMessage` union；`useChatSocket.ts` `case 'expert.recommend'`；`stores/chat.ts` 独立 `expertRecommend` 状态（不碰 `runGate`/`clarifyRequest`/`isClarifying`），生命周期：新轮清、切会话清、不持久化、关闭仅隐藏、后到覆盖
-- [ ] B5 `ExpertRecommendCard.tsx` + 挂载 `ChatArea.tsx`（`expertRecommend && !isClarifying`）：头像走 `authedUrl`；点选照 `isExpertAvailable → pruneSkillsForExpert → selectExpert`，失败保留卡片、防连点、`toast` 走既有函数
+- [ ] B4 前端 types + socket + store：`WSServerExpertRecommend` + `WSServerMessage` union；`useChatSocket.ts` `case 'expert.recommend'`；`stores/chat.ts` 独立 `expertRecommend` + `expertHint` 状态（不碰 `runGate`/`clarifyRequest`/`isClarifying`）；生命周期按 **§5.4⑤ / §5.5B**：不持久化但**不随新轮/轮次收尾/切会话清空**；30s 降级弱条；×/点选/新推荐更新才变；已选专家隐藏并清槽
+- [ ] B5 `ExpertRecommendCard.tsx` + 挂载 `ChatArea.tsx`（`!isClarifying && !hasSelectedExpert`）：头像走 `withHintAvatars` 目录回填 + `authedUrl`；点选照 `isExpertAvailable → pruneSkillsForExpert → selectExpert`，失败保留卡片、防连点、`toast` 走既有函数；卡片候选为空时挂共用 `ExpertHintBar`（§5.5B/C）
 - [ ] B6 后端测试：`ToolCallEnd(recommend_experts)` 推事件、`search_experts` 不推、error 不推、空 `recommended` 不推、非法 JSON 不推、非 `recommend_experts` 不推；payload 断言 `msg.data.tool_call_id`/`candidates` 字段（不含 camelCase）；前端 `./node_modules/.bin/tsc --noEmit -p tsconfig.app.json`（根 `tsc --noEmit` 是 solution 式 tsconfig，空跑假通过）
 - [ ] B7 全量回归：`cd backend && /Users/json/miniconda3/envs/pyclaw/bin/python -m pytest --basetemp=.pytest_tmp/phaseB`；**只剩 §3.3 两处基线红**即通过 + `tsc --noEmit` 绿
 
@@ -488,6 +540,15 @@ def register_expert_discovery_tools(
 - [ ] C3 已选专家会话：两个工具均不可见 → 不推荐、不派发别的专家包
 - [ ] C4 实测调用率 / 延迟 / token 写进验收记录
 
+### 阶段 D · 两段式 UI + 持久弱条 + 输入期推荐 + 已选专家不推荐（v5.6，2026-12-18 已实施）
+
+- [x] D1 `lib/chat/expertHint.ts`：`ExpertHintCandidate`、`EXPERT_CARD_DWELL_MS=30_000`、`HINT_MAX_CANDIDATES=3`、`normalizeRecommendations`、`withHintAvatars`、`mergeHintCandidates`（已选专家短路 `[]`）
+- [x] D2 `stores/chat.ts`：`expertRecommend { toolCallId, candidates, downgradeAt }` + `expertHint`；`setExpertRecommend` / `downgradeExpertRecommend`（toolCallId 守卫）/ `setExpertHint`（ensureConv + LRU，支持 `__draft__`）/ `dismissExpertRecommend`（唯一清除出口）；`clearLive` / `resetExecutionState` / `initStreaming` 均保留推荐；`useExpertRecommendDwell.ts` 30s 绝对时刻计时
+- [x] D3 输入期通道：后端 `engine/services/expert_suggest.py` + `routers/experts.py` `POST /api/experts/suggest`；前端 `lib/chat/expertSuggest.ts`（`suggestTextOf` / `normalizeSuggestions` / `SUGGEST_DEBOUNCE_MS=1000`）+ `hooks/chat/useExpertSuggest.ts`（非空覆盖写 `expertHint`，空/失败/超时不碰；`hintKey` 变化重置同文本去重）
+- [x] D4 共用 UI：恢复 `ExpertHintBar.tsx`（删除重复的 `ExpertSuggestBar.tsx`）；`ExpertRecommendCard.tsx` 改用 `ExpertHintCandidate`；`ChatArea.tsx` 按 `expertStateKey = conversationId || DRAFT_SESSION_KEY` 接线，landing/normal 均挂弱条，卡片在场弱条让位；已选专家 → 隐藏 + effect 清槽 + 禁用 suggest
+- [x] D5 测试与评测：前端 3 个 node 测试 14 passed + `tsc --noEmit -p tsconfig.app.json` 0 错；后端 `test_expert_suggest.py`；`measure_input_suggest.py` 19 正例 / 7 对照 ×2 → 100% / 100% / 100% 与 0% 误触发，avg≈0.31s
+- [x] D6 文档：§5.4⑤⑥⑦ 与 §5.5、§7、§9、§10 同步（本节即记录）
+
 ---
 
 ## 7. 验收标准
@@ -496,11 +557,14 @@ def register_expert_discovery_tools(
 |---|---|
 | 三通道各司其职 | `search_experts` 被调用**不出现卡片**；`recommend_experts` 被调用**出现卡片** |
 | 卡片 | 最多 3 项、按模型提交顺序、含名/描述/可选 reason；非折叠 JSON、非文字列表 |
-| 卡片状态 | `runGate` 不因卡片改变（无 `awaiting_clarification`）、输入不被阻塞、`ChatInputBox` 不进 `isClarifying` 占位；新轮/切会话后卡片消失；刷新不恢复；关闭仅隐藏、不调用后端 |
+| 卡片状态 | `runGate` 不因卡片改变（无 `awaiting_clarification`）、输入不被阻塞、`ChatInputBox` 不进 `isClarifying` 占位；**不持久化（刷新不恢复），但不随新轮开始 / 轮次收尾 / 清空输入 / 切会话消失**（per-conv 隔离）；卡片 30s 未操作 → 降级弱条；× 与点选成功走 `dismissExpertRecommend` 清卡片与弱条、不调用后端 |
 | 点选 | 点击 → `isExpertAvailable` 通过 → `pruneSkillsForExpert` 返回 true → `POST /api/sessions/{id}/expert` 成功、`header.expert_id` 变更、`source=user`；下一轮 expert scope；失败（不可用/技能未加载/请求失败）保留卡片且不残留半应用状态；连点只发一次请求 |
-| 忽略 | 当前轮正常完成，无阻塞/倒计时/跳转 |
-| 不调用不弹 | 模型没调 `recommend_experts` → 无卡片 |
-| 已选专家 | 两工具不在 `EXPERT_MODE_TOOLS`/`TEAM_LEAD_TOOLS`，且被 `ExpertToolSurfaceReducer` 置不可见/不可调/不可搜 → 不推荐、不委派别的专家包 |
+| 忽略 | 当前轮正常完成，无阻塞/跳转；卡片 30s 后降级为弱条（不挂起、不放行、不计数） |
+| 两段式推荐 UI | WS `expert.recommend` 到达显示卡片并起 30s 计时；到点未操作 → 卡片清空、归一候选写 `expertHint` 弱条；旧 `toolCallId` 计时信号不降级新卡；新 WS 推荐覆盖旧弱条回到卡片并重新计时 |
+| 弱条持久 | 弱条不随发送消息 / 清空输入 / 轮次收尾 / 下一轮开始消失；只由 ×、点选成功或下一次非空推荐更新（卡片降级 / suggest）改变；切换会话隔离、刷新不恢复 |
+| 输入期推荐 | 输入停顿 1s → `POST /api/experts/suggest`；非空结果覆盖写同一个 `expertHint` 并共用 `ExpertHintBar`；空结果/失败/超时/清空输入不碰弱条；已选专家时不请求；同文本只请求一次、切会话允许重新请求；后端 fail-open 返回空候选 |
+| 不调用不弹 | 模型没调 `recommend_experts` → 无卡片（但输入期 suggest 仍可独立产生弱推荐条） |
+| 已选专家 | 两工具不在 `EXPERT_MODE_TOOLS`/`TEAM_LEAD_TOOLS`，且被 `ExpertToolSurfaceReducer` 置不可见/不可调/不可搜 → 不推荐、不委派别的专家包；**前端同规则**：已选专家 → 卡片/弱条整体不显示、`dismissExpertRecommend` 清槽、`useExpertSuggest` 不再请求（覆盖点选/插件面板/草稿带入/会话加载 `expert_state` 全部入口） |
 | 白名单 | 模型提交不存在的 `package` → 该条被丢弃；全非法/空数组 → `recommended: []` 不推卡；返回的 `name/description/scenarios/kind` 由后端回填（模型伪造无效）；`reason` 截断 30 字 |
 | 失败隔离 | 卡事件解析/WS 异常 → 主链路照常完成（仅 warning 日志） |
 | 注册解耦（决策⑥） | `settings.subagent.enabled=False` 时 `search_experts`/`recommend_experts` **仍注册**（目录有条目时），`sub_agent` 不注册；`count_agent_entries()==0` 时两工具都不注册；启动与刷新两条路径都调用 `register_expert_discovery_tools`；`grep "search_plugins" backend/src` 为空（含 `register_subagent_tools`） |
@@ -555,20 +619,21 @@ grep -rln --exclude-dir=__pycache__ --exclude-dir=.git "search_plugins" \
 
 ## 9. 明确不做
 
-- 不做独立推荐 Agent / 独立 LLM 调用 / preparer gate 段 / `EarlyExit(EXPERT_GATE)` / 30s 放行 / `skip_count`/`opt_out`/`pending_expert_gate`。
+- 不做独立推荐 Agent（会话内由主 Agent 自主决定是否调 `recommend_experts`）/ preparer gate 段 / `EarlyExit(EXPERT_GATE)` / 30s 放行 / `skip_count`/`opt_out`/`pending_expert_gate`。补充：输入期 `suggest` 是独立单次快判小调用（§5.5C），不属于会话内推荐 Agent；30s 降级弱条是展示计时，不阻塞、不放行。
 - 不引入关键词/正则/token 打分/阈值/编辑距离。
 - 不改 `_ACTIVATION_SOURCES`、不改 `EXPERT_MODE_TOOLS`、不新增 prompt 文件。
 - 不保留/不新建 `recommend-experts` 类技能文件；判据只存 `_EXPERT_DISCOVERY_CRITERIA` 一处，不再进 `<skills>` 索引。
 - 不隐藏时间线「搜索」行。
 - 不新增 `dispatch_expert` 工具（委派见 spec2）。
 - 不把 `ExpertRecommendEvent` 加进 `AgentEvent` union，不让 agent loop 认识/产出卡片事件（web 层派生推送）。
-- 不复用 `clarifyRequest`/`clarifySession`/`runGate`/`isClarifying` 承载推荐卡片；卡片不持久化、不写入消息 metadata、不落库。
+- 不复用 `clarifyRequest`/`clarifySession`/`runGate`/`isClarifying` 承载推荐卡片；推荐状态不写入消息 metadata、不落库、不持久化（但内存槽不随新轮/轮次收尾清空，见 §5.4⑤）。
+- 不在已选专家的会话里显示或请求任何推荐（卡片与弱条一起隐藏并清槽）；**不自动关闭弱推荐条**（只由用户 ×、点选成功或下一次非空推荐更新改变）。
 - 不在后端对候选排序/打分/补推荐（白名单 + 去重 + 截断 + 元数据回填之外不做任何决策）。
 - 不修 `test_discovery_golden.py` 的资产加载缺陷（基线问题，另行处理）。
 
 ---
 
-## 10. 审核修订记录（v5.5，2026-12-17）
+## 10. 审核修订记录（v5.5，2026-12-17；v5.6 现状同步，2026-12-18）
 
 对 v5.4 逐行对照源码/测试/前端后的修订；每条都已在上文落位。
 
@@ -588,3 +653,13 @@ grep -rln --exclude-dir=__pycache__ --exclude-dir=.git "search_plugins" \
 | P12 | 前端卡片状态未定义；照 `ClarifyCard` 会落进 `runGate`；点选链路漏 `isExpertAvailable`/`pruneSkillsForExpert`/防连点；头像未写 `authedUrl` | §3.1 前端两行；§5.4④⑤⑥⑦；§6 B4/B5 |
 | P13 | 缺 `search_experts` 返回结构约定与 `recommend_experts` 描述硬约束 | §4.2 description 末句；§4.1 硬约束段 |
 | P14 | `system_prompt.py` 改动表漏 `packages_section` 早退集合（漏改整段消失），且依赖易漂移行号 | §4.6 改「函数 + 定位锚点」表（5 处） |
+
+### v5.6 现状同步（2026-12-18）
+
+| # | 变化 | 落点 |
+|---|---|---|
+| R1 | 推荐卡片改**两段式**：30s 未操作自动降级为输入框上方弱推荐条（`ExpertHintBar`）；新增 `expertRecommend.downgradeAt`、`downgradeExpertRecommend`、`useExpertRecommendDwell` | 头部表、§1 图、§5.4⑤⑥⑦、§5.5B |
+| R2 | 弱条改**持久态**：不随发送/清空输入/轮次收尾/下一轮开始消失；仅 ×、点选成功（`dismissExpertRecommend`）或下一次非空推荐更新覆盖（`setExpertHint` / 新 WS 推荐）；`initStreaming`/`resetExecutionState`/`clearLive` 均保留 | §5.4⑤、§5.5B、§7 卡片状态/忽略/弱条持久、§9 |
+| R3 | 新增**输入期推荐通道** `POST /api/experts/suggest`（独立链路：输入停顿 1s 快判 1–3 个专家包、fail-open、不读写会话状态/不推 WS/不进主循环）及前端 `expertSuggest.ts` / `useExpertSuggest.ts`；与卡片降级**共用同一个 `ExpertHintBar` 和同一个 `expertHint` 槽**（删除重复的 `ExpertSuggestBar.tsx`） | 头部表、§1 表与不变量、§5.5C/E、§6 阶段 D |
+| R4 | **已选专家即不推荐**：前端 `mergeHintCandidates` 短路空 + effect 清槽 + `useExpertSuggest` 禁用（覆盖点选/插件面板/草稿带入/会话加载）；后端 `EXPERT_MODE_TOOLS` 本就不含两推荐工具 | 头部红线⑤、§1 不变量、§5.4⑤⑥⑦、§5.5D、§7 已选专家 |
+| R5 | 旧 v5.5 条款「新轮清卡片 / 卡片自然随下一轮失效 / 关闭仅隐藏 / 不倒计时 / 仅过滤已选那一个后继续展示其余」作废，统一以 §5.5 为准；v4「30s 放行」与现行 30s 展示计时区分 | 头部状态、§2 注、§5.4⑤⑥⑦、§9 |

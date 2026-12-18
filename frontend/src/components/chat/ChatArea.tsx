@@ -17,6 +17,13 @@ import type { RichInputHandle } from './RichInput'
 import { collectChips, encodeChip, hasPlainText, markersToReadable } from '../../lib/chat/inputMarkers'
 import ClarifyCard from './ClarifyCard'
 import ExpertRecommendCard from './ExpertRecommendCard'
+import ExpertHintBar from './ExpertHintBar'
+import {
+  mergeHintCandidates,
+  normalizeRecommendations,
+  withHintAvatars,
+} from '../../lib/chat/expertHint'
+import { useExpertRecommendDwell } from '../../hooks/chat/useExpertRecommendDwell'
 import QueueBar from './QueueBar'
 import TurnNavigator, { TURN_NAV_MIN_GAP_PX, type TurnNavItem } from './TurnNavigator'
 import { MessageSkeleton } from '../ui/Skeleton'
@@ -64,6 +71,7 @@ import {
   useExpertSelection,
 } from '../../hooks/chat/useExpertSelection'
 import { useExpertsCatalog } from '../../hooks/chat/useExpertsCatalog'
+import { useExpertSuggest } from '../../hooks/chat/useExpertSuggest'
 import { useExpertCatalog, useSkillCatalog } from '../../hooks/chat/useCatalogs'
 import type { ConversationController } from '../../hooks/chat/useConversationController'
 import { CHAT_WIDTH_DEFAULT, useUiStore } from '../../stores/ui'
@@ -709,13 +717,20 @@ export default function ChatArea({
     }
   }, [activeConvId, token, toast])
 
+  // 推荐状态的会话键：landing 草稿态也走会话级槽位（DRAFT_SESSION_KEY），
+  // 与 session store 的 expertStates 同一约定。
+  const expertStateKey = conversationId || DRAFT_SESSION_KEY
   const expertRecommend = useChatStore(
-    (s) => s.convStates[conversationId]?.expertRecommend ?? null,
+    (s) => s.convStates[expertStateKey]?.expertRecommend ?? null,
   )
-  const setExpertRecommend = useChatStore((s) => s.setExpertRecommend)
+  const expertHint = useChatStore((s) => s.convStates[expertStateKey]?.expertHint ?? null)
+  const dismissExpertRecommend = useChatStore((s) => s.dismissExpertRecommend)
+  // 两段式的第二段计时：卡片 30s 未操作 → 降级写入 expertHint（弱推荐条）。
+  useExpertRecommendDwell(expertStateKey)
 
-  // 专家推荐卡片点选：照 handlePickSuggestion 的专家分支完整链路
-  // （可用性检查 → 旧技能清理 → 会话专家写入），成功才关卡片；失败保留卡片。
+  // 专家推荐点选（卡片 / 弱推荐条 / 输入期推荐共用同一出口）：照 handlePickSuggestion
+  // 的专家分支完整链路（可用性检查 → 旧技能清理 → 会话专家写入），成功才收起推荐；
+  // 失败保留候选可重试。
   const handlePickExpertRecommend = useCallback(
     async (expertPackage: string): Promise<boolean> => {
       if (!isExpertAvailable(expertPackage)) {
@@ -728,6 +743,53 @@ export default function ChatArea({
     },
     [isExpertAvailable, pruneSkillsForExpert, selectExpert, skills, skillsLoaded, toast],
   )
+
+  // 推荐候选归一成同一个展示模型（ExpertHintCandidate）：
+  // - 卡片（WS expert.recommend）：expertRecommend 非空即显示卡片，30s 后降级为弱条；
+  // - 弱条：store 的 expertHint 单一槽位＝最后一次推荐更新（卡片降级 / 输入期
+  //   /api/experts/suggest 非空结果覆盖写入）。弱条不自动消失，只有 × / 点选才清。
+  // 卡片在场时弱条让位（同一时刻只有一个推荐面）。
+  // **会话已选专家时推荐一律不显示**（mergeHintCandidates 返回空），且槽位会被下面的
+  // effect 清掉：推荐的目的就是让用户选一个专家，选完就不必再显示。
+  const selectedExpertId = useSessionStore(
+    (s) => (s.expertStates[expertStateKey] ?? EMPTY_EXPERT_STATE).expert_id,
+  )
+  const hasSelectedExpert = Boolean(selectedExpertId)
+  useExpertSuggest({
+    input,
+    // 已选专家就不再发起输入期推荐（推荐目的已达成，结果也无处展示）
+    enabled: !clarifyFlow.isClarifying && !hasSelectedExpert,
+    token,
+    hintKey: expertStateKey,
+  })
+  const recommendCandidates = useMemo(
+    () =>
+      withHintAvatars(normalizeRecommendations(expertRecommend?.candidates ?? []), expertAvatarUrls),
+    [expertRecommend?.candidates, expertAvatarUrls],
+  )
+  const cardCandidates = useMemo(
+    () => mergeHintCandidates(selectedExpertId, recommendCandidates),
+    [selectedExpertId, recommendCandidates],
+  )
+  const hintCandidates = useMemo(
+    () =>
+      mergeHintCandidates(
+        selectedExpertId,
+        withHintAvatars(expertHint ?? [], expertAvatarUrls),
+      ),
+    [selectedExpertId, expertHint, expertAvatarUrls],
+  )
+  // 关闭推荐（卡片或弱条的 ×、点选成功）：卡片与弱条一起清，唯一清除出口。
+  const dismissExpertHint = useCallback(() => {
+    dismissExpertRecommend(expertStateKey)
+  }, [dismissExpertRecommend, expertStateKey])
+  // 用户通过任何入口选中专家后，把残留/后到的推荐（卡片或弱条，含 WS 推荐）直接清掉：
+  // 既避免取消选择后旧推荐复现，也避免卡片 30s 后降级成弱条再冒出来。
+  useEffect(() => {
+    if (!hasSelectedExpert) return
+    if (expertRecommend === null && expertHint === null) return
+    dismissExpertRecommend(expertStateKey)
+  }, [hasSelectedExpert, expertRecommend, expertHint, dismissExpertRecommend, expertStateKey])
 
   const handlePickSuggestion = useCallback(
     async (prompt: string, expertId?: string, skillIds?: string[]) => {
@@ -1351,7 +1413,14 @@ export default function ChatArea({
                 variant="landing"
                 {...chatInputBoxProps}
                 placeholder={composerPlaceholder}
-              />
+              >
+                <ExpertHintBar
+                  candidates={hintCandidates}
+                  token={token}
+                  onPick={handlePickExpertRecommend}
+                  onDismiss={dismissExpertHint}
+                />
+              </ChatInputBox>
 
             <div className="mt-2 flex items-center">
               <ServerWorkspaceManager
@@ -1519,19 +1588,25 @@ export default function ChatArea({
             {...chatInputBoxProps}
             placeholder={composerPlaceholder}
           >
+              {!clarifyFlow.isClarifying && cardCandidates.length === 0 && (
+                <ExpertHintBar
+                  candidates={hintCandidates}
+                  token={token}
+                  onPick={handlePickExpertRecommend}
+                  onDismiss={dismissExpertHint}
+                />
+              )}
+
               <ClarifyCard flow={clarifyFlow} />
 
-              {expertRecommend &&
-                expertRecommend.candidates.length > 0 &&
-                !clarifyFlow.isClarifying && (
-                  <ExpertRecommendCard
-                    candidates={expertRecommend.candidates}
-                    avatarUrls={expertAvatarUrls}
-                    token={token}
-                    onPick={handlePickExpertRecommend}
-                    onDismiss={() => setExpertRecommend(conversationId, null)}
-                  />
-                )}
+              {!clarifyFlow.isClarifying && cardCandidates.length > 0 && (
+                <ExpertRecommendCard
+                  candidates={cardCandidates}
+                  token={token}
+                  onPick={handlePickExpertRecommend}
+                  onDismiss={dismissExpertHint}
+                />
+              )}
 
               {confirmationVisible && (
                 <div className="ml-5 mr-3 mt-3 mb-1 rounded-[var(--radius-md)] border border-[var(--c-divider)] bg-[var(--c-surface-2)] p-3">
