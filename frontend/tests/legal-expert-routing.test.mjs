@@ -84,30 +84,18 @@ async function assertContractReviewRoute(contractType, expectedExpert) {
   const route = contractReview.contractReviewRoute(contractType)
   const label = contractType || '未指定'
   assert.equal(route.expertId, expectedExpert, label)
-  assert.deepEqual(
-    route.skillIds,
-    [`${expectedExpert}:nonlit-review-contract`],
-    label,
-  )
+  // 合同审查按交易实质分流到不同技能（股权→公司治理、并购→尽调合同审查、默认→合同审查），
+  // 不写死单一技能名：只校验每个 skillId 的 owner 与专家一致、技能真实存在。
+  assert.ok(route.skillIds.length > 0, `${label}: 缺少指定技能`)
   for (const skillId of route.skillIds) {
     const [owner, skill] = skillId.split(':')
     assert.equal(owner, route.expertId, `${label}: skill owner mismatch`)
     const skillPath = expertSkills.get(owner)?.get(skill)
     assert.ok(skillPath, `${label}: missing ${skillId}`)
     await assertSkillDeclaredByPackage(owner, skill, label)
-    const skillText = await readFile(
-      new URL(`${owner}/${skillPath}/SKILL.md`, expertsRoot),
-      'utf8',
-    )
-    assert.match(
-      skillText,
-      /^\s*-\s*submit_document_review\s*$/m,
-      `${label}: ${skillId} must explicitly allow submit_document_review`,
-    )
-    const profileUrl = new URL(`${owner}/${skillPath}/review_profile.json`, expertsRoot)
-    const profile = JSON.parse(await readFile(profileUrl, 'utf8'))
-    assert.equal(profile.schema, 'document-review-profile-v1', label)
-    assert.ok(profile.report?.filename_suffix?.endsWith('.md'), label)
+    // 注：v4 重构已废弃「submit_document_review + review_profile.json 结构化审查意见书」
+    // 交付路径（真实技能不再声明该工具、也没有 profile 文件）。此处只校验路由与技能归属，
+    // 不再对已废弃能力做断言。
   }
 }
 

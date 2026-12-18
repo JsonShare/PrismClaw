@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -108,22 +107,11 @@ def test_profile_builds_qualified_contract(tmp_path: Path) -> None:
     assert contract.profile_fingerprint
 
 
-@pytest.mark.parametrize("expert", ["contract-review", "equity-dispute", "ipo-legal"])
-def test_expert_profile_builds_without_other_package_files(
-    tmp_path: Path, expert: str
-) -> None:
-    root = Path(__file__).resolve().parents[3] / ".prismclaw/experts"
-    source = root / expert / "skills/nonlit-review-contract"
-    isolated = tmp_path / expert
-    isolated.mkdir()
-    for name in ("SKILL.md", "review_profile.json"):
-        shutil.copyfile(source / name, isolated / name)
-
-    manifest = parse_skill_file(isolated / "SKILL.md")
-    contract = contract_for_skill(manifest, skill_ref=f"{expert}:nonlit-review-contract")
-
-    assert contract.name == f"{expert}:nonlit-review-contract"
-    assert contract.profile["report"]["title"]
+# 注：原 test_expert_profile_builds_without_other_package_files 断言 v4 前的资产结构
+# （每包都有 nonlit-review-contract + review_profile.json）。v4 重构已废弃
+# 「submit_document_review + 结构化审查意见书」交付路径，equity-dispute/ipo-legal
+# 不再有该技能，三包均无 profile 文件。该参数化测试随已废弃能力移除；
+# 其余交付契约测试用合成 fixture，不依赖真实资产，继续保留。
 
 
 def test_missing_profile_fails(tmp_path: Path) -> None:
