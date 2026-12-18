@@ -68,6 +68,26 @@ allowed_tools:
 **不得把 docx/pdf 原件路径直接喂给脚本**；先从会话附件提取出纯文本正文再跑扫描，
 或直接用 `--text` 传入正文。原件保留在会话 inbox 供工具定位与落痕。
 
+### findings 字段（submit_document_review 入参）
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | 唯一标识（如 `F1`），不得重复、不得以 `__` 开头 |
+| `severity` | 是 | `high` / `medium` / `low` |
+| `clause` | 是 | 条款编号或位置说明（如「第三条 质量与验收」） |
+| `basis` | 是 | 依据；未做外部核验时写「仅依据合同原文，未做外部法条核验」，不得编造法条、案号或来源 |
+| `anchor.quote` | 是 | **原件中逐字连续出现的原文片段**——定位高亮/修订的锚点；改写、省略号或跨段落都会定位失败 |
+| `issue` | 是 | 问题描述（一句话说清风险） |
+| `action` | 是 | `replace` 替换（需 `recommended_text`，`original_text` 可省略、默认取 `anchor.quote`）；`delete` 删除（不填 `recommended_text`）；`insert` 在 `original_text` 前插入 `recommended_text`（两者都必填）；`comment` 只批注不改正文（只填 `comment`，`original_text`/`recommended_text` 留空） |
+| `verified` | 是 | 依据是否已核验；填 `false` 时必须同时填 `verification_note` |
+| `recommended_text` | 视 `action` | 可直接替换的条款文本 |
+| `comment` | 视 `action` | 批注内容（`comment` 动作必填） |
+| `verification_note` | 视 `verified` | 未核验说明（`verified=false` 时必填） |
+
+- `source_ref` 取本轮附件清单里的 `ref_id`（不是文件路径）；`review` 填 `{stance, strictness, document_type, reviewer}` 四项，与表单给的一致。
+- 落痕产物按原件格式决定：docx → `_审阅修订版.docx`（Word 原生修订）；pdf → `_审阅批注版.pdf`（高亮 + 批注卡片）；粘贴文本（md/txt）只出 `_审查意见书.md`。只有 `anchor.quote` 成功定位原文的 finding 才会有落痕。
+- 全部 findings 一次提交，不要逐条重试；校验失败会回传完整问题清单，按清单整批修正后再提交，不要改用其他方式写文件。
+
 ## 依赖
 
 - 脚本：`scripts/review_contract.py`（仅纯文本 `--file` / `--text`）

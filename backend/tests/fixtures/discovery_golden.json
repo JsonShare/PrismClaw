@@ -3,7 +3,7 @@
   "frozen_at": "2026-12-18",
   "surface_kind": "skill",
   "asset_root": "backend/.prismclaw",
-  "authoring_asset_sha256": "b9d362640f1ce39aabc4faf6ce16ca17d7bea83d6c6238676017ecfe433c8004",
+  "authoring_asset_sha256": "acd8426fcc0da0cd2e1dcb5e5d0b187bea2e014de9fb5438d02086ed7d322521",
   "asset_hash_contents": "all files under backend/.prismclaw/skills, plus expert .plugin/plugin.json, agents/*.md and skills/*/SKILL.md",
   "authoring_catalog": {
     "enabled_experts": 39,
