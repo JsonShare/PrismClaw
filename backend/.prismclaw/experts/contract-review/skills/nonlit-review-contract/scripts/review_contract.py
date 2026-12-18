@@ -291,7 +291,17 @@ def main():
 
     text = args.text
     if args.file:
-        text = open(args.file, encoding="utf-8").read()
+        try:
+            with open(args.file, encoding="utf-8") as fh:
+                text = fh.read()
+        except UnicodeDecodeError:
+            sys.exit(
+                f"错误：{args.file} 不是 UTF-8 纯文本（可能是 PDF/DOCX 等原件）。\n"
+                "本脚本只接受纯文本：请先用读取/提取工具得到正文，再用 --text 传入，"
+                "或保存为 .txt 后传 --file。"
+            )
+        except OSError as exc:
+            sys.exit(f"错误：无法读取 {args.file}：{exc}")
     if not text:
         p.error("需提供 --file 或 --text")
 
