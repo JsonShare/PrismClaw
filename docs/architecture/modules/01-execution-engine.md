@@ -331,7 +331,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 ### 12. 系统提示装配 (`request/`)
 
-每轮请求的 system prompt 由 `request/system_prompt.py` 的两个入口拼出：`build_frozen_prefix()` 产出**静态壳**，`build_per_turn_suffix()` 产出**每轮 suffix**，再由 `loop/_turn_helpers.build_turn_context_layout()` 与动态块合并。静态壳按 cache key 复用（workspace、生效模型、可见工具集、技能/子代理目录指纹），壳外的记忆、会话状态、运行时状态每轮重建。
+每轮请求的 system prompt 由 `request/system_prompt.py` 的两个入口拼出：`build_frozen_prefix()` 产出**静态壳**，`build_per_turn_suffix()` 产出**每轮 suffix**，再由 `loop/_turn_helpers.build_turn_context_layout()` 与动态块合并。静态壳按 cache key 复用——`_static_context_types.py` 的 `ShellCacheKey` **18 元组**（workspace/生效模型/可见工具集/技能与子代理目录指纹 + `identity_digest`/`preferences_digest`/`bootstrap_digest`/`expert_positioning_digest` 等），会话级 LRU（`MAX_STATIC_ENTRIES=64`）；壳外的记忆、会话状态、运行时状态每轮重建。段集合由 `PromptMode`（`none` / `expert-member` / `expert-lead` / `subagent`，`engine/experts/scope.py` 的 `resolve_prompt_mode` 由 Scope/会话派生）唯一决定，禁止工具名字符串探测。
 
 **静态壳：最多 13 段（默认 12 段 + 可选专家人格段），顺序即拼接顺序；可剔尾部的物理逆序即撤除序**
 
@@ -353,7 +353,7 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 
 **两条位置约束**（`test_frozen_prompt_contract` 钉住）：不可剔段前缀连续、`truncatable=True` 段尾部连续——壳段裁剪只从尾部整段丢（保字节前缀），不可剔段之后的可剔段不会被越过；撤除序 = 可剔段物理逆序（bootstrap 最先撤、workspace_env 最后撤），不另设排名元数据（`tier`/`layer` 实体不存在，`PromptSectionSpec` 仅 `name/text/zone/truncatable/cacheable/priority`）。缓存断点不再依赖段序语义（见「缓存与段状态」）。
 
-`role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。
+`role` 与 `expert` 是两个独立段：通用身份不因选择专家而改写，专家人格也不拼进 `<role>`。空文本的段由 `_section()` 返回 `None` 后整段缺失，因此 `delegation` / `workspace` / `catalogs` / `bootstrap` 常为空。expert-member 模式下 `<experts>` / `<expert_discovery>` / `<skills>` 整块省略（`catalogs` 段随之缺失）；`<subagents>` 与 `delegation` 仅 `none` / `expert-lead` 渲染。L1 记忆索引已移出静态壳，避免缓存命中冻结记忆。两模式完整渲染样例可用临时脚本构造 `PromptInputs` 调 `build_frozen_prompt_sections` 重新生成（历史上有《system_prompt 重构后预期输出》golden 文档，已归档删除）。已删机制（不再存在）：`ROLE_OVERRIDE` 常量、`expert_fragments.py` 旧模板、0.5w 人格清空阈值、相邻段合并断点、`tier`/`layer` 实体、`search_experts` 工具。
 
 **每轮 suffix：最多 4 段**
 
@@ -398,8 +398,19 @@ Check 2 的指纹是「同调用 + 逐字节同结果」，对「同文件不同
 | hook `before_prompt_build` 抛异常 | 记日志后跳过该 hook，其余继续 | 否 |
 | bootstrap 读取失败 | 跳过 `bootstrap` 段 | 否 |
 | 专家人格读取失败 | 人格空串 + `EXPERT_UNAVAILABLE` | 否 |
-| 人格超不可剔核预算（`s_budget`） | 两遍实测后按剩余空间降级（`available = s_budget −（core_cost − persona 本体）`，core_cost = 不可剔核段合计、含包裹开销；可剔尾部不与人格竞争）：余量 ≥200t 走 `_truncate_persona_layered` 分层截断（示例/背景/附录类块先撤，保角色头 + 交付/工具规则；仍超退化 `truncate_by_tokens` 保头）；<200t 清零并置 `_EXPERT_PERSONA_DEGRADED` 占位（`<expert_persona>` 段仍渲染、声明人格已省略）；两分支均发 `EXPERT_PROMPT_TRUNCATED` 事件（**替代**旧「超窗即整段置空」事件），不改 header | 否 |
+| 人格超不可剔核预算（`s_budget` = zone 档位比例 × 窗口：0.20/0.25/0.30，几何见 [07](07-context-compression.md)） | 两遍实测后按剩余空间降级（`available = s_budget −（core_cost − persona 本体）`，core_cost = 不可剔核段合计、含包裹开销；可剔尾部不与人格竞争）：余量 ≥200t 走 `_truncate_persona_layered` 分层截断（示例/背景/附录类块先撤，保角色头 + 交付/工具规则；仍超退化 `truncate_by_tokens` 保头）；<200t 清零并置 `_EXPERT_PERSONA_DEGRADED` 占位（`<expert_persona>` 段仍渲染、声明人格已省略）；两分支均发 `EXPERT_PROMPT_TRUNCATED` 事件（**替代**旧「超窗即整段置空」事件），不改 header | 否 |
 | 非截断段超预算 | 保留全部内容，只记 `still_over_budget_non_truncatable` 审计事件 | 否 |
+
+**已知边界与后续增强**
+
+- **壳缓存 key 未分层**：`ShellCacheKey` 为会话级 18 元组（仍含 `session_id` / `expert_persona_digest`），无专家 overlay、无跨会话内容寻址共享；`skill_catalog_fingerprint` / `subagent_catalog_fingerprint` 仍哈希**全量**目录 ids（作用域内哈希未做）。
+- **tools 段未迁出 frozen**：per-turn 增量改道未做；工具面变化会使冻结文本自 tools 段起失效。
+- **principles 委派字样未按 mode 条件渲染**：`delegation` 段已按 `PromptMode` 门控，principles 内「委派」措辞未条件化（单专家已禁委派、以自检清单替代）。
+- **人格清零后工具面未降级**：清零后仍为受限 `EXPERT_MODE_TOOLS`（半残专家态风险残留）；`<expert_degraded>` 独立标签未做，占位文本渲染在 `<expert_persona>` 段内。
+- **跨模式 provider 缓存命中受 wire 层 `tools` schema 变化制约**（Q3）：解耦暂缓，先埋点观测「专家切换频率 × miss 成本」。
+- **几何硬锚测试跟改提醒**：`test_expert_prompt_context.py::test_persona_available_floor_boundary_200_vs_199` 用硬锚常量钉住 available=200 截断/199 清零边界；改动核段文案致壳几何漂移时，须按其 docstring 重测跟改。
+- **已知取舍**：`_persona_block_is_droppable` 的标题锚定为子串匹配，标题含关键词的规则块（如「## 案例分析规则」）会被整块误撤；`<experts>` 目录 >12 包只记 `logger.warning`（不截断、非降级事件）。
+- 缓存断点不锚段边界：按段名锚定断点的断言无效，观测看 `describe_strategy` 的 `cache_breakpoint_count` / `breakpoint_increment_tokens`。
 
 预算常量、裁剪顺序与历史压缩算法见 [07-context-compression.md](07-context-compression.md)，此处只描述装配结构。
 

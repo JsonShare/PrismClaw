@@ -74,7 +74,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 | `engine/experts/manifest/substitution.py` | 专家内容中的 `${VAR}` 变量替换 | `substitute_variables`、`build_expert_variables` |
 | `engine/experts/registry/identity.py` | 专家包唯一标识 | `ExpertID`、`EXPERT_SOURCE`、`make_expert_id` |
 
-`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`tags`/`quickPrompts` 恰好 3 项、团队 `teamInfo`/`members` 与 agent 文件一一对应，并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、LSP 字段及 `hooks/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`commands` 与 `commands/` 允许声明和加载。`members[]` 只接受 `displayName`，未知字段直接拒绝；磁盘上实际存在的 `skills/` 与 `agents/*.md` 还必须被 manifest 声明完整覆盖，避免未登记能力被静默全量加载。
+`validate_expert_package()` 是包级唯一守门函数：校验名称 kebab-case、semver、`agentName` 命中 `agents/<agentName>.md` 且不为通用名 `team-lead`、团队 `teamInfo.leadAgent == agentName`、`displayDescription` 中文长度（40–50 仅为 warning）、`quickPrompts` 恰好 3 项、`tags` 至少 1 项、团队 `teamInfo`/`members` 与 agent 文件一一对应且成员 `role` 与 `teamInfo.leadAgent` 对应（团队包还要求 `profession == displayName`），并在解析前显式拒绝 `hooks`、`mcp`、`mcpServers`、LSP 字段及 `hooks/`、`.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 路径。`commands` 与 `commands/` 允许声明和加载。`members[]` 每项只接受 `id` / `displayName` / `profession` / `avatar` / `role` 五个字段，未知字段直接拒绝，`displayName` 与 `profession` 为 zh/en 双语对象；磁盘上实际存在的 `skills/` 与 `agents/*.md` 还必须被 manifest 声明完整覆盖，避免未登记能力被静默全量加载。
 
 声明路径因部署裁剪而缺失时，容错按能力类型区分：`plugin.json` 的 `skills` 路径缺失只记录 warning 并跳过，包内其余专家与 agent 仍可加载；`agents` 声明路径缺失、lead / team member 的关键 Agent MD 缺失，以及团队 `leadAgent` / `memberAgents` / `members` 不一致仍属严格完整性错误，会导致包加载失败。
 
@@ -179,7 +179,7 @@ PrismClaw 的一级能力概念收敛为四个：**专家（Expert）**、**专�
 
 - 成员之间不可互相连接。派发统一走 `sub_agent`；`SubAgentTool` 在派发前经 `guard_dispatch()` 校验，对 `is_member` 或调用者非 lead 一律抛 `TEAM_SPAWN_BY_MEMBER`。
 - 团队由系统自动注册：`RunPreparer` 在 run 准备期读取 `teamInfo` 并调用 `TeamCreateTool.register()`，包内提示词不出现手动建团指令。团队注册与派发通过 `get_agent_entry(name, expert_name=team_name)` 按当前包解析 canonical 或裸 Agent ID；跨团重复的角色 ID 不会互相混淆。
-- 成员工具面固定为 `EXPERT_MODE_TOOLS`，不派发、不控制其他子代理；`team_create`/`team_delete` 属 `DEFERRED_TEAM_TOOLS` 延迟面。
+- 成员工具面固定为 `EXPERT_MODE_TOOLS` 减去包声明的 `memberDisabledTools`（`apply_member_tool_policy()`），不派发、不控制其他子代理；`team_create`/`team_delete` 属 `DEFERRED_TEAM_TOOLS` 延迟面。
 - 成员预加载技能：专家包加载期先按本包实际技能集合过滤 Agent MD 的 `preload_skills`，被裁掉的声明记录 warning 并移除。运行时有当前包 owner 时只解析本包 qualified id，不得回退到基础技能或其他包的同名裸技能；无 owner 的核心 Agent 才保留裸名解析。已加载声明若因 owner / Scope 不匹配而不可见，仍抛 `skill_not_in_scope`。
 - 专家包 Agent 的 `AgentCatalogEntry.expert_root` 指向实际包根，供子代理结果聚合读取该包的 `references/handoff-schema.json`。这是运行时校验的数据定位，不意味着按专家 ID 写死业务分支；未配置该 schema 的包返回 `not_configured`。
 
@@ -236,7 +236,7 @@ backend/.prismclaw/experts/<pkg>/
 └── avatars/                # 头像等静态资源
 ```
 
-清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`；成员展示名使用双语 `displayName`。
+清单固定位于 `.plugin/plugin.json`，其它路径与目录不参与识别。必填字段（节选）：`name`、`version`、`description`、`expertType`（`agent` / `team`）、`agentName`、`displayName`、`profession`、`displayDescription`、`avatar`、`categoryId`、`categoryName`；团队包另需 `teamInfo{leadAgent, memberAgents}` 与 `members[]`，可选 `memberDisabledTools`（从成员工具面再裁剪）。`displayName` / `profession` / `displayDescription` / `tags` / `quickPrompts` 均支持 zh/en 双语对象；`displayName.zh` + `profession.zh` 拼接为 `<experts>` 目录行的定位文案，推荐卡片与 `/api/experts` 的展示字段同样取自这些双语对象（见「专家发现与推荐」）。
 
 禁止项：`hooks` / `mcp` / `mcpServers` 字段，LSP 相关字段与 `.plugin/mcp.json`、`.plugin/.lsp.json`、`.lsp.json` 文件；`commands` 字段与 `commands/` 目录允许。Agent MD 禁止声明 `tools` / `allowed_tools` / `allowedTools`，且 `name` 必须等于文件名。成员可声明 `handoffSubmission: true` 以启用 `submit_handoff` 竖向切片；该开关只改变当前成员的提交协议与终态，不是全团 DAG 或全员必跑配置，未声明时使用通用结果 envelope。
 
@@ -264,6 +264,24 @@ backend/.prismclaw/experts/<pkg>/
 这里的“可用”只表示可被核心选择和调用，**不等于全部真实样例、临床有效性、外部系统、伦理/注册、统计复核或第三方许可已验收**。未接通的知识库、FHIR/EHR 等外部能力不得因专家包可加载而宣称可用，完整科研四阶段团队流程也不得承诺一键完成。若部署方确需停用某包，应从部署源或镜像中删除对应包目录，或在每次全量资产同步之后执行裁剪；完成运行时重载后该包不再出现在 `/api/experts`，直接选择按加载/删除事实返回 `EXPERT_NOT_FOUND` 或 `EXPERT_UNAVAILABLE`。只手工删除持久 `~/.prismclaw/assets/experts/<pkg>` 不能永久生效，下次应用启动的全量同步会恢复它。
 
 医疗工作台的显式交接 ID 集中在 `frontend/subpackages/medical/src/data/expert.ts`：智能病历使用 `record-med` + `record-med:panoramic-record-html`，医学翻译使用 `translation-med` + `translation-med:medical-translation`；首页推荐问题只携带专家 ID。`frontend/tests/domain-handoff.test.mjs` 逐项核对这些常量、推荐项与真实 manifest、主 Agent 技能声明及 SKILL.md。病历页有附件时固定要求全景病历 HTML，纯粘贴时固定要求可核对文字稿；翻译页输入框内提供四个语言方向，缺省为“中文 → English”，交付形式固定为双语对照。两页均不显示任务设置表单，也不持久化任务选项；语言方向只写入交接 `text`，不新增为 handoff 字段。
+
+### 法律专家目录（问题导向组织）
+
+法律域按「用户会怎么开口」的任务/交付物组织，共 21 包：**4 个专家团 + 17 个独立专家**，不用纯领域名。包清单与定位以 `backend/.prismclaw/experts/` 实际资产为准：
+
+| 类别 | 专家 / 专家团 |
+|---|---|
+| 争议办案 | `equity-dispute`（股权争议办案）、`criminal-defense`（刑事辩护）、`administrative-dispute`（行政争议办案）、`regulatory-response`（监管应对）、`enforcement`（执行）、`bankruptcy`（破产重组）、`ip-dispute`（知识产权办案）、`personal-injury`（人身损害办案）、`traffic-accident`（交通事故办案）、`construction`（建设工程办案） |
+| 交付与合规 | `contract-review`（合同审查专家）、`legal-document`（法律文书起草与校验）、`data-compliance`（数据合规审查）、`compliance-audit`（企业合规体检）、`ipo-legal`（IPO 法律）、`china-business-legal`（出海来华法律）、`legal-training`（普法培训） |
+| 专家团 | `contract-dispute-team`（合同纠纷办案团）、`labor-dispute-team`（劳动争议办案团）、`family-team`（婚姻家事服务团）、`due-diligence-team`（投资并购尽调团） |
+
+组织约定（结构事实与显式取舍，不含实施进度）：
+
+- **实体形态按产出判定**：一个任务的产出需要多个独立角色各自产出、再由主理人汇编才是专家团（1 主理人 + N 成员）；单角色能完整交付即专家。不可随意指定形态。
+- **包间零引用**：不写「改派 XX 专家」、不做跨包 qualified-id 引用、不设共享技能层；技能与脚本允许在多个包重复（显式代价，独立性优先，见「包独立性审计」）。每包闭环自足：脱离其他包、仅用本包技能/脚本/模板独立跑通一类任务；缺信息时按保守假设处理并列出未确认项。
+- **团队编排**：主理人只编排与汇编、不代写，成员各自独立产出；主理人 `profession` 用调度角色名（如「争议交付总监」），不用「团长/主理人/Team Lead」字样；裁决型角色必须给明确结论、不回避决策。
+- **交付定位**：法律包输出统一为律师工作底稿口径（待律师复核的底稿/清单/建议），不替代律师出具正式意见。
+- **成员与定位字段（以代码/资产现状为准）**：成员声明 `id`/`displayName`/`profession`/`avatar`/`role`（`role=lead|member` 与 `teamInfo` 对应），`displayName`/`profession` 取职能名（如「效力审查专员」，早期「谐音花名」设想未采用）；包级 `displayName.zh` + `profession.zh` 即 `<experts>` 目录行的定位文案（推荐卡片展示 `displayName` + `displayDescription`）。触发词相近的实体（如监管应对/行政争议、执行/破产）靠 `displayDescription` 排除语消歧，无法程序化保证唯一命中（见「已知边界与设计约束」）。
 
 ### 包独立性审计
 
@@ -293,6 +311,54 @@ conda run -n pyclaw python backend/tests/engine/experts/audit_expert_independenc
 ### 第三方许可状态
 
 `nature-*` 五个技能未进入运行包，随附材料不足以证明复制、修改、再分发或商用条件。中医包中的倪海厦讲义/蒸馏语料及 `jangviktor/nihaixia`、`MulanPSL-2.0` 线索仍待核对原始上游与衍生文本授权；顶层 Apache-2.0 文本不等于覆盖全部第三方语料。`medical-writing-med` 的第三方声明同样保留写作资产逐项核验要求。未解除前，相关资产不得声明可商用或可对外再分发；专家包运行时启用不等于第三方资产已获商用或再分发授权，发布前仍须按实际使用方式完成合规处理。
+
+## 专家发现与推荐
+
+未选专家的主会话里，「发现 → 推荐 → 激活」是解耦的三件事：查目录（内联 `<experts>`，只读）、推荐（`recommend_experts` 推卡，仅用户点选后激活）、委派（`sub_agent` 临时调用，见下节）。历史上曾有 `search_experts`/`search_plugins` 查目录工具、`<packages>` 段与存判据的 `recommend-experts` 技能，均已删除——目录唯一真源是随 prompt 注入的 `<experts>`（`engine/execution/request/system_prompt.py`），判据唯一真源是代码常量 `_EXPERT_DISCOVERY_BODY`（`engine/execution/query/_catalog_builder.py`）。
+
+### 目录：内联 `<experts>`
+
+- 一行一包：`` `包名` — displayName.zh：profession.zh ``，全量列出、不截断、无溢出兜底；`displayName` 缺失退包名，`profession` 缺失省略该段。数据源 `expert_package_positioning(catalog)`（`engine/toolkit/registry/discovery.py`），与 `recommend_experts` 白名单共用同一包枚举——目录行写什么包名，推荐工具就认什么包名。
+- 渲染时机按 `PromptMode`（`engine/experts/scope.py`）：`NONE`（推荐 + 委派）与 `EXPERT_LEAD`（仅列表供 `sub_agent` 委派，不带推荐规则）；`EXPERT_MEMBER` / `SUBAGENT` 整块省略。
+- 超过 `_EXPERTS_DIRECTORY_WARN_LIMIT = 12` 只记 warning 观测 prompt 膨胀，仍全量列出；`<experts>` 随 `catalogs` 位于可剔尾部，预算裁剪属降级事件、无兜底。
+
+### 判定时机与 `<expert_discovery>`
+
+- 发现段 = `_EXPERT_DISCOVERY_BODY` 单常量（判据 + 动作规则 + 委派条），渲染为 `<expert_discovery>`；门控 = `PromptMode.NONE` 且目录非空（`_build_expert_discovery(mode=…, experts_present=…)`），其余模式或空目录返回空串、段不输出。
+- 判据按**任务表面形态**（专业判断 / 深入调研 / 特定专业角色 / 多角色协同，领域锚点「包括但不限于」）而非产出后果——模型系统性低估后果型判据（历史实测 13 页 NDA 三条判据全中仍 0 次检索），形态类判据一眼可判。
+- **判定由模型自主**：主 Agent 在主循环内对照目录自行决定是否推荐或委派，不强制、不前置、无独立判定步骤。动作规则要求命中形态先对照目录再作答、未命中（查事实/改格式/调代码/按既有指令执行）直接做；未调用 `recommend_experts` 时不得在文字里列举专家，候选只能经卡片到达用户。
+
+### 推荐卡片 `recommend_experts`
+
+- 模型挑 ≤3 个候选调用 `recommend_experts(candidates=[{package, reason?}])`，`package` 逐字取自 `<experts>`。后端**机械校验、零内容判断**（`RecommendExpertsTool`，`engine/toolkit/registry/discovery.py`）：白名单丢弃不命中条目、坏条目跳过不连坐、按 `package` 去重保序截 3、`reason` 截 30 字；返回条目的 `name/description/scenarios/kind` 一律从目录回填，不采信模型元数据；全非法/空数组 → `recommended: []` 不推卡。不打分、不排序、不补推荐。root-only：`subagent_depth > 0` 直接拒（`error_origin="policy"`），子代理 headless 不出卡。
+- 注册门控：`register_expert_discovery_tools`（`runtime/capability_refresh.py`）是推荐工具唯一注册点，启动装配与运行时刷新共用，只受 `count_agent_entries() > 0` 门控、不随 subagent 开关；`sub_agent` 才由 `register_subagent_tools` 门控。`recommend_experts` 不进 `EXPERT_MODE_TOOLS` / `TEAM_LEAD_TOOLS`。
+- 展示链路：工具结果 → WS `expert.recommend` → 推荐卡片 → 用户点选（`isExpertAvailable` → `pruneSkillsForExpert` → `selectExpert(package)`）→ `header.expert_id` 变更（source=user，下一轮进入 expert scope）。卡片是独立状态，不进 `runGate`/`clarifyRequest`、不阻塞输入、不挂起当前轮；停留 30s 未操作降级为输入框上方弱推荐条（展示计时，不是放行），弱条持久保留，仅用户关闭、点选成功或下一次非空推荐更新才变化。
+- 输入期推荐（第二入口）：输入停顿触发 `POST /api/experts/suggest`（`engine/services/expert_suggest.py`，单次小模型快判，fail-open 返回空候选），非空结果覆盖写同一弱条槽；独立链路，不读写会话状态、不推 WS、不进 agent 主循环，与卡片降级共用同一弱条组件与状态槽。
+
+### 红线
+
+- **只有用户点选能激活会话专家**：`_ACTIVATION_SOURCES == {"user"}`（`engine/experts/scope.py`，模型/场景/模板等隐式激活通道已删除）。`recommend_experts` 只推卡不激活、不派发；委派不写 `header.expert_id`。
+- **会话已选专家即不推荐**：`recommend_experts` 不在专家/团队 lead 工具面；`<expert_discovery>` 只在 `NONE` 渲染，`EXPERT_MEMBER` 连 `<experts>` 目录也省略；前端对已选专家会话隐藏卡片与弱条、清槽、不再发 suggest 请求。已选专家会话也不委派别的专家包（团队 lead 的 `sub_agent` 只派本团队成员）。
+- **目录只读**：对照目录本身不推卡、不派发、零副作用；卡片不阻塞、不挂起、不写 `runGate`。
+
+## 临时委派（专家包执行体）
+
+未选专家的会话里，`sub_agent(agent_name=<专家包名>, task=…)` 可把子任务**临时委派**给专家包执行——这是「专家能力的临时调用」，不是「临时激活专家」：主代理是唯一对用户交付负责的执行体。委派复用 `sub_agent`，不新增 `dispatch_expert` 工具。
+
+- **动态构建**：后端按包名当次构建一次性专家执行体、跑完即弃。`resolve_package_lead_entry()`（与目录投影共用同一 lead 定位实现）按 `expert_name` 聚合条目、以 `plugin.json` 的 `agentName` 精确匹配 lead；不可解析（缺清单/缺 agentName/无匹配 lead）返回 `None`，走既有报错 + 近似建议，不臆造、不降级到别的包。
+- **派发级作用域**：`build_dispatch_scope(owner=包名, allowlist=lead.preload_skills)`（`engine/experts/scope.py`）——调用级临时授权、不持久化、不写 header、父会话 `scope.kind` 仍为 `none`、`persona_source=None`（人格走子代理自身 manifest，正文仍是同一份 `agents/<lead>.md`）。
+- **能带进执行体（3 类）**：① 角色人格 + 工作流 SOP；② 包技能与预加载技能（`tool_owners={本包}`，`preload_skills` 全文注入）；③ 工具面与团队派发（`EXPERT_MODE_TOOLS` ∪ `TEAM_LEAD_TOOLS`、包声明的 `memberDisabledTools`、lead 可派本团队成员，深度预算 3）。
+- **带不过的硬约束（4 条）**：① 结构化交付提交 root-only，`submit_*` 拒子代理，交付物只能交回主代理提交；② 不能直接与用户交互（`ask_user_question` 对 headless 隐藏，问题写 envelope 由主代理代问）；③ 输出是 JSON envelope，长产物留在子会话 outbox，呈现由主代理转述/`present_files`；④ 子代理提示词只有「人格 + 预加载技能 + 记忆」，无主循环固定段。这四条判定的是子代理身份，与执行体怎么构造无关。
+- **边界**：委派不推卡、不改父会话人格/工具面，也不代表用户已选用该专家；已选专家会话里 `sub_agent` 只派本团队成员（`guard_dispatch()`，见「团队与子代理」）；不给委派开 `submit_*` / `ask_user_question` 豁免，也不起子会话程序化临时激活专家（触碰 user-only 红线）。子代理执行器与团队派发机制见 [09-subagent.md](09-subagent.md)。
+
+## 已知边界与设计约束
+
+- **触发是模型自主行为，调用率是已知弱项**：真实大工具面下判据显著性不足（历史实测真实触发率远低于干净探针，探针结论会高估），属结构性约束而非链路缺陷。机制接受「模型自主、低频生效」；验收不得用工具调用率冒充推荐唤醒，行为结论必须来自真实工具面的运行证据。改进只允许调判据、文案与位置，**禁止关键词/正则/阈值/打分规则**。
+- **判据是代码常量**：`_EXPERT_DISCOVERY_BODY` 全仓唯一，改判据需改代码发版；判据不再存于技能文件、不进 `<skills>` 索引。
+- **后端对推荐候选零决策**：只做白名单、去重、截断、元数据回填；排序/打分/补推荐都属越界（服务端打分等于关键词匹配，违背「模型挑」定调）。
+- **输入期 suggest fail-open**：模型失败/超时/异常一律返回空候选，静默不打扰。
+- **语义边界只能靠文案消歧**：单专家会话 + 禁跨包引用下，触发词相近的实体无法程序化保证唯一命中，靠各包 `displayDescription` 排除语逼近。
+- **明确不做**（历史方案已整体删除回滚，勿重建）：独立推荐 Agent、preparer gate、`EarlyExit` 挂起、30s 放行、`skip_count`/`opt_out`（输入期 suggest 是独立单次快判，不属于会话内推荐 Agent；30s 降级弱条是展示计时，不阻塞、不放行）；关键词打分的旧推荐实现不复用；推荐卡片不接 `clarifyRequest`/`runGate`；推荐状态不落库（内存槽不随新轮/轮次收尾清空，刷新不恢复）。
 
 ## 关键数据流
 
@@ -356,6 +422,8 @@ SessionHeader.expert_id
 ```
 skills_section      → 项目技能逐个列名（EXPERT_MEMBER 整段省略）
 experts_section     → marketplace_summaries（`<experts>` 包名 + 中文定位，嵌于 `<catalogs>` 内）
+expert_discovery    → _EXPERT_DISCOVERY_BODY（mode=NONE 且目录非空；判据+动作规则+委派条）
+recommend_experts   → 机械校验（白名单/去重/截 3/回填）→ WS expert.recommend → 卡片 → 用户点选激活
 skill_search        → view.surface.by_qualified_id → owner:name / 裸名
 activate_skill      → resolve_designated_in_scope(view, 完整引用)
 auto activation     → resolve_in_scope(view, 唯一裸名)（仅首轮内部单查路径）
@@ -396,6 +464,10 @@ ReleaseDocument(version, packages, metadata, checksum)  # checksum = SHA-256(pac
 | 作用域 | `build_session_scope()`、`ExpertBundle.build_session_scope()` | 一次 run 的单一 Scope；本轮 chips 显式交接 |
 | 人格 | `ExpertPromptSlotCollector.collect()` | 生成 `<expert_persona>` 正文（agent md 剥 frontmatter，无前缀） |
 | 专家目录 | `ExpertRegistry.get/list_experts/known_skill_ids/issue_for` | 只读索引、已加载技能 ID 与加载问题查询 |
+| 专家定位 | `expert_package_positioning()`、`resolve_package_lead_entry()` | `<experts>` 目录行数据（displayName.zh + profession.zh）与包 lead 定位；与推荐白名单同源 |
+| 推荐 | `RecommendExpertsTool`（`recommend_experts`） | 机械校验推卡（≤3、白名单、元数据回填），不激活、root-only |
+| 输入期推荐 | `ExpertSuggestService.suggest()`、`POST /api/experts/suggest` | 快判 1–3 个专家包，fail-open 返回空候选 |
+| 派发作用域 | `build_dispatch_scope()` | 专家包临时委派的一次性作用域（不持久化、`persona_source=None`） |
 | 运行时构建 | `ExpertLifecycleManager.get_bundle/rebuild/build_candidate/commit` | bundle 生命周期 |
 | 能力注册 | `ExtensionManager.iter_skill_descriptors/iter_agent_descriptors` | 技能与子代理描述符 |
 | 技能解析 | `derive_skill_view()`、`resolve_in_scope()`、`resolve_designated_in_scope()` | 当前 Scope 内的统一 surface 与精确解析 |

@@ -448,9 +448,11 @@ MAX_FILE_BYTES = 256_000
 两者共用同一 Registry 与生命周期，但归属不同：内置 Agent 的 `expert_name is None`，只有它们进入固定 prompt 索引。
 
 
-`EXPERT_MODE_TOOLS` 的实际内容（`engine/execution/tools/expert_mode.py:3`）：
+`EXPERT_MODE_TOOLS` 的实际内容（`engine/execution/tools/expert_mode.py:3`，共 15 项）：
 `read`、`write`、`edit`、`glob`、`grep`、`bash`、`todo_write`、`present_files`、
-`ask_user_question`、`activate_skill`、`skill_search`、`tool_search`、`memory`。
+`ask_user_question`、`activate_skill`、`skill_search`、`tool_search`、`memory`、
+`submit_document_review`、`submit_discussion_sheet`（后两项受技能白名单与审阅绑定约束，
+root-only 守卫见「专家包委派」）。
 MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 
 `memory` 虽在同一白名单内，但它的 `visibility_scope="main_only"`，治理层会对
@@ -466,7 +468,7 @@ MCP 能力不在此集合内，需经 `tool_search` 发现后使用。
 面并保留 `deferred` 槽位（含 `DEFERRED_TEAM_TOOLS`），见
 `engine/subagent/tool_surface.py`。
 
-垂直领域能力由独立维护的专家包提供（经 `subagent_search` 发现），系统不内置具体领域
+垂直领域能力由独立维护的专家包提供（目录唯一真源是内联 `<experts>`，`sub_agent` 按包名派发），系统不内置具体领域
 专家。专家包可以携带领域指令、技能和专用数据源配置；内置 Agent 只提供与领域无关的
 通用动作单元，避免同一职责在内置角色与专家包中重复定义。
 
@@ -496,9 +498,31 @@ lead 可派发成员，成员之间不可互连（`team_guard.py`）。工具面
 |------|-----------|-----------|
 | **定位** | 与领域无关的通用能力单元（查事实/做产出/验收） | 特定业务域的一次性工作流（监控/审查/分析） |
 | **工具权限** | `SUBAGENT_TOOL_SURFACE`（`EXPERT_MODE_TOOLS`，restricted） | 同一工具面；领域能力经 skill / MCP 注册表提供 |
-| **编排** | 主 Agent 直接派发，支持持久协作 | 通过 `subagent_search` 发现后派发 |
+| **编排** | 主 Agent 直接派发，支持持久协作 | 从内联 `<experts>` 目录取包名，`sub_agent` 填包名派发（后端动态构建执行体，见「专家包委派」） |
 | **调度** | 主 Agent 按需派发 | 同样按需派发；周期运行需主 Agent 经 `schedule` 工具触发，系统无 agent 级调度器 |
 | **安全性** | 工具面 + 生命周期边界 | 同一工具面 + 业务级约束（system_prompt 声明"此 Agent 不会做的事"） |
+
+### 专家包委派（流程 B · 动态构建执行体）
+
+`sub_agent(agent_name=<专家包名>)` 由后端当次解析该包 lead 并构造一次性专家执行体，模型只填包名（逐字取自内联 `<experts>`）。`sub_agent` 解析顺序（`tool.py`）：技能直配 `_DirectAgentEntry` → `catalog.get_agent_entry`（核心子代理 / 团队成员 / canonical `pkg:lead`）→ 未命中且 `team_name is None` 时走 `resolve_package_lead_entry(catalog, 包名)`（`toolkit/registry/discovery.py`，按包内 `.plugin/plugin.json` 的 `agentName` 定位 lead 条目）；仍未命中报错 + `_closest_match` 提示，不降级到别的包。
+
+作用域与执行体：
+
+- `build_dispatch_scope(owner=包名, expert_type, lead_agent, allowlist=frozenset(preload_skills), member=False, disabled_member_tools=…)` 一次性调用级作用域，不持久化、不写 `header.expert_id`、不改父会话专家状态（激活红线见 [03-expert-system.md](03-expert-system.md)），`persona_source=None`。
+- 人格 = 包内 `agents/<lead>.md` 的 `manifest.system_prompt`（与流程 A 同一 content pipeline）；lead 技能可见面 = `preload_skills`（与流程 A `_lead_allowlist` 同口径，不看整包技能）。
+- 团队包先 `_register_dispatch_team` → `ensure_team_registered` 幂等注册；lead 可派成员、`guard_dispatch` 拦非本团派发，成员再派被 `TEAM_SPAWN_BY_MEMBER` 拒；团队工具面含包声明 `memberDisabledTools` 裁剪（`apply_member_tool_policy`）。深度预算 `max_depth + (1 if is_team_lead)`：主 0 → lead 1 → 成员 2。
+- 执行器语义不变（判 `subagent_depth`/`headless`/子会话，与执行体怎么构造无关）：`SubAgentExecutor` 跑完即弃，产物在子会话 outbox。
+
+能力边界四条硬约束：
+
+| 约束 | 机制 |
+|------|------|
+| submit 工具仅 root | `submit_document_review` 拒 `subagent_depth or parent_session_id`、`submit_discussion_sheet` 拒 `subagent_depth`，`visibility_scope="main_only"`；子代理只能交回主代理统一提交 |
+| 恒 headless | `ask_user_question` 被 `HeadlessModeReducer` 隐藏；问题写 envelope `open_questions` 由主代理代问 |
+| 输出为 JSON envelope | `summary` 短摘要 + 结构化字段，多成员合计约 8500 字符内联预算超限折叠 |
+| 产物落子会话 outbox | `[child_artifact_locator]` 只读定位，不进主会话交付面板，由主代理转述/`present_files`/提交 |
+
+已删机制：`search_experts` 工具（目录唯一真源 = 内联 `<experts>`）；不新增 `dispatch_expert`——委派统一走 `sub_agent`。
 
 ### 工具权限隔离机制
 

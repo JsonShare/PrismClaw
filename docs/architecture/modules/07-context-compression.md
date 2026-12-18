@@ -131,14 +131,12 @@ d         = dynamic_ratio × w
 tools     = tools_wire
 h_initial = w − r − s_budget − d − tools
 
-shell     = min(s_budget, fixed_prompt_tokens)
+shell     = fixed_prompt_tokens   # 两遍实测收口：尾裁后实测壳长真值（含 persona）
 h         = w − r − shell − d − tools
 keep_recent = int(working_set_ratio × max(0, h))
 ```
 
-`h_initial` 按静态壳上限给出保守下界；`complete()` 后的 `history` 是本轮历史预算。
-`fixed_prompt_tokens` 在静态壳裁剪前估算；若随后按 `s_budget` 尾部丢段，计入公式的
-`shell` 可能大于最终保留壳长，因此 `h` 偏保守，不会高估可用历史空间。
+`h_initial` 按静态壳上限给出保守下界；`complete()` 用**两遍实测**收口——第一遍人格全量填入求实测核长，第二遍把 `fixed_prompt_tokens`（尾裁后的实测壳长真值，含专家人格与包裹开销）传入 `shell`，**不做 `min()` 封顶**：核超限真值入账、`still_over_budget_non_truncatable` 如实记录。`complete()` 后的 `history` 是本轮历史预算。
 
 `effective_window = max(0, w − r)` 是软预算的分母，不重复扣减壳、动态区和工具。
 `tools_wire` 来自工具注册表的线上 schema token 估算；经过治理过滤的工具子集使用
@@ -195,27 +193,21 @@ PTL 重试保留下限 = keep_recent // 2
 
 ### 静态壳段序
 
-静态壳在 `execution/request/system_prompt.py` 中按固定顺序组装。前七段不可整段剔除：
+静态壳在 `execution/request/system_prompt.py` 中按固定顺序组装（默认 12 段 + 可选专家人格段，共 13 段）。不可剔前缀连续、可剔尾部连续，段序为：
 
 ```text
-role → expert → principles → rich_output → delegation
-→ data_safety → expert_discovery
+role → principles → rich_output → data_safety → [expert_persona]
+→ [delegation] → [expert_discovery] → workspace → tools
+→ workspace_env → reference_sources → catalogs → bootstrap
 ```
 
-后五段构成可剔除的连续尾部，段序自前向后为：
+`workspace`（路径 / PrismDoc / 历史查找）与 `tools` 不可剔；可剔尾部 = `workspace_env` → `reference_sources` → `catalogs` → `bootstrap`。实际撤除顺序是可剔段物理逆序（不设 tier 排名元数据）：
 
 ```text
-tools → workspace → reference_sources → catalogs → bootstrap
+bootstrap → catalogs → reference_sources → workspace_env（最后撤）
 ```
 
-实际撤除顺序是从尾部向前：
-
-```text
-bootstrap → catalogs → reference_sources → workspace → tools
-```
-
-`_apply_static_shell_budget()` 只从尾部连续整段丢弃，遇到第一个不可剔除段或必需状态锚点
-即停止，不在段中挖洞，也不把静态段原位替换成磁盘引用，因此保留内容仍是完整静态前缀。
+`_apply_static_shell_budget()` 只看 `truncatable`，从尾部连续整段丢弃，遇到第一个不可剔段即停止，不在段中挖洞，也不把静态段原位替换成磁盘引用，因此保留内容仍是完整静态前缀。
 
 `build_frozen_prefix(budget=s_budget)` 在静态壳构建时执行一次尾部裁剪；
 `turn_preparation` 随后使用同一个 `ResolvedBudget` 和 `s_budget` 对当前布局做分区预算编排。
@@ -279,7 +271,7 @@ ContextBlock 聚合 token 预算 = token_budget × CHARS_PER_TOKEN × CONTEXT_BL
 | 分块摘要 | `CHUNK_BUDGET_NUMERATOR=2`、`CHUNK_BUDGET_DENOMINATOR=3`（`compression/history_compactor.py`） |
 | 摘要输出 | `SUMMARY_MAX_TOKENS_RATIO=0.8`、重试比例 `0.5`（`compression/summary_engine.py`）；`DEFAULT_COMPACTION_TIMEOUT_SECONDS=900.0`（`schema/config/config.py`） |
 | 工具历史 | `TOOL_RESULT_KEEP_RECENT` 分档表、`TOOL_RESULT_KEEP_RECENT_DEFAULT=3`、`TOOL_CALL_SUMMARY_MAX_CHARS=200`（`context/microcompact.py`） |
-| 静态壳缓存 | `MAX_STATIC_ENTRIES=64`（`execution/query/_static_context_types.py`）、`MIN_CACHE_TOKENS=1024`（`compression/cache_block_packing.py`） |
+| 静态壳缓存 | `MAX_STATIC_ENTRIES=64`（`execution/query/_static_context_types.py`；壳缓存 key 为 `ShellCacheKey` 18 元组，含 identity/preferences/bootstrap/expert_positioning digest，会话级 LRU，key 分层/跨会话共享未做）、`MIN_CACHE_TOKENS=1024`、`MAX_CACHE_BREAKPOINTS=2`（`compression/cache_block_packing.py`） |
 | 文件与记忆 | `REINJECT_MAX_FILES=5`（`compression/file_reinjection.py`）、`BOOTSTRAP_FILE_WARN_BYTES=10240`（`compression/bootstrap.py`）、`MEMORY_TASK_NOTE_MAX_CHARS=160`（`compression/memory_selector.py`）、`ARCHIVE_CACHE_MAX_ENTRIES=200`（`compression/memory_retriever.py`） |
 
 `EMERGENCY_RATIO` 的分母是 `h`，不能与软预算的 `effective_window` 比例合并。
@@ -342,8 +334,7 @@ token_usage / effective_window ≥ 0.95 → 抛出 SoftBudgetExhaustedError，�
 `vertex_ai/claude-` 前缀使用 Anthropic 缓存块；其他模型走 `FlatStringCacheAdapter`，不发送
 `cache_control`。缓存行为由模型族自动判定，不提供额外的模型级格式开关。
 
-缓存块只对 `cacheable` 且估算 token 不少于 `MIN_CACHE_TOKENS = 1024` 的段打标记；`cacheable` 与
-`stability` 相同的相邻段可以合并。实际断点数取决于合并后的段长，不是固定值。
+每段独立成缓存段（`CacheSegment`），**不与相邻段合并**（`stability` 字段与合并逻辑已删）。断点按「自上一断点**累计** ≥ `MIN_CACHE_TOKENS = 1024` 才在该段末打 `cache_control`、打点后重新计数」动态落点，**不锚段边界**；只落 `cacheable` 段。静态上限 `MAX_CACHE_BREAKPOINTS = 2`，与会话尾断点（`inject_cache_control_breakpoints`，自带上限 2）共享请求级 4 硬限。段序与撤除序见「静态壳、动态区与结果区」，装配视角见 [01-execution-engine.md](01-execution-engine.md)。
 
 `ResolvedBudget` 中的 `shell`、`history`、`dynamic` 和常规压缩触发使用本地 token 估算。
 provider usage 不回写预算、不修正 `h`，也不参与常规预测或工作集阈值；它只用于溢出恢复中的

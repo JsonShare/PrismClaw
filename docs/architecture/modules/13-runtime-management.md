@@ -124,6 +124,22 @@ HTTP 通信层，工具与 Runtime-Agent 之间的桥梁：
 - **fallback**：Redis 不可用，部分功能降级（working_memory_live_sync、sop_tracking、curator、dream_dispatch、affinity_routing）
 - **offline**：Redis 不可用且无降级能力
 
+## 工作区布局与会话目录命名
+
+工作区物理布局：`{workspace_base}/web_<user>/<workspace>/sessions/<会话目录>/{inbox,outbox,tool_results,…}`。会话目录名由 `session_dir_name()`（唯一权威源 `backend/src/prismclaw/infra/workspace_paths.py`）从语义 `session_id` 派生，规则：
+
+| 输入 `session_id` | 目录名 | 规则 |
+|---|---|---|
+| `web:admin:演示:s:0dd824f2a3aa00d7` | `s-0dd824f2a3aa00d7` | 根段含 `:s:` 取后缀加 `s-` 前缀 |
+| `web:admin:default:s:parent#sub:abc` | `s-parent-sub-abc` | 子会话 `#sub:` 折叠为 `-sub-` |
+| `s-abc123`（物理目录名） | `s-abc123` | 不含 `:`/`#` 原样返回（幂等） |
+| `web:admin:default:s:../x` | 抛 `ValueError` | `_safe_segment` 拒绝非法段，不静默净化 |
+
+- 其余 `:`/`#` 一律折叠为 `-`。幂等是行为要求：`source_session_id` 等链路会把物理目录名当 `session_id` 传回。
+- **只改磁盘目录名，语义 `session_id` 不变**：数据库主键、WebSocket `conversation_id`、鉴权（`startswith(f"web:{user_id}:")`）、记忆分桶（`session_key`）全部继续用语义 ID。
+- 前端镜像 `frontend/src/lib/file/uploadTree.ts::sessionDirName` 是唯一同步副本（拼 `outboxRoot`/`inboxRoot` 与后端路径对齐），改规则须两端同步。
+- 消费方（workspace GC、files/workspace 路由、outbox/附件派生）均遍历 `sessions/*` 或经 `session_root.name` 派生，不解析名字；项目未上线，无迁移脚本与双读兼容。
+
 ## 关键数据流
 
 ### bash 命令执行流（生产路径）
