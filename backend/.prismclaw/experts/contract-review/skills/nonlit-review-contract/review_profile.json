@@ -1,0 +1,34 @@
+{
+  "schema": "document-review-profile-v1",
+  "version": "2.0.0",
+  "finding_schema": {
+    "type": "object",
+    "properties": {
+      "severity": {"type": "string", "enum": ["high", "medium", "low"]},
+      "clause": {"type": "string", "minLength": 1, "description": "条款编号或位置说明。"},
+      "basis": {"type": "string", "minLength": 1, "description": "结论依据；未做外部核验时明确说明，不得编造法条或案号。"}
+    },
+    "required": ["severity", "clause", "basis"]
+  },
+  "hints": {
+    "findings": "直接传 findings 对象数组，不要 JSON 序列化成字符串。每条必须包含 id、severity、clause、anchor.quote、issue、basis、action、verified。anchor.quote 必须是附件原文中可定位的连续片段；basis 必须非空，无已核验外部依据时写“仅依据合同原文，未做外部法条核验”，不得编造法条、案号或来源。",
+    "review": "归档参数：stance（我方立场）、strictness（审查口径）、document_type（合同类型）、reviewer（审阅人）。这些参数不替代 findings 中的事实与风险判断。"
+  },
+  "report": {
+    "title": "合同审查意见书",
+    "filename_suffix": "_审查意见书.md",
+    "source_note": "条款、原文与核验说明均来自 findings；未对未提供的外部依据作独立确认。",
+    "disclaimer": "本意见书由 AI 辅助生成，仅供一般性参考，不构成法律意见；采用前请结合完整上下文与最新有效规范由执业人员复核。",
+    "fields": [
+      {"key": "clause", "label": "条款"},
+      {"key": "basis", "label": "依据"}
+    ]
+  },
+  "annotation": {
+    "badge_field": "severity",
+    "labels": {"high": "高风险", "medium": "中风险", "low": "低风险"},
+    "colors": {"high": "ff0000", "medium": "ff9f1c", "low": "ffd92f"},
+    "context_fields": ["clause"],
+    "footer": "AI 辅助生成，仅供执业参考"
+  }
+}
