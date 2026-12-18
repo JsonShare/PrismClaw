@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, History, Search } from 'lucide-react'
+import { ChevronRight, Clock3, Search } from 'lucide-react'
 import { submitHandoff } from '@/domains/handoff'
 import { requestConversationOpen } from '@/domains/conversation-nav'
 import { useAuth } from '@/context/AuthContext'
@@ -455,7 +455,7 @@ export function ContractReviewPage() {
         <section className="cr-history" aria-labelledby="cr-recent-title">
           <div className="cr-history-head">
             <h2 className="cr-history-title" id="cr-recent-title">
-              <History size={20} strokeWidth={1.7} aria-hidden="true" />
+              <Clock3 size={20} strokeWidth={1.8} aria-hidden="true" />
               最近任务
             </h2>
             {history.length > 0 ? (

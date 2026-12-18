@@ -22,7 +22,7 @@
   --cr-field-width: 350px;
   color-scheme: light;
   color: var(--legal-text);
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 
 [data-theme='dark'] .cr-page {
@@ -32,6 +32,14 @@
 
 .cr-page .cr-hidden {
   display: none;
+}
+
+/* 最近任务贴底：舞台撑满滚动视口高度，历史区用 auto margin 推到底部；
+   内容超过一屏时 auto margin 归零，列表正常随文档滚动，不遮挡内容。 */
+.cr-page .legal-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .cr-page .cr-block {
@@ -45,7 +53,7 @@
 }
 
 .cr-page .cr-block-label b {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--legal-title);
@@ -56,7 +64,7 @@
   margin: 0 0 12px;
   border-radius: 8px;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
 }
 
@@ -94,7 +102,7 @@
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 22px;
   color: var(--legal-text);
   padding: 14px 16px;
@@ -121,7 +129,7 @@
   gap: 6px 12px;
   padding: 8px 16px;
   border-top: 1px solid var(--legal-line-3);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
 }
@@ -181,14 +189,14 @@
 }
 
 .cr-page .cr-upload-title {
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 24px;
   font-weight: 500;
   color: var(--legal-title);
 }
 
 .cr-page .cr-upload-desc {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
 }
@@ -205,7 +213,7 @@
   border: 1px solid var(--legal-line-2);
   border-radius: 6px;
   padding: 3px 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 18px;
   color: var(--legal-text-meta);
 }
@@ -252,7 +260,7 @@
 }
 
 .cr-page .cr-file-name {
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 24px;
   font-weight: 600;
   color: var(--legal-text);
@@ -262,7 +270,7 @@
 }
 
 .cr-page .cr-file-meta {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
 }
@@ -272,7 +280,7 @@
   background: transparent;
   cursor: pointer;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--legal-accent);
   padding: 4px 8px;
@@ -312,7 +320,7 @@
 
 .cr-page .cr-cfg-k {
   flex: 0 0 104px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--legal-title);
   font-weight: 500;
@@ -329,7 +337,7 @@
 
 .cr-page .cr-cfg-tip {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
   white-space: nowrap;
@@ -352,7 +360,7 @@
   background: transparent;
   cursor: pointer;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--legal-text-meta);
   padding: 5px 12px;
@@ -379,7 +387,7 @@
   border: 1px solid var(--legal-line);
   border-radius: 6px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--legal-text);
   padding: 7px 10px;
@@ -423,7 +431,7 @@
   border-radius: 12px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--fs-md);
   line-height: 24px;
   font-weight: 500;
   color: #fff;
@@ -445,7 +453,7 @@
 
 /* ── 区域 4：最近任务与历史任务弹窗 ───────────────────── */
 .cr-page .cr-history {
-  margin-top: 40px;
+  margin-top: auto;
 }
 
 .cr-page .cr-history-head {
@@ -459,19 +467,19 @@
 .cr-page .cr-history-title {
   display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   margin: 0;
-  font-size: 18px;
+  font-size: var(--fs-lg);
   line-height: 26px;
   font-weight: 600;
   color: var(--legal-text);
 }
 
 .cr-page .cr-history-title svg {
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
   color: var(--legal-text-2);
-  flex: 0 0 28px;
+  flex: 0 0 20px;
 }
 
 .cr-page .cr-history-all {
@@ -482,7 +490,7 @@
   border: 0;
   background: none;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 22px;
   color: var(--legal-text-meta);
   cursor: pointer;
@@ -494,7 +502,7 @@
 
 .cr-page .cr-history-count {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
   font-variant-numeric: tabular-nums;
@@ -506,7 +514,7 @@
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   color: var(--legal-text-meta);
   padding: 4px 10px;
@@ -557,14 +565,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 24px;
   font-weight: 500;
   color: var(--legal-text-strong);
 }
 
 .cr-page .cr-recent-time {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 22px;
   color: var(--legal-text-meta);
   white-space: nowrap;
@@ -580,7 +588,7 @@
   border-radius: 4px;
   background: var(--legal-surface-2);
   color: var(--legal-text-meta);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 20px;
   white-space: nowrap;
 }
@@ -595,7 +603,7 @@
 .cr-page .cr-history-empty {
   padding: 30px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 22px;
   color: var(--legal-text-meta);
 }
@@ -615,7 +623,7 @@
 }
 
 .cr-page .cr-history-modal > div:first-child > div:first-child {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 28px;
   font-weight: 600;
   color: var(--legal-text);
@@ -667,7 +675,7 @@
   outline: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   color: var(--legal-text);
 }
@@ -692,7 +700,7 @@
   padding: 11px 16px;
   background: var(--legal-surface-2);
   color: var(--legal-text-meta);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 20px;
   font-weight: 500;
   text-align: left;
@@ -768,7 +776,7 @@
 }
 
 .cr-page .cr-history-task-name {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 22px;
   font-weight: 500;
   color: var(--legal-text-strong);
@@ -780,14 +788,14 @@
 
 .cr-page .cr-history-task-meta {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 18px;
   color: var(--legal-text-meta);
 }
 
 .cr-page .cr-history-time {
   color: var(--legal-text-meta);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 22px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -835,7 +843,7 @@
 
   .cr-page .cr-recent-open > .file-type-icon { grid-area: icon; }
   .cr-page .cr-recent-name { grid-area: name; }
-  .cr-page .cr-recent-time { grid-area: time; font-size: 12px; }
+  .cr-page .cr-recent-time { grid-area: time; font-size: var(--fs-xs); }
   .cr-page .cr-status-submitted { grid-area: status; }
   .cr-page .cr-recent-arrow { grid-area: arrow; }
 
@@ -915,7 +923,7 @@
   }
 
   .cr-page .cr-history-time {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 }
 

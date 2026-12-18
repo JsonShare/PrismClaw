@@ -153,11 +153,12 @@ export function SidebarNav({ activeSection, activeConvId, onNavigate, onNewSessi
                         aria-current={active ? 'page' : undefined}
                         // 与主菜单完全同构：同样的 mx-3 + px-3 + 1.25rem 图标列 + gap-2 + py-2.5，
                         // 因此图标落在 22.5px、文字落在 48.75px、行高与行距都与主菜单一致。
-                        // 字号同主菜单、字重 600；层级只靠灰字色与主菜单区分。
+                        // 字号、字色与主菜单一致（--c-text）；字重 600 略高于主菜单 500。
+                        // 层级靠分组标签 + 域图标区分，不再靠灰字色弱化。
                         className={`sidebar-nav-row grid w-[calc(100%-1.5rem)] mx-3 grid-cols-[1.25rem_1fr] items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-[length:var(--fs-md)] font-semibold text-left transition-colors duration-150 cursor-pointer ${
                           active
                             ? 'is-active'
-                            : 'text-[var(--c-text-secondary)] hover:bg-[color-mix(in_srgb,var(--c-text)_6%,transparent)] hover:text-[var(--c-text)]'
+                            : 'text-[var(--c-text)] hover:bg-[color-mix(in_srgb,var(--c-text)_6%,transparent)]'
                         }`}
                       >
                         {item.icon ? (
