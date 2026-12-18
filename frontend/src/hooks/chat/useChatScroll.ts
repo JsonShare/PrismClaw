@@ -16,7 +16,10 @@ import type { RefObject } from 'react'
  *   pinned  --用户滚动偏离锚点>8px（须伴随 wheel/触摸/导航键等真实输入）--> reading
  *   reading --用户滚回锚点<=8px--> pinned
  *   pinned|reading --scrollToBottom()--> bottom（按钮点击：滚到底并贴底跟随）
- *   pinned|reading --isStreaming 变 false--> bottom（释放、留白塌除）
+ *   pinned|reading --detachFollow() / 会话切换--> bottom（释放锚定、留白塌除）
+ *
+ * 流式结束不迁移、不释放：问题继续钉在视口顶部（留白维持不变量，无跳变），
+ * 释放只发生在显式导航或下一次发问重锚。
  *
  * 迁移的输入门控：浏览器 scroll-anchoring（配合 .chat-scroller 的
  * overflow-anchor:none 已禁用）与回流钳制仍可能产生无输入事件的程序性
@@ -30,12 +33,11 @@ import type { RefObject } from 'react'
  * - pinned 的重钉用独立 rAF 循环而非 layout effect 每 token 重跑：循环不随 token
  *   重建，不存在 cleanup 取消 rAF 导致重钉永不执行的问题；同时覆盖无 token 的
  *   「AI 正在处理」窗口（虚拟器异步重测造成短暂空白，1-2 帧内自愈）。
- * - 留白占位是自适应缺口而非固定一整屏：spacer = max(0, 视口高 − 问题顶到
- *   内容末尾的距离)。发送瞬间补足一屏（问题立即可达视口顶部）；回答流式
- *   展开 1:1 消耗缺口（问题下方总高度恒定，滚动无跳变）；回答超过一屏后
+ * - 留白占位是自适应缺口而非固定一整屏：spacer = max(0, 视口高 − 底部留白 −
+ *   问题顶到内容末尾的距离)。发送瞬间补足一屏（问题立即可达视口顶部）；回答
+ *   流式展开 1:1 消耗缺口（问题下方总高度恒定，滚动无跳变）；回答超过一屏后
  *   缺口归零——滚动范围终结在真实内容末尾。固定一整屏会把 maxScrollTop
- *   顶到内容末尾之外：滚到底 = 整屏纯空白、真实内容全部藏进上方隐藏区
- *   （2026-09-02 用户实测反馈）。
+ *   顶到内容末尾之外：滚到底 = 整屏纯空白、真实内容全部藏进上方隐藏区。
  * - pinned/reading 期间 handleScroll 只做模式迁移，绝不自动回底。
  * - 回流钳制判定：本帧 scrollHeight 较上一值减小 ⇒ 虚拟器重测引起的被动位移，
  *   不算用户滚动，不触发模式迁移。
@@ -57,7 +59,7 @@ export interface ChatScrollControllerOptions {
   /** 底部对齐后的虚拟器精修（scrollToIndex align:'end'），由持有 virtualizer 的一侧提供 */
   refineScrollToEnd?: () => void
   /** 会话标识：变化时整体重置状态机。ChatArea 不按会话 remount，pinned/锚点/
-   *  留白会残留到新会话（新会话首条消息被错误钉顶 + 一整屏空白），必须重置。 */
+   *  留白会残留到新会话，必须重置。 */
   resetKey?: string
 }
 
@@ -98,16 +100,19 @@ export function useChatScrollController(
   const lastScrollTopRef = useRef(0)
   const lastContentHeightRef = useRef(0)
   // 最近一次真实用户输入时间戳（wheel/触摸/导航键/滚动条拖拽）。pinned→reading
-  // 迁移的唯一合法来源：浏览器 scroll-anchoring 与回流钳制产生的程序性 scrollTop
-  // 变化没有对应输入事件，若仅凭 dev>8 判「用户滚离」会误杀自愈重钉循环
-  // （症状：钉顶问题被推出视口 + 生成中胶囊误显「回到底部」，2026-09-02 实测回归）。
+  // 迁移的唯一合法来源：scroll-anchoring 与回流钳制产生的程序性 scrollTop 变化
+  // 没有对应输入事件，仅凭位移阈值判「用户滚离」会误杀自愈重钉循环。
   const lastUserInputAtRef = useRef(0)
+  // 最近一次 pinNewQuestion 的时刻。发送动作本身的输入（chip 点击的 mousedown、
+  // 发送前残留的输入标记）不是「滚离」意图，自愈让位与 pinned→reading 迁移只认可
+  // 钉顶之后的输入，否则发送瞬间的过冲位移会被误判成用户滚离，问题永久脱顶。
+  const pinnedAtRef = useRef(0)
 
   const refineRef = useRef(options.refineScrollToEnd)
   refineRef.current = options.refineScrollToEnd
 
   // 会话切换重置：清锚点/簿记、回 bottom 贴底。放在其它 effect 之前声明，
-  // 保证同一提交内先于流式释放 effect 执行（释放看到 mode 已是 bottom 即早退）。
+  // 保证同一提交内先于留白重测 effect 执行（重测看到 mode 已是 bottom 即早退）。
   useEffect(() => {
     anchorIndexRef.current = null
     anchorScrollTopRef.current = 0
@@ -125,10 +130,9 @@ export function useChatScrollController(
 
   // 用户输入标记：监听挂 window（capture + passive），运行时用 scrollerRef.current
   // 动态 contains 判定——landing 与 default 是两棵 JSX 树、两个不同的
-  // .chat-scroller 节点，首条消息后布局切换节点替换，挂元素级监听会随旧节点
-  // 失效（ref 对象恒定，effect 不会重跑；2026-09-02 实测 wheel 逃逸因此失效）。
-  // 导航键挂 window（Space/PageUp/PageDown/Home/End/方向键；打字键不标记，
-  // 但误标记无害——迁移还需 dev>8 同时成立）。
+  // .chat-scroller 节点，首条消息后布局切换节点替换，挂元素级监听会随旧节点失效。
+  // 导航键仅在焦点不在可编辑区时标记：输入框里的空格/方向键（含 IME 选词确认）
+  // 是打字动作，误标会挡自愈重钉并诱发 pinned→reading 误迁移。
   useEffect(() => {
     const inScroller = (target: EventTarget | null): boolean => {
       const el = scrollerRef.current
@@ -140,7 +144,17 @@ export function useChatScrollController(
     const onTouch = (e: TouchEvent) => { if (inScroller(e.target)) markUser() }
     const onMouse = (e: MouseEvent) => { if (inScroller(e.target)) markUser() }
     const NAV_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])
-    const onKey = (e: KeyboardEvent) => { if (NAV_KEYS.has(e.key)) markUser() }
+    // 仅当焦点不在可编辑区时才算导航滚动：输入框里的空格/方向键（含 IME 选词
+    // 确认）是打字动作，若误标为滚动意图，发问后的自愈重钉会被 userLeaving
+    // 门控挡 500ms，期间一次 scroll 事件就会把 pinned 误迁移成 reading，
+    // 新问题永久卡在视口上方。
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target
+      const editable =
+        t instanceof HTMLElement &&
+        (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')
+      if (!editable && NAV_KEYS.has(e.key)) markUser()
+    }
     window.addEventListener('wheel', onWheel, { passive: true, capture: true })
     window.addEventListener('touchstart', onTouch, { passive: true, capture: true })
     window.addEventListener('mousedown', onMouse, true)
@@ -155,8 +169,7 @@ export function useChatScrollController(
 
   /** bottom 模式对齐底部；refineScrollToEnd 做虚拟器精修 */
   const scrollToEnd = useCallback(() => {
-    // 底部对齐只能在 bottom 模式生效。发问后若上一轮排队的对齐帧迟到，
-    // 它会把刚钉顶的问题重新拽到底部（表现为问题被顶出视口），必须早退。
+    // 底部对齐只能在 bottom 模式生效：发问后迟到的对齐帧会把刚钉顶的问题拽回底部。
     if (modeRef.current !== 'bottom') return
     const el = scrollerRef.current
     if (!el) return
@@ -182,9 +195,11 @@ export function useChatScrollController(
     anchorScrollTopRef.current = el.scrollTop
   }, [scrollerRef])
 
-  /** 重算自适应留白缺口：spacer = max(0, 视口高 − 问题顶到内容末尾的距离)。
+  /** 重算自适应留白缺口：spacer = max(0, 视口高 − 底部留白 − 问题顶到内容末尾的距离)。
    *  below（问题顶到内容末尾）用真实 DOM 矩形差求——[data-index] 元素以
    *  translateY 定位、offsetTop 恒 0；两矩形同帧相减与滚动位置无关。
+   *  scroller 的底部内边距（pb）同属滚动内容，必须从缺口中扣除，否则钉顶位
+   *  不是滚动末端（差一个 pb）：执行完按钮误显「回到底部」，点击把问题拽到中部。
    *  问题元素未渲染（用户滚到远处、被虚拟器卸载）时维持上次值：缺口是
    *  「滚回锚点仍可置顶」的保证，不能凭空塌掉。
    *  回答超过一屏后 below ≥ 视口高 → 缺口 0，滚动范围终结在真实内容末尾。 */
@@ -199,14 +214,15 @@ export function useChatScrollController(
       0,
       container.getBoundingClientRect().bottom - q.getBoundingClientRect().top,
     )
-    const next = Math.max(0, el.clientHeight - below)
+    const paddingBottom = parseFloat(getComputedStyle(el).paddingBottom || '0') || 0
+    const next = Math.max(0, el.clientHeight - paddingBottom - below)
     setSpacerHeight((prev) => (prev === next ? prev : next))
   }, [scrollerRef])
 
   // pinned 自愈重钉循环：pinned 期间每帧把问题对齐到视口顶部（含流式与「AI 正在处理」窗口）。
-  // 让位规则：近期有真实用户输入且已偏离锚点（用户滚轮/触摸正滚离）时不回拽——
+  // 让位规则：钉顶之后有真实用户输入且已偏离锚点（用户滚轮/触摸正滚离）时不回拽——
   // 否则循环会在 pinned→reading 迁移的提交窗口内当帧回拽，回拽的 scroll 事件
-  // （dev=0）又把 reading→pinned 翻回，滚轮逃逸被完全中和（2026-09-02 实测）。
+  // （dev=0）又把 reading→pinned 翻回，滚轮逃逸被完全中和。
   useEffect(() => {
     if (mode !== 'pinned') return
     let raf = 0
@@ -215,6 +231,7 @@ export function useChatScrollController(
       const el = scrollerRef.current
       const userLeaving =
         el !== null &&
+        lastUserInputAtRef.current > pinnedAtRef.current &&
         performance.now() - lastUserInputAtRef.current < USER_INTENT_WINDOW_MS &&
         Math.abs(el.scrollTop - anchorScrollTopRef.current) > PIN_DISPLACE_THRESHOLD_PX
       if (!userLeaving) pinToAnchor()
@@ -236,6 +253,7 @@ export function useChatScrollController(
       }
       anchorIndexRef.current = index
       anchorScrollTopRef.current = 0
+      pinnedAtRef.current = performance.now()
       const baseline =
         scrollerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 0) ||
@@ -250,35 +268,30 @@ export function useChatScrollController(
     [scrollerRef],
   )
 
-  // 流式结束 → bottom：释放锚定、留白塌除，按当前位置重算贴底状态。
-  // 用户停在顶部时 atBottom=false → 按钮显示「回到底部」。
-  useEffect(() => {
-    if (isStreaming) return
-    if (modeRef.current === 'bottom') return
-    anchorIndexRef.current = null
-    const el = scrollerRef.current
-    if (el) {
-      setAtBottom(
-        el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_TO_BOTTOM_THRESHOLD_PX,
-      )
-    }
-    setSpacerHeight(0)
-    setMode('bottom')
-  }, [isStreaming, scrollerRef])
-
   // 自适应留白重测（pinned/reading 期间）：内容变化（token/工具调用/条目数）
   // → below 增大 → 缺口收缩。进入 pinned 的首个提交也在此完成从整屏基线到
   // 精确缺口的收敛。setState 同值跳过，token 不改变缺口时不触发渲染。
+  // 执行完（钉顶保持期）顺带按真实内容距离重算贴底，驱动「回到底部」按钮显隐：
+  // 钉顶位即滚动末端 → 贴底、按钮隐藏；内容越过留白继续增长 → 未贴底、按钮出现。
+  // 生成期间不重算——按钮此时是「AI 正在处理」胶囊（atBottom 恒 false）。
   useEffect(() => {
     if (mode === 'bottom') return
     measureSpacer()
-  }, [mode, activityKey, measureSpacer])
+    if (!isStreaming) {
+      const el = scrollerRef.current
+      if (el) {
+        setAtBottom(
+          el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_TO_BOTTOM_THRESHOLD_PX,
+        )
+      }
+    }
+  }, [mode, activityKey, isStreaming, measureSpacer, scrollerRef])
 
   // 留白缺口重测触发器（pinned/reading 期间）：
   //   ① 虚拟列表容器（q.parentElement）尺寸变化 → 虚拟器异步测量修正；
   //   ② scroller 自身尺寸变化 → 视口高（ch）变化（窗口缩放、输入框自动增高
-  //      占据底部空间），缺口必须随之下调/上调，否则 ANALYZING 窗口内会出现
-  //      「上次旧值」造成的瞬时死白或钉顶钳制——与本修复初衷背离。
+  //      占据底部空间），缺口必须随之下调/上调，否则「上次旧值」会造成
+  //      瞬时死白或钉顶钳制。
   //   ③ 同步首次 measure：首 attach 时容器与 scroller 尚未触发 RO，先取一次基线。
   //   ResizeObserver 自身不会循环（spacer 是容器的兄弟节点，不影响其尺寸）。
   useEffect(() => {
@@ -357,12 +370,14 @@ export function useChatScrollController(
 
     const m = modeRef.current
     if (m === 'pinned' || m === 'reading') {
-      // 置顶/阅读模式簿记：只做模式迁移，不重算贴底（杜绝自动回底）、不干预滚动位置。
+      // 置顶/阅读模式簿记：只做模式迁移与贴底簿记，绝不自动回底、不干预滚动位置。
       // 自愈循环每帧对齐锚点，程序性滚动偏差≈0；偏差>8px 且近期有真实用户输入
       // 才判「用户滚离」——scroll-anchoring/回流钳制的程序性位移无输入事件，
       // 不得迁移（迁移会停掉自愈循环，问题将永久脱离视口顶部）。
       if (!reflowShrink) {
-        const userIntent = performance.now() - lastUserInputAtRef.current < USER_INTENT_WINDOW_MS
+        const userIntent =
+          lastUserInputAtRef.current > pinnedAtRef.current &&
+          performance.now() - lastUserInputAtRef.current < USER_INTENT_WINDOW_MS
         const dev = Math.abs(curTop - anchorScrollTopRef.current)
         if (m === 'pinned' && userIntent && dev > PIN_DISPLACE_THRESHOLD_PX) setMode('reading')
         else if (m === 'reading' && dev <= PIN_DISPLACE_THRESHOLD_PX) setMode('pinned')
@@ -370,6 +385,10 @@ export function useChatScrollController(
       // 用户滚动会把锚点问题带回/带离虚拟渲染窗口，滚动中顺带重测缺口
       // （同值跳过，问题未渲染时维持上次值）。
       measureSpacer()
+      // 执行完的钉顶保持期：滚动改变到内容末尾的距离，重算贴底驱动按钮显隐。
+      if (!isStreaming) {
+        setAtBottom(el.scrollHeight - curTop - el.clientHeight <= STICK_TO_BOTTOM_THRESHOLD_PX)
+      }
       return
     }
 
@@ -379,7 +398,7 @@ export function useChatScrollController(
     if (!userScrolledUp && performance.now() < quietUntilRef.current) return
     setAtBottom(el.scrollHeight - curTop - el.clientHeight <= STICK_TO_BOTTOM_THRESHOLD_PX)
     setContentOverflow(el.scrollHeight - el.clientHeight > 4)
-  }, [scrollerRef, measureSpacer])
+  }, [scrollerRef, measureSpacer, isStreaming])
 
   /** 一键回到底部：退出 pinned/reading → bottom 贴底跟随。按钮唯一动作，不做向上定位。 */
   const scrollToBottom = useCallback(() => {

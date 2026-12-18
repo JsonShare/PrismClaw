@@ -1028,8 +1028,7 @@ export default function ChatArea({
   // appendMessage 时显式记录「这条 user 消息是我刚发的」，与发问入口无关
   // （textarea 提交、继续问引导、文件上传、确认继续、队列执行都走同一动作）。
   // 消费时机必须等历史加载落定：landing 首次发问时 appendMessage 必然落在
-  // history fetch（isLoadingHistory）窗口内——此前用「比较前后末条消息 id」
-  // 的启发式探测，该窗口内守卫会把置顶永久吞掉（真实链路 bug，注入测试测不出）。
+  // history fetch（isLoadingHistory）窗口内。
   const pinRequest = useChatStore((s) =>
     conversationId ? s.convStates[conversationId]?.pinRequest ?? null : null,
   )
@@ -1235,9 +1234,8 @@ export default function ChatArea({
   const showEmptyState = items.length === 0 && !isLoadingHistory
   const showLanding = layout === 'landing' && items.length === 0 && !isLoadingHistory
 
-  // 胶囊文案（2026-09-02 用户反馈）：生成期统一显示「AI 正在处理」loading 态，
-  // 不再区分 analyzing / executing / waiting_llm / compacting 等子相位——用户感知
-  // 到「LLM 还在跑」就行，工具细节由消息时间线（ExecutionTimeline）呈现。
+  // 胶囊文案：生成期统一显示「AI 正在处理」loading 态，不区分子相位——
+  // 工具细节由消息时间线（ExecutionTimeline）呈现。
   const streamingLabel = 'AI 正在处理'
 
   // doc chip 悬浮预览只在真实会话里可用：草稿态没有 sessionId，
@@ -1461,9 +1459,9 @@ export default function ChatArea({
             </div>
           )}
 
-          {/* pinned/reading 期间的自适应留白占位：缺口 = 视口高 − 问题顶到内容
-              末尾的距离（见 useChatScroll.measureSpacer）。发送瞬间补足一屏
-              （问题钉顶、旧内容推出视口上方），回答流式展开 1:1 消耗缺口，
+          {/* pinned/reading 期间的自适应留白占位：缺口 = 视口高 − 底部留白 −
+              问题顶到内容末尾的距离（见 useChatScroll.measureSpacer）。发送瞬间
+              补足一屏（问题钉顶、旧内容推出视口上方），回答流式展开 1:1 消耗缺口，
               超过一屏后归零——滚动范围终结在真实内容末尾，不拖死白。 */}
           {scroll.mode !== 'bottom' && (
             <div aria-hidden style={{ height: scroll.spacerHeight }} />
@@ -1479,8 +1477,8 @@ export default function ChatArea({
       <div className="min-h-0 overflow-y-auto px-4 pt-4 pb-2 md:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
           {/* 底部悬浮按钮，只有两态、永不向上定位：
-              1. pinned（发问置顶生成中）→ spinner「正在生成…」loading 态，点击滚动到底部；
-              2. 未贴底（reading 滚离 / 结束后停在上方）→ 「回到底部」，点击一键回底。 */}
+              1. 生成中（问题钉顶）→ spinner「AI 正在处理」，点击滚动到底部；
+              2. 未贴底 → 「回到底部」，点击一键回底。 */}
           {scroll.contentOverflow && !scroll.atBottom && (
             <div className="mb-3 flex justify-center">
               <button
