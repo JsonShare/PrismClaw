@@ -1152,14 +1152,14 @@ code, pre {
   border-radius: var(--radius-card);
 }
 
-/* 主输入框呼吸灯 = 1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光（见文件末尾关键帧）。
+/* 主输入框呼吸灯 = 1px 边框色阶 + 向外扩散的柔光 + 向内渗的柔光（见文件末尾关键帧）。
    两个硬约束：
    ① 必须用 box-shadow，不能用 filter:blur 伪元素。伪元素 inset:-8px + z-index:-1 在
       isolation 建立的层叠上下文里画在**父元素背景之上**（不是后面），整张卡会被自己的
       光染色；box-shadow 天然只画在边框盒之外，进不了卡片底色。
-   ② 外溢半径必须小于宿主的留白。聊天页输入区容器是 `overflow-y-auto pb-2`，卡片下方
-      只有 7px，半径一到 40–52px 就被齐平裁掉，留下一条硬边——这正是「边框阴影太粗」
-      的来源。所以呼吸主体挪到 inset：光在卡片内部，天生不越界。 */
+   ② 外溢半径必须小于宿主的留白。聊天页输入区容器已把 pb 调到 pb-4（约 14px），
+      外发光峰值控制在 12px 有效半径内，不会被 overflow-y-auto 齐平裁出硬边；
+      向内渗的柔光作为第二层，光在卡片内部，天生不越界。 */
 .input-surface {
   position: relative;
   border: 1px solid;
@@ -1364,14 +1364,14 @@ code, pre {
   100% {
     border-color: var(--c-glow-border-idle);
     box-shadow:
-      0 0 4px 0 var(--c-glow-breathe-soft),
-      inset 0 0 18px -8px var(--c-glow-inset-soft);
+      0 0 8px -1px var(--c-glow-breathe-soft),
+      inset 0 0 24px -8px var(--c-glow-inset-soft);
   }
   50% {
     border-color: var(--c-glow-border-soft);
     box-shadow:
-      0 0 6px 1px var(--c-glow-breathe),
-      inset 0 0 20px -6px var(--c-glow-inset);
+      0 0 14px -3px var(--c-glow-breathe),
+      inset 0 0 28px -6px var(--c-glow-inset);
   }
 }
 
@@ -1380,14 +1380,14 @@ code, pre {
   100% {
     border-color: var(--c-glow-border-focus);
     box-shadow:
-      0 0 5px 0 var(--c-glow-breathe-soft),
-      inset 0 0 20px -8px var(--c-glow-inset-soft);
+      0 0 9px -1px var(--c-glow-breathe-soft),
+      inset 0 0 26px -8px var(--c-glow-inset-soft);
   }
   50% {
     border-color: var(--c-glow-border-strong);
     box-shadow:
-      0 0 7px 1px var(--c-glow-breathe),
-      inset 0 0 22px -6px var(--c-glow-inset);
+      0 0 16px -4px var(--c-glow-breathe),
+      inset 0 0 30px -6px var(--c-glow-inset);
   }
 }
 
@@ -1457,9 +1457,22 @@ code, pre {
   user-select: none;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
-.btn:disabled {
-  opacity: .40;
+/* 禁用态：中性灰填充 + 三级文字色，不再用 opacity 透出主色而发紫 */
+.btn:disabled,
+.btn:disabled[data-state],
+.btn:disabled[aria-pressed] {
+  background: var(--c-btn-disabled-bg);
+  color: var(--c-text-tertiary);
+  border-color: var(--c-border);
+  box-shadow: none;
+  opacity: 1;
   cursor: not-allowed;
+}
+/* 幽灵圆形图标键（增强提示词 / 发送等）禁用时只降字色，不铺灰底 */
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .btn:focus-visible {
   outline: 1px solid var(--c-border-strong);

@@ -250,7 +250,12 @@
   box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--c-brand) 60%, transparent);
   transform: translateY(-1px);
 }
-.login-submit:disabled { opacity: .55; cursor: not-allowed; }
+.login-submit:disabled {
+  background: var(--c-btn-disabled-bg);
+  color: var(--c-text-tertiary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
 
 /* 登录页底部文字链接：左「忘记密码」、右「新用户注册」，与登录按钮左右边界对齐 */
 .login-links {
@@ -277,7 +282,11 @@
   font-size: var(--fs-sm); cursor: pointer; transition: border-color .2s ease, color .2s ease;
 }
 .login-code-btn:hover:not(:disabled) { border-color: var(--c-accent); color: var(--c-accent); }
-.login-code-btn:disabled { opacity: .55; cursor: not-allowed; }
+.login-code-btn:disabled {
+  border-color: var(--c-border);
+  color: var(--c-text-tertiary);
+  cursor: not-allowed;
+}
 
 .login-alert {
   margin-top: 16px; padding: 10px 12px; border-radius: var(--radius-md);

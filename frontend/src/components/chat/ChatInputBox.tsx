@@ -804,8 +804,8 @@ export default function ChatInputBox({
               aria-label="停止" onMouseEnter={(e) => showTip(e, '停止', true)} onMouseLeave={hideTip}><Square size={14} fill="currentColor" /></button>
           )}
           <button type="button" onClick={() => { if (isUploading) return; handleSubmit() }} disabled={!canSubmit}
-            // 发送键：无内容时灰色（disabled 自带 40% 透明），有内容时主色实心 + 白色图标
-            className={`btn btn-circle ${canSubmit ? 'btn-primary' : 'bg-transparent text-[var(--c-text-secondary)]'}`}
+            // 发送键：无内容时走幽灵态（只灰化图标、无底色框），有内容时主色实心 + 白色图标
+            className={`btn btn-circle ${canSubmit ? 'btn-primary' : 'btn-ghost'}`}
             aria-label="发送" onMouseEnter={(e) => showTip(e, '发送', true)} onMouseLeave={hideTip}>
             <span
               aria-hidden="true"

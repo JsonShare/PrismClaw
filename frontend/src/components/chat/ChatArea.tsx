@@ -1546,7 +1546,7 @@ export default function ChatArea({
           并在内部滚动——否则它的 min-height:auto（自动最小尺寸）会把自身钉在内容高度，
           撑破 .app-panel 的 overflow-hidden，把发送键裁到视口外且没有任何可达路径。
           这里不只服务门控卡：澄清卡、附件区变高走的是同一条路径。 */}
-      <div className="min-h-0 overflow-y-auto px-4 pt-4 pb-2 md:px-8">
+      <div className="min-h-0 overflow-y-auto px-4 pt-4 pb-4 md:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: chatWidth }}>
           {/* 底部悬浮按钮，只有两态、永不向上定位：
               1. 生成中（问题钉顶）→ spinner「AI 正在处理」，点击滚动到底部；

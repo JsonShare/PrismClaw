@@ -34,17 +34,18 @@
   --c-text-secondary: #ADB1B9;
   --c-text-tertiary: #707B8F;
 
-  /* === 输入框呼吸灯（亮蓝 #4C9DFF，纯 rgba） ===
+  /* === 输入框呼吸灯（品牌主色蓝，色阶沿用亮色） ===
      与 light.css 同构：1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光。
      暗底上外溢更容易糊成一片，所以比浅色再低一档；呼吸主体同样放在 inset。 */
-  --c-glow-breathe:         rgba(76, 157, 255, 0.26);
-  --c-glow-breathe-soft:    rgba(76, 157, 255, 0.06);
-  --c-glow-inset:           rgba(76, 157, 255, 0.18);
-  --c-glow-inset-soft:      rgba(76, 157, 255, 0);
-  --c-glow-border-idle:     rgba(76, 157, 255, 0.28);
-  --c-glow-border-soft:     rgba(76, 157, 255, 0.56);
-  --c-glow-border-focus:    rgba(76, 157, 255, 0.64);
-  --c-glow-border-strong:   rgba(76, 157, 255, 0.92);
+  /* 暗色输入框呼吸灯：跟随品牌主色 */
+  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 40%, transparent);
+  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 10%, transparent);
+  --c-glow-inset:           color-mix(in srgb, var(--c-brand) 30%, transparent);
+  --c-glow-inset-soft:      color-mix(in srgb, var(--c-brand) 8%, transparent);
+  --c-glow-border-idle:     color-mix(in srgb, var(--c-brand) 22%, transparent);
+  --c-glow-border-soft:     color-mix(in srgb, var(--c-brand) 76%, transparent);
+  --c-glow-border-focus:    color-mix(in srgb, var(--c-brand) 72%, transparent);
+  --c-glow-border-strong:   color-mix(in srgb, var(--c-brand) 96%, transparent);
   --c-shadow-float:         0 1px 3px rgba(1, 4, 9, 0.40);
 
   /* ── 动作与品牌 ──────────────────────────────────── */
@@ -53,6 +54,7 @@
   --c-btn-primary-bg: #3B2ED8;         /* 主按钮：设计稿主按钮色的深色适配 */
   --c-btn-primary-hover: #4E42E8;
   --c-btn-primary-fg: #FFFFFF;
+  --c-btn-disabled-bg: #262C36;         /* 禁用态：中性深灰，不用主色半透明 */
 
   /* ── 语义 ────────────────────────────────────────── */
   --c-success: #3FB950;
@@ -133,7 +135,7 @@
 }
 [data-theme="dark"] .input-surface.is-dragging {
   border-color: var(--c-accent);
-  box-shadow: 0 0 0 1px rgba(59, 46, 216, 0.34);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-brand) 34%, transparent);
   animation: none;
 }
 

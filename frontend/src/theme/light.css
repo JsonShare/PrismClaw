@@ -46,14 +46,15 @@
        ① 1px 边框的色阶脉动（唯一的「边」，不再叠 hairline，避免 2px 的粗边）；
        ② ≤6px 的外溢，在 7px 留白内就衰减到不可见，裁不到；
        ③ 向内渗的柔光（inset）——呼吸的主体，光在卡片内部，不越界、不遮挡任何上层内容。 */
-  --c-glow-breathe:         rgba(26, 127, 251, 0.30);
-  --c-glow-breathe-soft:    rgba(26, 127, 251, 0.06);
-  --c-glow-inset:           rgba(26, 127, 251, 0.20);
-  --c-glow-inset-soft:      rgba(26, 127, 251, 0);
-  --c-glow-border-idle:     rgba(26, 127, 251, 0.28);
-  --c-glow-border-soft:     rgba(26, 127, 251, 0.56);
-  --c-glow-border-focus:    rgba(26, 127, 251, 0.64);
-  --c-glow-border-strong:   rgba(26, 127, 251, 0.92);
+  /* 输入框呼吸灯：跟随品牌主色蓝，只保留原有的亮度层级，不再用固定蓝或紫色 */
+  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 44%, transparent);
+  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 10%, transparent);
+  --c-glow-inset:           color-mix(in srgb, var(--c-brand) 32%, transparent);
+  --c-glow-inset-soft:      color-mix(in srgb, var(--c-brand) 8%, transparent);
+  --c-glow-border-idle:     color-mix(in srgb, var(--c-brand) 22%, transparent);
+  --c-glow-border-soft:     color-mix(in srgb, var(--c-brand) 78%, transparent);
+  --c-glow-border-focus:    color-mix(in srgb, var(--c-brand) 74%, transparent);
+  --c-glow-border-strong:   color-mix(in srgb, var(--c-brand) 96%, transparent);
   --c-shadow-float:         0 1px 2px rgba(31, 35, 40, 0.04);
 
   /* ── 动作与品牌 ──────────────────────────────────── */
@@ -62,6 +63,7 @@
   --c-btn-primary-bg: #2318CC;         /* 主按钮：设计稿主按钮色 */
   --c-btn-primary-hover: #1A12A6;      /* 悬停加深一档，白字对比仍 ≥ 7:1 */
   --c-btn-primary-fg: #FFFFFF;
+  --c-btn-disabled-bg: #E9ECF2;         /* 禁用态：中性灰，不用主色半透明，避免透出偏紫 */
 
   /* ── 语义 ────────────────────────────────────────── */
   --c-success: #1A7F37;
@@ -144,7 +146,7 @@
 }
 [data-theme="light"] .input-surface.is-dragging {
   border-color: var(--c-accent);
-  box-shadow: 0 0 0 1px rgba(44, 89, 188, 0.24);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-brand) 24%, transparent);
   animation: none;
 }
 

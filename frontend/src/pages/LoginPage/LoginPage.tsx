@@ -4,10 +4,10 @@ import {
   ArrowRight,
   Loader2,
   ChevronLeft,
-  LayoutGrid,
-  FileText,
   ShieldCheck,
-  Compass,
+  UsersRound,
+  Network,
+  FileStack,
 } from 'lucide-react'
 import { TextField } from '../../components/ui/TextField'
 import ThemeToggle from '../../components/ui/ThemeToggle'
@@ -200,24 +200,24 @@ export default function Login() {
 
           <div className="domain-grid">
             <div className="domain-card login-domain-card">
-              <LayoutGrid className="d-icon" strokeWidth={1.8} />
-              <h3>多域工作台</h3>
-              <p>安装能力包即自动获得独立工作台与侧栏入口，核心无需为任何具体领域改动。</p>
-            </div>
-            <div className="domain-card login-domain-card">
-              <FileText className="d-icon" strokeWidth={1.8} />
-              <h3>技能生态</h3>
-              <p>插件与技能按需安装，Agent 依据技能规范执行，能力可持续扩展。</p>
-            </div>
-            <div className="domain-card login-domain-card">
               <ShieldCheck className="d-icon" strokeWidth={1.8} />
-              <h3>安全治理</h3>
-              <p>敏感操作层层审批、全程可追溯，权限与审计边界清晰可控。</p>
+              <h3>私有化部署</h3>
+              <p>整套系统部署在机构自己的服务器，数据从产生到交付全程不出内网。</p>
             </div>
             <div className="domain-card login-domain-card">
-              <Compass className="d-icon" strokeWidth={1.8} />
-              <h3>自由扩展</h3>
-              <p>同一套基座与技能体系，可按需接入新的领域能力——下一个场景，由你定义。</p>
+              <UsersRound className="d-icon" strokeWidth={1.8} />
+              <h3>专家体系</h3>
+              <p>内置医疗、法律领域的 AI 专家，复杂业务由专家全程负责。</p>
+            </div>
+            <div className="domain-card login-domain-card">
+              <Network className="d-icon" strokeWidth={1.8} />
+              <h3>智能体协作</h3>
+              <p>复杂任务自动拆解，多个 AI 助手分工并行，过程逐条可见。</p>
+            </div>
+            <div className="domain-card login-domain-card">
+              <FileStack className="d-icon" strokeWidth={1.8} />
+              <h3>文件化交付</h3>
+              <p>交付可编辑、可归档的成品文件，每一次改动都可追溯、可恢复。</p>
             </div>
           </div>
         </div>
