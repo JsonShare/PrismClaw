@@ -247,7 +247,7 @@
 | 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，核心 `consumeHandoff()` 一次性取走；可选 `onComplete` 接收终态 |
 | 域 → 核心 | `@/domains/conversation-nav` | `requestConversationOpen({ sessionId, workspaceId })` 请求核心打开指定历史会话 |
 | 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
-| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project` | 语义与限制见 `12-web-layer.md` 与 `.trae/designs/legal-case-handling-design.md` §6.2；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按"下次刷新更新"（已接受，见该设计 §8 门禁 #4） |
+| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project` | 语义与限制见 [12-web-layer.md](../modules/12-web-layer.md)；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按“下次刷新更新” |
 | 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
 
 - 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
