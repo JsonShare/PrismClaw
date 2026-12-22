@@ -127,7 +127,7 @@ test('traditional document routes match the owning delivery capability', () => {
 
 test('element routing uses case type instead of treating every complaint as commercial litigation', () => {
   const cases = [
-    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-team', 'family-team:lit-case-intake'],
+    [{ caseType: '离婚纠纷', subType: '起诉状' }, 'family-team', 'family-team:lit-analyze-claim-basis'],
     [{ caseType: '劳动争议纠纷', subType: '答辩状' }, 'labor-dispute-team', 'labor-dispute-team:lit-labor-dispute'],
     [{ caseType: '民间借贷纠纷', subType: '起诉状' }, 'legal-document', null],
     [{ caseType: '买卖合同纠纷', subType: '起诉状' }, 'legal-document', null],
@@ -233,7 +233,7 @@ const NON_DEFAULT_TRADITIONAL_ROUTES = {
 // legal-document + lit-draft-complaint，不允许“测试只覆盖代表样例”。
 const FAMILY_PROCEDURE_ROUTES = Object.fromEntries([
   '离婚纠纷', '抚养纠纷', '探望权纠纷', '监护权纠纷', '分家析产纠纷', '继承纠纷', '遗嘱继承纠纷',
-].map((caseType) => [caseType, ['family-team', 'family-team:lit-case-intake']]))
+].map((caseType) => [caseType, ['family-team', 'family-team:lit-analyze-claim-basis']]))
 
 const NON_DEFAULT_ELEMENT_ROUTES = {
   ...FAMILY_PROCEDURE_ROUTES,

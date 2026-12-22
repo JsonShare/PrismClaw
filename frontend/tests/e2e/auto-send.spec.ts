@@ -16,7 +16,8 @@ const frame = (type: string, data: Record<string, unknown> = {}) =>
 
 function expectSkillPrefillFirst(sent: string, skillId: string, taskStart: string) {
   const marker = `<|skill|${encodeURIComponent(skillId)}|>`
-  expect(sent.startsWith(`${marker} ${taskStart}`)).toBe(true)
+  // 失败时带出实际正文：技能前缀缺失/错位时直接可读，不用二分猜绑定。
+  expect(sent.startsWith(`${marker} ${taskStart}`), `sent=${JSON.stringify(sent)}`).toBe(true)
   expect(sent.lastIndexOf(marker)).toBe(0)
 }
 
@@ -58,12 +59,17 @@ async function stubApis(
     if (path === '/api/sessions') return json({ items: [], has_more: false })
     if (path === '/api/experts') return json([])
     if (path === '/api/skills') {
-      return json([
-        {
-          expert_name: 'contract-dispute-team',
-          skills: (options.availableSkills ?? []).map((id) => ({ id, name: id, description: '' })),
-        },
-      ])
+      // 按 owner 分包还原真实目录形状：useCatalogs 令 pluginName = pkg.expert_name，
+      // prefill 的 pruneSkillsForExpert 按 pluginName === expertId 剪枝——单包会让
+      // 非 contract-dispute-team 专家的技能被误剪。
+      const byOwner = new Map<string, Array<{ id: string; name: string; description: string }>>()
+      for (const id of options.availableSkills ?? []) {
+        const owner = id.includes(':') ? id.slice(0, id.indexOf(':')) : 'base'
+        const list = byOwner.get(owner) ?? []
+        list.push({ id, name: id, description: '' })
+        byOwner.set(owner, list)
+      }
+      return json([...byOwner].map(([expert_name, skills]) => ({ expert_name, skills })))
     }
     if (path === '/api/files/upload' && request.method() === 'POST') {
       return json({
@@ -121,12 +127,15 @@ test.describe('autoSend 跨页交接', () => {
       ({ authKey, auth }) => localStorage.setItem(authKey, auth),
       { authKey: AUTH_KEY, auth: AUTH },
     )
-    // 默认提供家事要素式与通用文书路由所需技能；缺失技能用例会覆盖此默认值。
+    // 默认提供当前绑定契约所需的全部技能（expert.ts skillIdsFor + medical expert.ts）；
+    // 缺失技能用例会覆盖此默认值。
     await stubApis(page, {
       availableSkills: [
         'family-team:lit-analyze-claim-basis',
-        'legal-document:lit-draft-complaint',
+        'legal-document:nonlit-litigation-response',
         'contract-review:nonlit-review-contract',
+        'contract-dispute-team:lit-draft-complaint',
+        'labor-dispute-team:lit-labor-dispute',
         'translation-med:medical-translation',
         'record-med:panoramic-record-html',
       ],
@@ -229,12 +238,14 @@ test.describe('autoSend 跨页交接', () => {
     await page.locator('.med-send').click()
 
     await expect.poll(() => chatContents.length).toBe(1)
-    expectSkillPrefillFirst(
-      chatContents[0],
-      'translation-med:medical-translation',
-      '请翻译我在下方粘贴的医学文本。',
-    )
-    expect(chatContents[0]).toContain('患者于术后第二天恢复进食。')
+    // 任务模板首行是方向指令「中文翻译成English：」，技能标记仍须在最前；
+    // taskStart 是其后的正文首句（buildTranslationTaskText 结构，非紧随 marker）。
+    const tSent = chatContents[0]
+    const tMarker = `<|skill|${encodeURIComponent('translation-med:medical-translation')}|>`
+    expect(tSent.startsWith(`${tMarker} 中文翻译成English：`), `sent=${JSON.stringify(tSent)}`).toBe(true)
+    expect(tSent).toContain('请翻译我在下方粘贴的医学文本。')
+    expect(tSent.lastIndexOf(tMarker)).toBe(0)
+    expect(tSent).toContain('患者于术后第二天恢复进食。')
   })
 
   test('智能病历交接：技能位于任务描述第一行最前', async ({ page }) => {

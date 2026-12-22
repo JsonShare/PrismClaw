@@ -18,7 +18,10 @@ const LITIGATION_DRAFTING_SKILL = 'contract-dispute-team:lit-draft-complaint'
 const EMPLOYMENT_EXPERT_ID = 'labor-dispute-team'
 const EMPLOYMENT_SKILL = 'labor-dispute-team:lit-labor-dispute'
 const FAMILY_EXPERT_ID = 'family-team'
-const FAMILY_SKILL = 'family-team:lit-case-intake'
+// 家事要素式（起诉状/答辩状）= 文书起草：走请求权基础研判。
+// lit-case-intake 是接案研判（咨询研判，不是文书起草）——ef295ef7 修正协议类时
+// 漏改了本分支；与 01-文书起草.md 绑定表、auto-send e2e 期望一致。
+const FAMILY_SKILL = 'family-team:lit-analyze-claim-basis'
 const CONTRACT_EXPERT_ID = 'contract-review'
 const CONTRACT_SKILL = 'contract-review:nonlit-review-contract'
 
