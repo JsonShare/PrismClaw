@@ -30,6 +30,7 @@ from benchmarks.legal.evaluation.run_eval import (
 from benchmarks.legal.framework.task23 import (
     ATTRIBUTIONS,
     UNEXECUTED_STATUSES,
+    V2_TO_CURRENT,
     active_expected_points,
     classify_outcome,
     not_assessable_points,
@@ -217,7 +218,9 @@ def repair_routing(case: dict[str, Any], run: dict[str, Any]) -> None:
     """Rebuild observable targets from raw calls; never infer execution from prose."""
     from benchmarks.legal.evaluation.run_eval import EXPERTS, read_json
 
-    manifest_path = EXPERTS / case["package"] / ".plugin/plugin.json"
+    # v2 冻结数据集保留旧包名；读当前专家 manifest 前先做版本适配。
+    package_id = V2_TO_CURRENT.get(case["package"], case["package"])
+    manifest_path = EXPERTS / package_id / ".plugin/plugin.json"
     own_agents = {
         Path(a).stem for a in read_json(manifest_path).get("agents", [])
     }

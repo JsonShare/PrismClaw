@@ -29,6 +29,7 @@ sys.path.insert(0, str(REPO))
 from benchmarks.legal.framework.schema import PACKAGES as _DISCOVERED_PACKAGES, SYNTHETIC_V2_PATH  # noqa: E402
 from benchmarks.legal.framework.task23 import (  # noqa: E402
     V2_FROZEN_PACKAGES,
+    V2_TO_CURRENT,
     validate_set as validate_task23_v2,
 )
 
@@ -37,20 +38,6 @@ MODEL = "Qwen3.5-27B"
 AUX_MODEL = "deepseek_v41_flash"
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")
 EXPECTED_PACKAGES = _DISCOVERED_PACKAGES
-
-# v2 冻结数据集的旧包名 -> 当前包名映射（从配置读取，不硬编码）
-_APPROVED_PACKAGES_PATH = BACKEND / "approved_packages.json"
-
-
-def _load_v2_mapping() -> dict[str, str]:
-    try:
-        raw = json.loads(_APPROVED_PACKAGES_PATH.read_text())
-        return dict(raw.get("v2_to_current", {}))
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-V2_TO_CURRENT = _load_v2_mapping()
 
 
 def utc_now() -> str:

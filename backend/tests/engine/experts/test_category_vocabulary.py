@@ -7,9 +7,9 @@ Guards two invariants from 专家分类体系_重新设计方案_v2.md:
 * every package's ``categoryId``/``categoryName`` pair matches the closed
   vocabulary mapping (drift here silently reshuffles frontend chips).
 
-Package membership is governed by ``backend/approved_packages.json`` (single
-source of truth).  Disk discovery provides iteration; the approved list
-provides the bidirectional equality gate (``discovered == approved``).
+Package membership is discovered from the shipped ``.prismclaw/experts``
+manifests.  The closed category vocabulary below is the drift gate; adding or
+removing a package needs no separate approved-name ledger.
 """
 
 from __future__ import annotations
@@ -18,9 +18,7 @@ import re
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
-from helpers import discover_packages, law_names, load_approved  # noqa: E402
-
-EXPERTS_ROOT = BACKEND_ROOT / ".prismclaw" / "experts"
+from helpers import discover_packages  # noqa: E402
 
 # v2 词表（14 类）：categoryId -> categoryName
 VOCABULARY: dict[str, str] = {
@@ -62,25 +60,13 @@ def test_all_packages_use_the_closed_vocabulary() -> None:
     assert not offenders, "categoryId/categoryName outside v2 vocabulary:\n" + "\n".join(offenders)
 
 
-def test_legal_packages_match_approved_set() -> None:
-    """双向等值门禁：discovered == approved（拦混入 + 拦误删）。"""
-    approved = load_approved()
-    discovered_law = {
-        name
-        for name, info in discover_packages().items()
-        if info.category_id not in MEDICAL_CATEGORIES
-    }
-    assert discovered_law == law_names(approved), (
-        f"法律包集合与 approved_packages.json 不一致。"
-        f"\n多出（未审批混入）: {discovered_law - law_names(approved)}"
-        f"\n缺失（误删）: {law_names(approved) - discovered_law}"
-    )
-
-
 def test_first_party_legal_names_and_prompt_contract() -> None:
-    approved = load_approved()
     packages = discover_packages()
-    for package_id in law_names(approved):
+    legal_ids = {
+        name for name, info in packages.items() if info.category_id not in MEDICAL_CATEGORIES
+    }
+    assert legal_ids, "至少应发布一个法律专家包"
+    for package_id in legal_ids:
         info = packages[package_id]
         import json
 
@@ -103,23 +89,15 @@ def test_first_party_legal_names_and_prompt_contract() -> None:
                 assert member_name and member_name.strip(), (package_id, member["id"])
 
 
-def test_medical_packages_match_approved_final_set() -> None:
-    approved = load_approved()
-    discovered_med = {
-        name for name, info in discover_packages().items() if info.category_id in MEDICAL_CATEGORIES
-    }
-    expected_med = set(approved.get("medical_agents", [])) | set(approved.get("medical_teams", []))
-    assert discovered_med == expected_med
-
-
 def test_medical_names_and_prompts_match_contract() -> None:
     import json
 
-    approved = load_approved()
     packages = discover_packages()
-    for package_id in set(approved.get("medical_agents", [])) | set(
-        approved.get("medical_teams", [])
-    ):
+    medical_ids = {
+        name for name, info in packages.items() if info.category_id in MEDICAL_CATEGORIES
+    }
+    assert medical_ids, "至少应发布一个医学专家包"
+    for package_id in medical_ids:
         info = packages[package_id]
         data = json.loads((info.path / ".plugin" / "plugin.json").read_text(encoding="utf-8"))
         is_team = data["expertType"] == "team"

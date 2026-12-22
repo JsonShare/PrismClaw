@@ -230,15 +230,14 @@ async def test_shipped_packages_expose_manifest_tags() -> None:
     每个专家/专家团都必须有非空不重复的标签（条数按定位表达需要，加载期强制 ≥1），
     卡片上不再出现「内置基础技能 / 暂无能力分类」这类占位描述。
     """
-    from helpers import load_approved
+    from helpers import discover_packages
 
-    approved = load_approved()
-    law_ids = set(approved.get("law_agents", [])) | set(approved.get("law_teams", []))
+    expected_ids = set(discover_packages())
     result = await assemble_expert_load_result(directories=[EXPERTS_ROOT])
 
-    assert not [error for error in result.errors if error.expert in law_ids]
+    assert not result.errors
     enabled_ids = {package.name for package in result.enabled}
-    assert law_ids <= enabled_ids
+    assert expected_ids <= enabled_ids
 
     for package in result.enabled:
         manifest = experts_router._expert_manifest(package)

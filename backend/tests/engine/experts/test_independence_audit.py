@@ -381,6 +381,16 @@ def test_medical_audit_recognizes_retired_ids_and_allows_negative_boundary(tmp_p
 def test_medical_audit_scans_code_assets_and_legal_package_ids(tmp_path: Path) -> None:
     root = tmp_path / "experts"
     package = _medical_package(root, "record-med")
+    # 动态发现模型下，审计只认识本次 experts root 内实际存在的包；
+    # 脚本引用到的跨域包由夹具显式提供，不再来自静态批准名单。
+    _medical_package(root, "clinical-med")
+    for legal_package_id in (
+        "contract-review",
+        "family-team",
+        "contract-dispute-team",
+        "due-diligence-team",
+    ):
+        _make_package(root, legal_package_id)
     script = package / "skills" / f"{package.name}-playbook" / "audit.ts"
     script.write_text(
         "const route = 'clinical-med';\nconst legal = 'contract-review:contract-review';\n",

@@ -4,7 +4,8 @@
 避免三份实现三种边界行为。
 
 设计原则：
-- 磁盘推导只做遍历，成员资格由 approved_packages.json 守等值断言（双向 ==）。
+- 专家成员资格以磁盘上的 ``*/.plugin/plugin.json`` 为唯一事实源，新增/删除
+  专家包不需要再同步静态批准名单。
 - 畸形 manifest 即 fail-fast，不静默跳过。
 - 返回不可变快照（MappingProxyType），防 session fixture 泄漏。
 """
@@ -18,7 +19,6 @@ from types import MappingProxyType
 
 BACKEND = Path(__file__).resolve().parents[1]
 EXPERTS_ROOT = BACKEND / ".prismclaw" / "experts"
-APPROVED_PATH = BACKEND / "approved_packages.json"
 
 
 class PackageInfo:
@@ -74,14 +74,3 @@ def discover_packages(experts_root: Path | None = None) -> Mapping[str, PackageI
         )
         result[name] = info
     return MappingProxyType(result)
-
-
-def load_approved() -> dict[str, list[str]]:
-    """读取 approved_packages.json（唯一事实源）。"""
-    return json.loads(APPROVED_PATH.read_text(encoding="utf-8"))
-
-
-def law_names(approved: dict[str, list[str]] | None = None) -> set[str]:
-    """返回法律域批准包名集合。"""
-    a = approved or load_approved()
-    return set(a.get("law_agents", [])) | set(a.get("law_teams", []))

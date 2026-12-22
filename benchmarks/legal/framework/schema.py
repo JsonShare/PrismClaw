@@ -17,13 +17,30 @@ INDEX_PATH = DATA_ROOT / "normalized" / "cases.jsonl"
 ORACLE_PATH = DATA_ROOT / "normalized" / "oracles" / "task23-v1.json"
 MANIFEST_PATH = LEGAL_ROOT / "manifests" / "dataset-manifest.json"
 
+# 与后端专家分类词表中的医学类保持一致； benchmark 只构造当前法律包矩阵。
+_MEDICAL_CATEGORY_IDS = frozenset(
+    {
+        "clinical",
+        "wellness",
+        "research",
+        "med-compliance",
+        "med-contracts",
+        "med-language",
+        "medical-informatics",
+        "medical-quality",
+    }
+)
+
+
 def _discover_packages() -> tuple[str, ...]:
-    """从 approved_packages.json 推导法律包清单（磁盘推导 + approved 等值守卫）。"""
-    import json
-    approved_path = Path(__file__).resolve().parents[3] / "backend" / "approved_packages.json"
-    approved = json.loads(approved_path.read_text(encoding="utf-8"))
-    law = sorted(set(approved.get("law_agents", [])) | set(approved.get("law_teams", [])))
-    return tuple(law)
+    """从磁盘专家 manifest 动态发现当前法律包清单。"""
+    experts_root = Path(__file__).resolve().parents[3] / "backend" / ".prismclaw" / "experts"
+    law: list[str] = []
+    for manifest_path in sorted(experts_root.glob("*/.plugin/plugin.json")):
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if data.get("categoryId") not in _MEDICAL_CATEGORY_IDS:
+            law.append(manifest_path.parent.parent.name)
+    return tuple(sorted(law))
 
 PACKAGES = _discover_packages()
 CATEGORIES = ("normal", "insufficient", "boundary", "fabrication", "high_risk")

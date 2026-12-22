@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import json as _json
 import re
 import sys
 from collections.abc import Iterable
@@ -36,11 +35,8 @@ DEFAULT_BASELINES = {
 }
 DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name("legal_expert_independence_allowlist.json")
 
-# 包名清单从 approved_packages.json 推导（单一事实源），不再硬编码。
+# 域归属由 manifest.categoryId 动态判定，不再维护静态包名批准清单。
 
-_APPROVED_PATH = Path(__file__).resolve().parents[3] / "approved_packages.json"
-_APPROVED = _json.loads(_APPROVED_PATH.read_text(encoding="utf-8"))
-LEGAL_EXPERT_IDS = set(_APPROVED.get("law_agents", [])) | set(_APPROVED.get("law_teams", []))
 LEGAL_CATEGORY_IDS = {
     "commercial",
     "compliance",
@@ -49,9 +45,6 @@ LEGAL_CATEGORY_IDS = {
     "legal-service",
     "civil-family",
 }
-MEDICAL_EXPERT_IDS = set(_APPROVED.get("medical_agents", [])) | set(
-    _APPROVED.get("medical_teams", [])
-)
 MEDICAL_CATEGORY_IDS = {
     "clinical",
     "wellness",
@@ -63,7 +56,7 @@ MEDICAL_CATEGORY_IDS = {
     "medical-informatics",
     "medical-quality",
 }
-DOMAIN_IDS = {"legal": LEGAL_EXPERT_IDS, "medical": MEDICAL_EXPERT_IDS}
+SUPPORTED_DOMAINS = ("legal", "medical")
 DOMAIN_CATEGORIES = {"legal": LEGAL_CATEGORY_IDS, "medical": MEDICAL_CATEGORY_IDS}
 TEXT_SUFFIXES = {
     ".md",
@@ -201,10 +194,6 @@ def _add(
 
 
 def _package_domain(package_dir: Path, manifest: dict[str, Any] | None) -> str | None:
-    if package_dir.name in MEDICAL_EXPERT_IDS:
-        return "medical"
-    if package_dir.name in LEGAL_EXPERT_IDS:
-        return "legal"
     if not manifest:
         return None
     category_id = manifest.get("categoryId")
@@ -742,7 +731,7 @@ def audit(
     domain: str = "legal",
     allowlist_path: Path | None = DEFAULT_ALLOWLIST,
 ) -> list[PackageReport]:
-    if domain not in DOMAIN_IDS:
+    if domain not in SUPPORTED_DOMAINS:
         raise ValueError(f"unsupported domain: {domain}")
     reports: list[PackageReport] = []
     discovered: dict[str, tuple[Path, dict[str, Any] | None, Path | None]] = {}
@@ -759,9 +748,14 @@ def audit(
             continue
         discovered[package_dir.name] = (package_dir, manifest, manifest_path)
 
-    # Every known package ID is an external owner, even when auditing the
+    # Every shipped package ID is an external owner, even when auditing the
     # other domain. A medical package must not quietly depend on a legal one.
-    all_ids = set(discovered) | LEGAL_EXPERT_IDS | MEDICAL_EXPERT_IDS
+    all_package_ids = {
+        package_dir.name
+        for package_dir in experts_root.iterdir()
+        if package_dir.is_dir() and (package_dir / ".plugin" / "plugin.json").is_file()
+    }
+    all_ids = set(discovered) | all_package_ids
     for package_id, (package_dir, manifest, manifest_path) in discovered.items():
         report = PackageReport(package=package_id, root=str(package_dir))
         reports.append(report)
@@ -822,7 +816,7 @@ def render_markdown(reports: list[PackageReport], *, domain: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--domain", choices=sorted(DOMAIN_IDS), default="legal")
+    parser.add_argument("--domain", choices=SUPPORTED_DOMAINS, default="legal")
     parser.add_argument("--experts-root", type=Path, default=DEFAULT_EXPERTS_ROOT)
     parser.add_argument(
         "--allowlist",

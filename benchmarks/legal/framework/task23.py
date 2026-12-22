@@ -25,6 +25,31 @@ V2_FROZEN_PACKAGES = frozenset({
     "personal-dispute-consultation-team", "privacy-law", "product-law",
     "regulatory-law",
 })
+# 冻结的 task23-v2 数据集使用旧包名；执行回放时翻译到当前专家包 ID。
+# 这是历史数据集的版本适配表，不是运行时专家注册表，新增专家无需修改。
+V2_TO_CURRENT = {
+    "contract-law": "contract-review",
+    "legal-drafting": "legal-document",
+    "litigation-law": "contract-dispute-team",
+    "employment-law": "labor-dispute-team",
+    "family-law": "family-team",
+    "civil-dispute-law": "personal-injury",
+    "corporate-law": "equity-dispute",
+    "ma-transaction-law": "due-diligence-team",
+    "ma-diligence-team": "due-diligence-team",
+    "commercial-dispute-team": "contract-dispute-team",
+    "personal-dispute-consultation-team": "family-team",
+    "ai-law": "legal-document",
+    "legal-research": "legal-document",
+    "legal-reasoning": "legal-document",
+    "legal-clinic": "compliance-audit",
+    "law-trainee": "legal-training",
+    "ip-law": "ip-dispute",
+    "privacy-law": "data-compliance",
+    "product-law": "compliance-audit",
+    "regulatory-law": "regulatory-response",
+    "legal-team": "contract-dispute-team",
+}
 ATTRIBUTIONS = ("product_defect", "spec_defect", "infra_failure", "unexecuted")
 NOT_ASSESSABLE = "not_assessable"
 ARTIFACT_LOCATION = "root_outbox"
@@ -516,6 +541,7 @@ def validate_set(data: Any, *, require_complete: bool | None = None, packages: f
 __all__ = [
     "ATTRIBUTIONS", "NOT_ASSESSABLE", "PACKAGES",
     "SCHEMA_VERSION", "UNEXECUTED_STATUSES", "V1_SHA256", "V2_FROZEN_PACKAGES",
+    "V2_TO_CURRENT",
     "active_expected_points", "classify_outcome", "not_assessable_points",
     "sha256_file", "validate_set",
 ]
