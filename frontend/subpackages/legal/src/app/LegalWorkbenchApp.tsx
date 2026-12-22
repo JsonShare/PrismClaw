@@ -5,6 +5,9 @@ import { ContractReviewPage } from '../pages/ContractReviewPage'
 import { DraftPage } from '../pages/DraftPage'
 import { KnowledgePage } from '../pages/KnowledgePage'
 import { ToolsPage } from '../pages/ToolsPage'
+import { CaseBoardPage } from '../pages/case/CaseBoardPage'
+import { CaseWorkspace } from '../pages/case/CaseWorkspace'
+import { readCaseCoord } from '../pages/case/caseDeepLink'
 
 const DOMAIN_KEY = 'legal'
 
@@ -16,10 +19,11 @@ const DOMAIN_KEY = 'legal'
  *   contract_review  合同审查（同为收集 + handoff，按类型进入 contract-review / equity-dispute / due-diligence-team）
  *   knowledge        法律知识库（本域自有后端 + 与核心共用的 china-law-mcp HTTP 实例）
  *   tools            法律工具（纯前端计算，零网络请求）
+ *   case             案件看板（多案件入口 + 案件工作区 5 区，深链 caseId/area）
  *
  * 菜单平铺在系统侧栏（`SidebarNav` 按 `group` 分组），点击即切页。
  */
-const PAGES = ['draft', 'contract_review', 'tools', 'knowledge'] as const
+const PAGES = ['draft', 'contract_review', 'tools', 'knowledge', 'case'] as const
 type LegalPage = (typeof PAGES)[number]
 const DEFAULT_PAGE: LegalPage = 'draft'
 
@@ -33,6 +37,11 @@ function pageFromUrl(): LegalPage | null {
   if (params.get('domain') !== DOMAIN_KEY) return null
   const page = params.get('page')
   return isLegalPage(page) ? page : null
+}
+
+/** case 页二选一：有合法案件坐标（URL 优先、sessionStorage 兜底，§1.4）→ 工作区，否则看板。 */
+function caseRouteFromUrl(): 'board' | 'workspace' {
+  return readCaseCoord() ? 'workspace' : 'board'
 }
 
 /**
@@ -50,6 +59,9 @@ export function LegalWorkbenchApp({ page, pageNonce }: WorkbenchPageProps) {
   // URL 优先保深链；URL 的 domain/page 被域卸载清理后，用下行 page 意图初始化，
   // 避免重挂载首帧退回默认页闪一帧再被 page effect 纠正。
   const [active, setActive] = useState<LegalPage>(() => pageFromUrl() ?? (isLegalPage(page) ? page : DEFAULT_PAGE))
+  // case 页的 board/workspace 二选一：进入时按坐标判定（URL 优先、快照兜底）；
+  // CaseWorkspace 的「看板」退出按钮经 onExit 切回列表。
+  const [caseView, setCaseView] = useState<'board' | 'workspace'>(() => caseRouteFromUrl())
 
   // 重复点击侧栏同一项时核心只自增 `pageNonce`、`page` 不变。此前的实现只监听
   // `page`，这类点击被静默丢弃，用户填了一半的表单不会回到顶层。这里把
@@ -71,6 +83,9 @@ export function LegalWorkbenchApp({ page, pageNonce }: WorkbenchPageProps) {
   useEffect(() => {
     if (!isLegalPage(page)) return
     setActive((prev) => (prev === page ? prev : page))
+    // 切回「案件看板」时按坐标判定视图：有坐标（从会话/其他页回来，§1.4）→ 恢复
+    // 工作区；无坐标 → 看板列表。坐标本身不在此清，清坐标是看板/退出按钮的职责。
+    if (page === 'case') setCaseView(caseRouteFromUrl())
   }, [page])
 
   // 上行：回报当前页，驱动侧栏高亮
@@ -109,6 +124,13 @@ export function LegalWorkbenchApp({ page, pageNonce }: WorkbenchPageProps) {
     <ToolsPage key={`tools:${resetNonce}`} />
   ) : active === 'contract_review' ? (
     <ContractReviewPage key={`contract_review:${resetNonce}`} />
+  ) : active === 'case' ? (
+    caseView === 'workspace' ? (
+      <CaseWorkspace key={`case:${resetNonce}`} onExit={() => setCaseView('board')} />
+    ) : (
+      // onOpen：看板打开案件 → 写坐标后切工作区视图（与 onExit 反向的一对回调）
+      <CaseBoardPage key={`case:${resetNonce}`} onOpen={() => setCaseView('workspace')} />
+    )
   ) : (
     <DraftPage key={`draft:${resetNonce}`} />
   )

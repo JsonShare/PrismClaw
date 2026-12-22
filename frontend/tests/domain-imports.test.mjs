@@ -233,6 +233,13 @@ function storageKeyViolations(entry, stripped) {
   return violations
 }
 
+// 黑名单 c 豁免：`subpackages/legal/src/api/client.ts` 是案件看板导入流水线的
+// 唯一传输层——`POST /api/files/upload_project` 必须用 multipart（FormData），
+// 该接口已在 domain-package-template.md §5.6.1 做 R4 豁免（工作区资料入库）、
+// 在 domain-bundle-design.md §8.5 登记接触面。豁免只给这一个文件，其余域文件
+// 仍禁止自建上传通道。
+const UPLOAD_EXEMPT_FILES = new Set(['subpackages/legal/src/api/client.ts'])
+
 // 黑名单 f：域目录互引（legal 引 ../../medical 或反之）
 function posixDirname(p) {
   const i = p.lastIndexOf('/')
@@ -313,12 +320,14 @@ function analyze() {
       // 黑名单 b：storage 键命名空间
       findings.storageKeys.push(...storageKeyViolations(entry, stripped))
       // 黑名单 c：FormData / XMLHttpRequest / FileBlock 标识符
-      for (const m of stripped.matchAll(/\b(?:FormData|XMLHttpRequest|FileBlock)\b/g)) {
-        findings.forbiddenIdents.push({
-          file: entry.file,
-          line: lineOf(stripped, m.index),
-          text: m[0],
-        })
+      if (!UPLOAD_EXEMPT_FILES.has(entry.file)) {
+        for (const m of stripped.matchAll(/\b(?:FormData|XMLHttpRequest|FileBlock)\b/g)) {
+          findings.forbiddenIdents.push({
+            file: entry.file,
+            line: lineOf(stripped, m.index),
+            text: m[0],
+          })
+        }
       }
       // 黑名单 d：fetch( 的 URL 字面量含 /api/ 就必须是域自有端点
       for (const m of stripped.matchAll(/\bfetch\s*\(/g)) {

@@ -5,7 +5,7 @@
 1. `on_build_infrastructure` — 本域没有自有数据表，不注册 store（空实现）。
 2. `on_build_runtime` — 不注册工具 / 钩子 / 治理规则 / 技能。业务域不持有
    专家人格与技能正文（见 `docs/architecture/biz_domain/domain-bundle-design.md`）。
-3. `on_build_lifecycle` — 注册「法律知识库」REST 路由。
+3. `on_build_lifecycle` — 注册「法律知识库」与「案件看板」REST 路由。
 
 ## 为什么知识库要注册域路由
 
@@ -47,15 +47,18 @@ class LegalBundle:
         ctx.commit()
 
     def on_build_lifecycle(self, ctx: DomainLifecycleContext) -> None:
-        """注册知识库路由。
+        """注册知识库与案件看板路由。
 
         prefix 写 `/api` 而不是空串：核心的 `web_router` 已经带 `/api` 前缀，
         但域路由是 `app.include_router(router, prefix=prefix)` 直接挂在 app 上，
         不经过 `web_router`，所以这里必须自己补 `/api`。
         """
+        from ..api.case import router as case_router
         from ..api.knowledge import router as knowledge_router
 
         ctx.register_route(knowledge_router, prefix="/api")
+        # 案件看板十五端点（设计 §6.1 + v9.3 文件管理）：与知识库同款注册方式与前缀。
+        ctx.register_route(case_router, prefix="/api")
 
     def get_manifest(self) -> DomainManifest:
         """只读编译产物，菜单的唯一真实来源是 `scripts/compile/domains.yaml`。"""

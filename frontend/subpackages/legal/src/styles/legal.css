@@ -63,6 +63,14 @@
   --legal-warn-ring: rgba(214, 145, 0, 0.5); /* .slot.miss 高亮 */
   --legal-btn-hover: rgba(57, 106, 246, 0.08); /* .hint-btn:hover */
 
+  /* ── 成功态（原型 v4 `.tag.ok` 同源：--success / --success-soft）── */
+  --legal-success: #1a7f37;
+  --legal-success-soft: rgba(26, 127, 55, 0.1);
+
+  /* ── AI 建议语义紫（原型 v4 `--violet` / `--violet-soft` 同源）── */
+  --legal-violet: #7a4dd6;
+  --legal-violet-soft: rgba(122, 77, 214, 0.1);
+
   /* ── 上传失败（原型无此态，按同刻度派生）───────────── */
   --legal-danger: #b3261e;
   --legal-danger-bg: #fdf3f2;
@@ -117,6 +125,12 @@
   --legal-warn-ring: rgba(226, 171, 85, 0.6);
   --legal-btn-hover: rgba(127, 166, 255, 0.12);
 
+  --legal-success: #56d364;
+  --legal-success-soft: rgba(86, 211, 100, 0.12);
+
+  --legal-violet: #a78bfa;
+  --legal-violet-soft: rgba(167, 139, 250, 0.14);
+
   --legal-danger: #ff8a80;
   --legal-danger-bg: rgba(255, 138, 128, 0.1);
   --legal-danger-border: rgba(255, 138, 128, 0.28);
@@ -138,7 +152,8 @@
   padding: 56px 20px 56px;
 }
 
-/* ── 页头（文书起草 / 常用工具 / 法律知识库三页共用） ──
+/* ── 页头（文书起草 / 常用工具 / 法律知识库三页共用；案件看板与案件工作区
+   标题也复用 __title 字号刻度，保证切菜单时标题上沿与字号不跳动） ──
    三页曾各写一套：上边距 56/56/32、标题到页签 38/38/26、页签字号 16/14/15、
    容器圆角 6/6/8、内间距 16/4/8。同一个产品里同一层级的标题和分段控件
    量出五种数值，切换页面时肉眼能看出跳动。现在只在这里定义一次，
@@ -183,6 +198,14 @@
   width: 360px;
   max-width: 100%;
 }
+/* 案件看板状态筛选（原型 v4 `.board-tools .seg` 230px）：不给定宽时
+   flex:1 的三项会被工具行压到各 37px，"办理中/已归档"折行。 */
+.legal-seg--case {
+  width: 230px;
+  max-width: 100%;
+  /* 看板工具条里左对齐贴齐标题（.legal-seg 默认 margin:0 auto 是给居中页头用的） */
+  margin: 0;
+}
 .legal-seg__item {
   flex: 1;
   height: 36px;
@@ -196,6 +219,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
   transition:
     background-color 0.16s,
     color 0.16s;

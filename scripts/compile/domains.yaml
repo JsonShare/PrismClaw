@@ -44,6 +44,11 @@ domains:
     frontend_path: subpackages/legal
 
     menus:
+      - key: case
+        label: 案件看板
+        group: 法律业务
+        icon: briefcase
+        icon_asset: assets/icons/case.svg
       - key: draft
         label: 文书起草
         group: 法律业务

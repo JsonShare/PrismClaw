@@ -325,3 +325,45 @@ test('all document cards and element cases resolve to a lead-visible package ski
     }
   }
 })
+
+test('案件看板类别→专家绑定与技能持有矩阵（§5.6）', async () => {
+  // 映射与回落：遗留自由值 / 未选 / 通用 / 未知 → legal-document
+  assert.equal(routing.expertForCaseCategory('家事'), 'family-team')
+  assert.equal(routing.expertForCaseCategory('商事合同'), 'contract-dispute-team')
+  assert.equal(routing.expertForCaseCategory('劳动争议'), 'labor-dispute-team')
+  for (const fallback of ['民事一审', '', undefined, '通用', '不存在的类别']) {
+    assert.equal(routing.expertForCaseCategory(fallback), 'legal-document', String(fallback))
+  }
+  assert.equal(routing.CASE_CATEGORIES.length, 13) // 12 领域类 + 通用
+  assert.ok(routing.CASE_CATEGORIES.includes('家事'))
+
+  // 绑定公式：persona 永远绑；技能按持有降级（防 validate 平铺 vs 剪枝按 owner 的静默剪）
+  assert.deepEqual(routing.bindForCaseTask('evlist', '家事'), {
+    expertId: 'family-team',
+    skillIds: ['family-team:lit-build-evidence-list'],
+  })
+  assert.deepEqual(routing.bindForCaseTask('timeline', '商事合同'), {
+    expertId: 'contract-dispute-team',
+    skillIds: [], // 商事包不持 lit-build-timeline → 不乐观绑定
+  })
+  assert.deepEqual(routing.bindForCaseTask('materials', '家事'), {
+    expertId: 'family-team',
+    skillIds: [], // 无技能资产任务只绑 persona
+  })
+
+  // 持有矩阵逐条对真实包清单 + agent 声明（未声明 = scope 静默剪掉，条目必须删）
+  for (const [tplKey, byExpert] of Object.entries(routing.TASK_SKILL_HOLDINGS)) {
+    for (const [expertId, skillIds] of Object.entries(byExpert)) {
+      assert.ok(expertSkills.has(expertId), `${tplKey}: unknown expert ${expertId}`)
+      for (const skillId of skillIds) {
+        const [owner, skill] = skillId.split(':')
+        assert.equal(owner, expertId, `${tplKey}: owner mismatch for ${skillId}`)
+        assert.ok(
+          expertSkills.get(owner)?.has(skill),
+          `${tplKey}: ${skillId} missing from ${owner} package manifest`,
+        )
+        await assertSkillDeclaredByPackage(owner, skill, `holdings/${tplKey}`)
+      }
+    }
+  }
+})

@@ -112,3 +112,80 @@ export function skillIdsFor(
 ): string[] {
   return [...routeFor(mode, docType, element).skillIds]
 }
+
+/* ── 案件看板：类别 → 专家动态绑定（设计 §5.6） ──────────────────
+ * 用户拍板口径：不建分类器——新建案件时显式选类别；本表是「类别与专家」
+ * 映射与类别选项清单的单一事实源。与上方 elementRoute 案由正则并存：
+ * 起草按要素/文书类型，看板按案件类别，两场景两依据。
+ */
+
+/** 案件类别 → 领域专家（缺省回落 legal-document，见 expertForCaseCategory）。 */
+export const CASE_CATEGORY_EXPERT: Record<string, string> = {
+  家事: 'family-team',
+  商事合同: 'contract-dispute-team',
+  劳动争议: 'labor-dispute-team',
+  交通事故: 'traffic-accident',
+  人身损害: 'personal-injury',
+  刑事: 'criminal-defense',
+  建设工程: 'construction',
+  股权纠纷: 'equity-dispute',
+  知识产权: 'ip-dispute',
+  行政争议: 'administrative-dispute',
+  破产: 'bankruptcy',
+  执行: 'enforcement',
+}
+
+/** 类别选项清单（新建/编辑 select 用；「通用」为显式缺省项，值不在映射键内亦回落）。 */
+export const CASE_CATEGORIES: readonly string[] = [...Object.keys(CASE_CATEGORY_EXPERT), '通用']
+
+export function expertForCaseCategory(category?: string): string {
+  return CASE_CATEGORY_EXPERT[category ?? ''] ?? DRAFTING_EXPERT_ID
+}
+
+/**
+ * 任务（咨询模板 key）× 专家 → 该包**实际持有**的技能（§5.6.3 持有矩阵，2026-12-22 全库扫描）。
+ *
+ * 只写持有项：validateHandoffSkillIds 是平铺校验，剪枝却按 pluginName===expertId——
+ * 乐观绑定会被静默剪掉，任务照跑但增强悄悄丢失。无条目 = 该任务只绑 expert persona。
+ * key = 任务 key（tasks.ts；timeline/issues/todos 同为 assistant task，须按任务区分技能）。
+ */
+export const TASK_SKILL_HOLDINGS: Record<string, Record<string, string[]>> = {
+  evlist: {
+    'family-team': ['family-team:lit-build-evidence-list'],
+    'contract-dispute-team': ['contract-dispute-team:lit-build-evidence-list'],
+    'labor-dispute-team': ['labor-dispute-team:lit-build-evidence-list'],
+    'legal-document': ['legal-document:lit-build-evidence-list'],
+    construction: ['construction:lit-build-evidence-list'],
+    'criminal-defense': ['criminal-defense:lit-build-evidence-list'],
+    'equity-dispute': ['equity-dispute:lit-build-evidence-list'],
+    'personal-injury': ['personal-injury:lit-build-evidence-list'],
+    'traffic-accident': ['traffic-accident:lit-build-evidence-list'],
+  },
+  issues: {
+    'family-team': ['family-team:lit-analyze-claim-basis'],
+    'contract-dispute-team': ['contract-dispute-team:lit-analyze-claim-basis'],
+    construction: ['construction:lit-analyze-claim-basis'],
+    'equity-dispute': ['equity-dispute:lit-analyze-claim-basis'],
+  },
+  timeline: {
+    'family-team': ['family-team:lit-build-timeline'],
+    'personal-injury': ['personal-injury:lit-build-timeline'],
+    'traffic-accident': ['traffic-accident:lit-build-timeline'],
+  },
+  cross: {
+    'family-team': ['family-team:lit-cross-examination'],
+    'criminal-defense': ['criminal-defense:lit-cross-examination'],
+    'personal-injury': ['personal-injury:lit-cross-examination'],
+    'traffic-accident': ['traffic-accident:lit-cross-examination'],
+  },
+  // materials（ai_organize）、report、todos、ask：无对应技能资产 → 只绑 expert persona
+}
+
+/** §5.6 绑定公式：persona 永远绑，技能按持有降级。 */
+export function bindForCaseTask(
+  tplKey: string,
+  caseType?: string,
+): { expertId: string; skillIds: string[] } {
+  const expertId = expertForCaseCategory(caseType)
+  return { expertId, skillIds: [...(TASK_SKILL_HOLDINGS[tplKey]?.[expertId] ?? [])] }
+}

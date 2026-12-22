@@ -1,0 +1,34 @@
+/* ============================================================
+   legal 域 · 案件看板 / 案件工作区样式
+   ------------------------------------------------------------
+   与起草页 / 知识库页 / 工具页 / 合同审查页共用 `.legal-page` 的
+   `--legal-*` 令牌（legal.css 是本域令牌真源，不引入第二套色板）：
+   根节点挂 `.legal-page case-page`（flex:1 + min-height:0 + overflow-y:auto），
+   内容收进 `.case-stage`（1180 上限 + 56px 上边距，与 .legal-stage 同刻度）；
+   页头标题沿用 `.legal-head__title`（24/34 字号刻度），与起草/审查页标题同高。
+   分段筛选直接复用 `.legal-seg`（navy 选中），不另造一套。
+   ============================================================ */
+
+.case-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 工作区头部（标题 + 页签）吸顶，锚点/scrollIntoView 需让出吸顶高度 */
+  scroll-padding-top: 120px;
+  /* 背景由 .legal-page 的 background: var(--legal-bg) 提供，此处不覆盖 */
+}
+
+.case-stage {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 20px 56px;
+}
+
+@media (max-width: 540px) {
+  .case-stage {
+    padding: 20px 12px 40px;
+  }
+}

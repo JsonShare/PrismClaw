@@ -4,6 +4,7 @@ import './src/styles/legal.css'
 import './src/styles/contractReview.css'
 import './src/styles/knowledge.css'
 import './src/styles/tools.css'
+import './src/styles/case.css'
 
 /**
  * legal 域工作台入口。

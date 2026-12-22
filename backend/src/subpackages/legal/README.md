@@ -2,7 +2,9 @@
 
 ## 职责
 
-本包提供法律知识库的域内检索 API，并让核心发现法律域、输出菜单清单。
+本包提供法律知识库的域内检索 API 与案件看板（多案件 + 一案一工作区办理）的业务
+API，并让核心发现法律域、输出菜单清单。案件看板的域功能说明见
+[`05-案件看板.md`](../../../../frontend/subpackages/legal/docs/05-案件看板.md)。
 
 文书起草与合同审查属于「前端收集 + 核心会话」的组合：页面把用户输入组装成文本，
 经 `frontend/src/domains/handoff.ts` 交给核心新建会话，并按
@@ -16,8 +18,8 @@
 
 | 层 | 现状 |
 |---|---|
-| `integration/bundle.py` | 基础设施阶段不注册 store；运行时阶段不注册工具 / 钩子 / 技能，但必须 `ctx.commit()`；生命周期阶段注册知识库路由并提供域清单 |
-| `api/` `services/` `domain/` | 已创建：分别承载知识库 HTTP 接口、检索任务与 MCP 调用、语料分类和引用等领域定义 |
+| `integration/bundle.py` | 基础设施阶段不注册 store；运行时阶段不注册工具 / 钩子 / 技能，但必须 `ctx.commit()`；生命周期阶段注册知识库与案件看板路由并提供域清单 |
+| `api/` `services/` `domain/` | 已创建：分别承载知识库与案件看板 HTTP 接口、检索任务与 MCP 调用、语料分类和案件等领域定义 |
 | `persistence/` `deploy/sql/` | 尚未创建；当前没有需要落库的域自有数据 |
 | 数据表 | 无 |
 
@@ -28,7 +30,8 @@
 
 ## 为什么还要有 Bundle
 
-Bundle 有两个实际职责：注册 `/api/legal/kb/*` 知识库路由，以及让本域出现在
+Bundle 有两个实际职责：注册 `/api/legal/kb/*` 知识库路由与 `/api/legal/case/*`
+案件看板路由，以及让本域出现在
 `GET /api/domains/manifests` 中。删掉它不仅会丢失知识库接口；一旦后端返回了
 其他域的清单，法律域还可能从 `discoverAndRegisterDomains` 的注册结果中消失。
 
@@ -44,6 +47,7 @@ Bundle 有两个实际职责：注册 `/api/legal/kb/*` 知识库路由，以及
 | `contract_review` | 合同审查 | 法律业务 | `assets/icons/contract-review.svg`（`icon: file-search`） | 同上 |
 | `tools` | 常用工具 | 法律业务 | `assets/icons/tools.svg`（`icon: calculator`） | 同上 |
 | `knowledge` | 法律知识库 | 法律业务 | `assets/icons/knowledge.svg`（`icon: book-open`） | 同上 |
+| `case` | 案件看板 | 法律业务 | `assets/icons/case.svg`（`icon: briefcase`） | 同上 |
 
 ## 安装
 
