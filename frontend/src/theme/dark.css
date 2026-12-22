@@ -38,10 +38,8 @@
      与 light.css 同构：1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光。
      暗底上外溢更容易糊成一片，所以比浅色再低一档；呼吸主体同样放在 inset。 */
   /* 暗色输入框呼吸灯：跟随品牌主色 */
-  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 40%, transparent);
-  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 10%, transparent);
-  --c-glow-inset:           color-mix(in srgb, var(--c-brand) 30%, transparent);
-  --c-glow-inset-soft:      color-mix(in srgb, var(--c-brand) 8%, transparent);
+  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 60%, transparent);
+  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 18%, transparent);
   --c-glow-border-idle:     color-mix(in srgb, var(--c-brand) 22%, transparent);
   --c-glow-border-soft:     color-mix(in srgb, var(--c-brand) 76%, transparent);
   --c-glow-border-focus:    color-mix(in srgb, var(--c-brand) 72%, transparent);

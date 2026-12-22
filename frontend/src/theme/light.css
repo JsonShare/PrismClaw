@@ -47,10 +47,8 @@
        ② ≤6px 的外溢，在 7px 留白内就衰减到不可见，裁不到；
        ③ 向内渗的柔光（inset）——呼吸的主体，光在卡片内部，不越界、不遮挡任何上层内容。 */
   /* 输入框呼吸灯：跟随品牌主色蓝，只保留原有的亮度层级，不再用固定蓝或紫色 */
-  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 44%, transparent);
-  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 10%, transparent);
-  --c-glow-inset:           color-mix(in srgb, var(--c-brand) 32%, transparent);
-  --c-glow-inset-soft:      color-mix(in srgb, var(--c-brand) 8%, transparent);
+  --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 64%, transparent);
+  --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 18%, transparent);
   --c-glow-border-idle:     color-mix(in srgb, var(--c-brand) 22%, transparent);
   --c-glow-border-soft:     color-mix(in srgb, var(--c-brand) 78%, transparent);
   --c-glow-border-focus:    color-mix(in srgb, var(--c-brand) 74%, transparent);
