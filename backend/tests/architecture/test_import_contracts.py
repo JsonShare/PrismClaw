@@ -1,14 +1,12 @@
 """架构断言闸门（P1-D）：import-linter 合同之外的机器化红线。
 
-纯 AST / 文件系统检查，不 import 任何被检代码，单跑秒级。四段断言：
+纯 AST / 文件系统检查，不 import 任何被检代码，单跑秒级。三段断言：
 
-1. C3 符号级：legal 知识库 API 对 ``prismclaw.app`` 的 import 只允许
-   ``from prismclaw.app.auth.auth import get_current_user`` 一条精确符号；
-2. TC-only：``schema/`` 对 ``prismclaw.infra`` 的 import 只准出现在
+1. TC-only：``schema/`` 对 ``prismclaw.infra`` 的 import 只准出现在
    ``if TYPE_CHECKING:`` 块内（schema 是 L0，对 infra 仅允许类型标注依赖）；
-3. 顶层包清单：``src/prismclaw/`` 顶层目录必须恰好等于已记账集合，
+2. 顶层包清单：``src/prismclaw/`` 顶层目录必须恰好等于已记账集合，
    新增顶层包须先更新架构图（docs/）与本清单；
-4. ignore 只减不增：pyproject 的 ignored_imports 必须是
+3. ignore 只减不增：pyproject 的 ignored_imports 必须是
    frozen_ignores.json 快照的子集——「修完删 ignore」永远绿，「偷加 ignore」红。
 
 失败信息一律指明文件与修复指引。
@@ -24,7 +22,6 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 PRISMCLAW_DIR = BACKEND_ROOT / "src" / "prismclaw"
 SCHEMA_DIR = PRISMCLAW_DIR / "schema"
-LEGAL_KB_API = BACKEND_ROOT / "src" / "subpackages" / "legal" / "api" / "knowledge.py"
 FROZEN_IGNORES = Path(__file__).resolve().parent / "frozen_ignores.json"
 
 # 已记账的顶层包集合（与 docs/ 架构图一一对应）；deploy/ 是纯 SQL 资产目录，单独断言。
@@ -42,37 +39,9 @@ ACCOUNTED_PACKAGES = frozenset(
     }
 )
 
-# C3 豁免的唯一精确符号（对应 c3-domain-no-core-upper 的存量 ignore 对）。
-ALLOWED_APP_IMPORT = ("prismclaw.app.auth.auth", "get_current_user")
-
 
 def _rel(path: Path) -> str:
     return str(path.relative_to(BACKEND_ROOT))
-
-
-def test_legal_kb_app_import_is_exact_symbol():
-    """C3 符号级：knowledge.py 对 prismclaw.app 只准 import get_current_user 一个符号。"""
-    tree = ast.parse(LEGAL_KB_API.read_text(encoding="utf-8"), filename=str(LEGAL_KB_API))
-    violations: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if module == "prismclaw.app" or module.startswith("prismclaw.app."):
-                for alias in node.names:
-                    if (module, alias.name) != ALLOWED_APP_IMPORT or alias.asname is not None:
-                        violations.append(
-                            f"  {_rel(LEGAL_KB_API)}:{node.lineno} from {module} import "
-                            f"{alias.name}" + (f" as {alias.asname}" if alias.asname else "")
-                        )
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "prismclaw.app" or alias.name.startswith("prismclaw.app."):
-                    violations.append(f"  {_rel(LEGAL_KB_API)}:{node.lineno} import {alias.name}")
-    assert not violations, (
-        "C3 符号级越界：legal 知识库对 prismclaw.app 的 import 只允许 "
-        "from prismclaw.app.auth.auth import get_current_user（精确符号，不带 as），"
-        "以下 import 必须删除或改走 DomainBundle / schema 协议注入：\n" + "\n".join(violations)
-    )
 
 
 def _infra_imports_outside_type_checking(path: Path) -> list[str]:

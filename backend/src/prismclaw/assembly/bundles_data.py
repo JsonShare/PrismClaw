@@ -54,4 +54,3 @@ class AppLifecycleBundle:
     gateway_router: Any = None  # GatewayRouter
     forward_consumer: Any = None  # ForwardConsumer
     auto_takeover_task_id: str | None = None
-    domain_routers: list[tuple[Any, str]] = field(default_factory=list)

@@ -121,6 +121,12 @@ def verify_jwt(token, secret) → str | None
 
 def get_current_user(request: Request) → str
     # FastAPI 依赖：Bearer token / _token 查询参数 → user_id
+
+def get_domain_user(request: Request, user_id=Depends(get_current_user)) → str
+    # 业务域路由的挂载级依赖：验签后写 request.state.user_id
+
+def mount_domain_routers(app: FastAPI, routers: list[tuple[APIRouter, str]]) → None
+    # _lifespan 挂载域路由的唯一生产入口，统一注入 get_domain_user
 ```
 
 ### WebSocket 协议（protocol/）
@@ -517,6 +523,20 @@ POST /files/upload
 `POST /files/upload_project` 与上同管道，落点为工作区根相对任意子目录（落点黑名单 `sessions`/`.work`/`.refs`/`documents`/`biz_domain`/点目录，`path` 含 `..` 段一律 400，工作区不存在 → 404 不建目录）。暂无核心消费方，由业务域接入。
 
 **工作台元数据保护（G5）**：工作区根 `workbench-data.json` 是系统元数据（跨域通用信封约定，见 [业务域分包标准范本](../biz_domain/domain-package-template.md)）；`/files/delete`、`/files/move`（src 与 dst 同禁）、`/files/write_text`、`/files/mkdir` 对根级该文件（含同名子路径）一律 400 `"workbench-data.json is system metadata"`，`upload_project` 落点同禁；子目录同名文件是普通用户文件，不受限。已知残余：bash 通道不在本保护内（bash 可删改该文件），本禁令只覆盖文件工具与文件 API。
+
+### 业务域 REST 鉴权流
+
+```text
+DomainLifecycleContext.register_route(router, prefix)
+  → _lifespan 调 mount_domain_routers(app, domain_routers)
+  → include_router(..., dependencies=[Depends(get_domain_user)])
+  → get_current_user() 验签并解析 user_id
+  → request.state.user_id = user_id
+  → 域 api/deps.py::current_user_id(request) 只读 state
+  → 域服务按 user_id + 业务 id 解析用户工作区
+```
+
+业务域代码不得 import `prismclaw.app.auth`（import-linter c3 零豁免）；域 router 绕过核心挂载直接 include 时，`current_user_id` 因缺少 `request.state.user_id` 返回 401。测试挂载必须复用 `mount_domain_routers`，避免与生产装配漂移。
 
 ### 业务域 handoff 与文件上传不变量
 

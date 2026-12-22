@@ -6,7 +6,7 @@ import hmac
 import json
 import time
 
-from fastapi import HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 
 from prismclaw.app.web.deps import get_web_deps
 from prismclaw.infra.settings import WebSettings
@@ -90,3 +90,28 @@ def get_current_user(request: Request) -> str:
     if user_id is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     return user_id
+
+
+def get_domain_user(request: Request, user_id: str = Depends(get_current_user)) -> str:
+    """域路由统一鉴权依赖（挂载域路由时经 include_router 注入）。
+
+    验签后把 user_id 写入 request.state——域端点只读该值，不 import 任何
+    auth 模块（c3 零豁免的落地机制）。挂载级依赖保证所有域路由 fail-closed：
+    未登录一律 401，域侧无需逐端点声明。
+    """
+    request.state.user_id = user_id
+    return user_id
+
+
+def mount_domain_routers(app: FastAPI, routers: list[tuple[APIRouter, str]]) -> None:
+    """按生产链路挂载业务域路由，并注入统一鉴权依赖。
+
+    测试必须复用本函数挂载域路由，避免手工 include_router 与 _lifespan
+    的鉴权装配漂移；域内仍可在 router/endpoint 级声明 current_user_id。
+    """
+    for router, prefix in routers:
+        app.include_router(
+            router,
+            prefix=prefix,
+            dependencies=[Depends(get_domain_user)],
+        )

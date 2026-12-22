@@ -195,16 +195,32 @@ integration ──► 以上全部（仅装配，不含业务逻辑）
 4. `api/` 只做鉴权、参数校验、调用服务、组装响应；不写 SQL、不写业务判断分支。
 5. `integration/bundle.py` 只做注册与接线，不实现业务。
 
-对核心的 import 白名单（import-linter c3 + AST 符号断言强制）：
+对核心的 import 白名单（import-linter c3 强制，零豁免）：
 
 | 允许 | 说明 |
 |---|---|
 | `prismclaw.schema` | 契约层：Protocol + 数据类型 + 配置 |
 | `prismclaw.infra` | 支撑包：连接/路径/日志/安全 |
-| `prismclaw.app.auth.auth.get_current_user`（符号级） | 知识库鉴权，唯一豁免 |
 
-- 禁止 `prismclaw.app` 其余、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
-- 迁移触发条件：核心提供正式鉴权门面之日，域必须迁离 `get_current_user` 直连。
+- 禁止 `prismclaw.app`、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
+- **鉴权不走域侧 import**：`_lifespan` 调用 `auth.mount_domain_routers()` 统一挂载并注入 `get_domain_user`，验签后把 `user_id` 写入 `request.state`；域端点经 `api/deps.py` 的 `current_user_id` 只读该值（见 §4.1.1）。测试也复用 `mount_domain_routers`，不要手工复制鉴权依赖。
+
+#### 4.1.1 域端点如何取当前用户
+
+```python
+# api/deps.py —— 域自持的读取依赖（不 import 任何 auth 模块）
+def current_user_id(request: Request) -> str:
+    user_id = getattr(request.state, "user_id", None)
+    if not isinstance(user_id, str) or not user_id:
+        raise HTTPException(status_code=401, detail="Missing bearer token")
+    return user_id
+
+# 端点签名
+async def get_case(case_id: str, user_id: str = Depends(current_user_id)) -> ...
+```
+
+- fail-closed：`request.state` 无 `user_id`（未经核心挂载链路）一律 401。
+- 无需逐端点声明登录的路由，可在 `APIRouter(..., dependencies=[Depends(current_user_id)])` 上统一挂。
 
 ### 4.2 Bundle 骨架
 
@@ -227,9 +243,11 @@ class DemoBundle:
         ctx.commit()
 
     def on_build_lifecycle(self, ctx: DomainLifecycleContext) -> None:
+        # items_router = APIRouter(prefix="/demo/items", ...)
         from ..api.items import router as items_router
 
-        ctx.register_route(items_router, "/api/demo/items")
+        # 域路由直接挂在 app 上：/api 是应用级前缀，/demo/items 是 router 前缀。
+        ctx.register_route(items_router, prefix="/api")
 
     def get_manifest(self) -> DomainManifest:
         from .._manifest_generated import MANIFEST
@@ -247,7 +265,7 @@ class DemoBundle:
 ### 4.3 路由与依赖
 
 ```python
-router = APIRouter(tags=["demo"])
+router = APIRouter(prefix="/demo/items", tags=["demo"])
 
 @router.get("")
 async def list_items(
@@ -257,7 +275,7 @@ async def list_items(
     ...
 ```
 
-- 路由前缀由 `register_route` 的 `prefix` 决定，`APIRouter` 内不再重复域前缀。
+- 域前缀（如 `/demo/items`、legal 的 `/legal/kb`）归 `APIRouter`；`register_route(router, prefix="/api")` 只补应用级 `/api`，最终路径为 `/api/demo/items`，不要在两层重复前缀。
 - `deps.py` 统一提供 `get_demo_store`，签名即文档。
 - 出参直接返回 camelCase 视图模型，前端不做字段搬运。
 
@@ -372,10 +390,12 @@ export default WorkbenchPage
 
 | 档 | 允许 import | 说明 |
 |---|---|---|
-| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `{apiUrl, getAuthToken, getAuthUserId}` | 这些就是域与核心的契约面，放心用 |
+| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}` | 这些就是域与核心的契约面，放心用 |
 | ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
 | ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
+
+- **核心 REST 接口清单（运行时 HTTP，非 import 契约）**：域前端经 `apiUrl` 调用的核心既有接口按"已登记即消费"管理，清单登记在 `domain-bundle-design.md` §8.5（当前登记：legal 案件看板消费的 workspaces / sessions / files 系列）。需要消费**新**核心接口时，先在 §8.5 登记再调用；接口语义变更以 `12-web-layer.md` 为准。
 
 - **✅ 档是白名单**：需要新的域↔核心接触面时，先改这两张表（本表与 domain-bundle-design §8.5）再改码；表里没有的面一律先按 ❌ 对待。
 - **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
@@ -436,6 +456,8 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 |---|---|---|
 | R4 | **域不落盘**：域不得调用 `POST /api/files/upload`，也不得自己拼 `FileBlock.path`。文件由核心上传到「会话绑定的工作区」 | 文件落在错误工作区 → 后端按会话工作区解析后读不到 → 模型报 `file not found` |
 | R5 | **域不预先传会话 id**：`HandoffPayload` 不放会话 id；核心建会话成功后通过 `onComplete` 回传 | 域无法预知核心会话 id，硬传必然与实际会话错配 |
+
+**R4 豁免（2026-12-20，legal 案件看板）**：`POST /api/files/upload_project` 属**工作区资料入库**——落点为工作区根下由调用方指定的 `path`（legal 导入固定传 `materials`），不经会话、不产生 `FileBlock`、`session_id` 恒为 null，与"会话附件落盘"是两件事。域调用它导入案件资料不受 R4 约束（该接口本身有路径黑名单与 G5 元数据保护）；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
 
 **域侧改为「只选择」**：选完文件做本地校验（后缀 / 大小 / 空文件），把 `File` 放进 `files` 交给核心。域内不再有「上传中 / 上传失败 / 重试」三态——上传状态由核心侧呈现。
 

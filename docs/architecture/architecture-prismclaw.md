@@ -115,7 +115,7 @@ schema   (L0) 契约层：Protocol + 数据类型 + 配置，零依赖
 
 | 检查 | 一句话职责 |
 |------|-----------|
-| import-linter 8 合同（c1–c8，`backend/pyproject.toml`，CI backend-lint） | 机器化分层红线：c1 `schema` 零上行依赖、c2 `app`↛`engine`、c3 域↛核心上层（唯一豁免 `prismclaw.app.auth.auth.get_current_user`）、c4 域间独立、c5–c8 上行与支撑包回望全禁 |
+| import-linter 8 合同（c1–c8，`backend/pyproject.toml`，CI backend-lint） | 机器化分层红线：c1 `schema` 零上行依赖、c2 `app`↛`engine`、c3 域↛核心上层（零豁免：域路由由核心挂载统一验签，`user_id` 经 `request.state` 下发）、c4 域间独立、c5–c8 上行与支撑包回望全禁 |
 | 快照断言（`tests/architecture` + `frozen_ignores.json`） | `ignored_imports` 只减不增，修完必须删 ignore |
 | 顶层包清单断言（`tests/architecture`） | 顶层目录必须恰好等于记账集合 |
 | TC-only 断言（`tests/architecture`） | `schema`→`infra` 只准出现在 `TYPE_CHECKING` 块内 |

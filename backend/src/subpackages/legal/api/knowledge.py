@@ -2,10 +2,11 @@
 
 只做「鉴权、参数校验、调服务、组装响应」，不含业务判断（模板 §4.1 规则 4）。
 
-五个端点：
+六个端点：
 
     GET  /api/legal/kb/scopes    语料分类定义（tab 由后端下发，避免前后端各写一份）
     GET  /api/legal/kb/health    探活：MCP 是否可达，页面据此显示提示
+    GET  /api/legal/kb/stats     语料规模：各顶层目录的条文文件数
     POST /api/legal/kb/search    建检索任务，立刻返回 job_id（不能同步，要数十秒）
     GET  /api/legal/kb/jobs/{id} 轮询任务进度 / 取结果
     GET  /api/legal/kb/document  按 path 读原文（MCP 侧约 1.65 秒，可同步）
@@ -18,8 +19,6 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-
-from prismclaw.app.auth.auth import get_current_user
 
 from ..domain.knowledge import (
     SCOPES,
@@ -36,14 +35,15 @@ from ..services.knowledge_service import (
     mcp_url,
     read_law,
 )
+from .deps import current_user_id
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/legal/kb", tags=["legal-kb"])
+router = APIRouter(prefix="/legal/kb", tags=["legal-kb"], dependencies=[Depends(current_user_id)])
 
 
 @router.get("/scopes")
-async def list_scopes(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
+async def list_scopes() -> dict[str, Any]:
     """语料分类定义。前端 tab 由它驱动，避免前后端各写一份。
 
     `top_dirs` 一并下发：前端「收录范围」条要按分类列出目录名与数量，
@@ -55,7 +55,7 @@ async def list_scopes(user_id: str = Depends(get_current_user)) -> dict[str, Any
 
 
 @router.get("/health")
-async def kb_health(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
+async def kb_health() -> dict[str, Any]:
     """只探 MCP 的 /health，不触发检索（一次检索要数十秒，不能当探活用）。
 
     只回 `available`：页面只据此显示「服务未就绪」，不展示地址与底层异常。
@@ -74,7 +74,7 @@ async def kb_health(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
 
 
 @router.get("/stats")
-async def kb_stats(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
+async def kb_stats() -> dict[str, Any]:
     """语料规模：各顶层目录的条文文件数。
 
     数据来自 MCP 的 `/stats`（读全文索引的目录计数缓存），**不编造**：
@@ -104,7 +104,6 @@ async def kb_stats(user_id: str = Depends(get_current_user)) -> dict[str, Any]:
 async def start_search(
     q: Annotated[str, Query(min_length=1, max_length=200, description="检索词")],
     scope: Annotated[str, Query(description="laws | cases | legis")] = "laws",
-    user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """建任务并立即返回。**不等待检索完成**。
 
@@ -127,10 +126,7 @@ async def start_search(
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(
-    job_id: str,
-    user_id: str = Depends(get_current_user),
-) -> dict[str, Any]:
+async def get_job(job_id: str) -> dict[str, Any]:
     """轮询任务。job 自带 scope，不需要调用方再传。"""
     job = job_manager.get(job_id)
     if job is None:
@@ -142,7 +138,6 @@ async def get_job(
 async def get_document(
     path: Annotated[str, Query(min_length=1, description="MCP 返回的原始 path")],
     offset: Annotated[int, Query(ge=0, description="续读起点（MCP text_part.next_offset）")] = 0,
-    user_id: str = Depends(get_current_user),
 ) -> dict[str, Any]:
     """读原文。整篇体直接返回全文；条文体返回该条。
 

@@ -169,7 +169,7 @@ def test_document_citation_errors_map_to_http_status(
     monkeypatch.setattr(knowledge_api, "read_law", _read_law)
 
     with pytest.raises(Exception) as exc_info:
-        asyncio.run(knowledge_api.get_document(path="民法典585", user_id="probe"))
+        asyncio.run(knowledge_api.get_document(path="民法典585"))
 
     assert exc_info.value.status_code == http_code
     detail = exc_info.value.detail
@@ -193,7 +193,7 @@ def test_document_read_success_without_text_is_not_rewritten_as_not_found(
 
     monkeypatch.setattr(knowledge_api, "read_law", _read_law)
 
-    result = asyncio.run(knowledge_api.get_document(path="民法典585", user_id="probe"))
+    result = asyncio.run(knowledge_api.get_document(path="民法典585"))
 
     assert result["text"] == ""
     assert result["why"] == "not in force on this date"
@@ -210,5 +210,5 @@ def test_probe_endpoints_degrade_to_unavailable_on_config_error(
         raise RuntimeError("配置缺失")
 
     monkeypatch.setattr(knowledge_api, "mcp_url", _boom)
-    result = asyncio.run(getattr(knowledge_api, endpoint)(user_id="probe"))
+    result = asyncio.run(getattr(knowledge_api, endpoint)())
     assert result == {"available": False}

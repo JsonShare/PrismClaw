@@ -629,6 +629,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # 但仍然要执行 lifecycle 注册（哪怕 0 个 bundle）。
         if domain_registry is not None and domain_bundles is not None:
             try:
+                from prismclaw.app.auth.auth import mount_domain_routers
                 from prismclaw.schema.services.domain import DomainLifecycleContext
 
                 lifecycle_ctx = DomainLifecycleContext(
@@ -637,9 +638,9 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                     task_manager=task_manager,
                 )
                 domain_registry.apply_lifecycle(domain_bundles, lifecycle_ctx)
-                # 挂载域路由到 FastAPI
-                for router, prefix in lifecycle_ctx.domain_routers:
-                    app.include_router(router, prefix=prefix)
+                # 统一鉴权挂载：验签并把 user_id 写入 request.state，域端点只读
+                # state，不 import 任何 auth 模块（c3 零豁免）。
+                mount_domain_routers(app, lifecycle_ctx.domain_routers)
                 # 保存域注册表到 app.state（供 API 查询）
                 app.state.domain_registry = domain_registry
                 app.state.domain_bundles = domain_bundles

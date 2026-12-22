@@ -212,8 +212,9 @@ forbidden_modules = ["prismclaw.engine"]
 allow_indirect_imports = true
 ignored_imports = []
 
-# c3：业务域（subpackages.*）不得依赖核心上层（app/assembly/runtime/engine），
-# 域只能依赖 schema 与支撑包；唯一豁免 legal 知识库对 app.auth 的存量边。
+# c3：业务域（subpackages.*）不得依赖核心上层（app/assembly/runtime/engine）；
+# 域只允许依赖 schema/infra。鉴权由核心 mount_domain_routers 统一验签并经
+# request.state 下发 user_id，域侧不 import app.auth，因此本合同零豁免。
 [[tool.importlinter.contracts]]
 name = "c3-domain-no-core-upper"
 type = "forbidden"
@@ -225,9 +226,7 @@ forbidden_modules = [
     "prismclaw.engine",
 ]
 allow_indirect_imports = true
-ignored_imports = [
-    "subpackages.legal.api.knowledge -> prismclaw.app.auth.auth",
-]
+ignored_imports = []
 
 # c4：业务域之间互相独立（legal 与 medical 不得互相依赖），保证域可插拔替换。
 [[tool.importlinter.contracts]]

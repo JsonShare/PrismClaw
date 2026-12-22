@@ -246,7 +246,8 @@
 | 核心 → 域 | `WorkbenchPageProps` + `nav-bus` | `page` / `pageNonce` 下行；域用 `reportDomainPage` 回报当前页 |
 | 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，核心 `consumeHandoff()` 一次性取走；可选 `onComplete` 接收终态 |
 | 域 → 核心 | `@/domains/conversation-nav` | `requestConversationOpen({ sessionId, workspaceId })` 请求核心打开指定历史会话 |
-| 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
+| 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
+| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project` | 语义与限制见 `12-web-layer.md` 与 `.trae/designs/legal-case-handling-design.md` §6.2；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按"下次刷新更新"（已接受，见该设计 §8 门禁 #4） |
 | 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
 
 - 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
@@ -333,17 +334,16 @@ frontend/subpackages/<domain>/
 
 ### 9.5 后端 import 白名单
 
-域后端（`backend/src/subpackages/<domain>/`）可 import 的核心面只有三项：
+域后端（`backend/src/subpackages/<domain>/`）可 import 的核心面只有两项：
 
 | 允许 | 说明 |
 |---|---|
 | `prismclaw.schema` | 契约层：Protocol + 数据类型 + 配置 |
 | `prismclaw.infra` | 支撑包：连接/路径/日志/安全 |
-| `prismclaw.app.auth.auth.get_current_user`（符号级） | 知识库鉴权，唯一豁免 |
 
-- 禁止 `prismclaw.app` 其余、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
-- 迁移触发条件：核心提供正式鉴权门面之日，域必须迁离 `get_current_user` 直连。
-- 由 import-linter c3 + AST 符号断言强制（见 [系统架构 §4](../architecture-prismclaw.md) 检查机制）。
+- 禁止 `prismclaw.app`、`prismclaw.assembly`、`prismclaw.runtime`、`prismclaw.engine` 以及其他域（`subpackages.*` 互引）。
+- **鉴权不走域侧 import（零豁免）**：`_lifespan` 调用 `auth.mount_domain_routers()` 统一挂载并注入 `get_domain_user`，验签后把 `user_id` 写入 `request.state`；域端点经 `api/deps.py` 的 `current_user_id` 只读该值，无 `user_id` 一律 401（fail-closed）。测试挂载也必须复用同一个 helper，避免装配漂移。范本见 [domain-package-template §4.1.1](./domain-package-template.md)。
+- 由 import-linter c3 强制（见 [系统架构 §4](../architecture-prismclaw.md) 检查机制）。
 
 ## 十、状态与异常规范
 
