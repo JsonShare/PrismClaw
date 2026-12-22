@@ -37,15 +37,11 @@
   --c-text-secondary: #575B62;          /* 11 次字：6.6:1 */
   --c-text-tertiary: #838C9E;           /* 10 三字：仅辅助信息 */
 
-  /* === 输入框呼吸灯（亮蓝 #1A7FFB，纯 rgba） ===
-     宿主约束决定了形态：聊天页输入区容器是 `overflow-y-auto px-4 pt-4 pb-2`，
-     卡片下方只剩 7px、上方 14px 留白，容器会把溢出部分齐平裁掉。
-     所以外层光晕**不能靠半径铺开**——实测 14px 处 B-R 从 7 跳到 36，是一条硬边，
-     看着就是「一圈又粗又硬的阴影」。
-     改用三个受控载体：
-       ① 1px 边框的色阶脉动（唯一的「边」，不再叠 hairline，避免 2px 的粗边）；
-       ② ≤6px 的外溢，在 7px 留白内就衰减到不可见，裁不到；
-       ③ 向内渗的柔光（inset）——呼吸的主体，光在卡片内部，不越界、不遮挡任何上层内容。 */
+  /* === 输入框呼吸灯（跟随品牌主色 --c-brand，color-mix 派生） ===
+     与 dark.css 同构：1px 边框色阶 + 只向外扩散的柔光（无 inset）。
+     宿主约束：聊天页输入区容器 `overflow-y-auto px-4 pt-4 pb-6`，卡片下方约 21px 留白，
+     外发光峰值控制在 19px 有效半径内，不会被容器齐平裁出硬边；
+     输入框 z-0、消息滚动区 z-1，光只向外扩散，不遮挡上层文字。 */
   /* 输入框呼吸灯：跟随品牌主色蓝，只保留原有的亮度层级，不再用固定蓝或紫色 */
   --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 64%, transparent);
   --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 18%, transparent);

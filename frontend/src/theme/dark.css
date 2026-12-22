@@ -34,9 +34,9 @@
   --c-text-secondary: #ADB1B9;
   --c-text-tertiary: #707B8F;
 
-  /* === 输入框呼吸灯（品牌主色蓝，色阶沿用亮色） ===
-     与 light.css 同构：1px 边框色阶 + ≤6px 外溢 + 向内渗的柔光。
-     暗底上外溢更容易糊成一片，所以比浅色再低一档；呼吸主体同样放在 inset。 */
+  /* === 输入框呼吸灯（跟随品牌主色 --c-brand，color-mix 派生） ===
+     与 light.css 同构：1px 边框色阶 + 只向外扩散的柔光（无 inset）。
+     暗底上外溢更容易糊成一片，breathe 比浅色略低一档（60% vs 64%）。 */
   /* 暗色输入框呼吸灯：跟随品牌主色 */
   --c-glow-breathe:         color-mix(in srgb, var(--c-brand) 60%, transparent);
   --c-glow-breathe-soft:    color-mix(in srgb, var(--c-brand) 18%, transparent);
