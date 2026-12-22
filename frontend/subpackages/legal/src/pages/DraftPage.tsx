@@ -290,6 +290,7 @@ export function DraftPage() {
         // 起草页是明确的执行意图：落地新任务页后直接发送，不再要求用户二次点击。
         // 核心消费 prefill 后走与发送按钮同一个 submit（架构规范 §5.6）。
         autoSend: true,
+        back: true,
       })
 
       if (!result.accepted) {

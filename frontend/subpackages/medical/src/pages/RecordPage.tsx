@@ -215,6 +215,7 @@ export function RecordPage() {
       skillIds: [RECORD_SKILL],
       // 病历页是明确的执行意图：落地新任务页后直接发送，不再要求二次点击
       autoSend: true,
+      back: true,
       onComplete: (completion) => {
         if (completion.status === 'committed' || !mountedRef.current) return
         submittingRef.current = false

@@ -47,7 +47,9 @@ function pageFromUrl(): LegalPage | null {
  * 页切换逻辑（ADR-V3-03）。
  */
 export function LegalWorkbenchApp({ page, pageNonce }: WorkbenchPageProps) {
-  const [active, setActive] = useState<LegalPage>(() => pageFromUrl() ?? DEFAULT_PAGE)
+  // URL 优先保深链；URL 的 domain/page 被域卸载清理后，用下行 page 意图初始化，
+  // 避免重挂载首帧退回默认页闪一帧再被 page effect 纠正。
+  const [active, setActive] = useState<LegalPage>(() => pageFromUrl() ?? (isLegalPage(page) ? page : DEFAULT_PAGE))
 
   // 重复点击侧栏同一项时核心只自增 `pageNonce`、`page` 不变。此前的实现只监听
   // `page`，这类点击被静默丢弃，用户填了一半的表单不会回到顶层。这里把

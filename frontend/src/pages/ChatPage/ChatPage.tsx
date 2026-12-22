@@ -30,7 +30,8 @@ import { SessionSearchModal } from '../../components/modals/SessionSearchModal'
 import { NotificationCenterModal } from '../../components/modals/NotificationCenterModal'
 import { useNotifications } from '../../hooks/useNotifications'
 import { DOMAIN_NAV_MAP } from '../../domains/_lazy_map.generated'
-import { getDomainActive, getDomainIntent } from '../../domains/nav-bus'
+import { getDomainActive, getDomainIntent, requestDomainPage } from '../../domains/nav-bus'
+import { getDomainEntry, getDomainNavItems } from '../../domains/registry'
 import {
   consumeHandoff,
   isHandoffContextCurrent,
@@ -247,6 +248,7 @@ export default function ChatPage() {
       if (settled) return
       settled = true
       if (generation === handoffGenerationRef.current) cancelActiveHandoffRef.current = null
+      if (result.status !== 'committed') useUiStore.getState().setHandoffOrigin(null)
       try {
         req.onComplete?.(result)
       } catch {
@@ -412,6 +414,20 @@ export default function ChatPage() {
         workspaceId: targetWorkspace,
         title: title || '新对话',
       })
+      // 必须在 settle 之后写：域交接的 onComplete 可能同步请求打开会话并 setActiveSection('chat')，
+      // 而 setActiveSection 会清掉 handoffOrigin。仅 back:true 的交接显示返回按钮。
+      const sourcePage = initialContext.domainPage ?? getDomainIntent().page
+      if (
+        req.back === true &&
+        generation === handoffGenerationRef.current &&
+        sourcePage
+      ) {
+        useUiStore.getState().setHandoffOrigin({
+          domainKey: req.domainKey,
+          page: sourcePage,
+          convId,
+        })
+      }
     })()
   }
 
@@ -664,6 +680,44 @@ export default function ChatPage() {
   const activeSection = useUiStore((s) => s.activeSection)
   const setActiveSection = useUiStore((s) => s.setActiveSection)
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed)
+  const handoffOrigin = useUiStore((s) => s.handoffOrigin)
+  const setHandoffOrigin = useUiStore((s) => s.setHandoffOrigin)
+
+  // 仅当仍停在交接新建的会话上时显示返回按钮；切会话 / 切分区 / 登出后自动失效。
+  const visibleOrigin =
+    handoffOrigin && activeSection === 'chat' && activeConvId === handoffOrigin.convId
+      ? handoffOrigin
+      : null
+  const returnLabel = useMemo(() => {
+    if (!visibleOrigin) return ''
+    const domainLabel = getDomainEntry(visibleOrigin.domainKey)?.manifest.label
+    const pageLabel = getDomainNavItems(visibleOrigin.domainKey).find(
+      (item) => item.key === visibleOrigin.page,
+    )?.label
+    return [domainLabel, pageLabel].filter(Boolean).join('-') || visibleOrigin.domainKey
+  }, [visibleOrigin])
+  const handleReturn = useCallback(() => {
+    if (!visibleOrigin) return
+    const { domainKey, page } = visibleOrigin
+    // 全同步、无 await：DomainSection 首次挂载时 useRef(pageNonce) 读到最新 nonce，
+    // 不会触发两个 App 外壳的 resetNonce 重挂载。
+    requestDomainPage(domainKey, page)
+    useUiStore.getState().setActiveDomain(domainKey)
+    setActiveSection(`domain:${domainKey}`)
+    setHandoffOrigin(null)
+  }, [visibleOrigin, setActiveSection, setHandoffOrigin])
+  const returnButton = visibleOrigin ? (
+    <button
+      type="button"
+      onClick={handleReturn}
+      className="btn btn-sm btn-primary shrink-0 max-w-[220px] flex items-center gap-1 text-[length:var(--fs-sm)]"
+      title={`返回：${returnLabel}`}
+      aria-label={`返回：${returnLabel}`}
+    >
+      <span aria-hidden="true">←</span>
+      <span className="truncate">{`返回：${returnLabel}`}</span>
+    </button>
+  ) : undefined
 
   // 兜底：localStorage 残留旧 'tasks'/'settings' 等已删除 section → 自动切回 chat
   useEffect(() => {
@@ -1663,6 +1717,7 @@ export default function ChatPage() {
               taskFilesOpen={taskFilesOpen}
               onTogglePanel={handleToggleRightPanel}
               onOpenTrajectory={() => setTrajectoryOpen(true)}
+              headerLeft={returnButton}
               token={token ?? ''}
               workspaceId={backendWorkspaceId}
               layout={showLandingHome ? 'landing' : 'default'}

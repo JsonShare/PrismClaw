@@ -54,6 +54,8 @@ export interface HandoffPayload {
   skillIds?: string[]
   /** 为真时核心落地后走发送按钮同一链路直接发送；缺省为 false（仅预填）。未就绪时等待 WS ready。 */
   autoSend?: boolean
+  /** 为真时核心在新任务页顶栏显示「返回来源工作台」按钮；缺省为 false。仅控制导航显隐，不含业务语义。 */
+  back?: boolean
   /** 核心建会话并完成提交、失败或取消时回调一次；业务域按需消费。 */
   onComplete?: (result: HandoffCompletion) => void
 }
@@ -211,7 +213,13 @@ export function submitHandoff(payload: HandoffPayload): HandoffResult {
     return { accepted: false, reason: 'no-consumer' }
   }
 
-  const next = { ...payload, text, files, autoSend: payload.autoSend === true }
+  const next = {
+    ...payload,
+    text,
+    files,
+    autoSend: payload.autoSend === true,
+    back: payload.back === true,
+  }
   if (pending) notifyComplete(pending, { status: 'cancelled', reason: 'superseded' })
   pending = next
   emit()

@@ -30,6 +30,13 @@ export const CHAT_FONT_SIZE_DEFAULT: ChatFontSize = 14
 /** 内置 section 或动态域 section（domain:xxx 格式） */
 export type AppSection = 'chat' | 'experts' | 'files' | 'outbox' | `domain:${string}`
 
+/** 交接后「返回来源工作台」的一次性导航坐标；仅内存态，刷新即失效。 */
+export interface HandoffOrigin {
+  domainKey: string
+  page: string
+  convId: string
+}
+
 /**
  * 侧栏顶部工作台切换器的选择结果 —— 域 key，null 表示未选择。
  * 只改前端上下文，不影响侧栏菜单的展示（所有域的菜单始终都在）。
@@ -250,6 +257,8 @@ interface UiState {
   activeDomain: WorkbenchDomain
   /** 由其它页面（自动化页、业务域交接）写入，用于跳转会话页后预填输入框；消费方一次性取用。 */
   pendingComposerPrefill: ComposerPrefill | null
+  /** 域交接（back:true）落地后的一次性返回坐标；切分区/换会话/登出即失效。 */
+  handoffOrigin: HandoffOrigin | null
 }
 
 interface UiActions {
@@ -269,6 +278,7 @@ interface UiActions {
   ensureWorkspace: (workspaceId: string) => void
   removeWorkspace: (id: string) => void
   setPendingComposerPrefill: (value: ComposerPrefill | null) => void
+  setHandoffOrigin: (origin: HandoffOrigin | null) => void
 }
 
 type UiStore = UiState & UiActions
@@ -291,6 +301,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   workspaces: initialWorkspaces,
   activeDomain: loadInitialDomain(),
   pendingComposerPrefill: null,
+  handoffOrigin: null,
 
   setTheme: (theme: Theme) => {
     applyThemeToDOM(theme)
@@ -323,7 +334,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
   toggleSidebar: () => set((s: UiStore) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
-  setActiveSection: (section: AppSection) => set({ activeSection: section }),
+  // 分区切换是返回坐标的统一失效出口：任何离开 chat 的导航都会让旧返回按钮失效。
+  setActiveSection: (section: AppSection) => set({ activeSection: section, handoffOrigin: null }),
 
   resetForUserChange: () => {
     const fallback = [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
@@ -334,6 +346,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
       activeWorkspaceId: DEFAULT_WORKSPACE_ID,
       workspaces: fallback,
       pendingComposerPrefill: null,
+      handoffOrigin: null,
     })
   },
 
@@ -378,6 +391,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
     })
   },
   setPendingComposerPrefill: (value: ComposerPrefill | null) => set({ pendingComposerPrefill: value }),
+  setHandoffOrigin: (origin: HandoffOrigin | null) => set({ handoffOrigin: origin }),
 }))
 
 // 当用户选择"跟随系统"时，监听系统主题变化并自动切换 data-theme

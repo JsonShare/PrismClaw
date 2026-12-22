@@ -4,7 +4,7 @@ import ChatArea from '../../../components/chat/ChatArea'
 import type { ReferenceSource, Workspace } from '../../../types'
 import type { ComposerPrefill } from '../../../types/chat'
 import type { ConversationController } from '../../../hooks/chat/useConversationController'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { RichInputHandle } from '../../../components/chat/RichInput'
 
 interface ChatSectionProps {
@@ -17,6 +17,8 @@ interface ChatSectionProps {
   taskFilesOpen: boolean
   onTogglePanel: () => void
   onOpenTrajectory?: () => void
+  /** 透传给 ChatHeader 的左侧插槽（如交接返回按钮） */
+  headerLeft?: ReactNode
   token: string
   workspaceId: string
   layout: 'landing' | 'default'
@@ -53,6 +55,7 @@ export function ChatSection(props: ChatSectionProps) {
         taskFilesOpen={props.taskFilesOpen}
         onTogglePanel={props.onTogglePanel}
         onOpenTrajectory={props.onOpenTrajectory}
+        headerLeft={props.headerLeft}
       />
 
       <ErrorBoundary>

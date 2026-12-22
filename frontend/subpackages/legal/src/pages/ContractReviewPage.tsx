@@ -184,6 +184,7 @@ export function ContractReviewPage() {
       expertId: route.expertId,
       skillIds: route.skillIds,
       autoSend: true,
+      back: true,
       onComplete: (completion) => {
         if (completion.status !== 'committed' || !submitUserId) return
         // 延迟回传期间切换账号：记录仍归属原账号，但不能写进当前账号的视图/存储。
