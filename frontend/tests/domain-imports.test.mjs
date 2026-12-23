@@ -118,30 +118,6 @@ function findImports(src) {
   return found.sort((a, b) => a.index - b.index)
 }
 
-/** 从 openIdx（'(' 下标）起截取平衡括号内的实参文本，跳过字符串内容。 */
-function sliceBalanced(src, openIdx) {
-  let depth = 0
-  let i = openIdx
-  while (i < src.length) {
-    const ch = src[i]
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch
-      i++
-      while (i < src.length && src[i] !== quote) {
-        if (src[i] === '\\') i++
-        i++
-      }
-    } else if (ch === '(') {
-      depth++
-    } else if (ch === ')') {
-      depth--
-      if (depth === 0) return src.slice(openIdx + 1, i)
-    }
-    i++
-  }
-  return src.slice(openIdx + 1)
-}
-
 /** 取调用首参的静态字符串（模板只取 ${ 前缀）；非字面量返回 null。 */
 function firstArgLiteral(src, openIdx) {
   let i = openIdx + 1
@@ -165,11 +141,106 @@ function firstArgLiteral(src, openIdx) {
   return text
 }
 
-/** 提取字符串/模板字面量的静态内容（模板取 ${ 前缀）。 */
-function literalsIn(text) {
+/** 跳过从 i（引号下标）开始的字符串/模板字面量，返回收尾引号之后的下标。 */
+function skipQuoted(src, i) {
+  const quote = src[i]
+  i++
+  while (i < src.length) {
+    if (src[i] === '\\') {
+      i += 2
+      continue
+    }
+    if (src[i] === quote) return i + 1
+    if (quote !== '`' && src[i] === '\n') return i
+    i++
+  }
+  return i
+}
+
+/** 跳过模板字面量 ${...} 表达式（内部可能含嵌套字符串/模板/花括号）。 */
+function skipTemplateExpr(src, i) {
+  let depth = 1
+  while (i < src.length && depth > 0) {
+    const c = src[i]
+    if (c === "'" || c === '"') {
+      i = skipQuoted(src, i)
+      continue
+    }
+    if (c === '`') {
+      i = skipTemplate(src, i)
+      continue
+    }
+    if (c === '{') depth++
+    else if (c === '}') depth--
+    i++
+  }
+  return i
+}
+
+/** 跳过从 i（反引号下标）开始的模板字面量，返回收尾反引号之后的下标。 */
+function skipTemplate(src, i) {
+  i++
+  while (i < src.length) {
+    if (src[i] === '\\') {
+      i += 2
+      continue
+    }
+    if (src[i] === '`') return i + 1
+    if (src[i] === '$' && src[i + 1] === '{') {
+      i = skipTemplateExpr(src, i + 2)
+      continue
+    }
+    i++
+  }
+  return i
+}
+
+/**
+ * 逐字符扫描源码，提取所有字符串/模板字面量的静态内容（模板取 ${ 前缀）与起始下标。
+ * 不用整源正则：JSX 文本里的撇号（如 don't）会被误当成字符串起点，吞掉后续代码。
+ */
+function collectLiterals(src) {
   const out = []
-  for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
-    out.push(m[2].split('${')[0])
+  const n = src.length
+  let i = 0
+  while (i < n) {
+    const ch = src[i]
+    if (ch !== "'" && ch !== '"' && ch !== '`') {
+      i++
+      continue
+    }
+    // JSX 文本里的撇号：单引号且前后都是字母（如 don't）时跳过
+    if (ch === "'") {
+      let p = i - 1
+      while (p >= 0 && /\s/.test(src[p])) p--
+      if (p >= 0 && /[A-Za-z]/.test(src[p]) && /[A-Za-z]/.test(src[i + 1] ?? '')) {
+        i++
+        continue
+      }
+    }
+    const quote = ch
+    const start = i
+    let text = ''
+    i++
+    while (i < n) {
+      if (src[i] === '\\') {
+        text += src[i + 1] ?? ''
+        i += 2
+        continue
+      }
+      if (src[i] === quote) {
+        i++
+        break
+      }
+      if (quote === '`' && src[i] === '$' && src[i + 1] === '{') {
+        i = skipTemplateExpr(src, i + 2)
+        continue
+      }
+      if (quote !== '`' && src[i] === '\n') break
+      text += src[i]
+      i++
+    }
+    out.push({ text, index: start })
   }
   return out
 }
@@ -196,8 +267,8 @@ function atImportAllowed(spec) {
   )
 }
 
-// 黑名单 b：storage 键命名空间（域只准写 prismclaw.legal.* / prismclaw.medical.*）
-const ALLOWED_STORAGE_PREFIXES = ['prismclaw.legal.', 'prismclaw.medical.']
+// 黑名单 b：storage 键命名空间（域只准写 prismclaw.legal.* / prismclaw.medical.* / prismclaw.personal.*）
+const ALLOWED_STORAGE_PREFIXES = ['prismclaw.legal.', 'prismclaw.medical.', 'prismclaw.personal.']
 const STORAGE_CALL_RE = /\b(?:localStorage|sessionStorage)\s*\.\s*(?:getItem|setItem|removeItem)\s*\(/g
 
 function storageKeyViolations(entry, stripped) {
@@ -236,9 +307,51 @@ function storageKeyViolations(entry, stripped) {
 // 黑名单 c 豁免：`subpackages/legal/src/api/client.ts` 是案件看板导入流水线的
 // 唯一传输层——`POST /api/files/upload_project` 必须用 multipart（FormData），
 // 该接口已在 domain-package-template.md §5.6.1 做 R4 豁免（工作区资料入库）、
-// 在 domain-bundle-design.md §8.5 登记接触面。豁免只给这一个文件，其余域文件
+// 在 domain-bundle-design.md §8.5 登记接触面。`subpackages/personal/src/api/client.ts`
+// 同理（公众号写作的图片上传走同一 multipart 接口）。豁免只给这两个文件，其余域文件
 // 仍禁止自建上传通道。
-const UPLOAD_EXEMPT_FILES = new Set(['subpackages/legal/src/api/client.ts'])
+const UPLOAD_EXEMPT_FILES = new Set([
+  'subpackages/legal/src/api/client.ts',
+  'subpackages/personal/src/api/client.ts',
+])
+
+// 黑名单 d 白名单：domain-bundle-design.md §8.5 登记的核心 REST（按域区分）。
+// 域自有 /api/<domain>/ 端点另行放行；表外端点一律视为越界。
+const CORE_REST_WHITELIST = {
+  legal: [
+    '/api/workspaces',
+    '/api/workspaces/outbox',
+    '/api/sessions',
+    '/api/files/list',
+    '/api/files/search',
+    '/api/files/raw',
+    '/api/files/download',
+    '/api/files/upload_project',
+  ],
+  medical: [],
+  personal: [
+    '/api/workspaces',
+    '/api/files/text',
+    '/api/files/write_text',
+    '/api/files/mkdir',
+    '/api/files/upload_project',
+    '/api/files/raw',
+  ],
+}
+
+function apiPathAllowed(domain, literal) {
+  // 只认真正的接口路径：`../api/client` 这类相对 import 路径不算（前一个字符是 `.` 或 `/`）
+  const m = /(?:^|[^./])\/api\//.exec(literal)
+  if (!m) return true
+  const apiPath = literal.slice(m.index + m[0].length - '/api/'.length)
+  if (apiPath.startsWith(`/api/${domain}/`)) return true
+  const allowed = CORE_REST_WHITELIST[domain] ?? []
+  return allowed.some((prefix) => {
+    if (!apiPath.startsWith(prefix)) return false
+    const next = apiPath[prefix.length]
+    return next === undefined || next === '/' || next === '?' || next === '#'
+  })
+}
 
 // 黑名单 f：域目录互引（legal 引 ../../medical 或反之）
 function posixDirname(p) {
@@ -263,7 +376,7 @@ function crossDomainViolations(entry, imports) {
   for (const imp of imports) {
     if (!imp.specifier.startsWith('./') && !imp.specifier.startsWith('../')) continue
     const resolved = resolveRelative(file, imp.specifier)
-    const m = /(?:^|\/)subpackages\/(legal|medical)(?:\/|$)/.exec(resolved)
+    const m = /(?:^|\/)subpackages\/(legal|medical|personal)(?:\/|$)/.exec(resolved)
     if (m && m[1] !== domain) {
       violations.push({ file, line: imp.line, text: `import '${imp.specifier}' → subpackages/${m[1]}` })
     }
@@ -329,19 +442,17 @@ function analyze() {
           })
         }
       }
-      // 黑名单 d：fetch( 的 URL 字面量含 /api/ 就必须是域自有端点
-      for (const m of stripped.matchAll(/\bfetch\s*\(/g)) {
-        const openIdx = m.index + m[0].length - 1
-        const args = sliceBalanced(stripped, openIdx)
-        for (const literal of literalsIn(args)) {
-          if (!literal.includes('/api/')) continue
-          if (literal.includes('/api/legal/') || literal.includes('/api/medical/')) continue
-          findings.fetchCoreApi.push({
-            file: entry.file,
-            line: lineOf(stripped, m.index),
-            text: `fetch(${JSON.stringify(literal)}…)`,
-          })
-        }
+      // 黑名单 d：含 /api/ 的字面量必须是域自有端点或 §8.5 登记的核心 REST。
+      // 扫整份源码而非只看 fetch( 实参：域内传输层普遍是 request<T>('/api/...')、
+      // authedUrl('/api/...')、fetch(apiUrl(path)) 变量传参，只看 fetch 字面量会漏检。
+      for (const literal of collectLiterals(stripped)) {
+        if (!/(?:^|[^./])\/api\//.test(literal.text)) continue
+        if (apiPathAllowed(entry.domain, literal.text)) continue
+        findings.fetchCoreApi.push({
+          file: entry.file,
+          line: lineOf(stripped, literal.index),
+          text: JSON.stringify(literal.text),
+        })
       }
     }
 
@@ -392,11 +503,11 @@ test('黑名单 a：域内不得 import @/stores 与 @/context', () => {
   )
 })
 
-test('黑名单 b：域内 storage 键必须带 prismclaw.legal. / prismclaw.medical. 命名空间', () => {
+test('黑名单 b：域内 storage 键必须带 prismclaw.legal. / prismclaw.medical. / prismclaw.personal. 命名空间', () => {
   assertClean(
     '黑名单 b',
-    'localStorage/sessionStorage 的键常量与字面量首参必须以 prismclaw.legal. 或 ' +
-      'prismclaw.medical. 开头（可再拼账号后缀），避免跨域/跨账号串数据。',
+    'localStorage/sessionStorage 的键常量与字面量首参必须以 prismclaw.legal.、' +
+      'prismclaw.medical. 或 prismclaw.personal. 开头（可再拼账号后缀），避免跨域/跨账号串数据。',
     findings.storageKeys,
   )
 })
@@ -410,11 +521,12 @@ test('黑名单 c：域内不得出现 FormData / XMLHttpRequest / FileBlock 标
   )
 })
 
-test('黑名单 d：域内 fetch 只准打域自有 /api/legal/、/api/medical/ 端点', () => {
+test('黑名单 d：域内 /api/ 字面量只准打域自有端点或 §8.5 登记的核心 REST', () => {
   assertClean(
     '黑名单 d',
-    'fetch 的 URL 含 /api/ 时必须是 /api/legal/ 或 /api/medical/ 域自有端点；' +
-      '核心私有端点（如 /api/sessions）不得被域直连。',
+    '域内所有含 /api/ 的字符串/模板字面量（含 request/authedUrl/fetch 实参）必须是 ' +
+      '/api/<域>/ 自有端点，或 domain-bundle-design.md §8.5 登记的核心 REST 白名单；' +
+      '新增核心接口先改 §8.5 边界表与 CORE_REST_WHITELIST，再改码。',
     findings.fetchCoreApi,
   )
 })
@@ -427,7 +539,7 @@ test('黑名单 e：域 src 不得写主题（:root { / setProperty(--…）', (
   )
 })
 
-test('黑名单 f：legal 与 medical 不得相对路径互引', () => {
+test('黑名单 f：legal、medical、personal 不得相对路径互引', () => {
   assertClean(
     '黑名单 f',
     '域之间互相独立（对应后端 c4-domain-independence），共享能力一律经 ' +

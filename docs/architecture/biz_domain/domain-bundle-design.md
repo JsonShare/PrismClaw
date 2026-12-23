@@ -247,17 +247,23 @@
 | 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，核心 `consumeHandoff()` 一次性取走；可选 `onComplete` 接收终态 |
 | 域 → 核心 | `@/domains/conversation-nav` | `requestConversationOpen({ sessionId, workspaceId })` 请求核心打开指定历史会话 |
 | 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
-| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project` | 语义与限制见 [12-web-layer.md](../modules/12-web-layer.md)；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按“下次刷新更新” |
+| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project`；公众号写作（personal `writing` 页）消费：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/files/text`、`POST /api/files/write_text`、`POST /api/files/mkdir`、`POST /api/files/upload_project`、`GET /api/files/raw` | 语义与限制见 [12-web-layer.md](../modules/12-web-layer.md)；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按“下次刷新更新” |
 | 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
 
 - 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
 - 需要让核心页面接着执行的内容，一律走 `submitHandoff`。`accepted` 只表示进入队列，不表示会话已创建；核心在 `committed`、`failed`、`cancelled` 中按实际终态只回调一次 `onComplete`。
 - `committed` 回传 `sessionId / workspaceId / title`。业务域需要历史直达时自行保存 `sessionId / workspaceId`，再通过 `requestConversationOpen` 打开；不需要会话定位时省略 `onComplete`。
 - 域侧文件只做本地选择与校验，以 `File[]` 放入 handoff；**不得调用文件上传接口或拼装 `FileBlock.path`**。切换工作区、建会话、上传落盘和发送由核心完成。
+- 交接后由核心 agent loop 直接修改工作区文件（如 personal 写作交接在预填文本中指明 `project/article.md`，agent 改工作区根 `article.md`，域返回时重新加载）属于核心既有文件工具能力，不新增域↔核心接触面；域自身仍不写回。
 - 核心等待技能或建会话期间，用户切工作区、切会话、离开 chat 或发起新交接时，旧事务必须取消；已创建但未提交的空会话必须删除。预填载荷绑定目标 `conversationId + workspaceId`，不得误发到无关历史会话。
 - handoff 与会话导航当前刻意保持最小，**不带版本坐标与协商层**。等出现第二个消费域、或核心需要独立发版时再升级为带版本号的正式协议。
 - 这张边界表是白名单：需要新的域↔核心接触面时，先改这两张表（本表与范本 §5.5）再改码；表里没有的面一律先按禁止对待。
 - **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
+
+**已登记偏离（personal 公众号写作，2026-12-22）**：
+
+1. **元数据文件**：personal 无域后端，且核心 G5 禁止经 `/files/write_text` 写工作区根 `workbench-data.json`，因此文章元数据改用工作区根 `article.json`（字段见 [personal 功能文档 · §3.1](../../../frontend/subpackages/personal/docs/01-公众号写作.md#31-工作区文件)），不参与核心 `is_workbench_meta_rel` 识别。未来若 personal 增加后端或核心开放信封写入，再迁移为 `workbench-data.json`（`data` 载荷即 `article.json` 字段）。
+2. **API 客户端**：personal 沿用 legal 现状的域内 `api/client.ts`（统一 `request<T>(path)` 封装，`fetch(apiUrl(path))` 变量传参），与范本 §5.5「不再维护自己的 `api/client.ts`」口径不一致；以 legal 实际落地为准，待核心统一门面后再收敛。
 
 细则（字段表、五条硬规则、禁止项）见 [业务域分包标准范本 · §5.5-5.7](./domain-package-template.md)。
 

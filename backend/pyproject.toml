@@ -228,11 +228,11 @@ forbidden_modules = [
 allow_indirect_imports = true
 ignored_imports = []
 
-# c4：业务域之间互相独立（legal 与 medical 不得互相依赖），保证域可插拔替换。
+# c4：业务域之间互相独立（legal / medical / personal 不得互相依赖），保证域可插拔替换。
 [[tool.importlinter.contracts]]
 name = "c4-domain-independence"
 type = "independence"
-modules = ["subpackages.legal", "subpackages.medical"]
+modules = ["subpackages.legal", "subpackages.medical", "subpackages.personal"]
 ignored_imports = []
 
 # c5：engine(L1) 不得回望上层（app/runtime/assembly），保持引擎可独立测试。

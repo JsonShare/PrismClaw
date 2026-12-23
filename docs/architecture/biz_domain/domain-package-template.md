@@ -395,12 +395,14 @@ export default WorkbenchPage
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
 | ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
 
-- **核心 REST 接口清单（运行时 HTTP，非 import 契约）**：域前端经 `apiUrl` 调用的核心既有接口按"已登记即消费"管理，清单登记在 `domain-bundle-design.md` §8.5（当前登记：legal 案件看板消费的 workspaces / sessions / files 系列）。需要消费**新**核心接口时，先在 §8.5 登记再调用；接口语义变更以 `12-web-layer.md` 为准。
+- **核心 REST 接口清单（运行时 HTTP，非 import 契约）**：域前端经 `apiUrl` 调用的核心既有接口按"已登记即消费"管理，清单登记在 `domain-bundle-design.md` §8.5（当前登记：legal 案件看板消费的 workspaces / sessions / files 系列；personal 公众号写作消费的 workspaces / files 系列）。需要消费**新**核心接口时，先在 §8.5 登记再调用；接口语义变更以 `12-web-layer.md` 为准。
 
 - **✅ 档是白名单**：需要新的域↔核心接触面时，先改这两张表（本表与 domain-bundle-design §8.5）再改码；表里没有的面一律先按 ❌ 对待。
 - **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
 
 核心存储键同样算契约外的东西。核心自己有三处硬编码（`App.tsx`、`context/AuthContext.tsx` 的 `AUTH_STORAGE_KEY`、`stores/tasks.ts`），域侧一律改走核心提供的 `{apiUrl, getAuthToken, getAuthUserId}` 门面（`lib/system-adapter.ts`，已实现），不再维护自己的 `api/client.ts`。
+
+> 已登记偏离（2026-12-22）：`legal` 与 `personal` 两个域目前仍各自保留域内 `api/client.ts`（只做 `request<T>(path)` 封装，底层仍走 `apiUrl` + `getAuthToken` 门面），与上句口径不一致；待核心统一 API 客户端门面后再收敛。登记见 `domain-bundle-design.md` §8.5。
 
 **为什么 ❌ 这一档是硬的**：`useUiStore.pendingComposerPrefill` 是核心内部结构，含目标会话、工作区、文件与自动发送等字段。域一旦直接写它，核心把字段改名、搬去别的 store、或加一个必填字段，域侧**不报错、只是不生效**——点了按钮没反应，也没有日志。类型系统只挡得住显式写入，`getState()` 松散赋值和 `as any` 都挡不住。
 
@@ -458,6 +460,8 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 | R5 | **域不预先传会话 id**：`HandoffPayload` 不放会话 id；核心建会话成功后通过 `onComplete` 回传 | 域无法预知核心会话 id，硬传必然与实际会话错配 |
 
 **R4 豁免（2026-12-20，legal 案件看板）**：`POST /api/files/upload_project` 属**工作区资料入库**——落点为工作区根下由调用方指定的 `path`（legal 导入固定传 `materials`），不经会话、不产生 `FileBlock`、`session_id` 恒为 null，与"会话附件落盘"是两件事。域调用它导入案件资料不受 R4 约束（该接口本身有路径黑名单与 G5 元数据保护）；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
+
+**R4 豁免（2026-12-22，personal 公众号写作）**：personal 无域后端，文章正文、元数据与图片全部落在文章工作区（`article-<8hex>`）内：`POST /api/files/write_text` 写 `article.md` / `article.json`，`POST /api/files/mkdir` 建 `images/`，`POST /api/files/upload_project` 上传图片到 `images/`。三者均为**工作区文件落盘**，不经会话、不产生 `FileBlock`、`session_id` 恒为 null，不受 R4 约束；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
 
 **域侧改为「只选择」**：选完文件做本地校验（后缀 / 大小 / 空文件），把 `File` 放进 `files` 交给核心。域内不再有「上传中 / 上传失败 / 重试」三态——上传状态由核心侧呈现。
 

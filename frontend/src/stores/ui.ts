@@ -39,7 +39,7 @@ export interface HandoffOrigin {
 
 /**
  * 侧栏顶部工作台切换器的选择结果 —— 域 key，null 表示未选择。
- * 只改前端上下文，不影响侧栏菜单的展示（所有域的菜单始终都在）。
+ * 侧栏只展示选中域的菜单；未选择时不展示任何业务域菜单。
  */
 export type WorkbenchDomain = string | null
 
@@ -141,11 +141,12 @@ function persistChatFontSize(size: ChatFontSize): void {
 }
 
 /**
- * 分区不持久化（2026-11 修复）：刷新页面必须回到「新任务」默认菜单。
- * 旧实现把 chat/experts/files/outbox 写入 localStorage 并在启动时恢复，
- * 结果选过「能力扩展 / 自动化 / 产出物」再刷新仍停在该菜单；业务域分区
- * 虽然写回 chat，但域页面自身会把 ?domain=&page= 留在地址栏，刷新后
- * 仍会被 ChatPage 按 URL 深链恢复。两处都改为不恢复，统一回 chat。
+ * 分区不持久化：刷新页面统一回到「新任务」默认菜单。
+ * ChatPage 在 reload 时清掉地址栏的 domain/page/section/session 参数并强制 chat；
+ * 只有新开或粘贴的深链（非 reload）才按 URL 恢复域页面。
+ * 注意：`activeDomain`（侧栏工作台切换器的选择）是独立持久化的，刷新后保留，
+ * 因此刷新后侧栏仍展示所选工作台的菜单，主区域回到「新任务」——这是有意为之，
+ * 不随分区一起清空。
  */
 const initialSection: AppSection = 'chat'
 
@@ -341,10 +342,12 @@ export const useUiStore = create<UiStore>((set, get) => ({
     const fallback = [{ id: DEFAULT_WORKSPACE_ID, name: DEFAULT_WORKSPACE_NAME }]
     persistWorkspaces(fallback)
     persistActiveWorkspaceId(DEFAULT_WORKSPACE_ID)
+    persistDomain(null)
     set({
       activeSection: 'chat',
       activeWorkspaceId: DEFAULT_WORKSPACE_ID,
       workspaces: fallback,
+      activeDomain: null,
       pendingComposerPrefill: null,
       handoffOrigin: null,
     })

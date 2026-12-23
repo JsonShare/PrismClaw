@@ -50,9 +50,8 @@ function buildNavGroups(activeDomain: string | null): NavGroup[] {
   const entry = getDomainEntry(activeDomain)
   if (!entry) return [] // 缓存里的域已被裁剪/停用
   const items = getDomainNavItems(activeDomain)
-  // 菜单一律平铺成「分组标签 + 菜单行」。单菜单域也是菜单行（带 icon_asset 图标），
-  // 不再降级成一块「进入工作台」——那样会把 domains.yaml 里配好的 label/icon
-  // 全部丢掉，侧栏看不到「文书起草」，用户只能靠猜。
+  // 菜单一律平铺成「分组标签 + 菜单行」，单菜单域也是菜单行（带 icon_asset 图标），
+  // 保留 domains.yaml 里配好的 label/icon。
   const groups: NavGroup[] = []
   for (const item of items) {
     let group = groups.find((g) => g.label === item.group)
@@ -152,9 +151,7 @@ export function SidebarNav({ activeSection, activeConvId, onNavigate, onNewSessi
                         onClick={() => handleDomainItemClick(group.domainKey, item.key)}
                         aria-current={active ? 'page' : undefined}
                         // 与主菜单完全同构：同样的 mx-3 + px-3 + 1.25rem 图标列 + gap-2 + py-2.5，
-                        // 因此图标落在 22.5px、文字落在 48.75px、行高与行距都与主菜单一致。
-                        // 与主菜单完全同构：字号、字色、字重（font-medium）全部一致。
-                        // 层级靠分组标签 + 域图标区分，不再靠灰字色或加粗弱化。
+                        // 字号、字色、字重（font-medium）一致；层级靠分组标签 + 域图标区分。
                         className={`sidebar-nav-row grid w-[calc(100%-1.5rem)] mx-3 grid-cols-[1.25rem_1fr] items-center gap-2 rounded-[var(--radius-control)] px-3 py-2.5 text-[length:var(--fs-md)] font-medium text-left transition-colors duration-150 cursor-pointer ${
                           active
                             ? 'is-active'

@@ -69,3 +69,17 @@ domains:
         group: 法律业务
         icon: book-open
         icon_asset: assets/icons/knowledge.svg
+
+  personal:
+    enabled: true
+    label: 个人工作台
+    tone: '#7A4DD6'
+    backend_path: backend/src/subpackages/personal
+    frontend_path: subpackages/personal
+
+    menus:
+      - key: writing
+        label: 公众号写作
+        group: 个人创作
+        icon: pen-line
+        icon_asset: assets/icons/writing.svg
