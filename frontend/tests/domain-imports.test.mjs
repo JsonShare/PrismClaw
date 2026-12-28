@@ -256,6 +256,7 @@ const ALLOWED_AT_PREFIXES = [
   '@/domains/',
   '@/types/',
   '@/lib/system-adapter',
+  '@/lib/workbenchEnvelope',
   '@/images/',
   '@/components/file/FileIcon',
   '@/components/modals/ModalShell',
@@ -331,12 +332,76 @@ const CORE_REST_WHITELIST = {
   medical: [],
   personal: [
     '/api/workspaces',
+    '/api/workbench-meta',
     '/api/files/text',
     '/api/files/write_text',
     '/api/files/mkdir',
+    '/api/files/delete',
     '/api/files/upload_project',
     '/api/files/raw',
   ],
+}
+
+// 把字符串 / 模板字面量内容替换为等长空白（保留引号与换行，索引 / 行号不漂移），
+// 避免字符串文本里的 "fetch(" 被当成真实调用。注释已由 stripComments 先行剥离。
+function maskStringLiterals(src) {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch !== '"' && ch !== "'" && ch !== '`') {
+      out += ch
+      i++
+      continue
+    }
+    const quote = ch
+    out += ch
+    i++
+    while (i < src.length) {
+      const c = src[i]
+      if (c === '\\') {
+        out += c
+        if (i + 1 < src.length) {
+          out += src[i + 1] === '\n' ? '\n' : ' '
+          i += 2
+        } else {
+          i++
+        }
+        continue
+      }
+      if (c === quote) {
+        out += c
+        i++
+        break
+      }
+      out += c === '\n' ? '\n' : ' '
+      i++
+    }
+  }
+  return out
+}
+
+// 黑名单 h 判定（抽成纯函数便于规则自检）：域内 fetch( 只允许出现在该域
+// src/api/client.ts，且首参必须是变量标识符。静态正则的已知边界：无法识别
+// window['fetch'](...) 方括号别名与 const f = fetch; f() 数据流别名，需要 AST
+// / 类型分析才能彻底覆盖；域内代码评审 + 现行唯一出口约定先兜住现实风险。
+function fetchCallViolations(entry, stripped) {
+  const code = maskStringLiterals(stripped)
+  const isTransportFile = entry.file === `subpackages/${entry.domain}/src/api/client.ts`
+  const violations = []
+  for (const m of code.matchAll(/\bfetch\s*\(/g)) {
+    const afterOpen = code.slice(m.index + m[0].length)
+    const firstArgIsVariable = /^\s*[A-Za-z_$][\w$]*\s*[,)]/.test(afterOpen)
+    if (isTransportFile && firstArgIsVariable) continue
+    violations.push({
+      file: entry.file,
+      line: lineOf(code, m.index),
+      text: isTransportFile
+        ? 'fetch(...) 首参必须是变量：先 const url = apiUrl(path)，再 fetch(url, ...)'
+        : '域内 fetch( 只允许出现在 src/api/client.ts；请复用 / 扩展该传输层',
+    })
+  }
+  return violations
 }
 
 function apiPathAllowed(domain, literal) {
@@ -393,6 +458,7 @@ function analyze() {
     storageKeys: [],
     forbiddenIdents: [],
     fetchCoreApi: [],
+    fetchLocations: [],
     themeWrites: [],
     crossDomain: [],
     chatInputBox: [],
@@ -444,7 +510,7 @@ function analyze() {
       }
       // 黑名单 d：含 /api/ 的字面量必须是域自有端点或 §8.5 登记的核心 REST。
       // 扫整份源码而非只看 fetch( 实参：域内传输层普遍是 request<T>('/api/...')、
-      // authedUrl('/api/...')、fetch(apiUrl(path)) 变量传参，只看 fetch 字面量会漏检。
+      // authedUrl('/api/...')，只看 fetch 字面量会漏检。
       for (const literal of collectLiterals(stripped)) {
         if (!/(?:^|[^./])\/api\//.test(literal.text)) continue
         if (apiPathAllowed(entry.domain, literal.text)) continue
@@ -454,6 +520,9 @@ function analyze() {
           text: JSON.stringify(literal.text),
         })
       }
+      // 黑名单 h：域内 fetch( 只允许出现在该域 src/api/client.ts 且首参为变量
+      // （字符串字面量内的 "fetch(" 已屏蔽，不算调用）。
+      findings.fetchLocations.push(...fetchCallViolations(entry, stripped))
     }
 
     // 黑名单 e：域 src 写主题（扫 css / ts / tsx 源）
@@ -482,14 +551,14 @@ function assertClean(rule, hint, violations) {
 
 const findings = analyze()
 
-// ---------------- 用例：白名单 + 黑名单 a–g 各一条 ----------------
+// ---------------- 用例：白名单 + 黑名单 a–h 各一条 ----------------
 
 test('白名单前缀：域内 @/ import 只准落在系统适配层暴露的稳定面', () => {
   assertClean(
     '白名单前缀',
-    '域内 @/ import 只允许 @/domains/、@/types/、@/lib/system-adapter、@/images/、' +
-      '@/components/file/FileIcon、@/components/modals/ModalShell；' +
-      '需要新能力时先扩展 @/lib/system-adapter 门面，不要直接引核心内部模块。',
+    '域内 @/ import 只允许 @/domains/、@/types/、@/lib/system-adapter、' +
+      '@/lib/workbenchEnvelope、@/images/、@/components/file/FileIcon、' +
+      '@/components/modals/ModalShell；需要新能力时先扩展 @/lib/system-adapter 门面，不要直接引核心内部模块。',
     findings.whitelist,
   )
 })
@@ -553,5 +622,44 @@ test('黑名单 g：域内不得 import ChatInputBox', () => {
     '黑名单 g',
     '会话输入框属核心组件；域通过 submitHandoff 交接文本，不直连 ChatInputBox。',
     findings.chatInputBox,
+  )
+})
+
+test('黑名单 h：域内 fetch( 只允许出现在 src/api/client.ts 且首参为变量', () => {
+  // 规则自检（不依赖真实域源码）：字符串 / 注释文本里的 fetch( 不算真实调用。
+  const domain = 'personal'
+  const transport = `subpackages/${domain}/src/api/client.ts`
+  const component = `subpackages/${domain}/src/pages/x.tsx`
+  assert.deepEqual(
+    fetchCallViolations(
+      { file: component, domain },
+      "const note = 'never call fetch( here)'\nconst t = `fetch(/x)`\nconst x = 1",
+    ),
+    [],
+  )
+  // 传输层：变量首参放行；嵌套 apiUrl(...) 首参拦截。
+  assert.deepEqual(
+    fetchCallViolations({ file: transport, domain }, 'const url = apiUrl("/x")\nawait fetch(url, init)'),
+    [],
+  )
+  assert.equal(
+    fetchCallViolations({ file: transport, domain }, 'await fetch(apiUrl("/x"), {})').length,
+    1,
+  )
+  // 非传输层：即使首参是变量也拦截。
+  assert.equal(fetchCallViolations({ file: component, domain }, 'fetch(url)').length, 1)
+  // 屏蔽字符串后行号不漂移（违规在第 3 行）。
+  const lined = fetchCallViolations(
+    { file: component, domain },
+    "const a = 'fetch(1)'\nconst b = 2\nfetch(url)",
+  )
+  assert.equal(lined[0]?.line, 3)
+
+  assertClean(
+    '黑名单 h',
+    'HTTP 出口收敛到各域 src/api/client.ts：先 const url = apiUrl(path)，再 fetch(url, init)；' +
+      '其它模块需要接口时复用 / 扩展 client.ts 导出的 request，不得散落 fetch 或嵌套 apiUrl(...) 实参。' +
+      '已知静态边界：window["fetch"] 方括号别名与 fetch 函数别名无法用正则识别，需 AST/评审兜底。',
+    findings.fetchLocations,
   )
 })

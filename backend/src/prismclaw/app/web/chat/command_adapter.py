@@ -152,7 +152,7 @@ async def _persist_command_turn(
     store = getattr(runner_deps, "session_store", None)
     if store is None:
         return None
-    from prismclaw.app.web.workspace_ids import clean_workspace_id
+    from prismclaw.infra.workspace_ids import clean_workspace_id
 
     if state.user_id is None:
         return None

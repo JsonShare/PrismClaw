@@ -62,7 +62,11 @@ function authHeaders(): Record<string, string> {
   return { Authorization: `Bearer ${token}` }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/**
+ * 域内唯一请求出口：`knowledge.ts` 等其它传输模块也必须复用本函数，不得自行调 `fetch`
+ * （domain-imports 闸门：域内 `fetch(` 只允许出现在 `src/api/client.ts` 且首参为变量）。
+ */
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   for (const [key, value] of Object.entries(authHeaders())) headers.set(key, value)
   // FormData 由浏览器自带 multipart boundary，不能设 content-type
@@ -71,7 +75,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   let res: Response
   try {
-    res = await fetch(apiUrl(path), { ...init, headers })
+    const url = apiUrl(path)
+    res = await fetch(url, { ...init, headers })
   } catch {
     throw new ApiError(0, null, '网络异常，请稍后重试')
   }

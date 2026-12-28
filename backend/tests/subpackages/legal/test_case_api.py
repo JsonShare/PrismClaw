@@ -109,7 +109,7 @@ def test_cross_user_isolation(client: TestClient, case_ws: Any, create_case: Any
 @pytest.mark.parametrize(
     "bad_id",
     [
-        "default",  # 保留名（镜像集）
+        "default",  # 非 case-<hex> 形状（保留名同被正则拒绝）
         ".hidden",  # 点前缀
         "CASE-ABCDEF12",  # 大写变体
         "case-xyz1234",  # 非 hex
@@ -599,6 +599,29 @@ def test_higher_schema_version_is_read_only(
     )
     resp = client.post(f"/api/legal/case/{CASE}/handoff", json={"task": "report", "title": "汇报"})
     assert resp.status_code == 409
+
+
+def test_higher_envelope_version_is_read_only(
+    client: TestClient, case_ws: Any, create_case: Any
+) -> None:
+    """外层信封 schemaVersion > 核心当前版本 → 详情仍可读，写接口 409（版本分治守卫）。"""
+    case_ws(CASE)
+    create_case(CASE)
+    raw = read_envelope(CASE)
+    raw["schemaVersion"] = 2
+    write_envelope(CASE, raw)
+
+    resp = client.get(f"/api/legal/case/{CASE}")
+    assert resp.status_code == 200
+    assert resp.json()["case"]["schemaVersion"] == 2
+
+    assert (
+        client.patch(f"/api/legal/case/{CASE}", json={"patch": {"cause": "x"}}).status_code == 409
+    )
+    assert (
+        client.post(f"/api/legal/case/{CASE}/archive", json={"action": "archive"}).status_code
+        == 409
+    )
 
 
 def test_foreign_domain_envelope_is_404(client: TestClient, case_ws: Any) -> None:

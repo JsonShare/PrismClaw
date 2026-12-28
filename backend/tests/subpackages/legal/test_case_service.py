@@ -31,7 +31,7 @@ def _create(case_id: str = CASE, **overrides: Any) -> dict[str, Any]:
     return svc.create_case(USER, CreateCaseInput(id=case_id, name="服务合同纠纷案件", **overrides))
 
 
-# ── 原子写 + caseId 写锁 ────────────────────────────────────────
+# ── 原子写 + 工作区写锁（核心 workbench_write_lock） ─────────────
 
 
 def test_concurrent_patches_do_not_lose_fields(case_ws: Path) -> None:
@@ -201,5 +201,7 @@ def test_get_missing_case_raises_not_found() -> None:
 def test_corrupt_envelope_raises_not_found(case_ws: Path) -> None:
     ws = case_ws("case-00000002")
     (ws / "workbench-data.json").write_text("{}", encoding="utf-8")
-    with pytest.raises(CaseNotFound, match="损坏"):
+    # 空对象过不了核心信封契约（缺 id 等必填字段）：统一收敛为 CaseNotFound，
+    # 具体文案随校验阶段（信封契约 / legal 强类型 / 不可读）而定，这里只断言域异常类型。
+    with pytest.raises(CaseNotFound, match="案件元数据"):
         svc.get_case(USER, "case-00000002")

@@ -1,3 +1,9 @@
+"""workspace id 的共享校验契约（infra 层，HTTP 面 / chat 面 / 存储层共用）。
+
+放在 infra 而非 app：``infra/workspace_paths.py`` 与 ``infra/workbench_store.py``
+需要同一套保留名/正则口径，而 infra 不得依赖 app（import-linter c8）。
+"""
+
 from __future__ import annotations
 
 import re

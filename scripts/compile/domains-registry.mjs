@@ -301,6 +301,13 @@ function generateManifestPy(domain) {
     `        PageEntry(key="${p.key}", path="${p.path}", js_asset="${p.js_asset || ''}", css_asset="${p.css_asset || ''}"),`
   )
 
+  // 能走到生成阶段的域都已通过主流程校验；这里再守一道，避免非法值被静默丢弃。
+  const dataMaxBytes = domain.workbench_data_max_bytes
+  const dataMaxBytesLine =
+    Number.isInteger(dataMaxBytes) && dataMaxBytes > 0
+      ? [`    workbench_data_max_bytes=${dataMaxBytes},`]
+      : []
+
   return [
     '"""自动生成 — 由 scripts/compile/domains-registry.mjs 从 domains.yaml 生成。',
     `域: ${domain.key} | ⚠ 请勿手动修改！"""`,
@@ -320,6 +327,7 @@ function generateManifestPy(domain) {
     `    pages=[`,
     ...pagesLines,
     '    ],',
+    ...dataMaxBytesLine,
     ')',
     '',
   ].join('\n')
@@ -365,6 +373,14 @@ function main() {
       errors.push(
         `域 "${d.key}" 缺少 pyproject.toml: ${pyprojectPath}\n` +
         `    域必须有自己的 pyproject.toml 声明 [project.entry-points."prismclaw.domains"]`
+      )
+    }
+    // workbench_data_max_bytes 是核心信封 data 体积守卫的按域覆盖（字节，正整数）；
+    // 字符串 / 布尔 / 小数 / 非正数都会在运行时让阈值比较语义错误，必须在编译期失败而非静默回落。
+    const dataMaxBytes = d.workbench_data_max_bytes
+    if (dataMaxBytes !== undefined && !(Number.isInteger(dataMaxBytes) && dataMaxBytes > 0)) {
+      errors.push(
+        `域 "${d.key}" 的 workbench_data_max_bytes 必须是正整数（字节），实际: ${JSON.stringify(dataMaxBytes)}`,
       )
     }
   }

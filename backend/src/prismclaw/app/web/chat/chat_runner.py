@@ -327,7 +327,7 @@ async def _run_chat(
     session_queue = _get_session_queue(state)
     rc = session_queue.get_run_control(msg.conversation_id)
 
-    from prismclaw.app.web.workspace_ids import InvalidWorkspaceIdError
+    from prismclaw.infra.workspace_ids import InvalidWorkspaceIdError
 
     try:
         requested_workspace_id = _sanitize_workspace_id(getattr(msg, "workspace_id", None))

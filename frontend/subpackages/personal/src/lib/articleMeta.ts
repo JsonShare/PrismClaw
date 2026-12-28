@@ -1,9 +1,15 @@
 /**
- * 文章元数据辅助 —— 标题净化、字数 / 阅读时长 / 摘要 / 更新时间格式化。
+ * 文章元数据辅助 —— 信封名校验、工作区名净化、字数 / 阅读时长 / 摘要 / 时间排序与格式化。
+ *
+ * 两层名字口径（与设计稿 §4.1 / §4.8 一致）：信封 `name` 是业务权威标题（核心只要求 strip 非空、
+ * ≤200、不含 Cc 控制字符，允许任意可打印字符，由 `normalizeEnvelopeName` 收口）；核心工作区名
+ * 受白名单 + ≤64 收窄，由 `sanitizeWorkspaceName` 净化，仅用于工作区目录 / 核心侧展示。
  *
  * 标题净化与核心 `workspace.py` `_WORKSPACE_NAME_ALLOWED_RE`
  * （`^[\u4e00-\u9fa5a-zA-Z0-9 \u3000_-]+$`，≤64）保持同源。
  */
+
+import { ENVELOPE_NAME_MAX } from '@/lib/workbenchEnvelope'
 
 /** 与后端 `workspace.py::_WORKSPACE_NAME_ALLOWED_RE` 逐字符一致（含全角空格 `\u3000`）。 */
 const ALLOWED_NAME_RE = /^[\u4e00-\u9fa5a-zA-Z0-9 \u3000_-]+$/
@@ -76,7 +82,7 @@ function pad2(value: number): string {
 /**
  * ISO 8601 → `YYYY-MM-DD HH:mm` 后取 `slice(5)` → `MM-DD HH:mm`（展示口径）。
  *
- * 不能直接 `iso.slice(5)`：`article.json` 存的是 ISO 8601，
+ * 不能直接 `iso.slice(5)`：信封存的是 ISO 8601，
  * 截取会得到 `"12-22T10:42"`。统一按本地时间格式化；非法输入回落空串由调用方兜底。
  */
 export function formatUpdatedAt(iso: string): string {
@@ -86,4 +92,44 @@ export function formatUpdatedAt(iso: string): string {
     `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ` +
     `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
   return formatted.slice(5)
+}
+
+/**
+ * 信封 `name` 域内统一收口（创建 / 重命名 / 存量迁移 / 导入都必须经过这里）：
+ * 剔除 Cc 控制字符（核心校验直接拒绝，域内选择净化而非让 PUT 失败）→ trim →
+ * 按码点截断到 `ENVELOPE_NAME_MAX`（emoji 等代理对按一个字符计，与后端 `len()` 对齐）→
+ * 再次 trim；为空回落 `FALLBACK_TITLE`。
+ */
+export function normalizeEnvelopeName(title: string): string {
+  const cleaned = title.replace(/\p{Cc}/gu, '')
+  const trimmed = cleaned.trim()
+  const chars = Array.from(trimmed)
+  const bounded =
+    chars.length > ENVELOPE_NAME_MAX ? chars.slice(0, ENVELOPE_NAME_MAX).join('') : trimmed
+  return bounded.trim() || FALLBACK_TITLE
+}
+
+/** ISO 8601 → 时间戳；缺失 / 非法返回 `-Infinity`（排序排最后，与后端 `_updated_sort_key` 同口径）。 */
+function updatedAtTime(value: string | null | undefined): number {
+  if (!value) return Number.NEGATIVE_INFINITY
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time
+}
+
+/**
+ * 看板排序比较器：`updatedAt` 降序，缺失 / 非法时间排后；时间并列按 `id` 升序兜底，
+ * 保证顺序确定（与后端 `GET /api/workbench-meta` 的二级排序键一致）。
+ */
+export function compareUpdatedAtDesc(
+  a: { updatedAt: string; id: string },
+  b: { updatedAt: string; id: string },
+): number {
+  const ta = updatedAtTime(a.updatedAt)
+  const tb = updatedAtTime(b.updatedAt)
+  if (ta !== tb) {
+    if (!Number.isFinite(ta)) return 1
+    if (!Number.isFinite(tb)) return -1
+    return tb - ta
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }

@@ -10,7 +10,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ApiError } from '../../api/client'
 import { listArticles } from '../../lib/articleStore'
 import type { ArticleListItem } from '../../lib/articleStore'
-import { formatUpdatedAt } from '../../lib/articleMeta'
+import { compareUpdatedAtDesc, formatUpdatedAt } from '../../lib/articleMeta'
 import { tplOf } from '../../templates/templates'
 import {
   DeleteArticleModal,
@@ -106,7 +106,8 @@ export function WritingBoardPage({ onOpen }: WritingBoardPageProps) {
 
   const visible = useMemo(() => {
     const match = searchMatcher(query)
-    return articles.slice().sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).filter(match)
+    // listArticles 已按同一比较器排序；搜索过滤后仍统一用解析时间比较，避免 ISO 字符串字典序在混合格式下错序。
+    return articles.slice().sort(compareUpdatedAtDesc).filter(match)
   }, [articles, query])
 
   const openCard = (id: string) => {
@@ -274,18 +275,21 @@ export function WritingBoardPage({ onOpen }: WritingBoardPageProps) {
                 </div>
                 {menuOpen && (
                   <div className="art-menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        setModal({ kind: 'rename', articleId: article.id, title: article.title })
-                        setMenuId(null)
-                      }}
-                    >
-                      <Pencil />
-                      重命名
-                    </button>
+                    {/* future / corrupt / 高版本条目只读：不提供重命名（数据层也会拒绝写回），删除仍允许。 */}
+                    {!article.readOnly && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setModal({ kind: 'rename', articleId: article.id, title: article.title })
+                          setMenuId(null)
+                        }}
+                      >
+                        <Pencil />
+                        重命名
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="menuitem"

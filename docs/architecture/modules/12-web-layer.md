@@ -381,6 +381,11 @@ PATCH  /workspaces/{id}      # 重命名工作区（只改展示名，不动目�
 DELETE /workspaces/{id}      # 删除工作区（级联清理会话，响应 {ok, deleted_sessions, failed_sessions}；在途 run → 409；default/保留 id → 400；ok:false = rmtree（含复活复查）全部失败，目录与 meta 均保留、可重试，HTTP 仍 200）
 GET    /workspaces/outbox   # 聚合交付物文件
 
+# workspace.py — 工作台元数据信封（workbench-data.json，契约见 biz_domain/domain-package-template.md §4.7）
+GET    /workspaces/{id}/workbench-meta   # 单条四态 ok/missing/corrupt/future（future 原始内容走 raw、readOnly=true；不抛不崩）
+PUT    /workspaces/{id}/workbench-meta   # 通用受控全量替换；校验矩阵 13 步；挂载了 /api/<domain>/* 的后端域（零配置约定，当前 legal）→ 409 ENVELOPE_DOMAIN_MANAGED；错误体 {"detail":{"code","message"}}
+GET    /workbench-meta?domain=&status=&limit=&offset=&includeData=  # 跨工作区扫描（scan_envelopes），分页/摘要投影/损坏不隐藏/future 只读
+
 # notifications.py — notifications_router（由 web_router 挂载到 /api）
 GET    /notifications?limit=20&offset=0  # 公告分页；返回全量 unread 与 has_more
 POST   /notifications/read-all           # 当前用户全部公告标记已读
@@ -398,9 +403,10 @@ POST /api/v1/chat/completions   # OpenAI 兼容聊天（stream/non-stream）
 GET  /api/v1/models             # 模型列表
 ```
 
-### workspace_id 清洗（workspace_ids.py）
+### workspace_id 清洗（`prismclaw/infra/workspace_ids.py`）
 
-`clean_workspace_id` 是 workspace id 的**唯一裁决点**（HTTP 面与 chat 面共用单源）：
+`clean_workspace_id` 是 workspace id 的**唯一裁决点**（P1 由 `app/web/workspace_ids.py`
+下沉到 `infra`，HTTP 面、chat 面、`infra/workspace_paths.py`、工作台信封端点共用单源）：
 正则白名单（字母/数字/`_`/`-`/中文，≤64）+ 保留名守卫。保留名（`sessions`/
 `biz_domain`/`.work`/点前缀段）及其**大小写变体**一律拒绝——比较一律 `casefold()`
 （APFS/Windows 大小写不敏感文件系统上 `Sessions`≡`sessions`，精确大小写比较会让
@@ -408,13 +414,15 @@ GET  /api/v1/models             # 模型列表
 变体**拒绝而非归一映射**（映射会掩盖调用方传错）。
 
 违规抛 `InvalidWorkspaceIdError`，按面翻译：HTTP 面（`_routes_helpers.
-_clean_workspace_id`）→ 400；chat 面（WS 消息不过 HTTP 收口点，`_chat_helpers.
+_clean_workspace_id` 薄包装，以及工作台信封端点 `_resolve_workbench_ws_dir` 直调）→ 400
+`WORKSPACE_ID_INVALID`；chat 面（WS 消息不过 HTTP 收口点，`_chat_helpers.
 _sanitize_workspace_id` 直调）→ 回用户可见错误，不吞异常、不回落其他 id。
 
 两面口径差异（刻意设计，非疏漏）：files 面对 `workspace_id=default` 必须继续
 工作（default 是合法工作区），收口点放行精确小写 `default`；workspace CRUD 面
-（create/PATCH/DELETE）在此之上按 `RESERVED_WORKSPACE_ROOT_NAMES` **整集**拒绝
-（连精确 `default` 也不许创建/改名/删除）。
+（create/PATCH/DELETE）与工作台信封端点在此之上按 `RESERVED_WORKSPACE_ROOT_NAMES`
+**整集**拒绝（连精确 `default` 也不许创建/改名/删除/写信封）。目录遍历统一走
+`workspace_paths.iter_workspace_dirs(user_root)`，与上述口径一致。
 
 ### 中间件（_middleware.py）
 

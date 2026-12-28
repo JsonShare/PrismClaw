@@ -329,20 +329,23 @@ api（校验业务对象与参数）
 
 业务工作台的元数据放**工作区根 `workbench-data.json`**（跨域通用信封约定文件名；核心常量 `WORKBENCH_META_FILENAME`、判定谓词 `is_workbench_meta_rel` 在 `prismclaw/infra/workspace_paths.py`），不写核心 `workspaces.json`（核心只存 `name/created_at_ms/sandbox_tier`，不感知业务域）。
 
-文件采用**通用信封 + 域私有载荷**，信封字段跨业务工作台统一：
+文件采用**通用信封 + 域私有载荷**，信封字段跨业务工作台统一（核心模型 `WorkbenchEnvelope`、校验 `validate_envelope`、迁移 `migrate_envelope`、读写 `load_envelope` / `write_envelope_atomic` / `scan_envelopes` / `workbench_write_lock` 分别在 `prismclaw/schema/content/workbench.py` 与 `prismclaw/infra/workbench_store.py`）：
 
 | 字段 | 说明 |
 |---|---|
-| `schemaVersion` | 信封版本（通用约定） |
+| `schemaVersion` | 信封版本（通用约定，当前 `1`；必须为整数） |
 | `id` | 工作台实例 id（= workspace id） |
-| `domain` | 所属业务域；**一个工作区只属于一个业务域**，创建时确定，不允许两域共用 |
-| `name` | 展示名（业务侧名字权威，与核心工作区展示名允许不一致） |
+| `domain` | 所属业务域（`^[a-z][a-z0-9_]*$`）；**一个工作区只属于一个业务域**，首次写入即绑定，不允许两域共用、不可改 |
+| `name` | 展示名（业务侧名字权威，与核心工作区展示名允许不一致；strip 非空、≤200、无控制字符 `Cc`，允许任意可打印字符） |
 | `status` | 通用生命周期，仅 `active` / `archived`；域内子状态放 `data` |
-| `owner` / `createdAt` / `updatedAt` / `archivedAt` | 归属与时间戳 |
-| `data` | 域私有载荷：schema 由所属域定义，其他域与核心不解析；含独立 `data.schemaVersion`，与信封版本各自演进（`data` 迁移归各域） |
+| `owner` / `createdAt` / `updatedAt` / `archivedAt` | 归属与时间戳（`updatedAt` 由服务端刷新；`createdAt` 不可变，空时继承已有值） |
+| `data` | 域私有载荷：schema 由所属域定义，其他域与核心不解析；含独立 `data.schemaVersion`（若存在必须为整数），与信封版本各自演进（`data` 迁移归各域） |
 
-- **版本演进**：读到**未知更高版本**的条目保留、只读展示 + "请升级客户端"提示，不得隐藏（隐藏 = 业务对象凭空消失）；信封迁移归本通用约定。
-- **写入**：业务域经**自身后端直写文件系统**维护（临时文件 + `os.replace` 原子替换，按工作区粒度加写锁防读改写互相覆盖）；核心不解析文件内容。
+- **版本演进**：读到**未知更高版本**的条目保留、只读展示 + "请升级客户端"提示，不得隐藏（隐藏 = 业务对象凭空消失）；信封迁移归本通用约定（`migrate_envelope` 注册表链式升级，写时总是写当前信封版本）；核心读 `data.schemaVersion` 做版本比较，拒绝降级写入（`ENVELOPE_DATA_VERSION_CONFLICT`）。
+- **写入**：纯前端域经核心受控通道 `PUT /api/workspaces/{id}/workbench-meta`（核心校验信封字段、不解析 `data`，`data` 序列化上限默认 256KB 可按域在 `domains.yaml` 的 `workbench_data_max_bytes` 覆盖）；有后端域可直写文件系统，但必须复用核心 `validate_envelope` / `workbench_write_lock` / `write_envelope_atomic` / `scan_envelopes`，不重复实现信封锁与原子写。域可在核心校验原语之上保留**域级降级 / 强类型解析**（如 legal 的 `degrade_corrupt_entries` 把 `data` 内损坏数组条目降级进 `data.corruptEntries`，再交给域 `CaseEnvelope.model_validate`；legal 不直接套用核心 `load_envelope` 的四态结果，而是自带 `_parse_envelope` 三阶段漏斗与 404 语义）。
+- **域通道归属闸（零配置约定）**：核心 PUT 在 schema 校验前检查运行中应用的路由表是否存在 `/api/<domain>/*`——域 Bundle 按标准方式 `ctx.register_route(router, prefix="/api")` 挂载自有 REST 面（当前仅 legal：`/api/legal/case|kb`）即自动判定为后端深管，通用 `PUT` 返回 409 `ENVELOPE_DOMAIN_MANAGED`。无需在 `domains.yaml` 或 manifest 声明任何开关：新增后端域只要提供域 API 路由，通道归属自动成立；纯前端域（无域路由，如 personal / medical）自动放行。共享锁只防交错、不防通用浅校验通道用默认 `data` 全量覆盖域深管数据，故深管域只能走域 API（域后端仍复用核心锁 / 原子写 / 校验原语）；锁内还会按磁盘既有信封的 `raw.domain` 复查，防止 corrupt 托管信封被跨域重绑。
+- `PUT` 校验矩阵：鉴权 401 → workspace_id 非法/保留名 400 → 目录不存在 404 → 请求体非 object 400 → `id != workspace_id` 400 → `domain` 非法 400 → 域通道关闭 409 `ENVELOPE_DOMAIN_MANAGED` → 信封 schema/体积 400 → 请求或已有信封 `schemaVersion` 更高 409 → 已有信封 `domain` 不同 409 → `data.schemaVersion` 降级 409 → `archived` 改回 `active` 409。错误响应 `{"detail": {"code": "ENVELOPE_*", "message": "..."}}`。
+- **读取**：`GET /api/workspaces/{id}/workbench-meta` 返回 `{status, envelope, raw, error, errorCode, readOnly}`，`status` ∈ `ok` / `missing` / `corrupt` / `future`；`ok` 给迁移后 `envelope`（`raw=null`），`future` 给未迁移原始 `raw`（`envelope=null`、`readOnly=true`），`corrupt` 不崩溃、不隐藏、不回退旧文件；`future` 只读不迁移不覆盖。`GET /api/workbench-meta?domain=&status=&limit=&offset=&includeData=` 经 `scan_envelopes` 扫描全部工作区信封，返回 `{items, total, limit, offset}`，每条 `{id, domain, name, status, createdAt, updatedAt, archivedAt, data, corrupt, readOnly, error, errorCode}`，按解析后的 `updatedAt` 降序（并列 `id` 升序）；`includeData=false`（默认）时 `data` 只投影浅层标量。
 - **保护（核心 G5 三道，仅限工作区根这一份）**：模型文件工具禁写根级该文件（读允许）；文件 API `delete`/`move`（src+dst）/`write_text`/`mkdir` 对根级该路径 400；`POST /api/files/upload_project` 落点同禁。子目录同名文件是普通用户文件，不受限。残余：bash 通道可删改该文件，属接受的边界，调用方读取时做 schema 校验兜底（损坏标"元数据损坏"不崩溃）。
 
 ## 五、前端实现与交互规范
@@ -390,12 +393,12 @@ export default WorkbenchPage
 
 | 档 | 允许 import | 说明 |
 |---|---|---|
-| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}` | 这些就是域与核心的契约面，放心用 |
+| ✅ **显式入口** | `@/domains/registry` 的 `WorkbenchPageProps`、`@/domains/nav-bus`、`@/domains/handoff`、`@/types/*`、`@/lib/system-adapter` 的 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}`、`@/lib/workbenchEnvelope` 的 `WorkbenchEnvelope` / `EnvelopeLoadStatus` | 这些就是域与核心的契约面，放心用 |
 | ✅ **纯叶子组件** | 零 store、零 context 的展示组件（如 `@/components/chat/MessageBubble`、`@/components/file/FileIcon`、`@/hooks/chat/useChatScroll`） | 只用它的 props / 返回值，不碰全局状态 |
 | ⚠️ **存量豁免** | `@/components/chat/ChatInputBox` 这类**内部读写核心 store** 的组件 | 见下 |
 | ❌ **禁止** | `@/stores/*`、`@/context/*`；直接读写核心的 `localStorage` 键（`prismclaw.auth` 等） | 都是"核心内部实现的形状"，改名即静默失效 |
 
-- **核心 REST 接口清单（运行时 HTTP，非 import 契约）**：域前端经 `apiUrl` 调用的核心既有接口按"已登记即消费"管理，清单登记在 `domain-bundle-design.md` §8.5（当前登记：legal 案件看板消费的 workspaces / sessions / files 系列；personal 公众号写作消费的 workspaces / files 系列）。需要消费**新**核心接口时，先在 §8.5 登记再调用；接口语义变更以 `12-web-layer.md` 为准。
+- **核心 REST 接口清单（运行时 HTTP，非 import 契约）**：域前端经 `apiUrl` 调用的核心既有接口按"已登记即消费"管理，清单登记在 `domain-bundle-design.md` §8.5（当前登记：legal 案件看板消费的 workspaces / sessions / files 系列；personal 公众号写作消费的 workspaces / files 系列；跨域通用的工作台元数据信封 `GET/PUT /api/workspaces/{id}/workbench-meta` 与 `GET /api/workbench-meta`）。需要消费**新**核心接口时，先在 §8.5 登记再调用；接口语义变更以 `12-web-layer.md` 为准。
 
 - **✅ 档是白名单**：需要新的域↔核心接触面时，先改这两张表（本表与 domain-bundle-design §8.5）再改码；表里没有的面一律先按 ❌ 对待。
 - **域不引入登录状态/响应式身份**：身份只经 `@/lib/system-adapter` 快照门面读取（`getAuthUserId`，挂载时捕获一次），仅用于 localStorage key 隔离；身份变更经 login/logout → token 翻转 → 工作台整体重挂 → 域内快照值随之刷新（隐式重挂语义，守护条款——未来核心若引入不重挂的软切换须先改此条）。
@@ -461,7 +464,7 @@ export function requestConversationOpen(request: { sessionId: string; workspaceI
 
 **R4 豁免（2026-12-20，legal 案件看板）**：`POST /api/files/upload_project` 属**工作区资料入库**——落点为工作区根下由调用方指定的 `path`（legal 导入固定传 `materials`），不经会话、不产生 `FileBlock`、`session_id` 恒为 null，与"会话附件落盘"是两件事。域调用它导入案件资料不受 R4 约束（该接口本身有路径黑名单与 G5 元数据保护）；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
 
-**R4 豁免（2026-12-22，personal 公众号写作）**：personal 无域后端，文章正文、元数据与图片全部落在文章工作区（`article-<8hex>`）内：`POST /api/files/write_text` 写 `article.md` / `article.json`，`POST /api/files/mkdir` 建 `images/`，`POST /api/files/upload_project` 上传图片到 `images/`。三者均为**工作区文件落盘**，不经会话、不产生 `FileBlock`、`session_id` 恒为 null，不受 R4 约束；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
+**R4 豁免（2026-12-22，personal 公众号写作）**：personal 无域后端，文章正文与图片落在文章工作区（`article-<8hex>`）内：`POST /api/files/write_text` 写 `article.md`，`POST /api/files/mkdir` 建 `images/`，`POST /api/files/upload_project` 上传图片到 `images/`，`POST /api/files/delete` 仅用于存量 `article.json` 迁移成功后的清理；元数据经核心受控通道 `PUT /api/workspaces/{id}/workbench-meta` 写入工作区根 `workbench-data.json`。以上均为**工作区文件落盘**，不经会话、不产生 `FileBlock`、`session_id` 恒为 null，不受 R4 约束；**会话附件仍一律 `File[]` 交核心**，R4 对附件的约束不变。已在 `domain-bundle-design.md` §8.5 登记；接口语义见 `docs/architecture/modules/12-web-layer.md`。
 
 **域侧改为「只选择」**：选完文件做本地校验（后缀 / 大小 / 空文件），把 `File` 放进 `files` 交给核心。域内不再有「上传中 / 上传失败 / 重试」三态——上传状态由核心侧呈现。
 

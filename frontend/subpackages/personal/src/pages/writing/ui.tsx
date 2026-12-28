@@ -166,10 +166,18 @@ interface SegProps<T extends string> {
   value: T
   onChange: (value: T) => void
   ariaLabel?: string
+  /** 只读态：整组按钮禁用（如 future / 高版本信封的密度切换）。 */
+  disabled?: boolean
 }
 
 /** 文字分段控件（密度、模板分类等）。 */
-export function Seg<T extends string>({ options, value, onChange, ariaLabel }: SegProps<T>) {
+export function Seg<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  disabled,
+}: SegProps<T>) {
   return (
     <div className="seg" aria-label={ariaLabel}>
       {options.map((option) => (
@@ -177,6 +185,7 @@ export function Seg<T extends string>({ options, value, onChange, ariaLabel }: S
           type="button"
           key={option.value}
           className={option.value === value ? 'active' : undefined}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

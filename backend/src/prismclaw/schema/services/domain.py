@@ -69,6 +69,8 @@ class DomainManifest:
     path: str = ""  # 工作台/功能页面路由
     menus: list[MenuEntry] = field(default_factory=list)
     pages: list[PageEntry] = field(default_factory=list)
+    #: 工作台元数据信封 ``data`` 序列化上限覆盖值（字节）；None 用核心默认。
+    workbench_data_max_bytes: int | None = None
 
 
 class DomainInfrastructureContext:

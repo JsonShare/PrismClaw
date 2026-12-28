@@ -75,7 +75,7 @@ def _extract_tool_result_text(event: object) -> str:
 
 
 def _sanitize_workspace_id(workspace_id: str | None) -> str:
-    from prismclaw.app.web.workspace_ids import clean_workspace_id
+    from prismclaw.infra.workspace_ids import clean_workspace_id
 
     return clean_workspace_id(workspace_id)
 

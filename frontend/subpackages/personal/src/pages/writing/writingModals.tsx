@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
+import { ENVELOPE_NAME_MAX } from '@/lib/workbenchEnvelope'
 import { ApiError } from '../../api/client'
 import {
   DEFAULT_TEMPLATE_ID,
@@ -123,6 +124,7 @@ export function NewArticleModal({
           className="input input--block"
           placeholder="未命名文章"
           value={title}
+          maxLength={ENVELOPE_NAME_MAX}
           autoFocus
           onChange={(event) => setTitle(event.target.value)}
           onKeyDown={(event) => {
@@ -340,6 +342,7 @@ export function RenameArticleModal({
           id="personal-rename-title"
           className="input input--block"
           value={value}
+          maxLength={ENVELOPE_NAME_MAX}
           autoFocus
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {

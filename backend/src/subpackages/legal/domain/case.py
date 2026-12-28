@@ -4,14 +4,23 @@
 本模块只放数据结构与纯判断，不 import FastAPI / 文件系统 / 核心 app 层。
 数据 schema 以 `.trae/designs/legal-case-handling-design.md` §4.1 为唯一契约。
 
-## 案件 id 为什么自持校验（C4 修正）
+## 案件 id 校验与核心边界（C4 / 工作台存储统一 P3）
 
 c3 合同禁止业务域 import `prismclaw.app.*`（零豁免：鉴权由核心挂载域路由时
-统一验签，`user_id` 经 `request.state` 下发），核心的 `clean_workspace_id`
-与保留名集合都不可用。
-因此案件 id 的校验规则在本模块自持一份：正则 + 保留名镜像集。
+统一验签，`user_id` 经 `request.state` 下发）；域允许依赖 `prismclaw.schema`
+与 `prismclaw.infra`。案件 id 的**业务形状**（`case-<8hex>`）由本模块正则自持，
+它是核心工作区 id 合法字符集的严格子集，保留名 / 点前缀在该正则下本就不可达；
+文件系统边界（目录解析、扫描跳过保留目录）统一由 `prismclaw.infra.workspace_ids`
+与 `iter_workspace_dirs` / `resolve_workspace_dir` 把守，域内不再镜像保留名集合。
 **禁止 import `prismclaw.app.web.*`** —— 违反会被 lint-imports 的
 c3-domain-no-core-upper 合同直接判红。
+
+## 两个 schemaVersion 不是一回事（设计 §4.6）
+
+- 信封外层 `schemaVersion`：核心信封契约版本，默认值引用核心
+  `ENVELOPE_SCHEMA_VERSION`，迁移归核心（`migrate_envelope` 注册表）；
+- `data.schemaVersion`（本模块 `CURRENT_SCHEMA_VERSION`）：legal 域私有载荷
+  版本，演进与拒写由 legal 自己负责。二者当前同为 1 但不得互相绑定。
 """
 
 from __future__ import annotations
@@ -22,9 +31,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from prismclaw.schema.content.workbench import ENVELOPE_SCHEMA_VERSION
+
 # ── 信封与 data 版本 ──────────────────────────────────────────────
 
-#: data schema 版本（设计 §4.1）。读到未知更高版本 → 只读 + "请升级"（服务层执行）。
+#: legal 域 `data.schemaVersion` 当前版本（设计 §4.1 / §4.6：归域维护，
+#: 不与核心信封 ENVELOPE_SCHEMA_VERSION 绑定）。读到未知更高版本 → 只读 +
+#: “请升级”（服务层执行）。
 CURRENT_SCHEMA_VERSION = 1
 
 # ── 案件 id / 案件名规则 ────────────────────────────────────────
@@ -40,18 +53,6 @@ CASE_NAME_RE = re.compile(
 )  # == 核心 _WORKSPACE_NAME_ALLOWED_RE
 
 CASE_NAME_MAX = 64
-
-#: 镜像核心 `prismclaw.app.web.workspace_ids.RESERVED_WORKSPACE_ROOT_NAMES`
-#: （c3 合同禁止域 import `prismclaw.app.web`，故复制一份）。
-#: **核心集合变更须同步本镜像**；比较一律 casefold（APFS 大小写不敏感）。
-RESERVED_WORKSPACE_ROOT_NAMES = frozenset(
-    {
-        "default",
-        ".work",
-        "sessions",
-        "biz_domain",
-    }
-)
 
 #: R 编号格式。
 RUN_RECORD_ID_RE = re.compile(r"^R\d+$")
@@ -74,17 +75,16 @@ class CaseValidationError(ValueError):
 
 
 def validate_case_id(raw: str) -> str:
-    """案件 id 校验：正则 + 保留名镜像集（casefold）+ 点前缀拒绝。
+    """案件 id 业务形状校验：必须是 `case-<8位小写hex>`。
 
-    正则已排除保留名与点前缀，其后的镜像守卫在正常输入下不可达——保留它是因为
-    本函数同时承担"扫描目录名是否是合法案件目录"的裁决，口径必须与核心
-    `clean_workspace_id` 的拒绝面一致（镜像语义，见 RESERVED 注释）。
+    该正则是核心工作区 id 规则（`clean_workspace_id` 允许中文/字母/数字/`_-`、
+    拒保留名/点前缀/超长）的严格子集，因此保留名（`default`/`sessions`/…）、
+    点前缀、大写与非 hex 在这里一律被拒，无需再镜像核心保留名集合。
+    文件系统扫描时的目录级过滤由 `iter_workspace_dirs` 统一负责。
     违规抛 :class:`CaseValidationError`（api 层转 400）。
     """
     if not CASE_ID_RE.fullmatch(raw):
         raise CaseValidationError(f"非法案件 id：{raw!r}")
-    if raw.casefold() in RESERVED_WORKSPACE_ROOT_NAMES or raw.startswith("."):
-        raise CaseValidationError(f"案件 id 为保留名：{raw!r}")
     return raw
 
 
@@ -325,11 +325,15 @@ class CaseData(BaseModel):
 
 
 class CaseEnvelope(BaseModel):
-    """`workbench-data.json` 通用信封（domain-package-template §4.7）+ legal data。"""
+    """`workbench-data.json` 通用信封（domain-package-template §4.7）+ legal data。
+
+    与核心 `WorkbenchEnvelope` 保持组合复用而非继承：外层字段逐字同构（由服务层
+    先过核心 `validate_envelope`），`data` 则是强类型 `CaseData`。
+    """
 
     model_config = ConfigDict(extra="allow")
 
-    schemaVersion: int = 1
+    schemaVersion: int = ENVELOPE_SCHEMA_VERSION
     id: str
     domain: str
     name: str
@@ -556,10 +560,12 @@ def validation_summary(exc: ValidationError) -> str:
 def degrade_corrupt_entries(
     data_raw: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
-    """两阶段读校验的第一阶段（服务层 `_load_envelope` 调用，纯函数）。
+    """读校验三阶段中的第 2 阶段（服务层 `_parse_envelope` 调用，纯函数）。
 
-    信封外层（schemaVersion/id/domain/status/data 骨架）损坏不在此处理——
-    交给 `CaseEnvelope.model_validate` 整案判损坏（列表跳过 / 详情 404）。
+    第 1 阶段是核心 `validate_envelope`（外层信封契约），第 3 阶段是
+    `CaseEnvelope.model_validate`（legal 强类型）。信封外层
+    （schemaVersion/id/domain/status/data 骨架）损坏不在此处理——
+    交给核心校验 / `CaseEnvelope.model_validate` 整案判损坏（列表跳过 / 详情 404）。
     本函数只管 ``data`` 内的模型条目数组：逐条 ``model_validate``，失败条目
     降级进返回的桶（key = 数组字段名，raw 原样保留、非 dict 条目规整为
     ``{"raw": ...}``），其余条目原样留在清洗后的 dict 里。

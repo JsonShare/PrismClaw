@@ -9,10 +9,14 @@
  */
 
 import { apiUrl, authedUrl, getAuthToken } from '@/lib/system-adapter'
+import type { WorkbenchEnvelope } from '@/lib/workbenchEnvelope'
 import type {
+  ArticleData,
   DeleteWorkspaceResponse,
   ReadTextResponse,
   UploadResponse,
+  WorkbenchMetaListResponse,
+  WorkbenchMetaResponse,
   WorkspaceItem,
 } from '../types/writing'
 
@@ -57,7 +61,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   let res: Response
   try {
-    res = await fetch(apiUrl(path), { ...init, headers })
+    // 硬约束：域内 fetch 只允许出现在本传输层文件，且首参必须是变量（先经 apiUrl 收口）。
+    const url = apiUrl(path)
+    res = await fetch(url, { ...init, headers })
   } catch {
     throw new ApiError(0, null, '网络异常，请稍后重试')
   }
@@ -111,6 +117,38 @@ export async function deleteWorkspace(workspaceId: string): Promise<DeleteWorksp
   return request<DeleteWorkspaceResponse>(`/api/workspaces/${workspaceId}`, { method: 'DELETE' })
 }
 
+/* ── 核心 workbench-meta（受控写入通道） ────────────────── */
+
+/** GET /api/workspaces/{id}/workbench-meta —— 读工作台元数据信封（四态）。 */
+export async function getWorkbenchMeta(workspaceId: string): Promise<WorkbenchMetaResponse> {
+  return request<WorkbenchMetaResponse>(`/api/workspaces/${workspaceId}/workbench-meta`)
+}
+
+/** PUT /api/workspaces/{id}/workbench-meta —— 写工作台元数据信封（服务端刷新 updatedAt）。 */
+export async function putWorkbenchMeta(
+  workspaceId: string,
+  envelope: WorkbenchEnvelope<ArticleData>,
+): Promise<WorkbenchEnvelope<ArticleData>> {
+  return request<WorkbenchEnvelope<ArticleData>>(
+    `/api/workspaces/${workspaceId}/workbench-meta`,
+    { method: 'PUT', body: jsonBody(envelope) },
+  )
+}
+
+/** GET /api/workbench-meta —— 按域列工作台元数据信封（`includeData=false` 只返回浅层标量）。 */
+export async function listWorkbenchMeta(params: {
+  domain: string
+  limit?: number
+  offset?: number
+  includeData?: boolean
+}): Promise<WorkbenchMetaListResponse> {
+  const query = new URLSearchParams({ domain: params.domain })
+  if (params.limit !== undefined) query.set('limit', String(params.limit))
+  if (params.offset !== undefined) query.set('offset', String(params.offset))
+  if (params.includeData !== undefined) query.set('includeData', String(params.includeData))
+  return request<WorkbenchMetaListResponse>(`/api/workbench-meta?${query.toString()}`)
+}
+
 /* ── 核心 files ────────────────────────────────────────── */
 
 /** GET /api/files/text —— 读工作区文本文件（上限 200KB，超限 truncated:true）。 */
@@ -129,6 +167,15 @@ export async function writeTextFile(
   return request<{ ok: boolean }>(`/api/files/write_text?${query.toString()}`, {
     method: 'POST',
     body: jsonBody({ path, content, overwrite: true }),
+  })
+}
+
+/** POST /api/files/delete —— 删工作区文件（仅用于存量 `article.json` 迁移成功后的清理）。 */
+export async function deleteWorkspacePath(workspaceId: string, path: string): Promise<void> {
+  const query = new URLSearchParams({ workspace_id: workspaceId })
+  await request<unknown>(`/api/files/delete?${query.toString()}`, {
+    method: 'POST',
+    body: jsonBody({ path, recursive: false }),
   })
 }
 

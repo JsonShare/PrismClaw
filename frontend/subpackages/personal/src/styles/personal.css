@@ -156,6 +156,11 @@
 .personal-page .ws-save.ok { color: var(--pw-success); }
 .personal-page .ws-save.err { color: var(--pw-danger); }
 .personal-page .ws-save.err button { border: 0; background: transparent; padding: 0; color: var(--pw-danger); font-size: inherit; text-decoration: underline; }
+.personal-page .ws-save.readonly { color: var(--pw-accent); }
+.personal-page .ws-title[readonly] { cursor: default; }
+.personal-page .ws-title[readonly]:hover, .personal-page .ws-title[readonly]:focus { background: transparent; box-shadow: none; }
+.personal-page .ws-readonly { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: var(--pw-fs-xs); color: var(--pw-accent); background: var(--pw-accent-soft); border-bottom: 1px solid var(--pw-accent-border); }
+.personal-page .ws-readonly svg { flex: none; width: 14px; height: 14px; }
 .personal-page .ws-acts { flex: none; display: flex; align-items: center; gap: 8px; }
 .personal-page .ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 1fr) 660px; }
 .personal-page .ws-body.view-edit { grid-template-columns: 1fr; }

@@ -5,8 +5,8 @@
 **当前没有业务职责。** 本包只做一件事：让核心发现个人域并输出菜单清单。
 
 公众号写作属于「纯前端 + 核心工作区」的组合：一篇文章 = 一个核心工作区
-（`article-<8hex>`），正文 `article.md`、元数据 `article.json` 与图片 `images/`
-全部落在工作区文件里，由前端经核心 `/api/workspaces` 与 `/api/files/*` 读写，
+（`article-<8hex>`），正文 `article.md`、元数据信封 `workbench-data.json` 与图片 `images/`
+全部落在工作区文件里，由前端经核心 `/api/workspaces`、`/api/workbench-meta` 与 `/api/files/*` 读写，
 域后端不参与，也不保存任何业务数据。
 
 | 层 | 现状 |

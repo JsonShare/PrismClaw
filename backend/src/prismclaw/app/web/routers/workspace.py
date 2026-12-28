@@ -12,8 +12,9 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -21,7 +22,34 @@ from pydantic import BaseModel
 from prismclaw.app.auth.auth import get_current_user
 from prismclaw.app.web._routes_helpers import _clean_workspace_id
 from prismclaw.app.web.deps import get_web_deps
-from prismclaw.app.web.workspace_ids import RESERVED_WORKSPACE_ROOT_NAMES
+from prismclaw.infra.workbench_store import (
+    load_envelope,
+    scan_envelopes,
+    workbench_write_lock,
+    write_envelope_atomic,
+)
+from prismclaw.infra.workspace_ids import (
+    RESERVED_WORKSPACE_ROOT_NAMES,
+    InvalidWorkspaceIdError,
+    clean_workspace_id,
+)
+from prismclaw.schema.content.workbench import (
+    ENVELOPE_ARCHIVED,
+    ENVELOPE_DATA_MAX_BYTES,
+    ENVELOPE_DATA_VERSION_CONFLICT,
+    ENVELOPE_DOMAIN_CONFLICT,
+    ENVELOPE_DOMAIN_INVALID,
+    ENVELOPE_DOMAIN_MANAGED,
+    ENVELOPE_FUTURE_VERSION,
+    ENVELOPE_ID_MISMATCH,
+    ENVELOPE_INVALID,
+    ENVELOPE_SCHEMA_VERSION,
+    WORKSPACE_ID_INVALID,
+    WORKSPACE_NOT_FOUND,
+    EnvelopeValidationError,
+    is_valid_domain,
+    validate_envelope,
+)
 from prismclaw.schema.session.ids import build_web_session_key
 
 if TYPE_CHECKING:
@@ -29,6 +57,7 @@ if TYPE_CHECKING:
 
 # 以下 as 显式导出：测试与既有调用方按 ws_router.* 模块属性取用，
 # mypy no-implicit-reexport 要求显式声明。
+from prismclaw.infra.workspace_paths import iter_workspace_dirs as iter_workspace_dirs
 from prismclaw.infra.workspace_paths import resolve_user_root as resolve_user_root
 from prismclaw.runtime.facade.security import (
     VALID_TIER_VALUES,
@@ -296,6 +325,41 @@ class OutboxResponse(BaseModel):
     items: list[OutboxFileItem]
 
 
+class WorkbenchMetaResponse(BaseModel):
+    """单条信封读取响应（四态：ok / missing / corrupt / future）。"""
+
+    status: Literal["ok", "missing", "corrupt", "future"]
+    envelope: dict[str, Any] | None = None
+    raw: dict[str, Any] | None = None
+    error: str | None = None
+    errorCode: str | None = None
+    readOnly: bool = False
+
+
+class WorkbenchMetaListItem(BaseModel):
+    """列表扫描单条（corrupt/future 也带占位字段，不隐藏）。"""
+
+    id: str
+    domain: str | None = None
+    name: str | None = None
+    status: str | None = None
+    createdAt: str | None = None
+    updatedAt: str | None = None
+    archivedAt: str | None = None
+    data: dict[str, Any] | None = None
+    corrupt: bool = False
+    readOnly: bool = False
+    error: str | None = None
+    errorCode: str | None = None
+
+
+class WorkbenchMetaListResponse(BaseModel):
+    items: list[WorkbenchMetaListItem]
+    total: int
+    limit: int
+    offset: int
+
+
 # ---------------------------------------------------------------------------
 # Router
 # ---------------------------------------------------------------------------
@@ -315,31 +379,18 @@ async def list_workspaces(
     # 自定义工作区按创建时间升序（先建的在前）；默认工作区固定置顶。
     custom: list[tuple[float, WorkspaceItem]] = []
 
-    if user_root.is_dir():
-        for p in user_root.iterdir():
-            if not p.is_dir():
-                continue
-            # Skip the container's non-workspace entries (default is added
-            # explicitly above; ".work" and any legacy flat folders are
-            # never custom workspaces). 保留名比较一律 casefold：macOS/Windows
-            # 上 `Sessions` 目录即系统 `sessions/`，不得被列为工作区。
-            if p.name.casefold() in RESERVED_WORKSPACE_ROOT_NAMES or p.name.startswith("."):
-                continue
-            try:
-                wid = _clean_workspace_id(p.name)
-            except HTTPException:
-                continue
-            if wid.casefold() == "default":
-                continue
-            entry = meta.get(wid, {})
-            name = entry.get("name") or wid
-            tier = entry.get("sandbox_tier") or _DEFAULT_TIER_VALUE
-            custom.append(
-                (
-                    _workspace_created_ms(entry, p),
-                    WorkspaceItem(id=wid, name=name, sandbox_tier=tier),
-                )
+    # 自定义工作区枚举统一走 iter_workspace_dirs（跳过非目录/保留名/点前缀/
+    # 非法名/default，口径与 outbox 扫描、信封扫描共用一份）。
+    for wid, p in iter_workspace_dirs(user_root):
+        entry = meta.get(wid, {})
+        name = entry.get("name") or wid
+        tier = entry.get("sandbox_tier") or _DEFAULT_TIER_VALUE
+        custom.append(
+            (
+                _workspace_created_ms(entry, p),
+                WorkspaceItem(id=wid, name=name, sandbox_tier=tier),
             )
+        )
 
     custom.sort(key=lambda t: (t[0], t[1].name.lower()))
     items.extend(item for _, item in custom)
@@ -410,19 +461,8 @@ async def list_workspace_outbox(
         targets.append((wid, meta.get(wid, {}).get("name") or wid))
     else:
         targets.append(("default", "默认工作区"))
-        if user_root.is_dir():
-            for p in user_root.iterdir():
-                if not p.is_dir():
-                    continue
-                if p.name.casefold() in RESERVED_WORKSPACE_ROOT_NAMES or p.name.startswith("."):
-                    continue
-                try:
-                    wid = _clean_workspace_id(p.name)
-                except HTTPException:
-                    continue
-                if wid.casefold() == "default":
-                    continue
-                targets.append((wid, meta.get(wid, {}).get("name") or wid))
+        for wid, _p in iter_workspace_dirs(user_root):
+            targets.append((wid, meta.get(wid, {}).get("name") or wid))
 
     MAX_ITEMS = 2000  # noqa: N806 - 函数内上限常量
     items: list[OutboxFileItem] = []
@@ -670,34 +710,355 @@ async def delete_workspace(
     except Exception as _err:  # best-effort; never block the delete
         logger.warning("cleanup tool_results failed for %s: %s", ws_dir, _err)
 
-    shutil.rmtree(ws_dir, ignore_errors=True)
-    if ws_dir.exists():
-        # G4 上传的 mkdir(parents=True) 副作用与删除并发会复活工作区目录
-        # （设计 §6 竞态窗口），删除后复查一次，复活则再删。
+    # rmtree + 复活复查 + meta 清理整体与工作台信封写入互斥（同一把
+    # workbench_write_lock，key=ws_dir.resolve()）：否则在途 PUT/legal 写可能在
+    # 最终复查之后用 mkdir(parents=True)+replace 把已删目录复活成仅含信封的幽灵
+    # 工作区。锁序为 workbench(per-ws) → workspace_meta(global)，全仓不存在反向
+    # 获取（信封写不持 meta 锁），无死锁。
+    with workbench_write_lock(ws_dir):
         shutil.rmtree(ws_dir, ignore_errors=True)
+        if ws_dir.exists():
+            # G4 上传的 mkdir(parents=True) 副作用与删除并发会复活工作区目录
+            # （设计 §6 竞态窗口），删除后复查一次，复活则再删。
+            shutil.rmtree(ws_dir, ignore_errors=True)
 
-    if ws_dir.exists():
-        # 最终复查目录仍在 = rmtree（含复活复查）全部失败（复验 MINOR）：
-        # 如实上报 ok:false（HTTP 仍 200，前端按 ok 分支提示重试），且
-        # **meta 不删**——展示名保留，残留目录在列表里仍可见、可重试删除。
-        # 此时清 meta 就是"成功上报+目录残留+展示名丢失"，残留目录失去
-        # 展示名、列表里退化成裸 id 且无人再发现。
-        logger.warning("workspace rmtree failed, dir remains: %s", ws_dir)
-        return {
-            "ok": False,
-            "deleted_sessions": deleted_sessions,
-            "failed_sessions": failed_sessions,
-        }
+        if ws_dir.exists():
+            # 最终复查目录仍在 = rmtree（含复活复查）全部失败（复验 MINOR）：
+            # 如实上报 ok:false（HTTP 仍 200，前端按 ok 分支提示重试），且
+            # **meta 不删**——展示名保留，残留目录在列表里仍可见、可重试删除。
+            # 此时清 meta 就是"成功上报+目录残留+展示名丢失"，残留目录失去
+            # 展示名、列表里退化成裸 id 且无人再发现。
+            logger.warning("workspace rmtree failed, dir remains: %s", ws_dir)
+            return {
+                "ok": False,
+                "deleted_sessions": deleted_sessions,
+                "failed_sessions": failed_sessions,
+            }
 
-    # Drop persisted display metadata so the deleted id doesn't reappear as a
-    # ghost entry if the directory is later recreated without a name.
-    # meta 清理放在 rmtree 成功（最终复查目录不存在）之后、且在写锁内
-    # （G 终审）：rename/create 的写 meta 临界区都在锁内复查/补目录——它们若在
-    # 本锁前写入条目，这里必然随后清掉；若在本锁后进入，会因目录已删而 404
-    # （rename）——三条交错路径都不产生无目录的幽灵 meta 条目。
-    with _workspace_meta_write_lock(user_root):
-        meta = load_workspace_meta(user_root)
-        if wid in meta:
-            del meta[wid]
-            _save_workspace_meta(user_root, meta)
+        # Drop persisted display metadata so the deleted id doesn't reappear as a
+        # ghost entry if the directory is later recreated without a name.
+        # meta 清理放在 rmtree 成功（最终复查目录不存在）之后、且在 meta 写锁内
+        # （G 终审）：rename/create 的写 meta 临界区都在锁内复查/补目录——它们若在
+        # 本锁前写入条目，这里必然随后清掉；若在本锁后进入，会因目录已删而 404
+        # （rename）——三条交错路径都不产生无目录的幽灵 meta 条目。
+        with _workspace_meta_write_lock(user_root):
+            meta = load_workspace_meta(user_root)
+            if wid in meta:
+                del meta[wid]
+                _save_workspace_meta(user_root, meta)
     return {"ok": True, "deleted_sessions": deleted_sessions, "failed_sessions": failed_sessions}
+
+
+# ---------------------------------------------------------------------------
+# Workbench metadata envelope（受控写入通道 + 读取 + 列表扫描）
+# ---------------------------------------------------------------------------
+
+
+def _envelope_error(status_code: int, code: str, message: str) -> HTTPException:
+    """信封端点统一错误响应：``detail={"code": ..., "message": ...}``。
+
+    与仓库既有错误码惯例（office/documents/experts）及前端 ``detailMessage``
+    解析口径一致；``code`` 为稳定错误码，前端按 code 分支。
+    """
+    return HTTPException(status_code=status_code, detail={"code": code, "message": message})
+
+
+def _resolve_workbench_ws_dir(workspace_id: str, user_id: str) -> tuple[str, Path]:
+    """校验 workspace_id 并返回 ``(wid, ws_dir)``；非法/保留/default 400，目录缺失 404。"""
+    try:
+        wid = clean_workspace_id(workspace_id)
+    except InvalidWorkspaceIdError as exc:
+        raise _envelope_error(400, WORKSPACE_ID_INVALID, "Invalid workspace_id") from exc
+    # default 是核心默认工作区，不允许绑定业务域；保留名/点前缀是系统目录。
+    if wid.casefold() in RESERVED_WORKSPACE_ROOT_NAMES or wid.startswith("."):
+        raise _envelope_error(400, WORKSPACE_ID_INVALID, f"workspace id '{wid}' is reserved")
+    ws_dir = resolve_user_root(user_id) / wid
+    if not ws_dir.is_dir():
+        raise _envelope_error(404, WORKSPACE_NOT_FOUND, "workspace not found")
+    return wid, ws_dir
+
+
+def _domain_manifest(request: Request, domain: str) -> Any | None:
+    """按 key 取已加载域的 manifest；无 bundles / 域未装载 / manifest 异常 → None。"""
+    bundles = getattr(request.app.state, "domain_bundles", None) or []
+    for bundle in bundles:
+        get_manifest = getattr(bundle, "get_manifest", None)
+        if get_manifest is None:
+            continue
+        try:
+            manifest = get_manifest()
+        except Exception:  # noqa: BLE001 - 单个域 manifest 异常不应阻断写入
+            continue
+        if getattr(manifest, "key", None) == domain:
+            return manifest
+    return None
+
+
+def _domain_data_max_bytes(request: Request, domain: str) -> int:
+    """按域取 ``data`` 序列化上限覆盖值；未声明/无 bundles 时回落核心默认。"""
+    manifest = _domain_manifest(request, domain)
+    override = getattr(manifest, "workbench_data_max_bytes", None)
+    if isinstance(override, int) and not isinstance(override, bool) and override > 0:
+        return override
+    return ENVELOPE_DATA_MAX_BYTES
+
+
+def _domain_is_backend_managed(request: Request, domain: str) -> bool:
+    """工作台信封通道归属的零配置约定：该域是否挂载了自有 REST 面。
+
+    判定依据是**运行中应用真实挂载路由表**里是否存在 ``/api/<domain>`` 或
+    ``/api/<domain>/*`` —— 域 Bundle 在 ``on_build_lifecycle`` 经
+    ``ctx.register_route(router, prefix="/api")`` 挂载（legal 的
+    ``/api/legal/case/*``、``/api/legal/kb/*`` 即此）。
+
+    - 有域 API：信封归域后端深校验 / 事务写入，而核心 PUT 是浅校验全量替换，
+      对该域返回 True（托管），调用方拒写，防止用默认 ``data`` 清空域数据；
+    - 无域 API（personal / medical 等纯前端域）：返回 False，走核心受控通道；
+    - 域被裁剪（路由未挂载）时也返回 False，核心通道可作为损坏信封的修复入口。
+
+    不读 domains.yaml 开关 / manifest 字段：按标准结构提供域后端路由即自动成立，
+    开发者无需记忆额外配置。
+    """
+    prefix = f"/api/{domain}"
+    for route in request.app.routes:
+        path = getattr(route, "path", "")
+        if isinstance(path, str) and (path == prefix or path.startswith(prefix + "/")):
+            return True
+    return False
+
+
+def _project_data(data: dict[str, Any], include_data: bool) -> dict[str, Any]:
+    """``includeData=false`` 时只保留浅层标量（够摘要用，避免大 data 膨胀）。"""
+    if include_data:
+        return data
+    return {
+        key: value
+        for key, value in data.items()
+        if value is None or isinstance(value, (str, int, float, bool))
+    }
+
+
+def _str_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _updated_sort_key(value: str | None) -> float:
+    """``updatedAt`` 降序排序键；缺失/不可解析排最后（``-inf``）。"""
+    if not value:
+        return float("-inf")
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except (ValueError, TypeError):
+        return float("-inf")
+
+
+@workspace_router.put("/workspaces/{workspace_id}/workbench-meta")
+async def put_workbench_meta(
+    workspace_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+) -> dict[str, Any]:
+    """受控写入通道：幂等全量替换 ``workbench-data.json`` 信封。
+
+    校验矩阵见设计稿 §4.2（#1 鉴权由依赖完成，#2–#11 按序失败即拒）。
+    ``corrupt`` 允许覆盖修复；``future`` 拒写；``domain`` 首次写入即绑定。
+    请求体手工解析（不用 ``Body(...)`` 模型）：非 object / 非法 JSON 一律 400
+    ``ENVELOPE_INVALID``，与设计稿错误码矩阵一致（FastAPI 默认会返回 422）。
+    """
+    wid, ws_dir = _resolve_workbench_ws_dir(workspace_id, user_id)
+
+    try:
+        payload: object = await request.json()
+    except ValueError as exc:
+        raise _envelope_error(400, ENVELOPE_INVALID, "envelope must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise _envelope_error(400, ENVELOPE_INVALID, "envelope must be a JSON object")
+    if payload.get("id") != wid:
+        raise _envelope_error(400, ENVELOPE_ID_MISMATCH, "envelope id must match workspace_id")
+    if not is_valid_domain(payload.get("domain")):
+        raise _envelope_error(400, ENVELOPE_DOMAIN_INVALID, "domain must match ^[a-z][a-z0-9_]*$")
+
+    domain = str(payload["domain"])
+    # 域通道归属闸（零配置约定，见 _domain_is_backend_managed）：挂载了自有
+    # /api/<domain>/* 的后端域（如 legal）只能走域 API，防止核心浅校验全量替换
+    # 用默认 data 清空域深管数据。
+    if _domain_is_backend_managed(request, domain):
+        raise _envelope_error(
+            409,
+            ENVELOPE_DOMAIN_MANAGED,
+            f"domain '{domain}' is managed by its own backend; write via the domain API",
+        )
+    data_max_bytes = _domain_data_max_bytes(request, domain)
+    try:
+        env = validate_envelope(payload, data_max_bytes=data_max_bytes)
+    except EnvelopeValidationError as exc:
+        raise _envelope_error(400, exc.code, exc.message) from exc
+    if env.schemaVersion > ENVELOPE_SCHEMA_VERSION:
+        raise _envelope_error(
+            409,
+            ENVELOPE_FUTURE_VERSION,
+            f"schemaVersion {env.schemaVersion} is newer than supported {ENVELOPE_SCHEMA_VERSION}",
+        )
+
+    with workbench_write_lock(ws_dir):
+        # 锁内复查目录：DELETE 可能在本请求通过锁外路径校验后、拿到锁前删了工作区
+        # （DELETE 的 rmtree 与本写共用同一把 workbench_write_lock，构成线性化）。
+        # 不复查则 write_envelope_atomic 的 mkdir(parents=True) 会复活已删目录。
+        if not ws_dir.is_dir():
+            raise _envelope_error(404, WORKSPACE_NOT_FOUND, "workspace not found")
+        existing = load_envelope(ws_dir)
+        # 锁内通道归属复查：corrupt/future 信封的 domain 只存在于 raw（ok 才走
+        # 下方 current.domain 比对），而 corrupt 允许跨域覆盖修复会绕过锁外按
+        # 请求 domain 的通道闸。既有信封一旦归属托管域（如 legal），核心通道拒写。
+        bound_domain = (
+            existing.envelope.domain
+            if existing.status == "ok" and existing.envelope is not None
+            else (existing.raw or {}).get("domain")
+        )
+        if isinstance(bound_domain, str) and _domain_is_backend_managed(request, bound_domain):
+            raise _envelope_error(
+                409,
+                ENVELOPE_DOMAIN_MANAGED,
+                f"domain '{bound_domain}' is managed by its own backend; write via the domain API",
+            )
+        if existing.status == "future":
+            raise _envelope_error(
+                409, ENVELOPE_FUTURE_VERSION, "existing envelope has a newer schemaVersion"
+            )
+        if existing.status == "ok" and existing.envelope is not None:
+            current = existing.envelope
+            if current.domain != env.domain:
+                raise _envelope_error(
+                    409,
+                    ENVELOPE_DOMAIN_CONFLICT,
+                    f"workspace is bound to domain '{current.domain}'",
+                )
+            existing_data_version = current.data.get("schemaVersion")
+            request_data_version = env.data.get("schemaVersion")
+            if (
+                isinstance(existing_data_version, int)
+                and not isinstance(existing_data_version, bool)
+                and (
+                    not isinstance(request_data_version, int)
+                    or isinstance(request_data_version, bool)
+                    or existing_data_version > request_data_version
+                )
+            ):
+                raise _envelope_error(
+                    409,
+                    ENVELOPE_DATA_VERSION_CONFLICT,
+                    f"existing data.schemaVersion {existing_data_version} is newer",
+                )
+            if current.status == "archived" and env.status == "active":
+                raise _envelope_error(409, ENVELOPE_ARCHIVED, "archived envelope is read-only")
+
+        now = datetime.now().isoformat(timespec="seconds")
+        env.updatedAt = now
+        if not env.createdAt.strip():
+            # createdAt 不可变：已有信封的创建时间优先继承，其次补 now。
+            existing_created = (
+                existing.envelope.createdAt
+                if existing.status == "ok" and existing.envelope is not None
+                else ""
+            )
+            env.createdAt = existing_created.strip() or now
+        write_envelope_atomic(ws_dir, env)
+        return env.model_dump()
+
+
+@workspace_router.get(
+    "/workspaces/{workspace_id}/workbench-meta", response_model=WorkbenchMetaResponse
+)
+async def get_workbench_meta(
+    workspace_id: str,
+    user_id: str = Depends(get_current_user),
+) -> WorkbenchMetaResponse:
+    """读取单条信封（四态：ok / missing / corrupt / future，不抛不崩溃）。"""
+    _wid, ws_dir = _resolve_workbench_ws_dir(workspace_id, user_id)
+    result = load_envelope(ws_dir)
+    if result.status == "ok" and result.envelope is not None:
+        return WorkbenchMetaResponse(
+            status="ok",
+            envelope=result.envelope.model_dump(),
+            readOnly=False,
+        )
+    if result.status == "missing":
+        return WorkbenchMetaResponse(status="missing")
+    if result.status == "future":
+        # 更高版本：原始内容经 raw 返回（envelope 保持 None——它不满足当前信封契约），
+        # 只读展示，不迁移、不覆盖、不隐藏。
+        return WorkbenchMetaResponse(status="future", raw=result.raw, readOnly=True)
+    return WorkbenchMetaResponse(
+        status="corrupt", raw=result.raw, error=result.error, errorCode=result.error_code
+    )
+
+
+@workspace_router.get("/workbench-meta", response_model=WorkbenchMetaListResponse)
+async def list_workbench_meta(
+    user_id: str = Depends(get_current_user),
+    domain: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    include_data: bool = Query(default=False, alias="includeData"),
+) -> WorkbenchMetaListResponse:
+    """扫描所有工作区信封（domain/status 过滤 + 分页 + 摘要投影 + 损坏不隐藏）。"""
+    user_root = resolve_user_root(user_id)
+    scanned = scan_envelopes(user_root, domain=domain)
+
+    items: list[WorkbenchMetaListItem] = []
+    for entry in scanned:
+        if entry.status == "ok" and entry.envelope is not None:
+            env = entry.envelope
+            if status is not None and env.status != status:
+                continue
+            items.append(
+                WorkbenchMetaListItem(
+                    id=entry.id,
+                    domain=env.domain,
+                    name=env.name,
+                    status=env.status,
+                    createdAt=env.createdAt,
+                    updatedAt=env.updatedAt,
+                    archivedAt=env.archivedAt,
+                    data=_project_data(env.data, include_data),
+                )
+            )
+        elif entry.status == "future":
+            raw = entry.raw or {}
+            raw_status = _str_or_none(raw.get("status"))
+            if status is not None and raw_status != status:
+                continue
+            raw_data = raw.get("data")
+            items.append(
+                WorkbenchMetaListItem(
+                    id=entry.id,
+                    domain=_str_or_none(raw.get("domain")),
+                    name=_str_or_none(raw.get("name")),
+                    status=raw_status,
+                    createdAt=_str_or_none(raw.get("createdAt")),
+                    updatedAt=_str_or_none(raw.get("updatedAt")),
+                    archivedAt=_str_or_none(raw.get("archivedAt")),
+                    data=_project_data(raw_data, include_data)
+                    if isinstance(raw_data, dict)
+                    else None,
+                    readOnly=True,
+                )
+            )
+        else:
+            # corrupt：无 status 可过滤，带 status 过滤时排除；否则不隐藏。
+            if status is not None:
+                continue
+            items.append(
+                WorkbenchMetaListItem(
+                    id=entry.id,
+                    corrupt=True,
+                    error=entry.error,
+                    errorCode=entry.error_code,
+                )
+            )
+
+    items.sort(key=lambda item: (-_updated_sort_key(item.updatedAt), item.id))
+    total = len(items)
+    page = items[offset : offset + limit]
+    return WorkbenchMetaListResponse(items=page, total=total, limit=limit, offset=offset)

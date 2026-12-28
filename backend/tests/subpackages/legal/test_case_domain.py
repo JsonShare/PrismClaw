@@ -21,14 +21,14 @@ from subpackages.legal.domain.case import (
     validate_run_record_id,
 )
 
-# ── 案件 id（C4 自持：正则 + 保留名镜像集） ─────────────────────
+# ── 案件 id（域正则是核心工作区 id 规则的严格子集，保留名天然被拒） ──
 
 
 @pytest.mark.parametrize(
     "bad",
     [
-        "default",  # 保留名（镜像集）
-        ".work",  # 保留名 + 点前缀
+        "default",  # 非 case-<hex> 形状（保留名同被正则拒绝）
+        ".work",  # 点前缀 + 非案件形状
         "sessions",
         ".hidden",  # 点前缀
         "CASE-ABCDEF12",  # 大写变体（大小写不敏感文件系统上必须拒绝而非放行）

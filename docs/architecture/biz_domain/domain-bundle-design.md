@@ -247,7 +247,8 @@
 | 域 → 核心 | `@/domains/handoff` | `submitHandoff(payload)` 交付内容，核心 `consumeHandoff()` 一次性取走；可选 `onComplete` 接收终态 |
 | 域 → 核心 | `@/domains/conversation-nav` | `requestConversationOpen({ sessionId, workspaceId })` 请求核心打开指定历史会话 |
 | 域 → 核心公开门面 | `@/lib/system-adapter` | 仅使用 `{apiUrl, authedUrl, getAuthToken, getAuthUserId}`，不直读核心认证存储键 |
-| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project`；公众号写作（personal `writing` 页）消费：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/files/text`、`POST /api/files/write_text`、`POST /api/files/mkdir`、`POST /api/files/upload_project`、`GET /api/files/raw` | 语义与限制见 [12-web-layer.md](../modules/12-web-layer.md)；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按“下次刷新更新” |
+| 域 → 核心契约镜像 | `@/lib/workbenchEnvelope` | 工作台信封的 TS 镜像（`ENVELOPE_SCHEMA_VERSION` / `ENVELOPE_NAME_MAX` / `WorkbenchEnvelope<TData>` / `EnvelopeLoadStatus`），只含类型与常量、不含请求；域私有 `data` 载荷以泛型参数声明 |
+| 域 → 核心 REST（经 `apiUrl`） | 案件看板（legal `case` 页）消费的既有核心接口：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/workspaces/outbox`、`GET /api/sessions?workspace_id=`、`GET /api/files/list|search|raw|download`、`POST /api/files/upload_project`；公众号写作（personal `writing` 页）消费：`GET/POST/PATCH/DELETE /api/workspaces`、`GET /api/files/text`、`POST /api/files/write_text`、`POST /api/files/mkdir`、`POST /api/files/delete`（仅存量 `article.json` 迁移成功后清理）、`POST /api/files/upload_project`、`GET /api/files/raw`；**工作台元数据信封（跨域通用）**：`GET/PUT /api/workspaces/{id}/workbench-meta`、`GET /api/workbench-meta?domain=&status=&limit=&offset=&includeData=` | 语义与限制见 [12-web-layer.md](../modules/12-web-layer.md)；**只消费不改核心**。工作区列表无域侧刷新事件，域创建/删除工作区后核心侧栏按“下次刷新更新”。工作台元数据信封契约见范本 §4.7：对纯前端域，`PUT` 是唯一 HTTP 受控写入通道（`id` 必须等于路径 `workspace_id`、`domain` 首次写入即绑定不可改、`archived` 不可经 `PUT` 改回 `active`、`data` 序列化上限默认 256KB 可按域覆盖）；通道归属按**零配置约定**自动判定：域 Bundle 挂载了自己的 `/api/<domain>/*` 路由（当前为 legal 的 `/api/legal/case|kb`）即视为后端深管，通用 `PUT` 对该域返回 409 `ENVELOPE_DOMAIN_MANAGED`，其信封只能经域 API 写入（域后端复用同一套核心校验 / 锁 / 原子写 / 扫描原语）；纯前端域（无域路由，如 personal）自动走核心通道，无需任何 yaml 开关；`GET` 单条返回 `{status, envelope, raw, error, errorCode, readOnly}`（`status` ∈ `ok/missing/corrupt/future`；`ok` 给迁移后 `envelope`，`future` 给未迁移原始 `raw`（`envelope=null`、`readOnly=true`）只读不迁移，`corrupt` 不隐藏）；列表返回 `{items, total, limit, offset}`，每条 `{id, domain, name, status, createdAt, updatedAt, archivedAt, data, corrupt, readOnly, error, errorCode}`，`includeData=false` 时 `data` 只投影浅层标量；错误响应 `{"detail": {"code": "ENVELOPE_*", "message": "..."}}`，错误码枚举：`ENVELOPE_INVALID`、`ENVELOPE_DATA_TOO_LARGE`、`ENVELOPE_CORRUPT_JSON`、`WORKSPACE_ID_INVALID`、`WORKSPACE_NOT_FOUND`、`ENVELOPE_ID_MISMATCH`、`ENVELOPE_DOMAIN_INVALID`、`ENVELOPE_FUTURE_VERSION`、`ENVELOPE_DOMAIN_CONFLICT`、`ENVELOPE_DATA_VERSION_CONFLICT`、`ENVELOPE_ARCHIVED`、`ENVELOPE_DOMAIN_MANAGED` |
 | 共用 | 主题变量 `var(--c-*)` | 只读，不写 |
 
 - 业务域**不得** import 核心的 `stores/*`、`context/*`。核心 store 的形状是内部实现，不是契约；域直接写它，核心一旦改名或搬迁，域侧不报错、只是不生效。纯叶子组件（零 store）可复用；内部读写 store 的组件（如 `ChatInputBox`，内部订阅 `activeConvId` / `expertStates`）**域不得引入**——细则见范本 §5.5。
@@ -262,8 +263,9 @@
 
 **已登记偏离（personal 公众号写作，2026-12-22）**：
 
-1. **元数据文件**：personal 无域后端，且核心 G5 禁止经 `/files/write_text` 写工作区根 `workbench-data.json`，因此文章元数据改用工作区根 `article.json`（字段见 [personal 功能文档 · §3.1](../../../frontend/subpackages/personal/docs/01-公众号写作.md#31-工作区文件)），不参与核心 `is_workbench_meta_rel` 识别。未来若 personal 增加后端或核心开放信封写入，再迁移为 `workbench-data.json`（`data` 载荷即 `article.json` 字段）。
-2. **API 客户端**：personal 沿用 legal 现状的域内 `api/client.ts`（统一 `request<T>(path)` 封装，`fetch(apiUrl(path))` 变量传参），与范本 §5.5「不再维护自己的 `api/client.ts`」口径不一致；以 legal 实际落地为准，待核心统一门面后再收敛。
+1. **API 客户端**：personal 沿用 legal 现状的域内 `api/client.ts`（统一 `request<T>(path)` 封装；域内 `fetch(` 只允许出现在 `src/api/client.ts`，且首参必须是变量：先 `const url = apiUrl(path)` 再 `fetch(url, init)`；legal 的 `api/knowledge.ts` 复用 client 导出的 `request`，不自行 fetch），与范本 §5.5「不再维护自己的 `api/client.ts`」口径不一致；以 legal 实际落地为准，待核心统一门面后再收敛。
+
+> 原偏离 1「元数据文件改用 `article.json`」已随工作台存储统一（信封契约 + 受控写入通道）关闭：personal 元数据迁回工作区根 `workbench-data.json`，经 `PUT /api/workspaces/{id}/workbench-meta` 写入；存量 `article.json` 由后台惰性迁移一次性迁入并在成功后删除。
 
 细则（字段表、五条硬规则、禁止项）见 [业务域分包标准范本 · §5.5-5.7](./domain-package-template.md)。
 

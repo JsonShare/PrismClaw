@@ -1,4 +1,4 @@
-import { apiUrl, getAuthToken } from '@/lib/system-adapter'
+import { request } from './client'
 import type {
   KbDocument,
   KbHealth,
@@ -15,75 +15,34 @@ import type {
  * 全部走本域的 `/api/legal/kb/*`（由 `backend/src/subpackages/legal/api/knowledge.py`
  * 提供），不碰核心接口——核心没有工具调用端点，也不该为某个域加一个。
  *
- * token 走 `getAuthToken()` 门面，与域内其它接口同一约定。
+ * HTTP / 鉴权 / 错误归一统一复用 `./client` 的 `request`（域内唯一 fetch 出口），
+ * 本模块只声明端点路径、查询参数与响应形状。
  */
 
-function authHeaders(): Record<string, string> {
-  const token = getAuthToken()
-  if (!token) throw new Error('登录已过期，请重新登录')
-  return { Authorization: `Bearer ${token}` }
-}
-
-async function readError(res: Response): Promise<string> {
-  const text = await res.text().catch(() => '')
-  if (!text) return `HTTP ${res.status}`
-  try {
-    const data = JSON.parse(text) as {
-      detail?: string | { message?: string; code?: string }
-    }
-    if (typeof data.detail === 'string') return data.detail
-    if (data.detail && typeof data.detail.message === 'string') {
-      return data.detail.message
-    }
-    return text.slice(0, 200)
-  } catch {
-    return text.slice(0, 200)
-  }
-}
-
 export async function fetchScopes(): Promise<KbScopeDef[]> {
-  const res = await fetch(apiUrl('/api/legal/kb/scopes'), { headers: authHeaders() })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (!res.ok) throw new Error(await readError(res))
-  const data = (await res.json()) as { scopes?: KbScopeDef[] }
+  const data = await request<{ scopes?: KbScopeDef[] }>('/api/legal/kb/scopes')
   return data.scopes ?? []
 }
 
 export async function fetchHealth(): Promise<KbHealth> {
-  const res = await fetch(apiUrl('/api/legal/kb/health'), { headers: authHeaders() })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (!res.ok) throw new Error(await readError(res))
-  return (await res.json()) as KbHealth
+  return request<KbHealth>('/api/legal/kb/health')
 }
 
 /** 语料规模（各顶层目录的条文文件数）。索引不可用时 `available: false`。 */
 export async function fetchStats(): Promise<KbStats> {
-  const res = await fetch(apiUrl('/api/legal/kb/stats'), { headers: authHeaders() })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (!res.ok) throw new Error(await readError(res))
-  return (await res.json()) as KbStats
+  return request<KbStats>('/api/legal/kb/stats')
 }
 
 /** 建检索任务。立刻返回，不等检索完成（单 tab 需 0.2–17 秒）。 */
 export async function startSearch(query: string, scope: KbScope): Promise<KbStartResponse> {
   const params = new URLSearchParams({ q: query, scope })
-  const res = await fetch(apiUrl(`/api/legal/kb/search?${params.toString()}`), {
+  return request<KbStartResponse>(`/api/legal/kb/search?${params.toString()}`, {
     method: 'POST',
-    headers: authHeaders(),
   })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (!res.ok) throw new Error(await readError(res))
-  return (await res.json()) as KbStartResponse
 }
 
 export async function fetchJob(jobId: string): Promise<KbJobView> {
-  const res = await fetch(apiUrl(`/api/legal/kb/jobs/${encodeURIComponent(jobId)}`), {
-    headers: authHeaders(),
-  })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (res.status === 404) throw new Error('检索任务已过期，请重新检索')
-  if (!res.ok) throw new Error(await readError(res))
-  return (await res.json()) as KbJobView
+  return request<KbJobView>(`/api/legal/kb/jobs/${encodeURIComponent(jobId)}`)
 }
 
 /**
@@ -96,10 +55,5 @@ export async function fetchJob(jobId: string): Promise<KbJobView> {
 export async function fetchDocument(path: string, offset?: number): Promise<KbDocument> {
   const params = new URLSearchParams({ path })
   if (offset) params.set('offset', String(offset))
-  const res = await fetch(apiUrl(`/api/legal/kb/document?${params.toString()}`), {
-    headers: authHeaders(),
-  })
-  if (res.status === 401) throw new Error('登录已过期，请重新登录')
-  if (!res.ok) throw new Error(await readError(res))
-  return (await res.json()) as KbDocument
+  return request<KbDocument>(`/api/legal/kb/document?${params.toString()}`)
 }

@@ -14,7 +14,9 @@ import pytest
 from prismclaw.engine.toolkit.file.workspace import (
     WorkspaceResolver,
 )
+from prismclaw.infra.workspace_ids import InvalidWorkspaceIdError
 from prismclaw.infra.workspace_paths import (
+    iter_workspace_dirs,
     normalize_session_rel_path,
     resolve_session_dir,
     resolve_session_inbox_dir,
@@ -121,3 +123,49 @@ def test_outbox_prefix_still_maps_to_session_root(resolver_and_ws):
         ws, "outbox/report.md", session_root=ws / "sessions" / "sid", for_write=True
     )
     assert resolved == ws / "sessions" / "sid" / "outbox" / "report.md"
+
+
+# ---------------------------------------------------------------------------
+# workspace_id 校验口径（与 workspace CRUD 同源）
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "workspace_id",
+    ["sessions", "SESSIONS", "biz_domain", ".work", "Default", "a" * 65, "bad id"],
+)
+def test_resolve_workspace_dir_rejects_invalid_ids(ws_base, workspace_id: str) -> None:
+    """非 default 走 clean_workspace_id：保留名/大小写变体/尾随换行/超长/非法字符全拒。"""
+    with pytest.raises(InvalidWorkspaceIdError):
+        resolve_workspace_dir("alice", workspace_id)
+
+
+def test_resolve_workspace_dir_accepts_default_and_custom(ws_base) -> None:
+    assert resolve_workspace_dir("alice") == ws_base / "web_alice" / "default"
+    assert resolve_workspace_dir("alice", "default") == ws_base / "web_alice" / "default"
+    assert resolve_workspace_dir("alice", "article-1a2b3c4d") == (
+        ws_base / "web_alice" / "article-1a2b3c4d"
+    )
+
+
+def test_session_dir_name_rejects_trailing_newline() -> None:
+    """``_safe_segment`` 用 fullmatch：``$`` 可被尾随换行绕过，必须拒绝。"""
+    with pytest.raises(ValueError):
+        session_dir_name("abc\n")
+
+
+def test_iter_workspace_dirs_skips_non_workspace_entries(tmp_path) -> None:
+    root = tmp_path / "web_alice"
+    # macOS 文件系统大小写不敏感：保留名大小写变体不能同时落盘，只取一个。
+    for name in ("default", "Sessions", "biz_domain", ".work", ".hidden", "bad id"):
+        (root / name).mkdir(parents=True)
+    (root / "article-1a2b3c4d").mkdir()
+    (root / "  padded  ").mkdir()
+    (root / "plain.txt").write_text("x", encoding="utf-8")
+
+    found = sorted(wid for wid, _p in iter_workspace_dirs(root))
+    assert found == ["article-1a2b3c4d"]
+
+
+def test_iter_workspace_dirs_missing_root_yields_nothing(tmp_path) -> None:
+    assert list(iter_workspace_dirs(tmp_path / "nope")) == []

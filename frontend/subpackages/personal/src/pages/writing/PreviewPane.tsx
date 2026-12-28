@@ -17,6 +17,8 @@ interface PreviewPaneProps {
   markdown: string
   tpl: WritingTemplate
   density: Density
+  /** 只读态：禁止切换模板 / 密度，预览正文与复制不受影响。 */
+  readOnly?: boolean
   onDensityChange: (density: Density) => void
   onOpenTemplates: () => void
 }
@@ -42,6 +44,7 @@ export function PreviewPane({
   markdown,
   tpl,
   density,
+  readOnly = false,
   onDensityChange,
   onOpenTemplates,
 }: PreviewPaneProps) {
@@ -90,7 +93,13 @@ export function PreviewPane({
           <Eye />
           公众号预览
         </span>
-        <button type="button" className="tpl-trigger" onClick={onOpenTemplates}>
+        <button
+          type="button"
+          className="tpl-trigger"
+          onClick={onOpenTemplates}
+          disabled={readOnly}
+          aria-disabled={readOnly}
+        >
           <span
             className="tpl-trigger__swatch"
             style={{ background: T.bg, boxShadow: `inset 0 0 0 1px ${T.line}` }}
@@ -99,7 +108,13 @@ export function PreviewPane({
           <LayoutTemplate />
         </button>
         <span className="grow" />
-        <Seg options={DENSITY_OPTIONS} value={density} onChange={onDensityChange} ariaLabel="密度" />
+        <Seg
+          options={DENSITY_OPTIONS}
+          value={density}
+          onChange={onDensityChange}
+          ariaLabel="密度"
+          disabled={readOnly}
+        />
       </div>
       <div className="pv-scroll">
         <div className="pv-sheet" style={{ background: T.bg }}>

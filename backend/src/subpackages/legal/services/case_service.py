@@ -1,15 +1,17 @@
 """法律案件看板 — 服务层。
 
-职责（设计 §3.4）：`workbench-data.json` 读写（原子写 + caseId 写锁）、编号分配、
+职责（设计 §3.4 / 工作台存储统一 §5.2）：`workbench-data.json` 读写（复用核心
+信封校验、`workbench_write_lock` 与 `write_envelope_atomic`）、编号分配、
 资料树扫描（文件事实现算不落盘）、导入对账。
 **事务在本层；规则在 domain；HTTP 状态码在 api**——本层不 import FastAPI。
 
-## 为什么写锁按 caseId 粒度（§3.4 v3 明确）
+## 并发控制（P3 起委托核心）
 
 并发写者（文件管理 / PATCH / 归档等）都走 load→modify→save；不加锁会互相覆盖
-（丢字段）。锁是进程内 `threading.Lock` 字典（参照核心 workspace.py
-`_workspace_meta_write_lock` 的模式，域内自持实现——c3 合同禁止域 import app 层）。
-已知边界（设计 §8.8）：多 worker 部署需升级 `fcntl` 文件锁，当前单进程，不预先实现。
+（丢字段）。写锁统一用核心 `prismclaw.infra.workbench_store.workbench_write_lock`，
+key 为工作区目录（resolve 后），与核心受控写入通道 `PUT /workspaces/{id}/workbench-meta`
+互斥；legal 不再自持锁字典与原子写实现（减法：同一套机制只留一份）。
+已知边界（设计 §7 R1）：进程内锁在多 worker 部署下不互斥，需升级文件锁，当前单进程。
 
 ## 为什么 async 端点要用 asyncio.to_thread 包本层
 
@@ -24,23 +26,24 @@ api 层统一 `await asyncio.to_thread(...)` 调进来（§3.4「不阻塞事件
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
-import tempfile
-import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
-from prismclaw.infra.workspace_paths import (
-    WORKBENCH_META_FILENAME,
-    resolve_user_root,
-    resolve_workspace_dir,
+from prismclaw.infra.workbench_store import (
+    envelope_path,
+    scan_envelopes,
+    workbench_write_lock,
+    write_envelope_atomic,
+)
+from prismclaw.infra.workspace_paths import resolve_user_root, resolve_workspace_dir
+from prismclaw.schema.content.workbench import (
+    ENVELOPE_SCHEMA_VERSION,
+    EnvelopeValidationError,
+    validate_envelope,
 )
 
 from ..domain.case import (
@@ -90,25 +93,6 @@ class CaseConflictError(Exception):
     """状态冲突（→ 409）：重复归档 / 未归档就恢复。"""
 
 
-# ── caseId 粒度写锁（load→modify→save 全程持有） ────────────────
-
-_CASE_LOCKS: dict[str, threading.Lock] = {}
-_CASE_LOCKS_GUARD = threading.Lock()
-
-
-@contextmanager
-def case_write_lock(case_id: str) -> Iterator[None]:
-    """按 caseId 粒度的进程内写锁。
-
-    锁字典自身用一把独立 guard 锁取锁，避免并发创建重复 Lock；
-    释放后字典条目保留（case 数量级几十，不值得做引用计数回收）。
-    """
-    with _CASE_LOCKS_GUARD:
-        lock = _CASE_LOCKS.setdefault(case_id, threading.Lock())
-    with lock:
-        yield
-
-
 # ── 基础 IO ────────────────────────────────────────────────────
 
 
@@ -120,30 +104,28 @@ def _ws_dir(user_id: str, case_id: str) -> Path:
     return resolve_workspace_dir(user_id, case_id)
 
 
-def _meta_path(user_id: str, case_id: str) -> Path:
-    return _ws_dir(user_id, case_id) / WORKBENCH_META_FILENAME
+def _parse_envelope(raw: Any, case_id: str) -> CaseEnvelope:
+    """把已解析的信封 JSON 收敛为 legal 强类型 `CaseEnvelope`（三阶段，纯内存）。
 
+    1. 核心 `validate_envelope`：外层信封契约（严格 schemaVersion int、id/domain、
+       name strip/≤200/无 Cc、data 为 dict），与核心受控写入通道同一口径；
+    2. `degrade_corrupt_entries`：只降级 `data` 内损坏的模型数组条目到
+       `data.corruptEntries`（§4.1 容错，整案不崩）；
+    3. `CaseEnvelope.model_validate`：legal 私有 `CaseData` 强类型校验。
 
-def _load_envelope(user_id: str, case_id: str) -> CaseEnvelope | None:
-    """读信封（两阶段校验）。文件不存在 → None（并发删除/未完成导入）；
-    信封外层损坏 / id 不一致 → 404 异常（整案损坏，维持既有语义）。
-
-    第一阶段 `degrade_corrupt_entries` 只处理 data 数组条目：单条目损坏 →
-    降级进 `data.corruptEntries` 桶（§4.1 容错，整案不崩），其余条目照常；
-    第二阶段 `CaseEnvelope.model_validate` 校验清洗后的整案信封。
-    调用方按场景消化 None（列表扫描跳过、详情 404）。
+    任一阶段失败 / `id` 与目录不一致 → :class:`CaseNotFound`（列表跳过、详情 404）。
     """
+    if not isinstance(raw, dict):
+        raise CaseNotFound("案件元数据必须是 JSON 对象")
     try:
-        raw = json.loads(_meta_path(user_id, case_id).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as exc:
-        raise CaseNotFound(f"案件元数据不可读：{exc}") from exc
+        validate_envelope(raw)
+    except EnvelopeValidationError as exc:
+        raise CaseNotFound(f"案件元数据不符合信封契约：{exc.message}") from exc
+    corrupt: dict[str, list[dict[str, Any]]] = {}
+    if isinstance(raw.get("data"), dict):
+        clean_data, corrupt = degrade_corrupt_entries(raw["data"])
+        raw = {**raw, "data": clean_data}
     try:
-        corrupt: dict[str, list[dict[str, Any]]] = {}
-        if isinstance(raw, dict) and isinstance(raw.get("data"), dict):
-            clean_data, corrupt = degrade_corrupt_entries(raw["data"])
-            raw = {**raw, "data": clean_data}
         env = CaseEnvelope.model_validate(raw)
     except ValidationError as exc:
         raise CaseNotFound(f"案件元数据损坏：{validation_summary(exc)}") from exc
@@ -154,24 +136,25 @@ def _load_envelope(user_id: str, case_id: str) -> CaseEnvelope | None:
     return env
 
 
-def _save_envelope(user_id: str, case_id: str, env: CaseEnvelope) -> None:
-    """原子写：同目录临时文件 + ``os.replace``（§4.1 读写约定）。
+def _load_envelope(user_id: str, case_id: str) -> CaseEnvelope | None:
+    """读单个案件信封。文件不存在 → None（并发删除 / 未完成导入）；
+    文件不可读 / JSON 损坏 / 信封非法 / id 不一致 → :class:`CaseNotFound`。
+    """
+    try:
+        raw = json.loads(envelope_path(_ws_dir(user_id, case_id)).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise CaseNotFound(f"案件元数据不可读：{exc}") from exc
+    return _parse_envelope(raw, case_id)
 
-    直写 write_text 在写一半崩溃时会留下残缺 JSON，读侧只能整案判损坏；
-    os.replace 同文件系统内原子替换，读者要么看到完整旧文件、要么看到完整新文件。
-    （模式与核心 workspace.py::_save_workspace_meta 一致，域内自持实现。）
+
+def _save_envelope(user_id: str, case_id: str, env: CaseEnvelope) -> None:
+    """原子写信封：刷新 `updatedAt` 后委托核心 `write_envelope_atomic`
+    （同目录临时文件 + `os.replace`，`model_dump()` 经 extra=allow 保留未知字段）。
     """
     env.updatedAt = _now()
-    path = _meta_path(user_id, case_id)
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".workbench.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(env.model_dump(), ensure_ascii=False, indent=2))
-        os.replace(tmp_name, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp_name)
-        raise
+    write_envelope_atomic(_ws_dir(user_id, case_id), env)
 
 
 def _require_legal(env: CaseEnvelope) -> None:
@@ -181,7 +164,13 @@ def _require_legal(env: CaseEnvelope) -> None:
 
 
 def _assert_schema_current(env: CaseEnvelope) -> None:
-    """未知更高 data.schemaVersion → 只读 + 请升级（§4.1 容错，不隐藏不硬写）。"""
+    """任一 schema 版本高于本端可处理版本 → 只读 + 请升级（不隐藏不硬写）。
+
+    - 信封外层 `schemaVersion` 对照核心 `ENVELOPE_SCHEMA_VERSION`（核心契约）；
+    - 域 `data.schemaVersion` 对照 legal `CURRENT_SCHEMA_VERSION`（§4.6 版本分治）。
+    """
+    if env.schemaVersion > ENVELOPE_SCHEMA_VERSION:
+        raise CaseReadOnlyError("工作台信封版本过高，请升级客户端后再编辑")
     if env.data.schemaVersion > CURRENT_SCHEMA_VERSION:
         raise CaseReadOnlyError("案件数据 schema 版本过高，请升级客户端后再编辑")
 
@@ -245,9 +234,7 @@ def _scan_material_dirs(ws: Path) -> list[str]:
     root = ws / "materials"
     if not root.is_dir():
         return []
-    return sorted(
-        path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir()
-    )
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir())
 
 
 def _contained(ws: Path, target: Path) -> bool:
@@ -291,7 +278,7 @@ def create_material_dir(user_id: str, case_id: str, path: str) -> list[str]:
     深路径直传也不算错误）。返回最新目录清单。
     """
     rel = validate_dir_path(path)
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         _require_writable_env(user_id, case_id)
         ws = _ws_dir(user_id, case_id)
         target = ws / "materials" / rel
@@ -312,7 +299,7 @@ def rename_material_dir(user_id: str, case_id: str, path: str, new_name: str) ->
     name = validate_file_name(new_name)
     parent_rel = rel.rsplit("/", 1)[0] if "/" in rel else ""
     new_rel = f"{parent_rel}/{name}" if parent_rel else name
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _require_writable_env(user_id, case_id)
         ws = _ws_dir(user_id, case_id)
         old = ws / "materials" / rel
@@ -345,7 +332,7 @@ def rename_material_file(
     磁盘文件缺失（未对账的登记）→ 409 提示先对账；同目录同名 → 409。
     """
     name = validate_file_name(new_name)
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _require_writable_env(user_id, case_id)
         material = _find_material(env, material_id)
         ws = _ws_dir(user_id, case_id)
@@ -372,7 +359,7 @@ def move_material_file(
     目标已有同名文件 → 409（不覆盖）。
     """
     rel = validate_dir_path(target_dir) if target_dir.strip() else ""
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _require_writable_env(user_id, case_id)
         material = _find_material(env, material_id)
         ws = _ws_dir(user_id, case_id)
@@ -428,24 +415,28 @@ def _next_run_record_id(env: CaseEnvelope) -> str:
 
 
 def list_cases(user_id: str, status: str | None, q: str | None) -> list[dict[str, Any]]:
-    """扫 `{user_root}/*/workbench-data.json`，只认 legal + schema 校验通过（§4.1）。
+    """看板列表：核心 `scan_envelopes(domain="legal")` 统一扫目录 / 过滤保留名 /
+    加载四态，域内再做 `case-<8hex>` 形状裁决与 legal 强类型解析。
 
-    跳过保留名/点目录/非法 id（域内自持校验，C4）；FileNotFoundError（并发删除）
-    与损坏条目静默跳过——单条损坏不能让整个看板崩（§4.1 容错）。
+    损坏 / id 不一致 / 非案件形状的条目静默跳过——单条损坏不能让整个看板崩
+    （§4.1 容错；corruptEntries 降级只作用于可解析信封的 data 数组条目）。
+    排序按 id 升序，保持与历史 `sorted(root.iterdir())` 一致的确定顺序。
     """
     root = resolve_user_root(user_id)
     try:
-        children = sorted(path for path in root.iterdir() if path.is_dir())
+        scanned = sorted(scan_envelopes(root, domain="legal"), key=lambda entry: entry.id)
     except OSError:
+        # user_root 在扫描瞬间被删 / 权限变化（TOCTOU）：看板返回空列表而非 500，
+        # 与旧实现直接捕获 iterdir OSError 的语义保持一致。
         return []
     items: list[dict[str, Any]] = []
-    for child in children:
-        try:
-            validate_case_id(child.name)
-            env = _load_envelope(user_id, child.name)
-        except (CaseValidationError, CaseNotFound):
+    for entry in scanned:
+        if entry.raw is None:
             continue
-        if env is None or env.domain != "legal":
+        try:
+            validate_case_id(entry.id)
+            env = _parse_envelope(entry.raw, entry.id)
+        except (CaseValidationError, CaseNotFound):
             continue
         if status is not None and env.status != status:
             continue
@@ -490,7 +481,7 @@ def create_case(user_id: str, payload: CreateCaseInput) -> dict[str, Any]:
     """
     case_id = validate_case_id(payload.id)
     name = validate_case_name(payload.name)
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         if _load_envelope(user_id, case_id) is not None:
             raise CaseExistsError("案件已存在（续传请走 reconcile）")
         ws = _ws_dir(user_id, case_id)
@@ -538,7 +529,7 @@ def create_case(user_id: str, payload: CreateCaseInput) -> dict[str, Any]:
             runRecords=[import_record],
         )
         env = CaseEnvelope(
-            schemaVersion=1,
+            schemaVersion=ENVELOPE_SCHEMA_VERSION,
             id=case_id,
             domain="legal",
             name=name,
@@ -567,7 +558,7 @@ def patch_case(user_id: str, case_id: str, patch: dict[str, Any]) -> dict[str, A
     时点：检索记录与审计轨迹原子同源）——只追加新增 id 的条目，重复 PATCH
     同内容不再追加。
     """
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _load_envelope(user_id, case_id)
         if env is None:
             raise CaseNotFound("案件不存在")
@@ -616,7 +607,7 @@ def reconcile_case(user_id: str, case_id: str, payload: ReconcileInput) -> dict[
     - 无信封 → 创建信封（提交标记）。请求体没有 name 字段（§6.1），信封 name
       暂用 caseId，前端续传完成后改名——设计未定义此场景的 name 来源。
     """
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _load_envelope(user_id, case_id)
         if env is not None:
             _require_legal(env)
@@ -629,7 +620,7 @@ def reconcile_case(user_id: str, case_id: str, payload: ReconcileInput) -> dict[
         now = _now()
         if env is None:
             env = CaseEnvelope(
-                schemaVersion=1,
+                schemaVersion=ENVELOPE_SCHEMA_VERSION,
                 id=case_id,
                 domain="legal",
                 name=case_id,
@@ -685,7 +676,7 @@ def reconcile_case(user_id: str, case_id: str, payload: ReconcileInput) -> dict[
 
 def archive_case(user_id: str, case_id: str, action: str) -> dict[str, Any]:
     """归档/恢复：信封 status/archivedAt + runRecords(kind=archive)。"""
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _load_envelope(user_id, case_id)
         if env is None:
             raise CaseNotFound("案件不存在")
@@ -727,7 +718,7 @@ def record_handoff(user_id: str, case_id: str, task: str, title: str) -> str:
     """
     if task not in HANDOFF_TASKS:
         raise CaseValidationError(f"未知 handoff task：{task}")
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _load_envelope(user_id, case_id)
         if env is None:
             raise CaseNotFound("案件不存在")
@@ -772,7 +763,7 @@ def complete_handoff(
     run_record_id = validate_run_record_id(run_record_id)
     if status not in HANDOFF_STATUSES:
         raise CaseValidationError(f"非法 handoff status：{status}")
-    with case_write_lock(case_id):
+    with workbench_write_lock(_ws_dir(user_id, case_id)):
         env = _load_envelope(user_id, case_id)
         if env is None:
             raise CaseNotFound("案件不存在")

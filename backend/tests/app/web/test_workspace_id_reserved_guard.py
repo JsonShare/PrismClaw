@@ -35,11 +35,11 @@ from prismclaw.app.web.chat._chat_helpers import _sanitize_workspace_id
 from prismclaw.app.web.routers import workspace as ws_router
 from prismclaw.app.web.routers.files import files_router
 from prismclaw.app.web.routers.workspace import workspace_router
-from prismclaw.app.web.workspace_ids import (
+from prismclaw.infra import workspace_paths
+from prismclaw.infra.workspace_ids import (
     InvalidWorkspaceIdError,
     clean_workspace_id,
 )
-from prismclaw.infra import workspace_paths
 from prismclaw.runtime.facade.toolkit import upload_pipeline
 
 USER = "tester"
@@ -156,12 +156,18 @@ def test_files_default_workspace_still_writable(client: TestClient, user_root: P
     assert resp.status_code == 200
     assert (user_root / "default" / "ok.txt").read_text(encoding="utf-8") == "hi"
 
-    assert client.post(
-        "/api/files/mkdir", params={"workspace_id": "default"}, json={"path": "sub"}
-    ).status_code == 200
-    assert client.post(
-        "/api/files/delete", params={"workspace_id": "default"}, json={"path": "ok.txt"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/files/mkdir", params={"workspace_id": "default"}, json={"path": "sub"}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/files/delete", params={"workspace_id": "default"}, json={"path": "ok.txt"}
+        ).status_code
+        == 200
+    )
     assert not (user_root / "default" / "ok.txt").exists()
 
 

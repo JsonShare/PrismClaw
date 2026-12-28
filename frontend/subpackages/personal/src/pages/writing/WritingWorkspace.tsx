@@ -1,13 +1,14 @@
 /**
  * 写作工作区 —— 顶栏 + 编辑栏 + 预览栏 + 两个抽屉。
  *
- * 权威：`article.json` 元数据由 `renameArticle` / `updateMeta` 写；`article.md` 正文由
- * `createArticleSaver` 写，AI 交接后核心 agent loop 也会直接改工作区根 `article.md`，
+ * 权威：工作台元数据信封（`workbench-data.json`）由 `renameArticle` / `updateMeta` 经核心受控通道写；
+ * `article.md` 正文由 `createArticleSaver` 写，AI 交接后核心 agent loop 也会直接改工作区根 `article.md`，
  * 返回写作页时本组件重新 `loadArticle` 把修改带回。本组件只持有视图状态并把编辑内容交给 saver。
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ENVELOPE_NAME_MAX } from '@/lib/workbenchEnvelope'
 import { ApiError, fileRawUrl } from '../../api/client'
 import {
   DEFAULT_DENSITY,
@@ -71,6 +72,9 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
   const [tplOpen, setTplOpen] = useState(false)
   const [tplCategory, setTplCategory] = useState<TemplateCategoryFilter>('全部')
   const [aiOpen, setAiOpen] = useState(false)
+  // future 信封 / 域数据版本过高：只读展示正文与预览，禁用一切写操作（设计 §4.3 / §4.6）。
+  const [readOnly, setReadOnly] = useState(false)
+  const [readOnlyReason, setReadOnlyReason] = useState('')
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const pendingSelRef = useRef<number | null>(null)
@@ -89,6 +93,8 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
         setTitle(loaded.meta.title)
         setMarkdown(loaded.markdown)
         setTruncated(loaded.truncated)
+        setReadOnly(loaded.readOnly)
+        setReadOnlyReason(loaded.readOnlyReason)
       } catch (err) {
         if (cancelled) return
         setError(err instanceof ApiError ? err.message : '加载文章失败，请重试')
@@ -101,12 +107,15 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
     }
   }, [articleId])
 
-  // 保存状态订阅 + 卸载释放 saver。
+  // 保存状态订阅 + 卸载落盘并释放 saver。
   useEffect(() => {
     const unsubscribe = saver.subscribe(setSaveState)
     setSaveState(saver.getState())
     return () => {
       unsubscribe()
+      // 卸载即保存：返回看板、切域、重置 key 导致的卸载都 best-effort 落盘防抖窗口内的编辑；
+      // flush 不依赖组件存活，失败仅停在 saver 内部 error（此时 UI 已卸载，不弹提示）。
+      void saver.flush()
       saver.dispose()
     }
   }, [saver])
@@ -165,6 +174,7 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
   }, [flushWithToast, onExit])
 
   const handleTitleBlur = useCallback(async () => {
+    if (readOnly) return
     const nextTitle = title.trim()
     if (!nextTitle) {
       setTitle(meta?.title ?? title)
@@ -182,7 +192,7 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
       setTitle(meta?.title ?? title)
       showToast('标题保存失败，请重试')
     }
-  }, [articleId, meta, title])
+  }, [articleId, meta, title, readOnly])
 
   const handleTitleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -193,14 +203,16 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
 
   const handleChange = useCallback(
     (next: string) => {
+      if (readOnly) return
       setMarkdown(next)
       saver.markDirty(next)
     },
-    [saver],
+    [saver, readOnly],
   )
 
   const handleInsert = useCallback(
     (before: string, after: string, placeholder: string) => {
+      if (readOnly) return
       const el = textareaRef.current
       if (!el) return
       const { next, pos } = insertAtCursor(el, before, after, placeholder)
@@ -208,10 +220,12 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
       saver.markDirty(next)
       pendingSelRef.current = pos
     },
-    [saver],
+    [saver, readOnly],
   )
 
   const handleTextareaKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // 只读态拦截所有会改正文的按键（Tab 插入 / ⌘S 保存）。
+    if (readOnly) return
     if (event.key === 'Tab') {
       event.preventDefault()
       const { next, pos } = insertAtCursor(event.currentTarget, '  ', '', '')
@@ -242,6 +256,7 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
 
   const handleDensityChange = useCallback(
     async (density: Density) => {
+      if (readOnly) return
       const prev = meta
       if (!prev || prev.density === density) return
       setMeta({ ...prev, density })
@@ -253,11 +268,12 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
         showToast('保存失败，请重试')
       }
     },
-    [articleId, meta],
+    [articleId, meta, readOnly],
   )
 
   const handlePickTemplate = useCallback(
     (tpl: WritingTemplate) => {
+      if (readOnly) return
       setTplOpen(false)
       const prev = meta
       if (prev) setMeta({ ...prev, templateId: tpl.id })
@@ -272,18 +288,20 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
         }
       })()
     },
-    [articleId, meta],
+    [articleId, meta, readOnly],
   )
 
   const handleOpenTemplates = useCallback(() => {
+    if (readOnly) return
     setAiOpen(false)
     setTplOpen(true)
-  }, [])
+  }, [readOnly])
 
   const handleOpenAi = useCallback(() => {
+    if (readOnly) return
     setTplOpen(false)
     setAiOpen(true)
-  }, [])
+  }, [readOnly])
 
   const getSelection = useCallback(() => {
     const el = textareaRef.current
@@ -340,22 +358,33 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
           data-title
           aria-label="文章标题"
           value={title}
+          maxLength={ENVELOPE_NAME_MAX}
+          readOnly={readOnly}
           onChange={(event) => setTitle(event.target.value)}
           onBlur={() => void handleTitleBlur()}
           onKeyDown={handleTitleKeyDown}
         />
-        <SaveIndicator
-          state={saveState}
-          onRetry={() => {
-            void flushWithToast()
-          }}
-        />
+        {readOnly ? (
+          <span className="ws-save readonly">
+            <Eye />
+            只读
+          </span>
+        ) : (
+          <SaveIndicator
+            state={saveState}
+            onRetry={() => {
+              void flushWithToast()
+            }}
+          />
+        )}
         <div className="ws-acts">
           <SegIcons options={VIEW_OPTIONS} value={viewMode} onChange={setViewMode} />
-          <button type="button" className="btn btn-sm" onClick={handleOpenAi}>
-            <Sparkles />
-            AI 助手
-          </button>
+          {!readOnly && (
+            <button type="button" className="btn btn-sm" onClick={handleOpenAi}>
+              <Sparkles />
+              AI 助手
+            </button>
+          )}
           <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleCopy()}>
             <Copy />
             复制到公众号
@@ -363,14 +392,23 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
         </div>
       </div>
 
+      {readOnly && (
+        <div className="ws-readonly" role="status">
+          <TriangleAlert />
+          <span>{readOnlyReason || '当前文章为只读状态'}</span>
+        </div>
+      )}
+
       <div className={`ws-body view-${viewMode}`}>
         <div className="ed-pane">
-          <EditorToolbar articleId={articleId} onInsert={handleInsert} />
+          {!readOnly && <EditorToolbar articleId={articleId} onInsert={handleInsert} />}
           <textarea
             className="ed-area"
             data-md
             ref={textareaRef}
             spellCheck={false}
+            readOnly={readOnly}
+            aria-readonly={readOnly}
             placeholder="从这里开始写……"
             value={markdown}
             onChange={(event) => handleChange(event.target.value)}
@@ -379,10 +417,14 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
           <div className="ed-foot">
             <span>Markdown</span>
             <span className="grow" />
-            <span className="hint">
-              <span className="kbd">⌘S</span> 保存
-            </span>
-            <span>·</span>
+            {!readOnly && (
+              <>
+                <span className="hint">
+                  <span className="kbd">⌘S</span> 保存
+                </span>
+                <span>·</span>
+              </>
+            )}
             <span>
               <b>{wordCount(markdown)}</b> 字
             </span>
@@ -403,6 +445,7 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
           markdown={markdown}
           tpl={tpl}
           density={density}
+          readOnly={readOnly}
           onDensityChange={(next) => void handleDensityChange(next)}
           onOpenTemplates={handleOpenTemplates}
         />
@@ -416,18 +459,20 @@ export function WritingWorkspace({ articleId, onExit }: WritingWorkspaceProps) {
         onPick={handlePickTemplate}
         onClose={() => setTplOpen(false)}
       />
-      <AiDrawer
-        open={aiOpen}
-        articleId={articleId}
-        title={title}
-        markdown={markdown}
-        templateId={activeTemplateId}
-        templateName={tpl.name}
-        density={density}
-        getSelection={getSelection}
-        flush={flushWithToast}
-        onClose={() => setAiOpen(false)}
-      />
+      {!readOnly && (
+        <AiDrawer
+          open={aiOpen}
+          articleId={articleId}
+          title={title}
+          markdown={markdown}
+          templateId={activeTemplateId}
+          templateName={tpl.name}
+          density={density}
+          getSelection={getSelection}
+          flush={flushWithToast}
+          onClose={() => setAiOpen(false)}
+        />
+      )}
     </div>
   )
 }

@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request
 
 from prismclaw.app.session_router import SessionRouter
 from prismclaw.app.web.deps import get_web_deps
-from prismclaw.app.web.workspace_ids import (
+from prismclaw.infra.workspace_ids import (
     InvalidWorkspaceIdError,
     clean_workspace_id,
 )

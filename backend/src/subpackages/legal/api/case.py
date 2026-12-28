@@ -118,7 +118,7 @@ def _map_errors() -> Iterator[None]:
 
 
 def _case_id(raw: str) -> str:
-    """路径 caseId 走 domain 校验转 400（正则 + 保留名镜像集，C4 自持）。"""
+    """路径 caseId 走 domain 校验转 400（`case-<8hex>` 严格子集裁决）。"""
     try:
         return validate_case_id(raw)
     except CaseValidationError as exc:

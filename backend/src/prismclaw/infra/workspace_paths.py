@@ -33,16 +33,23 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from prismclaw.infra.settings import load_settings
+from prismclaw.infra.workspace_ids import (
+    RESERVED_WORKSPACE_ROOT_NAMES,
+    WORKSPACE_ID_ALLOWED_RE,
+    InvalidWorkspaceIdError,
+    clean_workspace_id,
+)
 
 __all__ = [
     "USER_DIR_GLOB",
     "WORK_DIR",
     "WORKBENCH_META_FILENAME",
     "is_workbench_meta_rel",
+    "iter_workspace_dirs",
     "work_dir",
     "resolve_user_root",
     "resolve_workspace_dir",
@@ -64,7 +71,8 @@ _DEFAULT_WORKSPACE_ID = "default"
 DOCUMENTS_DIR_NAME = "documents"
 
 #: 工作台元数据文件名（工作区根，跨域通用信封约定，不含任何业务字段）。
-#: 信封 schema 由域包约定维护；核心只保护文件名本身（防删改），不解析内容。
+#: 信封 schema 由核心 ``schema/content/workbench.py`` 统一维护，域只定义
+#: ``data`` 载荷；本模块只保护文件名本身（防删改）。
 #: 文件名布局的单一权威源——任何层判定"是否命中保护文件"一律引用本常量。
 #: 已知残余：bash 通道不在本保护内（bash 可删改该文件），硬拦截只覆盖
 #: 文件工具与文件 API 的写/删/移通道。
@@ -83,6 +91,7 @@ def is_workbench_meta_rel(rel: str | Sequence[str]) -> bool:
     parts = rel.replace("\\", "/").split("/") if isinstance(rel, str) else rel
     return bool(parts) and parts[0].casefold() == WORKBENCH_META_FILENAME.casefold()
 
+
 # 工作区系统区四组（判定依据只有一条：删了会怎样）。
 #   state/ 删了丢功能 | audit/ 删了丢撤销 | cache/ 删了重算 | run/ 删了无所谓
 # 组名变更必须同步 ``engine/runtime/agent/shell_env.py`` 里的 shell 字符串。
@@ -94,16 +103,17 @@ WORK_DIR = ".work"
 USER_DIR_PREFIX = "web_"
 USER_DIR_GLOB = f"{USER_DIR_PREFIX}*"
 
+
 # 安全路径段：允许 ASCII [a-zA-Z0-9_-] + 中文 \u4e00-\u9fa5
-# 与 Web 层 workspace_ids.WORKSPACE_ID_ALLOWED_RE 对齐——
+# 与 workspace_ids.WORKSPACE_ID_ALLOWED_RE 同源（单一权威，禁止再定义第二份）——
 # 中文目录名在 macOS/Linux ext4 上完全没问题（UTF-8 路径是 POSIX 标准）。
 # 注意：仍禁止空格、/、\、.、.. 等路径穿越/特殊字符。
-_SAFE_SEGMENT_RE = re.compile(r"^[a-zA-Z0-9_\-\u4e00-\u9fa5]+$")
-
-
 def _safe_segment(raw: str, *, label: str = "segment") -> str:
-    """验证路径段安全。不安全直接抛——不做静默净化。"""
-    if not raw or not _SAFE_SEGMENT_RE.match(raw):
+    """验证路径段安全。不安全直接抛——不做静默净化。
+
+    用 ``fullmatch`` 而非 ``match``：``$`` 可被尾随换行绕过（``"abc\\n"``）。
+    """
+    if not raw or not WORKSPACE_ID_ALLOWED_RE.fullmatch(raw):
         raise ValueError(f"unsafe {label}: {raw!r}")
     return raw
 
@@ -297,10 +307,38 @@ def resolve_user_root(user_id: str, *, base: Path | None = None) -> Path:
 
 
 def resolve_workspace_dir(user_id: str, workspace_id: str = _DEFAULT_WORKSPACE_ID) -> Path:
-    """返回该用户指定工作区的根目录（不创建）。"""
+    """返回该用户指定工作区的根目录（不创建）。
+
+    非 default 走 :func:`clean_workspace_id`（与 workspace CRUD 同一口径：
+    长度 ≤64、字符白名单、保留名 casefold、点前缀），避免 ``sessions`` 等
+    系统目录被当成工作区。
+    """
     if workspace_id == _DEFAULT_WORKSPACE_ID:
         return resolve_user_root(user_id) / "default"
-    return resolve_user_root(user_id) / _safe_segment(workspace_id, label="workspace_id")
+    return resolve_user_root(user_id) / clean_workspace_id(workspace_id)
+
+
+def iter_workspace_dirs(user_root: Path) -> Iterator[tuple[str, Path]]:
+    """遍历 user_root 下的自定义工作区目录（``(workspace_id, ws_dir)``）。
+
+    跳过：非目录、保留名（casefold）、点前缀、``clean_workspace_id`` 拒绝的
+    名字、``default``。这是「哪些目录算自定义工作区」的**唯一口径**——
+    workspace 列表、outbox 聚合、信封扫描共用，禁止各处再写一份跳过循环。
+    """
+    if not user_root.is_dir():
+        return
+    for p in user_root.iterdir():
+        if not p.is_dir():
+            continue
+        if p.name.casefold() in RESERVED_WORKSPACE_ROOT_NAMES or p.name.startswith("."):
+            continue
+        try:
+            wid = clean_workspace_id(p.name)
+        except InvalidWorkspaceIdError:
+            continue
+        if wid != p.name or wid.casefold() == _DEFAULT_WORKSPACE_ID:
+            continue
+        yield wid, p
 
 
 # ---------------------------------------------------------------------------
