@@ -1,307 +1,132 @@
 <div align="center">
 
-<img src="./docs/website/assets/readme/logo.png" width="96" alt="PrismClaw" />
+<img src="./docs/website/assets/readme/logo.png" width="88" alt="PrismClaw" />
 
-# PrismClaw — Enterprise Private-Deployment AI Agent Platform
+# PrismClaw
 
-**B/S architecture · Data never leaves your domain · Tasks end in files**
+**PrismClaw is an open-source, self-hosted, multi-user AI Agent workbench with built-in medical and legal AI experts. Tasks run on your organization's own servers and end as ready-to-use Word, PDF, and Excel files — with data never leaving your domain.**
 
-[![License](https://img.shields.io/badge/license-MIT-2C59BC.svg?style=flat-square)](./LICENSE)
-[![Status](https://img.shields.io/badge/status-beta-f59e0b.svg?style=flat-square)](#6-deployment-and-daily-use)
+[Quick Start](#quick-start) · [Features](#features) · [Workbenches](#domain-workbenches) · [Roadmap & Limits](#roadmap-and-known-limits) · [Architecture & Docs](#architecture-and-documentation) · [Community & Security](#community-and-security) · [License](#license)
+
+[![CI](https://github.com/JsonShare/PrismClaw/actions/workflows/tests.yml/badge.svg)](https://github.com/JsonShare/PrismClaw/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/github/license/JsonShare/PrismClaw?style=flat-square)](./LICENSE)
 
 **English** · [简体中文](./README.zh-CN.md)
 
 </div>
 
-PrismClaw is an **AI Agent platform for private, in-house deployment**, built on a B/S architecture: the whole system runs on servers inside your organization, and employees simply open a browser — no client installation required.
-
-> ### Conversation is the process. The deliverable is the point.
-> When a task is done, what you receive is a file that can be signed, stamped, and archived — not a chat transcript. Your data never leaves the organization's walls.
-
-It is built for every organization where "data cannot leave the premises, yet AI must do real work" — hospitals, law firms, and internal enterprise teams. Two domain workbenches are in deep development today: the **Medical Workbench** and the **Legal Workbench**. With **Boundless Horizons (星辰大海) · Custom Workbenches**, organizations can also assemble their own workbenches around their own business scenarios. A full general-purpose AI assistant is included as well.
-
-> This document sticks to business language. Technical details live in the [Architecture Guide](./docs/architecture/architecture-prismclaw.md) and the [Deployment Guide](./deploy/DEPLOY.md). **All screenshots below come from a real running system**, and all deliverables are real task outputs.
+![New task home: describe what you need and the matching expert takes over; scenario shortcuts sit below the input box](./docs/website/assets/screenshots/核心系统-新任务-首页.png)
 
 ---
 
-## 1. Core System
+## Quick Start
 
-| ![New task home](./docs/website/assets/screenshots/核心系统-新任务-首页.png) |
-| --- |
-| <p align="center"><sub>New task home · State what you need, and the AI picks up the job</sub></p> |
+A single-node deployment requires Docker Engine ≥ 25 and Docker Compose ≥ 2.26. See the [Deployment Guide](./deploy/DEPLOY.md#11-通用前置条件) for the full prerequisites.
 
-| ![Running](./docs/website/assets/screenshots/核心系统-新任务-执行中.png) | ![Delivered](./docs/website/assets/screenshots/核心系统-新任务-交付结果.png) |
+```bash
+git clone https://github.com/JsonShare/PrismClaw.git
+cd PrismClaw
+cp deploy/.env.example deploy/.env      # fill in the bootstrap admin password and other required values (§2.2)
+bash deploy/scripts/init-configs.sh     # generate container-view config overrides
+vim backend/configs/models.yaml        # configure model providers and API keys
+make docker-build && make docker-run   # build and start all services
+curl http://localhost:8000/api/health  # "healthy" means startup is complete
+```
+
+The first administrator account is created on first startup from `PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_ID` (default `admin`) and `PRISMCLAW_WEB_USER_BOOTSTRAP_ADMIN_PASSWORD` in `deploy/.env`. The bootstrap password stops working after the first startup — change it right after logging in. If the host Nginx is not configured, open <http://localhost:8080> in a browser to reach the web UI.
+
+Multi-worker high-availability deployment, TLS, backups, and troubleshooting are covered in the [Deployment Guide](./deploy/DEPLOY.md).
+
+## Features
+
+Every conversation is owned end-to-end by one expert or one expert team. Complex tasks are decomposed automatically; sub-agents can work in parallel when needed, and very long tasks are compacted on the fly without losing key context.
+
+| Capability | Details |
 | --- | --- |
-| <p align="center"><sub>Running · Every step of the work is visible</sub></p> | <p align="center"><sub>Delivered · Preview and download the document on the right</sub></p> |
+| Expert system | 39 built-in expert packs: 33 experts + 6 teams (counted from directories under `backend/.prismclaw/experts` that contain `.plugin/plugin.json`). 18 are medical (16 experts, 2 teams) and 21 are legal (17 experts, 4 teams) |
+| File-production skills | Built-in skills for Word reports, Excel workbooks, PPT decks, PDF, data dashboards, academic papers, and Word forms; expert packs ship additional domain skills such as contract review and medical-record structuring |
+| Memory | Four layers: the live conversation, confirmed facts, established procedures, and archived history. Memory is tidied during idle time, with write review and pre-update verification |
+| Scheduled tasks | Run recurring work on a schedule — for example, a weekly summary of the previous week's contract reviews every Monday morning |
+| External tools | Connect MCP tool services owned by the organization; a legal-search service and a web-search service ship out of the box. Allowed addresses are centrally controlled by administrators |
+| Multi-user | One deployment serves many users, each with an isolated file area, conversations, and memory |
+| Integration | Web conversations survive disconnects, refreshes, and device switches; the backend exposes an OpenAI-compatible API for existing systems |
 
-### 1.1 Three Design Bottom Lines
+![Experts & Skills page: browse experts, teams, and skills in tabs, with use-case notes on each card](./docs/website/assets/screenshots/核心系统-专家技能.png)
 
-**Data never leaves your domain**
-The system can run entirely inside the organization's intranet without connecting to any external AI service. While executing tasks, the AI can work in a "disconnected mode," and everything it produces passes a sensitive-information check before it leaves — patient-privacy content is blocked automatically.
+![Task delivery: execution steps and delivered files on the left, generated Word document preview on the right](./docs/website/assets/screenshots/核心系统-新任务-交付结果.png)
 
-**Works in the browser, nothing to install**
-No client to install; computers and phones share the same accounts. What features the organization enables is decided centrally by administrators — employees never see, and never touch, any settings.
+### Security and Isolation
 
-**Delivers files, not answers**
-The AI's work ends in files: reports, legal documents, spreadsheets, presentations — ready to sign, stamp, and archive. Every file change leaves a record that can be audited and reverted with one click.
+- **Isolated execution environment**: the AI task sandbox is separated from the main system; networking can be set anywhere from controlled access to fully disconnected, and file access is restricted to designated directories
+- **Sensitive-information interception**: outbound content is checked automatically; patient privacy and similar content is blocked by rule, and personal sensitive data requires the individual's explicit consent
+- **Per-user data isolation**: each user can access only their own file area, conversations, and memory; cross-user access is denied outright
+- **Tool allowlist**: connected external tools can reach only the addresses permitted in configuration; anything beyond the allowlist is refused
+- **Traceability and rate limiting**: files are snapshotted before modification and can be rolled back in one click; unified login with automatic rate limiting on high-frequency requests. When safety conditions are not met, the system refuses to proceed instead of running in a degraded state
 
-### 1.2 Capability Overview
+## Domain Workbenches
 
-| Capability | What it means |
-| --- | --- |
-| Task execution | The AI works through a complete "take the job — do the job — hand over the job" flow. Complex tasks are decomposed automatically, multiple AI assistants can work in parallel when needed, and very long tasks are summarized on the fly so no context is lost |
-| Expert system | 39 built-in "AI expert packs": 18 medical (16 experts + 2 teams) and 21 legal (17 experts + 4 teams). Every session is owned end-to-end by one expert or one expert team |
-| Skills | 12 built-in skills, all centered on file production: Word reports, Excel workbooks, presentations, financial models, academic papers, data dashboards, PDF, and more |
-| External tool access | Connect the organization's own external tool services; a legal-search and a web-search service ship out of the box. Access is controlled centrally by administrators |
-| Memory | Four memory layers: the ongoing conversation, confirmed facts, established procedures, and archived history. The system tidies memory automatically during idle time, so it never gets messier with use |
-| Scheduled tasks | Supports arrangements like "send me last week's contract-review summary every Monday morning" |
-| How it's used | Web-based conversation; content survives disconnects and page refreshes. Existing in-house systems can integrate with the platform directly |
-| Multi-user | One deployment serves many employees, each with their own file area, sessions, and memory — fully isolated from one another |
+Two domain workbenches are built in today — Medical and Legal — switched from the corresponding business groups in the sidebar.
 
-| ![Experts & skills](./docs/website/assets/screenshots/核心系统-专家技能.png) | ![Scheduled tasks](./docs/website/assets/screenshots/核心系统-定时任务.png) |
-| --- | --- |
-| <p align="center"><sub>Experts & skills · Expert packs and built-in skills at a glance</sub></p> | <p align="center"><sub>Scheduled tasks · Hand routine, recurring work to the system</sub></p> |
+### Medical Workbench
 
-| ![My files](./docs/website/assets/screenshots/核心系统-我的文件.png) |
-| --- |
-| <p align="center"><sub>My files · A private file area per employee, deliverables archived in one place</sub></p> |
+- **Medical translation**: Chinese–English translation of medical records, study protocols, and follow-up materials, with automatic source-language detection including mixed Chinese–English text. Accepts pasted text and uploads of images, PDF, Word, and Excel files (up to 50 MB per file) with drag-and-drop. Four one-click scenario templates are included: heart-failure follow-up summaries, research-protocol translation (must/may distinguished), follow-up curve captions, and clinic-visit reminders. The fixed deliverable is segmented bilingual parallel text (original and translation kept together), followed by the complete full text of the translation
+- **Smart records**: consolidates discharge summaries, lab reports, imaging, and pathology reports. Uploaded materials produce a panoramic HTML record with a disease timeline, metric trends, medications, conflicts, and missing items; pasted text returns a checkable structured transcript. Missing facts are marked unconfirmed and conflicting statements are preserved side by side
+- **Experts and enablement scope**: 16 built-in medical experts plus two teams for medical-record quality control and clinical research. Only the medical-translation and smart-records flows are enabled by default; the remaining expert packs are activated one by one after real-sample acceptance
 
-### 1.3 Safety Guarantees
+> The Medical Workbench does not replace hospital information systems, does not output diagnostic conclusions, and does not silently execute sensitive operations. All output must be reviewed by qualified professionals before use.
 
-- **The working AI is isolated from the outside**: it can be set to "fully disconnected," and restricted to designated file areas only
-- **Sensitive information cannot escape**: content is checked automatically before it leaves; patient-privacy content is intercepted by rule, and anything involving personal sensitive data requires the person's explicit consent
-- **Files are invisible across users**: each employee can access only their own file area; unauthorized access is denied outright
-- **External tools are controlled**: connected tools may reach only approved addresses — anything beyond that is refused
-- **Better to refuse than to fail**: when safety conditions are not met, the system stops instead of limping along; emergencies have a one-click kill switch
-- **File changes are traceable**: every file is snapshotted before modification, and mistakes can always be rolled back
-- **Login and access protection**: unified sign-in with automatic rate limiting against abuse
+![Panoramic record deliverable: a single-page view of timeline, metric trends, and medication, with every fact traceable to the source material](./docs/website/assets/screenshots/医疗工作台-智能病历-全景病历成品.png)
 
----
+### Legal Workbench
 
-## 2. Medical Workbench
+- **Document drafting**: 25 preset document templates covering first-instance, second-instance, retrial, enforcement, client, and preservation documents (civil complaints, statements of defense, representation opinions, appeals, lawyer letters, and more). Also supports element-based drafting by choosing a "cause of action × document type" combination, and free drafting with no template at all — just describe the case. Missing form fields are listed item by item, and the deliverable is a Word document plus a supporting evidence checklist
+- **Contract review**: upload Word/PDF (≤ 50 MB) or paste the full contract text (up to 200,000 Chinese characters). Configure your side (Party A / Party B / neutral), review strictness (lenient / standard / strict), contract type, and reviewer signature. For Word contracts the deliverable is a review opinion plus a revised Word file; for PDF, an opinion plus an annotated PDF; for plain text, an opinion. The last 20 reviews are kept locally, and clicking a record reopens that exact review session
+- **Legal knowledge base**: over 1.2 million measured files across 17 catalog categories — statutes, administrative regulations, judicial interpretations, local regulations, judicial cases, and more — including over 1 million entries in the local-regulations category. The search service and roughly 8.7 GB corpus ship with the deployment; see the [Deployment Guide](./deploy/DEPLOY.md) for mount requirements
+  - Three search scopes (statutes & regulations / judicial cases / legislative materials) with catalog filters, paging, and keyword-highlighted excerpts; the reader offers one-click citation copy, version information (current status, effective date, official source), and continuation reading for very long documents
+- **Common tools**: 8 calculators that run entirely on the local machine, with no network access or uploads, so case numbers never leave the computer — court fees (including half-fee and winning-party allocation), delayed-performance interest, severance pay (N / N+1 / 2N with cap determination), contingency-fee ceilings (with warnings for case types where contingency fees are prohibited), payment appropriation with installment-by-installment offset details, breach-liability estimation (deposit forfeiture and liquidated-damages adjustment thresholds), agreed-rate interest, and amount-in-words conversion. Every result includes step-by-step calculations for human review; items whose rules may shift with policy (such as floating rates) are deliberately omitted
+- **Experts and knowledge service**: 17 built-in legal experts and 4 teams covering contracts, corporate equity, M&A, employment, data and AI compliance, intellectual property, commercial litigation, and family/civil disputes. The knowledge base is served by a search service bundled with the system
 
-Switch to the Medical Workbench in the sidebar ("Clinical Business" group); it currently offers two dedicated pages.
+![Contract review deliverable: item-by-item findings with risk grading on the left, annotated PDF preview on the right](./docs/website/assets/screenshots/法律工作台-合同审查-交付结果.png)
 
-### 2.1 Medical Translation
+![Legal knowledge-base search results: keyword-highlighted excerpts, result grouping, and elapsed search time](./docs/website/assets/screenshots/法律工作台-法律知识库-检索结果.png)
 
-For Chinese–English translation of medical records, study protocols, and follow-up materials.
+## Roadmap and Known Limits
 
-- **Chinese ↔ English**: choose English or Chinese as the target; the source language is detected automatically, including mixed-language text
-- **Multi-format input**: pasted text + file upload (images, PDF, Word, Excel, text; single file up to 50MB), drag-and-drop supported
-- **Scenario templates**: four one-click cards — "heart-failure follow-up summary into structured English," "research protocol English-to-Chinese (must/may distinguished)," "follow-up curve captions," "clinic visit reminder into patient-friendly English"
-- **Deliverables**: inline translation for pasted text by default; uploaded files or an explicit format request produce the requested bilingual file. A glossary is added only when useful or requested
+### Custom Workbenches (planned, not yet available)
 
-| ![Medical translation](./docs/website/assets/screenshots/医疗工作台-医学翻译.png) |
-| --- |
-| <p align="center"><sub>Medical translation · Language direction + multi-format upload + one-click scenario templates</sub></p> |
+**Boundless Horizons · Custom Workbenches** targets scenarios beyond medical and legal (nursing quality control, research follow-ups, procurement compliance, customer-service tickets, and more). The goal is letting an organization assemble its own workbench without writing code: define the collection form, choose the responsible experts and skills, specify the deliverable, and publish to the sidebar in one click. At publish time you configure usage and management permissions; the new workbench's file area, conversations, and memory are isolated by default, and form/process changes are versioned and rollback-able. This capability is still under construction and will ship gradually across releases; it is not available in the current version.
 
-| ![Translation delivered](./docs/website/assets/screenshots/医疗工作台-医学翻译-交付结果.png) | ![PDF output](./docs/website/assets/screenshots/医疗工作台-医学翻译-PDF成品.png) |
-| --- | --- |
-| <p align="center"><sub>Delivered · Bilingual PDF archived in the session</sub></p> | <p align="center"><sub>PDF output · Visit reminder, paragraph-by-paragraph bilingual</sub></p> |
+### Known Limits
 
-### 2.2 Smart Records
+- The project is currently in **beta**
+- Working-environment isolation currently depends on Linux; macOS is recommended for development and debugging only
+- Registration and password recovery are unavailable until an email service is configured; the first administrator is created through the environment-variable bootstrap described above
+- Office and research scenarios are currently provided as general AI-assistant capabilities, with no dedicated workbenches yet
+- The built-in knowledge base currently covers the Legal Knowledge Base and platform documentation search; a fuller knowledge-base capability remains on the roadmap
 
-For consolidating discharge summaries, lab reports, imaging, and pathology reports.
+## Architecture and Documentation
 
-- **Input**: upload medical documents, or paste report text directly
-- **Deliverables**: with uploaded materials, the requested panoramic HTML record, timeline, MDT view, or medication block; pasted text defaults to a structured inline result. Missing facts stay unconfirmed and conflicts are preserved
+The system is organized into five layers — interface → orchestration → runtime → engine → data definition — with each layer depending only on the one below. Business domains such as Medical and Legal are packaged independently and can be trimmed per organization. The service core is stateless and supports active-active multi-replica deployment with failover. The task sandbox has two implementations: a containerized Runtime-Agent for single-node all-in-one deployment, and process-level bubblewrap for the multi-worker production form.
 
-| ![Smart records](./docs/website/assets/screenshots/医疗工作台-智能病历.png) |
-| --- |
-| <p align="center"><sub>Smart records · Upload documents or paste report text to begin</sub></p> |
+Tech stack: backend Python 3.12 + FastAPI + SQLAlchemy + Redis + LiteLLM + MCP; frontend React + TypeScript + Vite; storage PostgreSQL (VectorChord) + Redis; deployment Docker Compose + Nginx. JSON logs, Prometheus metrics, and OpenTelemetry tracing can plug into the organization's existing monitoring stack.
 
-| ![Records delivered](./docs/website/assets/screenshots/医疗工作台-智能病历-交付结果.png) | ![Panoramic record](./docs/website/assets/screenshots/医疗工作台-智能病历-全景病历成品.png) |
-| --- | --- |
-| <p align="center"><sub>Delivered · Consolidated record summary, item by item</sub></p> | <p align="center"><sub>Panoramic record · One-page web view, every fact traceable</sub></p> |
+[![PrismClaw five-layer architecture and single-run lifecycle](./docs/website/assets/readme/architecture.png)](./docs/architecture/diagrams/system-architecture.html)
 
-### 2.3 Medical Experts & Quality Assurance
-
-16 built-in medical experts — record consolidation, medical translation, case analysis, medication safety, patient education, medical evidence, clinical research, and more — plus two expert teams for medical-record quality and clinical research. Only the two shipped product pages (smart records and medical translation) are enabled by default; the remaining packs stay disabled until their real-sample acceptance is complete.
-
-### 2.4 Boundary Statement
-
-> The PrismClaw Medical Workbench **does not replace hospital information systems, does not output diagnostic conclusions, and does not silently execute sensitive operations**. It is an AI assistant for clinical documentation and information; all output must be reviewed by qualified professionals before use.
-
----
-
-## 3. Legal Workbench
-
-Switch to the Legal Workbench in the sidebar ("Legal Business" group); it offers four dedicated pages.
-
-### 3.1 Document Drafting
-
-- **Two modes**: traditional documents (25 preset templates) and element-based (organized by case type)
-- **Traditional documents**: covers first-instance / second-instance / retrial / enforcement / client / preservation documents — civil complaints, statements of defense, representation opinions, counterclaims, administrative complaints, private criminal prosecutions, jurisdiction objections, appeals, retrial applications, enforcement applications, attorney letters, legal opinions, and more — 25 types in total. After picking one, the main area becomes "natural language + fill-in-the-blanks": every blank must be filled before submission, and the system tells you exactly how many key details are still missing
-- **Element-based**: pick a "cause of action × document type" combination (civil/commercial / enforcement / criminal), then simply describe the case
-- **Free drafting**: no template at all — just describe the case. This is a first-class usage, not a fallback
-- **Deliverables**: Word document + supporting evidence checklist
-
-| ![Document drafting](./docs/website/assets/screenshots/法律工作台-文书起草.png) |
-| --- |
-| <p align="center"><sub>Document drafting · Traditional / element-based modes, 25 document cards</sub></p> |
-
-| ![Drafting delivered](./docs/website/assets/screenshots/法律工作台-文书起草-交付结果.png) |
-| --- |
-| <p align="center"><sub>Delivered · A civil complaint finalized in the document editor (versioned, exportable to Word)</sub></p> |
-
-### 3.2 Contract Review
-
-- **Three input channels**: upload Word / PDF (≤50MB), or paste the full contract text (up to 200,000 characters)
-- **Four review parameters**: your side (Party A / Party B / neutral), review strictness (lenient / standard / strict), contract type (sales, services, lease, equity transfer, non-disclosure agreements, technical services, subscription, construction, franchising, procurement, and more), and the reviewer's signature
-- **Deliverables depend on the input**: Word contract → review opinion + revised Word; PDF contract → review opinion + annotated PDF; plain text → review opinion
-- **Submission history**: the last 20 reviews are kept locally; clicking a record reopens the exact session of that review
-
-| ![Contract review](./docs/website/assets/screenshots/法律工作台-合同审查.png) |
-| --- |
-| <p align="center"><sub>Contract review · Side, strictness, and contract type in three steps</sub></p> |
-
-| ![Review delivered](./docs/website/assets/screenshots/法律工作台-合同审查-交付结果.png) |
-| --- |
-| <p align="center"><sub>Delivered · Findings and revision suggestions, item by item and risk-graded</sub></p> |
-
-### 3.3 Legal Knowledge Base
-
-Measured at **1,231,353 files**, spanning 17 catalog categories — statutes, administrative regulations, judicial interpretations, local regulations, judicial cases, and more (the "local regulations" category alone holds over 1.04 million entries).
-
-- **Three search scopes**: statutes & regulations / judicial cases / legislative materials, with catalog filtering and paging
-- **Search experience**: live progress while searching; results come with keyword-highlighted excerpts; opening a hit shows the standard citation (one-click copy), version information (current status, effective date, official source), and continuation reading for very long documents
-- **Search speed**: common searches return in seconds — far faster than hunting through raw files
-
-| ![Legal knowledge base](./docs/website/assets/screenshots/法律工作台-法律知识库.png) |
-| --- |
-| <p align="center"><sub>Legal knowledge base · Three search scopes: statutes, cases, legislative materials</sub></p> |
-
-| ![Search results](./docs/website/assets/screenshots/法律工作台-法律知识库-检索结果.png) |
-| --- |
-| <p align="center"><sub>Search results · Keyword-highlighted excerpts; common searches return in seconds</sub></p> |
-
-| ![Original text reader](./docs/website/assets/screenshots/法律工作台-法律知识库-原文阅读器.png) |
-| --- |
-| <p align="center"><sub>Original text reader · Provision text, standard citations, and version information</sub></p> |
-
-### 3.4 Common Tools
-
-8 calculators that **run entirely on your machine** — no network, no upload; case numbers never leave the computer:
-
-Court-fee calculation (incl. half-fee and winning-party allocation), deferred-performance interest, severance pay (N / N+1 / 2N, incl. cap determination), contingency-fee ceiling (incl. warnings for case types where contingency fees are prohibited), payment allocation (payment-by-payment offset details across installments), breach-liability estimation (deposit forfeiture / liquidated-damages adjustment thresholds), agreed-rate interest, and amount-in-words conversion.
-
-Every result comes with a **step-by-step calculation** for human verification. Items whose rules may shift with policy (such as floating rates) are deliberately not provided — better to omit than to err.
-
-| ![Common tools](./docs/website/assets/screenshots/法律工作台-常用工具.png) |
-| --- |
-| <p align="center"><sub>Common tools · 8 on-machine calculators; better to omit than to err</sub></p> |
-
-| ![Severance calculator](./docs/website/assets/screenshots/法律工作台-常用工具-补偿金计算.png) |
-| --- |
-| <p align="center"><sub>Calculation result · N+1 severance with a step-by-step breakdown for review</sub></p> |
-
-### 3.5 Legal Experts & Knowledge Service
-
-17 built-in legal experts — covering contracts, corporate equity, M&A, employment, data and AI compliance, intellectual property, commercial disputes, family and civil disputes, legal research, reasoning and drafting — plus four self-contained legal teams for corporate operations, personal disputes, commercial litigation and M&A diligence. The legal knowledge base is served by a search service bundled with the system (corpus ≈ 8.7GB, in place with the deployment).
-
----
-
-## 4. Boundless Horizons (星辰大海) — Custom Workbenches
-
-The Medical and Legal Workbenches are carefully polished showcases. But real organizations have far more scenarios — nursing quality control, research follow-ups, procurement compliance, customer-service tickets… **Boundless Horizons** lets an organization assemble these scenarios into its own workbenches, without writing code.
-
-### 4.1 Build a Workbench in Four Steps
-
-1. **Define the form**: design the entry page like a questionnaire — what materials to collect, which fields to fill, which files to upload
-2. **Pick the expert**: choose which AI expert owns the workbench, which skills it uses, and how it works
-3. **Define the deliverable**: spell out what must be handed over — a report, a ledger, a checklist, or a document package
-4. **Publish the menu**: administrators publish with one click, and the new workbench appears in employees' sidebars — ready to use, just like Medical and Legal
-
-### 4.2 What the Platform Manages for You
-
-- **Permissions**: who can use it and who can manage it, set at publish time
-- **Isolation**: the new workbench's file area, sessions, and memory are independent by default, never interfering with existing business
-- **Versions**: form and process changes are all recorded; a bad release can be rolled back anytime
-- **Trimming**: unneeded workbenches can be taken offline at any time — the menu is clean again instantly
-
-### 4.3 In One Sentence
-
-> Medical and Legal are model apartments we built for you; Boundless Horizons hands you the blueprints to the whole building.
-
-> Note: Boundless Horizons is a platform expansion direction and will roll out gradually across releases.
-
----
-
-## 5. Architecture
-
-> This chapter covers the ideas only. Full technical details: [Architecture Guide](./docs/architecture/architecture-prismclaw.md); 16 in-depth module designs: [docs/architecture/modules/](./docs/architecture/modules/); interactive architecture diagram: [system-architecture.html](./docs/architecture/diagrams/system-architecture.html).
-
-### 5.1 Clear Layers, Clear Responsibilities
-
-Internally the system is layered as "interface → orchestration → runtime → engine → data definition." Each layer does only its own job and only calls downward, so changing any one layer never drags the others along. Business modules such as Medical and Legal are packaged independently, so an organization can receive just the businesses it needs.
-
-### 5.2 Key Design Ideas
-
-| Idea | What it means |
-| --- | --- |
-| Conversations are reproducible | Every step is fully recorded; after a disconnect, a refresh, or a device change, the scene is restored exactly |
-| Services scale out | The service core keeps no state, so multiple copies can run as mutual hot backups with seamless failover |
-| Isolated working environments | The AI's task-execution environment is isolated from the main system, configurable from "controlled networking" down to "fully disconnected" |
-| Memory is governed | Memory is not a dump: writes are reviewed, stale entries are tidied, and updates are verified first — so memory never rots with use |
-| Trim per organization | Business modules can be trimmed at packaging time; only what the organization needs is delivered |
-| Unified document styling | Documents produced by the system follow one unified styling standard — one standard, shared by the whole system |
-
-### 5.3 Technology Foundation
-
-- Server, web, and mobile all use mature mainstream technology stacks, fully open-source components, no closed-source black boxes
-- Supports popular observability practices: logs, metrics, and traces can plug into the organization's existing monitoring
-- Full technology choices and versions are in the Architecture Guide
-
-### 5.4 Engineering Quality
-
-- Extensive automated test coverage (including real-environment integration tests) plus automated web acceptance
-- Continuous regression checks on expert output in continuous integration: identity consistency, prompt conventions, output standards
-- 16 in-depth module design documents maintained in the repository; every architecture decision is traceable
-
----
-
-## 6. Deployment and Daily Use
-
-### 6.1 Deployment
-
-- **Single-node deployment**: one deployment flow brings up every service — web, server, database, cache, AI execution environment, and external tool services
-- **Multi-node / multi-service deployment**: run multiple service copies as mutual backups, with no-downtime upgrades
-- **Trim on demand**: keep only the business modules the organization needs at packaging time
-
-For deployment commands, configuration, and checklists, see the **[Deployment Guide](./deploy/DEPLOY.md)**.
-
-### 6.2 Daily Operations
-
-- Backups are built in: the database is backed up on a schedule, the last 7 days are retained, and uploads to the organization's own storage are optional
-- One-scan health checks for external tool services
-- The full operations manual is in the [Deployment Guide](./deploy/DEPLOY.md)
-
-### 6.3 Current Limitations — An Honest Statement
-
-- The project is in **beta**
-- Isolation of working environments currently depends on Linux; macOS is recommended for development and debugging only
-- Registration and password reset are unavailable until an email service is configured
-- Office and research scenarios run as general AI assistant capabilities with no dedicated workbench yet — "an entry point is not a finished workbench" is an honesty standard this project sets for itself
-- A fuller built-in knowledge base is planned; today's knowledge retrieval covers the Legal Knowledge Base and document search
-
----
-
-## Documentation Map
+<p align="center"><sub>Click the diagram to open the <a href="./docs/architecture/diagrams/system-architecture.html">interactive architecture diagram</a></sub></p>
 
 | Document | Contents |
 | --- | --- |
 | [Architecture Guide](./docs/architecture/architecture-prismclaw.md) | Full technical details and technology choices |
-| [Interactive Architecture Diagram](./docs/architecture/diagrams/system-architecture.html) | Five-layer architecture and data-flow diagram |
-| [Module Designs (16)](./docs/architecture/modules/) | Deep design of execution engine, memory, safety, and more |
-| [Deployment Guide](./deploy/DEPLOY.md) | Deployment commands, configuration, ports, and operations |
+| [Interactive Architecture Diagram](./docs/architecture/diagrams/system-architecture.html) | Five-layer architecture, data flow, and single-run lifecycle |
+| [Module Designs](./docs/architecture/modules/) | Deep designs for the execution engine, expert system, skill system, memory, sandbox security, and more |
+| [Deployment Guide](./deploy/DEPLOY.md) | Deployment commands, configuration, ports, backups, trimming, and troubleshooting |
 
-## Who Is Behind It
+## Community and Security
 
-PrismClaw is maintained by [JsonShare](https://github.com/JsonShare), with the goal of giving enterprises Agent infrastructure that can truly land in production and run for the long haul — not another demo. The Medical domain is fully open-sourced as the reference implementation; new domains follow the same layering and integration approach.
-
-- Found an issue or have an idea: open an [Issue](https://github.com/JsonShare/PrismClaw/issues)
-- Want to contribute: start with [CONTRIBUTING.md](./CONTRIBUTING.md)
-- Security vulnerabilities: please do not disclose publicly; see [SECURITY.md](./SECURITY.md) for how to report
+- Found a bug or have an idea? Open an [Issue](https://github.com/JsonShare/PrismClaw/issues)
+- Want to contribute? Start with [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Security vulnerabilities: do not disclose them in public Issues; report them privately as described in [SECURITY.md](./SECURITY.md)
+- Maintained by [JsonShare](https://github.com/JsonShare)
 
 ## License
 
