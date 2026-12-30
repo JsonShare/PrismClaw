@@ -11,7 +11,7 @@
 | 标题 | `<title>` | `全景病历 · <姓名或代号> · <科室>` |
 | 语言 | `<html lang>` | `zh-CN` |
 | 主题 | `<html data-theme>` | 默认 `light`；脚本读 `localStorage['prismclaw-theme']` |
-| 页脚 | `footer.foot` | 居中一句统一说明：`本内容基于 <N> 份数据整理而成，时间范围为 <起> 至 <止>；内容由 AI 生成，请仔细甄别。`。N = 检验项数 + 影像次数，起止 = 页面最早与最晚事件。页面上不再出现数据源、记录数、生成时间等元信息行 |
+| 页脚 | `footer.foot` | 居中一句：`内容由 AI 生成，请仔细鉴别。`。不写数据份数、时间范围、生成时间与版本号；时间口径落在时间轴条目、文书元信息与病情摘要里 |
 
 ### 导航计数 `.tablist`
 
@@ -53,18 +53,21 @@
 </span>
 ```
 
-器官锚点：31 个器官的坐标、别名与默认标签方位都维护在 `assets/organ-anchors.json`（坐标已按现有男女两张图逐点复核：脑、小脑、甲状腺、乳腺、结肠、子宫、胆囊等位置在复核中修正过）。**不要手算百分比**，用脚本：
+器官锚点：38 个锚点（实体器官 + 腋窝/锁骨上/颈部/肺门纵隔/腹股沟五组淋巴结分站）的坐标、别名与默认标签方位都维护在 `assets/organ-anchors.json`（坐标已按现有男女两张底图在像素坐标系逐点复核）。**不要手算百分比**，用脚本：
 
 ```bash
 python3 "$SKILL_DIR/scripts/place_pins.py" --list                    # 查 key 与坐标
 python3 "$SKILL_DIR/scripts/place_pins.py" --list --sex female
 python3 "$SKILL_DIR/scripts/place_pins.py" --file "$PRISMCLAW_OUTBOX_DIR/全景病历-XXX.html" --sex female \
-    --pin 胃:胃窦腺癌 --pin 肝右叶:"肝右叶转移<br>42×31 mm"
+    --pin 胃:胃窦腺癌 --pin 肝右叶:"肝右叶转移<br>42×31 mm" \
+    --pin axilla_l:"左侧腋窝多发淋巴结<br>最大 26×16 mm"
 ```
+
+淋巴结按分站和左右侧选 key：腋窝 `axilla_r/axilla_l`、锁骨上 `supraclav_r/supraclav_l`、颈部 `lymph_neck`、肺门纵隔 `hilum`、腹股沟 `inguinal_r/inguinal_l`；不要用 `hilum` 代指腋窝等外周淋巴结，也不要用裸词「淋巴结」匹配（已从 `hilum` 别名移除）。
 
 `--pin` 接受 key（`stomach`）、中文名（`胃`）或别名（`胃窦`、`肝右叶`）；脚本会写 `data-organ`、取锚点坐标、生成 `.pin-lb` 名称气泡，并把 `figure` 的 `aria-label` 里「共 N 处」改成实际条数；旧页面残留的图例与说明会被清掉。锚点里没有的部位写 `data-organ="custom"` 并自定坐标，校验器只查范围不再对锚点。
 
-常用 key：`brain` 脑、`cerebellum` 小脑、`thyroid` 甲状腺、`lymph_neck` 颈部淋巴结、`lung_r`/`lung_l` 左右肺、`hilum` 肺门、`pleura_r`/`pleura_l` 胸膜、`heart` 心脏、`liver` 肝、`gallbladder` 胆囊、`stomach` 胃、`spleen` 脾、`pancreas` 胰腺、`kidney_r`/`kidney_l` 肾、`colon_asc`/`colon_trans`/`colon_desc` 结肠、`rectum` 直肠、`bladder` 膀胱、`prostate` 前列腺、`uterus` 子宫、`ovary_r`/`ovary_l` 卵巢、`breast_r`/`breast_l` 乳腺、`bone_pelvis` 骨盆、`spine` 脊柱。
+常用 key：`brain` 脑、`cerebellum` 小脑、`thyroid` 甲状腺、`lymph_neck` 颈部淋巴结、`supraclav_r`/`supraclav_l` 锁骨上淋巴结、`axilla_r`/`axilla_l` 腋窝淋巴结、`lung_r`/`lung_l` 左右肺、`hilum` 肺门/纵隔淋巴结、`pleura_r`/`pleura_l` 胸膜、`heart` 心脏、`breast_r`/`breast_l` 乳腺、`liver` 肝右叶/弥漫肝、`liver_left` 肝左叶(S2/S3)、`gallbladder` 胆囊、`stomach` 胃、`spleen` 脾、`pancreas` 胰腺、`kidney_r`/`kidney_l` 肾、`colon_asc`/`colon_trans`/`colon_desc` 结肠、`inguinal_r`/`inguinal_l` 腹股沟淋巴结、`rectum` 直肠、`bladder` 膀胱、`prostate` 前列腺、`uterus` 子宫、`ovary_r`/`ovary_l` 卵巢、`bone_pelvis` 骨盆、`spine` 脊柱。
 
 标注不超过 4 处；多于 4 处合并同器官（如「右肺下叶 + 纵隔淋巴结」）。
 

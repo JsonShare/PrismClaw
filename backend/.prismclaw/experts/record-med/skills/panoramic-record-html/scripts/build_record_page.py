@@ -42,10 +42,56 @@ def _text(value: object, *, default: str = PENDING) -> str:
     return text or default
 
 
-def _source_note(item: dict[str, Any]) -> str:
-    source = _text(item.get("source_id"), default="")
-    observed = _text(item.get("observed_at") or item.get("date"), default="")
-    return " · ".join(part for part in (source, observed) if part)
+class SourceLabels:
+    """把 facts 层的工程锚点 source_id 映射成成品页面可见的文书名。
+
+    source_id 仍用于构建期来源校验和 record-facts.json 机器溯源；HTML 面向
+    医生，行内只显示文书类型/标题，同名文书多份时追加日期消歧。
+    """
+
+    def __init__(self, sources: list[Any]) -> None:
+        self.by_id: dict[str, dict[str, Any]] = {}
+        for source in sources:
+            if isinstance(source, dict):
+                sid = _text(source.get("source_id"), default="")
+                if sid:
+                    self.by_id[sid] = source
+        name_counts = Counter(self.base_name(s) for s in self.by_id.values())
+        self._duplicated = {name for name, count in name_counts.items() if count > 1}
+
+    @staticmethod
+    def base_name(source: dict[str, Any]) -> str:
+        return _text(source.get("type") or source.get("title") or source.get("name"), default="")
+
+    def name(self, source_id: object) -> str:
+        key = str(source_id)
+        source = self.by_id.get(key)
+        if source is None:
+            return key
+        base = self.base_name(source) or key
+        if base in self._duplicated:
+            date = _text(source.get("date"), default="")
+            if date:
+                short = date[5:] if re.match(r"\d{4}-\d{2}-\d{2}", date) else date
+                base = f"{base} {short}"
+        return base
+
+    def ledger(self, sources: list[Any]) -> str:
+        parts: list[str] = []
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            name = self.base_name(source)
+            meta = " · ".join(
+                part
+                for part in (
+                    _text(source.get("date"), default=""),
+                    _text(source.get("location"), default=""),
+                )
+                if part
+            )
+            parts.append(f"{name}（{meta}）" if meta else name)
+        return "；".join(parts)
 
 
 def _set_text(soup: BeautifulSoup, selector: str, value: str) -> None:
@@ -274,7 +320,7 @@ def _preflight_facts(data: dict[str, Any]) -> None:
         )
 
 
-def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
+def _build_risks(soup: BeautifulSoup, data: dict[str, Any], labels: SourceLabels) -> None:
     container = soup.select_one("#view-overview .risks")
     if container is None:
         raise BuildError("模板缺少 .risks")
@@ -308,9 +354,9 @@ def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
             row = _new_tag(soup, "div")
             row.append(_new_tag(soup, "dt", text=_text(fact.get("label"), default="事实")))
             dd = _new_tag(soup, "dd", text=_text(fact.get("text")))
-            source = _source_note(fact)
-            if source:
-                dd.append(_new_tag(soup, "small", text=f"（{source}）"))
+            source_id = fact.get("source_id")
+            if source_id:
+                dd.append(_new_tag(soup, "small", text=f"（{labels.name(source_id)}）"))
             row.append(dd)
             dl.append(row)
         article.append(dl)
@@ -334,7 +380,9 @@ def _build_risks(soup: BeautifulSoup, data: dict[str, Any]) -> None:
         container.append(note)
 
 
-def _build_metrics(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str, Any]]:
+def _build_metrics(
+    soup: BeautifulSoup, data: dict[str, Any], labels: SourceLabels
+) -> list[dict[str, Any]]:
     container = soup.select_one("#view-overview ul.metrics")
     if container is None:
         raise BuildError("模板缺少指标卡容器")
@@ -370,12 +418,13 @@ def _build_metrics(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str, 
         body = _new_tag(soup, "div", class_names=["m-body"])
         top = _new_tag(soup, "div", class_names=["m-top"])
         top.append(_new_tag(soup, "span", class_names=["m-name"], text=_text(item.get("name"))))
+        metric_source = item.get("source_id")
         top.append(
             _new_tag(
                 soup,
                 "span",
                 class_names=["m-src"],
-                text=_text(item.get("source_id"), default="资料"),
+                text=labels.name(metric_source) if metric_source else "资料",
             )
         )
         body.append(top)
@@ -401,7 +450,7 @@ def _build_metrics(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str, 
     return metrics
 
 
-def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
+def _build_reads(soup: BeautifulSoup, data: dict[str, Any], labels: SourceLabels) -> None:
     body = soup.select_one("#readBody")
     if body is None:
         raise BuildError("模板缺少 #readBody")
@@ -430,9 +479,9 @@ def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
                 "请删除推算并写入 missing_items，不得用手术/出院日期替代入院日期"
             )
         p.append(_new_tag(soup, "span", class_names=["rd-v"], text=read_text))
-        source = _source_note(item)
-        if source:
-            p.append(_new_tag(soup, "small", text=f"（{source}）"))
+        read_source = item.get("source_id")
+        if read_source:
+            p.append(_new_tag(soup, "small", text=f"（{labels.name(read_source)}）"))
         body.append(p)
     for index, conflict in enumerate(conflicts):
         if not isinstance(conflict, dict):
@@ -463,7 +512,7 @@ def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
         if not isinstance(source_ids, list):
             raise BuildError(f"conflicts[{index}].sources 必须是数组")
         if source_ids:
-            text += "（来源：" + "、".join(str(source_id) for source_id in source_ids) + "）"
+            text += "（来源：" + "、".join(labels.name(source_id) for source_id in source_ids) + "）"
         p = _new_tag(soup, "p", class_names=["rd"])
         p.append(_new_tag(soup, "span", class_names=["rd-k"], text="原文冲突"))
         p.append(
@@ -482,24 +531,9 @@ def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
         )
         body.append(p)
     if sources:
-        source_text = "；".join(
-            " ".join(
-                part
-                for part in (
-                    _text(source.get("source_id"), default=""),
-                    _text(source.get("type"), default=""),
-                    _text(source.get("title") or source.get("name"), default=""),
-                    _text(source.get("date"), default=""),
-                    _text(source.get("location"), default=""),
-                )
-                if part
-            )
-            for source in sources
-            if isinstance(source, dict)
-        )
         p = _new_tag(soup, "p", class_names=["rd"])
         p.append(_new_tag(soup, "span", class_names=["rd-k"], text="来源清单"))
-        p.append(_new_tag(soup, "span", class_names=["rd-v"], text=source_text))
+        p.append(_new_tag(soup, "span", class_names=["rd-v"], text=labels.ledger(sources)))
         body.append(p)
     if not reads and not conflicts and not missing and not sources:
         p = _new_tag(soup, "p", class_names=["rd"])
@@ -515,7 +549,13 @@ def _build_reads(soup: BeautifulSoup, data: dict[str, Any]) -> None:
         body.append(p)
 
 
-def _timeline_row(soup: BeautifulSoup, item: dict[str, Any], *, same: bool = False) -> Tag:
+def _timeline_row(
+    soup: BeautifulSoup,
+    item: dict[str, Any],
+    labels: SourceLabels,
+    *,
+    same: bool = False,
+) -> Tag:
     classes = ["tl-row"] + (["cur"] if item.get("current") else []) + (["same"] if same else [])
     row = _new_tag(soup, "div", class_names=classes)
     row["data-t"] = _text(item.get("type"), default="诊疗")
@@ -543,13 +583,15 @@ def _timeline_row(soup: BeautifulSoup, item: dict[str, Any], *, same: bool = Fal
     if sources:
         ul = _new_tag(soup, "ul", class_names=["tl-e"])
         for source in sources:
-            ul.append(_new_tag(soup, "li", text=str(source)))
+            ul.append(_new_tag(soup, "li", text=labels.name(source)))
         content.append(ul)
     row.append(content)
     return row
 
 
-def _build_timeline(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str, Any]]:
+def _build_timeline(
+    soup: BeautifulSoup, data: dict[str, Any], labels: SourceLabels
+) -> list[dict[str, Any]]:
     raw_events = _list_field(data, "timeline")
     allowed_types = set(TIMELINE_TYPES)
     for index, event in enumerate(raw_events):
@@ -593,14 +635,22 @@ def _build_timeline(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str,
         raise BuildError("模板缺少全病程时间轴")
     full.clear()
     for event in events:
-        full.append(_timeline_row(soup, event, same=bool(event["_same"])))
-    preview_card = soup.select_one("#h-tl-prev")
-    preview = preview_card.find_parent("div", class_="card") if preview_card else None
-    preview_container = preview.select_one(".timeline") if preview else None
-    if preview_container is not None:
-        preview_container.clear()
-        for event in events[:4]:
-            preview_container.append(_timeline_row(soup, event, same=bool(event["_same"])))
+        full.append(_timeline_row(soup, event, labels, same=bool(event["_same"])))
+    # 预览容器是 #h-tl-prev 所在 section 内的 .timeline（标题与 .card 是兄弟节点，
+    # 不能用 find_parent("div.card")——标题的祖先里没有 .card，旧逻辑因此静默跳过，
+    # 导致空白骨架的「待确认」占位行原样残留）。
+    preview_section = soup.select_one("#view-overview section[aria-labelledby='h-tl-prev']")
+    if preview_section is None:
+        preview_heading = soup.select_one("#h-tl-prev")
+        preview_section = preview_heading.find_parent("section") if preview_heading else None
+    if preview_section is None:
+        raise BuildError("模板缺少概览时间轴预览区块（#h-tl-prev）")
+    preview_container = preview_section.select_one(".timeline")
+    if preview_container is None:
+        raise BuildError("概览时间轴预览区块缺少 .timeline 容器")
+    preview_container.clear()
+    for event in events[:4]:
+        preview_container.append(_timeline_row(soup, event, labels, same=bool(event["_same"])))
     counts = Counter(_text(e.get("type"), default="诊疗") for e in events)
     if "all" not in counts:
         counts["all"] = len(events)
@@ -618,7 +668,7 @@ def _build_timeline(soup: BeautifulSoup, data: dict[str, Any]) -> list[dict[str,
     return events
 
 
-def _build_series(soup: BeautifulSoup, data: dict[str, Any]) -> None:
+def _build_series(soup: BeautifulSoup, data: dict[str, Any]) -> int:
     series = _list_field(data, "series")
     valid_series: list[tuple[dict[str, Any], list[list[object]], list[float]]] = []
     for index, item in enumerate(series):
@@ -676,11 +726,59 @@ def _build_series(soup: BeautifulSoup, data: dict[str, Any]) -> None:
     if count != 1:
         raise BuildError("未能替换 SERIES")
     script.string = new_text
+    valid_count = len(valid_series)
     for tab in soup.select(".tab[data-view='trend'] .c"):
-        tab.string = str(len(payload))
+        tab.string = str(valid_count)
+    _build_trend_reads(soup, valid_series)
+    return valid_count
 
 
-def _build_medications(soup: BeautifulSoup, data: dict[str, Any]) -> None:
+def _build_trend_reads(
+    soup: BeautifulSoup, valid_series: list[tuple[dict[str, Any], list[list[object]], list[float]]]
+) -> None:
+    """趋势判读区在空白骨架里是三行「待确认」占位，构建器没有独立的判读 schema：
+
+    - 没有可绘制序列时整块删除（连同无数据可导出的 CSV 按钮），不留空壳；
+    - 有序列时只用已提供的点生成算术事实（首末值、变化方向），不做医学解释。
+    """
+    block = soup.select_one("#view-trend section[aria-labelledby='h-tr']")
+    if block is None:
+        return
+    if not valid_series:
+        block.decompose()
+        return
+    read_box = block.select_one(".read")
+    if read_box is None:
+        block.decompose()
+        return
+    read_box.clear()
+    for item, points, _ref in valid_series:
+        first_label, first_value = points[0]
+        last_label, last_value = points[-1]
+        assert isinstance(first_value, float) and isinstance(last_value, float)
+        delta = last_value - first_value
+        if delta > 0:
+            direction = "上升"
+        elif delta < 0:
+            direction = "下降"
+        else:
+            direction = "持平"
+        unit = _text(item.get("unit"), default="")
+        unit_suffix = f" {unit}" if unit else ""
+        row = _new_tag(soup, "div", class_names=["rd"])
+        row.append(_new_tag(soup, "p", class_names=["rd-k"], text=_text(item.get("name"))))
+        summary = (
+            f"{len(points)} 个时间点：{first_label} {first_value:g}{unit_suffix} → "
+            f"{last_label} {last_value:g}{unit_suffix}，{direction} "
+            f"{abs(delta):g}{unit_suffix}。"
+        )
+        row.append(_new_tag(soup, "p", class_names=["rd-v"], text=summary))
+        read_box.append(row)
+
+
+def _build_medications(
+    soup: BeautifulSoup, data: dict[str, Any], labels: SourceLabels
+) -> None:
     existing_heading = soup.select_one("#h-med")
     if existing_heading is not None:
         _remove(existing_heading.find_parent("section"))
@@ -715,12 +813,13 @@ def _build_medications(soup: BeautifulSoup, data: dict[str, Any]) -> None:
         if status:
             name_line.append(_new_tag(soup, "span", class_names=["tag"], text=status))
         left.append(name_line)
+        med_source = item.get("source_id")
         details = [
             part
             for part in (
                 _text(item.get("start"), default=""),
                 _text(item.get("stop"), default=""),
-                _source_note(item),
+                labels.name(med_source) if med_source else "",
             )
             if part
         ]
@@ -741,17 +840,16 @@ def _build_medications(soup: BeautifulSoup, data: dict[str, Any]) -> None:
     preview_section.insert_before(section)
 
 
-def _build_footer(soup: BeautifulSoup, data: dict[str, Any], events: list[dict[str, Any]]) -> None:
-    dates = sorted(_text(e.get("date"), default="") for e in events if e.get("date"))
-    start = dates[0] if dates else PENDING
-    end = dates[-1] if dates else PENDING
-    source_count = len(_list_field(data, "sources"))
-    _set_text(
-        soup,
-        "footer.foot p",
-        f"本内容基于 {source_count} 份数据整理而成，时间范围为 {start} 至 {end}；"
-        "内容由 AI 生成，请仔细甄别。",
-    )
+FOOTER_TEXT = "内容由 AI 生成，请仔细鉴别。"
+
+
+def _build_footer(soup: BeautifulSoup) -> None:
+    # 页脚只保留统一的 AI 提示句；数据份数与时间范围不进页脚，
+    # 时间口径落在时间轴条目、来源清单与 encounter.summary。
+    _set_text(soup, "footer.foot p", FOOTER_TEXT)
+    dialog_foot = soup.select_one("#mdtDialog .dlg-foot p")
+    if dialog_foot is not None:
+        dialog_foot.string = FOOTER_TEXT
 
 
 def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict[str, Any]:
@@ -904,13 +1002,15 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
             classes.add("split--single")
             split["class"] = sorted(classes)
 
-    _build_risks(soup, data)
-    _build_metrics(soup, data)
-    _build_reads(soup, data)
-    events = _build_timeline(soup, data)
+    source_items = _list_field(data, "sources")
+    labels = SourceLabels(source_items)
+    _build_risks(soup, data, labels)
+    _build_metrics(soup, data, labels)
+    _build_reads(soup, data, labels)
+    events = _build_timeline(soup, data, labels)
     _build_series(soup, data)
-    _build_medications(soup, data)
-    _build_footer(soup, data, events)
+    _build_medications(soup, data, labels)
+    _build_footer(soup)
 
     title = soup.title
     if title is not None:
@@ -937,6 +1037,9 @@ def build(data: dict[str, Any], output: Path, *, run_check: bool = True) -> dict
             label = _text(pin.get("label"), default="")
             if not organ or not label:
                 raise BuildError("pin 需要 organ 和 label")
+            # facts 里的多行标签用 \n 表达；place_pins 只把 <br> 识别为换行，
+            # 不转换时字面换行被 HTML 折叠成空格，气泡会挤成一行。
+            label = label.replace("\r\n", "\n").replace("\n", "<br>")
             command.extend(["--pin", f"{organ}:{label}"])
         pin_proc = subprocess.run(command, text=True, capture_output=True, check=False)
         pin_result = {

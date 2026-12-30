@@ -197,11 +197,65 @@ def test_conflict_sources_and_medications_are_rendered(tmp_path: Path) -> None:
     html = output.read_text(encoding="utf-8")
     assert result["check"]["returncode"] == 0
     assert "2026-03-06 / 2026-03-07" in html
-    assert "来源：S1" in html
+    assert "来源：检验单" in html
     assert "测试用药" in html
     assert "剂量：5 mg" in html
     assert "频次：每日一次" in html
     assert "途径：口服" in html
+
+
+def test_source_ids_are_rendered_as_document_names(tmp_path: Path) -> None:
+    data = _facts()
+    data["sources"] = [
+        {"source_id": "S1", "type": "出院小结", "date": "2026-11-09"},
+        {"source_id": "S2", "type": "PET-CT 报告", "date": "2026-11-07"},
+    ]
+    data["timeline"][0]["sources"] = ["S1", "S2"]
+    data["reads"] = [{"label": "分期", "text": "cT3N2M1", "source_id": "S2"}]
+    data["risks"] = [{
+        "level": "w",
+        "title": "要点",
+        "facts": [{"label": "诊断", "text": "肺腺癌", "source_id": "S1"}],
+    }]
+    output = tmp_path / "source-names.html"
+    result = build(data, output)
+    assert result["check"]["returncode"] == 0
+    html = output.read_text(encoding="utf-8")
+    # 行内可见的是文书名，不是工程锚点。
+    assert ">出院小结</li>" in html and ">PET-CT 报告</li>" in html
+    assert "（PET-CT 报告）" in html and "（出院小结）" in html
+    assert "出院小结（2026-11-09）" in html
+    assert "（S1）" not in html and "（S2）" not in html
+    assert ">S1</li>" not in html and ">S2</li>" not in html
+
+
+def test_footer_keeps_only_ai_sentence(tmp_path: Path) -> None:
+    output = tmp_path / "footer.html"
+    result = build(_facts(), output)
+    assert result["check"]["returncode"] == 0
+    html = output.read_text(encoding="utf-8")
+    assert "内容由 AI 生成，请仔细鉴别。" in html
+    assert "份数据" not in html and "时间范围为" not in html
+
+
+def test_checker_rejects_legacy_footer_wording(tmp_path: Path) -> None:
+    output = tmp_path / "legacy-footer.html"
+    build(_facts(), output, run_check=False)
+    html = output.read_text(encoding="utf-8")
+    html = html.replace(
+        "内容由 AI 生成，请仔细鉴别。",
+        "本内容基于 10 份数据整理而成，时间范围为 2025-03-18 至 2025-06-09；内容由 AI 生成，请仔细甄别。",
+        1,
+    )
+    output.write_text(html, encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_output.py"), str(output), "--quiet"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "页脚仍含数据份数/时间范围口径" in proc.stdout
 
 
 def test_missing_pathology_is_not_a_fabricated_timeline_event(tmp_path: Path) -> None:
@@ -502,3 +556,187 @@ def test_non_list_sources_is_reported_without_character_noise(tmp_path: Path) ->
     assert "conflicts[0].sources 必须是 source_id 数组" in message
     assert "引用了不存在的 source_id" not in message
     assert not (tmp_path / "bad-shape.html").exists()
+
+
+def test_overview_preview_is_filled_with_real_events(tmp_path: Path) -> None:
+    data = _facts()
+    data["timeline"] = [
+        {
+            "date": "2026-11-09",
+            "type": "诊疗",
+            "title": "出院",
+            "text": "出院小结摘要",
+            "source_id": "S1",
+        },
+        {
+            "date": "2026-11-08",
+            "type": "检验",
+            "title": "血常规",
+            "text": "WBC 12.4",
+            "source_id": "S1",
+        },
+    ]
+    output = tmp_path / "preview.html"
+    result = build(data, output)
+    assert result["check"]["returncode"] == 0
+
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
+    preview = page.select_one("#view-overview section[aria-labelledby='h-tl-prev'] .timeline")
+    assert preview is not None
+    rows = preview.select(".tl-row")
+    titles = []
+    for row in rows:
+        title = row.select_one(".tl-t")
+        tag = title.select_one(".tag")
+        if tag is not None:
+            tag.extract()
+        titles.append(title.get_text(strip=True))
+    assert titles == ["出院", "血常规"]
+    assert not any("待确认" in title for title in titles)
+
+
+def test_empty_series_removes_trend_reads_and_zeroes_tab(tmp_path: Path) -> None:
+    output = tmp_path / "no-trend.html"
+    result = build(_facts(), output)
+    assert result["check"]["returncode"] == 0
+
+    from bs4 import BeautifulSoup
+
+    html = output.read_text(encoding="utf-8")
+    page = BeautifulSoup(html, "html.parser")
+    assert page.select_one("#view-trend section[aria-labelledby='h-tr']") is None
+    assert page.select_one(".tab[data-view='trend'] .c").get_text(strip=True) == "0"
+    assert "指标趋势-待确认.csv" not in html
+
+
+def test_valid_series_populates_trend_reads_and_tab(tmp_path: Path) -> None:
+    data = _facts()
+    data["series"] = [{
+        "name": "CEA",
+        "unit": "ng/mL",
+        "reference": [0, 5],
+        "points": [["05-06", 1805.1], ["06-05", 2680.3]],
+    }]
+    output = tmp_path / "with-trend.html"
+    result = build(data, output)
+    assert result["check"]["returncode"] == 0
+
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
+    block = page.select_one("#view-trend section[aria-labelledby='h-tr']")
+    assert block is not None
+    text = block.get_text(" ", strip=True)
+    assert "CEA" in text and "上升 875.2 ng/mL" in text
+    assert page.select_one(".tab[data-view='trend'] .c").get_text(strip=True) == "1"
+
+
+def test_checker_rejects_placeholder_residue_on_built_page(tmp_path: Path) -> None:
+    # 空白骨架自带占位块：不带 --blank 直接校验必须 FAIL，防止占位残留交付。
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "check_output.py"),
+            str(SKILL / "assets" / "panoramic-record-blank.html"),
+            "--quiet",
+            "--no-baseline",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "占位" in proc.stdout
+
+
+def test_two_point_series_chart_uses_safe_x_labels(tmp_path: Path) -> None:
+    data = _facts()
+    data["series"] = [{
+        "name": "CEA",
+        "unit": "ng/mL",
+        "reference": [0, 5],
+        "points": [["05-06", 1805.1], ["06-05", 2680.3]],
+    }]
+    output = tmp_path / "two-point.html"
+    result = build(data, output)
+    assert result["check"]["returncode"] == 0
+    html = output.read_text(encoding="utf-8")
+    assert "[0, 2, lastIdx]" not in html
+    assert "xLabelIdx" in html
+
+    # 回流旧写法时校验器必须 FAIL。
+    broken = tmp_path / "two-point-broken.html"
+    broken.write_text(html.replace("xLabelIdx.forEach", "[0, 2, lastIdx].forEach", 1), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_output.py"), str(broken), "--quiet"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "s.pts[2] 越界" in proc.stdout
+
+
+def test_lymph_station_anchors_and_label_dedrift(tmp_path: Path) -> None:
+    data = _facts("lesion-map")
+    data["pins"] = [
+        {"organ": "axilla_l", "label": "左侧腋窝多发淋巴结\n最大短径 13-14mm"},
+        {"organ": "breast_l", "label": "左乳外下象限软组织影\n37×25mm"},
+        {"organ": "liver_left", "label": "肝 S2 段低密度影\n17×11mm"},
+    ]
+    output = tmp_path / "lymph.html"
+    result = build(data, output)
+    assert result["check"]["returncode"] == 0
+    html = output.read_text(encoding="utf-8")
+    assert 'data-organ="axilla_l"' in html
+    assert 'data-organ="liver_left"' in html
+    # facts 换行必须转成 <br>，且模板带同侧气泡防重叠逻辑
+    assert "左侧腋窝多发淋巴结<br>最大短径 13-14mm" in html
+    assert "resolvePinLabels" in html
+    # 已废弃的危险映射不应再出现在新构建产物里
+    assert 'data-organ="hilum"' not in html
+
+
+def test_checker_rejects_legacy_pin_script(tmp_path: Path) -> None:
+    data = _facts("lesion-map")
+    output = tmp_path / "legacy-pins.html"
+    build(data, output, run_check=False)
+    html = output.read_text(encoding="utf-8").replace("resolvePinLabels", "legacyNoop")
+    output.write_text(html, encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_output.py"), str(output), "--quiet"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "resolvePinLabels" in proc.stdout
+
+
+def test_checker_rejects_stale_trend_tab_count(tmp_path: Path) -> None:
+    output = tmp_path / "stale-trend-count.html"
+    build(_facts(), output, run_check=False)
+    html = output.read_text(encoding="utf-8")
+    html = html.replace(
+        '<button aria-controls="view-trend"',
+        '<button aria-controls="view-trend" data-stale="1"',
+        1,
+    )
+    # 把已由构建器置 0 的趋势 Tab 改回旧的错误值 1。
+    html = re.sub(
+        r'(data-view="trend"[^>]*>[\s\S]*?<span class="c">)0(</span>)',
+        r"\g<1>1\g<2>",
+        html,
+        count=1,
+    )
+    output.write_text(html, encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_output.py"), str(output), "--quiet"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "指标趋势" in proc.stdout and "有效趋势序列 0" in proc.stdout

@@ -328,11 +328,7 @@ MDT = """<div class="dlg-body" id="mdtBody">
   </div>"""
 h = splice(h, '<div class="dlg-body" id="mdtBody">', MDT)
 
-# ---------- 11 · 藏在 JS 里的演示日期 ----------
-h = rep(h, "全景病历-指标趋势-2024-10-04.csv", "全景病历-指标趋势-2025-03-12.csv")
-
-
-# ---------- 12 · 导航 Tab 上的计数 ----------
+# ---------- 11 · 导航 Tab 上的计数 ----------
 h = rep(h, '全病程时间轴<span class="c">9</span>', '全病程时间轴<span class="c">8</span>')
 h = rep(h, '指标趋势<span class="c">5</span>', '指标趋势<span class="c">4</span>')
 

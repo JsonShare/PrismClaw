@@ -278,7 +278,19 @@ def check_series(html: str, allow_empty: bool = False) -> None:
         warn("SERIES 有指标缺 ref 参考区间，带宽会缺失")
 
 
-def check_tab_counts(html: str) -> None:
+def _valid_series_count(series_body: str) -> int:
+    """真正可绘图的序列数：每项至少 2 个数值点；空占位序列（pts:[]）不计。"""
+    count = 0
+    for entry in re.split(r"(?=\{\s*t[:'])", series_body)[1:]:
+        pairs = re.findall(
+            r"\[\s*['\"][^'\"]*['\"]\s*,\s*-?\d+(?:\.\d+)?\s*\]", entry
+        )
+        if len(pairs) >= 2:
+            count += 1
+    return count
+
+
+def check_tab_counts(html: str, allow_empty_trend: bool = False) -> None:
     """导航 Tab 上的条数也是演示数据，最容易被漏改。"""
     tab_c = {m.group(1): int(m.group(2)) for m in re.finditer(
         r'class="tab"[^>]*data-view="(timeline|trend)"[^>]*>[^<]*<span class="c">\(?(\d+)\)?</span>', html)}
@@ -289,11 +301,61 @@ def check_tab_counts(html: str) -> None:
     }
     start = html.find("var SERIES")
     series_body = html[start:html.find("];", start)] if start >= 0 else ""
-    actual["trend"] = len(re.findall(r"\{\s*t[:']", series_body))
+    actual["trend"] = _valid_series_count(series_body)
     labels = {"timeline": "全病程时间轴", "trend": "指标趋势"}
     for key, shown in tab_c.items():
-        if actual[key] and shown != actual[key]:
+        if key == "trend":
+            # 空白骨架（--blank）允许保留占位徽标；交付页 0 条也必须一致，
+            # 空序列占位条目不得让 Tab 显示 1。
+            if allow_empty_trend and actual["trend"] == 0:
+                continue
+            if shown != actual["trend"]:
+                fail(
+                    f"导航 Tab「{labels[key]}」计数 {shown} 与有效趋势序列 "
+                    f"{actual['trend']} 不符（不足 2 点的占位序列不计入）"
+                )
+        elif actual[key] and shown != actual[key]:
             fail(f"导航 Tab「{labels[key]}」计数 {shown} 与实际 {actual[key]} 不符")
+
+
+def check_chart_script(html: str) -> None:
+    # 旧版横轴标签固定取下标 [0, 2, lastIdx]：序列恰好 2 点时 s.pts[2] 为
+    # undefined，绘图末尾抛 TypeError，SVG 挂不上画布（checker 不执行 JS，
+    # 只能用模式守卫防止回归）。
+    if re.search(r"\[\s*0\s*,\s*2\s*,\s*lastIdx\s*\]\.forEach", html):
+        fail(
+            "趋势图横轴标签仍用 [0, 2, lastIdx]：恰好 2 个时间点时 s.pts[2] 越界，"
+            "整张趋势图渲染失败"
+        )
+
+
+def check_footer_contract(html: str) -> None:
+    # 页脚只保留统一 AI 提示句；旧版「基于 N 份数据 + 时间范围」口径已废弃，
+    # 时间信息应落在时间轴条目、来源清单与 encounter.summary。
+    if re.search(
+        r"本内容基于\s*\d+\s*份数据|时间范围为\s*\d{4}\s*年|时间范围为\s*\d{4}-\d{2}-\d{2}",
+        html,
+    ):
+        fail(
+            "页脚仍含数据份数/时间范围口径；按技能规范页脚只保留"
+            "「内容由 AI 生成，请仔细鉴别」，时间口径写入时间轴与来源清单"
+        )
+
+
+def check_built_placeholders(html: str) -> None:
+    """交付页不得残留空白骨架的占位块；空白模板自检（--blank）不调用本检查。"""
+    preview = re.search(r'id="h-tl-prev"[\s\S]*?</section>', html)
+    if preview and re.search(r'class="tl-t">\s*待确认\s*<', preview.group(0)):
+        fail(
+            "概览「全病程时间轴」预览残留空白模板占位行（.tl-t 仍为「待确认」），"
+            "应由构建器填充真实事件或删除该区块"
+        )
+    if re.search(
+        r'<p class="rd-k">\s*待确认\s*</p>\s*<p class="rd-v">\s*待确认\s*</p>', html
+    ):
+        fail("指标趋势「趋势判读」残留空白模板占位（待确认/待确认），应填充事实或整块删除")
+    if "全景病历-指标趋势-待确认.csv" in html:
+        fail("CSV 导出文件名仍为占位「全景病历-指标趋势-待确认.csv」")
 
 
 ALLOWED_TAG_COLORS = {"danger", "warn", "ok", "brand", "img", "path"}
@@ -540,6 +602,11 @@ def check_bodymap(html: str, require_pins: bool = True) -> None:
         if require_pins:
             fail("人体图没有任何病灶标注（.pin）")
         return
+    if "resolvePinLabels" not in html:
+        fail(
+            "人体图气泡缺少同侧防重叠逻辑 resolvePinLabels：模板脚本已升级，"
+            "请用最新 blank/母版重新构建，不要沿用旧 HTML 骨架"
+        )
     anchors = _load_anchors()
     sex_key = sex.group(1) if sex else ""
     for i, (attrs, body) in enumerate(pins, 1):
@@ -569,8 +636,20 @@ def check_bodymap(html: str, require_pins: bool = True) -> None:
         text = re.sub(r"\s+", " ", text).strip()
         if not text:
             fail(f"第 {i} 个 .pin 没有病灶名称（.pin-lb 为空）")
-        elif len(text) > 40:
-            warn(f"第 {i} 个 .pin 名称 {len(text)} 字，偏长（建议 ≤ 3 行、40 字内）")
+        elif len(text) > 24:
+            warn(
+                f"第 {i} 个 .pin 名称 {len(text)} 字，偏长：气泡按短药丸设计，"
+                "建议 ≤18 字单行（部位+关键尺寸），完整描述放到风险卡/解读"
+            )
+        elif "<br" in body:
+            lb_html = re.search(r'<span class="pin-lb">(.*?)</span>', body, re.S)
+            if lb_html:
+                lines = [
+                    re.sub(r"<[^>]+>", "", part).strip()
+                    for part in re.split(r"<br\s*/?>", lb_html.group(1))
+                ]
+                if lines and max(len(line) for line in lines) > 16:
+                    warn(f"第 {i} 个 .pin 多行标签的某一行超过 14–16 字，窄列下会折行增高并压盖相邻气泡")
     if len(pins) > 4:
         warn(f"人体图有 {len(pins)} 个标注，超过 4 个容易互相压盖，考虑合并")
 
@@ -606,11 +685,15 @@ def main() -> int:
     if not args.skip_demo:
         check_demo(html, allow)
     check_counts(html)
-    check_tab_counts(html)
+    check_tab_counts(html, allow_empty_trend=args.blank)
     check_series(html, allow_empty=args.blank)
+    check_chart_script(html)
     check_components(html)
     check_singletons(html)
     check_empty_sections(html)
+    check_footer_contract(html)
+    if not args.blank:
+        check_built_placeholders(html)
     check_bodymap(html, require_pins=not args.blank)
     check_metrics(html)
     check_timeline_order(html)
