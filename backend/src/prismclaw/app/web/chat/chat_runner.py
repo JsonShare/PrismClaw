@@ -482,7 +482,7 @@ async def _run_chat(
             scheduler_engine=web_deps.scheduler_context.get("scheduler_engine"),
             scheduler_dispatch=web_deps.scheduler_context.get("scheduler_dispatch"),
             scheduler_broadcast=web_deps.scheduler_context.get("scheduler_broadcast"),
-            redis_client=web_deps.scheduler_context.get("redis_client"),
+            scheduler_redis_client=web_deps.scheduler_context.get("redis_client"),
             scheduler_max_tasks_per_user=load_settings().scheduler.max_tasks_per_user,
         )
 

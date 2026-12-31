@@ -158,10 +158,11 @@ class ScheduledTaskTool:
         return cast(SchedulerEngineProtocol | None, context.scheduler_engine)
 
     def _dispatch(self, context: ToolContext) -> RedisSchedulerDispatchQueue | None:
-        return cast(RedisSchedulerDispatchQueue | None, context.scheduler_dispatch)
+        # cast 首参会在运行时求值；类型仅在 TYPE_CHECKING 下导入，必须用字符串前向引用。
+        return cast("RedisSchedulerDispatchQueue | None", context.scheduler_dispatch)
 
     def _redis(self, context: ToolContext) -> aioredis.Redis | None:
-        return cast(aioredis.Redis | None, context.scheduler_redis_client)
+        return cast("aioredis.Redis | None", context.scheduler_redis_client)
 
     def _max_tasks(self, context: ToolContext) -> int:
         value = context.scheduler_max_tasks_per_user
