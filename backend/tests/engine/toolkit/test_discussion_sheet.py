@@ -9,7 +9,13 @@ from typing import Any
 import pytest
 
 from prismclaw.engine.document.export.compile import compile_document
-from prismclaw.engine.document.export.model import Paragraph, Table, parse_document
+from prismclaw.engine.document.export.model import (
+    Break,
+    Paragraph,
+    Run,
+    Table,
+    parse_document,
+)
 from prismclaw.engine.document.export.theme import LIGHT
 from prismclaw.engine.document.export.verify import verify_docx
 from prismclaw.engine.toolkit.office.discussion_sheet import (
@@ -17,7 +23,6 @@ from prismclaw.engine.toolkit.office.discussion_sheet import (
     DEFAULT_MAX_CANDIDATES,
     DiscussionSheetValidationError,
     build_export_document,
-    delivery_anchors,
     parse_discussion_sheet,
 )
 
@@ -130,20 +135,10 @@ def test_six_candidates_map_to_complete_discussion_ir():
     texts = [paragraph_text(block) for block in document.blocks if isinstance(block, Paragraph)]
     joined = "\n".join(texts)
     assert "病例讨论单" in texts[0]
-    candidate_anchor, notes_anchor, end_anchor = delivery_anchors(document)
-    assert candidate_anchor in texts and notes_anchor in texts and end_anchor in texts
-    suffixes = {
-        text.rsplit(" · ", 1)[1]
-        for text in (
-            candidate_anchor,
-            notes_anchor,
-            end_anchor,
-        )
-    }
-    assert len(suffixes) == 1 and len(next(iter(suffixes))) == 8
-    assert candidate_anchor.startswith("候选病因 · ")
-    assert notes_anchor.startswith("讨论意见 · ")
-    assert end_anchor.startswith("讨论意见区结束 · ")
+    # 章节标题是固定的干净中文，不允许把验收随机锚点等内部标记渲染进交付物。
+    assert texts.count("候选病因") == 1
+    assert texts.count("讨论意见") == 1
+    assert not any("讨论意见区结束" in text for text in texts)
     assert "请先复核原始检验与影像。" in joined
     assert "疫区接触史未知，待核实" in joined
     assert "病原学结果未知" in joined
@@ -170,14 +165,14 @@ def test_unknown_and_omitted_facts_never_become_negative_or_normal():
             "candidates": [candidate()],
         }
     )
-    summary = next(
+    summary_paragraphs = [
         paragraph_text(block)
         for block in document.blocks
-        if isinstance(block, Paragraph)
-        and block.style == "discussion_compact"
-        and "流行病学" in paragraph_text(block)
-    )
-    assert "流行病学（未知，待核实）：接触史不明" in summary
+        if isinstance(block, Paragraph) and block.style == "discussion_compact"
+    ]
+    summary = "\n".join(summary_paragraphs)
+    epidemiology = next(text for text in summary_paragraphs if "流行病学" in text)
+    assert "流行病学（未知，待核实）：接触史不明" in epidemiology
     assert "主诉（未提供）：未提供具体内容" in summary
     assert "既往检查（未提供）：未提供具体内容" in summary
     assert "阴性发现（未提供）：未提供具体内容" in summary
@@ -299,7 +294,7 @@ def test_schema_version_accepts_only_integer_one(version: object):
 
 @pytest.mark.parametrize("control", ["\n", "\r\n", "\v", "\x00", "\u2028"])
 @pytest.mark.parametrize("location", ["summary", "candidate", "source", "notes"])
-def test_line_breaks_and_control_characters_are_rejected_before_ir_roundtrip(
+def test_control_characters_are_rejected_except_notes_newline_separators(
     control: str,
     location: str,
 ) -> None:
@@ -307,11 +302,25 @@ def test_line_breaks_and_control_characters_are_rejected_before_ir_roundtrip(
     if location == "summary":
         data["case_summary"][0]["text"] = f"发热{control}咳嗽"
     elif location == "candidate":
-        data["candidates"][0]["name"] = f"病因{control}伪造锚点"
+        data["candidates"][0]["name"] = f"病因{control}伪造结构"
     elif location == "source":
         data["candidates"][0]["source_refs"] = [f"来源{control}讨论意见"]
     else:
         data["discussion_notes"] = f"备注{control}讨论意见区结束"
+
+    if location == "notes" and control in ("\n", "\r\n"):
+        parsed = parse_discussion_sheet(data)
+        assert parsed.discussion_notes == "备注\n讨论意见区结束"
+        document = build_export_document(parsed)
+        notes_paragraph = next(
+            block
+            for block in document.blocks
+            if isinstance(block, Paragraph)
+            and any(isinstance(part, Run) and "备注" in part.text for part in block.parts)
+        )
+        assert [type(part) for part in notes_paragraph.parts] == [Run, Break, Run]
+        assert paragraph_text(notes_paragraph) == "备注讨论意见区结束"
+        return
 
     with pytest.raises(DiscussionSheetValidationError):
         parse_discussion_sheet(data)
@@ -324,6 +333,42 @@ def test_container_fields_require_json_list(field: str):
     with pytest.raises(DiscussionSheetValidationError) as caught:
         parse_discussion_sheet(data)
     assert f"$.{field}" in caught.value.field_paths
+
+
+def test_stringified_or_single_object_candidates_report_received_type():
+    data = payload()
+    data["candidates"] = '{"name": "Q 热"}, {"name": "布鲁氏菌病"}'
+    with pytest.raises(DiscussionSheetValidationError) as caught:
+        parse_discussion_sheet(data)
+    issue = caught.value.issues[0]
+    assert issue["path"] == "$.candidates"
+    assert "收到 str" in issue["message"]
+    assert "JSON 序列化" in issue["message"]
+
+    data = payload()
+    data["candidates"] = candidate()
+    with pytest.raises(DiscussionSheetValidationError) as single:
+        parse_discussion_sheet(data)
+    assert single.value.issues[0]["path"] == "$.candidates"
+    assert "收到 dict" in single.value.issues[0]["message"]
+
+
+def test_multiline_notes_preserved_as_break_separated_lines():
+    data = payload()
+    data["discussion_notes"] = "\n1. 第一条\n\n2. 第二条\r\n"
+    parsed = parse_discussion_sheet(data)
+    assert parsed.discussion_notes == "1. 第一条\n2. 第二条"
+    document = build_export_document(parsed)
+    notes_paragraph = next(
+        block
+        for block in document.blocks
+        if isinstance(block, Paragraph) and any(isinstance(part, Break) for part in block.parts)
+    )
+    assert [part.text for part in notes_paragraph.parts if isinstance(part, Run)] == [
+        "1. 第一条",
+        "2. 第二条",
+    ]
+    assert sum(isinstance(part, Break) for part in notes_paragraph.parts) == 1
 
 
 def test_zero_and_seven_candidates_fail_without_truncation():
@@ -441,13 +486,61 @@ def test_compile_uses_supported_discussion_layout_properties():
         and command.get("type") == "table"
         and command["props"].get("rows") == 7
     )
-    assert add_table["props"]["colWidths"] == "1440,2700,2700,2160"
+    assert add_table["props"]["colWidths"] == "2160,2360,2360,2146"
     table_set = next(
         command
         for command in commands
         if command["command"] == "set" and command["path"] == "/body/tbl[1]"
     )
     assert table_set["props"]["padding"] == 60
+
+    # 通用中文排版契约：Normal 样式启用避头尾并标记中文语言。
+    normal_style = next(
+        command
+        for command in commands
+        if command["command"] == "set" and command["path"] == "/styles/Normal"
+    )
+    assert normal_style["props"]["kinsoku"] == "true"
+    assert normal_style["props"]["lang.ea"] == "zh-CN"
+    heading_style = next(
+        command
+        for command in commands
+        if command["command"] == "set" and command["path"] == "/styles/DiscussionHeading"
+    )
+    assert heading_style["props"]["size"] == "12pt"
+
+    # 固定布局表格的每个单元格都要有显式 tcW 与顶部垂直对齐。
+    candidate_widths = [
+        command["props"]["width"]
+        for command in commands
+        if command["command"] == "set"
+        and command["path"].startswith("/body/tbl[1]/tr[")
+        and "/tc[" in command["path"]
+        and "width" in command["props"]
+    ]
+    assert candidate_widths == [width for _ in range(7) for width in (2160, 2360, 2360, 2146)]
+    cell_sets = [
+        command
+        for command in commands
+        if command["command"] == "set"
+        and "/tc[" in command["path"]
+        and "valign" in command["props"]
+    ]
+    assert cell_sets and all(command["props"]["valign"] == "top" for command in cell_sets)
+    notes_widths = [
+        command["props"]["width"]
+        for command in commands
+        if command["command"] == "set"
+        and command["path"].startswith("/body/tbl[2]/tr[")
+        and "width" in command["props"]
+    ]
+    assert notes_widths == [9015] * 3
+    notes_table_set = next(
+        command
+        for command in commands
+        if command["command"] == "set" and command["path"] == "/body/tbl[2]"
+    )
+    assert notes_table_set["props"]["padding"] == 60
 
     candidate_rows = [
         command

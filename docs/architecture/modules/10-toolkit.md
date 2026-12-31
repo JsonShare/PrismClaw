@@ -84,11 +84,11 @@ class BashTool:
 
 ### 结构化 Office 交付工具
 
-`engine/toolkit/office/` 将特定业务交付收敛为“结构化输入 → 受限 IR → OfficeCLI → 回读/渲染验收 → 唯一发布”，而不是让模型逐段拼 shell：
+`engine/toolkit/office/` 将特定业务交付收敛为“结构化输入 → 受限 IR → OfficeCLI → 回读/渲染验收 → 唯一发布”，而不是让模型逐段拼 shell。共享导出编译器 (`engine/document/export/compile.py`) 对所有 DOCX 统一落实中文排版契约：`Normal` 基样式写入 `kinsoku=true` 与 `lang.ea=zh-CN`（避头尾、CJK 字体槽选择，子样式经 basedOn 继承）；固定布局表格在 `tblGrid` 之外为每个单元格输出显式 `tcW`（含 colspan 跨度求和）与 `vAlign=top`，避免只有栅格时部分阅读器把无内容单元格收缩成零宽。
 
 - `submit_document_review`：profile 驱动的文档审阅提交入口。核心提供公共 findings/action 协议、动态 JSON Schema、附件 SHA 绑定、DOCX/PDF/TXT 定位与落痕、通用报告/批注渲染、唯一发布和审阅回执；专家技能的 `review_profile.json` 声明业务字段、提示、报告文案与标签，不加载专家 Python 插件。该工具为 `skill_gated + main_only`，一个 task 只绑定一个 qualified skill profile。
 - `submit_discussion_sheet`：仅在用户明确要求一页讨论单/可打印 MDT 表/Word 讨论稿时由临床病例技能选用，普通病例问答不强制 docx。输入限定九类摘要事实、1–6 条候选（v1 一页模板固定上限）及可选意见；`not_provided` 不得携带阴性或正常描述，topic 唯一，摘要只接受规范 list。
-- 讨论单使用 `discussion_candidates/discussion_notes` 专用固定表格布局，不开放通用 colspan/rowspan/任意列宽。所有摘要、候选、来源与预置意见均为单行文本，换行或控制字符在生成前拒绝。发布前执行 IR 一致性与四列结构检查；每份文档生成不接受模型输入的共享结构编号并写入候选/意见标题和结束段。PDF 阶段先要求三个编号各自唯一且顺序正确，再在编号限定区域内用 PDFium 字符坐标定位真实表头、末行和四个列区间，分别核验末行四列内容，并检查意见区书写空白与结束锚点，最后要求 LibreOffice 渲染为单页。source_refs/预置意见中的普通同名词不能跨区域替证；渲染器不可用为 `unverifiable`，锚点缺失、超页或裁切为 `failed`，均不发布。
+- 讨论单使用 `discussion_candidates/discussion_notes` 专用固定表格布局，不开放通用 colspan/rowspan/任意列宽。候选表四列栅格固定为 `2160/2360/2360/2146` twips（首列容纳序号、加粗病名与来源），意见表单列 `9015` twips，两类表单均使用 60 twips 紧凑单元格内边距。九类摘要合并为单个 8pt 紧凑段落（标签加粗、全角分隔），候选与来源字段为单行文本，换行或控制字符在生成前拒绝；预置 `discussion_notes` 接受换行分隔的多条意见（空行忽略，每条仍须为单行），映射为同一段内的 `w:br` 换行。章节使用固定中文标题「候选病因」「讨论意见」与零缩进 12pt 加粗 `DiscussionHeading` 样式，文末不写内部编号或结束标记。发布前执行 IR 一致性与四列结构检查，末行四列内容由 OOXML 回读精确核对；PDF 阶段是**纯矢量几何门，不读取 PDF 文本层**：用 PDFium 枚举路径包围盒，把候选表单元格按纵向中心聚类为行带，要求恰好「表头 + N 个候选行」共 N+1 个四列行带且四列起点跨行列一致（容忍 LibreOffice 缺中文字体时的豆腐块与 ToUnicode 缺字），意见区要求恰好三个紧密堆叠的 451pt 整行宽空框、总书写高度达标且未越页底，并校验候选表行带整体位于意见区上方，最后要求 LibreOffice 渲染为单页。该矢量门在安装 Noto CJK 的 Linux 容器/CI 与缺中文字体的宿主 macOS 上结论一致；`tests/engine/toolkit/test_discussion_delivery.py -m render` 承担真实 OfficeCLI+LibreOffice 的 N=1..6 参数化渲染矩阵，矢量聚类另有合成矩形与舍入抖动单元测试。source_refs/预置意见中的普通同名词不能跨区域替证，内容门始终以 OOXML 精确回读为准；渲染器不可用为 `unverifiable`，候选行带数量不符、列起点错位、意见区缺失、超页或裁切为 `failed`，均不发布。
 - 每次提交使用唯一 `tool_results/<job_id>` 与 `outbox/<job_id>` 目录，硬链接 no-replace 发布，失败清理不递归删除外来文件。成功后返回最终文件 SHA-256 与完整 `delivery_verification`，由主 loop 的现有 evidence 落账，并通过当前 loop 的 `completion_reviewer` 按物理路径去重后追加该 exact 文件的 `file_exists/file_nonempty/template_verified(discussion-sheet-v1)` 准则；义务登记失败会明确报告“已发布但回执不完整”，不伪装成未发布或成功。该工具为 `main_only`：子 loop 不记录主完成证据台账，因此治理面隐藏且执行期拒绝子代理直接提交，成员返回材料后由主代理统一发布。不设置技能级全局讨论单契约，避免普通问答被 outbox 义务劫持。
 
 ### ReadTool

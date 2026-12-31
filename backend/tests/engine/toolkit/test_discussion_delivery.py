@@ -23,7 +23,6 @@ from prismclaw.engine.toolkit.office.discussion_delivery import (
     DiscussionVerification,
 )
 from prismclaw.engine.toolkit.office.discussion_sheet import (
-    NOTES_END_LABEL,
     Candidate,
     DiscussionSheetInput,
     build_export_document,
@@ -71,7 +70,7 @@ def _structure(
     data: DiscussionSheetInput,
 ) -> tuple[str, list[list[list[str]]]]:
     return (
-        f"讨论意见 {NOTES_END_LABEL}",
+        "讨论意见",
         [
             [
                 ["候选病因", "支持线索", "证据缺口", "下一步检查"],
@@ -96,18 +95,15 @@ def _mock_pdf_layout(
     monkeypatch: pytest.MonkeyPatch,
     data: DiscussionSheetInput,
     *,
-    cells: tuple[str, ...] | None = None,
+    last_row_ok: bool = True,
     notes_ok: bool = True,
+    page_count: int = 1,
 ) -> None:
     monkeypatch.setattr(delivery_mod, "convert", lambda *args, **kwargs: b"%pdf")
     monkeypatch.setattr(
         delivery_mod,
         "_pdf_layout",
-        lambda pdf, row, anchors: (
-            1,
-            cells if cells is not None else tuple(_row(row, data.candidates[-1])),
-            notes_ok,
-        ),
+        lambda pdf, row: (page_count, last_row_ok, notes_ok),
     )
 
 
@@ -123,17 +119,13 @@ def test_valid_coordinate_layout_passes(tmp_path: Path, monkeypatch: pytest.Monk
     assert result.page_count == 1
 
 
-def test_forged_text_outside_last_row_cells_cannot_satisfy_coordinate_check(
+def test_missing_last_row_marker_fails_coordinate_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path, document, data = _docx(tmp_path)
     monkeypatch.setattr("prismclaw.engine.document.export.verify.verify_docx", lambda *args: None)
     monkeypatch.setattr(delivery_mod, "_document_text", lambda path: _structure(data))
-    _mock_pdf_layout(
-        monkeypatch,
-        data,
-        cells=("1. 感染性疾病", "", "", ""),
-    )
+    _mock_pdf_layout(monkeypatch, data, last_row_ok=False)
 
     result = delivery_mod.verify_discussion_delivery(docx_path=path, document=document, data=data)
 
@@ -170,7 +162,7 @@ def test_multipage_pdf_fails_and_is_not_publishable(
     monkeypatch.setattr("prismclaw.engine.document.export.verify.verify_docx", lambda *args: None)
     monkeypatch.setattr(delivery_mod, "_document_text", lambda path: _structure(data))
     monkeypatch.setattr(delivery_mod, "convert", lambda *args, **kwargs: b"%pdf")
-    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (2, None, False))
+    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (2, False, False))
 
     result = delivery_mod.verify_discussion_delivery(docx_path=path, document=document, data=data)
 
@@ -218,7 +210,7 @@ def test_pdf_with_only_name_and_heading_is_clipped(
     monkeypatch.setattr("prismclaw.engine.document.export.verify.verify_docx", lambda *args: None)
     monkeypatch.setattr(delivery_mod, "_document_text", lambda path: _structure(data))
     monkeypatch.setattr(delivery_mod, "convert", lambda *args, **kwargs: b"%pdf")
-    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (1, None, False))
+    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (1, False, False))
 
     result = delivery_mod.verify_discussion_delivery(docx_path=path, document=document, data=data)
 
@@ -241,7 +233,7 @@ def test_pdf_cannot_use_previous_identical_row_for_last_row(
     monkeypatch.setattr("prismclaw.engine.document.export.verify.verify_docx", lambda *args: None)
     monkeypatch.setattr(delivery_mod, "_document_text", lambda path: _structure(data))
     monkeypatch.setattr(delivery_mod, "convert", lambda *args, **kwargs: b"%pdf")
-    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (1, None, False))
+    monkeypatch.setattr(delivery_mod, "_pdf_layout", lambda *args: (1, False, False))
 
     result = delivery_mod.verify_discussion_delivery(docx_path=path, document=document, data=data)
 
@@ -252,7 +244,9 @@ def test_pdf_cannot_use_previous_identical_row_for_last_row(
     )
 
 
-def test_pdf_missing_notes_end_cannot_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pdf_missing_notes_area_cannot_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path, document, data = _docx(tmp_path)
     monkeypatch.setattr("prismclaw.engine.document.export.verify.verify_docx", lambda *args: None)
     monkeypatch.setattr(delivery_mod, "_document_text", lambda path: _structure(data))
@@ -260,7 +254,7 @@ def test_pdf_missing_notes_end_cannot_pass(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(
         delivery_mod,
         "_pdf_layout",
-        lambda pdf, row, anchors: (1, tuple(_row(row, data.candidates[-1])), False),
+        lambda pdf, row: (1, True, False),
     )
 
     result = delivery_mod.verify_discussion_delivery(docx_path=path, document=document, data=data)
@@ -269,6 +263,123 @@ def test_pdf_missing_notes_end_cannot_pass(tmp_path: Path, monkeypatch: pytest.M
     assert {check["name"] for check in result.checks if check["status"] == "failed"} >= {
         "pdf_notes",
     }
+
+
+def _candidate_band_rects(
+    top: float, height: float = 25.5
+) -> list[tuple[float, float, float, float]]:
+    lefts = (72.4, 180.3, 298.4, 416.3)
+    widths = (107.9, 118.1, 118.1, 107.4)
+    return [
+        (left, top - height, left + width, top) for left, width in zip(lefts, widths, strict=True)
+    ]
+
+
+def _notes_rects() -> list[tuple[float, float, float, float]]:
+    return [
+        (72.4, 445.7, 523.7, 492.5),
+        (72.4, 399.0, 523.7, 445.7),
+        (72.4, 352.2, 523.7, 399.0),
+    ]
+
+
+def test_vector_grid_geometry_accepts_expected_row_bands() -> None:
+    rects: list[tuple[float, float, float, float]] = []
+    # 表头更矮，随后 5 个候选行；自上而下排布。
+    rects += _candidate_band_rects(699.0, height=17.0)
+    for index in range(5):
+        rects += _candidate_band_rects(681.0 - index * 25.6)
+    rects += _notes_rects()
+
+    candidate_ok, bottom = delivery_mod._candidate_grid_geometry(rects, 5)
+    notes_ok, notes_top = delivery_mod._notes_grid_geometry(rects)
+
+    assert candidate_ok and bottom is not None
+    assert notes_ok and notes_top == 492.5
+    assert bottom > notes_top + 8
+
+
+def test_vector_grid_geometry_rejects_missing_or_misaligned_bands() -> None:
+    rects: list[tuple[float, float, float, float]] = []
+    rects += _candidate_band_rects(699.0, height=17.0)
+    for index in range(4):  # 只有 4 个候选行，却声明 5 个
+        rects += _candidate_band_rects(681.0 - index * 25.6)
+    assert delivery_mod._candidate_grid_geometry(rects, 5)[0] is False
+
+    shifted = list(rects)
+    shifted[2] = (shifted[2][0] + 12, *shifted[2][1:])  # 某行列起点错位
+    assert delivery_mod._candidate_grid_geometry(shifted, 5)[0] is False
+
+
+def test_notes_grid_geometry_rejects_broken_writing_area() -> None:
+    two_rows = _notes_rects()[:2]
+    assert delivery_mod._notes_grid_geometry(two_rows)[0] is False
+
+    gapped = [
+        (72.4, 440.0, 523.7, 492.5),
+        (72.4, 399.0, 523.7, 435.0),
+        (72.4, 352.2, 523.7, 390.0),
+    ]
+    assert delivery_mod._notes_grid_geometry(gapped)[0] is False
+
+    too_low = [
+        (left, bottom - 330, right, top - 330) for left, bottom, right, top in _notes_rects()
+    ]
+    assert delivery_mod._notes_grid_geometry(too_low)[0] is False
+
+
+def test_page_rectangles_deduplicates_and_filters_tiny_paths() -> None:
+    class _Obj:
+        type = 2
+
+        def __init__(self, bounds: tuple[float, float, float, float]) -> None:
+            self._bounds = bounds
+
+        def get_bounds(self) -> tuple[float, float, float, float]:
+            return self._bounds
+
+    class _Page:
+        def get_objects(self) -> list[_Obj]:
+            return [
+                _Obj((72.4, 445.7, 523.7, 492.5)),
+                _Obj((72.4, 445.7, 523.7, 492.5)),  # 完全重复
+                _Obj((10.0, 10.0, 10.4, 10.4)),  # 过小，过滤
+                _Obj((0.0, 0.0, 0.0, 0.0)),  # 退化，过滤
+            ]
+
+    rects = delivery_mod._page_rectangles(_Page())  # type: ignore[arg-type]
+    assert rects == [(72.4, 445.7, 523.7, 492.5)]
+
+
+def test_vector_grid_geometry_tolerates_render_rounding_jitter() -> None:
+    # 模拟不同 LO 版本的舍入差异：同一列的左边界整体微漂（≤0.6pt），
+    # 每行的纵向坐标独立抖动（≤0.5pt），聚类与列一致性容差应吸收。
+    column_drift = (0.4, -0.3, 0.5, -0.2)
+    rects: list[tuple[float, float, float, float]] = []
+    row_index = 0
+    for top, height in ((699.0, 17.0), *((681.0 - i * 25.6, 25.5) for i in range(5))):
+        for column, (left, width) in enumerate(
+            zip((72.4, 180.3, 298.4, 416.3), (107.9, 118.1, 118.1, 107.4), strict=True)
+        ):
+            y_jitter = ((row_index + column) % 3 - 1) * 0.4
+            rects.append(
+                (
+                    left + column_drift[column],
+                    top - height + y_jitter,
+                    left + width + column_drift[column],
+                    top + y_jitter,
+                )
+            )
+        row_index += 1
+    for column, (left, bottom, right, top) in enumerate(_notes_rects()):
+        drift = column_drift[column] if column < len(column_drift) else 0.0
+        rects.append((left + drift, bottom + 0.4, right + drift, top + 0.4))
+
+    candidate_ok, bottom = delivery_mod._candidate_grid_geometry(rects, 5)
+    notes_ok, notes_top = delivery_mod._notes_grid_geometry(rects)
+    assert candidate_ok and bottom is not None
+    assert notes_ok and notes_top is not None
+    assert bottom > notes_top + 8
 
 
 @pytest.mark.asyncio
@@ -504,6 +615,52 @@ async def test_validation_failure_publishes_nothing(tmp_path: Path) -> None:
     assert state.contract is None
 
 
+@pytest.mark.asyncio
+async def test_page_overflow_returns_actionable_capacity_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failed = DiscussionVerification(
+        "failed",
+        tuple({"name": name, "status": "met"} for name in REQUIRED_CHECKS),
+        page_count=2,
+        detail="page_or_clipping_check_failed",
+    )
+    monkeypatch.setattr(
+        "prismclaw.engine.toolkit.office.submit_discussion_sheet.compile_document",
+        lambda *args: (),
+    )
+    monkeypatch.setattr(
+        "prismclaw.engine.toolkit.office.submit_discussion_sheet.OfficeCLI", _NoopCLI
+    )
+    monkeypatch.setattr(
+        "prismclaw.engine.toolkit.office.submit_discussion_sheet.run_batches",
+        lambda *args: None,
+    )
+    monkeypatch.setattr(
+        "prismclaw.engine.toolkit.office.submit_discussion_sheet.verify_discussion_delivery",
+        lambda **kwargs: failed,
+    )
+    context = ToolContext(
+        workspace_id="w",
+        workspace_path=tmp_path,
+        session_id="s1",
+        request_id="run-overflow",
+        completion_state=CompletionState(),
+    )
+
+    result = await SubmitDiscussionSheetTool().execute(
+        {"_call_id": "c-overflow", **_payload()}, context
+    )
+
+    assert result.is_error
+    text = "".join(block.text for block in result.content)
+    assert "$.content_capacity" in text
+    assert "压缩" in text and "不要用相同或更长的内容原样重试" in text
+    outbox = tmp_path / "sessions" / "s1" / "outbox"
+    assert not list(outbox.rglob("*.docx"))
+    assert not any(path.is_file() for path in outbox.rglob("*"))
+
+
 def test_exact_criteria_are_applied_once_per_physical_path_alias(tmp_path: Path) -> None:
     state = CompletionState()
     reviewer = CompletionReviewer(
@@ -728,3 +885,80 @@ def test_existing_release_target_is_never_overwritten(
         )
 
     assert target.read_bytes() == b"old immutable release"
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("candidate_count", [1, 2, 3, 4, 5, 6])
+def test_real_render_candidate_count_matrix_passes(tmp_path: Path, candidate_count: int) -> None:
+    """真实 OfficeCLI + LibreOffice 全链路：N=1..6 行带计数契约。
+
+    不 mock 渲染器/PDF 解析；PDF 门为纯矢量网格验收，在缺中文字体的宿主
+    macOS（豆腐块文本层）与安装 Noto CJK 的 CI/Linux 容器上结论一致；
+    内容正确性由 OOXML 回读承担。每个候选用不同长度的真实风格文本，
+    覆盖行高随内容变化时的聚类稳定性。
+    """
+    import shutil
+
+    from prismclaw.engine.document.export.compile import compile_document
+    from prismclaw.engine.document.export.office import OfficeCLI, officecli, run_batches
+    from prismclaw.engine.document.export.theme import get_theme
+
+    if shutil.which("officecli") is None:
+        pytest.fail("officecli is required for the discussion sheet render test")
+
+    clue_pool = (
+        "牧区旅行史、长期发热伴盗汗、抗菌治疗无效",
+        "长期发热、盗汗、体重下降，抗感染治疗效果差，炎症指标升高",
+        "发热 3 周最高 39.2℃，伴寒战与相对缓脉，有牛羊接触史和生奶饮用史",
+    )
+    gap_pool = (
+        "未行布鲁氏菌凝集试验、血培养与流行病学细节核实",
+        "血清学与分子检测未完成，缺乏动物接触史的明确记录",
+        "未行心脏超声、胸部 CT 及特殊培养基培养，鉴别证据不足",
+    )
+    test_pool = (
+        "布鲁氏菌凝集试验/SAT、血培养（延长孵育）、PCR",
+        "Q 热 IgM/IgG、胸部 CT、痰涂片与结核分枝杆菌培养、T-SPOT.TB",
+        "经胸/经食道心脏超声、反复血培养、铁蛋白/LDH/CRP、必要时淋巴结活检",
+    )
+    payload = _payload()
+    payload["candidates"] = [
+        {
+            "name": f"候选病因 {index}（鉴别诊断名称 {index}）"[:40],
+            "supporting_clues": clue_pool[index % len(clue_pool)],
+            "evidence_gaps": gap_pool[index % len(gap_pool)],
+            "next_tests": test_pool[index % len(test_pool)],
+        }
+        for index in range(1, candidate_count + 1)
+    ]
+    payload["discussion_notes"] = (
+        "讨论重点：\n"
+        "1. 优先完善地方性感染血清学与血培养\n"
+        "2. 影像评估排除肿瘤与播散性结核\n"
+        "3. 反复血培养并完善心脏超声\n"
+        "4. 多学科讨论制定下一步诊断路径"
+    )
+    data = parse_discussion_sheet(payload)
+    document = build_export_document(data)
+    docx_path = tmp_path / f"discussion-render-{candidate_count}.docx"
+    exe, env = officecli()
+    cli = OfficeCLI(exe, env, docx_path, tmp_path / f"batch-render-{candidate_count}.json")
+    closed = False
+    try:
+        cli.create()
+        run_batches(cli, compile_document(document, get_theme("light")))
+        cli.close()
+        closed = True
+        cli.validate()
+    finally:
+        if not closed:
+            cli.close()
+
+    result = delivery_mod.verify_discussion_delivery(
+        docx_path=docx_path, document=document, data=data
+    )
+    assert result.status == "passed", result.as_metadata()
+    assert result.page_count == 1
+    assert {check["name"] for check in result.checks if check["status"] == "met"} >= set(
+        REQUIRED_CHECKS
+    )

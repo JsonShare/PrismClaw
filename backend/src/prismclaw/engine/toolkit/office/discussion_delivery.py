@@ -16,7 +16,6 @@ from prismclaw.lib.office.convert import ConvertError, convert, soffice_path
 from .discussion_sheet import (
     CANDIDATE_HEADERS,
     DiscussionSheetInput,
-    delivery_anchors,
     parse_discussion_sheet,
 )
 
@@ -115,12 +114,142 @@ def _document_text(path: Path) -> tuple[str, list[list[list[str]]]]:
     return "\n".join(paragraphs), table_cells
 
 
+# PDF 几何门只读取矢量路径坐标，不依赖 PDF 文本层：宿主渲染器缺少中文字体时
+# 会输出豆腐块字形且 8pt 表头/正文的 ToUnicode 抽取缺失，文本定位会误杀合法
+# DOCX。候选表单元格约 107-118pt 宽、17-26pt 高；意见区为 451pt 整行宽、
+# 约 47pt 高的三个空框，这些边框/底纹路径在任意字体环境下都稳定存在。
+_CANDIDATE_CELL_WIDTH = (80.0, 140.0)
+_CANDIDATE_ROW_HEIGHT = (8.0, 60.0)
+_NOTES_ROW_WIDTH_MIN = 400.0
+_NOTES_ROW_HEIGHT = (25.0, 80.0)
+_ROW_CENTER_TOLERANCE = 5.0
+_COLUMN_LEFT_TOLERANCE = 2.0
+_NOTES_ROW_GAP = 3.0
+_MIN_NOTES_SPAN = 100.0
+_REGION_GAP = 8.0
+_PAGE_BOTTOM_GUARD = 36.0
+
+
+def _page_rectangles(page: Any) -> list[tuple[float, float, float, float]]:
+    """去重后的全部矢量路径包围盒 (left, bottom, right, top)。"""
+    rects: set[tuple[float, float, float, float]] = set()
+    for obj in page.get_objects():
+        if obj.type != 2:  # FPDF_PAGEOBJ_PATH
+            continue
+        left, bottom, right, top = obj.get_bounds()
+        rect = (
+            round(float(left), 1),
+            round(float(bottom), 1),
+            round(float(right), 1),
+            round(float(top), 1),
+        )
+        if rect[2] - rect[0] > 1 and rect[3] - rect[1] > 1:
+            rects.add(rect)
+    return sorted(rects)
+
+
+def _cluster_row_bands(
+    rects: list[tuple[float, float, float, float]],
+    *,
+    width_range: tuple[float, float],
+    height_range: tuple[float, float],
+) -> list[dict[str, Any]]:
+    """把同一条表格行内的单元格矩形按纵向中心聚类为行带。"""
+    width_low, width_high = width_range
+    height_low, height_high = height_range
+    cells = [
+        rect
+        for rect in rects
+        if width_low <= rect[2] - rect[0] <= width_high
+        and height_low <= rect[3] - rect[1] <= height_high
+    ]
+    clusters: list[dict[str, Any]] = []
+    for rect in sorted(cells, key=lambda item: -(item[1] + item[3]) / 2):
+        center = (rect[1] + rect[3]) / 2
+        for cluster in clusters:
+            if abs(center - cluster["center"]) <= _ROW_CENTER_TOLERANCE:
+                cluster["rects"].append(rect)
+                cluster["center"] = (
+                    cluster["center"] * (len(cluster["rects"]) - 1) + center
+                ) / len(cluster["rects"])
+                break
+        else:
+            clusters.append({"center": center, "rects": [rect]})
+    bands: list[dict[str, Any]] = []
+    for cluster in sorted(clusters, key=lambda item: -item["center"]):
+        bands.append(
+            {
+                "center": cluster["center"],
+                "lefts": sorted({rect[0] for rect in cluster["rects"]}),
+                "rects": cluster["rects"],
+                "bottom": min(rect[1] for rect in cluster["rects"]),
+                "top": max(rect[3] for rect in cluster["rects"]),
+            }
+        )
+    return bands
+
+
+def _candidate_grid_geometry(
+    rects: list[tuple[float, float, float, float]],
+    row_number: int,
+) -> tuple[bool, float | None]:
+    """候选表必须恰好渲染“表头 + N 个候选行”共 N+1 个四列行带，且列起点一致。"""
+    bands = [
+        band
+        for band in _cluster_row_bands(
+            rects,
+            width_range=_CANDIDATE_CELL_WIDTH,
+            height_range=_CANDIDATE_ROW_HEIGHT,
+        )
+        if len(band["lefts"]) == 4 and len(band["rects"]) >= 4
+    ]
+    if len(bands) != row_number + 1:
+        return False, None
+    canonical_lefts = bands[0]["lefts"]
+    for band in bands[1:]:
+        if any(
+            abs(actual - expected) > _COLUMN_LEFT_TOLERANCE
+            for actual, expected in zip(band["lefts"], canonical_lefts, strict=True)
+        ):
+            return False, None
+    return True, min(band["bottom"] for band in bands)
+
+
+def _notes_grid_geometry(
+    rects: list[tuple[float, float, float, float]],
+) -> tuple[bool, float | None]:
+    """意见区必须是三个紧密堆叠的整行宽空框，总书写高度达标且未越出页底。"""
+    rows = sorted(
+        {
+            (round(rect[1], 1), round(rect[3], 1))
+            for rect in rects
+            if rect[2] - rect[0] >= _NOTES_ROW_WIDTH_MIN
+            and _NOTES_ROW_HEIGHT[0] <= rect[3] - rect[1] <= _NOTES_ROW_HEIGHT[1]
+        },
+        key=lambda item: -item[1],
+    )
+    if len(rows) != 3:
+        return False, None
+    for (bottom_a, _top_a), (_bottom_b, top_b) in zip(rows, rows[1:], strict=False):
+        if abs(bottom_a - top_b) > _NOTES_ROW_GAP:
+            return False, None
+    top_edge = rows[0][1]
+    bottom_edge = rows[-1][0]
+    if top_edge - bottom_edge < _MIN_NOTES_SPAN or bottom_edge < _PAGE_BOTTOM_GUARD:
+        return False, None
+    return True, top_edge
+
+
 def _pdf_layout(
     pdf_bytes: bytes,
     row_number: int,
-    anchors: tuple[str, str, str],
-) -> tuple[int, tuple[str, ...] | None, bool]:
-    """返回页数、末行四列和意见区检查；锚点必须来自本次生成的 IR。"""
+) -> tuple[int, bool, bool]:
+    """返回页数、候选表行带几何是否完整、意见书写区几何是否完整。
+
+    纯矢量验收：不读取任何 PDF 文本，因此与渲染器的中文字体/ToUnicode
+    完整性无关，在生产 Linux 容器与缺中文字体的宿主 macOS 上结论一致。
+    四列文本内容的精确核对由 OOXML 回读的 ``last_candidate`` 检查承担。
+    """
     import io
 
     import pypdfium2 as pdfium
@@ -129,122 +258,24 @@ def _pdf_layout(
     page_count = len(document)
     if page_count != 1:
         document.close()
-        return page_count, None, False
+        return page_count, False, False
     page = document[0]
-    text_page = page.get_textpage()
     try:
-        candidate_anchor, notes_anchor, end_anchor = anchors
-
-        def positions(needle: str) -> list[int]:
-            searcher = text_page.search(needle)
-            found: list[int] = []
-            try:
-                while True:
-                    hit = searcher.get_next()
-                    if hit is None:
-                        break
-                    found.append(hit[0])
-            finally:
-                searcher.close()
-            return found
-
-        def box(index: int) -> tuple[float, float, float, float]:
-            x0, y0, x1, y1 = text_page.get_charbox(index)
-            return float(x0), float(y0), float(x1), float(y1)
-
-        def unique_position(needle: str) -> int | None:
-            found = positions(needle)
-            return found[0] if len(found) == 1 else None
-
-        candidate_heading = unique_position(candidate_anchor)
-        notes_heading = unique_position(notes_anchor)
-        end_mark = unique_position(end_anchor)
-        if candidate_heading is None or notes_heading is None or end_mark is None:
-            return 1, None, False
-        candidate_y = box(candidate_heading)[1]
-        notes_y = box(notes_heading)[1]
-        end_y = box(end_mark)[1]
-        if not (end_y < notes_y < candidate_y):
-            return 1, None, False
-
-        def header_positions(header: str) -> list[int]:
-            return [
-                index
-                for index in positions(header)
-                if notes_y + 5 < box(index)[1] < candidate_y - 5
-            ]
-
-        header_matches = [header_positions(header) for header in CANDIDATE_HEADERS]
-        if not all(header_matches):
-            return 1, None, False
-        # 真实表头位于候选标题与意见标题之间；每列取该区域最上方匹配。
-        other_headers = [
-            max(values, key=lambda index: box(index)[1]) for values in header_matches[1:]
-        ]
-        header_y = min(box(index)[1] for index in other_headers)
-        if any(abs(box(index)[1] - header_y) > 5 for index in other_headers):
-            return 1, None, False
-        first_header_candidates = [
-            index for index in header_matches[0] if abs(box(index)[1] - header_y) <= 5
-        ]
-        if len(first_header_candidates) != 1:
-            return 1, None, False
-        header_index = first_header_candidates[0]
-        column_x = [box(header_index)[0]] + [box(index)[0] for index in other_headers]
-        if any(right <= left for left, right in zip(column_x, column_x[1:], strict=False)):
-            return 1, None, False
-
-        chars: list[tuple[int, float, float, str]] = []
-        for index in range(text_page.count_chars()):
-            value = text_page.get_text_range(index, 1)
-            if not value.strip():
-                continue
-            x0, y0, _, _ = box(index)
-            if notes_y + 5 < y0 < header_y - 1:
-                chars.append((index, x0, y0, value))
-
-        first_col = [item for item in chars if item[1] < column_x[1] - 4]
-        lines: list[list[tuple[int, float, float, str]]] = []
-        for item in sorted(first_col, key=lambda entry: -entry[2]):
-            if not lines or abs(item[2] - lines[-1][0][2]) > 5:
-                lines.append([item])
-            else:
-                lines[-1].append(item)
-        row_top: float | None = None
-        for line in lines:
-            text = compact_pdf("".join(item[3] for item in sorted(line, key=lambda v: v[1])))
-            if text.startswith(f"{row_number}."):
-                if row_top is not None:
-                    return 1, None, False
-                row_top = max(item[2] for item in line)
-        if row_top is None or not notes_y < row_top:
-            return 1, None, False
-
-        bounds = (0.0, column_x[1] - 4, column_x[2] - 4, column_x[3] - 4, page.get_width())
-        cells: list[str] = []
-        for left, right in zip(bounds, bounds[1:], strict=False):
-            selected = [
-                item for item in chars if left <= item[1] < right and item[2] <= row_top + 5
-            ]
-            visual_lines: list[list[tuple[int, float, float, str]]] = []
-            for item in sorted(selected, key=lambda entry: -entry[2]):
-                if not visual_lines or abs(item[2] - visual_lines[-1][0][2]) > 4:
-                    visual_lines.append([item])
-                else:
-                    visual_lines[-1].append(item)
-            cells.append(
-                compact_pdf(
-                    "".join(
-                        item[3]
-                        for line in visual_lines
-                        for item in sorted(line, key=lambda entry: entry[1])
-                    )
-                )
-            )
-        notes_space_ok = end_y < notes_y - 55
-        return 1, tuple(cells), notes_space_ok
+        rects = _page_rectangles(page)
+        candidate_ok, candidate_bottom = _candidate_grid_geometry(rects, row_number)
+        notes_ok, notes_top = _notes_grid_geometry(rects)
+        # 候选表必须位于意见区上方，两者之间是章节标题与预置意见文本行。
+        if (
+            candidate_ok
+            and notes_ok
+            and candidate_bottom is not None
+            and notes_top is not None
+            and candidate_bottom <= notes_top + _REGION_GAP
+        ):
+            candidate_ok = False
+            notes_ok = False
+        return 1, candidate_ok, notes_ok
     finally:
-        text_page.close()
         page.close()
         document.close()
 
@@ -272,7 +303,6 @@ def verify_discussion_delivery(
         )
     try:
         verify_docx(docx_path, document)
-        anchors = delivery_anchors(document)
         checks.append(_check("ir_roundtrip", True))
         text, table_cells = _document_text(docx_path)
     except Exception as exc:
@@ -303,13 +333,9 @@ def verify_discussion_delivery(
     )
     checks.append(_check("candidate_rows", rows_ok))
 
-    notes_ok = (
-        "讨论意见" in text
-        and "讨论意见区结束" in text
-        and any(
-            len(rows) >= 3 and all(len(cells) == 1 and not cells[0].strip() for cells in rows)
-            for rows in table_cells
-        )
+    notes_ok = "讨论意见" in text and any(
+        len(rows) >= 3 and all(len(cells) == 1 and not cells[0].strip() for cells in rows)
+        for rows in table_cells
     )
     checks.append(_check("writable_notes", notes_ok))
     last = data.candidates[-1]
@@ -333,7 +359,7 @@ def verify_discussion_delivery(
 
     try:
         pdf = convert(docx_path, "pdf", timeout=60)
-        page_count, last_cells, pdf_notes_ok = _pdf_layout(pdf, len(data.candidates), anchors)
+        page_count, pdf_last_ok, pdf_notes_ok = _pdf_layout(pdf, len(data.candidates))
     except ConvertError as exc:
         checks.append(_check("pdf_render", False, exc.kind))
         return DiscussionVerification("unverifiable", tuple(checks), detail=f"pdf_{exc.kind}")
@@ -341,19 +367,11 @@ def verify_discussion_delivery(
         checks.append(_check("pdf_parse", False, type(exc).__name__))
         return DiscussionVerification("unverifiable", tuple(checks), detail="pdf_unparseable")
 
-    pdf_last_ok = (
-        last_cells is not None
-        and len(last_cells) == 4
-        and all(
-            compact(expected) in compact(actual)
-            for expected, actual in zip(expected_last_cells, last_cells, strict=True)
-        )
-    )
     checks.append(
         _check(
             "pdf_last_candidate",
             pdf_last_ok,
-            "last row located by coordinates; all four cells required",
+            "candidate grid row bands and region ordering verified by vector geometry",
         )
     )
     checks.append(_check("pdf_notes", pdf_notes_ok))

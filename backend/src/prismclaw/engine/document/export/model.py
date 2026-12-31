@@ -25,6 +25,7 @@ type ParagraphStyle = Literal[
     "code",
     "quote",
     "discussion_compact",
+    "discussion_heading",
 ]
 
 

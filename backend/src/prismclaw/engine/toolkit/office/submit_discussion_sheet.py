@@ -116,6 +116,22 @@ def _generate_and_verify(
             json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         if not verification.accepted:
+            if verification.detail == "page_or_clipping_check_failed":
+                raise DiscussionSheetValidationError(
+                    [
+                        {
+                            "path": "$.content_capacity",
+                            "dotted_path": "content_capacity",
+                            "message": (
+                                "渲染后超过一页或末行/意见区被裁切，未生成文件；"
+                                "请压缩措辞后重新调用：每条候选的支持线索/证据缺口/下一步检查"
+                                "只保留最关键短句，case_summary 合并次要事实，discussion_notes "
+                                "减少条目并每条单行；不要用相同或更长的内容原样重试"
+                            ),
+                            "type": "page_overflow",
+                        }
+                    ]
+                )
             raise ValueError(
                 f"discussion verification {verification.status}: {verification.detail}"
             )
@@ -202,10 +218,10 @@ class SubmitDiscussionSheetTool:
                 ),
             )
         except DiscussionSheetValidationError as exc:
-            issues = "\n".join(f"- {path}" for path in exc.field_paths)
+            issues = "\n".join(f"- {issue['path']}: {issue['message']}" for issue in exc.issues)
             return error_result(
                 call_id,
-                f"submit_discussion_sheet：输入校验失败，未生成文件。\n{issues}\n{exc}",
+                f"submit_discussion_sheet：输入校验失败，未生成文件。\n{issues or str(exc)}",
             )
         except Exception as exc:
             logger.exception("discussion_sheet.delivery_failed job=%s", job_id)

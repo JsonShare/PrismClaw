@@ -41,11 +41,19 @@ _PARAGRAPH_STYLES: dict[ParagraphStyle, str] = {
     "code": "CodeBlock",
     "quote": "Quote",
     "discussion_compact": "DiscussionCompact",
+    "discussion_heading": "DiscussionHeading",
 }
 _CELL_FONT_SIZE = "10.5pt"
 _DISCUSSION_CELL_FONT_SIZE = "8pt"
-_DISCUSSION_COL_WIDTHS = (1440, 2700, 2700, 2160)  # 16% / 30% / 30% / 24%，总计 9000 twips。
+# 四列按“病因名+来源 / 支持线索 / 证据缺口 / 下一步检查”分配，首列需要容纳
+# 序号、病名与来源，不能只给 16% 宽度；总和对齐 A4 正文宽 9026 twips。
+_DISCUSSION_COL_WIDTHS = (2160, 2360, 2360, 2146)
 _DISCUSSION_NOTE_ROW_HEIGHT = "40pt"  # 3 个空行，合计至少 120pt。
+# 表单内分区标题小于正文主标题（16pt），与 8pt 表格正文形成层级但不压迫。
+_DISCUSSION_HEADING_SIZE = "12pt"
+# 导出文档以中文为默认语言：写入 EastAsian 语言标记后，Word/WPS 才会按中文
+# 规则做避头尾（禁止标点出现在行首）与 CJK 字体槽选择。
+_EA_LANGUAGE = "zh-CN"
 _CODE_FONT = "Consolas"
 _CODE_FILL = "F2F2F2"
 # A4 11906 twips minus two 72pt (1440 twips) margins.
@@ -338,15 +346,20 @@ def _write_cell(
     th: PrintTheme,
     *,
     compact: bool = False,
+    plain_fill: bool = False,
 ) -> None:
-    fill = (
-        th.table_header_fill
-        if cell.header
-        else th.table_row_fill
-        if row_index % 2 == 0
-        else th.table_alt_fill
-    )
-    props: dict[str, Any] = {"fill": fill}
+    if plain_fill:
+        # 意见书写区保留统一白底，不用斑马底纹伪装成数据表格。
+        fill = th.table_row_fill
+    else:
+        fill = (
+            th.table_header_fill
+            if cell.header
+            else th.table_row_fill
+            if row_index % 2 == 0
+            else th.table_alt_fill
+        )
+    props: dict[str, Any] = {"fill": fill, "valign": "top"}
     if cell.colspan > 1:
         props["colspan"] = cell.colspan
     if cell.rowspan is None:
@@ -395,9 +408,10 @@ def _write_table(commands: list[Command], table: Table, table_index: int, th: Pr
     }
     grid_widths: tuple[int, ...] | None = None
     if candidate_layout:
-        if cols != 4:
+        if cols != len(_DISCUSSION_COL_WIDTHS):
             raise ValueError("discussion_candidates layout requires exactly four columns")
-        add_props["colWidths"] = ",".join(str(width) for width in _DISCUSSION_COL_WIDTHS)
+        grid_widths = _DISCUSSION_COL_WIDTHS
+        add_props["colWidths"] = ",".join(str(width) for width in grid_widths)
     elif (grid_widths := _table_grid_twips(table)) is not None:
         # ProseMirror stores CSS px at 96dpi; Word grid widths use twips.
         add_props["colWidths"] = ",".join(str(width) for width in grid_widths)
@@ -412,7 +426,9 @@ def _write_table(commands: list[Command], table: Table, table_index: int, th: Pr
     table_props: dict[str, Any] = {
         "style": th.table_style,
         "border.all": th.table_border,
-        "padding": 60 if candidate_layout else th.table_padding,
+        # 表单类专用表格（候选表、意见书写区）都用紧凑单元格内边距；
+        # 通用 PrismDoc 表格保留主题阅读间距。
+        "padding": 60 if candidate_layout or notes_layout else th.table_padding,
     }
     commands.append({"command": "set", "path": table_path, "props": table_props})
     for row_index, row in enumerate(table.rows, 1):
@@ -437,8 +453,11 @@ def _write_table(commands: list[Command], table: Table, table_index: int, th: Pr
                 row_index,
                 th,
                 compact=candidate_layout,
+                plain_fill=notes_layout,
             )
-            if not candidate_layout and grid_widths is not None:
+            if grid_widths is not None:
+                # 固定布局下每个单元格都要显式 tcW：仅有 tblGrid 时，部分阅读器
+                # （macOS 快速预览、旧版 WPS）会把无内容单元格收缩到零宽。
                 width_twips = sum(grid_widths[grid_cursor : grid_cursor + cell.colspan])
                 commands.append(
                     {
@@ -501,6 +520,17 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
                 "basedOn": "Normal",
             },
         },
+        {
+            "command": "add",
+            "parent": "/styles",
+            "type": "style",
+            "props": {
+                "id": "DiscussionHeading",
+                "name": "discussion heading",
+                "type": "paragraph",
+                "basedOn": "Normal",
+            },
+        },
         *[
             {
                 "command": "add",
@@ -532,6 +562,10 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
                 "spaceBefore": "0pt",
                 "spaceAfter": th.body_space_after,
                 "align": th.body_align,
+                # 通用中文排版契约：Normal 是所有段落样式的基样式，在此启用
+                # 避头尾并标记中文语言，未显式覆盖的样式一并继承。
+                "kinsoku": "true",
+                "lang.ea": _EA_LANGUAGE,
             },
         },
         {
@@ -570,6 +604,27 @@ def _styles_and_page(th: PrintTheme) -> list[Command]:
                 "spaceAfter": "2pt",
                 "firstLineIndent": "0pt",
                 "firstLineChars": 0,
+                # 紧凑表单段落不继承 Normal 的两端对齐：中文无空格时
+                # justify 会把整行字距均匀拉开，形成稀疏难看的排版。
+                "align": "left",
+            },
+        },
+        {
+            "command": "set",
+            "path": "/styles/DiscussionHeading",
+            "props": {
+                "font": th.heading_font_name,
+                "font.ea": th.heading_cjk_font_name,
+                "size": _DISCUSSION_HEADING_SIZE,
+                "size.cs": _DISCUSSION_HEADING_SIZE,
+                "color": th.heading,
+                "lineSpacing": "1x",
+                "spaceBefore": "2pt",
+                "spaceAfter": "1pt",
+                "firstLineIndent": "0pt",
+                "firstLineChars": 0,
+                "align": "left",
+                "keepNext": th.heading_keep_next,
             },
         },
     ]

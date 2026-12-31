@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-import secrets
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal
@@ -26,6 +26,7 @@ from pydantic import (
 )
 
 from prismclaw.engine.document.export.model import (
+    Break,
     Cell,
     ExportDocument,
     Paragraph,
@@ -85,37 +86,9 @@ _STATUS_LABELS = {
     "unknown": "未知，待核实",
 }
 CANDIDATE_HEADERS = ("候选病因", "支持线索", "证据缺口", "下一步检查")
-NOTES_END_LABEL = "讨论意见区结束"
-CANDIDATES_ANCHOR_LABEL = "候选病因"
-NOTES_ANCHOR_LABEL = "讨论意见"
+CANDIDATES_HEADING = "候选病因"
+NOTES_HEADING = "讨论意见"
 _FOOTER_TEXT = "病例分析草稿，待执业医师结合原始资料复核"
-
-
-def new_anchor() -> str:
-    """本次生成的结构锚点；不接受模型输入，避免正文伪造同名标题。"""
-    return secrets.token_hex(4).upper()
-
-
-def paragraph_plain_text(paragraph: Paragraph) -> str:
-    return "".join(part.text for part in paragraph.parts if isinstance(part, Run))
-
-
-def delivery_anchors(document: ExportDocument) -> tuple[str, str, str]:
-    """从固定 IR 槽位读取候选、意见和结束锚点。"""
-    headings = [
-        paragraph_plain_text(block)
-        for block in document.blocks
-        if isinstance(block, Paragraph) and block.style == "heading2"
-    ]
-    candidates = next(text for text in headings if text.startswith(CANDIDATES_ANCHOR_LABEL))
-    notes = next(text for text in headings if text.startswith(NOTES_ANCHOR_LABEL))
-    end_block = document.blocks[-1]
-    if not isinstance(end_block, Paragraph):
-        raise ValueError("discussion end anchor must be the final paragraph")
-    end = paragraph_plain_text(end_block)
-    if not end.startswith(NOTES_END_LABEL):
-        raise ValueError("discussion end anchor is missing")
-    return candidates, notes, end
 
 
 class DiscussionSheetValidationError(ValueError):
@@ -277,12 +250,18 @@ class DiscussionSheetInput(_StrictModel):
     candidates: tuple[Candidate, ...] = Field(
         min_length=1,
         max_length=DEFAULT_MAX_CANDIDATES,
-        description="一页讨论单固定最多 6 个候选；超限会返回字段错误，不静默截断。",
+        description=(
+            "候选病因对象的 JSON 数组，每个元素是一个候选对象；即使只有一条也必须用 [] 包裹，"
+            "禁止传单个对象或 JSON 序列化字符串。一页最多 6 个候选，超限返回字段错误，不静默截断。"
+        ),
     )
     discussion_notes: str | None = Field(
         default=None,
         max_length=MAX_DISCUSSION_NOTES,
-        description="可选预置讨论意见；独立空白意见区始终生成。",
+        description=(
+            "可选预置讨论意见；多条意见用换行分隔，每行一条（可自带 1. 2. 编号），"
+            "不要传 JSON 数组。独立空白意见书写区始终生成。"
+        ),
     )
 
     @field_validator("schema_version", mode="before")
@@ -292,13 +271,23 @@ class DiscussionSheetInput(_StrictModel):
             raise ValueError("schema_version 只接受整数 1")
         return value
 
-    @field_validator("discussion_notes")
+    @field_validator("discussion_notes", mode="before")
     @classmethod
-    def _blank_notes_are_absent(cls, value: str | None) -> str | None:
-        value = _single_line(value)
-        if value is not None and not value.strip():
+    def _normalize_notes_lines(cls, value: object) -> str | None:
+        if value is None:
             return None
-        return value
+        if not isinstance(value, str):
+            raise ValueError("discussion_notes 必须是字符串，多条意见用换行分隔")
+        lines: list[str] = []
+        for raw_line in re.split(r"\r\n|\r|\n", value):
+            line = raw_line.strip()
+            if not line:
+                continue
+            # 换行已作为条目分隔符消费；其余控制字符/行分隔符仍禁止，
+            # 避免向紧凑 IR 注入不可见结构。
+            _single_line(line)
+            lines.append(line)
+        return "\n".join(lines) if lines else None
 
     @model_validator(mode="after")
     def _validate_summary_total_length(self) -> DiscussionSheetInput:
@@ -367,12 +356,16 @@ def parse_discussion_sheet(
         )
     for field in ("case_summary", "candidates"):
         if field in payload and not isinstance(payload[field], list):
+            received = type(payload[field]).__name__
             raise DiscussionSheetValidationError(
                 [
                     {
                         "path": f"$.{field}",
                         "dotted_path": field,
-                        "message": "必须是 JSON 数组",
+                        "message": (
+                            f"必须是 JSON 数组（收到 {received}）；请直接传对象数组，"
+                            "不要传单个对象，也不要把数组 JSON 序列化成字符串"
+                        ),
                         "type": "list_type",
                     }
                 ]
@@ -385,15 +378,24 @@ def _paragraph(
     *,
     bold: bool = False,
     style: ParagraphStyle = "body",
+    align: str | None = None,
 ) -> Paragraph:
     marks = frozenset({"bold"}) if bold else frozenset()
     return Paragraph(
         parts=((Run(text, marks),) if text else ()),
         style=style,
+        align=align,
     )
 
 
+def _cell_paragraph(text: str = "", *, bold: bool = False) -> Paragraph:
+    # 表单单元格统一左对齐，不继承正文 Normal 的两端对齐。
+    return _paragraph(text, bold=bold, align="left")
+
+
 def _summary_paragraph(facts: Sequence[CaseFact]) -> Paragraph:
+    # 九类摘要压成单段紧凑排版以守住一页容量；DiscussionCompact 显式左对齐，
+    # 不继承正文两端对齐，避免中文无空格时字距被均匀拉开。
     by_topic = {fact.topic: fact for fact in facts}
     parts: list[Run] = []
     for index, (topic, label) in enumerate(CASE_TOPICS):
@@ -411,25 +413,36 @@ def _summary_paragraph(facts: Sequence[CaseFact]) -> Paragraph:
     return Paragraph(parts=tuple(parts), style="discussion_compact")
 
 
+def _notes_paragraph(notes: str) -> Paragraph:
+    # 多条意见用段内换行（w:br）保留编号行，不引入额外段落间距。
+    parts: list[Run | Break] = []
+    for index, line in enumerate(notes.split("\n")):
+        if index:
+            parts.append(Break())
+        parts.append(Run(line))
+    return Paragraph(parts=tuple(parts), style="discussion_compact")
+
+
 def _candidate_table(candidates: Sequence[Candidate]) -> Table:
     rows = [
         Row(
             tuple(
-                Cell((_paragraph(header, bold=True),), header=True) for header in CANDIDATE_HEADERS
+                Cell((_cell_paragraph(header, bold=True),), header=True)
+                for header in CANDIDATE_HEADERS
             )
         )
     ]
     for index, candidate in enumerate(candidates, start=1):
-        name_paragraphs = [_paragraph(f"{index}. {candidate.name}")]
+        name_paragraphs = [_cell_paragraph(f"{index}. {candidate.name}", bold=True)]
         if candidate.source_refs:
-            name_paragraphs.append(_paragraph("来源：" + "；".join(candidate.source_refs)))
+            name_paragraphs.append(_cell_paragraph("来源：" + "；".join(candidate.source_refs)))
         rows.append(
             Row(
                 (
                     Cell(tuple(name_paragraphs)),
-                    Cell((_paragraph(candidate.supporting_clues),)),
-                    Cell((_paragraph(candidate.evidence_gaps),)),
-                    Cell((_paragraph(candidate.next_tests),)),
+                    Cell((_cell_paragraph(candidate.supporting_clues),)),
+                    Cell((_cell_paragraph(candidate.evidence_gaps),)),
+                    Cell((_cell_paragraph(candidate.next_tests),)),
                 )
             )
         )
@@ -438,9 +451,12 @@ def _candidate_table(candidates: Sequence[Candidate]) -> Table:
 
 def _notes_table() -> Table:
     # 三行各约 40pt，合计约 120pt；保留真实单元格和空段落供书写。
+    # widths 为 ProseMirror 像素（15 twips/px）：601px≈9015 twips，对齐 A4 正文宽，
+    # 同时让导出器为每个空单元格输出显式 tcW，避免阅读器把空表收缩成竖线。
     return Table(
-        tuple(Row((Cell((_paragraph(),)),)) for _ in range(3)),
+        tuple(Row((Cell((_cell_paragraph(),)),)) for _ in range(3)),
         layout="discussion_notes",
+        widths=(601,),
     )
 
 
@@ -448,20 +464,14 @@ def build_export_document(
     data: DiscussionSheetInput | Mapping[str, Any],
 ) -> ExportDocument:
     data = parse_discussion_sheet(data)
-    anchor = new_anchor()
     blocks: list[Paragraph | Table] = [
         _paragraph("病例讨论单", bold=True, style="heading1"),
         _summary_paragraph(data.case_summary),
-        _paragraph(f"候选病因 · {anchor}", bold=True, style="heading2"),
+        _paragraph(CANDIDATES_HEADING, bold=True, style="discussion_heading"),
         _candidate_table(data.candidates),
-        _paragraph(f"讨论意见 · {anchor}", bold=True, style="heading2"),
+        _paragraph(NOTES_HEADING, bold=True, style="discussion_heading"),
     ]
     if data.discussion_notes:
-        blocks.append(_paragraph(data.discussion_notes, style="discussion_compact"))
-    blocks.extend(
-        (
-            _notes_table(),
-            _paragraph(f"{NOTES_END_LABEL} · {anchor}", style="discussion_compact"),
-        )
-    )
+        blocks.append(_notes_paragraph(data.discussion_notes))
+    blocks.append(_notes_table())
     return ExportDocument(tuple(blocks), footer=_FOOTER_TEXT)

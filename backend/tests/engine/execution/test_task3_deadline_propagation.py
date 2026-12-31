@@ -167,3 +167,68 @@ def test_recovery_keeps_persisted_wall_clock_origin_and_derives_same_deadline(
     assert built.run_started == old_started_at
     assert loop_state.started_at == old_started_at
     assert built.tool_ctx.run_deadline_at == pytest.approx(old_started_at + 240.0)
+
+
+def test_build_runtime_backfills_completion_state_into_existing_tool_ctx(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """回归：RunPreparer 先于 build_runtime 构造 ToolContext，state 初始为 None；
+    build_runtime 重建完成状态后必须回写，工具追加完成义务才能拿到 state。"""
+
+    tool_ctx = ToolContext(workspace_id="w", workspace_path=Path("/tmp"))
+    assert tool_ctx.completion_state is None
+    assert tool_ctx.completion_reviewer is None
+
+    request = SimpleNamespace(
+        session_id="s",
+        request_id="run-1",
+        recovery_run_id=None,
+        confirmation_decision=None,
+        completion_state=None,
+    )
+    rt = LoopRuntime(
+        deps=SimpleNamespace(
+            config=SimpleNamespace(
+                control=SimpleNamespace(),
+                budget=SimpleNamespace(steps=20, tool_calls=50, hard_s=240, soft_s=180),
+            ),
+            persistence=SimpleNamespace(run_snapshot_store=None),
+            session_store=None,
+        ),
+        request=request,
+        run_state=SimpleNamespace(loop_state=SimpleNamespace(started_at=time.time())),
+        snapshot=SimpleNamespace(),
+        initial_task_spec=SimpleNamespace(task_id="task-1"),
+        run_started=time.time(),
+        run_deadline_s=240.0,
+        tool_ctx=tool_ctx,
+        tool_workspace_path=Path("/tmp"),
+        pipeline=object(),
+        tool_loop_state=object(),
+        task_runtime=None,
+    )
+
+    sentinel_state = SimpleNamespace(task_id="task-1")
+    monkeypatch.setattr(
+        runtime_module,
+        "_restore_completion_state",
+        lambda *_args, **_kwargs: sentinel_state,
+    )
+
+    captured: dict[str, object] = {}
+
+    class _Kernel:
+        def __init__(self, **kwargs: object) -> None:
+            captured["state"] = kwargs.get("state")
+            self.reviewer = kwargs.get("reviewer")
+
+    from prismclaw.engine.execution.control import kernel as kernel_module
+
+    monkeypatch.setattr(kernel_module, "CompletionKernel", _Kernel)
+
+    build_runtime(rt)
+
+    assert tool_ctx.completion_state is sentinel_state
+    assert captured["state"] is sentinel_state
+    assert tool_ctx.completion_reviewer is not None
+    assert tool_ctx.completion_reviewer is rt.completion_kernel.reviewer

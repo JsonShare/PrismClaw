@@ -279,7 +279,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libreoffice-writer fonts-noto-cjk
       - name: Run required render smoke test
-        run: python -m pytest tests/engine/document/test_export.py -q -m render -rs
+        run: python -m pytest tests/engine/document/test_export.py tests/engine/toolkit/test_discussion_delivery.py -q -m render -rs
 
   frontend:
     runs-on: ubuntu-latest

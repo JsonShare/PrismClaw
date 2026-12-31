@@ -274,6 +274,9 @@ def build_runtime(rt: LoopRuntime) -> LoopRuntime:
         task_id=getattr(rt.task_runtime, "task_id", "") or "",
     )
     if rt.tool_ctx is not None:
+        # ToolContext 先于完成内核构造；内核重建的状态与评审器必须回写，
+        # 工具追加完成义务时从同一对象读取。
+        rt.tool_ctx.completion_state = rt.completion_state
         rt.tool_ctx.completion_reviewer = rt.completion_kernel.reviewer
     rt.terminal_messages = TERMINAL_MESSAGES
     rt.run_projector = RunProjector(label=getattr(rt.request, "task_id", "") or "run")

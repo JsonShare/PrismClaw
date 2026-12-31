@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
+from .compile import _DISCUSSION_COL_WIDTHS
 from .model import (
     Break,
     Cell,
@@ -39,6 +40,7 @@ _STYLE_TO_SOURCE = {
     "CodeBlock": "code",
     "Quote": "quote",
     "DiscussionCompact": "discussion_compact",
+    "DiscussionHeading": "discussion_heading",
 }
 
 
@@ -566,7 +568,7 @@ def _verify_list(
 
 def _expected_grid_twips(table: Table) -> tuple[int, ...] | None:
     if table.layout == "discussion_candidates":
-        return (1440, 2700, 2700, 2160)
+        return _DISCUSSION_COL_WIDTHS
     if not any(table.widths):
         return None
     requested = [round(width * 15) if width else 0 for width in table.widths]
@@ -608,8 +610,6 @@ def _verify_cell_geometry(
     path: str,
     widths: tuple[int, ...] | None,
     grid_cursor: int,
-    *,
-    require_cell_width: bool,
 ) -> None:
     properties = _child(cell, "w:tcPr")
     span = None if properties is None else _child(properties, "w:gridSpan")
@@ -630,8 +630,6 @@ def _verify_cell_geometry(
 
     if widths is not None:
         width = None if properties is None else _child(properties, "w:tcW")
-        if width is None and not require_cell_width:
-            return
         actual_width = None if width is None else _attr(width, "w", "w")
         actual_type = None if width is None else _attr(width, "w", "type")
         expected_width = sum(widths[grid_cursor : grid_cursor + expected.colspan])
@@ -674,7 +672,6 @@ def _verify_table(
                 cell_path,
                 grid_widths,
                 grid_cursor,
-                require_cell_width=expected.layout != "discussion_candidates",
             )
             grid_cursor += expected_cell.colspan
             paragraphs = cell.findall("w:p", NS)
