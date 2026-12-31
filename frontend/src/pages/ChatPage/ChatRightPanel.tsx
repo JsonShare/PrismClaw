@@ -576,6 +576,8 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
 
   const renderEditRow = (file?: PanelFile) => (
     <div className="flex h-9 items-center gap-2 rounded-[var(--radius-control)] px-2">
+      {/* 与目录/文件行的 chevron 占位列同宽，进入重命名时图标不跳位 */}
+      <span aria-hidden className="w-[14px] shrink-0" />
       {file ? (
         <FileIcon filename={file.name} size={20} className="shrink-0" />
       ) : (
@@ -619,9 +621,11 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
             handlePreview(file)
           }
         }}
-        className="group flex h-9 w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2 text-left transition-colors cursor-pointer hover:bg-[var(--c-hover-bg)] focus:outline-none focus-visible:bg-[var(--c-hover-bg)]"
+        className="group flex h-9 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors cursor-pointer hover:bg-[var(--c-hover-bg)] focus:outline-none focus-visible:bg-[var(--c-hover-bg)]"
         title={file.path}
       >
+        {/* 与目录行的 chevron 列同宽：保证子文件相对父目录可见缩进，且与同级目录图标对齐 */}
+        <span aria-hidden className="w-[14px] shrink-0" />
         <FileIcon filename={file.name} size={20} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-[length:var(--fs-md)] text-[var(--c-text-secondary)] transition-colors group-hover:text-[var(--c-text)]">
           {file.name}
