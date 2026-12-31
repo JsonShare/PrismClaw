@@ -98,6 +98,15 @@ async def handle_abort(
         presence = getattr(getattr(state.ws.app.state, "web_deps", None), "run_presence", None)
         if presence is not None:
             await presence.request_abort(msg.conversation_id)
+    if msg.reason:
+        # 中止来源观测：reason=expert_pick ⇒ 专家推荐点选触发的中止重放。
+        # 该日志计数 = 「用户点卡片时任务仍在跑」的真实发生率锚点。
+        logger.info(
+            "web.expert_pick.abort conversation_id=%s active=%s reason=%s",
+            msg.conversation_id,
+            rc.is_active(),
+            msg.reason,
+        )
     logger.info(
         "handle_abort: conversation_id=%s, active=%s",
         msg.conversation_id,

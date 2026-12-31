@@ -47,7 +47,8 @@ export interface ConversationController {
   retryMessage: (errorMessageId: string) => Promise<void>
   submitConfirmation: (decision: ConfirmationDecision) => Promise<void>
   clarifySubmit: (approvalId: string, toolCallId: string, answer: string) => void
-  abort: () => void
+  /** 中止运行中/排队的轮次；reason 供后端观测（'expert_pick' = 推荐点选重放）。 */
+  abort: (reason?: string) => void
   runQueued: (itemId: string) => { message: string; tone: 'success' | 'error' } | undefined
   deleteQueued: (itemId: string) => { message: string; tone: 'success' } | undefined
   selectConversation: (convId: string) => Promise<void>
@@ -467,11 +468,14 @@ export function useConversationController({
     [activeConvId, send],
   )
 
-  const abort = useCallback(() => {
-    if (activeConvId) {
-      send({ type: 'chat.abort', conversation_id: activeConvId } as WSClientMessage)
-    }
-  }, [activeConvId, send])
+  const abort = useCallback(
+    (reason?: string) => {
+      if (activeConvId) {
+        send({ type: 'chat.abort', conversation_id: activeConvId, reason } as WSClientMessage)
+      }
+    },
+    [activeConvId, send],
+  )
 
   const optimizePrompt = useCallback(
     async (text: string): Promise<string> => {

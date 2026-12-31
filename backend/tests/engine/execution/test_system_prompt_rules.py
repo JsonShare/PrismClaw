@@ -39,7 +39,7 @@ def test_precedence_names_every_static_section() -> None:
     冲突时模型只能各自解释。
     """
     assert "系统契约" in _PRINCIPLES_BODY
-    for name in ("富输出格式", "委派", "来源块"):
+    for name in ("富输出格式", "委派", "来源块", "expert_discovery"):
         assert name in _PRINCIPLES_BODY, f"层级表缺少段落定位: {name}"
     # 系统契约必须高于身份与偏好，否则「人格不得覆盖」与裁决表相互矛盾。
     ladder = _PRINCIPLES_BODY.split("从高到低：", 1)[1].split("\n", 1)[0]
@@ -86,8 +86,11 @@ def test_irreversible_actions_require_confirmation() -> None:
 
 
 def test_direct_answer_before_deliverable() -> None:
-    """能直接回答就直接回答，只有需要交付物时才产出交付物。"""
-    assert "能直接回答的直接回答，需要交付物才产出交付物" in _PRINCIPLES_BODY
+    """能直接回答是省力默认，仅在 expert_discovery 形态判定未命中时适用。"""
+    assert "未命中才适用「能直接回答的直接回答」" in _PRINCIPLES_BODY
+    assert "需要交付物才产出交付物" in _PRINCIPLES_BODY
+    # 旧文案无优先级裁决、与 <expert_discovery> 同权重竞争，已废弃。
+    assert "能直接回答的直接回答，需要交付物才产出交付物" not in _PRINCIPLES_BODY
 
 
 def test_workspace_access_is_three_branch() -> None:

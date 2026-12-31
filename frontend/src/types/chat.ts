@@ -231,6 +231,8 @@ export interface ComposerPrefill {
 export interface WSClientChatAbort {
   type: 'chat.abort'
   conversation_id: string
+  /** 中止来源：专家推荐点选重放传 'expert_pick'（后端观测打点用）；停止按钮不传 */
+  reason?: string
 }
 
 export interface WSClientToolClarify {

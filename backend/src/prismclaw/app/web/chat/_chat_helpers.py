@@ -74,6 +74,36 @@ def _extract_tool_result_text(event: object) -> str:
     return "\n".join(parts)
 
 
+def _extract_recommendation_payload(
+    tool_name: str,
+    event: object,
+    is_error: bool,
+    result_text: str,
+) -> list[dict[str, Any]] | None:
+    """从工具结果提取推荐候选；非推荐工具 / 无候选返回 None。
+
+    两个来源（同形状 ``{"recommended": [...]}``）：
+    - ``recommend_experts`` 成功结果 JSON——模型自主推荐的主通道；
+    - ``activate_skill`` 失败结果 metadata.expert_recommendation——模型拿专家包
+      名当技能名时的旁路转正（意图已表达，引擎送到正确出口）。
+    """
+    if tool_name == "recommend_experts" and not is_error and result_text:
+        try:
+            parsed = json.loads(result_text)
+        except (ValueError, TypeError):
+            return None
+        if isinstance(parsed, dict) and isinstance(parsed.get("recommended"), list):
+            return parsed["recommended"]
+        return None
+    if tool_name == "activate_skill":
+        metadata = getattr(getattr(event, "result", None), "metadata", None)
+        if isinstance(metadata, dict):
+            payload = metadata.get("expert_recommendation")
+            if isinstance(payload, dict) and isinstance(payload.get("recommended"), list):
+                return payload["recommended"]
+    return None
+
+
 def _sanitize_workspace_id(workspace_id: str | None) -> str:
     from prismclaw.infra.workspace_ids import clean_workspace_id
 

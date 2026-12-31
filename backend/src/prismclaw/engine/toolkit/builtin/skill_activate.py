@@ -97,14 +97,13 @@ class ActivateSkillTool:
         view = context.skill_view()
         manifest, error_code = resolve_designated_in_scope(view, skill_name)
         if manifest is None:
-            return error_result(
-                call_id,
-                _activation_failure_message(
-                    skill_name,
-                    error_code,
-                    view=view,
-                    active_state=_coerce_active_skill_state(context),
-                ),
+            return _activation_failure_result(
+                call_id=call_id,
+                requested=raw_name.strip(),
+                error_code=error_code,
+                view=view,
+                context=context,
+                active_state=_coerce_active_skill_state(context),
             )
         resolved_entry = entry_for_manifest(context.capability_catalog, manifest)
         # 合格 ID 只用于唯一定位；后续幂等判断与 invocation 必须使用 manifest
@@ -229,6 +228,51 @@ class ActivateSkillTool:
             message = f"技能“{plan.skill_name}”正以“{plan.execution_mode}”执行模式分发。"
 
         return text_result(call_id, message, runtime_control=runtime_control)
+
+
+def _activation_failure_result(
+    *,
+    call_id: str,
+    requested: str,
+    error_code: str,
+    view: SkillView,
+    context: ToolContext,
+    active_state: SkillInvocationState | None,
+) -> ToolResult:
+    """激活失败的用户可见出口：包名指称转推荐卡，其余保持纯错误。
+
+    模型拿专家包名（或其中文名）当技能名激活时，意图是"该上专家了"——引擎把
+    这个意图送到正确出口：候选经 metadata 交表现层推推荐卡片（用户点选切换），
+    错误文本同时告知模型已推送、请按当前方式继续作答。子代理不推卡（卡片是
+    根代理交互面），保持纯错误。匹配是精确指称判定，不做关键词路由。
+    """
+    from prismclaw.engine.toolkit.registry.discovery import matching_expert_package_candidates
+
+    package_candidates = (
+        matching_expert_package_candidates(requested, context.capability_catalog)
+        if not context.subagent_depth
+        else []
+    )
+    message = _activation_failure_message(
+        requested,
+        error_code,
+        view=view,
+        active_state=active_state,
+    )
+    if package_candidates:
+        name = package_candidates[0]["name"]
+        message = (
+            f"“{requested}”是专家包，不是技能名；不激活任何技能。\n"
+            f"已把专家包「{name}」作为推荐候选推送给用户选择（卡片）——"
+            "用户点选后会话将切换专家并由其接管；在此之前请按当前方式继续作答，"
+            "不要重复尝试激活该包。\n" + message
+        )
+        return error_result(
+            call_id,
+            message,
+            metadata={"expert_recommendation": {"recommended": package_candidates}},
+        )
+    return error_result(call_id, message)
 
 
 def _activation_failure_message(

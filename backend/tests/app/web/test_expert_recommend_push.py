@@ -243,6 +243,101 @@ async def test_empty_or_invalid_payloads_do_not_push(
         assert _recommend_frames(frames) == [], text
 
 
+async def test_activate_skill_package_error_metadata_pushes_card(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A 旁路转正的整条缝合面：真实 activate_skill 失败结果 → chat 提取 → WS 推卡。
+
+    模型拿专家包名当技能名激活时，工具失败结果带
+    ``metadata.expert_recommendation.recommended``；chat_runner 据此推卡。
+    工具产出与解析器必须同源钉死（同 recommend_experts 主通道的缝合纪律）。
+    """
+    from tests.engine.execution.test_experts_section import _agent, _write_package
+
+    from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
+    from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext as _ToolContext
+
+    root = tmp_path / "experts"
+    root.mkdir()
+    package = _write_package(
+        root,
+        name="contract-review",
+        plugin={
+            "name": "contract-review",
+            "agentName": "contract-review",
+            "expertType": "agent",
+            "displayName": {"zh": "合同审查专家"},
+            "displayDescription": {"zh": "审查合同风险条款"},
+            "tags": [{"zh": "合同审查"}],
+        },
+    )
+
+    class _CatalogWithSkills:
+        """skill_view 需要 list_skill_entries；匹配只需要 list_agent_entries。"""
+
+        def __init__(self, entries: list) -> None:
+            self._entries = entries
+
+        def list_skill_entries(self) -> tuple:
+            return ()
+
+        def list_agent_entries(self) -> list:
+            return list(self._entries)
+
+    tool = ActivateSkillTool(skill_runtime=SimpleNamespace())  # 失败分支不触碰 runtime
+    tool_result = await tool.execute(
+        {"_call_id": "tc1", "skill_name": "contract-review"},
+        _ToolContext(
+            workspace_id="ws",
+            workspace_path=tmp_path,
+            capability_catalog=_CatalogWithSkills([_agent(package, "contract-review")]),
+        ),
+    )
+    assert tool_result.is_error
+    assert tool_result.metadata is not None
+    assert tool_result.metadata["expert_recommendation"]["recommended"][0][
+        "package"
+    ] == "contract-review"
+
+    frames = await _run_and_collect(
+        monkeypatch,
+        tmp_path,
+        tool_name="activate_skill",
+        result=tool_result,
+    )
+    pushed = _recommend_frames(frames)
+    assert len(pushed) == 1
+    (candidate,) = pushed[0]["candidates"]
+    assert candidate["package"] == "contract-review"
+    assert candidate["name"] == "合同审查专家"
+
+
+async def test_activate_skill_plain_error_does_not_push(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """非包名指称的激活失败（无 metadata）不得推卡：旁路只转正已表达的专家意图。"""
+    from prismclaw.engine.toolkit.builtin.skill_activate import ActivateSkillTool
+    from prismclaw.engine.toolkit.registry.tool_runtime import ToolContext as _ToolContext
+
+    tool = ActivateSkillTool(skill_runtime=SimpleNamespace())
+    tool_result = await tool.execute(
+        {"_call_id": "tc1", "skill_name": "totally-unknown-skill"},
+        _ToolContext(workspace_id="ws", workspace_path=tmp_path, capability_catalog=None),
+    )
+    assert tool_result.is_error
+    assert not tool_result.metadata
+
+    frames = await _run_and_collect(
+        monkeypatch,
+        tmp_path,
+        tool_name="activate_skill",
+        result=tool_result,
+    )
+    assert _recommend_frames(frames) == []
+
+
 async def test_error_result_and_other_tools_do_not_push(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

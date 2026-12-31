@@ -18,9 +18,14 @@ import logging
 import re
 from collections.abc import Sequence
 
+from prismclaw.engine.experts.registry.expert_registry import ExpertRegistry
 from prismclaw.engine.services.llm.client import LiteLLMClient
 from prismclaw.schema.llm.request import PackedLLMRequest
-from prismclaw.schema.services.experts import SuggestCatalogEntry
+from prismclaw.schema.services.experts import (
+    ExpertPackage,
+    ExpertPackageManifest,
+    SuggestCatalogEntry,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -138,10 +143,90 @@ class ExpertSuggestService:
         return result
 
 
+def read_expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest | None:
+    """读专家包展示清单（``.plugin/plugin.json``）；不可读返回 None，由调用方降级。
+
+    manifest 读取的唯一实现：路由层（HTTP 语境失败转 4xx）与会话层
+    （``suggest_expert_cards`` 失败静默跳过）共用，不各写一份路径拼接。
+    """
+    from pathlib import Path as _Path
+
+    root = expert.root_path or _Path(expert.path)
+    path = root / ".plugin" / "plugin.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return ExpertPackageManifest.model_validate(raw)
+    except Exception:
+        return None
+
+
+def _suggest_entries_from_registry(registry: ExpertRegistry) -> list[SuggestCatalogEntry]:
+    """注册表 → 快判目录条目；清单损坏的包跳过（fail-open），不影响其余专家。"""
+    entries: list[SuggestCatalogEntry] = []
+    for expert in sorted(registry.list_experts(), key=lambda item: item.name):
+        manifest = read_expert_manifest(expert)
+        if manifest is None:
+            logger.warning("expert_suggest: skip expert %s without valid manifest", expert.name)
+            continue
+        display = manifest.display_name.zh if hasattr(manifest.display_name, "zh") else str(manifest.display_name)
+        profession = manifest.profession.zh if hasattr(manifest.profession, "zh") else str(manifest.profession)
+        description = (
+            manifest.display_description.zh
+            if hasattr(manifest.display_description, "zh")
+            else str(manifest.display_description)
+        )
+        entries.append(
+            SuggestCatalogEntry(
+                id=expert.name,
+                name=display,
+                category=manifest.category_name,
+                profession=profession,
+                description=description,
+            )
+        )
+    return entries
+
+
+async def suggest_expert_cards(
+    llm_client: LiteLLMClient,
+    registry: ExpertRegistry,
+    text: str,
+) -> list[dict[str, str]]:
+    """会话层快判：输入文本 → 推荐卡片候选（与 ``recommend_experts`` 卡同形状）。
+
+    返回 ``[{"package", "name", "description"}]``；文本为空、目录为空、快判失败
+    一律返回空列表（fail-open），调用方不推卡即可。零候选不抛错——推荐是旁路
+    表现层，任何异常都不能影响主回答链路。
+    """
+    prompt_text = " ".join((text or "").split())[:MAX_TEXT_CHARS]
+    if not prompt_text:
+        return []
+    entries = _suggest_entries_from_registry(registry)
+    if not entries:
+        return []
+    ids = await ExpertSuggestService(llm_client).suggest(prompt_text, entries)
+    by_id = {entry.id: entry for entry in entries}
+    cards: list[dict[str, str]] = []
+    for expert_id in ids:
+        entry = by_id.get(expert_id)
+        if entry is None:
+            continue
+        cards.append(
+            {
+                "package": entry.id,
+                "name": entry.name,
+                "description": entry.description or entry.profession,
+            }
+        )
+    return cards
+
+
 __all__ = [
     "DEFAULT_TIMEOUT_S",
     "MAX_CANDIDATES",
     "ExpertSuggestService",
     "build_system_prompt",
     "parse_expert_ids",
+    "read_expert_manifest",
+    "suggest_expert_cards",
 ]

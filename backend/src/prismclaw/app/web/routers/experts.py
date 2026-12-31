@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Literal, NoReturn
@@ -150,12 +149,10 @@ def _find_expert(request: Request, expert_id: str) -> ExpertPackage:
 
 
 def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
-    root = expert.root_path or Path(expert.path)
-    path = root / ".plugin" / "plugin.json"
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return ExpertPackageManifest.model_validate(raw)
-    except Exception:
+    from prismclaw.engine.services.expert_suggest import read_expert_manifest
+
+    manifest = read_expert_manifest(expert)
+    if manifest is None:
         raise_expert_http_error(
             ExpertError(
                 ExpertErrorCode.EXPERT_UNAVAILABLE,
@@ -163,6 +160,7 @@ def _expert_manifest(expert: ExpertPackage) -> ExpertPackageManifest:
                 {"expert_id": expert.name},
             )
         )
+    return manifest
 
 
 def _manifest_tags(manifest: ExpertPackageManifest) -> list[str]:

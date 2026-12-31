@@ -733,17 +733,67 @@ export default function ChatArea({
   // 专家推荐点选（卡片 / 弱推荐条 / 输入期推荐共用同一出口）：照 handlePickSuggestion
   // 的专家分支完整链路（可用性检查 → 旧技能清理 → 会话专家写入），成功才收起推荐；
   // 失败保留候选可重试。
+  //
+  // 点选即接管（对齐 WorkBuddy「切专家 = 重来」语义的同会话版）：
+  // - 本轮仍在流式执行 → 切专家 → chat.abort(reason='expert_pick') 中止 →
+  //   等收尾落库完成（isStreaming 清除）后以专家身份自动重放本轮用户输入。
+  //   abort 是编排中唯一不可逆操作，放在 selectExpert 成功之后——
+  //   前置步骤失败时本轮不受影响。重放只带文本（附件不重放：强触发任务
+  //   几乎全为纯文本，附件重放链路收益存疑，先不做）。
+  // - 本轮已结束 → 只切专家，不动历史回答。
   const handlePickExpertRecommend = useCallback(
     async (expertPackage: string): Promise<boolean> => {
       if (!isExpertAvailable(expertPackage)) {
         toast(EXPERT_UNAVAILABLE_TEXT.EXPERT_UNAVAILABLE, 'error')
         return false
       }
+      // 运行态用 getState 实时读：渲染闭包里的 isStreaming 可能已过期，
+      // 拿旧值会走错分支（该中止的不中止 / 不该中止的白中止）。
+      const wasStreaming = Boolean(
+        useChatStore.getState().convStates[conversationId]?.isStreaming,
+      )
       const cleaned = await pruneSkillsForExpert(expertPackage, skills, skillsLoaded)
       if (!cleaned) return false
-      return await selectExpert(expertPackage)
+      const switched = await selectExpert(expertPackage)
+      if (!switched) return false
+      if (!wasStreaming) return true
+
+      controller.abort('expert_pick')
+      // 中止收尾由后端 ErrorEvent(aborted) 路径完成（补写落库 + 发 done）；
+      // 等 isStreaming 清除后再重放，否则 sendMessage 会把原任务当成排队消息。
+      const idle = await (async () => {
+        for (let i = 0; i < 75; i += 1) {
+          if (!useChatStore.getState().convStates[conversationId]?.isStreaming) return true
+          await new Promise((resolve) => setTimeout(resolve, 200))
+        }
+        return false
+      })()
+      if (!idle) {
+        toast('已切换专家；上一轮仍在收尾，请稍后手动重发任务', 'info')
+        return true
+      }
+      const convMessages = useChatStore.getState().convStates[conversationId]?.messages ?? []
+      const lastUser = [...convMessages].reverse().find((m) => m.role === 'user')
+      const replayText = lastUser ? contentToText(lastUser.content).trim() : ''
+      if (!replayText) {
+        toast('已切换专家；原任务为空，请重新描述', 'info')
+        return true
+      }
+      toast(`已切换到「${expertPackage}」专家，正在重放本轮任务`, 'success')
+      await controller.sendMessage(replayText)
+      return true
     },
-    [isExpertAvailable, pruneSkillsForExpert, selectExpert, skills, skillsLoaded, toast],
+    [
+      isExpertAvailable,
+      conversationId,
+      contentToText,
+      controller,
+      pruneSkillsForExpert,
+      selectExpert,
+      skills,
+      skillsLoaded,
+      toast,
+    ],
   )
 
   // 推荐候选归一成同一个展示模型（ExpertHintCandidate）：

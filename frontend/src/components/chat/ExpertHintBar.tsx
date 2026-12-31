@@ -5,7 +5,7 @@ import type { ExpertHintCandidate } from '../../lib/chat/expertHint'
 import { monogram } from './monogram'
 
 /**
- * 弱条头像：始终占 24px，有图用图，无图或坏图用首字母块。
+ * 弱条头像：始终占 20px，有图用图，无图或坏图用首字母块。
  * 失败状态留在 React state 里，不直接改 DOM；候选切换后新组件会重新尝试加载。
  */
 function HintAvatar({
@@ -25,14 +25,14 @@ function HintAvatar({
         alt=""
         aria-hidden
         onError={() => setFailed(true)}
-        className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-[var(--c-border)]"
+        className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[var(--c-border)]"
       />
     )
   }
   return (
     <span
       aria-hidden
-      className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--c-accent-soft)] text-[length:11px] font-semibold leading-none text-[var(--c-accent)]"
+      className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--c-accent-soft)] text-[length:10px] font-semibold leading-none text-[var(--c-accent)]"
     >
       {monogram(name)}
     </span>
@@ -91,12 +91,12 @@ export default function ExpertHintBar({
             disabled={picking !== null}
             aria-busy={picking === candidate.id || undefined}
             title={candidate.description || candidate.name}
-            className="group flex items-center gap-2.5 rounded-full border border-[var(--c-border)] bg-[var(--c-surface)] py-1.5 pl-2 pr-3.5 text-[length:var(--fs-sm)] font-medium text-[var(--c-text)] transition-colors hover:border-[var(--c-accent)] hover:text-[var(--c-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--c-ring)] disabled:opacity-60"
+            className="group flex h-7 items-center gap-2 rounded-full border border-[var(--c-border)] bg-[var(--c-surface)] pl-1.5 pr-3 text-[length:var(--fs-sm)] font-medium text-[var(--c-text)] transition-colors hover:border-[var(--c-accent)] hover:bg-[var(--c-accent-soft)] hover:text-[var(--c-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--c-ring)] disabled:opacity-60"
           >
             <HintAvatar name={candidate.name} avatarUrl={candidate.avatarUrl} token={token} />
             <span className="max-w-[12rem] truncate">{candidate.name}</span>
             {picking === candidate.id && (
-              <Loader2 size={11} className="shrink-0 animate-spin text-[var(--c-accent)]" />
+              <Loader2 size={12} className="shrink-0 animate-spin text-[var(--c-accent)]" />
             )}
           </button>
         ))}

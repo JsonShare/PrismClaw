@@ -248,6 +248,9 @@ class ConversationWebRuntimeProjection:
     streaming_segment: int | None = None
     # 上次落盘 payload 的 sha1 签名，用于去重写优化（内存态，不持久化、不进 payload）。
     _run_projection_sig: str = ""
+    # 首轮系统级专家推荐已尝试标记（内存态）：每会话只推一次快判卡，
+    # 与推荐卡片（模型自主）互不覆盖——同一会话第二轮起不再触发。
+    expert_suggest_card_attempted: bool = False
 
     def is_active(self) -> bool:
         # 判活口径 = 「有正在执行的痕迹」：加载中 / 非终态子代理 / 待审批 /

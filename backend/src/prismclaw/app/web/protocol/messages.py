@@ -65,6 +65,9 @@ class ChatCancelMessage:
 class ChatAbortMessage:
     type: Literal["chat.abort"] = "chat.abort"
     conversation_id: str = ""
+    # 中止来源（观测用）：前端专家推荐点选重放传 "expert_pick"，停止按钮不传。
+    # 旧客户端不带此字段，dataclass 默认空串，解析兼容。
+    reason: str = ""
 
 
 @dataclass

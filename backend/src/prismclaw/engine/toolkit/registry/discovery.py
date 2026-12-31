@@ -394,7 +394,7 @@ def _iter_package_plans(catalog: RuntimeCatalog) -> list[tuple[str, dict[str, An
     两处名单不可能漂移。排序键 = package。
     """
     by_package: dict[str, list[Any]] = {}
-    for entry in catalog.list_agent_entries():
+    for entry in catalog.list_agent_entries() if catalog is not None else ():
         if entry.expert_name:
             by_package.setdefault(entry.expert_name, []).append(entry)
 
@@ -465,12 +465,33 @@ def expert_package_positioning(catalog: RuntimeCatalog) -> tuple[tuple[str, str,
     )
 
 
+def matching_expert_package_candidates(
+    raw_name: str,
+    catalog: RuntimeCatalog,
+) -> list[dict[str, Any]]:
+    """把一个名字解析成专家包推荐候选；不是任何包的精确指称时返回空列表。
+
+    供 ``activate_skill`` 兜底：模型拿专家包名（或其中文名）当技能名激活时，
+    引擎把该包作为推荐候选交出去（卡片通道），而不是只回一句错误文本。
+    匹配是精确指称判定（包名 / 展示名，大小写不敏感），不做模糊关键词——
+    模糊匹配属于推荐判定，仍归模型或快判服务。
+    """
+    needle = raw_name.strip().lower()
+    if not needle:
+        return []
+    for candidate in _expert_packages(catalog):
+        if needle in {str(candidate["package"]).lower(), str(candidate["name"]).lower()}:
+            return [candidate]
+    return []
+
+
 class RecommendExpertsTool:
     name = "recommend_experts"
     description = (
-        "把挑好的 1–3 个专家包提交为给用户的推荐卡片：系统会把候选渲染成可选卡片，"
-        "由用户自行点选决定是否切换专家。`package` 必须逐字取自 `<experts>`，"
-        "不要编造；本工具不激活专家、不派发。"
+        "当任务需要专业判断、深入调研、特定专业角色或多角色协同，且当前会话未选定专家时，"
+        "先从 `<experts>` 挑 1–3 个最匹配的专家包，用本工具提交为推荐卡片，再开始作答；"
+        "查一两个事实、改格式、调代码等普通任务不要调用；本提示无 `<experts>` 目录时也不要调用。"
+        "`package` 必须逐字取自 `<experts>`，不要编造；本工具不激活专家、不派发。"
     )
     tool_class = "read"
     side_effect = False

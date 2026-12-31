@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import logging
 import time
 from pathlib import Path
@@ -16,6 +15,7 @@ from prismclaw.app.auth import resolve_profile
 from prismclaw.app.web.chat._chat_helpers import (
     _REASONING_PUSH_INTERVAL_S,
     _SOFT_LANDING_CODES,
+    _extract_recommendation_payload,
     _extract_tool_result_text,
     _get_runner_deps,
     _get_workspace_runner_deps,
@@ -55,6 +55,7 @@ from prismclaw.app.web.connection import (
     send_event,
     send_event_reliable,
 )
+from prismclaw.app.web.deps import WebDeps
 from prismclaw.app.web.protocol.messages import (
     SERVER_CHAT_DELTA,
     SERVER_CHAT_DONE,
@@ -69,6 +70,7 @@ from prismclaw.app.web.protocol.messages import (
     SERVER_TOOL_CLARIFY_REQUEST,
     ChatSendMessage,
 )
+from prismclaw.engine.services.expert_suggest import suggest_expert_cards
 from prismclaw.infra.settings import load_settings
 from prismclaw.runtime.facade.document import (
     EXPORT_REQUEST_SUFFIX,
@@ -81,6 +83,7 @@ from prismclaw.runtime.facade.document import (
     should_style_new_outbox_docx,
     split_prismdoc_keys,
 )
+from prismclaw.runtime.facade.experts import get_session_expert_state
 from prismclaw.runtime.facade.security import resolve_workspace_tag
 from prismclaw.runtime.facade.trajectory import (
     HeartbeatPayload,
@@ -306,6 +309,76 @@ def _trusted_root_identity(path: Path) -> tuple[int, int] | None:
     return info.st_dev, info.st_ino
 
 
+async def _schedule_first_turn_expert_suggest(
+    state: ConnectionState,
+    session_queue: object,
+    conversation_id: str,
+    session_id: str,
+    content: str,
+) -> None:
+    """首轮系统级专家推荐（P2 收权，fire-and-forget，不挂起、不改写回答）。
+
+    每会话仅首轮尝试一次（projection 标记去重）：会话未选定专家且快判命中时，
+    推一张推荐卡片（WS expert.recommend），回答链路完全不受影响。未命中静默
+    放行——v4 门控的死因是挂起等待用户表态（EarlyExit teardown + 定时重入队），
+    本实现与其根本不同：卡片是旁路表现层，任何失败都静默降级。
+    """
+    projection = session_queue.get_or_create_web_runtime_projection(conversation_id)
+    if projection.expert_suggest_card_attempted:
+        return
+    projection.expert_suggest_card_attempted = True
+    if not content.strip():
+        return
+
+    try:
+        web_deps: WebDeps = state.ws.app.state.web_deps
+        runner_deps = web_deps.runner_deps
+        llm_client = getattr(web_deps, "llm_client", None)
+        registry = getattr(runner_deps.expert, "expert_registry", None)
+    except AttributeError:
+        return  # 依赖面不完整（测试桩/降级装配）：旁路静默退出
+    if llm_client is None or registry is None:
+        return
+
+    async def _run() -> None:
+        try:
+            expert_state = await get_session_expert_state(
+                session_id,
+                session_store=runner_deps.session_store,
+                expert_registry=registry,
+            )
+            if getattr(expert_state, "expert_id", None):
+                return  # 已选定专家：推荐按设计关闭（mode≠NONE）
+            cards = await suggest_expert_cards(llm_client, registry, content)
+        except Exception:
+            logger.warning("web.expert_suggest_card.failed", exc_info=True)
+            return
+        if not cards:
+            return
+        payload = ExpertRecommendEvent(
+            tool_call_id=f"expert-suggest-{int(time.time() * 1000)}",
+            candidates=cards,
+        ).model_dump(mode="json", exclude={"type"})
+        try:
+            await send_event(state, SERVER_EXPERT_RECOMMEND, conversation_id, payload)
+        except Exception:
+            logger.warning("web.expert_suggest_card.push_failed", exc_info=True)
+            return
+        logger.info(
+            "web.expert_suggest_card.pushed conversation_id=%s candidates=%d",
+            conversation_id,
+            len(cards),
+        )
+
+    task = asyncio.create_task(_run(), name="expert-suggest-card")
+    _SUGGEST_CARD_TASKS.add(task)
+    task.add_done_callback(_SUGGEST_CARD_TASKS.discard)
+
+
+# 首轮快判任务的强引用（create_task 结果仅弱持有，无引用会被 GC 中途取消）。
+_SUGGEST_CARD_TASKS: set[asyncio.Task[None]] = set()
+
+
 async def _run_chat(
     state: ConnectionState,
     msg: ChatSendMessage,
@@ -360,6 +433,16 @@ async def _run_chat(
     else:
         session_key = build_web_session_key(user_id, requested_workspace_id)
         session_id = f"{session_key}:{msg.conversation_id}"
+
+    if not unattended:
+        # 首轮系统级专家推荐（P2）：旁路快判推卡，fire-and-forget，不阻塞发送。
+        await _schedule_first_turn_expert_suggest(
+            state,
+            session_queue,
+            msg.conversation_id,
+            session_id,
+            msg.content,
+        )
 
     web_deps = state.ws.app.state.web_deps
     redis_client = web_deps.redis_client
@@ -1443,32 +1526,37 @@ async def _run_chat(
                     msg.conversation_id
                 )
                 is_error = getattr(event.result, "is_error", False)
-                if tool_name == "recommend_experts" and not is_error and result_text:
-                    # 推荐卡片：解析 {"recommended":[...]} 并推送；解析失败只记
-                    # warning，不影响主链路（卡片是旁路表现层）。
-                    try:
-                        _parsed = json.loads(result_text)
-                        _recommended = (
-                            _parsed.get("recommended") if isinstance(_parsed, dict) else None
+                _recommended = _extract_recommendation_payload(
+                    tool_name, event, is_error, result_text
+                )
+                if _recommended is not None:
+                    # 推荐卡片：recommend_experts 结果 JSON 或 activate_skill 对
+                    # 专家包目标的失败元数据（旁路转正）。解析失败只记 warning，
+                    # 不影响主链路（卡片是旁路表现层）。
+                    _candidates = [c for c in _recommended if isinstance(c, dict)]
+                    if _candidates:
+                        _payload = ExpertRecommendEvent(
+                            tool_call_id=event.tool_call_id,
+                            candidates=_candidates,
+                        ).model_dump(mode="json", exclude={"type"})
+                        await send_event(
+                            state,
+                            SERVER_EXPERT_RECOMMEND,
+                            msg.conversation_id,
+                            _payload,
                         )
-                    except (ValueError, TypeError):
-                        _recommended = None
-                    if isinstance(_recommended, list):
-                        _candidates = [c for c in _recommended if isinstance(c, dict)]
-                        if _candidates:
-                            _payload = ExpertRecommendEvent(
-                                tool_call_id=event.tool_call_id,
-                                candidates=_candidates,
-                            ).model_dump(mode="json", exclude={"type"})
-                            await send_event(
-                                state,
-                                SERVER_EXPERT_RECOMMEND,
-                                msg.conversation_id,
-                                _payload,
-                            )
+                        logger.info(
+                            "web.expert_recommend.emitted conversation_id=%s "
+                            "tool=%s tool_call_id=%s candidates=%d",
+                            msg.conversation_id,
+                            tool_name,
+                            event.tool_call_id,
+                            len(_candidates),
+                        )
                     else:
-                        logger.warning(
-                            "web.expert_recommend.parse_failed tool_call_id=%s",
+                        logger.info(
+                            "web.expert_recommend.no_valid_candidates tool=%s tool_call_id=%s",
+                            tool_name,
                             event.tool_call_id,
                         )
                 for tc in web_runtime_proj.tool_calls:
